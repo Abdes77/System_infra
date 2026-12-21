@@ -6,13 +6,35 @@ import { subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
 export {
+  type AppliedChange,
+  applyPlanChange,
+  type CheckedChange,
+  type CurrentSubscription,
+  checkPlanChange,
+  currentSubscription,
+  PlanChangeError,
+  type PlanChangeRefusal,
+  type PlanChangeRequest,
+  PRORATION_WINDOW,
+  previewPlanChange,
+  prorationDateAllowed,
+  prorationOf,
+  yearlyAmount,
+} from './change.ts';
+export {
   BillingError,
   type BillingRefusal,
   type CheckoutInput,
   checkoutParams,
   createCheckout,
   createPortalLink,
+  createTenantCheckout,
+  priceObjectOf,
   priceOf,
+  TenantCheckoutError,
+  type TenantCheckoutInput,
+  type TenantCheckoutRefusal,
+  TRIAL_DAYS_MAX,
 } from './checkout.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
@@ -27,14 +49,38 @@ export {
   stageOf,
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
-export { billingPlugin, PLAN_KEY } from './plugin.ts';
+export {
+  billingPlugin,
+  PLAN_KEY,
+  PLAN_LIST_TTL_MS,
+  type PluginPlan,
+  pluginPlans,
+} from './plugin.ts';
+export {
+  allowanceIn,
+  applyReadOnly,
+  applyTrial,
+  type FeaturesAndLimits,
+  LOCK_EXEMPT_FEATURES,
+  lockExemptFeaturesOf,
+  tenantAllowance,
+} from './state.ts';
 export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {
+  type CancelOutcome,
+  type ChangePreview,
+  type ChangePreviewInput,
+  cancelSubscription,
   createStripeClient,
+  type Money,
+  type ProrationBehavior,
+  previewChange,
   STRIPE_MOCK_URL,
   STRIPE_MOCK_WEBHOOK_SECRET,
+  type SubscriptionChange,
   stripeClient,
   stripeWebhookSecret,
+  updateSubscription,
   usesStripeMock,
 } from './stripe.ts';
 export type { BillingDeps } from './types.ts';

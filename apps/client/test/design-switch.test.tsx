@@ -24,7 +24,12 @@ const fake = vi.hoisted(() => {
       tenants: { mine: fn() },
     },
     /** The `design` of `/api/branding/colors` and of `/api/design/default`. */
-    answers: { branding: 'default' as unknown, platform: 'default' as unknown },
+    answers: {
+      branding: 'default' as unknown,
+      platform: 'default' as unknown,
+      /** The `mode` of `/api/branding/colors`. */
+      mode: null as unknown,
+    },
     /** The paths `fetch` was asked for. */
     fetched: [] as string[],
   };
@@ -137,7 +142,7 @@ async function mountApp() {
 beforeEach(() => {
   vi.resetModules();
   fake.host.app = false;
-  fake.answers = { branding: 'default', platform: 'default' };
+  fake.answers = { branding: 'default', platform: 'default', mode: null };
   fake.fetched = [];
   // The welcome page is replaced by a page with state of its own, for the "keeps its state" check.
   vi.doMock('../src/views/home.tsx', () => ({ Home: Counter }));
@@ -154,7 +159,9 @@ beforeEach(() => {
       const path = new URL(String(input), 'http://acme.localhost/').pathname;
       fake.fetched.push(path);
       if (path === '/api/branding/colors') {
-        return new Response(JSON.stringify({ colors: {}, design: fake.answers.branding }));
+        return new Response(
+          JSON.stringify({ colors: {}, design: fake.answers.branding, mode: fake.answers.mode }),
+        );
       }
       if (path === '/api/design/default') {
         if (fake.answers.platform === 'refused') return new Response('{}', { status: 503 });
@@ -278,4 +285,74 @@ describe('the app host shows the platform default', () => {
       expect(inlineVariables()).toEqual([]);
     });
   }
+});
+
+describe('a workspace whose branding cannot be read shows the platform default', () => {
+  it('reads /api/design/default when branding.get is refused (a shut workspace)', async () => {
+    fake.api.branding.get.mockReset().mockRejectedValue(new Error('TENANT_LOCKED'));
+    fake.answers.platform = 'compact-dark-topbar';
+    const app = await mountApp();
+    await vi.waitFor(() => expect(el.getAttribute('data-design')).toBe('compact-dark-topbar'));
+    expect(el.classList.contains('dark')).toBe(true);
+    expect(fake.fetched).toContain('/api/design/default');
+    expect(app.host.textContent).not.toBe('');
+  });
+
+  it('keeps default when the platform answer is refused as well', async () => {
+    fake.api.branding.get.mockReset().mockRejectedValue(new Error('TENANT_LOCKED'));
+    fake.answers.platform = 'refused';
+    const app = await mountApp();
+    await vi.waitFor(() => expect(app.host.textContent).not.toBe(''));
+    expect(el.getAttribute('data-design')).toBe('default');
+    expect(inlineVariables()).toEqual([]);
+  });
+
+  it('does not read the platform default while the branding answers', async () => {
+    fake.answers.branding = 'compact-dark-topbar';
+    const app = await mountApp();
+    await vi.waitFor(() => expect(el.getAttribute('data-design')).toBe('compact-dark-topbar'));
+    expect(fake.fetched).not.toContain('/api/design/default');
+    expect(app.shell()).not.toBeNull();
+  });
+});
+
+describe("the workspace's fixed mode (Settings, Design)", () => {
+  it('shows a dark pack light when the branding names the mode light, in place', async () => {
+    fake.answers.branding = 'compact-dark-topbar';
+    fake.answers.mode = 'light';
+    const app = await mountApp();
+    await vi.waitFor(() => expect(el.getAttribute('data-design')).toBe('compact-dark-topbar'));
+    expect(el.classList.contains('dark')).toBe(false);
+    expect(app.shell()?.getAttribute('data-layout')).toBe('topbar');
+    const shell = app.shell();
+
+    fake.answers.mode = null;
+    await app.refetchBranding();
+    await vi.waitFor(() => expect(el.classList.contains('dark')).toBe(true));
+    expect(app.shell()).toBe(shell);
+  });
+
+  it('shows a light pack dark when the branding names the mode dark', async () => {
+    fake.answers.branding = 'vanyre';
+    fake.answers.mode = 'dark';
+    await mountApp();
+    await vi.waitFor(() => expect(el.getAttribute('data-design')).toBe('vanyre'));
+    expect(el.classList.contains('dark')).toBe(true);
+  });
+
+  it('keeps only light or dark from the answer, null for anything else', async () => {
+    const { queryClient, brandingQuery } = await import('../src/api.ts');
+    for (const [answer, kept] of [
+      ['light', 'light'],
+      ['dark', 'dark'],
+      [null, null],
+      ['dim', null],
+      [1, null],
+      [undefined, null],
+    ] as const) {
+      fake.answers.mode = answer;
+      queryClient.removeQueries({ queryKey: ['branding'] });
+      expect((await queryClient.fetchQuery(brandingQuery())).mode, String(answer)).toBe(kept);
+    }
+  });
 });

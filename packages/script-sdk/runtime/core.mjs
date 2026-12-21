@@ -1,0 +1,515 @@
+// The code around every script run (design part 19, 2.6 and 4.1), the same file in the
+// Cloudflare sandbox and in the local stand-in. Plain JavaScript that imports nothing (it is
+// uploaded alone beside `worker.mjs` or `node.mjs` and `script.mjs`) and reads no environment:
+// everything it knows comes from the run request.
+//
+// `runOnce(request, opts?)` guards `fetch` so only the run's API origin is reachable and every
+// call is counted, builds `ctx` (the SDK of `@erp/script-sdk`), captures the console, loads the
+// script, calls its default export and checks the output. `opts.load` replaces the literal
+// import of the script in tests only; the entries never pass it.
+
+// ---------- native pieces, taken before any script code runs ----------
+// A script runs in the same global scope and could patch `URL`, `Request` or their getters to
+// make a check see one address while the real `fetch` sends to another; the checks use these.
+
+// The platform's `fetch`, taken once here: a run sends through this one, never through whatever
+// `globalThis.fetch` holds when it starts (in a reused isolate that can be the closed guard of an
+// earlier, overlapping run).
+const nativeFetch = globalThis.fetch;
+const NativeURL = URL;
+const NativeRequest = Request;
+const getter = (proto, name) => Object.getOwnPropertyDescriptor(proto, name).get;
+const requestUrlOf = getter(Request.prototype, 'url');
+const urlOriginOf = getter(URL.prototype, 'origin');
+const urlProtocolOf = getter(URL.prototype, 'protocol');
+const urlUsernameOf = getter(URL.prototype, 'username');
+const urlPasswordOf = getter(URL.prototype, 'password');
+const responseStatusOf = getter(Response.prototype, 'status');
+const responseTypeOf = getter(Response.prototype, 'type');
+const responseBodyOf = getter(Response.prototype, 'body');
+const apply = Reflect.apply;
+const charCodeAt = String.prototype.charCodeAt;
+const sliceText = String.prototype.slice;
+const NativeString = String;
+const stringify = JSON.stringify;
+const parse = JSON.parse;
+
+// ---------- limits that every version has (design 2.9) ----------
+
+const DEFAULT_CALLS = 50;
+const LOG_LINES = 200;
+const LOG_LINE_BYTES = 2048;
+const LOG_BYTES = 16_384;
+const LOG_TRUNCATED = '[log truncated]';
+const OUTPUT_BYTES = 1_048_576;
+const MESSAGE_CHARS = 500;
+const CONSOLE_METHODS = ['log', 'info', 'warn', 'error'];
+
+// ---------- errors a script can meet ----------
+
+/** A call the run may not make: another origin, a redirect, or a call after the run ended. */
+export class ScriptBlockedError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ScriptBlockedError';
+    this.code = 'blocked';
+  }
+}
+
+/** A limit of the run was reached; `limit` names it (`calls`). */
+export class ScriptLimitError extends Error {
+  constructor(limit) {
+    super(`script limit reached: ${limit}`);
+    this.name = 'ScriptLimitError';
+    this.code = `limit_${limit}`;
+    this.limit = limit;
+  }
+}
+
+/** A non-2xx answer of the platform's API. */
+export class ScriptApiError extends Error {
+  constructor(code, status, message, issues) {
+    super(message);
+    this.name = 'ScriptApiError';
+    this.code = code;
+    this.status = status;
+    if (issues !== undefined) this.issues = issues;
+  }
+}
+
+// ---------- small helpers ----------
+
+/**
+ * Cuts `value` (as text) to at most `max` UTF-8 bytes without splitting a character and answers
+ * `{ text, bytes }`. Counts with the native string methods taken above and stops at `max`: typed
+ * arrays, `Array.from` and their getters can be patched by the script (a `length` getter that
+ * answers 0 would lift every log and output limit), and a huge text is never walked to its end.
+ * A lone surrogate counts 3 bytes, as `TextEncoder` writes it (U+FFFD).
+ */
+function cutBytes(value, max) {
+  const text = NativeString(value);
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = apply(charCodeAt, text, [i]);
+    let size = 3;
+    let width = 1;
+    if (c < 0x80) size = 1;
+    else if (c < 0x800) size = 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
+      const next = apply(charCodeAt, text, [i + 1]);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        size = 4;
+        width = 2;
+      }
+    }
+    if (bytes + size > max) return { text: apply(sliceText, text, [0, i]), bytes };
+    bytes += size;
+    i += width - 1;
+  }
+  return { text, bytes };
+}
+
+/** Cuts `value` (as text) to at most `max` characters (code points), with native methods only. */
+function cutChars(value, max) {
+  const text = NativeString(value);
+  let chars = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (chars === max) return apply(sliceText, text, [0, i]);
+    const c = apply(charCodeAt, text, [i]);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
+      const next = apply(charCodeAt, text, [i + 1]);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+    chars += 1;
+  }
+  return text;
+}
+
+const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function messageOf(err) {
+  try {
+    if (err instanceof Error) return NativeString(err.message);
+    return NativeString(err);
+  } catch {
+    return 'unknown error';
+  }
+}
+
+// ---------- newId ----------
+// Ported from packages/db/src/id.ts (`newId` of `@erp/db/id`) as plain JavaScript, the same
+// algorithm: a UUID version 7 (RFC 9562), 48 bits of milliseconds, then a 12-bit counter that
+// keeps ids made in the same millisecond in creation order, then 62 random bits.
+
+let lastMs = 0;
+let counter = 0;
+
+const hex = (n, width) => n.toString(16).padStart(width, '0');
+
+export function newId() {
+  const random = new Uint8Array(10);
+  crypto.getRandomValues(random);
+  const rnd = (i) => random[i] ?? 0;
+
+  let ms = Date.now();
+  if (ms > lastMs) {
+    lastMs = ms;
+    // Start below the middle of the counter range so a burst has room to count up.
+    counter = ((rnd(8) << 8) | rnd(9)) & 0x7ff;
+  } else {
+    // Same millisecond, or the clock stepped back: keep the last time and count on.
+    ms = lastMs;
+    counter += 1;
+    if (counter > 0xfff) {
+      lastMs += 1;
+      ms = lastMs;
+      counter = 0;
+    }
+  }
+
+  const time = hex(ms, 12);
+  const variant = (rnd(0) & 0x3f) | 0x80;
+  const tail = [1, 2, 3, 4, 5, 6, 7].map((i) => hex(rnd(i), 2)).join('');
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${hex(counter, 3)}-${hex(variant, 2)}${tail.slice(0, 2)}-${tail.slice(2)}`;
+}
+
+// ---------- the run token ----------
+// `erps1_<tenant id, 32 hex>_<invocation id, 32 hex>_<secret, 43 base64url>` (design 2.12). The
+// runtime only reads the tenant id for `ctx.tenant.id`; the platform checks the token.
+
+const TOKEN = /^erps1_([0-9a-f]{32})_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/;
+
+export function tenantIdFromToken(token) {
+  const m = typeof token === 'string' ? TOKEN.exec(token) : null;
+  if (!m) return '';
+  const h = m[1];
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// ---------- logs ----------
+
+/** One value as log text: strings as they are, everything else JSON with a cycle guard. */
+function formatValue(value) {
+  if (typeof value === 'string') return value;
+  if (value instanceof Error) return `${value.name}: ${value.message}`;
+  const ancestors = [];
+  try {
+    const text = stringify(value, function replace(_key, v) {
+      if (typeof v === 'bigint') return `${v}n`;
+      if (typeof v === 'function') return `[Function${v.name ? ` ${v.name}` : ''}]`;
+      if (typeof v === 'symbol') return String(v);
+      if (v instanceof Error) return `${v.name}: ${v.message}`;
+      if (typeof v !== 'object' || v === null) return v;
+      // `this` is the object holding `v`: drop the ancestors that are not on its path.
+      while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+      if (ancestors.includes(v)) return '[Circular]';
+      ancestors.push(v);
+      return v;
+    });
+    return text === undefined ? String(value) : text;
+  } catch {
+    try {
+      return String(value);
+    } catch {
+      return '[unprintable]';
+    }
+  }
+}
+
+function createLog() {
+  const lines = [];
+  let bytes = 0;
+  let truncated = false;
+  return {
+    lines,
+    write(values) {
+      if (truncated) return;
+      let cut;
+      try {
+        cut = cutBytes(values.map(formatValue).join(' '), LOG_LINE_BYTES);
+      } catch {
+        cut = { text: '[unprintable]', bytes: 13 };
+      }
+      const line = cut.text;
+      const size = cut.bytes;
+      if (lines.length >= LOG_LINES || bytes + size > LOG_BYTES) {
+        truncated = true;
+        lines[lines.length] = LOG_TRUNCATED;
+        return;
+      }
+      lines[lines.length] = line;
+      bytes += size;
+    },
+  };
+}
+
+// ---------- the fetch guard ----------
+
+/** The origin a run may call, or null when the API base is not an http(s) URL. */
+function originOf(apiBase) {
+  try {
+    const url = new NativeURL(String(apiBase));
+    const protocol = apply(urlProtocolOf, url, []);
+    const origin = apply(urlOriginOf, url, []);
+    if ((protocol !== 'https:' && protocol !== 'http:') || origin === 'null') return null;
+    return origin;
+  } catch {
+    return null;
+  }
+}
+
+function createGuard(realFetch, apiOrigin, maxCalls, state) {
+  return async function fetch(input, init) {
+    // Every check runs before the first await, so calls started together are counted in turn.
+    if (state.closed) throw new ScriptBlockedError('fetch refused: the run has ended');
+    // One native Request built from what the script gave: the address checked below is the
+    // address of the very object that is sent.
+    let request;
+    try {
+      request = new NativeRequest(input, init);
+    } catch (err) {
+      throw new ScriptBlockedError(`fetch refused: ${messageOf(err)}`);
+    }
+    const href = apply(requestUrlOf, request, []);
+    let url;
+    try {
+      url = new NativeURL(href);
+    } catch {
+      throw new ScriptBlockedError('fetch refused: not an absolute URL');
+    }
+    const protocol = apply(urlProtocolOf, url, []);
+    if (
+      apiOrigin === null ||
+      // A `blob:` URL has the origin of the URL inside it, so the origin alone is not enough.
+      (protocol !== 'https:' && protocol !== 'http:') ||
+      apply(urlOriginOf, url, []) !== apiOrigin ||
+      apply(urlUsernameOf, url, []) !== '' ||
+      apply(urlPasswordOf, url, [])
+    ) {
+      throw new ScriptBlockedError('fetch refused: only the platform API may be called');
+    }
+    if (state.calls >= maxCalls) {
+      state.limitHit = true;
+      throw new ScriptLimitError('calls');
+    }
+    state.calls += 1;
+    // Never follow a redirect: it could leave the API origin. workerd accepts only `follow` or
+    // `manual`, so the answer of a redirect comes back here and is refused.
+    const response = await apply(realFetch, globalThis, [
+      new NativeRequest(request, { redirect: 'manual' }),
+    ]);
+    const status = apply(responseStatusOf, response, []);
+    const redirected =
+      apply(responseTypeOf, response, []) === 'opaqueredirect' || (status >= 300 && status < 400);
+    if (redirected || state.closed) {
+      const body = apply(responseBodyOf, response, []);
+      if (body) body.cancel().catch(() => {});
+      throw new ScriptBlockedError(
+        redirected
+          ? 'fetch refused: redirects are not followed'
+          : 'fetch refused: the run has ended',
+      );
+    }
+    return response;
+  };
+}
+
+// ---------- ctx ----------
+
+/** Reads `{ code, message?, issues? }` or the oRPC envelope `{ json: { code, status, … } }`. */
+function apiErrorOf(httpStatus, data) {
+  let src = isPlainObject(data) ? data : {};
+  if (isPlainObject(src.json)) src = src.json;
+  const code = typeof src.code === 'string' && src.code !== '' ? src.code : `HTTP_${httpStatus}`;
+  const status = Number.isInteger(src.status) ? src.status : httpStatus;
+  const message = typeof src.message === 'string' && src.message !== '' ? src.message : code;
+  const raw = Array.isArray(src.issues)
+    ? src.issues
+    : isPlainObject(src.data) && Array.isArray(src.data.issues)
+      ? src.data.issues
+      : undefined;
+  const issues = raw?.filter(isPlainObject).map((issue) => ({
+    path: Array.isArray(issue.path) ? issue.path.join('.') : String(issue.path ?? ''),
+    code: String(issue.code ?? ''),
+  }));
+  return new ScriptApiError(code, status, message, issues);
+}
+
+const PROCEDURE = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)+$/;
+
+function createCtx(request, guard, log) {
+  const base = String(request.apiBase ?? '').replace(/\/+$/, '');
+  const token = String(request.token ?? '');
+
+  async function call(path, body) {
+    const response = await guard(`${base}${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? null),
+    });
+    const text = await response.text();
+    let data;
+    let parsed = true;
+    try {
+      data = text === '' ? null : JSON.parse(text);
+    } catch {
+      parsed = false;
+    }
+    if (response.ok) {
+      if (!parsed) throw new ScriptApiError('invalid_response', response.status, 'not JSON');
+      return data;
+    }
+    throw apiErrorOf(response.status, parsed ? data : null);
+  }
+
+  const record = (name, body) => call(`/records/${name}`, body);
+  const withType = (query, typeId) => ({ ...(isPlainObject(query) ? query : {}), typeId });
+
+  const run = request.run ?? {};
+  return {
+    input: request.input === undefined ? null : request.input,
+    tenant: Object.freeze({ id: tenantIdFromToken(request.token) }),
+    run: Object.freeze({
+      id: run.id,
+      key: run.key,
+      attempt: run.attempt,
+      trigger: run.trigger,
+      readOnly: run.readOnly === true,
+    }),
+    records: Object.freeze({
+      list: (typeId, query) => record('list', withType(query, typeId)),
+      async get(typeId, id) {
+        try {
+          return await record('get', { typeId, id });
+        } catch (err) {
+          if (err instanceof ScriptApiError && err.code === 'NOT_FOUND') return null;
+          throw err;
+        }
+      },
+      create: (typeId, values, opts) =>
+        record(
+          'create',
+          isPlainObject(opts) && opts.id !== undefined
+            ? { typeId, values, id: opts.id }
+            : { typeId, values },
+        ),
+      update: (typeId, id, expectedVersion, values) =>
+        record('update', { typeId, id, expectedVersion, values }),
+      async remove(typeId, id, expectedVersion) {
+        await record('remove', { typeId, id, expectedVersion });
+      },
+      search: (text, opts) => record('search', { ...(isPlainObject(opts) ? opts : {}), text }),
+      totals: (typeId, query) => record('totals', withType(query, typeId)),
+    }),
+    connectors: Object.freeze({
+      call: (connection, operation, input) =>
+        call('/scriptApi/connector', { connection, operation, input }),
+    }),
+    async api(path, body) {
+      if (typeof path !== 'string' || !PROCEDURE.test(path)) {
+        throw new TypeError('ctx.api: the path is a procedure name such as "publicApi.schema"');
+      }
+      return call(`/${path.split('.').join('/')}`, body);
+    },
+    log: (...values) => log.write(values),
+    newId,
+  };
+}
+
+// ---------- the output ----------
+
+function outputAnswer(result) {
+  if (result === undefined) return { status: 'ok', output: null };
+  let text;
+  try {
+    text = stringify(result, (_key, v) => {
+      if (typeof v === 'function' || typeof v === 'bigint' || typeof v === 'symbol') {
+        throw new TypeError(`a ${typeof v} is not JSON`);
+      }
+      if (typeof v === 'number' && !Number.isFinite(v)) throw new TypeError(`${v} is not JSON`);
+      return v;
+    });
+  } catch (err) {
+    return {
+      status: 'error',
+      errorCode: 'output_invalid',
+      errorMessage: cutChars(`the output is not JSON: ${messageOf(err)}`, MESSAGE_CHARS),
+    };
+  }
+  if (text === undefined) {
+    return { status: 'error', errorCode: 'output_invalid', errorMessage: 'the output is not JSON' };
+  }
+  if (cutBytes(text, OUTPUT_BYTES).text.length < text.length) {
+    return {
+      status: 'limit',
+      errorCode: 'output_too_large',
+      errorMessage: `the output is over ${OUTPUT_BYTES} bytes`,
+    };
+  }
+  return { status: 'ok', output: parse(text) };
+}
+
+function scriptError(message) {
+  return {
+    status: 'error',
+    errorCode: 'script_error',
+    errorMessage: cutChars(message, MESSAGE_CHARS),
+  };
+}
+
+// ---------- the run ----------
+
+/**
+ * Runs the script once. `request = { input, token, apiBase, limits, run }` (design 4.1).
+ * Answers `{ status, output?, logs, calls, hosts, errorCode?, errorMessage? }`; never throws for
+ * anything the script does.
+ */
+export async function runOnce(request, opts) {
+  const req = isPlainObject(request) ? request : {};
+  const limits = isPlainObject(req.limits) ? req.limits : {};
+  const maxCalls =
+    Number.isInteger(limits.calls) && limits.calls >= 0 ? limits.calls : DEFAULT_CALLS;
+  const state = { closed: false, calls: 0, limitHit: false };
+  const log = createLog();
+  const previousFetch = globalThis.fetch;
+  const realConsole = CONSOLE_METHODS.map((name) => console[name]);
+  const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, state);
+  const capture = (...values) => log.write(values);
+  let answer;
+  try {
+    globalThis.fetch = guard;
+    for (const name of CONSOLE_METHODS) console[name] = capture;
+    const ctx = createCtx(req, guard, log);
+    try {
+      const mod = opts?.load ? await opts.load() : await import('./script.mjs');
+      const main = mod?.default;
+      if (typeof main !== 'function') {
+        answer = scriptError('the script has no default export function');
+      } else {
+        answer = outputAnswer(await main(ctx));
+      }
+    } catch (err) {
+      answer = scriptError(messageOf(err));
+    }
+    if (state.limitHit) {
+      answer = {
+        status: 'limit',
+        errorCode: 'limit_calls',
+        errorMessage: `more than ${maxCalls} calls`,
+      };
+    }
+  } finally {
+    state.closed = true;
+    // Put back only what is still this run's own: when a later run started while this one was
+    // live (worker.mjs lets one start once this run is past its wall clock), the globals hold that
+    // run's guard and capture, and handing its script the unguarded fetch or the real console
+    // here would undo its fetch guard and its log capture.
+    if (globalThis.fetch === guard) globalThis.fetch = previousFetch;
+    CONSOLE_METHODS.forEach((name, i) => {
+      if (console[name] === capture) console[name] = realConsole[i];
+    });
+  }
+  const logs = [];
+  for (let i = 0; i < log.lines.length; i++) logs[i] = log.lines[i];
+  return { ...answer, logs, calls: state.calls, hosts: [] };
+}

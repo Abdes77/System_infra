@@ -122,6 +122,7 @@ export {
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
+export { mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,
@@ -132,6 +133,13 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export {
+  createTotalsMemory,
+  TOTALS_MEMORY_MAX,
+  TOTALS_MEMORY_MIN_MS,
+  TOTALS_MEMORY_TTL_MS,
+  type TotalsMemoryOptions,
+} from './store/totals-memory.ts';
 export {
   buildUniqueKeys,
   type FieldSettingsContext,

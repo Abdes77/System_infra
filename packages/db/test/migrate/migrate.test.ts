@@ -22,6 +22,24 @@ const options = (s: ReturnType<typeof scratch>) => ({
 });
 
 describe('db:migrate', () => {
+  it('runs the owner run of the dated parts after the tenant files, silent when nothing is to do (T11AS02a)', async () => {
+    const s = make();
+    s.write('platform', '0001_schema.sql', 'create schema $S;');
+    s.write('tenant', '0001_t.sql', 'create table $S.t (n int);');
+    const lines: string[] = [];
+    const log = (line: string) => lines.push(line);
+    await migrate({ ...options(s), log });
+    expect(lines).toContain('migrate: ok, 2 file(s) applied');
+    // The global setup's `db:migrate` made every part of today's horizon; a run in between can
+    // only have made the next day's. The second run has nothing to make or drop (an outbox day
+    // with a row still to deliver is reported `kept` at every run).
+    lines.length = 0;
+    await migrate({ ...options(s), log });
+    expect(lines.filter((l) => !/^migrate: parts [a-z0-9_]+: kept /.test(l))).toEqual([
+      'migrate: ok, 0 file(s) applied',
+    ]);
+  });
+
   it('applies platform and tenant files in order and records them once', async () => {
     const s = make();
     s.write('platform', '0001_schema.sql', 'create schema $S; create table $S.log (n text);');

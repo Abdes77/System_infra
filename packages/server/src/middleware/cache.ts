@@ -2,6 +2,8 @@
 export interface TtlCache<V> {
   get(key: string): V | undefined;
   set(key: string, value: V): void;
+  /** Drops the entry of `key`, if any. */
+  delete(key: string): void;
 }
 
 export function ttlCache<V>(ttlMs: number, now: () => number = Date.now): TtlCache<V> {
@@ -18,6 +20,9 @@ export function ttlCache<V>(ttlMs: number, now: () => number = Date.now): TtlCac
     },
     set(key, value) {
       entries.set(key, { at: now(), value });
+    },
+    delete(key) {
+      entries.delete(key);
     },
   };
 }

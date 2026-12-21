@@ -26,6 +26,9 @@ import {
 const SECRET = 'admin-cron-secret';
 const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);
 const PATH = '/api/internal/cron';
+// T11AS08: the route's hourly look at the dated parts has its own file (parts.test.ts); here it
+// looks at no database.
+const NO_PARTS: AdminDeps['cronPartsSeams'] = { databaseIds: async () => [] };
 
 const cronRequest = (headers: Record<string, string> = {}, method = 'POST') =>
   new Request(`https://${ADMIN_TEST_HOST}${PATH}`, { method, headers });
@@ -134,6 +137,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         rolloutTick: false,
+        cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
       await expect401(await app.fetch(cronRequest()));
@@ -148,6 +152,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         rolloutTick: false,
+        cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
       try {
@@ -164,7 +169,12 @@ describe('the cron route of the admin API', () => {
     });
 
     it('a valid staff session without the secret is refused, and no session is read', async () => {
-      const staff = staffApp({ fleetTick, rolloutTick: false, cronDrainSeams: seams() });
+      const staff = staffApp({
+        fleetTick,
+        rolloutTick: false,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
       // The cookie is a valid owner session.
       expect((await staff.call('staff.me', undefined, owner.cookie)).status).toBe(200);
       await expect401(await staff.fetch(cronRequest({ cookie: owner.cookie }, 'GET')));
@@ -179,6 +189,7 @@ describe('the cron route of the admin API', () => {
         getStaffSession: reader,
         fleetTick,
         rolloutTick: false,
+        cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
       await expect401(await app.fetch(cronRequest({ cookie: owner.cookie })));
@@ -194,6 +205,7 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       rolloutTick: false,
+      cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
     const res = await app.fetch(cronRequest({ authorization: `Bearer ${SECRET}` }, 'GET'));
@@ -231,6 +243,7 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       rolloutTick: false,
+      cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
     expect(live.status).toBe(200);
@@ -246,6 +259,7 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       rolloutTick: false,
+      cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
     expect(await res.json()).toEqual({
@@ -266,6 +280,7 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       rolloutTick: false,
+      cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
     const secret = { 'x-cron-secret': SECRET, authorization: `Bearer ${SECRET}` };

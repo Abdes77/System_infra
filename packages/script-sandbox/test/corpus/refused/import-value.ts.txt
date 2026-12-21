@@ -1,0 +1,6 @@
+// expect: import_not_allowed line 2 column 1
+import { helper } from './helper';
+import type { Json, ScriptContext } from '@erp/script-sdk';
+export default async (ctx: ScriptContext): Promise<Json> => {
+  return { ok: true, tenant: ctx.tenant.id };
+};

@@ -5,10 +5,11 @@
 //   2 health (the domain settings, the database role is safe)
 //   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
-//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then runs
-//      the fleet tick (part 11, 2.9) with what is left of the cron budget, at most
-//      FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what is left then, at most
-//      ROLLOUT_CRON_BUDGET_MS
+//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
+//      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
+//      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
+//      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
+//      is left then, at most ROLLOUT_CRON_BUDGET_MS
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
@@ -62,6 +63,7 @@ import {
   type StaffSessionReader,
 } from './gate.ts';
 import { registerStaffJobs } from './jobs/index.ts';
+import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { storedPlatformPack } from './procedures/design.ts';
 import { exportResponse } from './procedures/export.ts';
@@ -96,6 +98,12 @@ export interface AdminDeps {
     DrainOptions,
     'now' | 'workerIds' | 'schema' | 'databaseIds' | 'tenantIds' | 'superviseIntervalSeconds'
   >;
+  /**
+   * Test seams of the cron route's hourly look at the dated parts: the database list, the status
+   * call, the clock. Without a database list the ids of `cronDrainSeams.databaseIds` are looked
+   * at when given, else every id of `platform.databases`.
+   */
+  cronPartsSeams?: CronPartsSeams;
   /**
    * The fleet tick the cron route runs after its drain, with its budget in milliseconds; default
    * `runFleetTick`. `false` runs none (the answer's `fleet` is null).
@@ -300,6 +308,12 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     return c.json(cached.outcome, 200);
   });
 
+  const drainIds = deps.cronDrainSeams?.databaseIds;
+  const partsSeams: CronPartsSeams = {
+    ...(drainIds ? { databaseIds: async () => [...drainIds] } : {}),
+    ...deps.cronPartsSeams,
+  };
+
   // 2a. the platform's default design pack (QDSN.3), before any session, so the staff sign-in
   // page can show it: a pack key only, never cached by the browser. The same settings refusal as
   // /api/health; a stored key the registry does not know is answered as `default`.
@@ -322,6 +336,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
       return adminErrorResponse('UNAUTHENTICATED', requestId);
     }
+    const clock = partsSeams.now ?? (() => new Date());
+    const deadline = clock().getTime() + DRAIN_BUDGET_MS;
     let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
     if (dispatchConfigured()) {
       try {
@@ -345,6 +361,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // After the drain, within what is left of the drain's time; it never throws.
+    await partsTick({ seams: partsSeams, deadline, report, requestId });
     // The fleet tick runs after the drain, also without the dispatch URL.
     let fleet: FleetTickSummary | null = null;
     if (fleetTick) {

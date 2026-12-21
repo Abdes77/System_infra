@@ -243,20 +243,33 @@ describe('existing documents', () => {
     'template crm': {
       '0190f200-0000-7000-8000-000000036111': 'block',
       '0190f200-0000-7000-8000-000000036201': 'cascade',
+      // A quote line goes with its quote (step T10DS01, design part 10, 4.5).
+      '0190f200-0000-7000-8000-000000011701': 'cascade',
     },
   };
+  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
+  // Every other field of every document has none.
+  const AUTO_NUMBERS: Record<string, Record<string, unknown>> = {
+    'template crm': { '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' } },
+  };
 
-  it.each(stacks)('%s: no issue, and no field carries a new option', (n, stack) => {
-    expect(stackIssues(stack)).toEqual([]);
-    const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
-    for (const f of fields) {
-      expect(f).not.toHaveProperty('unique');
-      expect(f).not.toHaveProperty('autoNumber');
-      expect(['multiReference', 'attachment']).not.toContain(f.type);
-    }
-    const rules = Object.fromEntries(
-      fields.filter((f) => f.onDelete !== undefined).map((f) => [f.id, f.onDelete]),
-    );
-    expect(rules).toEqual(DELETE_RULES[n] ?? {});
-  });
+  it.each(stacks)(
+    '%s: no issue, and no field carries a new option it does not set on purpose',
+    (n, stack) => {
+      expect(stackIssues(stack)).toEqual([]);
+      const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
+      for (const f of fields) {
+        expect(f).not.toHaveProperty('unique');
+        expect(['multiReference', 'attachment']).not.toContain(f.type);
+      }
+      const numbers = Object.fromEntries(
+        fields.filter((f) => f.autoNumber !== undefined).map((f) => [f.id, f.autoNumber]),
+      );
+      expect(numbers).toEqual(AUTO_NUMBERS[n] ?? {});
+      const rules = Object.fromEntries(
+        fields.filter((f) => f.onDelete !== undefined).map((f) => [f.id, f.onDelete]),
+      );
+      expect(rules).toEqual(DELETE_RULES[n] ?? {});
+    },
+  );
 });

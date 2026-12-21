@@ -5,6 +5,7 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
+import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
 import {
   changeSetsApply,
   changeSetsCreate,
@@ -43,7 +44,9 @@ import {
   overridesSetGrace,
   overridesSetLimit,
   overridesSetPlan,
+  overridesSetStage,
 } from './overrides.ts';
+import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { recordStorageTenant } from './record-storage.ts';
 import {
   rolloutsCancel,
@@ -62,6 +65,7 @@ import {
   settingPresetsRemove,
   settingPresetsSet,
 } from './setting-presets.ts';
+import { signinAuthenticatorRemove } from './signin.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
@@ -96,6 +100,7 @@ import {
   tenantRestoreStart,
 } from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
 
@@ -157,8 +162,10 @@ export const implemented: Tree = {
     setFeature: overridesSetFeature,
     setLimit: overridesSetLimit,
     setGrace: overridesSetGrace,
+    setStage: overridesSetStage,
   },
   support: { start: supportStart },
+  signin: { authenticatorRemove: signinAuthenticatorRemove },
   audit: { list: auditList },
   usage: { daily: usageDaily },
   recordStorage: { tenant: recordStorageTenant },
@@ -192,6 +199,18 @@ export const implemented: Tree = {
     cancel: tenantRestoreCancel,
     get: tenantRestoreGet,
     list: tenantRestoreList,
+  },
+  plans: {
+    list: plansList,
+    get: plansGet,
+    save: plansSave,
+    setFeature: plansSetFeature,
+    setLimit: plansSetLimit,
+  },
+  billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
+  trials: {
+    offers: { list: trialsOffersList, save: trialsOffersSave, end: trialsOffersEnd },
+    extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },

@@ -1,0 +1,1662 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 04a5d03..e99f873 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -107,5 +107,31 @@
+         "seconds": 1.4
+       }
+     }
++  },
++  "KB1": {
++    "value": 30.63,
++    "target": "the new plan's features within 60 s of billing.change and of the webhook",
++    "pass": true,
++    "detail": "billing.change -> features 30.63 s, customer.subscription.updated -> features 30.59 s (me.get once a second in another process, its tenant state cached)"
++  },
++  "KB2": {
++    "value": 100,
++    "target": "100% of the stage matrix, states, staff matrix and billing-role cases",
++    "pass": true,
++    "detail": "382 of 382 cases pass: packages/server/test/billing-stage/states.test.ts 93/93, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 231/231, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 382/382"
++  },
++  "KB3": {
++    "value": {
++      "notices": 176,
++      "twice": 0,
++      "duplicates": 0,
++      "past": 0,
++      "unsent": 0,
++      "missing": 2,
++      "stray": 0
++    },
++    "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
++    "pass": false,
++    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 2536 (4 sent, 4 open), 2630 (8 sent, 4 open), 2710 (12 sent, 4 open), 2756 (4 sent, 4 open), 2792 (4 sent, 8 open); 176 notices claimed and 174 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 2 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice (without mail: restricted:2026-12-15 (provider marker without message), restricted:2026-12-15 (provider marker without message)); card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+   }
+ }
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 2308fe9..b46a17b 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -856,3 +856,27 @@ fails unless this table has a row for that KPI.
+ | 2026-12-18 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 836 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-18 | T06BS07a | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 21 ms, p95 644 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-18 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 20 ms, p95 477 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
++| 2026-12-18 | T06BS12 | KB1 | 30.72 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 429.8 s) |
++| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 429.8 s) |
++| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 1 missing, 0 stray | target missed; pnpm kpi:billing (whole run 429.8 s) |
++| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
++| 2026-12-18 | T06BS12 | KB1 | 30.6 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 186.2 s) |
++| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 186.2 s) |
++| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.2 s) |
++| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
++| 2026-12-18 | T06BS12 | KB1 | 30.62 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 185.2 s) |
++| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 185.2 s) |
++| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 185.2 s) |
++| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.11 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
++| 2026-12-18 | T06BS12 | KB1 | 30.71 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 187.8 s) |
++| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 187.8 s) |
++| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 187.8 s) |
++| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.16 s (signup.start, code, signup.verify, hand-off), provisioning 0.11 s | information for K5 (inside its targets); pnpm kpi:billing |
++| 2026-12-18 | T06BS12 | KB1 | 30.74 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 188.2 s) |
++| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 188.2 s) |
++| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 188.2 s) |
++| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.1 s (signup.start, code, signup.verify, hand-off), provisioning 0.06 s | information for K5 (inside its targets); pnpm kpi:billing |
++| 2026-12-18 | T06BS12 | KB1 | 30.63 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 184.6 s) |
++| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 184.6 s) |
++| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 2 missing, 0 stray | target missed; pnpm kpi:billing (whole run 184.6 s) |
++| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index cdebdcb..6e7e1af 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -626,5 +626,15 @@
+     "seconds": 206.6,
+     "at": "2026-12-12T00:48:44.271Z",
+     "tail": "db ok\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW3 smoke duplicates=0 doubleUpdates=0 runs=25\nKW5 extraStatements=0\nKW5 statements per save: keys on 35, 35, 35, 35, 35; keys off 35, 36, 35, 35, 35\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW2 hits=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW3 duplicates=0 doubleUpdates=0 runs=400\nKW3 seconds=85.5\nKW4 p95=2056 max=2468 n=100\n\n Test Files  6 passed (6)\n      Tests  28 passed | 1 skipped (29)\n   Start at  00:45:18\n   Duration  206.08s (tests 97%, import 3%, transform 1%)"
++  },
++  {
++    "id": "kpi:billing",
++    "command": "pnpm kpi:billing",
++    "result": "not built",
++    "exitCode": null,
++    "seconds": 0,
++    "at": "2026-12-18T16:49:58.422Z",
++    "notBuilt": "T06BS12",
++    "tail": ""
+   }
+ ]
+diff --git a/package.json b/package.json
+index 44d830a..b49890d 100644
+--- a/package.json
++++ b/package.json
+@@ -59,6 +59,7 @@
+     "kpi:k6": "node tools/kpi/k6.mjs",
+     "kpi:k7": "node tools/kpi/k7.mjs",
+     "kpi:jobs": "node tools/kpi/jobs.mjs",
++    "kpi:billing": "node tools/kpi/billing.mjs",
+     "kpi:fleet": "node tools/kpi/fleet.mjs",
+     "kpi:device": "node tools/kpi/device.mjs",
+     "seed:templates": "tsx tools/seed/templates.mjs",
+diff --git a/tools/accept/suites.json b/tools/accept/suites.json
+index 336896b..05f84ad 100644
+--- a/tools/accept/suites.json
++++ b/tools/accept/suites.json
+@@ -139,6 +139,12 @@
+       "step": "T02AS18",
+       "timeout": 600
+     },
++    {
++      "id": "kpi:billing",
++      "command": "pnpm kpi:billing",
++      "step": "T06BS12",
++      "timeout": 420
++    },
+     {
+       "id": "kpi:fleet",
+       "command": "pnpm kpi:fleet",
+@@ -237,7 +243,7 @@
+       "id": "S093:test:e2e-e2e/extras/puck.spec.ts",
+       "command": "pnpm test:e2e e2e/extras/puck.spec.ts",
+       "step": "S093",
+-      "timeout": 240,
++      "timeout": 215,
+       "extras": true
+     },
+     {
+@@ -258,7 +264,7 @@
+       "id": "S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts",
+       "command": "pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts",
+       "step": "S094",
+-      "timeout": 240,
++      "timeout": 215,
+       "extras": true
+     },
+     {
+@@ -279,7 +285,7 @@
+       "id": "S095:test:e2e-e2e/extras/csv.spec.ts",
+       "command": "pnpm test:e2e e2e/extras/csv.spec.ts",
+       "step": "S095",
+-      "timeout": 240,
++      "timeout": 215,
+       "extras": true
+     },
+     {
+@@ -329,7 +335,7 @@
+       "id": "S097:kpi:k1",
+       "command": "pnpm kpi:k1",
+       "step": "S097",
+-      "timeout": 300,
++      "timeout": 200,
+       "extras": true,
+       "kpi": "K1"
+     },
+@@ -365,7 +371,7 @@
+       "id": "S098:test:e2e-e2e/extras/pdf.spec.ts",
+       "command": "pnpm test:e2e e2e/extras/pdf.spec.ts",
+       "step": "S098",
+-      "timeout": 240,
++      "timeout": 215,
+       "extras": true
+     },
+     {
+@@ -386,7 +392,7 @@
+       "id": "S099:kpi:k1",
+       "command": "pnpm kpi:k1",
+       "step": "S099",
+-      "timeout": 300,
++      "timeout": 200,
+       "extras": true,
+       "kpi": "K1"
+     },
+@@ -401,7 +407,7 @@
+       "id": "S099:kpi:k2",
+       "command": "pnpm kpi:k2",
+       "step": "S099",
+-      "timeout": 220,
++      "timeout": 120,
+       "extras": true,
+       "kpi": "K2"
+     },
+diff --git a/tools/kpi/billing-worker.ts b/tools/kpi/billing-worker.ts
+new file mode 100644
+index 0000000..fbbdf05
+--- /dev/null
++++ b/tools/kpi/billing-worker.ts
+@@ -0,0 +1,405 @@
++// T06BS12: the child processes of `pnpm kpi:billing` (tools/kpi/billing.mjs). Always started as
++// `node --import tsx tools/kpi/billing-worker.ts <mode> <json>` (never through the `tsx` command,
++// whose wrapper process would take a SIGKILL meant for the worker), with the connection URLs of
++// the measurement's own database. Modes:
++//
++//   kb1     the KB1 rig and the card-less trial signup. Starts the Stripe stand-in (the rig of
++//           packages/server/test/billing/support.ts), makes a second and a third plan with prices
++//           at the stand-in, a paying tenant on `standard` with `billing.self_service`, signs its
++//           owner in and prints `KB_READY {host, cookie, plus, other}`. Then reads commands on
++//           stdin, one per line, each answered by one line:
++//             change   `billing.change` to the plan `plus`       -> `KB_CHANGED {"at":ms,"status":n}`
++//             webhook  a change to `other` made at the stand-in, which sends the app its
++//                      `customer.subscription.updated`             -> `KB_CHANGED {"at":ms,"plan":".."}`
++//             trial    a card-less trial signup (`signup.start`, the code of the fake inbox,
++//                      `signup.verify`, `signup.status` until the hand-off)
++//                                                                  -> `KB_TRIAL {"signupMs":..,"provisionMs":..}`
++//             exit     closes the stand-in and exits 0.
++//   poll    {"host","cookie","feature","timeoutMs"}: one app of its own (a process that never hears
++//           of the change: its tenant state is cached as a server's is); one `me.get` that must not
++//           show `feature` yet, then `KB_PRIMED`; then a fresh `me.get` each second until the
++//           features show `feature` (`KB_SEEN <Date.now()>`) or `timeoutMs` passed (`KB_TIMEOUT`).
++//   seed    {"past":[case..],"fresh":[case..]}: one tenant per entry (`billingUserTenant` of the
++//           sweep tests: the owner is the person responsible for payment), the billing policy of
++//           those tests on all of them, and the billing dates of each `past` tenant's case set now
++//           (before the migration statement runs). Prints `KB_TENANTS [{tenantId,userId,email,case,past}]`.
++//   sweep   {"waves":[[{"tenantId","case"}..]..]}: reads `run` on stdin; each sets the billing dates
++//           of the next wave (if any) and runs `runBillingAdvance` once with one process memory and
++//           a test clock that moves ten minutes per run; prints `KB_SWEEP {"n","ran","advanced",
++//           "claimed","handled","failed"}`. `exit` ends it.
++//   worker  as `pnpm worker` (`registerServerJobs`, `startWorker` as the client role, dispatching),
++//           except that `billing.notice` is defined first with a handler that runs the product's
++//           `billingNoticeJob` and then prints `KB_DONE <key>`, so the harness knows which process
++//           did work. Prints `ready <pid>`; stops on SIGTERM.
++import { createInterface } from 'node:readline';
++import { pathToFileURL } from 'node:url';
++import {
++  assertSafeDbRole,
++  platformApi,
++  setTransactionLimitMs,
++} from '../../packages/db/src/index.ts';
++import { assertDispatchConfigured } from '../../packages/db/src/queue.ts';
++import { withConn } from '../../packages/db/src/testing.ts';
++import { defineJob, onEvent, startWorker, stopOnSignal } from '../../packages/jobs/src/index.ts';
++import { readFakeInboxSince } from '../../packages/server/src/adapters/email.ts';
++import { findOrCreateUser } from '../../packages/server/src/auth/index.ts';
++import {
++  BILLING_ADVANCE_CURSOR,
++  BILLING_ADVANCE_EVERY_MS,
++  billingAdvanceMemory,
++  runBillingAdvance,
++} from '../../packages/server/src/billing/advance-job.ts';
++import {
++  BILLING_NOTICE_JOB,
++  BILLING_NOTICE_TOPIC,
++  billingNoticeJob,
++  noticeOf,
++} from '../../packages/server/src/jobs/billing-notice.ts';
++import { registerServerJobs } from '../../packages/server/src/jobs/index.ts';
++import { signInAs, testApp } from '../../packages/server/src/testing.ts';
++import {
++  billingUserTenant,
++  FULL_BUDGET,
++  setBilling,
++  usePolicy,
++} from '../../packages/server/test/billing/advance-support.ts';
++import {
++  billingRig,
++  ensureStandardPlan,
++  grantSelfService,
++  paidTenant,
++  planKeyOf,
++  testPlan,
++} from '../../packages/server/test/billing/support.ts';
++import { APP_HOST, ensureCrmTemplate, unique } from '../../packages/server/test/signup/support.ts';
++
++const DAY = 86_400_000;
++const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
++const say = (line: string) => console.log(line);
++
++/** The cases of KB3: each sets a tenant's overdue payment or trial end relative to now. */
++export const CASES = [
++  ...Array.from({ length: 14 }, (_, d) => `pd${d}`),
++  'restricted',
++  'shut',
++  'trial7',
++  'trial1',
++  'trialEnded',
++  'closed',
++] as const;
++
++/** The billing dates of a case at `now`: the policy is 14 days grace, shut after 30, trial read-only 30. */
++export function billingOf(
++  kase: string,
++  now = Date.now(),
++): { pastDueSince: Date | null; trialEndsAt: Date | null } {
++  const ago = (days: number) => new Date(now - days * DAY - 60_000);
++  const pd = /^pd(\d+)$/.exec(kase);
++  if (pd) return { pastDueSince: ago(Number(pd[1])), trialEndsAt: null };
++  switch (kase) {
++    case 'restricted':
++      return { pastDueSince: ago(20), trialEndsAt: null };
++    case 'shut':
++      return { pastDueSince: ago(45), trialEndsAt: null };
++    case 'trial7':
++      return { pastDueSince: null, trialEndsAt: new Date(now + 6.5 * DAY) };
++    case 'trial1':
++      return { pastDueSince: null, trialEndsAt: new Date(now + 0.5 * DAY) };
++    case 'trialEnded':
++      return { pastDueSince: null, trialEndsAt: ago(3) };
++    case 'closed':
++      return { pastDueSince: null, trialEndsAt: ago(35) };
++    default:
++      throw new Error(`unknown case "${kase}"`);
++  }
++}
++
++/** Lines of stdin, one at a time. */
++function commands(): AsyncIterator<string> {
++  return createInterface({ input: process.stdin })[Symbol.asyncIterator]();
++}
++
++// ---------- kb1 ----------
++
++async function trialSignup(): Promise<{ signupMs: number; provisionMs: number }> {
++  await ensureCrmTemplate();
++  const plan = unique('kbtrial');
++  await withConn('migrator', 'platform', async (c) => {
++    await c.query(`insert into platform.plans (key, name) values ($1, 'KB card-less trial')`, [
++      plan,
++    ]);
++    await c.query(
++      `insert into platform.plan_features (plan_key, feature_key)
++       select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,
++      [plan],
++    );
++    await c.query(
++      `insert into platform.trial_offers (id, scope, plan_key, days, card_required, created_by)
++       values (gen_random_uuid(), 'plan', $1, 14, false, gen_random_uuid())`,
++      [plan],
++    );
++  });
++  const email = `${unique('kbtrial')}@example.test`;
++  await findOrCreateUser(email);
++  const session = await signInAs(email, APP_HOST);
++  const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
++  const app = testApp();
++  const call = async (procedure: string, input: unknown) => {
++    const res = await app.fetch(
++      new Request(`https://${APP_HOST}/api/rpc/${procedure.split('.').join('/')}`, {
++        method: 'POST',
++        headers: {
++          origin: `https://${APP_HOST}`,
++          cookie: session.cookie,
++          'content-type': 'application/json',
++          'x-forwarded-for': ip,
++        },
++        body: JSON.stringify({ json: input }),
++      }),
++    );
++    const text = await res.text();
++    return { status: res.status, data: (text ? JSON.parse(text).json : undefined) as unknown };
++  };
++  const t0 = Date.now();
++  const started = await call('signup.start', {
++    workspaceName: 'KB Trial Ltd',
++    subdomain: unique('kbt'),
++    seats: 2,
++    planKey: plan,
++  });
++  if (started.status !== 200) throw new Error(`signup.start: ${started.status}`);
++  const { signupId, verify } = started.data as { signupId: string; verify?: boolean };
++  if (!verify) throw new Error('signup.start did not ask for the code of a card-less trial');
++  let code: string | undefined;
++  while (!code) {
++    const mail = (await readFakeInboxSince(email, t0)).at(-1);
++    code = mail?.subject.match(/\b(\d{6})\b/)?.[1];
++    if (!code) {
++      if (Date.now() - t0 > 30_000) throw new Error('no signup code in the fake inbox');
++      await sleep(100);
++    }
++  }
++  const v0 = Date.now();
++  const verified = await call('signup.verify', { signupId, code });
++  const provisionMs = Date.now() - v0;
++  if (verified.status !== 200 || (verified.data as { ok?: boolean })?.ok !== true) {
++    throw new Error(`signup.verify: ${verified.status} ${JSON.stringify(verified.data)}`);
++  }
++  for (;;) {
++    const status = await call('signup.status', { signupId });
++    if ((status.data as { handoffUrl?: string | null })?.handoffUrl) break;
++    if (Date.now() - t0 > 120_000) throw new Error('signup.status gave no hand-off');
++    await sleep(100);
++  }
++  return { signupMs: Date.now() - t0, provisionMs };
++}
++
++async function kb1(): Promise<void> {
++  const rig = await billingRig();
++  process.env.STRIPE_SECRET_KEY = '';
++  process.env.STRIPE_MOCK_URL = rig.mock.url;
++  try {
++    await ensureStandardPlan();
++    const plus = await testPlan(rig, 'kbplus', {
++      unitAmount: 2500,
++      features: ['core', 'builder', 'calendar.view'],
++    });
++    const other = await testPlan(rig, 'kbother', {
++      unitAmount: 2000,
++      features: ['core', 'builder', 'records.history'],
++    });
++    const paid = await paidTenant(rig, 2);
++    await grantSelfService(paid.tenantId);
++    const owner = await signInAs(paid.ownerEmail, paid.host);
++    say(`KB_READY ${JSON.stringify({ host: paid.host, cookie: owner.cookie, plus, other })}`);
++    const lines = commands();
++    for (;;) {
++      const next = await lines.next();
++      const command = next.done ? 'exit' : next.value.trim();
++      if (command === 'exit') break;
++      if (command === 'change') {
++        const at = Date.now();
++        const res = await testApp()
++          .as(owner, paid.host)
++          .call('billing.change', {
++            planKey: plus,
++            seats: 2,
++            prorationDate: Math.floor(Date.now() / 1000),
++          });
++        say(
++          `KB_CHANGED ${JSON.stringify({ at, status: res.status, plan: await planKeyOf(paid.tenantId) })}`,
++        );
++      } else if (command === 'webhook') {
++        const sub = await rig.stripe.subscriptions.retrieve(paid.subscriptionId);
++        const price = (await rig.stripe.prices.list({ lookup_keys: [other], limit: 1 })).data[0];
++        const at = Date.now();
++        // A change made at Stripe (portal, dashboard): the stand-in sends the event to the app.
++        await rig.stripe.subscriptions.update(paid.subscriptionId, {
++          items: [{ id: sub.items.data[0]?.id as string, price: price?.id as string, quantity: 2 }],
++          proration_behavior: 'create_prorations',
++        });
++        say(
++          `KB_CHANGED ${JSON.stringify({ at, status: 200, plan: await planKeyOf(paid.tenantId) })}`,
++        );
++      } else if (command === 'trial') {
++        say(`KB_TRIAL ${JSON.stringify(await trialSignup())}`);
++      } else {
++        throw new Error(`unknown command "${command}"`);
++      }
++    }
++  } finally {
++    await rig.close();
++  }
++}
++
++// ---------- poll ----------
++
++async function poll(config: {
++  host: string;
++  cookie: string;
++  feature: string;
++  timeoutMs: number;
++}): Promise<void> {
++  const app = testApp();
++  const features = async (): Promise<string[]> => {
++    const res = await app.as({ cookie: config.cookie }, config.host).call('me.get');
++    if (res.status !== 200) throw new Error(`me.get answered ${res.status}`);
++    return (res.data as { features: string[] }).features;
++  };
++  if ((await features()).includes(config.feature)) {
++    throw new Error(`the tenant has ${config.feature} before the change`);
++  }
++  say('KB_PRIMED');
++  const start = Date.now();
++  for (;;) {
++    await sleep(1000);
++    if ((await features()).includes(config.feature)) {
++      say(`KB_SEEN ${Date.now()}`);
++      return;
++    }
++    if (Date.now() - start > config.timeoutMs) {
++      say('KB_TIMEOUT');
++      return;
++    }
++  }
++}
++
++// ---------- seed ----------
++
++async function seed(config: { past: string[]; fresh: string[] }): Promise<void> {
++  const all = [
++    ...config.past.map((kase) => ({ kase, past: true })),
++    ...config.fresh.map((kase) => ({ kase, past: false })),
++  ];
++  const out: {
++    tenantId: string;
++    userId: string;
++    email: string;
++    case: string;
++    past: boolean;
++  }[] = [];
++  for (let i = 0; i < all.length; i += 10) {
++    const batch = all.slice(i, i + 10);
++    const made = await Promise.all(batch.map(() => billingUserTenant('kb')));
++    for (const [j, t] of made.entries()) {
++      const entry = batch[j] as { kase: string; past: boolean };
++      out.push({
++        tenantId: t.tenantId,
++        userId: t.userIds[0] as string,
++        email: t.emails[0] as string,
++        case: entry.kase,
++        past: entry.past,
++      });
++    }
++  }
++  await usePolicy(out.map((t) => t.tenantId));
++  const now = Date.now();
++  for (const t of out.filter((x) => x.past)) await setBilling(t.tenantId, billingOf(t.case, now));
++  say(`KB_TENANTS ${JSON.stringify(out)}`);
++}
++
++// ---------- sweep ----------
++
++async function sweep(config: { waves: { tenantId: string; case: string }[][] }): Promise<void> {
++  const memory = billingAdvanceMemory();
++  const cursor = Date.parse((await platformApi().job_cursor_get(BILLING_ADVANCE_CURSOR)) ?? '');
++  // The test clock: ten minutes per run, starting after the cursor's value.
++  let t = Math.max(Date.now(), Number.isFinite(cursor) ? cursor : 0);
++  let n = 0;
++  const lines = commands();
++  for (;;) {
++    const next = await lines.next();
++    const command = next.done ? 'exit' : next.value.trim();
++    if (command === 'exit') return;
++    if (command !== 'run') throw new Error(`unknown command "${command}"`);
++    const wave = config.waves[n] ?? [];
++    const now = Date.now();
++    for (const w of wave) await setBilling(w.tenantId, billingOf(w.case, now));
++    n += 1;
++    t += BILLING_ADVANCE_EVERY_MS;
++    const at = t;
++    const result = await runBillingAdvance(FULL_BUDGET, { now: () => new Date(at), memory });
++    say(
++      `KB_SWEEP ${JSON.stringify({
++        n,
++        wave: wave.length,
++        ran: result !== null,
++        advanced: result?.advanced.length ?? 0,
++        claimed: result?.claimed.length ?? 0,
++        handled: result?.handled ?? 0,
++        failed: result?.failed ?? 0,
++      })}`,
++    );
++  }
++}
++
++// ---------- worker ----------
++
++async function worker(): Promise<void> {
++  setTransactionLimitMs(30000); // a worker's transaction limit, as `pnpm worker`
++  await assertSafeDbRole('client');
++  assertDispatchConfigured();
++  // `billing.notice` first, so `registerServerJobs` keeps this definition (it skips a known job).
++  const job = defineJob({
++    name: BILLING_NOTICE_JOB,
++    queue: 'interactive',
++    feature: 'core',
++    handler: async (ctx) => {
++      await billingNoticeJob(ctx);
++      say(`KB_DONE ${noticeOf(ctx.event?.payload)?.key ?? '-'}`);
++    },
++  });
++  onEvent(BILLING_NOTICE_TOPIC, job);
++  registerServerJobs();
++  const handle = await startWorker({
++    role: 'client',
++    kind: 'worker',
++    queues: ['interactive', 'automation', 'bulk', 'pdf'],
++    dispatch: true,
++    build: null,
++  });
++  stopOnSignal(handle);
++  say(`ready ${process.pid}`);
++}
++
++if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
++  const mode = process.argv[2] ?? 'worker';
++  const config = JSON.parse(process.argv[3] ?? '{}');
++  if (mode === 'worker') {
++    await worker();
++  } else {
++    try {
++      if (mode === 'kb1') await kb1();
++      else if (mode === 'poll') await poll(config);
++      else if (mode === 'seed') await seed(config);
++      else if (mode === 'sweep') await sweep(config);
++      else throw new Error(`unknown mode "${mode}"`);
++      process.exit(0);
++    } catch (error) {
++      console.error(
++        `billing-worker ${mode}: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
++      );
++      process.exit(1);
++    }
++  }
++}
+diff --git a/tools/kpi/billing.mjs b/tools/kpi/billing.mjs
+new file mode 100644
+index 0000000..67fabb3
+--- /dev/null
++++ b/tools/kpi/billing.mjs
+@@ -0,0 +1,766 @@
++// `pnpm kpi:billing [--gate]`: KB1 to KB3, the KPIs of track T06B (autobuild/SPEC.md "KPIs of
++// this track"; docs/design/part-06.md section 9), measured against the real code. Built on the
++// pattern of `pnpm kpi:jobs` (tools/kpi/jobs.mjs): its own database, real worker processes, SIGKILL,
++// readings from rows.
++//
++//  1. Database `erp_billing_kpi` is dropped, created and migrated (`pnpm db:migrate` with its
++//     URLs). Every child is `node --import tsx tools/kpi/billing-worker.ts <mode>` with the local
++//     test environment (.env.test) pointed at that database and a fake inbox of the run.
++//  2. KB1 plan change: the Stripe stand-in, a tenant paying `standard` with
++//     `billing.self_service`, two more plans with prices at the stand-in. The plan is changed once
++//     through `billing.change` and once by a `customer.subscription.updated` the stand-in sends;
++//     each time a process of its own (a server that never hears of the change, primed before it)
++//     asks `me.get` once a second until the new plan's feature shows. Value: the larger time, s;
++//     target <= 60 s. The same rig then times a card-less trial signup (`signup.start`, the code
++//     of the fake inbox, `signup.verify`, `signup.status` until the hand-off) against K5's targets
++//     (information for K5, written in KB3's detail and a `KB-trial` row of docs/KPI_LOG.md).
++//  3. KB2 states: the stage matrix, the states, the staff matrix and the billing-role cases
++//     (`KB2_FILES`) run with Vitest's JSON reporter (`pnpm test:contract`, as K1 runs its suite);
++//     the value is the share of passing cases, a file that failed to load counting as one failed
++//     case. The detail gives the counts per file and K2 as "record matrices <K2> + track rows N/N".
++//  4. KB3 reminders: 200 tenants (`KB3_PAST` of them set before the migration statement, the rest
++//     in waves during the sweeps) spread over the policy's cases (`CASES`: a failed payment 0 to 13
++//     days ago, restricted, shut, card-less trials ending in 7 and 1 days, ended, closed). Before
++//     the first sweep the existing-tenant statements of 0641 and 0644 run as the migration ran them
++//     (one transaction: the stored states, then every notice due then inserted as sent). The sweep
++//     runs 50 times (one process, a clock that moves ten minutes per run) while the worker that
++//     sends `billing.notice` is killed with SIGKILL 5 times at random moments and started again.
++//     Readings: per notice, the claims (`billing.notice` audit rows) and the fake provider's
++//     messages per notice key and recipient (each message found through its idempotency marker).
++//
++// Writes KB1, KB2 and KB3 into autobuild/kpi.json and a row each (and the `KB-trial` row) into
++// docs/KPI_LOG.md (step from KB_STEP, default T06BS12). Exits 0 once measured; with `--gate`, 1 when
++// a reading misses its target. Exits 1 without a reading when the measurement itself broke (too
++// few tenants, sweeps or landed kills, no result). Removes its database, inbox folders and
++// processes at the end, also on SIGINT and SIGTERM.
++import { spawn, spawnSync } from 'node:child_process';
++import { createHash } from 'node:crypto';
++import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { parseEnv } from 'node:util';
++import { psql } from '../db/lib.mjs';
++import { logRow } from './k3.mjs';
++import { PROVISION_MAX_S, SIGNUP_MAX_S } from './k5.mjs';
++import { isMain, readKpi, repoRoot, writeReading } from './lib.mjs';
++
++export const DATABASE = 'erp_billing_kpi';
++export const KB1_MAX_S = 60;
++export const KB2_FILES = [
++  'packages/server/test/billing-stage/states.test.ts',
++  'packages/server/test/billing-stage/matrix.test.ts',
++  'packages/server-admin/test/staff-roles/matrix.test.ts',
++  'packages/server/test/billing/self-service.test.ts',
++  'packages/server/test/billing/checkout-tenant.test.ts',
++  'packages/server/test/isolation/billing.test.ts',
++];
++export const TENANTS = 200;
++export const SWEEPS = 50;
++export const KILLS = 5;
++/** The cases of KB3 (tools/kpi/billing-worker.ts `billingOf`). */
++export const CASES = [
++  ...Array.from({ length: 14 }, (_, d) => `pd${d}`),
++  'restricted',
++  'shut',
++  'trial7',
++  'trial1',
++  'trialEnded',
++  'closed',
++];
++/** Tenants set before the migration statement (two per case); the others come in waves. */
++export const KB3_PAST = 40;
++/** The sweeps that bring a wave of tenants (the rest find what is left). */
++export const WAVES = 40;
++
++export const TARGETS = {
++  KB1: "the new plan's features within 60 s of billing.change and of the webhook",
++  KB2: '100% of the stage matrix, states, staff matrix and billing-role cases',
++  KB3: '200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent',
++};
++
++const WORKER_FILE = join(repoRoot, 'tools', 'kpi', 'billing-worker.ts');
++/** How long a poller asks before it gives up (the time then counts as the reading). */
++const POLL_TIMEOUT_MS = 90_000;
++/** How long the last worker may take to send what is left after the last sweep. */
++const DRAIN_WAIT_MS = 240_000;
++const SWEEP_GAP_MS = 1500;
++
++const seconds = (ms) => Math.round(ms / 10) / 100;
++
++// ---------------------------------------------------------------------------------------------
++// The readings (pure).
++
++/**
++ * KB1. `changeMs`, `webhookMs`: the time from the change to the features showing in the other
++ * process; null when they never showed (then `waitedMs` counts). Throws without both times.
++ */
++export function kb1Reading({ changeMs, webhookMs, waitedMs = POLL_TIMEOUT_MS, extra = '' }) {
++  if (changeMs === undefined || webhookMs === undefined) {
++    throw new Error('KB1: a change was not measured');
++  }
++  const times = [changeMs ?? waitedMs, webhookMs ?? waitedMs];
++  if (times.some((t) => !Number.isFinite(t) || t < 0)) {
++    throw new Error(`KB1: unusable times ${JSON.stringify(times)}`);
++  }
++  const value = seconds(Math.max(...times));
++  const pass = changeMs !== null && webhookMs !== null && value <= KB1_MAX_S;
++  const shown = (ms) => (ms === null ? `not within ${seconds(waitedMs)} s` : `${seconds(ms)} s`);
++  const detail =
++    `billing.change -> features ${shown(changeMs)}, customer.subscription.updated -> features ` +
++    `${shown(webhookMs)} (me.get once a second in another process, its tenant state cached)${extra}`;
++  return { value, pass, detail };
++}
++
++/**
++ * KB2 from a Vitest JSON report: per file of `files` the passed and all cases; a file missing from
++ * the report or that failed to load counts as one failed case; skipped cases are not passed.
++ * `k2` is the K2 reading of autobuild/kpi.json (its value in %). Throws without a report.
++ */
++export function kb2Reading({ report, files = KB2_FILES, k2 }) {
++  if (!report || !Array.isArray(report.testResults)) throw new Error('KB2: no test report');
++  const perFile = files.map((file) => {
++    const found = report.testResults.find((r) => String(r.name).endsWith(file));
++    const results = found?.assertionResults ?? [];
++    const loadFailed =
++      !found ||
++      (found.status === 'failed' && results.every((a) => a.status !== 'failed')) ||
++      results.length === 0;
++    const passed = results.filter((a) => a.status === 'passed').length;
++    const total = results.length + (loadFailed ? 1 : 0);
++    return { file, passed, total, loadFailed };
++  });
++  const passed = perFile.reduce((s, f) => s + f.passed, 0);
++  const total = perFile.reduce((s, f) => s + f.total, 0);
++  if (total === 0) throw new Error('KB2: no case ran');
++  const value = Math.floor((passed / total) * 10000) / 100;
++  const pass = passed === total;
++  const k2Text =
++    k2 && k2.value !== null && k2.value !== undefined
++      ? `record matrices ${k2.value} %`
++      : 'record matrices not measured';
++  const detail =
++    `${passed} of ${total} cases pass: ` +
++    perFile
++      .map((f) => `${f.file} ${f.passed}/${f.total}${f.loadFailed ? ' (failed to load)' : ''}`)
++      .join(', ') +
++    `; K2: ${k2Text} + track rows ${passed}/${total}`;
++  return { value, pass, detail, perFile };
++}
++
++/** The idempotency key of a recipient's mail of a notice (`billingNoticeMailKey`). */
++export const mailKey = (tenantId, key, userId) => `billing-notice:${tenantId}:${key}:${userId}`;
++
++/**
++ * KB3. `notices`: per notice of the measured tenants `{ tenantId, key, kind, past, claims,
++ * attempts, sent }` (`past`: inserted by the migration statement); `recipients`: tenant id to the
++ * addresses its notices go to; `mails`: per message of the fake provider to a measured tenant
++ * `{ tenantId, key, to }` (`key` null when no notice's mail key leads to it); `kills`: the kills,
++ * `{ pid, gone, done, left }`. Throws when the run is too small to judge.
++ */
++export function kb3Reading({ tenants, sweeps, kills, notices, recipients, mails, extra = '' }) {
++  if (tenants < TENANTS) throw new Error(`KB3 had ${tenants} tenants, fewer than ${TENANTS}`);
++  if (sweeps < SWEEPS) throw new Error(`KB3 ran the sweep ${sweeps} times, fewer than ${SWEEPS}`);
++  const landed = kills.filter((k) => k.gone === true && k.done > 0 && k.left > 0);
++  if (landed.length < KILLS) {
++    throw new Error(
++      `KB3 landed ${landed.length} kills of a working worker with work left, fewer than ${KILLS}`,
++    );
++  }
++  const claimedNotices = notices.filter((n) => !n.past && n.claims > 0);
++  if (claimedNotices.length === 0) throw new Error('KB3: no notice was claimed');
++  const byNotice = new Map();
++  for (const m of mails) {
++    const id = `${m.tenantId}|${m.key}|${String(m.to).toLowerCase()}`;
++    byNotice.set(id, (byNotice.get(id) ?? 0) + 1);
++  }
++  const known = new Set(notices.map((n) => `${n.tenantId}|${n.key}`));
++  let twice = 0;
++  let duplicates = 0;
++  let missing = 0;
++  let past = 0;
++  let unsent = 0;
++  let unclaimed = 0;
++  const missingKeys = [];
++  for (const n of notices) {
++    if (!n.sent) unsent += 1;
++    const tos = recipients[n.tenantId] ?? [];
++    const counts = tos.map((to) => byNotice.get(`${n.tenantId}|${n.key}|${to.toLowerCase()}`) ?? 0);
++    const mailed = counts.reduce((s, c) => s + c, 0);
++    if (n.past) {
++      past += mailed;
++      if (n.claims > 0) twice += n.claims;
++      continue;
++    }
++    if (n.claims > 1 || n.attempts > 1) twice += Math.max(n.claims, n.attempts) - 1;
++    if (n.claims === 0) {
++      // An older reminder day the claim inserted as sent: never mailed.
++      unclaimed += mailed;
++      continue;
++    }
++    for (const c of counts) {
++      if (c === 0) {
++        missing += 1;
++        missingKeys.push(
++          `${n.key}${n.marker === 'lost' ? ' (provider marker without message)' : ''}`,
++        );
++      }
++      if (c > 1) duplicates += c - 1;
++    }
++  }
++  const stray = mails.filter((m) => m.key === null || !known.has(`${m.tenantId}|${m.key}`)).length;
++  const value = {
++    notices: claimedNotices.length,
++    twice,
++    duplicates,
++    past,
++    unsent,
++    missing,
++    stray: stray + unclaimed,
++  };
++  const pass =
++    twice === 0 &&
++    duplicates === 0 &&
++    past === 0 &&
++    unsent === 0 &&
++    missing === 0 &&
++    value.stray === 0;
++  const pids = landed.map((k) => `${k.pid} (${k.done} sent, ${k.left} open)`).join(', ');
++  const detail =
++    `${tenants} tenants, ${sweeps} sweeps, ${landed.length} kills with SIGKILL of a worker that had ` +
++    `sent notices while notices were open: ${pids}; ${claimedNotices.length} notices claimed and ` +
++    `${mails.length} mails; ${twice} claimed twice, ${duplicates} mails twice per notice key and ` +
++    `recipient, ${missing} recipients without their mail, ${past} mails for notices before the ` +
++    `migration (${notices.filter((n) => n.past).length} notices), ${unsent} left unsent, ` +
++    `${value.stray} mails of no claimed notice` +
++    (missingKeys.length ? ` (without mail: ${missingKeys.slice(0, 10).join(', ')})` : '') +
++    extra;
++  return { value, pass, detail };
++}
++
++/** The card-less trial signup against K5's targets (information, not a gate). */
++export function trialReading({ signupMs, provisionMs }) {
++  const pass = signupMs / 1000 <= SIGNUP_MAX_S && provisionMs / 1000 <= PROVISION_MAX_S;
++  return {
++    pass,
++    detail:
++      `card-less trial signup ${seconds(signupMs)} s (signup.start, code, signup.verify, hand-off), ` +
++      `provisioning ${seconds(provisionMs)} s; K5's targets signup <= ${SIGNUP_MAX_S} s, ` +
++      `provisioning <= ${PROVISION_MAX_S} s: ${pass ? 'inside' : 'outside'}`,
++  };
++}
++
++/** The test environment of the children, pointed at the measurement's database. */
++export function billingDbEnv(base = {}) {
++  const env = { ...base };
++  for (const [role, password] of [
++    ['client', 'erp_client_local'],
++    ['admin', 'erp_admin_local'],
++    ['migrator', 'erp_migrator_local'],
++  ]) {
++    const url = `postgres://erp_${role}:${password}@localhost:5432/${DATABASE}`;
++    env[`${role.toUpperCase()}_PLATFORM_DATABASE_URL`] = url;
++    env[`${role.toUpperCase()}_TENANT_DATABASE_URL`] = url;
++  }
++  env.DISPATCH_TENANT_DATABASE_URL = `postgres://erp_dispatch:erp_dispatch_local@localhost:5432/${DATABASE}`;
++  return env;
++}
++
++/** The statements of a migration file from the line that starts with `marker` to its end. */
++export function statementsFrom(file, marker) {
++  const text = readFileSync(file, 'utf8');
++  const at = text.indexOf(marker);
++  if (at < 0) throw new Error(`${file} has no "${marker}"`);
++  return text.slice(at);
++}
++
++/** The cases of `n` tenants, round robin over `CASES`. */
++export const casesFor = (n, offset = 0) =>
++  Array.from({ length: n }, (_, i) => CASES[(i + offset) % CASES.length]);
++
++/** `items` in `count` waves, as even as they go. */
++export function wavesOf(items, count) {
++  const waves = Array.from({ length: count }, () => []);
++  for (const [i, item] of items.entries()) waves[i % count].push(item);
++  return waves;
++}
++
++// ---------------------------------------------------------------------------------------------
++// The run.
++
++const started = Date.now();
++const since = () => `${((Date.now() - started) / 1000).toFixed(1)} s`;
++const log = (line) => console.log(`kpi:billing: ${line} (${since()})`);
++const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
++const children = new Set();
++const scratch = [];
++
++let baseEnv;
++function childEnv(inbox) {
++  if (!baseEnv) {
++    const parsed = parseEnv(readFileSync(join(repoRoot, '.env.test'), 'utf8'));
++    baseEnv = billingDbEnv({ ...process.env, ...parsed });
++    delete baseEnv.RESEND_API_KEY;
++    delete baseEnv.STRIPE_SECRET_KEY;
++    baseEnv.TSX_TSCONFIG_PATH = join(repoRoot, 'tools/dev/tsconfig.json');
++  }
++  return { ...baseEnv, FAKE_INBOX_DIR: inbox };
++}
++
++function spawnChild(mode, config, inbox) {
++  const proc = spawn(
++    process.execPath,
++    ['--import', 'tsx', WORKER_FILE, mode, JSON.stringify(config ?? {})],
++    { cwd: repoRoot, env: childEnv(inbox), stdio: ['pipe', 'pipe', 'pipe'] },
++  );
++  children.add(proc);
++  const lines = [];
++  const take = (stream, echo) => {
++    let rest = '';
++    stream.on('data', (chunk) => {
++      const parts = (rest + chunk.toString('utf8')).split('\n');
++      rest = parts.pop() ?? '';
++      for (const line of parts) {
++        if (!line) continue;
++        lines.push(line);
++        if (echo(line)) console.log(`  [${mode} ${proc.pid}] ${line.slice(0, 300)}`);
++      }
++    });
++  };
++  take(proc.stdout, (line) => /^(KB_(CHANGED|TRIAL|SEEN|TIMEOUT)|worker\.)/.test(line));
++  take(proc.stderr, () => true);
++  const exited = new Promise((resolve) => {
++    proc.once('exit', (code, signal) => {
++      children.delete(proc);
++      resolve({ code, signal });
++    });
++  });
++  const send = (line) => proc.stdin.write(`${line}\n`);
++  return { proc, pid: proc.pid, lines, exited, send };
++}
++
++async function until(what, probe, ms, every = 200) {
++  const end = Date.now() + ms;
++  for (;;) {
++    const value = await probe();
++    if (value) return value;
++    if (Date.now() > end) throw new Error(`${what}: not within ${ms / 1000} s`);
++    await sleep(every);
++  }
++}
++
++/** The first line after `from` that starts with `prefix`, as JSON (or text); rejects when the child exits. */
++async function lineOf(child, prefix, ms, from = 0) {
++  return until(
++    `${prefix} of pid ${child.pid}`,
++    async () => {
++      const line = child.lines.slice(from).find((l) => l.startsWith(prefix));
++      if (line !== undefined) {
++        const rest = line.slice(prefix.length).trim();
++        try {
++          return { value: JSON.parse(rest) };
++        } catch {
++          return { value: rest };
++        }
++      }
++      if (child.proc.exitCode !== null || child.proc.signalCode !== null) {
++        throw new Error(`pid ${child.pid} exited before ${prefix}`);
++      }
++      return null;
++    },
++    ms,
++    50,
++  ).then((r) => r.value);
++}
++
++async function stopChild(child) {
++  if (child.proc.exitCode !== null || child.proc.signalCode !== null) return;
++  child.proc.kill('SIGTERM');
++  const timer = setTimeout(() => child.proc.kill('SIGKILL'), 40_000);
++  await child.exited;
++  clearTimeout(timer);
++}
++
++function alive(pid) {
++  try {
++    process.kill(pid, 0);
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++const sql = (text) => psql(text, { db: DATABASE });
++const count = (text) => Number(sql(text));
++const json = (text) => JSON.parse(sql(text) || 'null');
++
++function runCommand(command, args, env) {
++  return new Promise((resolve) => {
++    const child = spawn(command, args, { cwd: repoRoot, stdio: 'inherit', env });
++    children.add(child);
++    child.once('exit', (code) => {
++      children.delete(child);
++      resolve(code ?? 1);
++    });
++  });
++}
++
++function dropDatabase() {
++  try {
++    psql(`drop database if exists ${DATABASE} with (force)`);
++  } catch (error) {
++    console.error(`kpi:billing: could not drop ${DATABASE}: ${error.message}`);
++  }
++}
++
++async function buildDatabase() {
++  const ensure = await runCommand(process.execPath, [join(repoRoot, 'tools/db/ensure.mjs')]);
++  if (ensure !== 0) throw new Error('tools/db/ensure.mjs failed');
++  dropDatabase();
++  psql(`create database ${DATABASE} owner erp_migrator`);
++  const env = billingDbEnv({ ...process.env });
++  const migrate = await runCommand('pnpm', ['db:migrate'], env);
++  if (migrate !== 0) throw new Error(`\`pnpm db:migrate\` on ${DATABASE} failed`);
++}
++
++function newInbox(name) {
++  const dir = mkdtempSync(join(tmpdir(), `kpi-billing-${name}-`));
++  scratch.push(dir);
++  return dir;
++}
++
++// ---------- KB1 and the trial ----------
++
++async function featureTime(ready, feature, kb1, command, inbox) {
++  const poller = spawnChild(
++    'poll',
++    { host: ready.host, cookie: ready.cookie, feature, timeoutMs: POLL_TIMEOUT_MS },
++    inbox,
++  );
++  await lineOf(poller, 'KB_PRIMED', 120_000);
++  const from = kb1.lines.length;
++  kb1.send(command);
++  const changed = await lineOf(kb1, 'KB_CHANGED', 120_000, from);
++  if (changed.status !== 200) throw new Error(`KB1 ${command} answered ${changed.status}`);
++  const seen = await until(
++    `KB1 poller of ${command}`,
++    async () => {
++      const line = poller.lines.find((l) => l.startsWith('KB_SEEN') || l === 'KB_TIMEOUT');
++      if (line) return line;
++      if (poller.proc.exitCode !== null && poller.proc.exitCode !== 0) {
++        throw new Error(`the poller of ${command} failed`);
++      }
++      return null;
++    },
++    POLL_TIMEOUT_MS + 30_000,
++  );
++  await poller.exited;
++  if (seen === 'KB_TIMEOUT') return { ms: null, plan: changed.plan };
++  const ms = Number(seen.slice('KB_SEEN '.length)) - changed.at;
++  return { ms, plan: changed.plan };
++}
++
++async function measureKb1() {
++  const inbox = newInbox('kb1');
++  const kb1 = spawnChild('kb1', {}, inbox);
++  try {
++    const ready = await lineOf(kb1, 'KB_READY', 180_000);
++    log(`KB1: a paying tenant on ${ready.host}; plans ${ready.plus} and ${ready.other}`);
++    const change = await featureTime(ready, 'calendar.view', kb1, 'change', inbox);
++    log(
++      `KB1: billing.change to ${change.plan}: ${change.ms === null ? 'never' : `${change.ms} ms`}`,
++    );
++    const webhook = await featureTime(ready, 'records.history', kb1, 'webhook', inbox);
++    log(`KB1: webhook to ${webhook.plan}: ${webhook.ms === null ? 'never' : `${webhook.ms} ms`}`);
++    const from = kb1.lines.length;
++    kb1.send('trial');
++    const trial = await lineOf(kb1, 'KB_TRIAL', 180_000, from);
++    kb1.send('exit');
++    await kb1.exited;
++    return {
++      kb1: kb1Reading({ changeMs: change.ms, webhookMs: webhook.ms }),
++      trial: trialReading(trial),
++    };
++  } finally {
++    await stopChild(kb1);
++  }
++}
++
++// ---------- KB2 ----------
++
++function measureKb2() {
++  const dir = newInbox('kb2');
++  const outFile = join(dir, 'report.json');
++  spawnSync('pnpm', ['test:contract', ...KB2_FILES, '--reporter=json', `--outputFile=${outFile}`], {
++    cwd: repoRoot,
++    stdio: ['ignore', 'inherit', 'inherit'],
++  });
++  const report = existsSync(outFile) ? JSON.parse(readFileSync(outFile, 'utf8')) : null;
++  return kb2Reading({ report, k2: readKpi().K2 });
++}
++
++// ---------- KB3 ----------
++
++/** The messages of the fake inbox: id to address. */
++function inboxMessages(dir) {
++  const out = new Map();
++  for (const name of readdirSync(dir)) {
++    if (!name.endsWith('.json')) continue;
++    const m = JSON.parse(readFileSync(join(dir, name), 'utf8'));
++    out.set(String(m.id), String(m.to));
++  }
++  return out;
++}
++
++/** The message id the fake provider stored for an idempotency key, or null. */
++function markerOf(dir, key) {
++  const file = join(dir, '.keys', createHash('sha256').update(key, 'utf8').digest('hex'));
++  return existsSync(file) ? readFileSync(file, 'utf8').trim() || null : null;
++}
++
++async function startWorkerChild(inbox) {
++  const child = spawnChild('worker', {}, inbox);
++  await lineOf(child, `ready ${child.pid}`, 90_000);
++  return child;
++}
++
++const unsentCount = (ids) =>
++  count(
++    `select count(*) from platform.billing_notices where sent_at is null and tenant_id = any(${ids})`,
++  );
++
++async function measureKb3() {
++  const inbox = newInbox('kb3');
++  const seeder = spawnChild(
++    'seed',
++    { past: casesFor(KB3_PAST), fresh: casesFor(TENANTS - KB3_PAST, 7) },
++    inbox,
++  );
++  const tenants = await lineOf(seeder, 'KB_TENANTS', 600_000);
++  await seeder.exited;
++  if (!Array.isArray(tenants) || tenants.length !== TENANTS) {
++    throw new Error(`seeded ${tenants?.length ?? 0} tenants, not ${TENANTS}`);
++  }
++  log(`KB3: ${tenants.length} tenants (${KB3_PAST} set before the migration statement)`);
++  const ids = `array[${tenants.map((t) => `'${t.tenantId}'`).join(',')}]::uuid[]`;
++
++  // The existing-tenant statements as the migration ran them, in one transaction.
++  // One string through `psql -c` is one transaction; its output is that of the last statement.
++  const migratedAt = psql(
++    `${statementsFrom(join(repoRoot, 'packages/db/migrations/platform/0641_billing_state.sql'), '-- Existing tenants:')}
++     ${statementsFrom(join(repoRoot, 'packages/db/migrations/platform/0644_billing_notices.sql'), '-- Notices for the past:')}
++     select now();`,
++    { db: DATABASE },
++  )
++    .split('\n')
++    .filter(Boolean)
++    .at(-1);
++  const pastCount = count(
++    `select count(*) from platform.billing_notices where tenant_id = any(${ids})`,
++  );
++  log(
++    `KB3: the existing-tenant statements ran at ${migratedAt}: ${pastCount} notices for the past inserted as sent`,
++  );
++
++  const fresh = tenants.filter((t) => !t.past).map((t) => ({ tenantId: t.tenantId, case: t.case }));
++  const sweeper = spawnChild('sweep', { waves: wavesOf(fresh, WAVES) }, inbox);
++  const sweeps = [];
++  const kills = [];
++  let sweepsDone = false;
++  let worker = await startWorkerChild(inbox);
++  const doneOf = (child) => child.lines.filter((l) => l.startsWith('KB_DONE ')).length;
++
++  const sweepLoop = async () => {
++    try {
++      for (let i = 1; i <= SWEEPS; i++) {
++        const from = sweeper.lines.length;
++        sweeper.send('run');
++        const result = await lineOf(sweeper, 'KB_SWEEP', 120_000, from);
++        sweeps.push(result);
++        if (result.failed > 0) log(`KB3: sweep ${i}: ${result.failed} notices failed`);
++        await sleep(SWEEP_GAP_MS);
++      }
++    } finally {
++      sweepsDone = true;
++    }
++  };
++
++  const killLoop = async () => {
++    while (kills.filter((k) => k.counted).length < KILLS) {
++      const pid = worker.pid;
++      // Wait for the worker's first sent notice, then a random moment.
++      const did = await until(
++        `worker ${pid} sends a notice`,
++        async () => doneOf(worker) > 0 || (sweepsDone && unsentCount(ids) === 0 ? 'idle' : false),
++        180_000,
++      );
++      if (did === 'idle') break;
++      await sleep(200 + Math.floor(Math.random() * 1800));
++      const left = unsentCount(ids);
++      worker.proc.kill('SIGKILL');
++      await worker.exited;
++      const kill = { pid, gone: !alive(pid), done: doneOf(worker), left };
++      kill.counted = kill.gone && kill.done > 0 && kill.left > 0;
++      kills.push(kill);
++      log(
++        `KB3: kill ${kills.filter((k) => k.counted).length}${kill.counted ? '' : ' (does not count)'}: ` +
++          `pid ${pid} killed with SIGKILL, ${kill.gone ? 'gone' : 'NOT gone'}, had sent ${kill.done} notices; ${left} open`,
++      );
++      worker = await startWorkerChild(inbox);
++    }
++  };
++
++  await Promise.all([sweepLoop(), killLoop()]);
++  log(
++    `KB3: ${sweeps.filter((s) => s.ran).length} of ${sweeps.length} sweeps ran; waiting for the worker to send what is left`,
++  );
++  const t0 = Date.now();
++  // The queue skips every job of a closed tenant (the sweep mailed those itself): their events stay open.
++  const openEvents = () => {
++    const closed = sql(
++      `select coalesce(string_agg(quote_literal(id::text), ','), '') from platform.tenants where status = 'closed'`,
++    );
++    return count(
++      `select count(*) from tenant.outbox where topic = 'billing.notice' and processed_at is null
++          and tenant_id = any(${ids})${closed ? ` and tenant_id::text not in (${closed})` : ''}`,
++    );
++  };
++  while (Date.now() - t0 < DRAIN_WAIT_MS && (unsentCount(ids) > 0 || openEvents() > 0)) {
++    await sleep(2000);
++  }
++  // A few seconds more: a job that sent its mail and marked the notice may still be finishing.
++  await sleep(3000);
++  log(`KB3: ${unsentCount(ids)} notices unsent after ${Math.round((Date.now() - t0) / 1000)} s`);
++  await stopChild(worker);
++  sweeper.send('exit');
++  await sweeper.exited;
++
++  const notices = (
++    json(
++      `select coalesce(json_agg(json_build_object(
++                'tenantId', n.tenant_id, 'key', n.key, 'kind', n.kind, 'attempts', n.attempts,
++                'sent', n.sent_at is not null,
++                'past', n.claimed_at <= '${migratedAt}'::timestamptz)), '[]')
++         from platform.billing_notices n where n.tenant_id = any(${ids})`,
++    ) ?? []
++  ).map((n) => ({ ...n, claims: 0 }));
++  const claims =
++    json(
++      `select coalesce(json_agg(json_build_object('tenantId', tenant_id, 'key', k, 'n', n)), '[]')
++         from (select tenant_id, detail->>'key' as k, count(*) as n from tenant.audit_log
++                where action = 'billing.notice' and tenant_id = any(${ids})
++                group by 1, 2) x`,
++    ) ?? [];
++  for (const c of claims) {
++    const n = notices.find((x) => x.tenantId === c.tenantId && x.key === c.key);
++    if (n) n.claims = Number(c.n);
++  }
++  const recipients = Object.fromEntries(tenants.map((t) => [t.tenantId, [t.email]]));
++  const userOf = Object.fromEntries(tenants.map((t) => [t.tenantId, t.userId]));
++  const tenantOfAddress = new Map(tenants.map((t) => [t.email.toLowerCase(), t.tenantId]));
++  const messages = inboxMessages(inbox);
++  const attributed = new Map();
++  for (const n of notices) {
++    const id = markerOf(inbox, mailKey(n.tenantId, n.key, userOf[n.tenantId]));
++    // `lost`: the fake provider claimed the key but holds no message for it.
++    n.marker = id === null ? 'none' : messages.has(id) ? 'message' : 'lost';
++    if (id && messages.has(id)) attributed.set(id, { tenantId: n.tenantId, key: n.key });
++  }
++  const mails = [];
++  for (const [id, to] of messages) {
++    const tenantId = tenantOfAddress.get(to.toLowerCase());
++    if (!tenantId) continue;
++    const a = attributed.get(id);
++    mails.push({ tenantId, key: a && a.tenantId === tenantId ? a.key : null, to });
++  }
++  return kb3Reading({
++    tenants: tenants.length,
++    sweeps: sweeps.filter((s) => s.ran).length,
++    kills,
++    notices,
++    recipients,
++    mails,
++  });
++}
++
++// ---------- main ----------
++
++async function stopAll() {
++  await Promise.all(
++    [...children].map(
++      (proc) =>
++        new Promise((resolve) => {
++          if (proc.exitCode !== null || proc.signalCode !== null) return resolve();
++          proc.once('exit', resolve);
++          proc.kill('SIGTERM');
++          setTimeout(() => proc.kill('SIGKILL'), 20_000).unref();
++        }),
++    ),
++  );
++}
++
++function cleanUp() {
++  dropDatabase();
++  for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
++}
++
++async function main() {
++  const gate = process.argv.includes('--gate');
++  const step = process.env.KB_STEP || 'T06BS12';
++  for (const signal of ['SIGINT', 'SIGTERM']) {
++    process.once(signal, () => {
++      for (const proc of children) proc.kill('SIGKILL');
++      cleanUp();
++      process.exit(1);
++    });
++  }
++  let readings;
++  let trial;
++  try {
++    log(`building ${DATABASE}`);
++    await buildDatabase();
++    const kb1 = await measureKb1();
++    trial = kb1.trial;
++    log(`KB1: ${kb1.kb1.detail}`);
++    log(`trial: ${trial.detail}`);
++    const KB2 = measureKb2();
++    log(`KB2: ${KB2.detail}`);
++    const KB3 = await measureKb3();
++    KB3.detail += `; ${trial.detail}`;
++    readings = { KB1: kb1.kb1, KB2, KB3 };
++  } catch (error) {
++    console.error(
++      `kpi:billing: ${error instanceof Error ? error.message : error}; no reading recorded`,
++    );
++    await stopAll();
++    cleanUp();
++    process.exit(1);
++  }
++  await stopAll();
++  cleanUp();
++  const total = since();
++  const date = new Date().toISOString().slice(0, 10);
++  for (const [id, r] of Object.entries(readings)) {
++    const shown = typeof r.value === 'object' ? JSON.stringify(r.value) : r.value;
++    console.log(`${id}: ${shown}; ${r.detail}; target ${r.pass ? 'met' : 'missed'}`);
++    writeReading(id, { value: r.value, pass: r.pass, detail: r.detail, target: TARGETS[id] });
++    const reading =
++      id === 'KB1'
++        ? `${r.value} s (the larger of billing.change and the webhook)`
++        : id === 'KB2'
++          ? `${r.value} % (${r.detail.split(':')[0]})`
++          : `${r.value.notices} notices: ${r.value.twice} claimed twice, ${r.value.duplicates} mails twice, ${r.value.past} for the past, ${r.value.unsent} unsent, ${r.value.missing} missing, ${r.value.stray} stray`;
++    logRow(
++      repoRoot,
++      `| ${date} | ${step} | ${id} | ${reading} | ${r.pass ? 'target met' : 'target missed'}; pnpm kpi:billing (whole run ${total}) |`,
++    );
++  }
++  logRow(
++    repoRoot,
++    `| ${date} | ${step} | KB-trial | ${trial.detail.split(';')[0]} | information for K5 (${trial.pass ? 'inside' : 'outside'} its targets); pnpm kpi:billing |`,
++  );
++  console.log(`kpi:billing: no ${DATABASE} database left; done in ${total}`);
++  const missed = Object.values(readings).some((r) => !r.pass);
++  process.exit(gate && missed ? 1 : 0);
++}
++
++if (isMain(import.meta.url)) await main();
+diff --git a/tools/kpi/test/billing.test.ts b/tools/kpi/test/billing.test.ts
+new file mode 100644
+index 0000000..14ef0cc
+--- /dev/null
++++ b/tools/kpi/test/billing.test.ts
+@@ -0,0 +1,293 @@
++// Tests of the KB1 to KB3 verdicts of `pnpm kpi:billing` (tools/kpi/billing.mjs): a duplicate mail
++// for one notice key and recipient, a mail for a notice before the migration, a notice left unsent,
++// a run with fewer than five landed kills, a KB1 time over 60 s and a KB2 file that failed to load
++// each fail the gate (or are refused as too small to judge); one complete run passes. The
++// measurement itself (the database, the stand-in, worker processes) is not run here.
++import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { describe, expect, it } from 'vitest';
++import { localDbEnv } from '../../../packages/db/src/env.ts';
++import {
++  billingDbEnv,
++  CASES,
++  casesFor,
++  DATABASE,
++  KB2_FILES,
++  KILLS,
++  kb1Reading,
++  kb2Reading,
++  kb3Reading,
++  mailKey,
++  SWEEPS,
++  statementsFrom,
++  TENANTS,
++  trialReading,
++  wavesOf,
++} from '../billing.mjs';
++import { CASES as WORKER_CASES } from '../billing-worker.ts';
++import { record } from '../lib.mjs';
++
++type Notice = {
++  tenantId: string;
++  key: string;
++  kind: string;
++  past: boolean;
++  claims: number;
++  attempts: number;
++  sent: boolean;
++};
++type Mail = { tenantId: string; key: string | null; to: string };
++
++const landed = (n = KILLS) =>
++  Array.from({ length: n }, (_, i) => ({ pid: 2000 + i, gone: true, done: 4, left: 30 }));
++
++/** A run that passes: three tenants, a claimed notice each mailed once, one past notice, one skipped day. */
++function passingRun() {
++  const notices: Notice[] = [
++    {
++      tenantId: 't1',
++      key: 'past_due:2026-12-18:d0',
++      kind: 'payment_failed',
++      past: false,
++      claims: 1,
++      attempts: 1,
++      sent: true,
++    },
++    {
++      tenantId: 't2',
++      key: 'trial:2026-12-25:b7',
++      kind: 'trial_ending',
++      past: false,
++      claims: 1,
++      attempts: 1,
++      sent: true,
++    },
++    {
++      tenantId: 't3',
++      key: 'restricted:2026-12-01',
++      kind: 'restricted',
++      past: true,
++      claims: 0,
++      attempts: 1,
++      sent: true,
++    },
++    {
++      tenantId: 't1',
++      key: 'past_due:2026-12-18:d3',
++      kind: 'payment_failed',
++      past: false,
++      claims: 0,
++      attempts: 1,
++      sent: true,
++    },
++  ];
++  const recipients = { t1: ['a@x.test'], t2: ['b@x.test'], t3: ['c@x.test'] };
++  const mails: Mail[] = [
++    { tenantId: 't1', key: 'past_due:2026-12-18:d0', to: 'a@x.test' },
++    { tenantId: 't2', key: 'trial:2026-12-25:b7', to: 'b@x.test' },
++  ];
++  return { tenants: TENANTS, sweeps: SWEEPS, kills: landed(), notices, recipients, mails };
++}
++
++function gate(id: string, reading: { value: unknown; pass: boolean; detail: string }) {
++  const root = mkdtempSync(join(tmpdir(), 'kpi-billing-'));
++  try {
++    return record(id, reading, ['node', 'billing.mjs', '--gate'], root).exitCode;
++  } finally {
++    rmSync(root, { recursive: true, force: true });
++  }
++}
++
++describe('the database and the cases', () => {
++  it('the children use the jobs URLs pattern with the measurement database', () => {
++    const env = billingDbEnv();
++    const jobs = localDbEnv('jobs');
++    for (const name of Object.keys(jobs)) {
++      expect(env[name]).toBe(String(jobs[name]).replace('erp_jobs_kpi', DATABASE));
++    }
++    expect(DATABASE).toMatch(/^erp_.*billing/);
++  });
++
++  it('the harness and the worker know the same cases; the waves keep every tenant once', () => {
++    expect(CASES).toEqual([...WORKER_CASES]);
++    const cases = casesFor(160, 7);
++    expect(new Set(cases)).toEqual(new Set(CASES));
++    const waves = wavesOf(cases, 40);
++    expect(waves).toHaveLength(40);
++    expect(waves.flat().sort()).toEqual([...cases].sort());
++  });
++
++  it('takes the existing-tenant statements from the migration files', () => {
++    const dir = mkdtempSync(join(tmpdir(), 'kpi-billing-sql-'));
++    try {
++      const file = join(dir, 'm.sql');
++      writeFileSync(file, 'create table a();\n-- Existing tenants: x\nupdate a set b = 1;\n');
++      expect(statementsFrom(file, '-- Existing tenants:')).toBe(
++        '-- Existing tenants: x\nupdate a set b = 1;\n',
++      );
++      expect(() => statementsFrom(file, '-- Notices for the past:')).toThrow();
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++
++  it('the mail key is the one of billing.notice', () => {
++    expect(mailKey('t', 'restricted:2026-12-01', 'u')).toBe(
++      'billing-notice:t:restricted:2026-12-01:u',
++    );
++  });
++});
++
++describe('KB1', () => {
++  it('passes within 60 s and takes the larger time', () => {
++    const r = kb1Reading({ changeMs: 31_200, webhookMs: 29_800 });
++    expect(r).toMatchObject({ value: 31.2, pass: true });
++    expect(gate('KB1', r)).toBe(0);
++  });
++
++  it('fails over 60 s', () => {
++    const r = kb1Reading({ changeMs: 12_000, webhookMs: 61_500 });
++    expect(r).toMatchObject({ value: 61.5, pass: false });
++    expect(gate('KB1', r)).toBe(1);
++  });
++
++  it('fails when the features never showed', () => {
++    const r = kb1Reading({ changeMs: null, webhookMs: 5_000, waitedMs: 90_000 });
++    expect(r.pass).toBe(false);
++    expect(r.value).toBe(90);
++    expect(gate('KB1', r)).toBe(1);
++  });
++
++  it('refuses a run without both times', () => {
++    expect(() => kb1Reading({ changeMs: 1000 })).toThrow(/not measured/);
++  });
++});
++
++describe('KB2', () => {
++  const file = (name: string, statuses: string[], status = 'passed') => ({
++    name: `/repo/${name}`,
++    status,
++    assertionResults: statuses.map((s, i) => ({ title: `case ${i}`, status: s })),
++  });
++  const allPass = () => ({
++    testResults: KB2_FILES.map((f) => file(f, ['passed', 'passed', 'passed'])),
++  });
++
++  it('passes at 100 % with the counts per file and the K2 line', () => {
++    const r = kb2Reading({ report: allPass(), k2: { value: 100 } });
++    expect(r).toMatchObject({ value: 100, pass: true });
++    expect(r.detail).toContain('packages/server-admin/test/staff-roles/matrix.test.ts 3/3');
++    expect(r.detail).toContain('K2: record matrices 100 % + track rows 18/18');
++    expect(gate('KB2', r)).toBe(0);
++  });
++
++  it('a file that failed to load counts as a failed case', () => {
++    const report = allPass();
++    report.testResults[2] = file(KB2_FILES[2] as string, [], 'failed');
++    const r = kb2Reading({ report, k2: { value: 100 } });
++    expect(r.pass).toBe(false);
++    expect(r.detail).toContain('0/1 (failed to load)');
++    expect(r.value).toBeCloseTo((15 / 16) * 100, 1);
++    expect(gate('KB2', r)).toBe(1);
++  });
++
++  it('a file missing from the report, a failed and a skipped case fail', () => {
++    const missing = allPass();
++    missing.testResults.pop();
++    expect(kb2Reading({ report: missing, k2: undefined }).pass).toBe(false);
++    const failed = allPass();
++    failed.testResults[0] = file(KB2_FILES[0] as string, ['passed', 'failed']);
++    expect(kb2Reading({ report: failed, k2: undefined }).pass).toBe(false);
++    const skipped = allPass();
++    skipped.testResults[0] = file(KB2_FILES[0] as string, ['passed', 'skipped']);
++    expect(kb2Reading({ report: skipped, k2: undefined }).pass).toBe(false);
++  });
++
++  it('refuses a run without a report', () => {
++    expect(() => kb2Reading({ report: null, k2: undefined })).toThrow(/no test report/);
++  });
++});
++
++describe('KB3', () => {
++  it('passes when every notice is claimed and mailed once, none for the past, none unsent', () => {
++    const r = kb3Reading(passingRun());
++    expect(r.value).toEqual({
++      notices: 2,
++      twice: 0,
++      duplicates: 0,
++      past: 0,
++      unsent: 0,
++      missing: 0,
++      stray: 0,
++    });
++    expect(r.pass).toBe(true);
++    expect(gate('KB3', r)).toBe(0);
++  });
++
++  it('fails on a duplicate mail for one notice key and recipient', () => {
++    const run = passingRun();
++    run.mails.push({ tenantId: 't1', key: 'past_due:2026-12-18:d0', to: 'A@x.test' });
++    const r = kb3Reading(run);
++    expect(r.value.duplicates).toBe(1);
++    expect(r.pass).toBe(false);
++    expect(gate('KB3', r)).toBe(1);
++  });
++
++  it('fails on a mail for a notice before the migration', () => {
++    const run = passingRun();
++    run.mails.push({ tenantId: 't3', key: 'restricted:2026-12-01', to: 'c@x.test' });
++    const r = kb3Reading(run);
++    expect(r.value.past).toBe(1);
++    expect(r.pass).toBe(false);
++    expect(gate('KB3', r)).toBe(1);
++  });
++
++  it('fails on a notice left unsent', () => {
++    const run = passingRun();
++    (run.notices[1] as Notice).sent = false;
++    const r = kb3Reading(run);
++    expect(r.value.unsent).toBe(1);
++    expect(gate('KB3', r)).toBe(1);
++  });
++
++  it('fails on a notice claimed twice, a recipient without mail and a mail of no claimed notice', () => {
++    const twice = passingRun();
++    (twice.notices[0] as Notice).claims = 2;
++    expect(kb3Reading(twice).value.twice).toBe(1);
++    expect(kb3Reading(twice).pass).toBe(false);
++    const missing = passingRun();
++    missing.mails.pop();
++    expect(kb3Reading(missing).value.missing).toBe(1);
++    expect(kb3Reading(missing).pass).toBe(false);
++    const stray = passingRun();
++    stray.mails.push({ tenantId: 't2', key: null, to: 'b@x.test' });
++    stray.mails.push({ tenantId: 't1', key: 'past_due:2026-12-18:d3', to: 'a@x.test' });
++    expect(kb3Reading(stray).value.stray).toBe(2);
++    expect(kb3Reading(stray).pass).toBe(false);
++  });
++
++  it('refuses a run with fewer than five landed kills, tenants or sweeps', () => {
++    const fewKills = passingRun();
++    fewKills.kills = [
++      ...landed(KILLS - 1),
++      { pid: 1, gone: true, done: 0, left: 10 },
++      { pid: 2, gone: true, done: 3, left: 0 },
++      { pid: 3, gone: false, done: 3, left: 10 },
++    ];
++    expect(() => kb3Reading(fewKills)).toThrow(/landed 4 kills/);
++    expect(() => kb3Reading({ ...passingRun(), tenants: TENANTS - 1 })).toThrow(/tenants/);
++    expect(() => kb3Reading({ ...passingRun(), sweeps: SWEEPS - 1 })).toThrow(/sweep/);
++    const nothing = passingRun();
++    for (const n of nothing.notices) n.claims = 0;
++    expect(() => kb3Reading(nothing)).toThrow(/no notice/);
++  });
++});
++
++describe('the trial signup', () => {
++  it("is compared with K5's targets", () => {
++    expect(trialReading({ signupMs: 4200, provisionMs: 900 }).pass).toBe(true);
++    expect(trialReading({ signupMs: 61_000, provisionMs: 900 }).pass).toBe(false);
++    expect(trialReading({ signupMs: 4200, provisionMs: 5100 }).pass).toBe(false);
++  });
++});

@@ -9,7 +9,12 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AskModelInput, type MockFixture, setMockFixtures } from '../../src/adapters/model.ts';
+import {
+  type AskModelInput,
+  type MockFixture,
+  ModelUnavailableError,
+  setMockFixtures,
+} from '../../src/adapters/model.ts';
 import {
   countDaily,
   DEFAULT_DAILY_REQUESTS,
@@ -29,6 +34,7 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { seedPlan } from '../request-path/support.ts';
+import { grant } from './support.ts';
 
 // Every model turn goes through this spy, so the tests read what the model was given.
 // The conversation is copied at each call: the loop goes on extending its own array.
@@ -53,7 +59,7 @@ interface Asked {
   stopped: 'done' | 'step_limit';
   steps: number;
   code?: string;
-  data?: { issues?: { path: string; code: string }[] };
+  data?: { issues?: { path: string; code: string }[]; model?: string; reason?: string };
 }
 
 const fixtures: MockFixture[] = readdirSync(join(import.meta.dirname, 'fixtures'))
@@ -94,23 +100,6 @@ const lastResults = () => {
   return last ? resultsOf(last) : [];
 };
 
-/** Turns the feature on for a tenant before its first call (the tenant state is cached). */
-async function grant(tenantId: string, limits: Record<string, number> = {}): Promise<void> {
-  await withConn('migrator', 'platform', async (c) => {
-    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-      'ai.chat',
-    ]);
-    await c.query(
-      `insert into platform.tenant_overrides (tenant_id, features, limits)
-       values ($1, '{"ai.chat": true}'::jsonb, $2::jsonb)
-       on conflict (tenant_id) do update
-         set features = platform.tenant_overrides.features || '{"ai.chat": true}'::jsonb,
-             limits = platform.tenant_overrides.limits || $2::jsonb`,
-      [tenantId, JSON.stringify(limits)],
-    );
-  });
-}
-
 const deal = (name: string, amount: number) => ({
   [NAME]: name,
   [STAGE]: 'lead',
@@ -122,15 +111,18 @@ const createDeal = async (w: Workspace, values: Record<string, unknown>) => {
 };
 
 let plain: Workspace;
+let euWs: Workspace;
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
   ws = await crmWorkspace();
   other = await crmWorkspace();
   capped = await crmWorkspace();
   plain = await crmWorkspace(await seedPlan(['core', 'builder']));
-  await grant(ws.tenantId);
-  await grant(other.tenantId);
-  await grant(capped.tenantId, { aiRequests: 2 });
+  euWs = await crmWorkspace();
+  await grant(euWs.tenantId, { 'ai.chat': true, 'ai.route_eu': true });
+  await grant(ws.tenantId, { 'ai.chat': true });
+  await grant(other.tenantId, { 'ai.chat': true });
+  await grant(capped.tenantId, { 'ai.chat': true }, { aiRequests: 2 });
   await createDeal(ws, deal('Alpha deal', 123_457));
   await createDeal(ws, deal('Injected', 1_000));
   await createDeal(other, deal('Other tenant deal', 987_654));
@@ -325,6 +317,39 @@ describe('the limits', () => {
     expect(metric('ai_requests')).toBe(1);
     expect(metric('ai_tokens')).toBeGreaterThan(0);
     expect(metric('api_calls')).toBe(1);
+    // Two turns, counted per turn: the total is input plus output, and the task's own total.
+    expect(turns).toHaveBeenCalledTimes(2);
+    expect(metric('ai_input_tokens')).toBeGreaterThan(0);
+    expect(metric('ai_output_tokens')).toBeGreaterThan(0);
+    expect(metric('ai_tokens')).toBe(metric('ai_input_tokens') + metric('ai_output_tokens'));
+    expect(metric('ai_tokens.chat')).toBe(metric('ai_tokens'));
+    // The stand-in has no cache: those metrics are not added at all.
+    expect(mine.some((u) => u.metric === 'ai_cache_read_tokens')).toBe(false);
+    expect(mine.some((u) => u.metric === 'ai_cache_write_tokens')).toBe(false);
+  });
+
+  it('keeps the tokens of the turns made when the model fails after one turn', async () => {
+    const real = turns.getMockImplementation();
+    if (!real) throw new Error('test: the model spy has no implementation');
+    turns.mockImplementation(async (input) => {
+      if (turns.mock.calls.length >= 2) throw new ModelUnavailableError('provider');
+      return real(input);
+    });
+    try {
+      const res = await ask(ws.members.admin, 'How many deals do we have?');
+      expect(res.status).toBe(503);
+    } finally {
+      turns.mockImplementation(real);
+    }
+    const metric = (name: string) =>
+      usage
+        .filter((u) => u.tenantId === ws.tenantId && u.metric === name)
+        .reduce((n, u) => n + u.value, 0);
+    expect(turns).toHaveBeenCalledTimes(2);
+    expect(metric('ai_requests')).toBe(1);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
+    expect(metric('ai_tokens')).toBe(metric('ai_input_tokens') + metric('ai_output_tokens'));
+    expect(metric('ai_tokens.chat')).toBe(metric('ai_tokens'));
   });
 
   it('refuses the call past limits.aiRequests with a clear error and does not ask the model', async () => {
@@ -354,6 +379,136 @@ describe('the limits', () => {
     expect(await countDaily(newId(), 3, day)).toBe(true);
     expect(await countDaily(tenant, 3, new Date('2031-03-05T00:00:01Z'))).toBe(true);
     expect(await countDaily(newId(), 0, day)).toBe(false);
+  });
+});
+
+describe('a declined question and an unreachable provider (T13CS02)', () => {
+  const metric = (name: string) =>
+    usage
+      .filter((u) => u.tenantId === ws.tenantId && u.metric === name)
+      .reduce((n, u) => n + u.value, 0);
+
+  it('answers AI_DECLINED 422 with the model when the model declines, and counts the request', async () => {
+    setMockFixtures([...fixtures, { match: 'please decline', steps: [{ refusal: true }] }]);
+    const res = await ask(ws.members.admin, 'Please decline this');
+    expect(res.status).toBe(422);
+    expect(res.data.code).toBe('AI_DECLINED');
+    expect(res.data.data).toEqual({ model: 'mock' });
+    expect(turns).toHaveBeenCalledTimes(1);
+    expect(metric('ai_requests')).toBe(1);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
+  });
+
+  it('answers AI_UNAVAILABLE 503 with reason provider when the provider is overloaded', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    const provider = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            type: 'error',
+            error: { type: 'overloaded_error', message: 'Overloaded' },
+          }),
+          {
+            status: 529,
+            // No wait between the SDK's retries.
+            headers: { 'content-type': 'application/json', 'retry-after-ms': '0' },
+          },
+        ),
+    );
+    vi.stubGlobal('fetch', provider);
+    try {
+      const res = await ask(ws.members.admin, 'How many deals do we have?');
+      expect(res.status).toBe(503);
+      expect(res.data.code).toBe('AI_UNAVAILABLE');
+      expect(res.data.data).toEqual({ reason: 'provider' });
+      // The SDK's own retries ran before the adapter gave up.
+      expect(provider.mock.calls.length).toBeGreaterThan(1);
+      expect(metric('ai_requests')).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+  it('counts the tokens of a declined first ask when the fallback cannot be reached', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const answers = [
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'msg_1',
+            type: 'message',
+            role: 'assistant',
+            model: 'model-under-test',
+            content: [],
+            stop_reason: 'refusal',
+            stop_sequence: null,
+            usage: { input_tokens: 30, output_tokens: 2 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ...Array.from(
+        { length: 3 },
+        () => () =>
+          new Response(
+            JSON.stringify({
+              type: 'error',
+              error: { type: 'overloaded_error', message: 'Overloaded' },
+            }),
+            {
+              status: 529,
+              headers: { 'content-type': 'application/json', 'retry-after-ms': '0' },
+            },
+          ),
+      ),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const next = answers.shift();
+        if (!next) throw new Error('test: no stubbed answer left');
+        return next();
+      }),
+    );
+    try {
+      const res = await ask(ws.members.admin, 'How many deals do we have?');
+      expect(res.status).toBe(503);
+      expect(res.data.data).toEqual({ reason: 'provider' });
+      expect(answers).toHaveLength(0);
+      expect(metric('ai_requests')).toBe(1);
+      expect(metric('ai_tokens')).toBe(32);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('the route of the tenant (T13CS08)', () => {
+  it('asks a tenant granted ai.route_eu on the eu route (stand-in mock-eu), another tenant on the default route (mock)', async () => {
+    const eu = await okAsk(euWs.members.admin, 'How many deals do we have?', euWs);
+    expect(eu.stopped).toBe('done');
+    expect(inputs().length).toBeGreaterThan(0);
+    expect(inputs().every((i) => i.route === 'eu')).toBe(true);
+    const euTurns = await Promise.all(turns.mock.results.map((r) => r.value));
+    expect(euTurns.map((t) => t.model)).toEqual(euTurns.map(() => 'mock-eu'));
+
+    turns.mockClear();
+    seen.length = 0;
+    await okAsk(ws.members.admin, 'How many deals do we have?');
+    expect(inputs().every((i) => i.route === 'default')).toBe(true);
+    const defaultTurns = await Promise.all(turns.mock.results.map((r) => r.value));
+    expect(defaultTurns.length).toBeGreaterThan(0);
+    expect(defaultTurns.map((t) => t.model)).toEqual(defaultTurns.map(() => 'mock'));
+  });
+
+  it('names mock-eu when the model declines a question of the eu tenant', async () => {
+    setMockFixtures([...fixtures, { match: 'please decline', steps: [{ refusal: true }] }]);
+    const res = await ask(euWs.members.admin, 'Please decline this', euWs);
+    expect(res.status).toBe(422);
+    expect(res.data.data).toEqual({ model: 'mock-eu' });
   });
 });
 
