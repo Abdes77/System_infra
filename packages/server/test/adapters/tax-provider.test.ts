@@ -793,6 +793,36 @@ describe('fake driver', () => {
     ]);
   });
 
+  it('refuses a second full reversal of a transaction whose lines are all of amount 0', async () => {
+    const driver = fakeTaxProvider({ dir: freshDir(), now: fixedNow });
+    const calc = await driver.calculate(WEST, {
+      ...caRequest(),
+      lines: [{ reference: 'z-1', amount: 0, quantity: '1', taxCode: 'txcd_99999999' }],
+    });
+    if (!calc.ok) throw new Error(`calculate failed: ${calc.kind} ${calc.detail}`);
+    expect(calc.totalTax).toBe(0);
+    const tx = await driver.recordTransaction(WEST, {
+      calculationId: calc.calculationId,
+      reference: 'inv-z1',
+    });
+    if (!tx.ok) throw new Error(`record failed: ${tx.kind} ${tx.detail}`);
+    const first = await driver.reverseTransaction(WEST, {
+      transactionId: tx.transactionId,
+      reference: 'cn-z1',
+    });
+    expect(first.ok).toBe(true);
+    expect(
+      await driver.reverseTransaction(WEST, {
+        transactionId: tx.transactionId,
+        reference: 'cn-z2',
+      }),
+    ).toEqual({
+      ok: false,
+      kind: 'rejected',
+      detail: expect.stringMatching(/^already_reversed/),
+    });
+  });
+
   it('changes nothing on a rejected input', async () => {
     const dir = freshDir();
     const driver = fakeTaxProvider({ dir, now: fixedNow });

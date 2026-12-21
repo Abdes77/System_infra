@@ -220,7 +220,10 @@ async function claimReference(
   return JSON.parse(await readFile(file, 'utf8')) as StoredTransaction;
 }
 
-/** The amount already reversed of each line of `transactionId`, from the reversal markers. */
+/**
+ * The amount already reversed of each line of `transactionId`, from the reversal markers; a line any
+ * reversal named is in the map, even at 0.
+ */
 async function reversedSoFar(accountDir: string, transactionId: string) {
   const refs = join(accountDir, 'refs');
   const out = new Map<string, number>();
@@ -520,7 +523,8 @@ export function fakeTaxProvider(opts?: {
         const reversed = await reversedSoFar(accountDir, original.id);
         let lines: StoredLine[];
         if (requested === null) {
-          if ([...reversed.values()].some((amount) => amount > 0)) {
+          // Any earlier reversal counts, a full one of lines of amount 0 included.
+          if (reversed.size > 0) {
             return failure(
               'rejected',
               'already_reversed: part of the transaction was reversed already',
