@@ -239,3 +239,13 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - With a median absolute deviation of 0, one lead after 14 days of none reads `high`: TADP's `notify_anomaly` filters this for leads.
 - `p` must be a complete set and unknown members throw: TADP merges a policy's `params` over `DEFAULTS` first.
 - TADN uses the repository's own seeded generator, not `fast-check`. TADP adds the `packages/server` dependency line for `@erp/ads-signals` and owns `tools/kpi/ads-policies.mjs`.
+
+### From TADY (the money)
+
+- Migration 4105 is the tenant one and 4106 the platform one (one number per file). TADY adds the table `tenant.ads_refunds` and columns for the wanted budget, the agreement and `source_key`.
+- A Stripe refund, charge or dispute carries no invoice `metadata.kind`: TADY traces them through invoice payments, and its branch in `billing/events.ts` stands before `billing_event_once` and relies on the ledger's own keys.
+- Months are UTC. A higher fee waits for a new agreement. Overspending is booked as `absorbed` and never recovered from a later payment. A dispute stops renewal.
+- TADS: calls `setBudget` only after the terms are accepted, with a person as actor (no agreement throws `agreement_missing`); books days with 0 spending too; subtracts reported but unbooked spending from `leftMinor`; reads `budgetInForce(tx)` after `advertising.funds.received`; reacts to `advertising.funds.lowered`; locks `ads_settings`, `ads_months`, then `ads_funding`, in that order.
+- Permissions `advertising.read` and `advertising.money`, the same labels, and an idempotent grant to `support` are added by both TADY and TADH; whichever merges second keeps one line. TADY's staff router is `advertisingFunds`. `advertising.manage` is not TADY's.
+- TADM: connects its task list with `setFundsAlarm`, and feeds platform invoices to the staff procedure `funds.compare` per account and month.
+- `packages/server-admin/src/credits/compute.ts` counted every paid invoice as the subscription fee; TADY makes it skip advertising invoices. `delete.ts` is shared with chain B's T20E: expect a merge by hand.
