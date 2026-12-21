@@ -97,7 +97,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
-| TADK | Kernel and spending guard (`@erp/ads`) | merged only | prepared |
+| TADK | Kernel and spending guard (`@erp/ads`) | merged only | running since 21 December 2026, `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
 | TADN | Signals (`@erp/ads-signals`) | merged only | running since 21 December 2026, `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
 | TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
@@ -114,3 +114,5 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADZ | Wire: Amazon Ads | question C14 | designed, held |
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
+
+The plan, the design and the ten specs are pull request 104 into `main`, opened on 21 December 2026. `verify` on `main` was red that evening (a test's setup, since pull request 71; pull request 103 of chain B fixes it): pull request 104 is merged only after that fix is in `main` and merged into its branch, and the tracks take `main` in again before they report "ready".
