@@ -3914,3 +3914,40 @@ acceptance run of `pnpm verify` ran past its suite limit by 1.1 s, so the full p
 run of 1,121 s, and the suite limit needs raising for a later full acceptance run. The track adds no
 security finding. The K6 shell reading is above main's with no importer, so the track session should
 compare it again after the merge of `main`.
+
+## Final build, track T14U
+
+Track T14U added the United States country pack to `packages/country-packs` as data: the chart of accounts (74 accounts, report lines), the tax section (sales tax rated by the provider, Stripe product tax codes, exemption text), the economic nexus table (47 regions: 45 states, DC and PR, 23 dated changes, 70 rows), the Form 1099-NEC thresholds (2020 and 2026) and the invoice, locale and fiscal-year defaults. `packFor('US')` ships it. Nothing changes for people using the app until T14K (packs in a workspace) and the tax tracks are merged, because no package imports `@erp/country-packs` yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14US01 | Chart of accounts | done |
+| T14US02 | Tax section and Stripe codes | done |
+| T14US03 | Nexus table | done |
+| T14US04 | 1099-NEC thresholds | done |
+| T14US05 | Invoice, locale and registry | done |
+| T14US06 | Soundness tests | done |
+| T14US07 | Review fixes | done |
+| T14US08 | Acceptance | done |
+| T14US09 | Documents (HUMAN_TODO and this section) | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the full run of the T14US08 builder, in place of the `verify` suite that the acceptance gate leaves out (`autobuild/CHAIN_C.md` differences 5 and 8): exit 0 in 1408.3 s, 1351 test files (1325 passed, 26 skipped), 48774 tests (48728 passed, 46 skipped before, 0 failed) |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks (gate, 21 December 2026) |
+| `node tools/checks/frozen.mjs --reviewed` (`frozen:reviewed`) | exit 0, 52 frozen files match and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` (`e2e-gate:reviewed`) | exit 0, 0 recorded exceptions |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 69 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/country-packs/test/packs/us.test.ts` | exit 0, 71 tests passed (KC3) |
+| `pnpm test packages/country-packs` | exit 0, 19 test files and 1618 tests passed |
+| `node tools/checks/kpi-log.mjs KC3` | `kpi-log ok: row for KC3` |
+| `pnpm test:e2e` | run at closing by the orchestrator |
+
+| Measure | Target | Before (branch start) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KC3 US pack | at least 60 tests in `us.test.ts`, each of six blocks passing | not applicable (new) | 71 of 71 passed; 47 nexus regions, 23 dated changes, 1099 thresholds 2020 and 2026 | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 72.4 ms, shell 317.25 kB (reading at the parent of the first T14US02 commit, T14US08 report) | navigation p95 69 ms, shell 317.25 kB | not worse; target met |
+
+From memory: the five states without state sales tax, the sales tax regime wording, the nexus start days, earlier rows, periods and measures, the chart layout and the $600 / $2,000 thresholds (amounts were cross-checked in MIT npm packages read as data). They are named in `docs/HUMAN_TODO.md` ("Country pack: United States (track T14U)") so a US accountant checks them first.
+
+Not verified: the facts no source could confirm (docs.stripe.com and irs.gov were not reachable): the facts from memory above, including KY 2026-08-01, PR's row and AR's `taxable` measure; two Stripe codes whose published names differ from design P7's (kept). The provider's real answers (Stripe Tax) are for T15P. `pnpm test:e2e` is run at closing by the orchestrator. The track adds no security finding.
