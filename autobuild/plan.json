@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewysLcytFZt8dWmP5AZ",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewyuCzDBDFi6j49XRs8",
   "requirements": {
     "Q21.30": "offline.check (design 4.3) in contract/offline.ts: grant not active checks no item; another user's or tenant's device is unknown; items through checkItems (packages/server/src/device/check.ts), which device.open also uses with unchanged answers; version 0 returns a readable row; too_many_items beyond 500 items or 20 types; until = now + maxDays; last_check_at through commitChange (audit offline.device_seen) only when older than 24 h and not read-only; cache-control no-store",
     "Q21.31": "offlineEligibility adds device.copy in the features and deviceMode(ctx) === 'device' (reason device_memory); offline.enroll, offline.policy and offline.check use it",
@@ -1738,14 +1738,27 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A small, fully specified function moved out of the worker and a unit test with fakes, proven by that test and the unchanged PWA suite; an opus review at medium checks that /api is never touched.",
+      "why": "A small, fully specified function moved out of the worker and a unit test with fakes, proven by that test and the unchanged PWA suite; an opus review at medium checks that /api is never touched. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [],
       "covers": [
         "Q21.47"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS11.md && f=autobuild/reports/T21CS11.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test apps/client/test/sw-navigate.test.ts apps/client/test/sw-push.test.ts",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test/sw-navigate.test.ts apps/client/test/sw-push.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 600
         },
         "grep -qE \"export (async )?function navigateWithFallback\" apps/client/src/pwa/sw-navigate.ts && grep -qE \"NAVIGATION_FALLBACK_MS = 4_?000\\b\" apps/client/src/pwa/sw-navigate.ts && grep -qE \"export function handlesRequest\" apps/client/src/pwa/sw-navigate.ts && grep -q \"navigateWithFallback\" apps/client/src/pwa/sw.ts && grep -q \"handlesRequest\" apps/client/src/pwa/sw.ts",
@@ -1848,7 +1861,8 @@
         "apps/client/test/offline-start.test.ts",
         "packages/runtime/test/offline-app/wipe.test.ts",
         "apps/client/test/sign-out.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T21CS12",
