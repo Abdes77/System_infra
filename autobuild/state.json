@@ -90,9 +90,13 @@
       "attempts": 0
     },
     "T15VS08a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T04:23:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [

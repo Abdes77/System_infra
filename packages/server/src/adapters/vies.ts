@@ -4,13 +4,14 @@
 //
 // `VIES_SOURCE` is `vies`, `fixture` or `off` (`null`). Unset, it is `fixture` when `APP_ENV` is
 // `development` or `test`, otherwise `vies` (as `fx.ts`). `VIES_URL` is operator configuration,
-// never tenant data. The request goes through `vendorRequest` (`vendor-http.ts`): a time bound, a
-// byte bound and no redirect. Only a clear answer is `valid` or `invalid`; anything else (a member
-// state error, a timeout, a non-200 status, a body that is not the expected JSON) is `unavailable`
-// and never throws, so the caller never stores "VIES unavailable" as evidence (D13). A 200 answer
-// is clear only when nothing in it contradicts `valid`: a `countryCode` other than the code sent,
-// a `userError` that is not `VALID` / `INVALID` to match, an `errorWrappers` that is not a list or
-// an `actionSucceed` that is not `true` make it `unavailable` with `bad_answer` (T15VS07).
+// never tenant data. The request goes through `vendorRequest` (`vendor-http.ts`): a time bound
+// (8 s over the whole request), a byte bound (1 MiB) and no redirect followed. Only a clear
+// answer is `valid` or `invalid`; anything else (a member state error, a timeout, a non-200
+// status, a body that is not the expected JSON) is `unavailable` and never throws, so the caller
+// never stores "VIES unavailable" as evidence (D13). A 200 answer is clear only when nothing in
+// it contradicts `valid`: a `countryCode` other than the code sent, a `userError` that is not
+// `VALID` / `INVALID` to match, an `errorWrappers` that is not a list or an `actionSucceed`
+// that is not `true` make it `unavailable` with `bad_answer` (T15VS07).
 //
 // The fixture says: a number starting with `000` is unavailable; a number whose last character is
 // an even digit is valid (name `Fixture <code sent> <number>`, request identifier `FIX-<number>`);
