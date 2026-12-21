@@ -8,7 +8,8 @@ start the accounting tracks that need nothing unmerged and were never started.
 
 Chain C's tracks: T18P, T17P, T16V, T15J, T15P. Each runs in a session of its own on the branch
 `autobuild/tracks.json` names for it (`claude/final-build-<track id>`), started from `main`
-809a598c plus this file.
+809a598c plus this file. Later tracks (T14S and T14U from 21 December 2026) start the same way
+from the commit their first message names.
 
 A chain C track session follows `autobuild/CHAIN.md`, "A track session, step by step", with the
 differences below. Where the two disagree, this file wins.
@@ -44,6 +45,25 @@ differences below. Where the two disagree, this file wins.
      and report again. When it answers "done", delete the check-in and stop.
 7. **If the track cannot be finished**, step 7 of `autobuild/CHAIN.md` holds, without the pull
    request: say plainly in the message what is missing.
+8. **Gates and verify time, from the first step** (tracks started from 21 December 2026). Do
+   not find out by a failed gate that `pnpm verify` takes 1,150 to 1,370 s here. Plan it the
+   way the decision "verify time" below says (the T12G arrangement): the gate of a build step
+   runs the step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint` and
+   `--only check`, and requires the builder's report line `Verify: exit 0` from a full
+   `pnpm verify` run to its end; the full `pnpm verify` stays in the acceptance step and at
+   closing. Never a raised limit, a removed or loosened test, a skip, a retry or a timeout
+   (`docs/HOWTO.md`, "Keep pnpm verify under its limit").
+9. **Before "ready"** (tracks started from 21 December 2026). The "ready" message also carries:
+   - a line `Deploy:` that says what a merge does to the hosted deployment: every new variable
+     a process needs to start, every start-up check, every migration; or `Deploy: nothing`.
+     Nothing the track adds may stop a hosted app from starting when a variable is missing:
+     chain C cannot set variables in the hosting (the T15P case, "Where chain C is");
+   - the reading of `git diff --name-status --diff-filter=D origin/main...HEAD -- .
+     ':!autobuild/archive'`, which must print nothing: the archive step moves only the track's
+     own files, never another track's report or review.
+   When the chain session answers "main moved" after a "ready", merge `origin/main` and run
+   only typecheck, lint, check, the tests of the packages the track changed and the two
+   `--reviewed` checks; GitHub's checks on the pull request are the full run.
 
 ## The chain session
 
@@ -111,6 +131,12 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
   and `--only check`, and require the builder's report line `Verify: exit 0` from a full
   `pnpm verify` run to its end; the full `pnpm verify` stays in the acceptance step and at
   closing. No limit raised, no test removed or loosened.
+- 21 December 2026 (start before the merge): T14S and T14U need only T14C. T14C passed its
+  own full `pnpm verify` and `pnpm test:e2e` and the chain session's checks, and its pull
+  request 93 waits only for GitHub's checks, which today are slowed by a test T14C does not
+  touch. So the two tracks start now from T14C's head 977cca56 (which holds `main` f4d6a384)
+  and not at the merge. If pull request 93 should change before it merges, they get the change
+  with `main` at their closing, like every track.
 
 ## Check-ins the chain session created
 
