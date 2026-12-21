@@ -250,5 +250,15 @@ check-in it created itself).
   failure message only when a record fails; same 4,000 rules, seed, universe and condition;
   test file only; proof that it still catches a fault; independent review), not pushed while
   pull request 92's checks run.
+- 21 December 2026, 13:35 UTC: the fourth repair is not made. The repair session measured
+  first: the case takes 2.9 to 3.6 s on its machine; 75% is the store's own `evaluate` over the
+  records, and 96% of `evaluate` is `checkExpr` (the parse and check of the rule), which it
+  repeats for every record although it depends only on the rule, the type and the scope. The
+  assertions are 4%. A repair would change `packages/records/src`, which docs/HOWTO.md forbids
+  for a test's cause, or replace the review's oracle with a copy of its steps. So the test
+  stays, and on a slow runner it can still pass 5 s: such a red is handled by the one re-run
+  rule. Finding for the owner: an evaluator that checks a rule once for many records (a product
+  change with its own section 12 review) would end it and would also make every per-record
+  permission check cheaper.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
