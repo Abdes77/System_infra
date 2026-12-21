@@ -35,7 +35,7 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`. T
   stay, the rest is listed as `source_gone`.
 - **Q40.581 Scopes.** A platform whose files need a further scope asks for it only when the person chose
   files; without it the files are left out and the report says so.
-- **Q40.582 Isolation.** K1 rows for the new operations; attack cases 45 and 46; 38 and 39 again for each
+- **Q40.582 Isolation.** K1 rows for the new operations; attack cases 69 and 70; 62 and 63 again for each
   platform's hosts.
 - **Q40.583 Documents and the whole way.** One platform with a fake server from source info to set-up,
   people, load and files, if TIMPC and TIMPCP are merged; else with files only. The lines of the
@@ -45,7 +45,7 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`. T
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1 | whole; cases 38, 39, 45, 46 refused | `pnpm kpi:k1 --gate` |
+| K1 | whole; cases 62, 63, 69, 70 refused | `pnpm kpi:k1 --gate` |
 | Per platform | against its fake server: 100 % of the listed files end as attached or skipped with a reason | `pnpm test packages/server/test/intake/connected` |
 
 ## What changes for people using the app

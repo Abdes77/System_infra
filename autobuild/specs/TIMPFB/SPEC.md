@@ -31,13 +31,13 @@ of `autobuild/CHAIN_D.md`.
 - **Q40.550 Never by hand.** An `intake_file` cannot be listed, downloaded or used as a value.
 - **Q40.551 Room.** `storageLeft` asks `quotaRefusal` with the real sum of `file_objects`, own unscanned
   files included.
-- **Q40.552 Fetch.** `fetchLink` as 4.2 and attack case 38: `https`, port 443, exact host, optional path
+- **Q40.552 Fetch.** `fetchLink` as 4.2 and attack case 62: `https`, port 443, exact host, optional path
   prefix compared after normalising, no redirect, no user name, no IP number, the gate's block of
   private addresses, limits on bytes and time.
 - **Q40.553 No secret leaves.** `fetchLink` takes and sends no header of the caller. The address, which
   may hold a signature, is in no log line, error or audit entry.
 - **Q40.554 Drop.** `dropKept` marks the row, then removes the bytes; repeating it is harmless.
-- **Q40.555 Isolation.** Attack cases 35 to 39; K1 inputs for the file kind.
+- **Q40.555 Isolation.** Attack cases 59 to 63; K1 inputs for the file kind.
 - **Q40.556 A cut** between any two steps leaves nothing that `dropKept` cannot remove, and no file
   with bytes but without a row.
 
@@ -45,7 +45,7 @@ of `autobuild/CHAIN_D.md`.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1 | whole; cases 35 to 39 refused | `pnpm kpi:k1 --gate` |
+| K1 | whole; cases 59 to 63 refused | `pnpm kpi:k1 --gate` |
 | Fetch | 0 requests to a host not allowed over 500 generated addresses | `pnpm test packages/server/test/kept-files/fetch-link.test.ts` |
 | Cuts | stopped at every step: Q40.556 holds | `pnpm test packages/server/test/kept-files` |
 

@@ -30,17 +30,18 @@ are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 - **Q40.531 Inviting stays outside.** No code here creates an invitation, names a role as a suggestion or
   answers whether an invitation exists (P16).
 - **Q40.532 Known members at once.** `prepareRow` fills a person field from the list, by id too.
-- **Q40.533 What waits.** Written in the commit that settles a batch, as 5.2, step 3: owners only for
+- **Q40.533 What waits.** Written in the commit that settles a batch, `settleRun` included, as 5.2, step 3: owners only for
   records the intake created.
 - **Q40.534 The run.** `intake.people` as 5.2, steps 4 and 5: fields first, then the owner; ledger rows
-  before the writes; link versions after them.
+  `handed` before the writes; `writtenBy` and link versions after them; new command ids in a later run
+  (section 3, Ledger).
 - **Q40.535 Joining.** `intake.joined` on `member.add` as 4.5; only people marked "asked" (P17). A run
   that is active or paused delays it; the daily sweep starts what is due.
 - **Q40.536 Somebody else wins.** A filled field or another owner is never overwritten (P15).
 - **Q40.537 Quiet.** The writes start no workflow, as the load's (C5).
 - **Q40.538 Undo and a later import** treat records changed by a people run as unchanged.
 - **Q40.539 Clean-up.** 90 days, as section 3; undone records leave no waiting row.
-- **Q40.540 Isolation and permissions.** K1 rows; attack cases 20 to 28; K2 cases for a person field.
+- **Q40.540 Isolation and permissions.** K1 rows; attack cases 44 to 52; K2 cases for a person field.
 - **Q40.541 No personal data beside the two tables.** No name or address in a run, audit entry, event or
   log line.
 
@@ -48,9 +49,9 @@ are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1, K2 | whole; cases 20 to 28 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
-| KIMP13 owners | 100 % of records with a known owner have that owner or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` |
-| KIMP15 speed | 10,000 owners set within 20 minutes of job time | `pnpm test packages/server/test/intake/people.slow.test.ts` |
+| K1, K2 | whole; cases 44 to 52 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| KIMP31 owners | 100 % of records with a known owner have that owner or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` |
+| KIMP33 speed | 10,000 owners set within 20 minutes of job time | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app

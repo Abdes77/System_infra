@@ -27,7 +27,7 @@ calls it. Step ids are `TIMPCOS01` to `TIMPCOS06`. No migration, no feature key.
   included. The errors and their order are those of `update`. A person limited to own records cannot
   give one away.
 - **Q40.502 The write.** One `commitChange`: owner, `version` plus 1, `updated_at`, `updated_by`; `save`
-  values and rules evaluated with the new owner; history row; audit action `record.owner` with
+  values and rules evaluated with the new owner; a history row always, with the command id; audit action `record.owner` with
   `owner: [old, new]`; event `record.updated` with its usual payload.
 - **Q40.503 Version and repeat.** `expectedVersion` must be the stored version, no merge. With
   `commandId` a repeat writes nothing and answers the record. A later `update` with an older version
@@ -35,14 +35,14 @@ calls it. Step ids are `TIMPCOS01` to `TIMPCOS06`. No migration, no feature key.
 - **Q40.504 Callers.** A test reads the sources and fails when a file outside its list imports
   `setRecordOwner`. The list is empty in this track; TIMPCP adds one file.
 - **Q40.505 Contracts.** The four clauses of section 6a with their record lines in `docs/DECISIONS.md`.
-- **Q40.506 Isolation and permissions.** Attack cases 16 to 19 and the K2 cases of section 6 for the
+- **Q40.506 Isolation and permissions.** Attack cases 40 to 43 and the K2 cases of section 6 for the
   owner.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1, K2 | whole; cases 16 to 19 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | whole; cases 40 to 43 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 | Same as `update` | over 1,000 generated roles and records the outcome equals the rule on both rows | `pnpm test packages/records/test/owner` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 

@@ -42,7 +42,7 @@ The chain rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAI
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP12 set-up | on 200 generated set-ups: 0 changes of a role beyond Q40.513, 0 doubled fields, a second run on the result gives 0 operations | `pnpm test packages/server/test/intake-setup` |
+| KIMP30 set-up | on 200 generated set-ups: 0 changes of a role beyond Q40.513, 0 doubled fields, a second run on the result gives 0 operations | `pnpm test packages/server/test/intake-setup` |
 
 ## What changes for people using the app
 
@@ -74,7 +74,7 @@ P6 to P11 of the design, with their reasons there.
 | TIMPCBS02 | Names, types and matching | build | `match.ts`, `fields.ts` with tests, hostile names included | opus, high | opus, high | Q40.508, Q40.509, Q40.515 |
 | TIMPCBS03 | Stages and template hints | build | `stages.ts`, `template.ts`, `templates/crm/intake/setup.json` | opus, high | opus, high | Q40.510, Q40.511 |
 | TIMPCBS04 | Operations and grants | build | `ops.ts`; `test/intake-setup/type-ops.expected.json`, read by one test here and one in `packages/builder/test/` | opus, high | opus, high | Q40.512 to Q40.514 |
-| TIMPCBS05 | Generated set-ups | harden | KIMP12: a seeded generator; `applyOps` and the draft checks over every result; repairs | opus, high | opus, high | Q40.508 to Q40.515 |
+| TIMPCBS05 | Generated set-ups | harden | KIMP30: a seeded generator; `applyOps` and the draft checks over every result; repairs | opus, high | opus, high | Q40.508 to Q40.515 |
 | TIMPCBS06 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE, BUILD_REPORT; the "ready" message with its `Deploy:` line (nothing to do) and the deleted-files reading | sonnet, medium | opus, medium | all |
 
 Order: S01, then S02 and S03 in any order, then S04 to S06.

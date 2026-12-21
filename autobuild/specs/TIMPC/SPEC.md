@@ -35,7 +35,7 @@ platform. The chain rules are `autobuild/CHAIN.md` with the differences of `auto
 - **Q40.523 Look and project options.** Name shown and logo as an item of kind `look`; the logo must be a
   file the builder's `themeUpload` gave. Country, currency and time zone through
   `intake.projects.update`. Other settings are listed as `no_setting_yet` (P24).
-- **Q40.524 Isolation.** K1 rows for table and procedures; attack cases 29 to 34.
+- **Q40.524 Isolation.** K1 rows for table and procedures; attack cases 53 to 58.
 - **Q40.525 The whole way.** A test drives the real procedures as a client would: plan, propose, ops,
   `draftApply`, `publish`, `settle`, preview-ready plan; then `rollback` and `revert`.
 - **Q40.526 A cut anywhere.** The same test stopped after each call and started again ends the same.
@@ -48,7 +48,7 @@ platform. The chain rules are `autobuild/CHAIN.md` with the differences of `auto
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1, K2 | whole; cases 29 to 34 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | whole; cases 53 to 58 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 | The whole way | products, jobs and properties with 3 fields each, two pipelines and 12 stages: published and settled, 0 open `needs`, 0 doubles after a second round | `pnpm test packages/server/test/intake/setup.test.ts` |
 
 ## What changes for people using the app

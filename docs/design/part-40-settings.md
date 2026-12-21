@@ -4,7 +4,7 @@ The detailed design of the two tracks TIMPC and TIMPF of `docs/design/part-40.md
 document cuts into eight. It builds on `docs/design/part-40-core.md` ("core"; its decisions are
 C1 to C20) and `docs/design/part-40-sources.md` ("sources", on branch
 `claude/part-40-design-sources`). Decisions here are numbered P1 to P25. Code was read at
-`origin/main` 25c73fd50 of 21 December 2026, T12D at 374d145cd, core at 54216c676. Requirement ids are Q40.500 to
+`origin/main` 25c73fd50 of 21 December 2026, T12D at 374d145cd, core as its independent review left it (be69d02a0). Requirement ids are Q40.500 to
 Q40.583. Migrations: `4010` to `4012` (TIMPC, TIMPCP) and `4020` (TIMPF).
 
 Words used here:
@@ -198,8 +198,8 @@ platforms and stays in TIMPFV. Rejected: asking the platform a second time.
 
 All in `packages/db/migrations/tenant/`. Every table starts its key with `tenant_id` and ends with
 `select tenant_fn.protect('tenant.<name>')`. All start empty; no online step; nothing of an existing
-workspace changes. Restore class of all four: `restore`, except `intake_files`: `transient`, as its
-bytes and staging are not restored either.
+workspace changes. Restore class of all four: `restore`, so that a row never says "done" about a write the restore took
+back.
 
 **`4010_intake_setup.sql` (TIMPC): `tenant.intake_setup`**, key `(tenant_id, project_id)`:
 
@@ -237,9 +237,9 @@ null`, `record_id uuid not null`, `command_id uuid` (set before the write), `ref
 A row is deleted when its value is written.
 
 **`4012_intake_people_runs.sql` (TIMPCP)** and **the first lines of `4020`** (TIMPF): drop and add
-the check of `intake_runs.kind` with `('collect','preview','load','changes','undo','people',
-'files')`. TIMPS1 is not built, so its constraint name is not known; the step reads it from the
-migration. If TIMPS1 can still put both words into `4000`, the two re-creations are left out.
+the check of `intake_runs.kind` with `('collect','preview','load','changes','undo',
+'document','extract','people','files')`. TIMPS1 is not built, so its constraint name is not known; the step reads it from the
+migration, and keeps every word the check has by then. If TIMPS1 can still put both words into `4000`, the two re-creations are left out.
 
 **`4020_intake_files.sql` (TIMPF): `tenant.intake_files`**, key `(tenant_id, id)`; unique
 `(tenant_id, project_id, source_object, source_key, field_id, source_ref_hash)`; indexes
@@ -266,7 +266,11 @@ migration. If TIMPS1 can still put both words into `4000`, the two re-creations 
 
 **Ledger.** `intake_writes.pass` gets two more meanings: 3 (owner or person field) and 4 (files).
 Rows of these runs have `import_id` and `line` null, and `object_no` and `row_no` 0 when staging is
-gone. No column is added.
+gone. They are written as `handed` before the record write, so that C5's mark finds them, and set to
+`written` or `refused` after it. What was written is asked of the record's history (`writtenBy`, C3),
+not of the command log. A run repeats a command id only within itself; a later run first settles rows
+left `handed` and then uses new ids, as core's undo does, because a restore does not rewind the
+command log. No column is added.
 
 **How long.** `intake_setup` lives with its project. `intake_people` and `intake_waiting` are
 deleted 90 days after the project was last touched, or with it; what is still waiting then stays
@@ -361,7 +365,7 @@ its whole published body and the options added.
 ### 4.3 Procedures
 
 Contract meta as core 4.3: scope tenant, no grant, not public, `NOT_FOUND` for anything that is not
-of a project of the caller. Feature `intake.core`; the procedures of `intake.attachments` have the
+of a project of the caller, `FORBIDDEN` for every change from a preview (`readOnlyPreview`). Feature `intake.core`; the procedures of `intake.attachments` have the
 feature `intake.files`.
 
 | Procedure | Effect | Input | Output and refusals | Track |
@@ -390,7 +394,8 @@ Each enters the lists core 4.3 names. Publishing, inviting and rolling back have
 
 ### 4.5 Jobs and events
 
-Queue `bulk`, the rules of core 4.5. No new event topic besides each job's own.
+Queue `bulk`, the rules, events (`intake.project.changed`, `intake.run.changed`) and audit names of
+core 4.5. No new event topic besides each job's own.
 
 | Job | Started by | Does |
 | --- | --- | --- |
@@ -429,7 +434,8 @@ published are left out of `ops`; `settle` can be called again.
    A person whose address is a member's gets state `member`; the importer sees and can change it.
 2. **During the load** `prepareRow` puts a member into a person field directly when one is known.
    Otherwise the cell stays empty with `unknown_person`, as in core.
-3. **At settling a batch** (one added call in TIMPS's settling), for each record the ledger calls
+3. **At settling a batch** (one added call in the step that TIMPS's turn and `settleRun` share; a row
+   whose staging is gone gives no waiting row and stays with the importer), for each record the ledger calls
    `create`: a waiting row for the owner unless it is the importer, and one for every person field
    that stayed empty. For a record that was there before: only person fields, never the owner.
 4. **The run `people`** takes 100 waiting rows whose person is a member, grouped by record. It reads
@@ -473,7 +479,8 @@ finds them gone. A people run has no undo of its own.
    Commit: ledger row (pass 4), `command_id` on the rows, `releaseForAttach`. Then `store.update`
    with old and new ids. Then a commit: `attached`, ledger, link version. A refusal calls
    `takeBack` and ends the rows with its code.
-6. **A cut** between those commits: the same command id is sent again and writes nothing twice. If
+6. **A cut** between those commits: `writtenBy` says what was written; the rest is sent again with the
+   same command id. If
    the run stopped for longer than a day, `files.sweep` may have removed a released file: the row
    goes back to `listed` with a new `file_id`, and after three `tries` it is `internal`.
 7. **Left-overs**: `intake.sweep` drops files of kind `intake_file` that no `intake_files` row in a
@@ -518,67 +525,67 @@ and grants do not change, except through the builder as today.
 **K1.** Rows for the four tables; every procedure of 4.3 with the other workspace's project; the
 three jobs with foreign ids in the event.
 
-**Attack cases** (numbers go on from core, section 6; each its own test in
+**Attack cases** (from 40 on, as core, section 6, uses 1 to 18; each its own test in
 `packages/server/test/isolation/`, in the file in brackets):
 
 Owner (`record-owner.test.ts`, TIMPCO)
 
-16. A record of another workspace, a deleted one, an unreadable one: all `NOT_FOUND`, alike.
-17. A person who may change only their own records hands one to a colleague: refused, nothing kept.
-18. A person who may read but not change, or not write at all (read-only preview): refused.
-19. No procedure, block, workflow step, script or AI tool reaches `setRecordOwner`; the list of
+40. A record of another workspace, a deleted one, an unreadable one: all `NOT_FOUND`, alike.
+41. A person who may change only their own records hands one to a colleague: refused, nothing kept.
+42. A person who may read but not change, or not write at all (read-only preview): refused.
+43. No procedure, block, workflow step, script or AI tool reaches `setRecordOwner`; the list of
     importing files is pinned. `ownerId` sent to `records.create` and `records.update` is refused as
     today.
 
 People (`intake-people.test.ts`, TIMPCP)
 
-20. An owner who is not a member of the workspace, or only of another: refused by the intake.
-21. The importer loses the right between two slices, or leaves: no further write.
-22. A forged `member.add` with a member id of another workspace, or an unknown one: nothing moves.
-23. A new member whose address is in a project but not marked "asked": gets nothing.
-24. A member changes their address to that of an "asked" person: no event `member.add`, nothing.
-25. An invitation above the importer's own rights, without `manageMembers`, over the seats or the
+44. An owner who is not a member of the workspace, or only of another: refused by the intake.
+45. The importer loses the right between two slices, or leaves: no further write.
+46. A forged `member.add` with a member id of another workspace, or an unknown one: nothing moves.
+47. A new member whose address is in a project but not marked "asked": gets nothing.
+48. A member changes their address to that of an "asked" person: no event `member.add`, nothing.
+49. An invitation above the importer's own rights, without `manageMembers`, over the seats or the
     daily number: refused by `members.invite`; the intake has no other way.
-26. A record the importer has since given to someone else, or that another person took: unchanged.
-27. Another administrator reads the list of people: `NOT_FOUND`.
-28. An owner change starts no workflow and no message; one by hand afterwards does.
+50. A record the importer has since given to someone else, or that another person took: unchanged.
+51. Another administrator reads the list of people: `NOT_FOUND`.
+52. An owner change starts no workflow and no message; one by hand afterwards does.
 
 Set-up (`intake-setup.test.ts`, TIMPC)
 
-29. The operations never touch a role except to add the rule of a new type to a role with
+53. The operations never touch a role except to add the rule of a new type to a role with
     `customize`; no grant, no other type, no field rule. Tested over generated wishes.
-30. A person without builder rights gets no operations and does not learn that a draft is open.
-31. An open draft of a colleague is neither changed nor published.
-32. `settle` before publishing, with another project's version, or with an object of the same id but
+54. A person without builder rights gets no operations and does not learn that a draft is open.
+55. An open draft of a colleague is neither changed nor published.
+56. `settle` before publishing, with another project's version, or with an object of the same id but
     another type: refused, the plan unchanged.
-33. A hidden field of the same name is not named in the proposal: the item reads `create`. The
+57. A hidden field of the same name is not named in the proposal: the item reads `create`. The
     builder, which such a person can open only with the grant, decides at publishing.
-34. Labels with control characters, 10,000 characters, or the text of a formula: cleaned and cut,
+58. Labels with control characters, 10,000 characters, or the text of a formula: cleaned and cut,
     never evaluated.
 
-Files (`kept-files.test.ts`, TIMPFB: 35 to 39; `intake-files.test.ts`, TIMPF: 40 to 44)
+Files (`kept-files.test.ts`, TIMPFB: 59 to 63; `intake-files.test.ts`, TIMPF: 64 to 68)
 
-35. An `intake_file` id in `files.pending`, `files.info`, `files.download` or as the value of an
+59. An `intake_file` id in `files.pending`, `files.info`, `files.download` or as the value of an
     attachment field: not found, `unknown_file`; also of the same person.
-36. `releaseForAttach` with an id of another workspace, another person, not clean, or already
+60. `releaseForAttach` with an id of another workspace, another person, not clean, or already
     attached: changes nothing.
-37. An infected file: bytes gone, never `attachment`.
-38. `fetchLink`: another host, a host that only ends in or contains the allowed one, another port,
+61. An infected file: bytes gone, never `attachment`.
+62. `fetchLink`: another host, a host that only ends in or contains the allowed one, another port,
     `http`, a user name in the address, an IP number, a private address behind an allowed name, a
     redirect, a wrong path prefix, more bytes than allowed, an endless answer: refused, no further
     request.
-39. No secret, cookie or authorisation header leaves with `fetchLink`.
-40. A zip entry `../x`, an absolute path, a wrong extension, a zip bomb: never stored under that name
+63. No secret, cookie or authorisation header leaves with `fetchLink`.
+64. A zip entry `../x`, an absolute path, a wrong extension, a zip bomb: never stored under that name
     and never read past the limit.
-41. A file for a record or field the importer may not change: not attached, bytes gone.
-42. Two runs of two projects at the storage limit: together over it by at most one file each.
-43. An address in a cell: no request.
-44. The skipped list of another person's project: `NOT_FOUND`.
+65. A file for a record or field the importer may not change: not attached, bytes gone.
+66. Two runs of two projects at the storage limit: together over it by at most one file each.
+67. An address in a cell: no request.
+68. The skipped list of another person's project: `NOT_FOUND`.
 
 Connected (`intake-connected.test.ts`, TIMPFV)
 
-45. A file list of platform A names an address on another host, or one of platform B: refused.
-46. A connection of another workspace, or one that was removed between two slices: nothing read.
+69. A file list of platform A names an address on another host, or one of platform B: refused.
+70. A connection of another workspace, or one that was removed between two slices: nothing read.
 
 **K2** (`packages/permissions/test/matrix/part-40-settings.test.ts` with its oracle): roles with every
 mix of read, change, "own records only", field hidden and field read-only. `setRecordOwner` gives
@@ -590,10 +597,10 @@ its line in `autobuild/FABLE_OWED.md`):
 
 - TIMPCO: whether anybody can reach more than with `update`; that the condition is tested on the new
   row; the callers; that totals, rules, saved values, history and audit see the change.
-- TIMPC: the role updates (29); that nothing is published for somebody; cases 30 and 31.
-- TIMPCP: who becomes an owner and on whose word (20 to 26); that people's data stays with the
+- TIMPC: the role updates (53); that nothing is published for somebody; cases 54 and 55.
+- TIMPCP: who becomes an owner and on whose word (44 to 50); that people's data stays with the
   importer's project; whose rights each slice uses.
-- TIMPFB: the kind's change and who can use it (35 to 37); `fetchLink` line by line (38, 39).
+- TIMPFB: the kind's change and who can use it (59 to 61); `fetchLink` line by line (62, 63).
 - TIMPF: the rights of the attaching update; zip reading; the storage sum.
 - TIMPFV: each platform's `fileHosts` against its documentation; where secrets go.
 
@@ -614,7 +621,8 @@ the ordinary review, since it only hands out calls of theirs.
    caller has checked that it is a member. `expectedVersion` must be the stored version, else
    `ConflictError`; there is no merge. The `save` fields and the rules of the type are evaluated on
    the new row as in `update`. The row gets the owner, `version` plus 1, `updated_at` and
-   `updated_by`; a history row with the computed values that changed, or none, is written. It is
+   `updated_by`; a history row is always written, with the command id and the computed values that
+   changed. It is
    repeat-safe with `commandId` (§6.14)."
 4. `docs/contracts/permissions.md` §4.3, last sentence added: "`setRecordOwner` (records.md §6.16)
    follows the order of `update`; its new row has the new owner, so a person whose `update` rule
@@ -663,10 +671,10 @@ fake servers in TIMPFV's tests. Lines for `docs/HUMAN_TODO.md`:
 | KPI | Target | Command | Track |
 | --- | --- | --- | --- |
 | K1, K2 | whole; all cases of section 6 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | all but TIMPCB |
-| KIMP12 set-up | on 200 generated set-ups: 0 changes of a role beyond P10, 0 doubled fields, a second apply gives 0 operations | `pnpm test packages/server/test/intake-setup` | TIMPCB |
-| KIMP13 owners | after a load and a join: 100 % of records with a known owner have that owner, or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` | TIMPCP |
-| KIMP14 files | 100 % of listed files attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` | TIMPF |
-| KIMP15 speed | 10,000 owners set within 20 minutes of job time; 1,000 files of 200 KB from a bundle within 20 minutes | `pnpm test packages/server/test/intake/people.slow.test.ts`, `…/attachments.slow.test.ts` | TIMPCP, TIMPF |
+| KIMP30 set-up | on 200 generated set-ups: 0 changes of a role beyond P10, 0 doubled fields, a second apply gives 0 operations | `pnpm test packages/server/test/intake-setup` | TIMPCB |
+| KIMP31 owners | after a load and a join: 100 % of records with a known owner have that owner, or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` | TIMPCP |
+| KIMP32 files | 100 % of listed files attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` | TIMPF |
+| KIMP33 speed | 10,000 owners set within 20 minutes of job time; 1,000 files of 200 KB from a bundle within 20 minutes | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts`, `…/attachments.slow.test.ts` | TIMPCP, TIMPF |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` | TIMPCO, TIMPCP, TIMPF |
 
 The two speeds are targets, not measurements; the first run of each decides whether they are kept or
@@ -680,11 +688,11 @@ corrected with a line in the report. Acceptance of every track:
 - `packages/server/src/kept-files/` for any job that attaches files for a person.
 - `intake.setup.ops` and `proposeSetup` for any other source of a set-up.
 - TIMPD (following a platform): after a first load, owners are not changed again.
+- Runs of these kinds that stand still are found by core's daily sweep as any other (core 5.4).
 - T12I (erasing a person): `intake_people` and `intake_files` hold names and addresses; its list of
   tables gets both.
 
-Assumed of unbuilt tracks: `savePlan`, `ownProject`, `needs`, `RunView` and the ledger of TIMPS1; the
-one place in TIMPS where a batch is settled, and its `prepareRow`; the readers' zip rules of TIMPR;
+Assumed of unbuilt tracks: `savePlan`, `ownProject`, `needs`, `RunView` and the ledger of TIMPS1; `settleRun`, `writtenBy` and TIMPS's `prepareRow`; the readers' zip rules of TIMPR;
 `IntakeSource` of TIMPV1; `intake_source_info` as core has it. Each track's first step reads them again and names differences. If a
 place for the one added call is missing, the step stops and reports.
 
@@ -695,9 +703,11 @@ place for the one added call is missing, the step stops and reports.
 2. **Section 10, "never a role"**: a new record type needs the rule the builder adds (P10).
 3. **M10, "a text field when the feature is missing"**: that is a configuration change too (P11).
 4. **M10, core C13 and correction 5**: the owner is changed after the load by TIMPCO's function.
-   `source_owner` of a link is not read: it holds the text of a cell, not the person's key.
+   `source_owner` of the link stays the one lasting place of the
+   source's owner (C13); `intake_waiting` is only the list of what is still to do. The text of the link
+   is not read, since it is a cell and not the person's key.
 5. **Section 7**: `4010` is `intake_setup`; `intake_people` is `4011` with `intake_waiting`; `4012`
-   and `4020` extend `intake_runs.kind`. Core at 54216c676 does not have the two words yet (7.).
+   and `4020` extend `intake_runs.kind`. Core at be69d02a0 does not have the two words yet (7.).
 6. **Company settings**: `main` has a place for the look only (P24). `needs` of TIMPCW: T14E, TF14.
 7. **TIMPS1**: if it has not written migration `4000` yet, the words `people` and `files` belong in
    its check on `kind`.
