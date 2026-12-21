@@ -52,6 +52,19 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
 
+Also, when the type holds money or other data a role must not see:
+
+- Copy the role rules of the closest existing type for every role, and prove the answers in
+  `packages/server/test/crm-template.test.ts`.
+- A computed rollup needs its reference `indexed`, or the formula is refused (`needs_index`).
+- A print template for a CRM type is a page with root `print.document`, `feature: 'print.templates'`
+  and the three CRM roles, in `templates/crm/objects/print_templates.json`. It is validated by
+  `packages/config/test/templates/templates.test.ts`.
+- Write an upgrade test of your own, like `packages/server-admin/test/crm-upgrade.test.ts` or
+  `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
+- Related records in the timeline (block `timeline` version 2, design 4.5) are not built yet
+  (`autobuild/UI_DEFERRED.md`), so no recipe for them exists.
+
 ## Add a feature key
 
 Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, then name the key
@@ -974,6 +987,48 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+## Add a sign-in route
+
+A route of the library under `/api/auth` is reachable only when it is named in every place below
+(`packages/server/src/auth/`). Method of the route: `password`, `totp`, `passkey`, `google` or
+`microsoft`.
+
+1. `allow-list.ts`: add `'<METHOD> <path>'` to `AUTH_ALLOWED` (or to `AUTH_BLOCKED` when it must
+   stay closed; the frozen test fails on a library route in neither). A provider's callback is also
+   named in `AUTH_CALLBACK_PROVIDERS`.
+2. `allow-list.ts`: add the route to `AUTH_ROUTE_METHOD` with the method names it belongs to, so the
+   router opens it only when the deployment (`SIGNIN_METHODS`) and, on a workspace host, the policy
+   accept that method. A route not listed is always open.
+3. `allow-list.ts`: add it to `AUTH_PLATFORM_ONLY` when it must work on the platform address only
+   (the passkey, social and callback routes are, and `/two-factor/disable` and `generate-backup-codes`).
+4. The session hook's route table, `signin-session.ts`: `ROUTE_FIRST_FACTOR` and `methodsOfRoute`
+   for a route that creates a session, `CALLBACK_PROVIDERS` for a provider callback,
+   `CHALLENGE_ROUTES`, `CHALLENGE_VERIFY_ROUTES` and `REPLACE_ROUTES` for the routes of the
+   second-factor challenge and for those where the library replaces the session. In
+   `signin-hooks.ts`: `SESSION_GATED_ROUTES`, `PENDING_ROUTES` (routes that work inside a session)
+   and `SOCIAL_START_FIELDS`. A provider also goes into `handoff.ts` `FOUNDER_PROOF_METHODS` if a
+   founder may carry it.
+5. `signin-methods.ts`: a new method name goes into `BUILT_METHODS` (and `SWITCHABLE_METHODS`); a
+   name missing there is dropped with a warning whatever `SIGNIN_METHODS` says.
+6. The change touches the frozen `packages/server/test/contract/auth-routes.test.ts` and
+   `docs/contracts/tenancy.md` section 7.1: run `pnpm contract:record`, write the record line in
+   `docs/DECISIONS.md` (clause, reason, review) and have the step independently reviewed
+   (see "How to change a frozen contract"). Add the route to `signin-routes.test.ts`, which runs
+   every route against the three conditions and every host kind, and to the takeover and
+   attack cases of `docs/design/part-05.md` section 5 that it opens.
+
+## Require a fresh sign-in
+
+For an action that must follow a recent proof of identity (changing the tenant's sign-in policy,
+registering a passkey), call `assertFreshSignIn(session, seconds)` from
+`packages/server/src/auth/signin-session.ts` with the request's session (it needs
+`authenticatedAt`). The standard window is `SIGNIN_FRESH_SECONDS` (900 seconds). When the sign-in
+is older, it throws `SIGNIN_REQUIRED` with `data: { reason: 'fresh' }` (status 403); the client
+sends the person to `/login?next=<path>` and the action is tried again after the new sign-in.
+A procedure that needs this names no new feature key by itself, but add a case to its test: one
+call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
+with a fresh session succeeds. Never compute the age from request input.
+
 ## Write and run a script locally
 
 A staff script is a TypeScript module whose default export is `async (ctx) => output`; it imports nothing but
@@ -1217,6 +1272,8 @@ Refusals (a `ValidationError` unless noted):
 
 A new token means changing, together: `DESIGN_COLOR_TOKENS`, `packages/ui/src/styles.css` (`:root`, `.dark` and `@theme inline`), `default.json` and the compile test. Shadow utilities read the run-time variables `--design-shadow-*` whole, so a shadow colour utility (`shadow-<colour>`) has no effect and is not used. A hard-coded colour in a screen folder is refused by `design-colors`; an exception needs a reason in `tools/checks/design-colors-allow.json`.
 
+A font a pack names must be in the stylesheet: an `@font-face` in `packages/ui/src/styles.css` with its file under `packages/ui/src/fonts/` and a row in `THIRD_PARTY.md` (the content policy allows fonts from the app's own address only). Manrope and Alexandria are there for the pack `vanyre`.
+
 Staff then choose the pack as the platform default with `design.platformSet` (permission `design.manage`); a workspace with the feature `design.packs` chooses its own with `design.settingsSet`.
 
 ## Read a tenant's website into facts
@@ -1355,3 +1412,44 @@ member procedure). Do all of this in one change:
 3. Set `evidence` in the task's row to the report, a file under `docs/ai-eval/`.
 4. `pnpm check` runs `ai-tasks` and refuses a task on another model without that report.
 5. `AI_TASK_OVERRIDES` is the deployment's own override and is not checked.
+
+## How to add a notice kind
+
+A notice is a reminder mail the sweep claims once per tenant and key (track T06B). To add a kind:
+
+1. In `billing_notices_claim`, written by a new additive migration of your own number block that re-creates the function (never edit `0644`): give the kind a key (`<kind>:<UTC day or state>`), the condition that makes it due, and add the kind to the check of `billing_notices` (`BILLING_NOTICE_KINDS`). Past notices of the new kind must be inserted as sent in the same migration, or every tenant is mailed at once.
+2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
+3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
+4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
+
+## Add a country pack
+
+A country pack is the data one country's accounting and invoicing need: chart of accounts, tax codes with
+dated rates, tax returns, invoice mentions, e-invoice formats and defaults (design: `docs/design/part-14.md`,
+P9; what is built: `docs/ARCHITECTURE.md` section 6f). Packs are JSON, reviewed, and ship with the code.
+
+1. Create `packages/country-packs/packs/<cc>/` (the ISO code in lower case) with the sections the country
+   needs, as JSON files imported with `with { type: 'json' }` (the form the package settled; the `.ts`
+   fallback of design P3 is not used): the pack's own members (`id`, `kind`, `countries`, `name`, `locale`,
+   `fiscalYear`), `tax`, `chart`, `reports`, `invoice`, `einvoice` and `exports`. Names come from the lists
+   of `src/vocabulary.ts` (account kinds, report lines, roles, rate classes, formats, number tokens);
+   money values are minor units; days are `YYYY-MM-DD`; rates are decimal percent texts.
+2. List `sources` (topic, source, `url`, `readOn`: the day you read it) for every fact that came from an
+   authority, and `note: 'from memory'` where a source could not be read. Set `version` (raised at every data
+   change) and `checkedOn` (the day the facts were last checked).
+3. Run `pnpm test packages/country-packs` until `validatePack` answers no issue for the pack (it reports
+   `{ path, code }`, codes in `PACK_ISSUE_CODES`; every role of `ACCOUNT_ROLE_KEYS` must be mapped to an
+   account of the chart).
+4. Add one line to `PACKS` in `src/registry.ts`: the pack object assembled from its JSON files. A layer
+   (such as `eu`) is listed the same way and named in a country pack's `extends`. `createRegistry` refuses a
+   pack with an issue, two packs for one country and an unknown or cyclic layer.
+5. Add `packages/country-packs/test/packs/<cc>.test.ts`: the rates on their change days (`rateOn`,
+   `taxCodesOn`), every role mapped, and the return's boxes on hand-computed cases (`evaluateTaxReport`).
+6. Change nothing else: no other package imports the pack by name; they ask `packFor(country)`.
+
+A country whose regime is not `eu_vat` or `us_sales_tax` needs the regime added once in `@erp/tax` (today
+`determineTax`; design P9 names it `determineSaleTax`), or the `provider` engine (rates from a provider,
+none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixtureRegistry()` from
+`@erp/country-packs/testing` (countries `XA`, EU-style, and `XU`, US-style). `XA` and `XU` are not EU
+countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
+goods) needs the real `se` pack (T14S) or a test registry of its own.

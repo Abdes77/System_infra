@@ -10,6 +10,7 @@
     "./adapters": "./src/adapters/index.ts",
     "./auth/adapter": "./src/auth/adapter.ts",
     "./auth/rate-limit": "./src/auth/rate-limit.ts",
+    "./auth/two-factor": "./src/auth/two-factor.ts",
     "./emails": "./src/emails/index.ts",
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./print": "./src/print/index.ts",
@@ -25,6 +26,7 @@
     "@ai-sdk/anthropic": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
+    "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
@@ -58,12 +60,15 @@
     "@erp/settings-registry": "workspace:*"
   },
   "devDependencies": {
+    "@better-auth/utils": "catalog:",
+    "@simplewebauthn/server": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "fflate": "catalog:",
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "imapkit": "catalog:",
+    "jose": "catalog:",
     "smtp-server": "catalog:"
   }
 }

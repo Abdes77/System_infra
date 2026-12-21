@@ -1,0 +1,448 @@
+{
+  "format": 1,
+  "id": "xa",
+  "kind": "country",
+  "countries": ["XA"],
+  "version": "2026-12-21",
+  "checkedOn": "2026-12-21",
+  "name": {
+    "en": "Fixture country XA (EU VAT)"
+  },
+  "sources": [
+    {
+      "topic": "fixture",
+      "source": "T14CS07",
+      "readOn": "2026-12-21",
+      "note": "A test fixture: XA and XU are ISO user-assigned codes, never real countries"
+    }
+  ],
+  "locale": {
+    "language": "en",
+    "numberLocale": "de-DE",
+    "dateFormat": "DD.MM.YYYY",
+    "currency": "EUR",
+    "timeZone": "Europe/Berlin",
+    "weekStart": 1
+  },
+  "fiscalYear": {
+    "defaultStartMonth": 1,
+    "allowedStartMonths": [1, 4, 7, 10]
+  },
+  "tax": {
+    "regime": "eu_vat",
+    "engine": "pack",
+    "codes": [
+      {
+        "code": "S20",
+        "name": {
+          "en": "Standard rate"
+        },
+        "category": "S",
+        "rateClass": "standard",
+        "appliesTo": "both",
+        "rates": [
+          {
+            "validFrom": "2000-01-01",
+            "rate": "20"
+          },
+          {
+            "validFrom": "2027-01-01",
+            "rate": "21"
+          }
+        ]
+      },
+      {
+        "code": "R10",
+        "name": {
+          "en": "Reduced rate"
+        },
+        "category": "S",
+        "rateClass": "reduced",
+        "appliesTo": "both",
+        "rates": [
+          {
+            "validFrom": "2000-01-01",
+            "rate": "10"
+          }
+        ]
+      },
+      {
+        "code": "K",
+        "name": {
+          "en": "Intra-EU supply of goods"
+        },
+        "category": "K",
+        "rateClass": "zero",
+        "appliesTo": "sales",
+        "exemptionCode": "VATEX-EU-IC",
+        "exemptionText": {
+          "en": "Intra-Community supply of goods"
+        },
+        "rates": [
+          {
+            "validFrom": "2000-01-01",
+            "rate": "0"
+          }
+        ]
+      }
+    ],
+    "registrationSchemes": ["vat"],
+    "taxClasses": [
+      {
+        "id": "goods-standard",
+        "label": {
+          "en": "Goods"
+        },
+        "supply": "goods"
+      },
+      {
+        "id": "services-standard",
+        "label": {
+          "en": "Services"
+        },
+        "supply": "services"
+      }
+    ],
+    "defaults": {
+      "sales": "S20",
+      "purchases": "S20",
+      "taxClassGoods": "goods-standard",
+      "taxClassServices": "services-standard"
+    }
+  },
+  "chart": {
+    "id": "xa-chart",
+    "name": {
+      "en": "Fixture chart XA"
+    },
+    "accounts": [
+      {
+        "number": "1200",
+        "name": {
+          "en": "Inventory"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.inventory"
+      },
+      {
+        "number": "1400",
+        "name": {
+          "en": "Trade receivables"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.receivables"
+      },
+      {
+        "number": "1800",
+        "name": {
+          "en": "Bank"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.cash"
+      },
+      {
+        "number": "1810",
+        "name": {
+          "en": "Cash"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.cash"
+      },
+      {
+        "number": "2000",
+        "name": {
+          "en": "Retained earnings"
+        },
+        "kind": "equity",
+        "reportLine": "bs.equity.retained"
+      },
+      {
+        "number": "2090",
+        "name": {
+          "en": "Result of the year"
+        },
+        "kind": "equity",
+        "reportLine": "bs.equity.result"
+      },
+      {
+        "number": "3000",
+        "name": {
+          "en": "Trade payables"
+        },
+        "kind": "liability",
+        "reportLine": "bs.liabilities.payables"
+      },
+      {
+        "number": "3100",
+        "name": {
+          "en": "Goods received not invoiced"
+        },
+        "kind": "liability",
+        "reportLine": "bs.liabilities.other_current"
+      },
+      {
+        "number": "3500",
+        "name": {
+          "en": "Output VAT, standard rate"
+        },
+        "kind": "liability",
+        "reportLine": "bs.vat.output"
+      },
+      {
+        "number": "3510",
+        "name": {
+          "en": "Output VAT, reduced rate"
+        },
+        "kind": "liability",
+        "reportLine": "bs.vat.output"
+      },
+      {
+        "number": "3600",
+        "name": {
+          "en": "Input VAT"
+        },
+        "kind": "asset",
+        "reportLine": "bs.vat.input"
+      },
+      {
+        "number": "3700",
+        "name": {
+          "en": "VAT settlement"
+        },
+        "kind": "liability",
+        "reportLine": "bs.vat.settlement"
+      },
+      {
+        "number": "4000",
+        "name": {
+          "en": "Sales of goods"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue",
+        "taxCode": "S20"
+      },
+      {
+        "number": "4100",
+        "name": {
+          "en": "Sales of services"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue"
+      },
+      {
+        "number": "4200",
+        "name": {
+          "en": "Sales to other EU states"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue",
+        "taxCode": "K"
+      },
+      {
+        "number": "4300",
+        "name": {
+          "en": "Export and exempt sales"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue"
+      },
+      {
+        "number": "4900",
+        "name": {
+          "en": "Rounding and exchange gains"
+        },
+        "kind": "income",
+        "reportLine": "pl.other_income"
+      },
+      {
+        "number": "5000",
+        "name": {
+          "en": "Purchases and cost of goods"
+        },
+        "kind": "expense",
+        "reportLine": "pl.goods"
+      },
+      {
+        "number": "6000",
+        "name": {
+          "en": "External services"
+        },
+        "kind": "expense",
+        "reportLine": "pl.external"
+      },
+      {
+        "number": "7900",
+        "name": {
+          "en": "Exchange losses"
+        },
+        "kind": "expense",
+        "reportLine": "pl.financial_expense"
+      }
+    ],
+    "roles": {
+      "receivables": "1400",
+      "bank": "1800",
+      "card": "1800",
+      "cash": "1810",
+      "other_payment": "1800",
+      "sales_goods": "4000",
+      "sales_services": "4100",
+      "sales_goods_eu": "4200",
+      "sales_services_eu": "4200",
+      "sales_export": "4300",
+      "sales_exempt": "4300",
+      "output_vat": "3500",
+      "input_vat": "3600",
+      "vat_settlement": "3700",
+      "fx_gain": "4900",
+      "fx_loss": "7900",
+      "rounding": "4900",
+      "retained_earnings": "2000",
+      "year_result": "2090",
+      "opening_balance": "2000",
+      "inventory": "1200",
+      "cogs": "5000",
+      "stock_adjustment": "5000",
+      "payables": "3000",
+      "purchases_goods": "5000",
+      "purchases_services": "6000",
+      "grni": "3100",
+      "purchase_variance": "5000"
+    },
+    "taxAccounts": {
+      "S20": {
+        "output": "3500",
+        "input": "3600"
+      },
+      "R10": {
+        "output": "3510",
+        "input": "3600"
+      }
+    },
+    "statementLayout": "by_nature"
+  },
+  "reports": [
+    {
+      "id": "xa-vat-return",
+      "kind": "tax_return",
+      "name": {
+        "en": "VAT return"
+      },
+      "periods": ["month", "quarter"],
+      "rounding": "whole_units_toward_zero",
+      "boxes": [
+        {
+          "box": "01",
+          "label": {
+            "en": "Sales, domestic and intra-EU goods"
+          },
+          "sign": "credit",
+          "sum": [
+            {
+              "role": "sales_base",
+              "categories": ["S", "K"]
+            }
+          ]
+        },
+        {
+          "box": "02",
+          "label": {
+            "en": "Output VAT"
+          },
+          "sign": "credit",
+          "sum": [
+            {
+              "role": "sales_tax"
+            }
+          ]
+        },
+        {
+          "box": "03",
+          "label": {
+            "en": "Input VAT"
+          },
+          "sign": "debit",
+          "sum": [
+            {
+              "role": "purchase_tax"
+            }
+          ]
+        },
+        {
+          "box": "04",
+          "label": {
+            "en": "Sales including output VAT"
+          },
+          "formula": {
+            "add": ["01", "02"],
+            "subtract": []
+          }
+        },
+        {
+          "box": "05",
+          "label": {
+            "en": "VAT to pay"
+          },
+          "formula": {
+            "add": ["02"],
+            "subtract": ["03"]
+          }
+        }
+      ]
+    }
+  ],
+  "invoice": {
+    "numbering": {
+      "gapFree": true,
+      "perEntity": true,
+      "perFiscalYear": false,
+      "suggestedPattern": "XA-{YYYY}-{seq:5}",
+      "creditNotes": "same_series"
+    },
+    "legalMentions": [
+      {
+        "id": "intra-eu-goods",
+        "when": {
+          "fact": "reasons",
+          "has": "intra_eu_goods"
+        },
+        "text": {
+          "en": "Intra-Community supply of goods, exempt"
+        }
+      },
+      {
+        "id": "reverse-charge",
+        "when": {
+          "all": [
+            {
+              "fact": "reasons",
+              "has": "reverse_charge"
+            },
+            {
+              "fact": "buyerBusiness",
+              "eq": true
+            }
+          ]
+        },
+        "text": {
+          "en": "Reverse charge"
+        }
+      }
+    ],
+    "requiredSellerFields": ["vatNumber", "legalName", "address"],
+    "requiredBuyerFields": [
+      {
+        "when": {
+          "fact": "buyerEu",
+          "eq": true
+        },
+        "fields": ["vatNumber", "address"]
+      }
+    ]
+  },
+  "einvoice": {
+    "formats": ["peppol-bis-billing-3"],
+    "default": "peppol-bis-billing-3"
+  },
+  "exports": ["sie4"]
+}

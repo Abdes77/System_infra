@@ -9,6 +9,7 @@ import { createTestTenant, withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   DESIGN_PACKS_FEATURE,
+  designChoiceOf,
   designOf,
   platformDesignPack,
   tenantDesignPack,
@@ -155,6 +156,63 @@ describe('designOf', () => {
     await withPlatformDesignPack(PACK, async () => {
       expect(await resolve(b)).toBe('default');
       expect(await resolve(a)).toBe(PACK);
+    });
+  });
+});
+
+/** Stores the tenant's fixed mode, inside the tenant's context (the row must exist). */
+async function fixMode(tenantId: string, mode: 'light' | 'dark' | null): Promise<void> {
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query('update tenant.design_settings set mode = $2 where tenant_id = $1', [
+      tenantId,
+      mode,
+    ]);
+    await c.query('commit');
+  });
+}
+
+describe('designChoiceOf (the pack and the mode the host shows)', () => {
+  it('answers the mode of a tenant with the feature, also while it follows the platform', async () => {
+    const own = await tenant();
+    await grant(own.id);
+    await choose(own.id, PACK);
+    await fixMode(own.id, 'light');
+    await withPlatformDesignPack(null, async () => {
+      expect(await designChoiceOf(own, runtimeReader())).toEqual({
+        design: PACK,
+        mode: 'light',
+      });
+    });
+    await choose(own.id, null);
+    await withPlatformDesignPack('vanyre', async () => {
+      expect(await designChoiceOf(own, runtimeReader())).toEqual({
+        design: 'vanyre',
+        mode: 'light',
+      });
+    });
+  });
+
+  it('answers no mode for a tenant without the feature, whatever it stored', async () => {
+    const other = await tenant();
+    await choose(other.id, PACK);
+    await fixMode(other.id, 'dark');
+    await withPlatformDesignPack(null, async () => {
+      expect(await designChoiceOf(other, runtimeReader())).toEqual({
+        design: 'default',
+        mode: null,
+      });
+    });
+  });
+
+  it('answers no mode without a row, and the same design as designOf', async () => {
+    const own = await tenant();
+    await grant(own.id);
+    await withPlatformDesignPack(PACK, async () => {
+      const reader = runtimeReader();
+      expect(await designChoiceOf(own, reader)).toEqual({ design: PACK, mode: null });
+      expect(await designOf(own, reader)).toBe(PACK);
     });
   });
 });

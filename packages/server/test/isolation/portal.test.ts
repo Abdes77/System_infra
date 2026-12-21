@@ -1,4 +1,4 @@
-// K1, the portal (T20AS14, docs/design/part-20.md 5.2, track T20A; tenancy §6.4). Every procedure
+// K1, the portal (T20AS14, docs/design/part-20.md 5.2, track T20A; tenancy §6.7). Every procedure
 // of the portal contract, generated from the contract and `portalProcedures` of
 // packages/server/test/isolation-inputs/portal.ts: the valid call as A's signed-in portal user on
 // A's portal host, and A's portal session on B's portal host (401). Then the attack cases of T20A:
@@ -583,7 +583,7 @@ describe('a portal user who loses access', () => {
   });
 });
 
-describe('a portal user is never a member (tenancy §6.4)', () => {
+describe('a portal user is never a member (tenancy §6.7)', () => {
   it("tenant portal: members.setRoles and members.remove with a portal user's id: NOT_FOUND, no user_roles row", async () => {
     const ids = [w.a.ids.portalActiveUserId, w.a.ids.portalUserId, w.b.ids.portalActiveUserId];
     for (const userId of ids) {
