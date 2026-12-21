@@ -102,6 +102,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
+| kpi:logs | `pnpm kpi:logs` | pass | 230.2 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| logs:slow | `pnpm logs:slow` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
@@ -3685,3 +3688,61 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the staff routes `plans`, `billing-policies` and `trials` (T06BS05 row) and the client billing page, the days left of a trial and the signup offer and code step (T06BS10 row). Until they exist the procedures named in the runbook section are called directly.
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
+
+## Final build, track T15V
+
+Track T15V added the two vendor adapters of invoicing in `packages/server/src/adapters/`: `vies.ts` (the check of an EU
+VAT number against the Commission's VIES service) and `einvoice.ts` (the hand-over of a finished e-invoice to a Peppol
+access point, Storecove first), both through the internal `vendor-http.ts` (8 s or 15 s over the whole request, 1 MiB,
+no redirect followed). Each has a fixture that is the default in development and test; outside them VIES is live and
+the access point is off. A VIES answer that is not clear is `unavailable`, never `invalid`. Nothing changes for people
+using the app, because nothing calls the adapters yet: T15K (`checkVatNumber`) and T15S (Peppol delivery) will. The
+built design is `docs/ARCHITECTURE.md`, "VIES and Peppol adapters (track T15V)"; the boundary is in
+`docs/THREAT_MODEL.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15VS01 | The limited vendor request `vendorRequest` and its tests | done |
+| T15VS02 | The VIES adapter | done |
+| T15VS03 | VIES: stand-in tests | done |
+| T15VS04 | The access-point adapter | done |
+| T15VS05 | Access point: stand-in tests | done |
+| T15VS06 | Live checks | done |
+| T15VS07 | Harden | done |
+| T15VS08 | Integration | closed for verify timing (gate only), replaced by T15VS08a |
+| T15VS08a | Integration (the patch of T15VS08 re-applied) | done |
+| T15VS09 | Acceptance | closed for verify timing (gate only), replaced by T15VS09a |
+| T15VS09a | Acceptance (the patch of T15VS09 re-applied, the tests in two shards) | done |
+| T15VS10 | Documents describe the VIES and access-point adapters as built | this step |
+
+Commands and results of T15VS09a and its gate:
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` in two shards | shard 1/2 exit 0 (648 files passed, 11 skipped; 24,799 tests passed, 17 skipped) in 658 s; shard 2/2 exit 0 (644 files passed, 15 skipped; 15,563 tests passed, 29 skipped) in 561 s; together 40,362 tests passed |
+| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 (1 s, 4 s, 64 s) |
+| `pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict` | exit 0: test:e2e pass (floor 184), test:a11y pass (floor 29), check:selftest pass, kpi:k1 pass, frozen:reviewed pass, e2e-gate:reviewed pass |
+| `pnpm test:live vies`, `pnpm test:live einvoice` | exit 0, clean skips (no network to the Commission from the build host, no `STORECOVE_API_KEY`); the VIES live check passed once in T15VS06 |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KV1 adapter cases | every labelled case passes, none skipped | not applicable (new adapters) | 84 of 84 passed (VIES 37 of 37, access point 47 of 47), none skipped | met |
+| K1 tenant isolation | 0 leaks | 0 leaks | 0 leaks (`pnpm kpi:k1` pass; every tenant table, procedure and job covered) | met |
+
+`verify` as one command ran past the gate's 1,000 s limit on this container, with every test passing (`pnpm test`
+alone exited 0 in 1,221 to 1,280 s), so T15VS08 and T15VS09 were closed for time only and the work was re-applied as
+T15VS08a and T15VS09a (the tests in two shards plus `--only typecheck|lint|check`); no limit was raised and no test
+changed. T15VS10 ran `pnpm verify` in full (see its report).
+
+Not run: K2 to K7. The track adds no permission, store code, migration, sign-up, client bundle or configuration, so
+the readings of `main` stand (`autobuild/reports/T15VS09a.md`).
+
+Not verified: real Storecove calls (no account; `pnpm test:live einvoice` skips without a key), the Storecove status
+path and its answer fields, the `id` of the legal-entity answer, whether `parse: false` is accepted, each Storecove
+scheme name (`docs/HUMAN_TODO.md` item 9.T15V-2). The VIES request and answer fields were read from the Commission's
+OpenAPI document and a real answer (T15VS02); the live check passed in T15VS06 and still has to run from the hosting
+region (item 9.T15V-1).
+
+Open owner items: item 1.T15V-1 (the Peppol access-point account, planned Storecove) and item 5.T15V-1 (its
+variables). Open control: T15S must register only the tenant's own legal entity as `peppolId`
+(`docs/THREAT_MODEL.md`).

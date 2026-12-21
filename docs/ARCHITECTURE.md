@@ -2734,6 +2734,8 @@ staff worker's environment: comma-separated staff addresses that get the email o
 critical alert; empty means alerts are only shown in the app) and `FLEET_TICKS` (admin only; the
 staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e` sets `off`).
 
+Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
+
 ## Outgoing calls and connectors (track T08A)
 
 Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
@@ -2922,6 +2924,82 @@ For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`),
 Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
 
 Track T07A (push, section 23): `VAPID_PUBLIC_KEY` (client and worker; the public key, base64url), `VAPID_PRIVATE_KEY` (client and worker; secret) and `VAPID_SUBJECT` (client and worker; a `mailto:` address) together switch push on, and `pnpm push:keys` makes the pair; `FAKE_PUSH_DIR` (none: local and tests) is the folder of the fake push service; `LIVE_PUSH_ENDPOINT` (none: the live check `pnpm test:live push` only) is an endpoint copied from a real device.
+
+## VIES and Peppol adapters (track T15V)
+
+Track T15V built the two vendor adapters that the invoicing tracks call: the check of an EU VAT number against the
+European Commission's VIES service and the hand-over of a finished e-invoice to a Peppol access point (planned
+provider: Storecove). Nothing calls them yet and nothing changes for people using the app. T15K
+(`checkVatNumber`, the tax setup) will call the VIES adapter; T15S (the PDF and XML work, e-mail and Peppol
+delivery) will call the access-point adapter.
+
+**Files.** `packages/server/src/adapters/vies.ts`, `packages/server/src/adapters/einvoice.ts` and the internal
+`packages/server/src/adapters/vendor-http.ts`. `vendor-http.ts` holds `vendorRequest`, the limited request both
+adapters send through; it is not exported from `index.ts`, only the two adapters may import it (a test
+guards this), and it has no entry in the egress allow list. Everything below is exported from
+`@erp/server/adapters`: `ViesQuery`, `ViesAnswer`, `ViesAdapter`, `ViesAdapterOptions`, `viesAdapter(env?, opts?)`
+(`null` when `VIES_SOURCE` is `off`); `SenderInput`, `EInvoiceAdapter` (`registerSender`, `lookup`, `send`, `status`),
+`EInvoiceError`, `EInvoiceErrorCode`, `einvoiceAdapter(env?, opts?)` (`null` when the source is `off`) and
+`resetEInvoiceFixture` (for tests: empties the fixture's state). `opts` (`fetch`, `now`, `timeoutMs`, `maxBytes`) are
+test seams.
+
+**Variables.** `VIES_SOURCE` (`vies`, `fixture`, `off`), `VIES_URL` (default
+`https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number`), `EINVOICE_SOURCE` (`storecove`, `fixture`,
+`off`), `STORECOVE_URL` (default `https://api.storecove.com/api/v2`) and `STORECOVE_API_KEY` (a secret). `APP_ENV`
+decides both sources when they are empty: in `development` and `test` both are the fixture (no network); anywhere else
+VIES is live (`vies`) and the access point is off (`null`), so a hosted deployment never reports a made-up "delivered"
+for a real invoice. T15S treats a `null` adapter as "Peppol unavailable" (no Peppol channel offered, no delivery
+attempted). An explicit `fixture` works everywhere. Both URLs must be https (http only for 127.0.0.1, ::1 and
+`localhost`) and carry no user info; they are the operator's environment, never a tenant setting. A bad value is a
+startup `Error`, and a `STORECOVE_URL` that holds the key is `not_configured`.
+
+**Limits** (`vendorRequest`): 8 s over the whole VIES request and 15 s over each access-point call, the body read
+included; at most 1 MiB (1,048,576 bytes) counted as read, whatever `content-length` says; every redirect (any 3xx)
+refused, even to the same host; https only except a loopback host.
+
+**What happens when a service fails.** VIES: only a clear answer is `valid` or `invalid`. A timeout, a network error,
+a non-200 status, a body that is not the expected JSON, a member-state error (for example `MS_UNAVAILABLE`,
+`MS_MAX_CONCURRENT_REQ`), and a 200 answer that contradicts itself (a `countryCode` other than the code sent, a
+`userError` that does not match `valid`, an `errorWrappers` that is not a list, an `actionSucceed` that is not `true`:
+`bad_answer`) all give `status: 'unavailable'` with a `detail`, and never throw. "`unavailable` is never `invalid`"
+(decision D13): T15K must never store "VIES unavailable" as evidence that a number is wrong. A country or number that is
+still malformed after the caller's normalisation throws a `RangeError` before any network call. Access point:
+every failure is an `EInvoiceError` whose `code` is `not_configured`, `invalid_participant`, `unauthorized`,
+`rate_limited`, `refused`, `not_found`, `receiver_rejected`, `unavailable`, `timeout`, `redirect_refused`, `too_large`
+or `bad_answer`; `transient` is true exactly for `rate_limited`, `unavailable` and `timeout` (T15S retries those and
+fails the delivery on the others). The message carries the code, the HTTP status, the method and the path, never a
+header, a body or the key; the adapter writes no log line.
+
+**The fixtures** (no network). VIES: a number starting `000` is `unavailable`; a number whose last character is an even
+digit is `valid` (name `Fixture <code> <number>`, request identifier `FIX-<number>`); every other number is `invalid`.
+A Swedish number ends in `01`, so the fixture never says a Swedish number is valid: tests use another state's number
+(for example `DE123456788`). Access point: `registerSender` gives `FIXREF-<legalEntityId>`; `lookup` of an id ending in
+`0` is unreachable, any other is reachable for invoices and credit notes; `send` to a receiver ending in `9` is
+`receiver_rejected`, otherwise it answers `FIXSEND-<n>`; `status` of such an id is `pending` the first time and
+`delivered` from the second. Idempotency is keyed on the pair `providerRef` and `idempotencyKey`: the same pair gives the
+same id, the same pair with another receiver or document type is `refused`. The state lives in the module (at most
+10,000 entries per map), and a well-formed `FIXSEND-<n>` another process sent is `delivered` (the API and the worker are
+separate processes).
+
+**Storecove, as built.** `registerSender` makes a legal entity and its Peppol identifier (and removes the entity again if
+the second call fails), `lookup` asks the discovery service once per document type, `send` posts the platform's UBL as
+it is (`parse: false`; the provider only carries a finished document), with a deterministic `idempotencyGuid` per
+`providerRef` and key, and `status` reads the sending evidence. The key lives only in the closure of the adapter and
+leaves only in the `authorization` header of a request to `STORECOVE_URL`. Paths and fields not confirmed against
+Storecove's own documentation (it answered a sign-in page) are listed in `docs/HUMAN_TODO.md` item 9.T15V-2. For T15S:
+the adapter trusts the `peppolId` it is given, so T15S must register only identifiers of the tenant's own legal entity
+(`docs/THREAT_MODEL.md`, "VIES and the Peppol access point (track T15V)").
+
+**Egress.** `tools/checks/egress-allow.json` has two entries, `packages/server/src/adapters/vies.ts` (the fixed
+Commission host, with the VAT number asked and the requester's own VAT number, no key) and
+`packages/server/src/adapters/einvoice.ts` (the fixed vendor host or `STORECOVE_URL`, with the platform's key,
+carrying UBL the platform built). `vendor-http.ts` has none.
+
+**Tests and live checks.** `packages/server/test/adapters/vendor-http.test.ts`, `vies.test.ts`, `einvoice.test.ts`,
+`t15v-dodges.test.ts` and `t15v-wiring.test.ts` (labels `source: `, `fixture: `, `stand-in: `, `wiring: `; the stand-ins
+are servers on 127.0.0.1); KV1 counts the 84 adapter cases. `pnpm test:live vies` and `pnpm test:live einvoice`
+(`packages/server/test/live/vies.live.test.ts`, `einvoice.live.test.ts`) skip without `ERP_LIVE=1`, and the second
+also without `STORECOVE_API_KEY`.
 
 ## The workflow engine (track T08E)
 
