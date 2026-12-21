@@ -4,16 +4,7 @@
   "started_at": "2026-12-20T22:28:35Z",
   "runner": "01Mqro96ybBgnXV7xn7Xji7U",
   "lean": true,
-  "current": {
-    "id": "T18PS08a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d76e812fa144e00e7bd96ee5aed11108b3e5dcef",
-    "issued": false,
-    "issued_at": "2026-12-21T07:10:01Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18PS01": {
       "status": "todo",
@@ -102,12 +93,16 @@
       "review": "none"
     },
     "T18PS08a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "rescue_child": true,
       "flaky_checks": [
         "node tools/db/ensure.mjs && pnpm test --shard=2/2"
-      ]
+      ],
+      "done_at": "2026-12-21T08:16:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
