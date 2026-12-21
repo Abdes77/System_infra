@@ -3,7 +3,12 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  BillingAdvance,
+  BillingNotice,
+  BillingNoticeKind,
   BillingStage,
+  BillingState,
+  BillingStateName,
   Branding,
   CustomDomain,
   DbRole,
@@ -24,6 +29,7 @@ import type {
   OAuthState,
   PlatformApi,
   PlatformErrorCode,
+  PublicPlan,
   Row,
   ScriptConnection,
   SigninSession,
@@ -34,6 +40,7 @@ import type {
   TenantRef,
   TenantRuntime,
   TenantScript,
+  TrialOfferMatch,
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
@@ -62,6 +69,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'SIGNUP_NOT_STARTED',
+  'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
 ]);
@@ -296,6 +305,66 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return stage;
     },
+    async billing_state(tenantId) {
+      const r = (await first('select * from platform_api.billing_state($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const state: BillingState = {
+        state: r.state as BillingState['state'],
+        stage: r.stage as BillingState['stage'],
+        trialEndsAt: r.trial_ends_at as Date | null,
+        restrictedAt: r.restricted_at as Date | null,
+        shutAt: r.shut_at as Date | null,
+        closeAt: r.close_at as Date | null,
+        policyKey: r.policy_key as string,
+        reminderDays: r.reminder_days as number[],
+        readonlyFeatures: r.readonly_features as string[] | null,
+        trialFeaturesOff: r.trial_features_off as string[] | null,
+        trialLimits: r.trial_limits as Record<string, number> | null,
+      };
+      return state;
+    },
+    async tenant_set_plan(tenantId, planKey) {
+      await rows('select platform_api.tenant_set_plan($1::uuid, $2::text)', [tenantId, planKey]);
+    },
+    async plans_public() {
+      const list = await rows('select * from platform_api.plans_public()', []);
+      return list.map(
+        (r): PublicPlan => ({
+          key: r.key as string,
+          name: r.name as string,
+          description: r.description as Record<string, string>,
+          seatMin: r.seat_min as number,
+          seatMax: r.seat_max as number | null,
+          sort: r.sort as number,
+          features: r.features as string[],
+          limits: r.limits as Record<string, number>,
+        }),
+      );
+    },
+    async billing_advance(limit) {
+      const list = await rows('select * from platform_api.billing_advance($1::int)', [limit]);
+      return list.map(
+        (r): BillingAdvance => ({
+          tenantId: r.tenant_id as string,
+          fromState: r.from_state as BillingStateName,
+          toState: r.to_state as BillingStateName,
+        }),
+      );
+    },
+    async billing_notices_claim(limit) {
+      const list = await rows('select * from platform_api.billing_notices_claim($1::int)', [limit]);
+      return list.map(
+        (r): BillingNotice => ({
+          tenantId: r.tenant_id as string,
+          key: r.key as string,
+          kind: r.kind as BillingNoticeKind,
+        }),
+      );
+    },
+    async billing_notice_sent(tenantId, key) {
+      await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
+    },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
         templateId,
@@ -328,6 +397,33 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async signup_mark_paid(id) {
       const r = await first('select * from platform_api.signup_mark_paid($1::uuid)', [id]);
       return signupOf(r as Row);
+    },
+    async trial_offer_resolve(planKey, code, email) {
+      const r = await first(
+        'select * from platform_api.trial_offer_resolve($1::text, $2::text, $3::text)',
+        [planKey, code, email],
+      );
+      if (!r) return null;
+      const offer: TrialOfferMatch = {
+        id: r.id as string,
+        days: r.days as number,
+        cardRequired: r.card_required as boolean,
+      };
+      return offer;
+    },
+    async signup_set_offer(signupId, offerId) {
+      const r = await first('select * from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
+        signupId,
+        offerId,
+      ]);
+      return signupOf(r as Row);
+    },
+    async signup_mark_trial(signupId, ipHash) {
+      const r = await first('select platform_api.signup_mark_trial($1::uuid, $2::text) as marked', [
+        signupId,
+        ipHash,
+      ]);
+      return (r as Row).marked as boolean;
     },
     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
       const r = await first(

@@ -1,0 +1,686 @@
+{
+  "id": "us-gaap-starter",
+  "name": {
+    "en": "US GAAP starter chart"
+  },
+  "accounts": [
+    {
+      "number": "1000",
+      "name": {
+        "en": "Cash on hand"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.cash"
+    },
+    {
+      "number": "1010",
+      "name": {
+        "en": "Checking account"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.cash"
+    },
+    {
+      "number": "1050",
+      "name": {
+        "en": "Card processor clearing"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.cash"
+    },
+    {
+      "number": "1060",
+      "name": {
+        "en": "Other payment clearing"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.cash"
+    },
+    {
+      "number": "1100",
+      "name": {
+        "en": "Accounts receivable"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.receivables"
+    },
+    {
+      "number": "1150",
+      "name": {
+        "en": "Allowance for doubtful accounts"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.receivables"
+    },
+    {
+      "number": "1200",
+      "name": {
+        "en": "Inventory"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.inventory"
+    },
+    {
+      "number": "1300",
+      "name": {
+        "en": "Prepaid expenses"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.other_current"
+    },
+    {
+      "number": "1350",
+      "name": {
+        "en": "Input tax (not used in the US)"
+      },
+      "kind": "asset",
+      "reportLine": "bs.vat.input"
+    },
+    {
+      "number": "1500",
+      "name": {
+        "en": "Furniture and fixtures"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.tangible"
+    },
+    {
+      "number": "1510",
+      "name": {
+        "en": "Machinery and equipment"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.tangible"
+    },
+    {
+      "number": "1530",
+      "name": {
+        "en": "Vehicles"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.tangible"
+    },
+    {
+      "number": "1590",
+      "name": {
+        "en": "Accumulated depreciation"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.tangible"
+    },
+    {
+      "number": "1700",
+      "name": {
+        "en": "Intangible assets"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.intangible"
+    },
+    {
+      "number": "1790",
+      "name": {
+        "en": "Accumulated amortization"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.intangible"
+    },
+    {
+      "number": "1800",
+      "name": {
+        "en": "Security deposits"
+      },
+      "kind": "asset",
+      "reportLine": "bs.assets.financial"
+    },
+    {
+      "number": "2000",
+      "name": {
+        "en": "Accounts payable"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.payables"
+    },
+    {
+      "number": "2050",
+      "name": {
+        "en": "Goods received not invoiced"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.other_current"
+    },
+    {
+      "number": "2100",
+      "name": {
+        "en": "Credit cards payable"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.other_current"
+    },
+    {
+      "number": "2200",
+      "name": {
+        "en": "Sales tax payable"
+      },
+      "kind": "liability",
+      "reportLine": "bs.vat.output"
+    },
+    {
+      "number": "2210",
+      "name": {
+        "en": "Sales tax clearing"
+      },
+      "kind": "liability",
+      "reportLine": "bs.vat.settlement"
+    },
+    {
+      "number": "2300",
+      "name": {
+        "en": "Accrued wages"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.other_current"
+    },
+    {
+      "number": "2310",
+      "name": {
+        "en": "Payroll taxes payable"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.tax"
+    },
+    {
+      "number": "2400",
+      "name": {
+        "en": "Income taxes payable"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.tax"
+    },
+    {
+      "number": "2500",
+      "name": {
+        "en": "Accrued expenses"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.other_current"
+    },
+    {
+      "number": "2600",
+      "name": {
+        "en": "Customer deposits and deferred revenue"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.other_current"
+    },
+    {
+      "number": "2800",
+      "name": {
+        "en": "Long-term notes payable"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.long"
+    },
+    {
+      "number": "2820",
+      "name": {
+        "en": "Loans from owners"
+      },
+      "kind": "liability",
+      "reportLine": "bs.liabilities.long"
+    },
+    {
+      "number": "3000",
+      "name": {
+        "en": "Owner's capital or common stock"
+      },
+      "kind": "equity",
+      "reportLine": "bs.equity.capital"
+    },
+    {
+      "number": "3200",
+      "name": {
+        "en": "Distributions and draws"
+      },
+      "kind": "equity",
+      "reportLine": "bs.equity.retained"
+    },
+    {
+      "number": "3300",
+      "name": {
+        "en": "Opening balance equity"
+      },
+      "kind": "equity",
+      "reportLine": "bs.equity.retained"
+    },
+    {
+      "number": "3800",
+      "name": {
+        "en": "Retained earnings"
+      },
+      "kind": "equity",
+      "reportLine": "bs.equity.retained"
+    },
+    {
+      "number": "3900",
+      "name": {
+        "en": "Current year earnings"
+      },
+      "kind": "equity",
+      "reportLine": "bs.equity.result"
+    },
+    {
+      "number": "4000",
+      "name": {
+        "en": "Product sales"
+      },
+      "kind": "income",
+      "reportLine": "pl.revenue",
+      "taxCode": "US_ST"
+    },
+    {
+      "number": "4100",
+      "name": {
+        "en": "Service revenue"
+      },
+      "kind": "income",
+      "reportLine": "pl.revenue",
+      "taxCode": "US_ST"
+    },
+    {
+      "number": "4200",
+      "name": {
+        "en": "Export sales of goods"
+      },
+      "kind": "income",
+      "reportLine": "pl.revenue",
+      "taxCode": "US_NT"
+    },
+    {
+      "number": "4210",
+      "name": {
+        "en": "Foreign sales of services"
+      },
+      "kind": "income",
+      "reportLine": "pl.revenue",
+      "taxCode": "US_NT"
+    },
+    {
+      "number": "4300",
+      "name": {
+        "en": "Exempt sales"
+      },
+      "kind": "income",
+      "reportLine": "pl.revenue",
+      "taxCode": "US_EX"
+    },
+    {
+      "number": "4400",
+      "name": {
+        "en": "Shipping and handling income"
+      },
+      "kind": "income",
+      "reportLine": "pl.revenue",
+      "taxCode": "US_ST"
+    },
+    {
+      "number": "4800",
+      "name": {
+        "en": "Sales returns and allowances"
+      },
+      "kind": "income",
+      "reportLine": "pl.revenue"
+    },
+    {
+      "number": "5000",
+      "name": {
+        "en": "Cost of goods sold"
+      },
+      "kind": "expense",
+      "reportLine": "pl.goods"
+    },
+    {
+      "number": "5100",
+      "name": {
+        "en": "Purchases of goods"
+      },
+      "kind": "expense",
+      "reportLine": "pl.goods"
+    },
+    {
+      "number": "5200",
+      "name": {
+        "en": "Freight in"
+      },
+      "kind": "expense",
+      "reportLine": "pl.goods"
+    },
+    {
+      "number": "5300",
+      "name": {
+        "en": "Inventory adjustments"
+      },
+      "kind": "expense",
+      "reportLine": "pl.goods"
+    },
+    {
+      "number": "5400",
+      "name": {
+        "en": "Purchase price variance"
+      },
+      "kind": "expense",
+      "reportLine": "pl.goods"
+    },
+    {
+      "number": "5500",
+      "name": {
+        "en": "Direct labor"
+      },
+      "kind": "expense",
+      "reportLine": "pl.goods"
+    },
+    {
+      "number": "6000",
+      "name": {
+        "en": "Salaries and wages"
+      },
+      "kind": "expense",
+      "reportLine": "pl.personnel"
+    },
+    {
+      "number": "6050",
+      "name": {
+        "en": "Payroll tax expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.personnel"
+    },
+    {
+      "number": "6100",
+      "name": {
+        "en": "Employee benefits"
+      },
+      "kind": "expense",
+      "reportLine": "pl.personnel"
+    },
+    {
+      "number": "6200",
+      "name": {
+        "en": "Rent and lease expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6210",
+      "name": {
+        "en": "Utilities and telephone"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6300",
+      "name": {
+        "en": "Insurance"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6400",
+      "name": {
+        "en": "Legal and accounting fees"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6410",
+      "name": {
+        "en": "Outside services"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6500",
+      "name": {
+        "en": "Advertising and marketing"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6600",
+      "name": {
+        "en": "Office supplies"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6610",
+      "name": {
+        "en": "Software and subscriptions"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6700",
+      "name": {
+        "en": "Travel"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "6800",
+      "name": {
+        "en": "Repairs and maintenance"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "7000",
+      "name": {
+        "en": "Depreciation expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.depreciation"
+    },
+    {
+      "number": "7100",
+      "name": {
+        "en": "Amortization expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.depreciation"
+    },
+    {
+      "number": "7200",
+      "name": {
+        "en": "Bad debt expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.other_operating"
+    },
+    {
+      "number": "7300",
+      "name": {
+        "en": "Bank and merchant fees"
+      },
+      "kind": "expense",
+      "reportLine": "pl.external"
+    },
+    {
+      "number": "7400",
+      "name": {
+        "en": "Taxes and licenses"
+      },
+      "kind": "expense",
+      "reportLine": "pl.other_operating"
+    },
+    {
+      "number": "7900",
+      "name": {
+        "en": "Miscellaneous expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.other_operating"
+    },
+    {
+      "number": "8000",
+      "name": {
+        "en": "Interest income"
+      },
+      "kind": "income",
+      "reportLine": "pl.financial_income"
+    },
+    {
+      "number": "8100",
+      "name": {
+        "en": "Foreign exchange gain"
+      },
+      "kind": "income",
+      "reportLine": "pl.financial_income"
+    },
+    {
+      "number": "8300",
+      "name": {
+        "en": "Other income"
+      },
+      "kind": "income",
+      "reportLine": "pl.financial_income"
+    },
+    {
+      "number": "8500",
+      "name": {
+        "en": "Interest expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.financial_expense"
+    },
+    {
+      "number": "8600",
+      "name": {
+        "en": "Foreign exchange loss"
+      },
+      "kind": "expense",
+      "reportLine": "pl.financial_expense"
+    },
+    {
+      "number": "8800",
+      "name": {
+        "en": "Other expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.financial_expense"
+    },
+    {
+      "number": "8900",
+      "name": {
+        "en": "Rounding differences"
+      },
+      "kind": "expense",
+      "reportLine": "pl.other_operating"
+    },
+    {
+      "number": "9000",
+      "name": {
+        "en": "Federal income tax expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.tax"
+    },
+    {
+      "number": "9100",
+      "name": {
+        "en": "State and local income tax expense"
+      },
+      "kind": "expense",
+      "reportLine": "pl.tax"
+    }
+  ],
+  "roles": {
+    "receivables": "1100",
+    "bank": "1010",
+    "card": "1050",
+    "cash": "1000",
+    "other_payment": "1060",
+    "sales_goods": "4000",
+    "sales_services": "4100",
+    "sales_goods_eu": "4200",
+    "sales_services_eu": "4210",
+    "sales_export": "4200",
+    "sales_exempt": "4300",
+    "output_vat": "2200",
+    "input_vat": "1350",
+    "vat_settlement": "2210",
+    "fx_gain": "8100",
+    "fx_loss": "8600",
+    "rounding": "8900",
+    "retained_earnings": "3800",
+    "year_result": "3900",
+    "opening_balance": "3300",
+    "inventory": "1200",
+    "cogs": "5000",
+    "stock_adjustment": "5300",
+    "payables": "2000",
+    "purchases_goods": "5100",
+    "purchases_services": "6410",
+    "grni": "2050",
+    "purchase_variance": "5400"
+  },
+  "taxAccounts": {
+    "US_ST": {
+      "output": "2200"
+    }
+  },
+  "reportLabels": {
+    "bs.vat.output": {
+      "en": "Sales tax payable"
+    },
+    "bs.vat.input": {
+      "en": "Input tax (not used in the US)"
+    },
+    "bs.vat.settlement": {
+      "en": "Sales tax clearing"
+    },
+    "bs.liabilities.tax": {
+      "en": "Income and payroll taxes payable"
+    },
+    "bs.equity.result": {
+      "en": "Net income for the year"
+    },
+    "pl.revenue": {
+      "en": "Revenue"
+    },
+    "pl.goods": {
+      "en": "Cost of goods sold"
+    },
+    "pl.external": {
+      "en": "Selling, general and administrative expenses"
+    },
+    "pl.personnel": {
+      "en": "Payroll expenses"
+    },
+    "pl.tax": {
+      "en": "Income tax expense"
+    },
+    "pl.depreciation": {
+      "en": "Depreciation and amortization"
+    },
+    "pl.other_operating": {
+      "en": "Other operating expenses"
+    },
+    "pl.financial_income": {
+      "en": "Interest and other income"
+    },
+    "pl.financial_expense": {
+      "en": "Interest and other expense"
+    }
+  },
+  "statementLayout": "by_function"
+}

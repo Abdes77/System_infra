@@ -106,7 +106,7 @@ export const tenantOverrides = platformSchema.table(
       .references(() => tenants.id),
     features: jsonb('features').notNull().default({}),
     limits: jsonb('limits').notNull().default({}),
-    graceDays: integer('grace_days').notNull().default(14),
+    graceDays: integer('grace_days'),
     graceUntil: at('grace_until'),
     /** The named settings preset staff assigned to the tenant (track TSET, migration 3791). */
     settingPreset: text('setting_preset'),

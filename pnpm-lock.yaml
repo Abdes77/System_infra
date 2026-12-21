@@ -105,6 +105,9 @@ catalogs:
     ai:
       specifier: 7.1.1
       version: 7.1.1
+    ajv:
+      specifier: 8.20.0
+      version: 8.20.0
     better-auth:
       specifier: 1.7.29
       version: 1.7.29
@@ -798,6 +801,25 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  packages/country-packs:
+    dependencies:
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
+      '@erp/tax':
+        specifier: workspace:*
+        version: link:../tax
+    devDependencies:
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/db:
     dependencies:
       drizzle-orm:
@@ -911,6 +933,15 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/ledger:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/money:
     devDependencies:
       typescript:
@@ -960,6 +991,15 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  packages/purchasing:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/records:
     dependencies:
@@ -1303,6 +1343,15 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/stock:
     devDependencies:
       typescript:
         specifier: 'catalog:'

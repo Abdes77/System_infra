@@ -1,8 +1,8 @@
 // The request-path pieces the portal API shares with the member API (T20AS03, docs/design/part-20.md
-// 4.2): the bundle of the three shared modules holds no sign-in library and no `auth/`, `billing/`
-// or `procedures/` file; `runtimeReaderWith` uses the limits function it is given; `TtlCache.delete`
-// drops one entry; the helpers of `common.ts` answer the way `createApp` needs them; the file
-// answer is the one the member route sends.
+// 4.2): the bundle of the shared modules (with `allowance.ts`, T06B) holds no sign-in library and
+// no `auth/`, `billing/` or `procedures/` file; `runtimeReaderWith` uses the limits function it is
+// given; `TtlCache.delete` drops one entry; the helpers of `common.ts` answer the way `createApp`
+// needs them; the file answer is the one the member route sends.
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Hono } from 'hono';
@@ -25,9 +25,9 @@ const src = (name: string): string =>
   fileURLToPath(new URL(`../../src/middleware/${name}`, import.meta.url));
 
 describe('the shared modules load no member-only code', () => {
-  it('bundles common, stage and runtime without better-auth, auth/, billing/ or procedures/', async () => {
+  it('bundles common, stage, runtime and allowance without better-auth, auth/, billing/ or procedures/', async () => {
     const result = await build({
-      entryPoints: [src('common.ts'), src('stage.ts'), src('runtime.ts')],
+      entryPoints: [src('common.ts'), src('stage.ts'), src('runtime.ts'), src('allowance.ts')],
       bundle: true,
       write: false,
       metafile: true,
@@ -40,6 +40,7 @@ describe('the shared modules load no member-only code', () => {
     const inputs = Object.keys(result.metafile.inputs);
     expect(inputs.some((f) => f.includes('/middleware/common.ts'))).toBe(true);
     expect(inputs.some((f) => f.includes('/middleware/runtime.ts'))).toBe(true);
+    expect(inputs.some((f) => f.includes('/middleware/allowance.ts'))).toBe(true);
     const offending = inputs.filter(
       (f) =>
         /better-auth/.test(f) ||

@@ -2,6 +2,12 @@
 import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
 import type { EmailContent } from '../adapters/email.ts';
+import {
+  BillingNoticeEmail,
+  type BillingNoticeEmailProps,
+  type BillingNoticeMailKind,
+  billingNoticeSubject,
+} from './billing-notice.tsx';
 import { DigestEmail, type DigestEmailProps, digestSubject } from './digest.tsx';
 import {
   DomainFailedEmail,
@@ -61,6 +67,8 @@ export { SECURITY_NOTICE_KINDS } from './security-notice.tsx';
 export { serviceCreditText } from './service-credit.tsx';
 export { catalogText, emailText, type TextCatalog } from './text.ts';
 export type {
+  BillingNoticeEmailProps,
+  BillingNoticeMailKind,
   DigestEmailProps,
   DomainFailedEmailProps,
   DomainNoticeEmailProps,
@@ -178,6 +186,14 @@ export function domainNoticeMessage(
   props: DomainNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, domainNoticeSubject(props), createElement(DomainNoticeEmail, props));
+}
+
+/** The platform's billing reminder of one kind (docs/design/part-06.md 4.3), ready for `sendEmail`. */
+export function billingNoticeMessage(
+  to: string,
+  props: BillingNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
 }
 
 /**

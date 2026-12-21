@@ -5,6 +5,8 @@ import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { moduleSettingsFor } from '../settings-module/index.ts';
+import { navigationOrDefault } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
 import { inboxOf } from './notifications.ts';
@@ -45,13 +47,14 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
 /**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
- * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, and
- * the caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`).
+ * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
+ * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, and the
+ * shell's navigation settings for a tenant with `settings.module`).
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
   const { attributesHash } = ctx;
-  const { stage, restrictedAt, shutAt } = runtime.billing;
+  const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
   // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
   if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
@@ -76,6 +79,8 @@ export async function buildMe(ctx: TenantContext) {
     stage,
     readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
     shutAt: shutAt ? iso(shutAt) : null,
+    state,
+    trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
@@ -84,6 +89,11 @@ export async function buildMe(ctx: TenantContext) {
     ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
     ...(features.includes('workflows.approvals')
       ? { approvals: { open: await openApprovalCount(db, user.id) } }
+      : {}),
+    // The navigation in force for the member, for a tenant with the module settings. A failed
+    // read answers the side menu: the shell's look never keeps `me.get` from answering.
+    ...(features.includes('settings.module')
+      ? { navigation: await navigationOrDefault(moduleSettingsFor(ctx), user.id, tenant.id) }
       : {}),
   };
 }

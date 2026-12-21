@@ -13,6 +13,11 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T04 | T04S15 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
 | T04 | T04S16 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
 | T04 | T04S17 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
+| T15V | T15VS01 | review of the shared vendor request (network boundary carrying the access point's key), done on Opus at high | commits `2658350058d1`, `d636cf7e` |
+| T15V | T15VS01 (review repair) | independent review of the `closureMove` delete rewrite in `packages/permissions/src/server/org.ts` (permissions area), done on Opus at high: approve | `d636cf7e`; `autobuild/reviews/T15VS01-org-closure.independent-review.md` |
+| T15V | T15VS04 | review of the Storecove access-point adapter (handles the API key), done on Opus at high | commits `16b2d0ed52a3`, review commit of T15VS04 |
+| T15V | T15VS05 | review of the access-point stand-in tests and the key-leak proof, done on Opus at high | commits `029705199ead`, review commit of T15VS05 |
+| T15V | T15VS07 | review of the harden step of both adapters (network boundary carrying the key), done on Opus at high | commits `6f5bce906b90`, review commit of T15VS07 |
 | TOBS | TOBS02 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
 | TOBS | TOBS03 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
 | TOBS | TOBS04 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
@@ -208,6 +213,17 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TKNW | TKNWS09 | independent review of the knowledge procedures (grants, effects, isolation inputs, crawl cap) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS09.review.md |
 | TKNW | TKNWS11 | independent whole-track review (gate policy, redirects, robots, quote checks, prompt as data, AI allowance, tenant scoping) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS11.md |
 | TKNW | TKNWS11 (review) | independent review of the whole-track review's repairs done on Opus at high; Fable second look owed | autobuild/reports/TKNWS11.review.md |
+| T06B | T06BS02a | independent review (section 12, permissions: `platform_api.billing_state` decides what a tenant may do; migration 0641, tenancy §3 and `platform-api.test.ts` changed) done on Opus at high; Fable second look owed | 1a63e1c4, 5f9ec280 |
+| T06B | T06BS02b | independent review (section 12, permissions and isolation: `billing_advance` and `billing_notices_claim` act across tenants; migration 0644, the `ACROSS_TENANTS` K1 exception, tenancy §3) done on Opus at high; Fable second look owed | 3db61dc1, c1b1a2f3 |
+| T06B | T06BS03 | independent review (section 12, permissions: the request gate in `packages/server/src/middleware/tenant-state.ts`, trial features and limits, read-only features) done on Opus at high; Fable second look owed | d1ccfbe2, bc9f7052 |
+| T06B | T06BS04a | independent review (section 12, permissions: staff procedures `plans.*`, `billingPolicies.*`) done on Opus at high; Fable second look owed | 6dbcd282, f7efc5e9 |
+| T06B | T06BS04b | independent review (section 12, permissions: staff procedures `overrides.setStage`, `trials.*`) done on Opus at high; Fable second look owed | 1c1e8e7c, 7d68f0d3 |
+| T06B | T06BS07a | independent review (section 12, sign-in: `signup_mark_trial`, `provision_tenant` for a trial without payment, migration 0643, tenancy §3 and `platform-api.test.ts`) done on Opus at high; Fable second look owed | 49aada79, f48b492d |
+| T06B | T06BS07b | independent review (section 12, sign-in: the signup code, `signup.verify` and the path from a proven address to a session in a tenant without payment) done on Opus at high; Fable second look owed | daee03f2, cf65299b |
+| T06B | T06BS08a | independent review (section 12, permissions: `billing.plans`, `billing.preview`, `billing.change` of the billing user, the plan following the subscription) done on Opus at high; Fable second look owed | 879e52ea, 8c54eebc |
+| T06B | T06BS08b | independent review (section 12, permissions: `billing.checkout` and the attach of a Checkout session to an existing tenant) done on Opus at high; Fable second look owed | 88dd565f, 4da59138 |
+| T06B | T06BS09b | independent review (section 12, isolation and permissions: `billing_state` made STABLE so `billing_advance` survives concurrent deletes; `billing_subscription_attach`, one Checkout attach per tenant; migration 0645) done on Opus at high; Fable second look owed | dd6d36ec, dbd8137d |
+| T06B | merge of main (T20A) | independent review of the merged shared tenant-state reader (request gate of the member API and the portal; the portal now applies the trial and read-only allowance) done on Opus at high; Fable second look owed | 1ffe8dbb, 2ee5996c |
 | T11A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T11A/PLAN_REVIEW.md` |
 | T11A | T11AS01 | independent review (isolation: schema, flag, dated tables) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a1ed19b9`, `b737169d` |
 | T11A | T11AS02 | independent review (isolation: owner function with security off inside it) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `72e5c619`, `656bd1bb` |
@@ -274,3 +290,5 @@ code).
 - T05 T05S14b: independent review of the repairs of T05S14a's findings and the completed attack cases and takeover rows — commits: 37f04a9a, df4aa64c
 - T05 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: c124c07
 - T12E plan review: completeness and architecture critic of the plan (was fable high, ran on opus high, chain B has no Fable) — autobuild/archive/T12E/PLAN_REVIEW.md
+- T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
+- T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)

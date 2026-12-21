@@ -74,6 +74,7 @@ describe('the transaction limit (§4.1, design 2.10)', () => {
     });
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     setTransactionLimitMs(5000);
     for (const [name, value] of [
@@ -248,10 +249,17 @@ describe('the transaction limit (§4.1, design 2.10)', () => {
   });
 
   it('a transaction that ends in time commits, or rolls back with its own error, and is not ended later', async () => {
+    // The deadline and the slow line are read through fake timers (`performance.now`,
+    // `setTimeout`): the transaction's clock moves only by the 50 ms its `apply` spends, not by
+    // the wall time a busy machine takes for its statements (340 ms of a 300 ms limit in
+    // GitHub's verify, run 50828318755). docs/DECISIONS.md, "Chain C test repairs 2".
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
     const request = newTenantId();
     await commitChange(
       getTenantDb(a.tenantId),
-      writing(request, async () => sleep(50)),
+      writing(request, async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      }),
     );
     expect(await stored(request)).toEqual({ audit: 1, outbox: 1, files: 1 });
     const own = new Error('own failure');
@@ -264,7 +272,7 @@ describe('the transaction limit (§4.1, design 2.10)', () => {
       ),
     ).toBe(own);
     // Its timer is gone: past the limit nothing is logged and the connection is clean.
-    await sleep(LIMIT_MS + 100);
+    await vi.advanceTimersByTimeAsync(LIMIT_MS + 100);
     expect(lines).toEqual([]);
     const [row] = await poolProbe<Settings>(a.databaseId, SETTINGS);
     expect(row?.tenant ?? '').toBe('');

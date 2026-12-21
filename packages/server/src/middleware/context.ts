@@ -3,7 +3,7 @@
 // (`config`, `schema`, `policy`, `store`) that `../context.ts` adds for a member of a tenant.
 import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
-import type { Actor, BillingStage, Branding, TenantDb, TenantRuntime } from '@erp/db';
+import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
@@ -40,11 +40,14 @@ export interface HostInfo {
 }
 
 /**
- * The state of a tenant the request path reads (item 6): `tenant_runtime` and the non-payment
- * stage of `billing_stage` (docs/design/part-01.md 2.5), under one 30 s cache. `locked` is the
+ * The state of a tenant the request path reads (item 6): `tenant_runtime` and the billing state
+ * of `billing_state` (docs/design/part-06.md 2.13 and 4.3), under one 30 s cache. `features` and
+ * `limits` already hold what the state does to them (a trial's offer, a read-only policy's
+ * features); `status` is `closed` once the billing state is. `billing.stage`, `restrictedAt` and
+ * `shutAt` keep the meaning of `billing_stage` (docs/design/part-01.md 2.5). `locked` is the
  * frozen column of `tenant_runtime`; the API enforces `billing.stage`, never `locked`.
  */
-export type TenantState = TenantRuntime & { billing: BillingStage };
+export type TenantState = TenantRuntime & { billing: BillingState };
 
 /** The base context of a handler: `{ tenant, user, actor, features, limits, db }` and the rest. */
 export interface RequestContext {

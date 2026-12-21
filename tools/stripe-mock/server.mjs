@@ -8,7 +8,29 @@
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
 //   GET  /v1/subscriptions/:id                       POST /v1/customers   GET|POST /v1/customers/:id
+//   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
+//        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
 //   POST /v1/billing_portal/sessions
+// Subscription changes (T06BS05; the calls of packages/server/src/billing/stripe.ts):
+//   POST   /v1/subscriptions/:id   items[0][id|price|quantity], proration_behavior, proration_date:
+//          changes the item's price and quantity and sends customer.subscription.updated with
+//          `previous_attributes`. The proration is the unused time of the old line (a credit) and
+//          the remaining time of the new one, from `proration_date` (default now; it must lie in
+//          the current period) to the period's end. `always_invoice`: one invoice for the net at
+//          once (with any pending prorations), kept in `state.invoices`, sent as invoice.paid (a
+//          negative net is a credit on the customer balance, a credit balance pays a positive one); `create_prorations` (the default):
+//          the lines wait in `state.pending` for the next invoice; `none`: no proration. A
+//          `trialing` subscription is not prorated. A canceled one answers 400.
+//   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
+//          customer.subscription.deleted; a second cancel answers 400 `invalid_request_error`, an
+//          unknown id 404 `resource_missing`.
+//   POST   /v1/invoices/create_preview   customer?, subscription, subscription_details[items],
+//          [proration_behavior], [proration_date]: an unsaved invoice (`upcoming_in_...`):
+//          with `always_invoice` the prorations invoiced at once, otherwise the next regular
+//          invoice (at the period's end): pending prorations, these prorations, the new period.
+//   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
+//   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
+//   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Invoices and credit balance (the service credits of T11C):
 //   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
@@ -27,6 +49,11 @@
 //   POST /mock/subscriptions/:id/quantity {quantity}   seat change (customer.subscription.updated)
 //   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"
 //   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted)
+//   POST /mock/subscriptions/:id/trial-end {outcome}   ends a trial now: "paid" makes it `active`
+//        (invoice.paid), "failed" `past_due` (invoice.payment_failed), each then
+//        customer.subscription.updated; answers `{ subscription, invoice }`
+//   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month'}   adds a
+//        price (the stand-in starts with the `standard` price only); answers the price
 //   GET  /mock/events                                  the events sent so far
 //   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
 //                        created?=now, period_days?=30}   plants one invoice, answers it
@@ -173,6 +200,8 @@ export async function startStripeMock(options = {}) {
     balanceTransactions: new Map(),
     /** Idempotency keys: `{ fingerprint, answer }` of the first request that used each. */
     idempotency: new Map(),
+    /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
+    pending: new Map(),
     /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
     events: [],
   };
@@ -225,14 +254,15 @@ export async function startStripeMock(options = {}) {
 
   function subscriptionOf(id) {
     const sub = state.subscriptions.get(id);
-    if (!sub) throw Object.assign(new Error(`No such subscription: '${id}'`), { status: 404 });
+    if (!sub) throw missing(`No such subscription: '${id}'`, 'id');
     return sub;
   }
 
-  function invoiceFor(sub, type) {
+  /** The invoice of the subscription's current item; `amount` overrides price × quantity (a trial: 0). */
+  function invoiceFor(sub, type, amountOverride) {
     const invoice = clone(fixture(type).data.object);
     const item = sub.items.data[0];
-    const amount = (item.price.unit_amount ?? 0) * (item.quantity ?? 1);
+    const amount = amountOverride ?? (item.price.unit_amount ?? 0) * (item.quantity ?? 1);
     const paid = type === 'invoice.paid';
     Object.assign(invoice, {
       id: mockId('in'),
@@ -263,6 +293,372 @@ export async function startStripeMock(options = {}) {
     sub.latest_invoice = invoice.id;
     state.invoices.set(invoice.id, invoice);
     return invoice;
+  }
+
+  // ---- Subscription changes, preview, trials (T06BS05) ----
+
+  /** The length of one billing period of a price, in seconds (the stand-in's month is 30 days). */
+  const periodOf = (price) =>
+    ({ day: DAY, week: 7 * DAY, month: PERIOD, year: 365 * DAY })[price?.recurring?.interval] ??
+    PERIOD;
+
+  const sum = (lines) => lines.reduce((total, line) => total + line.amount, 0);
+
+  function priceOrRefuse(id, param) {
+    const price = state.prices.get(id);
+    if (!price) throw badRequest(`No such price: '${id}'`, param);
+    return price;
+  }
+
+  /** A proration line, as Stripe writes a pending invoice item of a change. */
+  function prorationLine(sub, price, quantity, amount, start, end, words) {
+    const name = price.nickname ?? price.id;
+    return {
+      id: mockId('il'),
+      object: 'line_item',
+      amount,
+      currency: price.currency,
+      description: `${words} ${quantity} × ${name}`,
+      parent: {
+        type: 'invoice_item_details',
+        invoice_item_details: {
+          invoice_item: mockId('ii'),
+          proration: true,
+          proration_details: { credited_items: null },
+          subscription: sub.id,
+        },
+      },
+      period: { start, end },
+      pricing: {
+        type: 'price_details',
+        price_details: { price: price.id, product: price.product },
+      },
+      quantity,
+    };
+  }
+
+  /** The regular line of one period of an item at `price` × `quantity`, from `start`. */
+  function periodLine(sub, item, price, quantity, start) {
+    return {
+      id: mockId('il'),
+      object: 'line_item',
+      amount: (price.unit_amount ?? 0) * quantity,
+      currency: price.currency,
+      description: `${quantity} × ${price.nickname ?? price.id}`,
+      parent: {
+        type: 'subscription_item_details',
+        subscription_item_details: {
+          subscription: sub.id,
+          subscription_item: item.id,
+          proration: false,
+        },
+      },
+      period: { start, end: start + periodOf(price) },
+      pricing: {
+        type: 'price_details',
+        price_details: { price: price.id, product: price.product },
+      },
+      quantity,
+    };
+  }
+
+  /**
+   * The change the request asks for (`items[0]` of an update or of `subscription_details`), checked
+   * as Stripe checks it: the item must be the subscription's, the price known and of the same
+   * currency, the quantity at least 1, the behaviour known and the date in the current period.
+   */
+  function changeOf(sub, items, behaviorParam, dateParam, prefix) {
+    const item = sub.items.data[0];
+    const asked = items?.[0];
+    if (asked && asked.id !== item.id) {
+      throw badRequest(
+        `The subscription item '${asked.id}' is not part of the subscription '${sub.id}'.`,
+        `${prefix}items[0][id]`,
+      );
+    }
+    const price = asked?.price
+      ? priceOrRefuse(asked.price, `${prefix}items[0][price]`)
+      : item.price;
+    if (price.currency !== item.price.currency) {
+      throw badRequest(
+        'The price specified has a different currency than the existing subscription.',
+        `${prefix}items[0][price]`,
+      );
+    }
+    const quantity = asked?.quantity === undefined ? item.quantity : Number(asked.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw badRequest('Invalid integer: quantity', `${prefix}items[0][quantity]`);
+    }
+    const behavior = behaviorParam ?? 'create_prorations';
+    if (!['always_invoice', 'create_prorations', 'none'].includes(behavior)) {
+      throw badRequest(`Invalid proration_behavior: ${behavior}`, `${prefix}proration_behavior`);
+    }
+    const at = dateParam === undefined ? now() : Number(dateParam);
+    if (!Number.isInteger(at) || at < item.current_period_start || at > item.current_period_end) {
+      throw badRequest(
+        'The proration_date must be within the current billing period of the subscription.',
+        `${prefix}proration_date`,
+      );
+    }
+    return { item, price, quantity, behavior, at };
+  }
+
+  /** The two proration lines of a change: the unused old line (credit) and the remaining new one. */
+  function prorations(sub, change) {
+    const { item, price, quantity, behavior, at } = change;
+    if (behavior === 'none' || sub.status === 'trialing') return [];
+    if (price.id === item.price.id && quantity === item.quantity) return [];
+    const start = item.current_period_start;
+    const end = item.current_period_end;
+    const left = end > start ? (end - at) / (end - start) : 0;
+    const old = (item.price.unit_amount ?? 0) * item.quantity;
+    const next = (price.unit_amount ?? 0) * quantity;
+    return [
+      prorationLine(
+        sub,
+        item.price,
+        item.quantity,
+        -Math.round(old * left),
+        at,
+        end,
+        'Unused time on',
+      ),
+      prorationLine(sub, price, quantity, Math.round(next * left), at, end, 'Remaining time on'),
+    ];
+  }
+
+  /**
+   * An invoice of the subscription made of `lines`. Saved (`state.invoices`, the subscription's
+   * `latest_invoice`) and paid, unless `preview`: then a draft with an `upcoming_` id. A negative
+   * total of a saved invoice becomes a credit on the customer balance.
+   */
+  function invoiceOfLines(sub, lines, { reason, at = now(), preview = false }) {
+    const invoice = clone(fixture('invoice.paid').data.object);
+    const total = sum(lines);
+    const due = Math.max(0, total);
+    const id = preview ? `upcoming_${mockId('in')}` : mockId('in');
+    Object.assign(invoice, {
+      id,
+      created: now(),
+      currency: sub.items.data[0].price.currency,
+      customer: sub.customer,
+      customer_email: state.customers.get(sub.customer)?.email ?? null,
+      status: preview ? 'draft' : 'paid',
+      billing_reason: reason,
+      amount_due: due,
+      amount_paid: preview ? 0 : due,
+      amount_remaining: preview ? due : 0,
+      subtotal: total,
+      total,
+      total_excluding_tax: total,
+      total_taxes: [],
+      period_start: at,
+      period_end: at,
+      next_payment_attempt: preview ? at : null,
+    });
+    invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
+    invoice.lines = {
+      object: 'list',
+      data: lines,
+      has_more: false,
+      url: `/v1/invoices/${id}/lines`,
+    };
+    if (!preview) {
+      state.invoices.set(id, invoice);
+      sub.latest_invoice = id;
+      // A credit balance pays a positive total first, as Stripe applies it at finalization.
+      if (total < 0) creditCustomer(sub.customer, total, invoice);
+      else useBalance(invoice);
+    }
+    return invoice;
+  }
+
+  /** A negative invoice total is a credit on the customer balance, as Stripe keeps it. */
+  function creditCustomer(customerId, amount, invoice) {
+    const customer = state.customers.get(customerId);
+    if (!customer) return;
+    const starting = customer.balance;
+    customer.balance += amount;
+    invoice.starting_balance = starting;
+    invoice.ending_balance = customer.balance;
+    recordBalance(customer, {
+      amount,
+      currency: invoice.currency,
+      type: 'applied_to_invoice',
+      invoice: invoice.id,
+    });
+  }
+
+  /** Puts the subscription's pending proration lines on an invoice being made (renewal, trial end). */
+  function addPending(sub, invoice) {
+    const lines = state.pending.get(sub.id) ?? [];
+    if (lines.length === 0) return;
+    state.pending.delete(sub.id);
+    invoice.lines.data.push(...lines);
+    const total = invoice.total + sum(lines);
+    const due = Math.max(0, total);
+    const paid = invoice.status === 'paid';
+    Object.assign(invoice, {
+      subtotal: total,
+      total,
+      total_excluding_tax: total,
+      amount_due: due,
+      amount_paid: paid ? due : 0,
+      amount_remaining: paid ? 0 : due,
+    });
+    if (total < 0) creditCustomer(sub.customer, total, invoice);
+  }
+
+  /** POST /v1/subscriptions/:id: a change of the item's price and quantity. */
+  async function updateSubscription(subId, params) {
+    const sub = subscriptionOf(subId);
+    if (sub.status === 'canceled') {
+      throw badRequest(
+        'A canceled subscription can only update its cancellation_details and metadata.',
+      );
+    }
+    const change = changeOf(
+      sub,
+      params.items,
+      params.proration_behavior,
+      params.proration_date,
+      '',
+    );
+    const lines = prorations(sub, change);
+    const previous = { items: clone(sub.items) };
+    change.item.price = clone(change.price);
+    change.item.quantity = change.quantity;
+    if (params.metadata) {
+      previous.metadata = clone(sub.metadata);
+      Object.assign(sub.metadata, params.metadata);
+    }
+    let invoice = null;
+    if (lines.length > 0 && change.behavior === 'always_invoice') {
+      const pending = state.pending.get(sub.id) ?? [];
+      state.pending.delete(sub.id);
+      previous.latest_invoice = sub.latest_invoice;
+      invoice = invoiceOfLines(sub, [...pending, ...lines], {
+        reason: 'subscription_update',
+        at: change.at,
+      });
+    } else if (lines.length > 0) {
+      state.pending.set(sub.id, [...(state.pending.get(sub.id) ?? []), ...lines]);
+    }
+    await send('customer.subscription.updated', sub, previous);
+    if (invoice) await send('invoice.paid', invoice);
+    return sub;
+  }
+
+  /** POST /v1/invoices/create_preview: what a change would invoice, saved nowhere. */
+  function previewInvoice(params) {
+    if (!params.subscription) {
+      throw badRequest('Missing required param: subscription.', 'subscription');
+    }
+    const sub = subscriptionOf(params.subscription);
+    if (params.customer !== undefined && params.customer !== sub.customer) {
+      throw badRequest(
+        `The subscription '${sub.id}' does not belong to the customer '${params.customer}'.`,
+        'customer',
+      );
+    }
+    if (sub.status === 'canceled') {
+      throw badRequest('No upcoming invoices for a canceled subscription.', 'subscription');
+    }
+    const details = params.subscription_details ?? {};
+    const change = changeOf(
+      sub,
+      details.items,
+      details.proration_behavior,
+      details.proration_date,
+      'subscription_details[',
+    );
+    const lines = prorations(sub, change);
+    const pending = state.pending.get(sub.id) ?? [];
+    if (change.behavior === 'always_invoice') {
+      return invoiceOfLines(sub, [...pending, ...lines], {
+        reason: 'subscription_update',
+        at: change.at,
+        preview: true,
+      });
+    }
+    const end = change.item.current_period_end;
+    const regular = periodLine(sub, change.item, change.price, change.quantity, end);
+    return invoiceOfLines(sub, [...pending, ...lines, regular], {
+      reason: 'subscription_cycle',
+      at: end,
+      preview: true,
+    });
+  }
+
+  /** DELETE /v1/subscriptions/:id: a second cancel and an unknown id are refused as Stripe does. */
+  async function cancelApi(subId) {
+    const sub = subscriptionOf(subId);
+    if (sub.status === 'canceled') {
+      throw badRequest(`The subscription '${subId}' has already been canceled.`);
+    }
+    return cancel(subId);
+  }
+
+  /** Ends a trial now: `paid` makes the subscription active, `failed` past due. */
+  async function endTrial(subId, outcome) {
+    const sub = subscriptionOf(subId);
+    if (sub.status !== 'trialing') throw badRequest(`The subscription '${subId}' is not trialing.`);
+    if (outcome !== 'paid' && outcome !== 'failed') {
+      throw badRequest('outcome must be "paid" or "failed"', 'outcome');
+    }
+    const failed = outcome === 'failed';
+    const at = now();
+    const item = sub.items.data[0];
+    const previous = {
+      status: sub.status,
+      trial_end: sub.trial_end,
+      latest_invoice: sub.latest_invoice,
+    };
+    Object.assign(sub, { trial_end: at, billing_cycle_anchor: at });
+    Object.assign(item, {
+      current_period_start: at,
+      current_period_end: at + periodOf(item.price),
+    });
+    const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
+    invoice.billing_reason = 'subscription_cycle';
+    addPending(sub, invoice);
+    useBalance(invoice);
+    sub.status = failed ? 'past_due' : 'active';
+    await send(failed ? 'invoice.payment_failed' : 'invoice.paid', invoice);
+    await send('customer.subscription.updated', sub, previous);
+    return { subscription: sub, invoice };
+  }
+
+  /** POST /mock/prices: one more recurring per-unit price, for tests of a second plan. */
+  function addPrice(input) {
+    const key = input.lookup_key;
+    if (typeof key !== 'string' || key === '') {
+      throw badRequest('Missing required param: lookup_key.', 'lookup_key');
+    }
+    if (!Number.isInteger(input.unit_amount) || input.unit_amount < 0) {
+      throw badRequest('Invalid integer: unit_amount', 'unit_amount');
+    }
+    const interval = input.interval ?? 'month';
+    if (!['day', 'week', 'month', 'year'].includes(interval)) {
+      throw badRequest(`Invalid interval: ${interval}`, 'interval');
+    }
+    const taken = [...state.prices.values()].find((p) => p.lookup_key === key && p.active);
+    if (taken) {
+      throw badRequest(`A price (\`${taken.id}\`) already uses that lookup key.`, 'lookup_key');
+    }
+    const price = {
+      ...clone(standard),
+      id: mockId('price'),
+      created: now(),
+      lookup_key: key,
+      nickname: `${key}, per seat`,
+      product: mockId('prod'),
+      currency: String(input.currency ?? standard.currency).toLowerCase(),
+      recurring: { ...standard.recurring, interval, interval_count: 1 },
+      unit_amount: input.unit_amount,
+    };
+    state.prices.set(price.id, price);
+    return price;
   }
 
   // ---- Credit balance, invoices list and planting (service credits) ----
@@ -363,6 +759,19 @@ export async function startStripeMock(options = {}) {
         (lt === null || inv.created < lt),
     );
     return listPage(items, params, '/v1/invoices', 'invoice');
+  }
+
+  /** GET /v1/subscriptions: Stripe leaves `canceled` ones out unless `status` names them or is `all`. */
+  function listSubscriptions(params) {
+    if (params.customer !== undefined) customerOf(params.customer);
+    const status = params.status;
+    const items = [...state.subscriptions.values()].filter(
+      (sub) =>
+        (params.customer === undefined || sub.customer === params.customer) &&
+        (status === 'all' ||
+          (status === undefined ? sub.status !== 'canceled' : sub.status === status)),
+    );
+    return listPage(items, params, '/v1/subscriptions', 'subscription');
   }
 
   /** The same key with the same parameters answers the first answer; other parameters: 400. */
@@ -517,6 +926,12 @@ export async function startStripeMock(options = {}) {
       metadata: clone(session._subscription_metadata),
       status: 'active',
     });
+    const trialDays = session._trial_days;
+    const price = clone(state.prices.get(line.price));
+    const periodEnd = trialDays ? created + trialDays * DAY : created + periodOf(price);
+    if (trialDays) {
+      Object.assign(sub, { status: 'trialing', trial_start: created, trial_end: periodEnd });
+    }
     sub.items = {
       object: 'list',
       data: [
@@ -525,8 +940,8 @@ export async function startStripeMock(options = {}) {
           id: mockId('si'),
           created,
           current_period_start: created,
-          current_period_end: created + PERIOD,
-          price: clone(state.prices.get(line.price)),
+          current_period_end: periodEnd,
+          price,
           quantity: line.quantity,
           subscription: subId,
         },
@@ -535,10 +950,12 @@ export async function startStripeMock(options = {}) {
       url: `/v1/subscription_items?subscription=${subId}`,
     };
     state.subscriptions.set(subId, sub);
-    const invoice = invoiceFor(sub, 'invoice.paid');
+    // A trial's first invoice is zero; Stripe charges at the trial's end.
+    const invoice = invoiceFor(sub, 'invoice.paid', trialDays ? 0 : undefined);
     Object.assign(session, {
       status: 'complete',
-      payment_status: 'paid',
+      // Stripe's answer for a session whose payment is delayed to the trial's end.
+      payment_status: trialDays ? 'no_payment_required' : 'paid',
       customer: customer.id,
       subscription: subId,
       invoice: invoice.id,
@@ -569,6 +986,7 @@ export async function startStripeMock(options = {}) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
+    addPending(sub, invoice);
     useBalance(invoice);
     const status = failed ? 'past_due' : 'active';
     const previous = sub.status === status ? null : { status: sub.status };
@@ -647,9 +1065,20 @@ export async function startStripeMock(options = {}) {
         'customer',
       );
     }
+    let trialDays = null;
+    if (params.subscription_data?.trial_period_days !== undefined) {
+      trialDays = Number(params.subscription_data.trial_period_days);
+      if (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > 730) {
+        throw badRequest(
+          'trial_period_days must be an integer between 1 and 730.',
+          'subscription_data[trial_period_days]',
+        );
+      }
+    }
     const session = clone(fixture('checkout.session.completed').data.object);
     const id = `cs_test_${randomBytes(12).toString('hex')}`;
-    const amount = (price.unit_amount ?? 0) * lines[0].quantity;
+    // With a trial nothing is due today.
+    const amount = trialDays ? 0 : (price.unit_amount ?? 0) * lines[0].quantity;
     const amountTax = tax ? Math.round(amount * MOCK_TAX_RATE) : 0;
     Object.assign(session, {
       id,
@@ -683,6 +1112,8 @@ export async function startStripeMock(options = {}) {
       _customer_update: update ? { ...update } : null,
       _line_items: lines,
       _subscription_metadata: params.subscription_data?.metadata ?? {},
+      // Kept only when asked for (a session without a trial holds nothing about one).
+      ...(trialDays ? { _trial_days: trialDays } : {}),
     });
     state.sessions.set(id, session);
     return session;
@@ -742,10 +1173,20 @@ export async function startStripeMock(options = {}) {
       const session = state.sessions.get(m[1]);
       if (session) return json(res, 200, publicSession(session, params.expand ?? []));
     }
+    if (req.method === 'GET' && path === '/v1/subscriptions') {
+      return json(res, 200, listSubscriptions(params));
+    }
     m = req.method === 'GET' ? path.match(/^\/v1\/subscriptions\/([^/]+)$/) : null;
     if (m) {
       const sub = state.subscriptions.get(m[1]);
       if (sub) return json(res, 200, sub);
+      throw missing(`No such subscription: '${m[1]}'`, 'id');
+    }
+    m = path.match(/^\/v1\/subscriptions\/([^/]+)$/);
+    if (m && req.method === 'POST') return json(res, 200, await updateSubscription(m[1], params));
+    if (m && req.method === 'DELETE') return json(res, 200, await cancelApi(m[1]));
+    if (req.method === 'POST' && path === '/v1/invoices/create_preview') {
+      return json(res, 200, previewInvoice(params));
     }
     if (req.method === 'POST' && path === '/v1/customers') {
       const customer = {
@@ -886,14 +1327,19 @@ export async function startStripeMock(options = {}) {
         return redirect(res, `/portal/${portal.id}`);
       }
     }
-    m = path.match(/^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel)$/);
+    m = path.match(/^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel|trial-end)$/);
     if (m) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       const input = body ? JSON.parse(body) : {};
       if (m[2] === 'quantity')
         return json(res, 200, await setQuantity(m[1], Number(input.quantity)));
       if (m[2] === 'invoice') return json(res, 200, await renew(m[1], input.outcome));
+      if (m[2] === 'trial-end') return json(res, 200, await endTrial(m[1], input.outcome));
       return json(res, 200, await cancel(m[1]));
+    }
+    if (path === '/mock/prices') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, addPrice(body ? JSON.parse(body) : {}));
     }
     if (path === '/mock/invoices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
@@ -949,6 +1395,8 @@ export async function startStripeMock(options = {}) {
     setQuantity,
     renew,
     cancel,
+    endTrial,
+    addPrice,
     close: () =>
       new Promise((done) => {
         server.closeAllConnections?.();
