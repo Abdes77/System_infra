@@ -2103,6 +2103,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `config` | `resolved` |
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
 | `records` (feature `records.csv`) | `exportCsv`, `importCsv` |
+| `records` (feature `records.csv`) | `importStart`, `importStatus`, `importCancel` |
 | `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
 | `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
 | `records` (feature `builder`, grant `customize`) | `uniqueStatus` (`typeId`; for each field of the type that the published configuration marks `unique`: `state` `none`/`building`/`active`/`failed`, `duplicates`, `sample` cut to the record ids the caller may read through `store.getMany`) |
@@ -2173,6 +2174,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
+| `limits` (grant `manageMembers`) | `status` |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -6887,3 +6889,162 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
 
 **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
+
+## Tenant limits (track T06C)
+
+Track T06C keeps one tenant from slowing the others (roadmap S4, design part 6 sections 2.8 to
+2.12 and 4.2). Every limit starts in `observe`: it counts what it would have refused and refuses
+nothing. Platform migration `0620_limits_usage.sql` (`platform_api.usage_now`) and tenant migration
+`0621_imports.sql` (`tenant.imports`, `tenant.import_chunks`). No screen was built: the three T06C
+rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limits`) wait.
+
+- **The ten limit keys.** `FAIR_USE` in `packages/config/src/fair-use.ts`, read with
+  `fairUseOf(limits)` from `ctx.limits` (the plan's limits, then the tenant override). A value that
+  is not a positive safe whole number takes the default:
+
+  | Key | Default | What it limits |
+  | --- | --- | --- |
+  | `rate.tenant` | 6000 | requests a minute of the whole tenant, per process |
+  | `rate.user` | 600 | requests a minute per signed-in user |
+  | `rate.key` | 300 | requests a minute per API key |
+  | `rate.portal` | 120 | requests a minute per portal visitor |
+  | `db.concurrent` | 4 | tenant transactions at once, per process |
+  | `records.count` | none (no quota) | live records |
+  | `storage.bytes` | none (no quota) | stored file bytes |
+  | `ai.tokens_month` | none (no quota) | AI tokens per UTC calendar month |
+  | `import.rows` | 5000 | rows in one import |
+  | `limits.enforce` | none | 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE` |
+
+- **Modes.** `limitsMode(limits)` in `packages/server/src/limits/mode.ts`: the tenant's
+  `limits.enforce` (1 or 0) decides; when absent, the environment variable `LIMITS_ENFORCE` does
+  (only `1` enforces; unset or anything else observes). In `observe` nothing waits and nothing is
+  refused; each time a limit would have acted, `over(where, key, value?)` adds the metric
+  `over.<key>` to the request's usage (or writes one `usage_add` item outside a request) and logs
+  one `limit.over` line with the tenant id and key only. The database cap and the front door read
+  the same mode through `tenantWorkSettingsOf` of `@erp/db`.
+- **Order on the request path.** After the host stage (`hostStage` of
+  `packages/server/src/middleware/host.ts`) come, in `createApp`: the staff gate (only with the
+  workspace alias of track T19W, so a refused request takes no front-door place and writes no
+  usage), the app's own rate store (`bindRateStore`, when `AppDeps.rateStore` is given), the front
+  door, the usage stage, then the procedure stage of `packages/server/src/middleware/rpc.ts`. In
+  `rpc.ts`: the tenant state is read and the tenant's database cap set (`setTenantWorkLimit`);
+  for a known procedure of the host's kind that needs a session, the session and membership are
+  read, and a session whose sign-in methods were switched off (`signinSwitchedOff`, T05S14a F1;
+  on a workspace host only while the tenant is active) answers `401 UNAUTHENTICATED` here, before
+  any limit acts on it; then a front-door refusal is answered `429 TENANT_BUSY` (or, in observe,
+  `over.db.concurrent` counted), the tenant bucket charged (`rate.tenant`, also for public
+  procedures, unknown paths and requests without a valid session of a tenant host), the procedure
+  looked up, the session's refusal answered (401, 403 or `SIGNIN_REQUIRED`), the user bucket
+  charged (`rate.user`), the tenant's status, non-payment stage and feature checked, the member's
+  access loaded, the grant checked, and last the quota of a procedure with `meta.quota`
+  (`docs/DECISIONS.md`, "T06C merge of main (T05)"). Every `/api/rpc/*` answer of a tenant host
+  carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` of the bucket with the
+  least left, except the switched-off session's 401, which no bucket saw. The front door's place
+  and `api_calls` are taken before `rpc.ts` for every request of a tenant host, that 401 included.
+- **Request buckets.** `packages/server/src/limits/rate.ts`: an exact sliding log per bucket (no
+  60-second window admits more than the limit), in the memory of each API process, kept behind the
+  interface `RateStore` (`hit`, `peek`), so a shared store (Redis, design section 8) can replace
+  `memoryRateStore` per app (`AppDeps.rateStore`) or per process (`setRateStore`).
+  `chargeRate(c, { tenantId, limits, subject? })` charges the tenant bucket once per request and
+  then the subject's (`user`, `key`, `portal`), and answers the refusal (`429 RATE_LIMITED` with
+  `Retry-After`, built by `rateLimitedResponse`) or null. A refused hit is not counted.
+- **The cap on database work.** `packages/db/src/tenant-work.ts`: `inTenantTransaction` takes a
+  place of its tenant before it asks the pool for a connection (role `client` only) and gives it
+  back once. Above `db.concurrent` in `enforce` a transaction waits in order of arrival up to
+  `TENANT_WORK_WAIT_MS` (2 s), then throws `TenantBusyError` (`429 TENANT_BUSY`, `Retry-After: 1`,
+  never reported as a 500); in `observe` it never waits and counts one "over". The state lives on
+  `globalThis` under a `Symbol.for` key. The job runner sets the cap from `tenant_runtime` (the
+  plan's and override's limits, without a trial offer's), a refused run is queued again after
+  `retryAfterSeconds` without using an attempt, and the `afterRun` hook writes
+  `over.db.concurrent` for jobs.
+- **The front door** (T06CS11a, for KL1). `packages/server/src/limits/front-door.ts`, one per app,
+  for `/api/rpc/*` of a tenant host: a cap on the tenant's requests in flight in the process, with no
+  key of its own. The cap is the tenant's `db.concurrent`, except for a tenant pressing past it (a
+  request of it had to wait in the last `FRONT_DOOR_ACTIVE_MS`, 1 s) while another tenant was active
+  in that time: that tenant gets `db.concurrent / FRONT_DOOR_SHARE` (4; at least 1). A place is held
+  until the request's usage is written and is free only from the next turn of the event loop. In
+  `enforce` a request above the cap waits up to 2 s, then is answered `429 TENANT_BUSY` by the
+  procedure stage (so it is counted); in `observe` nothing waits and a request that finds the full
+  `db.concurrent` taken adds `over.db.concurrent`. In `enforce` the door counts whole requests,
+  including time spent waiting on outside services (AI, object store), against `db.concurrent`; the
+  owner decides on that before `LIMITS_ENFORCE=1` (`docs/HUMAN_TODO.md`). In `observe` one would-be
+  wait can be counted twice in `over.db.concurrent` (by the door and by the database cap).
+- **Host cache** (T06CS11a). `workspaceResolver` in `packages/server/src/domain.ts`, one per app,
+  used by the host stage only: a found tenant is kept `HOST_CACHE_MS` (2 s), keyed only by the
+  hostname `resolveTenant` would look up (`resolvableHost` of `@erp/db`); the platform-host rule runs
+  before it on every request; no tenant (null) is never kept; the whole cache is dropped when this
+  process changed a hostname's tenant (`hostChanges`/`noteHostChange`, counted by `platformApi`
+  after `provision_tenant` and the custom-domain calls), and a lookup that began before such a change
+  is not kept. The workspace alias (track T19W) is not cached: its tenant is read on every request
+  through `resolveWorkspace`. `resolveTenant` and `resolveWorkspace` stay uncached for every other
+  caller. A tenant closed by another process is refused by the host stage at most 2 s late; the
+  tenant-state stage still reads every admitted request.
+- **Usage writes** (T06CS11a). `packages/server/src/usage.ts`: at most one `usage_add` per writer,
+  tenant and UTC day is in flight; the counters of requests that end meanwhile are summed into the
+  next write, and each request answers once the write holding its counters ended. No timer, no
+  buffer between requests; a failed write is logged once and stores nothing.
+- **Database URLs** (T06CS11a). `platformUrlOf` and `tenantUrlOf` in `packages/db/src/env.ts` read
+  only the variable names they need, with no memo, so `poolOf`, `tenantPool` and `databaseIdOf` no
+  longer scan the environment per call; `assertNotDispatch` still runs on every call.
+- **Quotas.** `packages/server/src/limits/quota.ts`: `defineQuota({ key, metric, period })` (period
+  `now`: the newest day's value; `month`: the UTC month's sum). Track T06C defines `records.count`
+  (metric `records`), `storage.bytes` (`storage_bytes`) and `ai.tokens_month` (`ai_tokens`, month).
+  The amount comes from `platform.usage_daily` through `platform_api.usage_now`, kept 60 s per
+  process (`usageNow`) plus what this process wrote since (`noteLocalUsage`).
+  `checkQuota(ctx, key, add)` refuses `402 QUOTA_EXCEEDED` `{ key, used, limit }` in `enforce` and
+  counts `over.<key>` in `observe`. A procedure that grows a quota carries `meta.quota`, and
+  `QUOTA_SITES` of `packages/api-contract/src/quota.ts` lists them (`records.create`,
+  `records.importStart`, `files.uploadStart`, `ai.ask`); the check `quota-sites`
+  (`tools/checks/quota-sites.mjs`) fails when a listed procedure lacks its meta.
+- **`limits.measure`.** The job `packages/server/src/jobs/limits-measure.ts` (queue `bulk`, feature
+  `core`) runs every 900 s per tenant; for a tenant with a value for `records.count` or
+  `storage.bytes` (its limits with the billing state applied, `tenantAllowance`, so a trial offer's
+  quota counts as the request path's quotas read it) it writes today's `seats`, `records` and
+  `storage_bytes` through `measureTenantUsage`, the same function as the daily sweep
+  (`usage-sweep.ts`).
+- **The import.** `records.importStart` checks what `records.importCsv` checks (role, 5 MB, header;
+  the columns of computed fields are dropped as in `importCsv`), refuses above `import.rows`
+  (`too_many_rows`, in both modes), checks `records.count` with the rows that would create a record,
+  stores the file in `tenant.imports` and `tenant.import_chunks` with one `newId()` `commandId` per
+  row, queues the job and answers `{ importId, rows }`. `records.importStatus` and
+  `records.importCancel` read and cancel the caller's own import (another user's is `NOT_FOUND`).
+  `records.importCsv` keeps 5,000 rows, but a file above 200 rows (`IMPORT_INLINE_MAX_ROWS`) is
+  refused with `use_import_start` in `enforce` and counted as `over.import.inline` in `observe`.
+  The job `records.import` (`packages/server/src/jobs/records-import.ts`, queue `bulk`, feature
+  `records.csv`) writes the rows with the importer's present rights (`recipientAccess`), in slices of
+  at most `BULK_BATCH_ROWS` (1000) rows and `SLICE_MS` (4 s) (`packages/server/src/limits/bulk.ts`),
+  returning `again` until done. Each row is written once through its `commandId` (claimed in
+  `tenant.command_log` in the row's own transaction; ids already there are skipped), progress goes
+  through `commitChange(ctx.db, …)` and only the final commit through `ctx.commit`. It pauses
+  900 s while the billing stage is `restricted` or `shut`. The restore step `records.imports.stop`
+  (`packages/server-admin/src/restore/swap.ts`) fails every import a restore leaves `queued` or
+  `running` and deletes its chunks. The daily job `records.import.sweep` (feature `core`) fails an
+  import unfinished after 7 days, deletes every import's chunks after 7 days and the import row 30
+  days after it finished. `importStart` and `importStatus` have no `notices`, so they do not tell
+  the importer which computed columns were dropped (only `importCsv` does).
+- **`limits.status`** (tenant, feature `core`, grant `manageMembers`): the mode and, per key, `used`,
+  `limit` and `period` (`minute`, `now`, `month`), read with `peek` (nothing charged), the tenant's
+  database places in use and each defined quota. In the client app a read refused with
+  `RATE_LIMITED` or `TENANT_BUSY` is retried twice after `Retry-After`; a refused write raises one
+  toast (`limits-refused`).
+- **`limits.report`** (staff, permission `usage.read`,
+  `packages/server-admin/src/procedures/limits.ts`): per tenant and limit key the sum of
+  `over.<key>` over the last `days` (1 to 30) UTC days, with the newest day, most first, at most
+  500 rows. `usage.daily` shows the same `over.*` metrics for one tenant.
+- **The `over.*` metrics.** Rows of `platform.usage_daily`: `over.<key>` for each limit key that
+  would have acted, and `over.import.inline` for an `importCsv` file above 200 rows. Nothing charges
+  the `key` and `portal` buckets yet: `chargeRate` takes those subjects for the parts that add API
+  keys and portals (design 10.1), so `over.rate.key` and `over.rate.portal` do not occur today.
+- **The portal API** (track T20A, `createPortalApp`). Its transactions take the places of their
+  tenant like the member API's. The state gate (`portal/state.ts`) sets the tenant's own cap
+  (`setTenantWorkLimit` with `tenantWorkSettingsOf(runtime.limits)`) before the request's first
+  transaction. As in the member API, `runtime.limits` are those after the billing state is applied
+  (`portalRuntimeReader`, track T06B: a trial's offer limits hold), and the cap is set before the
+  billing refusals (an inactive or closed tenant, a feature off, the stage `shut` in the gate, the
+  stage of a procedure in `portal/rpc.ts`). A refusal of the cap answers `429 TENANT_BUSY` with `Retry-After`, never a 500 and
+  never reported, outside a handler (`onError`) and inside one (the interceptor of
+  `portal/rpc.ts`, with `retryAfterOfBusy` of `middleware/errors.ts`). What the cap counted in
+  observe is added to the request's usage as `over.db.concurrent` (`overOfTenantWork`,
+  `limits/tenant-work.ts`, shared with `middleware/rpc.ts`). The portal has no request bucket and
+  no front door yet: `rate.tenant` and `rate.portal` on the portal come with track T20C (design
+  part 20, 2.18).
