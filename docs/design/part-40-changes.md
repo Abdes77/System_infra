@@ -1,9 +1,9 @@
 # Part 40, moving over time (tracks TIMPD*) and learned profiles (tracks TIMPL*)
 
 The detailed design of two tracks of `docs/design/part-40.md` section 5 ("the part design"). It
-builds on `docs/design/part-40-core.md` ("the core", read at `54216c67` of
-`claude/part-40-design-core`, which is newer than the copy on this branch) and on
-`docs/design/part-40-sources.md` ("the sources design", `6366d9fa`). Checked against `main` at
+builds on `docs/design/part-40-core.md` ("the core") as repaired by its independent review
+(`docs/design/part-40-core-review.md`, `be69d02a`), and on `docs/design/part-40-sources.md` ("the
+sources design", `e7dbefe7`, with its review at `54c24965`). Checked against `main` at
 `25c73fd5`, which holds T06C. Specs: `autobuild/specs/TIMPDW`, `TIMPD1`, `TIMPD2`, `TIMPD`,
 `TIMPL1` and `TIMPL`. Requirement ids `Q40.600` to `Q40.699`; migrations tenant `4040` to `4049`,
 platform `4030` to `4039`.
@@ -184,7 +184,8 @@ would be overwritten, seconds to minutes later. TIMPDW lets a stored line of an 
 changed since and refuses when the same field was (§6.9). A refused row (`conflict`) is
 decided again with the next batch, at most 3 times, then held. A line with `version` whose record is
 gone is refused (`not_found`) and never creates one. `records.importStart` writes no such member, so
-nothing changes for it. This changes about ten lines in `procedures/csv-import.ts` and
+nothing changes for it. It closes the window the core
+states in C11: with `intake.matching` on, `changed_during` stays 0. This changes about ten lines in `procedures/csv-import.ts` and
 `jobs/records-import.ts`: T06C is merged, no unmerged branch changes either file on 21 December
 2026, and T09F, which will add its branch there, merges with added lines.
 
@@ -220,8 +221,23 @@ the same preview rules hold. Three modes (`intake_runs.mode`):
 
 *The mark.* `since` of the next read is the start of the last run that ended with everything written
 or held, less five minutes (sources design section 4). It moves only in the commit that ends such a
-run, in `intake_watches.marks`. A run that stopped, or waits at the gate, moves nothing, so its
-changes are read again.
+run, in `intake_watches.marks`. While a run reads, its position is in `intake_runs.progress`
+(core section 3). A run that stopped, or waits at the gate, moves nothing, so its changes are read
+again.
+
+*Before the first page.* `beginObject` empties staging, and `settleRun` needs staging for the
+hashes of a link and for holds. So a run of changes calls `settleRun` for every ended run of the
+project with rows not settled, before anything is emptied. Where staging was already gone, the link
+has no bases: that record is judged as in lines 7 to 9 of D5, and nothing typed here is lost.
+
+*A value that was not taken.* When a field could not be read, needs an option that is not here, or
+its row was refused, the link's `source_changed_at` is not moved. A `full` read then stages that row
+again although it did not change there, and the value arrives once the option exists.
+
+*What the vendor allows.* A read uses the customer's own calls of the day at several vendors, and
+some vendors' terms are not cleared (sources design 7.1). A watch reads daily unless a person sets
+it closer, a spent quota pauses the run by the rules of TIMPVW, and a source whose key is off
+cannot be watched.
 
 **D13. What is applied unseen, and what waits.** The person agreed to the plan and its rules when
 they loaded the first time and again when they started the watch. Under the same plan these go
@@ -245,6 +261,7 @@ These stop the whole run at the *gate*, before anything is written, and the watc
 | `many_cleared` | more than 50 values and more than a tenth of all values to write would be emptied |
 | `many_new` | more than 500 new records and more than a quarter of the object's links |
 | `many_problems` | more than 50 rows and more than a fifth of the rows have a problem |
+| `many_questions` | the project would have more than 20,000 open holds; `load.start` refuses the same way (`too_many_questions`), and the person sets `wins` or another match field first |
 | `plan_changed` | the plan has an error now (a column is gone, a field here was removed, a right was lost), or was saved after the watch was started or confirmed |
 | `needs_new` | a new field, type or option is needed that was not needed before; the unknown value alone is an issue of its row and its base stays |
 
@@ -253,7 +270,8 @@ harm. The run's preview is then the project's preview: `load.start` with it appl
 watch goes on. `changes.resume` drops it instead.
 
 **D14. Something was deleted there.** Known from the vendor (`deleted` of a page) or from a `full`
-read that reached its end: a link whose id was not seen. Never guessed from a `delta`, and never for an object
+read that reached its end: a link whose id was not seen. An id that comes both as deleted and as a
+row in one run is a row (TIMPVW, Q40.340). Never guessed from a `delta`, and never for an object
 without `sourceId`, where a changed row looks like a missing one. A deletion is
 never followed unseen, whatever the plan says: rights narrowed in the old system look the same as
 deletions, and a deleted record cannot be brought back in our store. The link gets `gone_at`, and a
@@ -262,6 +280,8 @@ decides: keep the record (nothing changes, never asked again) or remove it. Remo
 store with the person's rights, at the version that was shown, and only when no live record points
 at it (`isPointedAt`, core 5.6); else it stays with the reason. The answer says before that it
 cannot be undone. A row that comes back clears `gone_at` and the hold.
+The deletion has a ledger row with the new action `remove`, committed before the write, so that it
+is as quiet as the rest of the import (C5) and `writtenBy` can settle it after a stop.
 
 A record deleted **here** is never made again (core C11, `record_gone`), and nothing is sent to the
 source.
@@ -272,7 +292,8 @@ replaces the older one in the hold. `holds.decide` stores decisions; `holds.appl
 of kind `changes` that reads nothing: it stages the held rows with their decisions and goes through
 preview and load. One way to write, one report, one undo. Holds of reason `retry` join every run by
 themselves, at most 10 times, then stay for the person. Raw rows in holds go with staging, 30 days
-after the last activity of the project (core C20); an active watch is activity.
+after the last activity of the project (core C20); an active watch is activity. Erasing one person
+(T12I) calls `markStagingStale`, which also empties `row` of the workspace's open holds.
 
 **D16. Cut-over has two calls with a look in between.** `cutover.start` stops the watch and starts a
 run of mode `last`. When it is done the server compares both sides (section 5.4) and keeps the
@@ -304,7 +325,7 @@ that the person ends it in the old system.
 | Tokens and secrets | gone at `finish`; the call log keeps codes only |
 
 **D19. Undo of a run of changes.** `undo.start` (TIMPS2) takes runs of kind `changes` too, newest
-first as for loads; its rules stay. Besides: fields put back get their base set to the source's
+first as for loads; its rules stay, new ids after a restore among them. Besides: fields put back get their base set to the source's
 value, so the next run does not write them again; the watch is paused (`undone`), because a full
 read would bring removed records back; a record removed at the person's word (D14) is listed as
 `removed_on_request`.
@@ -349,7 +370,8 @@ each `holders` phase and by the sweep.
 | `created_at`, `updated_at` | `timestamptz not null default now()` | |
 
 `alter table tenant.intake_links add column field_hashes jsonb`: `{ [fieldId]: 16 hex }`.
-`alter table tenant.intake_rows add column decision jsonb`: `{ by: 'link' | fieldId, version, take:
+The core's `intake_links.source_owner` stays the only place for a source's owner; matching does not
+read it. `alter table tenant.intake_rows add column decision jsonb`: `{ by: 'link' | fieldId, version, take:
 [], ask: [], differs: [], cleared: [] }`, field ids and numbers only.
 
 **`4041_intake_changes.sql` (TIMPD)**
@@ -374,11 +396,14 @@ each `holders` phase and by the sweep.
 timestamptz`. `alter table tenant.intake_projects add column cut_over_at timestamptz, add column
 connection_end text` (check null or in `('pending','removed','kept')`).
 
+Where the core has a check on `intake_writes.action`, `4041` widens it by `remove`.
+
 A new project option, no column: `onGone: 'ask' | 'keep'`, default `ask`.
 
 **Restore** (`packages/db/src/tenant-tables.ts`): `intake_match_keys` `transient`; `intake_holds`
 and `intake_watches` `restore`. The hook `intake.stop` of the core
-(`packages/server-admin/src/restore/intake.ts`) also pauses every watch with `restored`, empties
+(`packages/server-admin/src/restore/intake.ts`; entries `intake_holds` and `intake_watches` with
+`intake.stop` in `REPLAY_REQUIRED`) also pauses every watch with `restored`, empties
 its `marks` (the next read is `full`) and sets open holds to `closed` with `row` null: a full read
 asks again, and an erased person's raw row does not come back.
 
@@ -434,7 +459,9 @@ holds the numbers of D13 as constants. `compareObject` is section 5.4.
 ### 4.3 Procedures
 
 Meta as the core's: scope `tenant`, not public, anything not of a project of the caller is
-`NOT_FOUND`. "W" needs the grant `config.edit.workflows`.
+`NOT_FOUND`. Every procedure with the effect "change" refuses a preview of a draft configuration and
+a preview as roles (`readOnlyPreview`), as in the core. "W" needs the grant
+`config.edit.workflows`.
 
 | Procedure | Effect | Input | Output and refusals | Track |
 | --- | --- | --- | --- | --- |
@@ -463,7 +490,7 @@ Meta as the core's: scope `tenant`, not public, anything not of a project of the
 | `intake.changes.fire` `{ projectId, at }` | `automation`, `core` | when the watch still has this `next_at` and is `active`: checks keys, owner, right, connection; makes the run and arms the next time in one commit. A run still active: only arms | TIMPD |
 | `intake.changes` `{ runId }` | `bulk`, `intake.changes` | the phases `gate` and `finish` of a run of changes, the marks, `gone` holds, removals decided | TIMPD |
 | `intake.collect`, `intake.preview`, `intake.load` | as built | run their phase for kind `changes`, then `afterPhase` | TIMPD, one call each |
-| `intake.sweep` | as built | also: match keys and holds of idle projects, watches whose job is lost (armed again), watches past `ends_at`, connections `pending` for over an hour (5.5) | TIMPD2, TIMPD |
+| `intake.sweep` | as built | also: match keys and holds of idle projects, watches whose job is lost (armed again), watches past `ends_at`, connections `pending` for over an hour (5.5); a run of changes that stands still gets the topic of its phase (`topicOf(run)` in `intake/next.ts`), which `runs.cancel` uses too | TIMPD2, TIMPD |
 
 **Notices** (`notifications/kinds.ts`, feature `intake.changes`): `intake.changes.waiting` (inbox,
 e-mail as digest; at most once a day per project: open holds or a gate), `intake.changes.paused`
@@ -472,8 +499,9 @@ only applied changes send nothing. The subject holds ids and codes.
 
 **What TIMPVW's collector gets from TIMPD** (its file, one call each): `readFrom(project)` gives
 `since`, mark and mode per object from the watch instead of the last run; `markSeen(tx, …)` after
-each page of a `full` or `last` read; `markGone(tx, …)` with a page's `deleted`; in mode `last` it
-stages unchanged rows too.
+each page of a `full` or `last` read; `markGone(tx, …)` with a page's `deleted`, which sets `gone_at` on
+the links in the commit of the page, so no list of deleted ids is kept anywhere; in mode `last` it
+stages unchanged rows too. All write with `commitChange(ctx.db, …)`, never `ctx.commit`.
 
 ## 5. How it runs
 
@@ -489,18 +517,22 @@ come before the rules: a chosen `recordId` is the match, a field's `source` or `
 
 ### 5.2 Writing (TIMPD2)
 
-The hand-over makes lines `{ commandId, cells, version }` for updates. When a batch is settled:
-`written` sets the link with version and the new bases of all fields that did not ask; asking fields
-and refused rows become holds in the same commit; a hold whose question is answered is `closed` and
-its `row` set to null. A first match that is `same` writes no record but does make the link.
+The hand-over makes lines `{ commandId, cells, version }` for updates. The turn keeps the core's
+two commits. *Settling* (`commitChange(ctx.db, …)`, `settleRun` with `writtenBy`): a written row's
+link gets its version and the new bases of all fields that did not ask, computed from the staged row
+and its `decision`; its asking fields become a hold; a hold whose question is answered is `closed` and
+its `row` set to null. A row refused with `conflict` goes back to `open` with its command id, which was
+never used, and is decided again when it is next prepared; `decision.tries` counts, and the third
+refusal makes a hold. *Preparing* (`ctx.commit`): rows that write nothing are settled there, with
+their holds, and with their links when they matched and were the same.
 
 ### 5.3 A run of changes (TIMPD)
 
-`collect` (TIMPVW), `preview` (5.1) with the open holds of reason `retry` staged beside the fresh
+`settleRun` (D12), `collect` (TIMPVW), `preview` (5.1) with the open holds of reason `retry` staged beside the fresh
 rows unless the same row came again; `gate` (`judgeRun`); then `load`, or the end of the run with
 `counts.gate` and `preview_run_id` set, the watch `waiting`; at the end `verify`, the marks, the
 notice. Five failed runs in a row pause the watch (`failing`); a run paused for a new sign-in for 7
-days is cancelled and pauses it (`signed_out`). While the billing stage is `restricted` or `shut`
+days is cancelled and pauses it (`signed_out`); without a watch the core's 30 days hold. While the billing stage is `restricted` or `shut`
 nothing is fetched.
 
 ### 5.4 The comparison (TIMPD)
@@ -740,7 +772,7 @@ intake.changes.fire`, `intake.changes`, `intake.profiles.send`; the four platfor
 `ACROSS_TENANTS` with a case of its own).
 
 **Attack cases**, each its own test (`packages/server/test/isolation/intake-changes.test.ts` for 1 to
-17, `intake-profiles.test.ts` for 18 to 26):
+17, 27 and 28, `intake-profiles.test.ts` for 18 to 26):
 
 1. A match value held only by a record of another workspace: the row is new; nothing tells of it.
 2. A match value held by a record the person may not read: the row is new; preview, holds and
@@ -785,6 +817,10 @@ intake.changes.fire`, `intake.changes`, `intake.profiles.send`; the four platfor
 25. After a withdrawal the text is in no row of the platform, a backup restore of the tenant does
     not bring it back, and the next import with that signature gets the rules.
 26. No procedure and no function of the client role can publish.
+27. A person who previews a draft configuration, or previews as other roles, calls each procedure of
+    4.3 and 7 that changes something: `FORBIDDEN`; no watch, run, decision or offer comes of it.
+28. A restore to a moment inside a run of changes and inside a removal: the watch is paused, nothing is
+    fetched until a person resumes, nothing is created twice, no hold still has a raw row.
 
 **K2, the permission matrix.** `packages/permissions/test/matrix/part-40-changes.test.ts` with its
 oracle: for roles with every mix of create, update and delete, a field hidden or read-only, and
@@ -814,8 +850,8 @@ each of the grants of 4.3 and 7 every procedure.
 | KPI | Target | Command | Track |
 | --- | --- | --- | --- |
 | KIMP30 matching | 5,000 rows against 5,000 records with known pairs (addresses in other spellings, numbers with and without a country code, shared addresses): 100 % of the certain pairs found, 0 wrong links | `pnpm test packages/server/test/intake/match.test.ts` | TIMPD2; its pure half in TIMPD1 |
-| KIMP31 nothing lost | 10,000 seeded histories of changes on both sides and runs: 0 values typed here overwritten without `wins: 'source'` or a decision; with nothing asking, both sides equal at the end | `pnpm test packages/server/test/intake/decide` | TIMPD1; once more over the store in TIMPD |
-| KIMP32 once | a run of changes stopped at 100 seeded points: 0 doubled, 0 lost, the mark never ahead of what was applied or held | `pnpm test packages/server/test/intake/changes-once.slow.test.ts` | TIMPD |
+| KIMP31 nothing lost | 10,000 seeded histories of changes on both sides and runs: 0 values typed here overwritten without `wins: 'source'` or a decision; with nothing asking, both sides equal at the end | `pnpm test packages/server/test/intake/decide` | TIMPD1; over the store in TIMPD: `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes.slow.test.ts` |
+| KIMP32 once | a run of changes stopped at 100 seeded points: 0 doubled, 0 lost, the mark never ahead of what was applied or held | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes-once.slow.test.ts` | TIMPD |
 | KIMP33 comparison | 200 seeded projects with skipped, held, deleted and kept rows: `unexplained` is 0 in all; with a row planted outside every group it is 1 | `pnpm test packages/server/test/intake/cutover.test.ts` | TIMPD |
 | KIMP34 no value | L6, points 1 to 3 | `pnpm test packages/server/test/intake/learned` | TIMPL1 (the shape), TIMPL |
 | KIMP35 speed | holders of 100,000 records read within 3 minutes of job time; a delta of 1,000 rows from fetched to written within 3 minutes | `pnpm kpi:intake --gate` (two new readings) | TIMPD2, TIMPD |
@@ -840,18 +876,20 @@ and could not be proven before it.
 
 ## 12. What other tracks may rely on
 
-- **TIMPVW**: the four calls at the end of 4.3. Until TIMPD, `since` comes from the last complete
+- **TIMPVW** and **TIMPS1**: the four calls at the end of 4.3. Deleted ids need no kind `deleted` in
+  `intake_source_info` (sources review, finding 21): until TIMPD they are only counted, then
+  `markGone` writes them on the links. Until TIMPD, `since` comes from the last complete
   run, as its spec says.
-- **TIMPS**: once TIMPDW is in `main`, `hand-over.ts` may pass `version` for updates and so close
-  the same gap for C11; TIMPD2 does it if TIMPS did not.
-- **TIMPC**: a new option that is made later: the base of that field was not moved, so the next
-  run brings the value.
+- **TIMPS**: once TIMPDW is in `main`, `hand-over.ts` may pass `version` for updates and so close the
+  window of C11 without matching; TIMPD2 does it if TIMPS did not.
+- **T12I**: `markStagingStale` covers holds (D15); one call is enough.
+- **TIMPC**: a new option that is made later: the next `full` read brings the value (D12).
 - **TINT**: `linkOf` as in the core; a watch that is `active` means the record is still led by the
   other side, so an export rule should not send it back.
 - **T09F**: `defineConnectionUse` for its schedules and data sources; `version` on a line of
   `records.import` stays as it is when its match branch is added: a line has one or the other.
 
-Assumed: the core as at `54216c67`, the sources design as at `6366d9fa`. The first step of TIMPD2,
+Assumed: the core as at `be69d02a`, the sources design as at `e7dbefe7`. The first step of TIMPD2,
 TIMPD and TIMPL reads the merged code; where a name differs, the code is right.
 
 ## 13. Corrections, for the chain session
@@ -873,5 +911,8 @@ TIMPD and TIMPL reads the merged code; where a name differs, the code is right.
    groups of 4.3.
 9. **Part design M11**: "the same fingerprint" is the exact signature (L8), and profiles learned
    from customers live in the platform schema only, never in the repository.
-10. **Sources design, TIMPVW**: `markSeen` is needed because an unchanged row of a `full` object is
+10. **Core section 10, TIMPD**: not "by passing T09F's `match_field_id`" (D1); and section 1's "on
+    T09F" goes. **Core 5.3**: a preview of kind `changes` settles before `beginObject` (D12).
+11. **Sources review, finding 21**: no kind `deleted` (section 12).
+12. **Sources design, TIMPVW**: `markSeen` is needed because an unchanged row of a `full` object is
     not staged, so "not seen" could not be told from "not changed".

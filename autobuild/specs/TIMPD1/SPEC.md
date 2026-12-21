@@ -79,6 +79,17 @@ D3 to D8 and D13 of the design. The functions take their own small input types, 
 | TIMPD1S05 | Harden: independent review | harden | Findings repaired, each with a test | opus, high | opus, high | Q40.605 to Q40.614 |
 | TIMPD1S06 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; BUILD_REPORT, DECISIONS; the "ready" message (nothing to deploy) and the deleted-files reading | sonnet, medium | opus, medium | all |
 
+What proves each step, beside the gates below (`T` is `packages/server/test`):
+
+| Step | Command |
+| --- | --- |
+| S01 | the new cases run and fail, listed in the report |
+| S02 | `pnpm test T/intake/decide/keys.test.ts T/intake/decide/candidates.test.ts` |
+| S03 | `pnpm test T/intake/decide/fields.test.ts` |
+| S04 | `pnpm test T/intake/decide/gate.test.ts T/intake/decide/compare.test.ts` |
+| S05 | `pnpm test T/intake/decide` |
+| S06 | the commands in its row |
+
 Order: S01, then S02 to S04 in any order or at once (three files, no shared one), S05, S06. The gates of the build steps are the step's own
 checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the report
 line `Verify: exit 0` (`autobuild/CHAIN_C.md`, difference 8).
