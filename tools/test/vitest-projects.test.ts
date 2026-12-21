@@ -51,7 +51,8 @@ function projectsOf(file: string): string[] {
     .map(({ test }) => test.name);
 }
 
-const nodeSide = /^(db|jobs|records|permissions|config|api-contract.*|server.*|egress)$/;
+const nodeSide =
+  /^(db|jobs|records|permissions|config|api-contract.*|server.*|egress|knowledge|script-.*)$/;
 
 describe('vitest projects', () => {
   const names = [
@@ -243,6 +244,10 @@ describe('the node side: shared and isolated files', () => {
     const alone = project('node-alone');
     const shared = project('node');
     expect(Object.keys(ALONE_FILES)).toContain('packages/db/test/contract/sql-isolation.test.ts');
+    expect(Object.keys(ALONE_FILES)).toContain(
+      'packages/records/test/scope-index-review/implies.test.ts',
+    );
+    expect(Object.keys(ALONE_FILES)).toContain('packages/jobs/test/tenant-drain.test.ts');
     for (const file of Object.keys(ALONE_FILES)) {
       expect(files, file).toContain(file);
       expect(projectsOf(file), file).toEqual(['node-alone']);

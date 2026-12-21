@@ -3,7 +3,7 @@
 // pack can change it on the root element at run time; and each shadow utility, with its
 // `--design-shadow-*` variable read as the pack's value, is exactly what a plain Tailwind build gives.
 // `compileStyles` and `utilityRule` are exported for later steps (TDSNS05).
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
@@ -128,9 +128,11 @@ function sourceCandidates(): string[] {
     join(repoRoot, 'packages', 'blocks', 'src'),
     join(repoRoot, 'packages', 'blocks-staff', 'src'),
     join(repoRoot, 'packages', 'runtime', 'src'),
+    // An app without `src` (the API-only portal, T20A) compiles no screen source.
     ...readdirSync(appsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map((entry) => join(appsDir, entry.name, 'src')),
+      .map((entry) => join(appsDir, entry.name, 'src'))
+      .filter((dir) => existsSync(dir)),
   ];
   const files = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -172,6 +174,27 @@ describe('the default pack in the compiled stylesheet', async () => {
     expect(utilityRule(output, 'font-mono')).toContain('font-family: var(--font-mono);');
     expect(output).toContain('--default-font-family: var(--font-sans);');
     expect(output).toMatch(/html, :host \{[^}]*font-family: var\(--default-font-family, /);
+  });
+
+  it('draws the headings of the pack vanyre tighter and its numbers tabular, and no other pack', () => {
+    expect(output).toMatch(
+      /\[data-design="vanyre"\] \{\s*font-variant-numeric: tabular-nums;\s*\}/,
+    );
+    expect(output).toMatch(
+      /\[data-design="vanyre"\] :is\(h1, h2, h3, h4\) \{\s*letter-spacing: -0\.02em;\s*\}/,
+    );
+    expect(output.match(/letter-spacing: -0\.02em/g)?.length).toBe(1);
+  });
+
+  it('serves the two fonts as WOFF2 files that exist', () => {
+    const urls = [...output.matchAll(/url\("\.\/fonts\/([^"]+)"\) format\("([^"]+)"\)/g)];
+    expect(urls.map((m) => [m[1], m[2]])).toEqual([
+      ['manrope-wght.woff2', 'woff2'],
+      ['alexandria-arabic-wght.woff2', 'woff2'],
+    ]);
+    for (const [, file] of urls) {
+      expect(existsSync(join(uiDir, 'src', 'fonts', file ?? '')), file).toBe(true);
+    }
   });
 
   it('reads each shadow utility from its --design-shadow variable', () => {

@@ -18,6 +18,12 @@ export interface TenantRows {
 }
 export type TenantRowFactory = (tenantId: string) => TenantRows;
 
+/** A new portal user of `tenantId` (an `invited` person, tied to no record). */
+function portalUserRow(tenantId: string): JsonObject & { id: string } {
+  const id = newId();
+  return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -29,6 +35,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   outbox: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
+  }),
+  // T11A: the dated twins (packages/db/migrations/tenant/1121, 1122); an id of `newId()` lands
+  // in the part of its millisecond, or in the default part when no part holds it yet.
+  audit_log_v2: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      action: 'test.create',
+      object_kind: 'test',
+      object_id: newId(),
+    },
+  }),
+  outbox_v2: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
   }),
   files: (tenantId) => ({
@@ -360,6 +380,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // The sign-in policy (T05S02, tenant migration 0500): one row per tenant.
+  signin_policy: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      methods: ['email-code', 'passkey'],
+      second_factor: 'required',
+      idle_minutes: 720,
+      remember_idle_days: 30,
+      absolute_hours: 2160,
+    },
+  }),
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {
@@ -455,6 +486,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
   }),
+  // AI replies of the inbox (TINB3, migration 3621).
+  inbox_ai_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      conversation_id: newId(),
+      seq: 1,
+      task: 'inbox.reply',
+      outcome: 'replied',
+    },
+  }),
   module_settings: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -484,6 +526,69 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Knowledge base (TKNW, migrations 3700 to 3702).
+  knowledge_sources: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        url: `https://${id}.example.test/`,
+        host: `${id}.example.test`,
+      },
+    };
+  },
+  knowledge_items: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      origin: 'manual',
+      category: 'services',
+      title: 'Boiler repair',
+      content: 'We repair gas boilers of every brand.',
+    },
+  }),
+  knowledge_crawl_pages: (tenantId) => {
+    const url = `https://example.test/${newId()}`;
+    return {
+      row: {
+        tenant_id: tenantId,
+        source_id: newId(),
+        url_hash: createHash('sha256').update(url).digest('hex'),
+        url,
+      },
+    };
+  },
+  // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
+  portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),
+  portal_codes: (tenantId) => {
+    const user = portalUserRow(tenantId);
+    return {
+      parents: [{ table: 'portal_users', row: user }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        portal_user_id: user.id,
+        code_hash: createHash('sha256').update(newId()).digest('hex'),
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    };
+  },
+  portal_sessions: (tenantId) => {
+    const user = portalUserRow(tenantId);
+    return {
+      parents: [{ table: 'portal_users', row: user }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        portal_user_id: user.id,
+        token_hash: createHash('sha256').update(newId()).digest('hex'),
+        host: 'acme.portal.example.test',
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    };
+  },
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -497,6 +602,33 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  script_invocations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      script_id: newId(),
+      version_id: newId(),
+      script_key: 'sync_orders',
+      number: 1,
+      trigger: 'workflow',
+    },
+  }),
+  // The change feed (T06A, migration 0600): a record row written by the inserting transaction
+  // (the default `txid`), and a tenant's epoch. `slot` is part of the primary key, so it is given:
+  // yesterday's slot (day number modulo 16), which is never one of the two slots ahead that
+  // `feed.expire()` empties, whichever of this process's clock and the database's is read near
+  // midnight. Neither app role may insert an epoch row: the client's insert cases answer 42501.
+  change_log: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      slot: (Math.floor(Math.round(Date.now() / 1000) / 86400) + 15) % 16,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'created',
+    },
+  }),
+  change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

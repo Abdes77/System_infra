@@ -9,12 +9,21 @@ export {
   type StageInput,
   stageOf,
 } from './billing/grace.ts';
-export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
+export {
+  type CancelOutcome,
+  cancelSubscription,
+  createStripeClient,
+  customerOfTenant,
+  stripeClient,
+} from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
   DESIGN_PACKS_FEATURE,
+  type DesignModeChoice,
+  designChoiceOf,
   designOf,
   platformDesignPack,
+  tenantDesign,
   tenantDesignPack,
 } from './design.ts';
 export {
@@ -56,6 +65,7 @@ export {
   provision,
 } from './provision.ts';
 export {
+  CRON_BUDGET_MS,
   type CronDrain,
   type CronDrainSummary,
   DRAIN_BUDGET_MS,

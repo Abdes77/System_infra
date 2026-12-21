@@ -4,7 +4,9 @@
 // each field's type (and the type a reference targets), and stores the ids in
 // `tenant.inbox_settings.bindings`. From then on only the stored ids are used: a renamed label or
 // key changes nothing, and an id that is gone from the published schema makes the binding stale
-// (`readBinding`), which stops every inbox write until an administrator binds again.
+// (`readBinding`), which stops every inbox write until an administrator binds again. A field
+// rule marked `optional` (TINB3's `ai_state`) is bound when the type has a field of its key and
+// type, and is otherwise left out without an issue; it never makes a binding stale.
 //
 // The generic part (resolving by keys, the reference-target check, the stored binding, stale keys
 // and the bind itself) lives in `../binding/by-keys.ts`, shared with the schedule; this file keeps
@@ -19,6 +21,7 @@ import {
   resolveByKeys,
   staleKeysByKeys,
   typeIdsByKeys,
+  withoutGoneOptionalByKeys,
 } from '../binding/by-keys.ts';
 
 export const INBOX_TYPE_KEYS = ['inbox_conversation', 'inbox_message', 'lead'] as const;
@@ -28,6 +31,8 @@ export type InboxTypeKey = (typeof INBOX_TYPE_KEYS)[number];
 export interface InboxFieldRule {
   type: FieldTypeKey;
   target?: InboxTypeKey;
+  /** Bound when present and fitting; missing, of another type or gone: unbound, no issue. */
+  optional?: true;
 }
 
 /** Per inbox type key: field key → the field type it must have (design 4.2 and 13 L1). */
@@ -43,6 +48,9 @@ export const INBOX_FIELD_KEYS = {
     last_message_at: { type: 'dateTime' },
     last_message_preview: { type: 'text' },
     lead: { type: 'reference', target: 'lead' },
+    // TINB3 (QINB.41): the AI state shown on the conversation; optional, so a binding stored
+    // before it and a type without it stay valid.
+    ai_state: { type: 'choice', optional: true },
   },
   inbox_message: {
     conversation: { type: 'reference', target: 'inbox_conversation' },
@@ -68,11 +76,21 @@ export const INBOX_FIELD_KEYS = {
 } as const satisfies Record<InboxTypeKey, Record<string, InboxFieldRule>>;
 
 export type InboxFieldKey<T extends InboxTypeKey> = keyof (typeof INBOX_FIELD_KEYS)[T] & string;
+type Rules<T extends InboxTypeKey> = (typeof INBOX_FIELD_KEYS)[T];
+/** The field keys of `T` marked `optional`: they may be absent from a binding. */
+export type InboxOptionalFieldKey<T extends InboxTypeKey> = {
+  [K in keyof Rules<T>]: Rules<T>[K] extends { optional: true } ? K : never;
+}[keyof Rules<T>] &
+  string;
+type RequiredFieldKey<T extends InboxTypeKey> = Exclude<InboxFieldKey<T>, InboxOptionalFieldKey<T>>;
 
-/** One bound type: its id and, per field key of `INBOX_FIELD_KEYS`, the field's id. */
+/**
+ * One bound type: its id and, per field key of `INBOX_FIELD_KEYS`, the field's id; an optional
+ * key only when it is bound.
+ */
 export interface InboxTypeBinding<T extends InboxTypeKey = InboxTypeKey> {
   typeId: string;
-  fields: Record<InboxFieldKey<T>, string>;
+  fields: Record<RequiredFieldKey<T>, string> & Partial<Record<InboxOptionalFieldKey<T>, string>>;
 }
 export type InboxBindings = { [T in InboxTypeKey]: InboxTypeBinding<T> };
 
@@ -166,6 +184,14 @@ export async function bindInbox(
   schema: SchemaView,
 ): Promise<InboxBindings> {
   return (await bindByKeys(INBOX_SPEC, INBOX_SETTINGS, db, actor, schema)) as InboxBindings;
+}
+
+/**
+ * `bindings` without the optional fields whose stored id no longer fits `schema` (gone, or of
+ * another type): such a field is unbound, not stale.
+ */
+export function withoutGoneOptional(bindings: InboxBindings, schema: SchemaView): InboxBindings {
+  return withoutGoneOptionalByKeys(INBOX_SPEC, bindings, schema) as InboxBindings;
 }
 
 /** Per inbox type key, the bound type id. */

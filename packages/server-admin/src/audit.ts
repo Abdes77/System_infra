@@ -44,6 +44,14 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'jobs.failures',
   'tenantRestore.get',
   'tenantRestore.list',
+  'plans.list',
+  'plans.get',
+  'billingPolicies.list',
+  'trials.offers.list',
+  'fleet.overview',
+  'fleet.health',
+  'alerts.list',
+  'isolation.checks',
   'design.platformGet',
 ]);
 

@@ -3,7 +3,8 @@
 // not be the one a block finds in the cache.
 import type { RecordsQuery, TotalsQuery } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, type QueryClient, queryOptions } from '@tanstack/react-query';
+import { isFresh } from './cache.ts';
 import { listKey, recordKey, totalsKey } from './keys.ts';
 import type { ListPage } from './optimistic.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
@@ -30,14 +31,25 @@ export const recordOptions = (api: RuntimeApi, tenantId: string, typeId: string,
       (await api.records.get({ typeId, id })) as RecordRow | null,
   });
 
+/**
+ * Within 5 seconds after an own write settled on the type (`markFresh`) the total is asked with
+ * `fresh: true`, so the server computes it anew instead of answering from its memory; the key
+ * stays the same.
+ */
 export const totalsOptions = (api: RuntimeApi, tenantId: string, query: TotalsQuery) =>
   queryOptions({
     queryKey: totalsKey(tenantId, query),
-    queryFn: () =>
+    // A caller outside React Query (a test, a prefetch helper) may call this without the
+    // context; with no client there is no own-write window, so the server's memory may answer.
+    queryFn: (context?: { client?: QueryClient }) =>
       api.records.totals({
         typeId: query.typeId,
         ...(query.filter ? { filter: query.filter } : {}),
         ...(query.groupBy ? { groupBy: query.groupBy } : {}),
+        ...(query.thenBy ? { thenBy: query.thenBy } : {}),
         measures: query.measures,
+        ...(context?.client && isFresh(context.client, tenantId, query.typeId)
+          ? { fresh: true }
+          : {}),
       }),
   });

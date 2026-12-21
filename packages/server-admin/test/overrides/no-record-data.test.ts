@@ -17,14 +17,16 @@ import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testApp } from '@erp/server/testing';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething } from '../../src/audit.ts';
+import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
 const owned = vi.hoisted(() => ({
@@ -66,8 +68,16 @@ const LAST = ['tenants.close', 'tenants.delete'];
 const staff = staffApp();
 let ws: Workspace;
 let owner: StaffTestSession;
+/** `isolation.run` succeeds here through the seam, never with the real probe. */
+const isolation = fakeIsolationSeam('nrd');
+
+afterAll(async () => {
+  setIsolationCheckForTests(null);
+  await isolation.cleanup();
+});
 
 beforeAll(async () => {
+  setIsolationCheckForTests(isolation.options);
   ws = await crmWorkspace();
   owned.ids.add(ws.tenantId);
   owner = await signInStaff('owner');
@@ -174,6 +184,8 @@ describe('no record data in a staff answer', () => {
       'overrides.setFeature': { tenantId, key: 'builder', enabled: null },
       'overrides.setLimit': { tenantId, key: 'projects', value: null },
       'overrides.setGrace': { tenantId, graceDays: 14 },
+      // Refused without a write: no stage field, a reason that is missing, an id that is no id.
+      'overrides.setStage': { tenantId },
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
       'recordStorage.tenant': { tenantId },
@@ -183,6 +195,7 @@ describe('no record data in a staff answer', () => {
       'emailOps.pause': { tenantId, reason: `sentinel test` },
       'emailOps.resume': { tenantId, reason: `sentinel test` },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'signin.authenticatorRemove': { tenantId, userId: member.members[0]?.userId },
       'jobs.overview': undefined,
       'jobs.failures': { tenantId },
       'jobs.retry': { id: newId() },
@@ -204,6 +217,51 @@ describe('no record data in a staff answer', () => {
       'tenantRestore.cancel': { runId: newId() },
       'tenantRestore.get': { runId: newId() },
       'tenantRestore.list': { tenantId },
+      // Plans and billing policies hold no tenant data; each write is refused without a write:
+      // a malformed key, an unknown plan, a malformed `expectedUpdatedAt`.
+      'plans.list': undefined,
+      'plans.get': { key: 'standard' },
+      'plans.save': {
+        key: 'NR',
+        name: 'Nope',
+        description: {},
+        public: false,
+        sort: 0,
+        seatMin: 1,
+        seatMax: null,
+        billingPolicy: null,
+        status: 'active',
+      },
+      'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
+      'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'trials.offers.list': {},
+      'trials.offers.save': {
+        scope: 'campaign',
+        planKey: 'standard',
+        days: 14,
+        cardRequired: false,
+      },
+      'trials.offers.end': { id: 'not an id' },
+      'trials.extend': { tenantId, until: '2020-01-01T00:00:00Z', reason: 'sentinel test' },
+      'billingPolicies.list': undefined,
+      'billingPolicies.save': {
+        key: 'nr-no-such-policy',
+        name: 'Nope',
+        graceDays: 14,
+        shutDays: 30,
+        trialReadonlyDays: 30,
+        reminderDays: [0],
+        trialReminderDays: [1],
+        readonlyFeatures: null,
+        expectedUpdatedAt: 'not a date',
+      },
+      // The fleet: the tenant's health and alerts, the checks; no alert of that id to acknowledge.
+      'fleet.overview': undefined,
+      'fleet.health': { tenantId, days: 90 },
+      'alerts.list': { tenantId, state: 'all' },
+      'alerts.acknowledge': { id: newId() },
+      'isolation.checks': { limit: 5 },
+      'isolation.run': undefined,
       // The platform default is read; the change is refused (an unknown key), so the shared row
       // other files assert is never written here.
       'design.platformGet': undefined,
@@ -266,6 +324,40 @@ describe('no record data in a staff answer', () => {
     });
     expect(refusal('credits.hold')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(refusal('credits.waive')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('plans.save')).toMatchObject({ status: 422, data: issue('key', 'invalid_key') });
+    expect(refusal('plans.setFeature')).toMatchObject({
+      status: 422,
+      data: issue('key', 'unknown_plan'),
+    });
+    expect(refusal('plans.setLimit')).toMatchObject({
+      status: 422,
+      data: issue('key', 'unknown_plan'),
+    });
+    expect(refusal('overrides.setStage')).toMatchObject({
+      status: 422,
+      data: issue('policy', 'required'),
+    });
+    expect(refusal('trials.offers.save')).toMatchObject({
+      status: 422,
+      data: issue('code', 'required'),
+    });
+    expect(refusal('trials.offers.end')).toMatchObject({
+      status: 422,
+      data: issue('id', 'invalid_id'),
+    });
+    expect(refusal('trials.extend')).toMatchObject({
+      status: 422,
+      data: issue('until', 'not_future'),
+    });
+    expect(refusal('billingPolicies.save')).toMatchObject({
+      status: 422,
+      data: issue('expectedUpdatedAt', 'invalid_date'),
+    });
+    // The fleet's write without an alert answers NOT_FOUND; the check (fake probe) succeeded.
+    expect(refusal('alerts.acknowledge')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.run']),
+    );
     expect(refusal('design.platformSet')).toMatchObject({
       status: 422,
       data: issue('pack', 'unknown_pack'),
