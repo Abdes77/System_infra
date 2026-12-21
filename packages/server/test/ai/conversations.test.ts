@@ -16,6 +16,7 @@ import {
   ModelUnavailableError,
   setMockFixtures,
 } from '../../src/adapters/model.ts';
+import { groundsWithHistory } from '../../src/ai/conversations.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
@@ -364,6 +365,34 @@ describe('ai.converse stores a conversation', () => {
     expect((await conversationRow(start.conversationId))?.message_count).toBe(6);
   });
 
+  it('refuses, under the lock, the one of two questions at once that would pass 40 messages', async () => {
+    const start = await ok(ws.members.admin, { conversationId: null, text: 'Count' });
+    await setConversation(start.conversationId, 'message_count = 38');
+    // Both questions reach the model before either is written, so both passed the check made
+    // before the model; only the re-check on the locked row can refuse the second.
+    let waiting = 0;
+    let release = () => {};
+    const together = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    spy.probe = async () => {
+      if (waiting >= 2) return;
+      waiting += 1;
+      if (waiting === 2) release();
+      await together;
+    };
+    const both = await Promise.all([
+      converse(ws.members.admin, { conversationId: start.conversationId, text: 'Count one' }),
+      converse(ws.members.admin, { conversationId: start.conversationId, text: 'Count two' }),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 422]);
+    const refused = both.find((r) => r.status === 422);
+    expect(issueOf(refused?.data ?? {})).toBe('conversation_full');
+    expect(both.find((r) => r.status === 200)?.data.message.seq).toBe(40);
+    expect((await conversationRow(start.conversationId))?.message_count).toBe(40);
+    expect((await messagesOf(start.conversationId)).map((m) => m.seq)).toEqual([1, 2, 39, 40]);
+  });
+
   it('keeps no transaction open while the model runs', async () => {
     // The probe sees a transaction left open on these tables (a positive control first).
     await withConn('client', 'tenant', async (held) => {
@@ -545,6 +574,29 @@ describe('T13D case 3 (through history): an answer built on an earlier one', () 
     const stored = (await messagesOf(first.conversationId)).find((m) => m.seq === next.message.seq);
     expect(stored?.grounds?.[DEAL]?.sort()).toEqual([...read].sort());
     expect(stored?.grounds_overflow).toBe(false);
+  });
+});
+
+describe('groundsWithHistory', () => {
+  it('keeps its own grounds first, adds the history, caps the ids and inherits overflow', () => {
+    const own = { grounds: { t1: ['a', 'b'] }, overflow: false };
+    const history = [
+      { grounds: {}, groundsOverflow: false },
+      { grounds: { t1: ['b', 'c'], t2: ['d'] }, groundsOverflow: false },
+    ];
+    expect(groundsWithHistory(own, history)).toEqual({
+      grounds: { t1: ['a', 'b', 'c'], t2: ['d'] },
+      overflow: false,
+    });
+    // More distinct ids than the cap: the history's are cut, never the answer's own.
+    expect(groundsWithHistory(own, history, 3)).toEqual({
+      grounds: { t1: ['a', 'b', 'c'] },
+      overflow: true,
+    });
+    // A history message that overflowed makes the new answer overflow too.
+    const overflowed = [{ grounds: { t1: ['a'] }, groundsOverflow: true }];
+    expect(groundsWithHistory(own, overflowed).overflow).toBe(true);
+    expect(groundsWithHistory({ grounds: {}, overflow: true }, []).overflow).toBe(true);
   });
 });
 

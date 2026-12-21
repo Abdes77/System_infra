@@ -4,7 +4,23 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
 /** The commit the track started from (origin/main merged in, before the first step). */
-export const BASE = 'ae64ae2a0d78f4996d9c99106c92933b93686567';
+const START = 'ae64ae2a0d78f4996d9c99106c92933b93686567';
+/**
+ * What the track's changes are measured against: the newest main commit the branch contains
+ * (`git merge-base HEAD origin/main`), so that main's own work merged into the branch later is
+ * not counted as the track's; the start commit when origin/main is not known here.
+ */
+export const BASE = (() => {
+  try {
+    const mb = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (!/^[0-9a-f]{40}$/.test(mb)) return START;
+    // Only move forward: use it once it is newer than the main the track started from.
+    const startMain = execFileSync('git', ['merge-base', START, 'origin/main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return mb === startMain ? START : mb;
+  } catch {
+    return START;
+  }
+})();
 
 export const bad = [];
 export const ok = (cond, message) => {
