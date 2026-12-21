@@ -74,7 +74,8 @@
     },
     "T14CS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3,
+      "rescued": true
     },
     "T14CS10": {
       "status": "todo",
@@ -88,6 +89,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T14CS09a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -99,18 +105,18 @@
     "T14CS06a",
     "T14CS07",
     "T14CS08",
-    "T14CS09",
+    "T14CS09a",
     "T14CS10"
   ],
   "watchdog": "trig_01CfdgafYbUA8FXHX8U1C4dD",
   "runner_started_at": "2026-12-09T15:07:36Z",
   "taken_over_at": "2026-12-20T22:17:48Z",
   "last_failure": {
-    "id": "T14CS06",
+    "id": "T14CS09",
     "phase": "build",
     "attempt": 3,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…d to support act(...)\n\nstderr | apps/client/test/device.test.ts > a start with a stored profile > serves the loaders from the seeded cache, then reads config and branding once\nThe current testing environment is not configured to support act(...)\n\n ✓ |node-isolated| packages/server/test/reports/files.test.ts (2 tests) 3132ms\n   ✓ print.outputs.cleanup: report files (1)\n     ✓ removes the bytes of an expired and a failed report output, marks their files deleted, and storage drops 901ms\n ✓ |node-isolated| packages/permissions/test/matrix/part-07d.test.ts (225 tests) 2827ms\n ✓ |browser| apps/client/test/device.test.ts (8 tests) 2500ms\n   ✓ a start without a stored profile (3)\n     ✓ opens a profile once in the background once me lists device.copy 2008ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nstdout | packages/runtime/test/offline/model.test.ts > the reference model (Q21.11) > no command applied twice, no change lost or reordered, rows as the model says, every clash a conflict\noffline model: 2000 sequences, 0 divergences, lost=888, timeouts=969, restarts=1248, old=1287, conflicts=1565, nofields=105, referenced=267, refs=526, verifies=53\n\n ✓ |browser| packages/runtime/test/offline/model.test.ts (7 tests) 3017ms\n   ✓ the reference model (Q21.11) (1)\n     ✓ no command applied twice, no change lost or reordered, rows as the model says, every clash a conflict 3007ms",
-    "log": "autobuild/logs/T14CS06.build.3.log",
-    "at": "2026-12-21T03:20:41Z"
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14CS09.md) says:\nThis is attempt 3, a retry after a gate command failed. The brief says: \"When a command of 'Done when'\nfails, or this is a retry after a gate command failed, write `STATUS: BLOCKED` with the command and\nthe failing tests or the last thirty lines of its output, and stop.\" No code was changed and nothing was repaired.\n\n## Failing gate command\n\n`pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`\nexited 1 in both runs of the gate (autobuild/logs/T14CS09.build.2.log):\n\n```\nfail       1001.1 s  verify\npass       2111.9 s  test:e2e        (190 passed, 0 failed, 0 flaky, 0 skipped; floor 184)\npass         32.9 s  check:selftest\npass          0.8 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\naccept: not passed: verify\n```\n\nThe failure is on time only. `docs/acceptance/suites.json` records `verify` as `\"timedOut\": true`,\n`\"exitCode\": null`. No failing test shows in the output: every test in the tail passed, and the run\nwas stopped by SIGTERM at the 1,000 s limit. The first gate run gave the same result (1001.1 s, timed out).\nLast thirty lines of the `verify` output (from `docs/acceptance/suites.json`, `tail`; the\n`<claude-code-hint>`",
+    "log": null,
+    "at": "2026-12-21T08:16:43Z"
   }
 }

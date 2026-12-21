@@ -29,21 +29,21 @@
       "name": "Pack validation",
       "target": "100 % of validator (>= 80, every code), agreement (>= 40 fixtures), lookup and report (>= 40) cases; the fixed cases in happy-dom and node",
       "how": "pnpm test packages/country-packs and the vitest JSON count check of T14CS09 (.tmp/t14c-kc1.json); one KC1 row in docs/KPI_LOG.md (not written to autobuild/kpi.json: the id KC1 is also used by tracks T07C, T09A and T10C)",
-      "step": "T14CS09"
+      "step": "T14CS09a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main (nothing imports the package yet); at target with --gate",
       "how": "pnpm kpi:k6 --gate in the gate of T14CS09; main's reading from git show HEAD:autobuild/kpi.json in the T14CS09 report; verdict in T14CS10",
-      "step": "T14CS09"
+      "step": "T14CS09a"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least the floor of tools/accept/suites.json",
       "how": "test:e2e in the strict acceptance run of T14CS09 and node tools/accept/run.mjs --floor",
-      "step": "T14CS09"
+      "step": "T14CS09a"
     }
   ],
   "milestones": [
@@ -1507,8 +1507,8 @@
       "skip_verify": true
     },
     {
-      "id": "T14CS09",
-      "title": "Acceptance run of track T14C",
+      "id": "T14CS09a",
+      "title": "Acceptance run of track T14C (verify run in full by the builder; time-only rule)",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
@@ -1542,17 +1542,30 @@
         "node -e \"Promise.all([import('./packages/country-packs/src/index.ts'),import('./packages/country-packs/src/testing.ts')]).then(([m,t])=>{const want=['ACCOUNT_KINDS','ACCOUNT_ROLE_KEYS','EINVOICE_FORMATS','ENGINES','EXPORT_FORMATS','FACT_KEYS','NUMBER_TOKENS','PACKS','PACK_FORMAT','PACK_ISSUE_CODES','PROVIDERS','PURCHASE_KINDS','PackRegistryError','RATE_CLASSES','REGIMES','REPORT_LINE_KEYS','REPORT_LINE_KINDS','TAX_REASONS','US_REGIONS','VAT_ROLES','createRegistry','defaultsOf','evaluateCondition','evaluateTaxReport','findTaxCode','form1099Threshold','legalMentions','listPacks','nexusRule','packFor','rateOn','reportOf','resolvePack','taxCodesOn','validatePack'];const got=Object.keys(m).sort();if(JSON.stringify(got)!==JSON.stringify(want)){console.error('src/index.ts exports '+got.join(',')+'; the plan wants '+want.join(','));process.exit(1)}const tw=['FIXTURE_PACKS','fixtureRegistry'];if(JSON.stringify(Object.keys(t).sort())!==JSON.stringify(tw)){console.error('src/testing.ts exports '+Object.keys(t).join(','));process.exit(1)}})\" && ! grep -rnE 'export \\*' packages/country-packs/src && ! grep -rnE 'Date\\.now|Math\\.random|new Date\\(\\)' packages/country-packs/src",
         "node -e \"const p=require('./packages/country-packs/package.json');const bad=[];if(p.name!=='@erp/country-packs')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts','./testing':'./src/testing.ts'}))bad.push('exports '+JSON.stringify(p.exports));if(JSON.stringify(Object.entries(p.dependencies||{}).sort())!==JSON.stringify([['@erp/money','workspace:*'],['@erp/tax','workspace:*']]))bad.push('dependencies '+JSON.stringify(p.dependencies));if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/country-packs/package.json: '+bad.join(', '));process.exit(1)}\"",
         "node tools/checks/kpi-log.mjs KC1 && test \"$(grep -c '| T14CS09 | KC1 |' docs/KPI_LOG.md)\" = 1",
-        "for l in 'KC1:' 'Before (main):' 'Exports:' 'Packages importing @erp/country-packs:' 'Data-file form:' 'Settled details:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T14CS09.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "for l in 'KC1:' 'Before (main):' 'Exports:' 'Packages importing @erp/country-packs:' 'Data-file form:' 'Settled details:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T14CS09a.md || { echo \"report lacks $l\"; exit 1; }; done",
         "! git grep -n -I '@erp/country-packs' -- apps packages ':!packages/country-packs'",
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "cmd": "pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
           "timeout_s": 7200
         },
         "node tools/accept/run.mjs --floor",
         {
           "cmd": "pnpm kpi:k6 --gate",
           "timeout_s": 1500
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14CS09a.md"
       ],
       "protect": [
         "apps",
@@ -1606,13 +1619,13 @@
       "effort": "medium",
       "why": "Added sections in four documents with every name and reading given in the brief or read from files; checks prove nothing was removed since the acceptance commit and every name is present, and an opus review at medium (stronger than the spec's sonnet suggestion) compares the text with the code and the readings.",
       "depends_on": [
-        "T14CS09"
+        "T14CS09a"
       ],
       "covers": [
         "Q14.69"
       ],
       "checks": [
-        "base=$(git log -1 --format=%H --grep='^T14CS09: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "base=$(git log -1 --format=%H --grep='^T14CS09a: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/findings.mjs --report",
         "awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^country-packs +-> money, tax$' && awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -q 'packages/country-packs'",
