@@ -4,7 +4,7 @@
   "kind": "country",
   "extends": ["eu"],
   "countries": ["SE"],
-  "version": "2026-12-21.1",
+  "version": "2026-12-21.2",
   "checkedOn": "2026-12-21",
   "name": {
     "en": "Sweden",
@@ -28,6 +28,12 @@
       "source": "BAS-kontogruppen, Kontoplan BAS (the current chart, its account numbers and groups) and its terms of use; Skatteverket, INK2R field codes (SRU) for the annual return of a limited company",
       "readOn": "2026-12-21",
       "note": "from memory: bas.se was not reachable from the build container (the proxy refused it), so neither the current chart nor its terms of use could be read; no maintained MIT/Apache list of BAS numbers could be read either. Only the account numbers and groups (a public convention every Swedish program uses) are BAS's; every account name in Swedish and English is written for this platform. The SRU codes are the INK2R lines, also from memory. A Swedish accountant checks the chart (design part 14, P8)."
+    },
+    {
+      "topic": "SKV 4700 VAT return",
+      "source": "Skatteverket, form SKV 4700 Mervärdesskattedeklaration (the VAT return: its sections A to I and box numbers 05 to 62) and its guidance on filling in the return",
+      "readOn": "2026-12-21",
+      "note": "from memory: skatteverket.se did not resolve from the build container, and the one short search of npm and GitHub found no readable MIT/Apache-2.0/BSD/ISC description of the boxes (the one MIT repository found could not be opened). The box numbers are the public fact; every label in Swedish and English is written for this platform. Boxes 06, 07, 08, 37, 38 and 41 are not built: no code of this pack feeds them."
     }
   ]
 }

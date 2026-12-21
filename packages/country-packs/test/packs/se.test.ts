@@ -1,22 +1,28 @@
 // The Swedish country pack `se` (autobuild/SPEC.md Q14.71, Q14.75, Q14.76): its tax codes, rates,
-// purchase kinds and exemptions, its chart se-bas; later steps of track T14S add their own `describe` blocks.
+// purchase kinds and exemptions, its chart se-bas, its VAT return se-vat-return; later steps of track T14S add their own `describe` blocks.
 // Runs under happy-dom, the package default.
 import { type DetermineInput, determineTax, EXEMPTION_CODES, starterCodes } from '@erp/tax';
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_ROLE_KEYS,
   type AccountKind,
+  type BoxDef,
   type CountryPack,
+  evaluateTaxReport,
   findTaxCode,
   PACKS,
   packFor,
   REPORT_LINE_KINDS,
+  type ReportDef,
   type ReportLineKey,
   rateOn,
+  reportOf,
   resolvePack,
+  type TaxFigure,
   taxCodesOn,
   validatePack,
 } from '../../src/index.ts';
+import { SE_RETURN_CASES } from './se-return-cases.ts';
 
 /** The day `starter.ts` of `@erp/tax` was read. */
 const DAY = '2026-12-08';
@@ -677,5 +683,206 @@ describe('Swedish chart se-bas', () => {
     const src = RAW.sources.find((s) => s.topic === 'BAS chart of accounts');
     expect(src?.note).toContain('from memory');
     expect(RAW.checkedOn).toBe(src?.readOn);
+  });
+});
+
+describe('Swedish VAT return', () => {
+  /** The boxes of form SKV 4700 in the order of the form: sections A, B, C, D, H, I, E, F, G. */
+  const BOXES = [
+    '05',
+    '10',
+    '11',
+    '12',
+    '20',
+    '21',
+    '22',
+    '23',
+    '24',
+    '30',
+    '31',
+    '32',
+    '50',
+    '60',
+    '61',
+    '62',
+    '35',
+    '36',
+    '39',
+    '40',
+    '42',
+    '48',
+    '49',
+  ];
+  const SALES_BOXES = ['05', '10', '11', '12', '30', '31', '32', '60', '61', '62'];
+  const PURCHASE_BOXES = ['20', '21', '22', '23', '24', '50', '48'];
+  const EXEMPT_BOXES = ['35', '36', '39', '40', '42'];
+  const def = reportOf(SE, 'se-vat-return');
+  if (def === null || def.kind !== 'tax_return')
+    throw new Error('se has no tax return se-vat-return');
+  const RETURN: Extract<ReportDef, { kind: 'tax_return' }> = def;
+
+  /** Every box of the return, a box missing from `expected` being 0. */
+  const full = (expected: Partial<Record<string, number>>): Record<string, number> =>
+    Object.fromEntries(BOXES.map((b) => [b, expected[b] ?? 0]));
+
+  /** `evaluateTaxReport` of `reportOf(packFor('SE').pack, 'se-vat-return')` in SEK, box -> öre. */
+  function boxes(figures: TaxFigure[]): Record<string, number> {
+    const lines = evaluateTaxReport(RETURN, figures, 'SEK');
+    return Object.fromEntries(lines.map((l) => [l.box, l.amount]));
+  }
+
+  /** The boxes other than 49 that a figure moves. */
+  function placed(figure: TaxFigure): Record<string, number> {
+    const all = boxes([figure]);
+    return Object.fromEntries(Object.entries(all).filter(([b, n]) => b !== '49' && n !== 0));
+  }
+
+  const of = (code: string, role: TaxFigure['role'], amount: number): TaxFigure => {
+    const c = codeOf(code);
+    return {
+      taxCode: c.code,
+      category: c.category,
+      rateClass: c.rateClass,
+      purchaseKind: c.purchaseKind ?? null,
+      role,
+      amount,
+    };
+  };
+
+  it.each(SE_RETURN_CASES)('$name', ({ figures, expected }) => {
+    expect(boxes(figures)).toEqual(full(expected));
+  });
+
+  it('has at least 40 cases with unique names of at most 40 characters, every box used', () => {
+    expect(SE_RETURN_CASES.length).toBeGreaterThanOrEqual(40);
+    const names = SE_RETURN_CASES.map((c) => c.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) expect(n.length, n).toBeLessThanOrEqual(40);
+    for (const b of BOXES) {
+      expect(
+        SE_RETURN_CASES.some((c) => (c.expected[b] ?? 0) !== 0),
+        `box ${b}`,
+      ).toBe(true);
+    }
+    for (const c of SE_RETURN_CASES) {
+      for (const [b, n] of Object.entries(c.expected)) {
+        expect(BOXES, `${c.name} box ${b}`).toContain(b);
+        expect(Number.isInteger((n as number) / 100), `${c.name} box ${b}`).toBe(true);
+      }
+    }
+  });
+
+  it('is the one own report of se; the resolved pack adds ec-sales-list of eu', () => {
+    expect((RAW.reports ?? []).map((r) => [r.id, r.kind])).toEqual([
+      ['se-vat-return', 'tax_return'],
+    ]);
+    expect((SE.reports ?? []).map((r) => r.id).sort()).toEqual(['ec-sales-list', 'se-vat-return']);
+    expect(reportOf(SE, 'tax_return')).toEqual(RETURN);
+  });
+
+  it('has the name, periods and rounding of the return', () => {
+    expect(RETURN.name.sv).toBe('Momsdeklaration (SKV 4700)');
+    expect(RETURN.name.en).toBe('VAT return (SKV 4700)');
+    expect(RETURN.periods).toEqual(['month', 'quarter', 'year']);
+    expect(RETURN.rounding).toBe('whole_units_toward_zero');
+  });
+
+  it('lists the boxes of SKV 4700 in the order of the form, each labelled in Swedish and English', () => {
+    expect(RETURN.boxes.map((b) => b.box)).toEqual(BOXES);
+    for (const b of RETURN.boxes) {
+      expect(b.label.sv?.trim(), b.box).toBeTruthy();
+      expect(b.label.en?.trim(), b.box).toBeTruthy();
+    }
+    const not = ['06', '07', '08', '37', '38', '41'];
+    for (const b of not)
+      expect(
+        RETURN.boxes.some((x) => x.box === b),
+        b,
+      ).toBe(false);
+  });
+
+  it('sums sales boxes as credits and purchase boxes as debits', () => {
+    const sign = (b: BoxDef): string => ('sign' in b ? b.sign : 'formula');
+    for (const b of RETURN.boxes) {
+      if (SALES_BOXES.includes(b.box) || EXEMPT_BOXES.includes(b.box))
+        expect(sign(b), b.box).toBe('credit');
+      else if (PURCHASE_BOXES.includes(b.box)) expect(sign(b), b.box).toBe('debit');
+      else expect([b.box, sign(b)]).toEqual(['49', 'formula']);
+    }
+  });
+
+  it('box 49 adds 10 to 12, 30 to 32 and 60 to 62 and subtracts 48', () => {
+    const b49 = RETURN.boxes.find((b) => b.box === '49');
+    expect(b49 && 'formula' in b49 ? b49.formula : null).toEqual({
+      add: ['10', '11', '12', '30', '31', '32', '60', '61', '62'],
+      subtract: ['48'],
+    });
+  });
+
+  it('places the sales base and VAT of every sales code', () => {
+    const base: Record<string, string> = {
+      S25: '05',
+      S12: '05',
+      S6: '05',
+      Z: '42',
+      E: '42',
+      AE: '39',
+      K: '35',
+      G: '36',
+      O: '40',
+    };
+    const vat: Record<string, string> = { S25: '10', S12: '11', S6: '12' };
+    for (const code of SALES) {
+      expect([code, placed(of(code, 'sales_base', -10000))]).toEqual([
+        code,
+        { [base[code] as string]: 10000 },
+      ]);
+      const box = vat[code];
+      if (box !== undefined) {
+        expect([code, placed(of(code, 'sales_tax', -2500))]).toEqual([code, { [box]: 2500 }]);
+      }
+      expect([code, placed(of(code, 'purchase_tax', 2500))]).toEqual([code, { '48': 2500 }]);
+      // A domestic purchase's base is in no box.
+      expect([code, placed(of(code, 'purchase_base', 10000))]).toEqual([code, {}]);
+    }
+  });
+
+  it('places the base, the self-assessed output VAT and the input VAT of every purchase code', () => {
+    const base: Record<string, string> = {
+      eu_goods: '20',
+      eu_services: '21',
+      non_eu_services: '22',
+      domestic_reverse_goods: '23',
+      domestic_reverse_services: '24',
+      import: '50',
+    };
+    const out: Record<string, string> = { standard: '30', reduced: '31', reduced2: '32' };
+    const imp: Record<string, string> = { standard: '60', reduced: '61', reduced2: '62' };
+    expect(Object.keys(PURCHASE)).toHaveLength(14);
+    for (const [code, { kind, rateClass }] of Object.entries(PURCHASE)) {
+      expect([code, placed(of(code, 'purchase_base', 10000))]).toEqual([
+        code,
+        { [base[kind] as string]: 10000 },
+      ]);
+      const own = (kind === 'import' ? imp : out)[rateClass] as string;
+      expect([code, placed(of(code, 'sales_tax', -2500))]).toEqual([code, { [own]: 2500 }]);
+      expect([code, placed(of(code, 'purchase_tax', 2500))]).toEqual([code, { '48': 2500 }]);
+    }
+  });
+
+  it('lands every code of tax.json in a box', () => {
+    expect(CODES).toHaveLength(SALES.length + Object.keys(PURCHASE).length);
+    for (const c of CODES) {
+      const role = c.purchaseKind === undefined ? 'sales_base' : 'purchase_base';
+      const amount = role === 'sales_base' ? -10000 : 10000;
+      expect(Object.keys(placed(of(c.code, role, amount))), c.code).toHaveLength(1);
+    }
+  });
+
+  it('names its source, read from memory', () => {
+    const src = RAW.sources.find((s) => s.topic === 'SKV 4700 VAT return');
+    expect(src?.note).toContain('from memory');
+    expect(RAW.checkedOn).toBe(src?.readOn);
+    expect(RAW.version.slice(0, 10) >= RAW.checkedOn).toBe(true);
   });
 });
