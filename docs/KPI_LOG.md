@@ -1505,3 +1505,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-21 | T17PS08 | KP1 | 290 fixed cases in happy-dom and in node, 3000 of 3000 generated sequences | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 70.6 ms; shell 317.24 kB gzip | target met; visited p95 70.6 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 90.1 ms; shell 317.24 kB gzip | target met; visited p95 90.1 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 82.9 ms; shell 317.25 kB gzip | target met; visited p95 82.9 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 79.9 ms; shell 317.24 kB gzip | target met; visited p95 79.9 ms, hovered p95 34.1 ms; browser test e2e/perf/navigation.spec.ts |

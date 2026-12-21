@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-20T22:24:29Z",
   "runner": "01Mqro98jjZ5dGeqCbmXrUDm",
   "lean": true,
@@ -81,10 +81,14 @@
       "review": "none"
     },
     "T17PS08a": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-21T15:37:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -99,14 +103,5 @@
     "T17PS09"
   ],
   "watchdog": "trig_01EQmWvDL72mc7esMbjfv6XL",
-  "runner_started_at": "2026-12-20T22:24:37Z",
-  "last_failure": {
-    "id": "T17PS08a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: apps (protected for this step: make the code satisfy these files instead of changing them); packages (protected for this step: make the code satisfy these files instead of changing them); tools (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); contracts (protected for this step: make the code satisfy these files instead of changing them); patches (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); .dependency-cruiser.cjs (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); turbo.json (protected for this step: make the code satisfy these files instead of changing them); biome.json (protected for this step: make the code satisfy these files instead of changing them); tsconfig.base.json (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.perf.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.pwa.config.ts (protected for this step: make the code satisfy these files instead of changing them); .npmrc (protected for this step: make the code satisfy these files instead of changing them); .gitignore (protected for this step: make the code satisfy these files instead of changing them); .env.example (protected for this step: make the code satisfy these files instead of changing them); .env.test (protected for this step: make the code satisfy these files instead of changing them); .env.test.split (protected for this step: make the code satisfy these files instead of changing them); .env.e2e (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); THIRD_PARTY.md (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them); docs/BUILD_REPORT.md (protected for this step: make the code satisfy these files instead of changing them); docs/HUMAN_TODO.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/HOWTO.md (protected for this step: make the code satisfy these files instead of changing them); docs/RUNBOOK.md (protected for this step: make the code satisfy these files instead of changing them); docs/SPEC.md (protected for this step: make the code satisfy these files instead of changing them); docs/security (protected for this step: make the code satisfy these files instead of changing them); docs/THREAT_MODEL.md (protected for this step: make the code satisfy these files instead of changing them); docs/API.md (protected for this step: make the code satisfy these files instead of changing them); docs/BLOCKS.md (protected for this step: make the code satisfy these files instead of changing them); docs/FORMULAS.md (protected for this step: make the code satisfy these files instead of changing them); docs/SETTINGS.md (protected for this step: make the code satisfy these files instead of changing them); docs/WORKFLOWS.md (protected for this step: make the code satisfy these files instead of changing them); docs/ACCOUNTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/research (protected for this step: make the code satisfy these files instead of changing them); docs/samples (protected for this step: make the code satisfy these files instead of changing them); docs/DECISIONS.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-21T13:51:41Z"
-  },
-  "reason": "correcting T17PS08a brief"
+  "runner_started_at": "2026-12-20T22:24:37Z"
 }
