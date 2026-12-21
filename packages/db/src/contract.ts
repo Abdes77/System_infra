@@ -279,6 +279,16 @@ export interface UsageItem {
   /** True replaces the counter (daily gauges); otherwise the value is added. */
   set?: boolean;
 }
+/** One metric of a tenant from `usage_now`: the newest day's value and the month's sum. */
+export interface UsageNow {
+  metric: string;
+  /** The value of the newest day within the last 35 days. */
+  latest: number;
+  /** `YYYY-MM-DD` (UTC) of `latest`. */
+  latestDay: string;
+  /** The sum from the first UTC day of the current month. */
+  monthSum: number;
+}
 export type FunnelEvent =
   | 'signup_started'
   | 'payment_completed'
@@ -390,6 +400,11 @@ export interface PlatformApi {
   signin_invitation_open(tenantId: string, email: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
+  /**
+   * One row per metric the tenant has in `usage_daily` over the last 35 days, by metric; the caller
+   * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
+   */
+  usage_now(tenantId: string): Promise<UsageNow[]>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,

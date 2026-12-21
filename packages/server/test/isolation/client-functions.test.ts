@@ -132,6 +132,7 @@ const SURFACE: Record<string, Surface> = {
   domain_due: at('CF-8'),
   domain_list: at('CF-8'),
   usage_add: at('CF-8'),
+  usage_now: at('CF-8'),
   funnel_track: at('CF-8'),
   job_cursor_get: at('CF-8'),
   job_cursor_set: at('CF-8'),

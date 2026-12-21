@@ -296,5 +296,21 @@ code).
 - T05 T05S14a: threat-model pass over the finished flows (design 5.5 "The whole"): findings and the `docs/THREAT_MODEL.md` sign-in section, run on Opus at high — commits: 1eaf4b2e
 - T05 T05S14b: independent review of the repairs of T05S14a's findings and the completed attack cases and takeover rows — commits: 37f04a9a, df4aa64c
 - T05 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: c124c07
+
+## Track T06C: tenant limits
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T06C | plan review | completeness and architecture critic of the plan (run on Opus at high, chain B has no Fable) | `autobuild/archive/T06C/PLAN_REVIEW.md`; commits aa71c55, 2f050b6, fede1b1 |
+| T06C | T06CS03 (review) | independent review of the change to tenant isolation: the per-tenant database work cap (`packages/db/src/tenant-work.ts` in `inTenantTransaction`, the job runner); reviewed on Opus at high | 87b619c..4457bb10, review 734ed26e |
+| T06C | T06CS06 (review) | independent review of a permissions change: the job `records.import` writes records for a user (rows once through `commandId`) and its sweep; reviewed on Opus at high | 17f3847..e36560af, review 931d6388 |
+| T06C | T06CS08 (review) | independent review of a permissions change: the staff procedure `limits.report` over all tenants; reviewed on Opus at high | 61b0b83..78493485, review 9b3a3364 |
+| T06C | T06CS11a (review) | independent review of the change to tenant isolation on the request path: host-to-tenant cache (2 s), front door per tenant, coalesced usage writes, URL readers in `packages/db/src/env.ts`; reviewed on Opus at high, which fixed the front-door share rule | 5b724118, review 564028b0 |
+| T06C | merge of main (closing) | independent review of the merge resolution on the request path (host cache and front door beside main's workspace alias and staff gate), the CSV import paths and the merged frozen `docs/contracts/tenancy.md`; reviewed on Opus at high, approved | 593e1450, review b0cbc6a2 |
+| T06C | merge of main (T09D, T06A) | independent review of the request-path merge (limits on lazy access, `changes.since`, `records.totals` fresh and the public procedures) and the merged frozen `docs/contracts/tenancy.md`; reviewed on Opus at high, approved | 3be393a7, review 44383c38 |
+| T06C | merges of main (T19A, T20A) | independent review of the request-path merges (main's shared stages, the portal API under the database cap; fix: TENANT_BUSY answered on the portal API) and the merged frozen `docs/contracts/tenancy.md` with two record lines rewritten; reviewed on Opus at high, approved | 0f918cf7f, e49b539d4, review b3f5bb7cc |
+| T06C | merge of main (T13C, T11A) | independent review of the merge in the database work cap (`tenant-db.ts` beside main's database key), the host cache and the merged frozen `docs/contracts/tenancy.md` with one record line rewritten; reviewed on Opus at high, approved | 0ade3736, review 85a49e279 |
+| T06C | merge of main (T05) | independent review of the sign-in merge on the request path (switched-off session refused before any rate charge or `over.*` count; session lookup before the tenant bucket) and the merged frozen `docs/contracts/tenancy.md` with one record line rewritten; reviewed on Opus at high, approved | 3db103ab, review 9ccde0cff |
+| T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)

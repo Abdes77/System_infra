@@ -18,6 +18,7 @@ import { files } from './files.ts';
 import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
+import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
@@ -72,6 +73,7 @@ export const contract = {
   offline,
   files,
   inbox,
+  limits,
   schedule,
   knowledge,
   print,
