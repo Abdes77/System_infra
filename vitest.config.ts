@@ -568,8 +568,8 @@ export function globMatches(file: string, glob: string): boolean {
 /**
  * Node files that run alone, after every other file of the run (project `node-alone`: one worker,
  * a fresh module context, the same environment and setup; Vitest runs such a project as a group
- * of its own at the end). Only files that are measured to be near their 5 s limit even with
- * nothing else running, so that the load of a full run pushes them over it.
+ * of its own at the end). Only files measured near their 5 s limit even with nothing else
+ * running, or pure CPU cases that the load of a full run on GitHub's 4-vCPU runner pushes over it.
  */
 export const ALONE_FILES: Record<string, string> = {
   // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
@@ -577,6 +577,12 @@ export const ALONE_FILES: Record<string, string> = {
   // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
   // it (TVSPS04 review, TVSPS05).
   'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
+  // Pure CPU, no database ("over 4,000 generated rules"): 2.2 to 3.2 s alone, 3.6 to 6.5 s
+  // (median 4.57 s, 3 of 20 over 5 s) beside the whole suite (`under-load.mjs --runs 20`);
+  // over 5 s in GitHub's verify on 21 December 2026 (runs 50761698730, 50805003179 and
+  // 50808694272; docs/DECISIONS.md, "Chain C test repairs").
+  'packages/records/test/scope-index-review/implies.test.ts':
+    'pure CPU case pushed over its 5 s limit by a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 
