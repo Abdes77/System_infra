@@ -57,7 +57,9 @@
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
     "libphonenumber-js": "catalog:",
-    "@erp/settings-registry": "workspace:*"
+    "@erp/settings-registry": "workspace:*",
+    "openid-client": "catalog:",
+    "@node-saml/node-saml": "catalog:"
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",

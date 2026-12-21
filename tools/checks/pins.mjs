@@ -140,6 +140,12 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
+  'openid-client': '6',
+  // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
+  '@node-saml/node-saml': '5',
+  // Signs the SAML responses of the stand-in tools/idp-mock/saml.mjs (T12ES01; MIT, development only).
+  'xml-crypto': '6',
 };
 
 const errors = [];
