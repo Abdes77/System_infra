@@ -4,16 +4,7 @@
   "started_at": "2026-12-21T14:52:13Z",
   "runner": "01Mqro96FsCVaPfDYzkSxWz3",
   "lean": true,
-  "current": {
-    "id": "T14SS04",
-    "phase": "review",
-    "attempt": 2,
-    "base": "e5c7da394b72d80eb3f769171ba024046f617cdc",
-    "issued": false,
-    "issued_at": "2026-12-21T17:45:17Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T14SS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "T14SS04": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T18:13:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T14SS05": {
       "status": "todo",
@@ -76,13 +71,5 @@
     "T14SS09"
   ],
   "watchdog": "trig_01HqWezpJDxu8unxDXSyKbN7",
-  "runner_started_at": "2026-12-21T14:52:17Z",
-  "last_failure": {
-    "id": "T14SS04",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for l in 'Rule 14:' 'Sources read:' 'Settled details:' 'Review sample:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T14SS04.md || { echo \"autobuild/reports/T14SS04.md lacks the line $l\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nautobuild/reports/T14SS04.md lacks the line Review sample:",
-    "log": "autobuild/logs/T14SS04.build.1.log",
-    "at": "2026-12-21T17:45:17Z"
-  }
+  "runner_started_at": "2026-12-21T14:52:17Z"
 }
