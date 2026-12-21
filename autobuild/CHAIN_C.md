@@ -391,5 +391,11 @@ check-in it created itself).
   the third repair session. Held: T15P (draft pull request 90). No accounting track can start
   from what is in main now: T14F and T14K wait for T14E, T15K for T14E, T14K and T14S, and
   T15I, T18L and what follows them for chain B's T12D as well.
+- 21 December 2026, 16:48 UTC: main's run on 00e3c455 (the repairs) is green in all four
+  jobs, `deploy` included. T17P reported ready at 947ce42e (9 of 9 steps; verify exit 0 in
+  1,161 s, 49,272 passed; e2e 190 passed; main 00e3c455 merged) and passed the chain session's
+  checks (new package `packages/purchasing` only, no migration, nothing deleted). Main had
+  moved to 0fac0569 (T18P), so it merges main with the quick checks and reports its head; its
+  pull request is opened then. Nothing is ahead of it.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
