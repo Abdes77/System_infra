@@ -91,9 +91,11 @@ returns `{ xml, base64, assertionId, responseId, certificate }`; `fault` is one 
   `validatePostResponseAsync` succeeds, read the bearer `SubjectConfirmationData` of
   `profile.getAssertionXml()` (the XML the signature covers, never the raw response) and refuse
   unless its `Recipient` equals the connection's ACS URL. The Response's `Destination` is not
-  signed when only the assertion is signed, so it is not trusted; when the Response is signed too,
-  the same check applies to its `Destination` from `profile.getSamlResponseXml()` only after the
-  library verified it. node-saml's next major version makes this check its own; the step that
+  signed when only the assertion is signed, so it is not trusted. Never read it (or anything else)
+  from `profile.getSamlResponseXml()`: node-saml 5.2.0 returns there the response as received,
+  "which may include material no signature covered", warns not to treat it as authenticated, and
+  removes the accessor in its next major version (`lib/saml.js`); the `Recipient` of the verified
+  assertion is the check. node-saml's next major version makes this check its own; the step that
   upgrades removes ours.
 - Not taken (every other fact holds), recorded for a later upgrade that breaks one: S1 to S3,
   `oauth4webapi` (the base of `openid-client`, MIT) directly; S2 also our own check after the
