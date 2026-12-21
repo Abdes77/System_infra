@@ -127,3 +127,12 @@ check-in it created itself).
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | trig_01CfdgafYbUA8FXHX8U1C4dD (:08) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | trig_01UoAJp5fHWcpAzwWCuLzKPE (:08) |
+
+## Where chain C is
+
+- 21 December 2026, 07:58 UTC: T16V reported ready at 99bb9aae (9 of 9 steps; verify exit 0 in
+  1,151 s, e2e 190 passed). Checked by the chain session (contains main 809a598c, no migration,
+  no test removed, caps unchanged). Pull request 88 opened; it is merged when GitHub's `verify`
+  and `e2e` are green on that head, then T16V is answered "done" and its extra check-in deleted.
+- `main` still has the first version of this file through the tracks' branches; the last track
+  to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
