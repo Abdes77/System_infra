@@ -18,12 +18,20 @@ start today**. The chain rules are `autobuild/CHAIN.md` with the differences of
 - `packages/server/src/procedures/connections.ts` removes a connection whatever uses it.
   `workflowRefs(body)` (`packages/workflow/src/refs.ts`) gives the connections a workflow names;
   `packages/server/src/schedule/calendly.ts` keeps one for the scheduling link.
-- T09F (not started) will add its match branch to the two import files. Keep the change small.
+- T09F (not started) will add its match branch to the two import files (`docs/design/part-09.md` 2.44). Keep
+  the change small. Its schedules set `match_field_id` and never a version; the intake does the reverse.
+- The store compares a sent value with the one stored **now** (`mergePlan`,
+  `packages/records/src/store/merge.ts`): a line that repeats an old value of a field a person changed since
+  is refused as `conflict`, not merged. The merge helps only for fields the line does not carry.
+- On `main` at `25c73fd5` T06C's import tests fail or pass by the order of the files; pull request 103
+  repairs it in five test files. Take it in with a merge of `main` before S05, change none of those files,
+  and let `import-version.test.ts` switch `records.csv` on with `grantTenantFeature`.
 
 ## Requirements
 
 - **Q40.600 A line may carry its version.** An optional whole number `version` of 1 or more on a
-  stored line; anything else in its place makes the line invalid. The job passes it to the store as
+  stored line; anything else in its place makes the line invalid (`invalid_row`), and so does a `version`
+  on a line without an id or in an import of mode `create`. The job passes it to the store as
   `expectedVersion`. `importStart` never writes it and its input does not know it.
 - **Q40.601 What a version changes.** Mode `upsert`, id readable: update at that version, merged by
   the store or refused with the row error `conflict`. Id not readable or deleted: row error
@@ -33,8 +41,13 @@ start today**. The chain rules are `autobuild/CHAIN.md` with the differences of
 - **Q40.603 Who uses a connection.** `packages/server/src/connectors/uses.ts`:
   `defineConnectionUse({ kind, count(ctx, connectionId) })` and `connectionUses(ctx, connectionId) →
   { kind, count }[]`, only kinds with a count above 0, no names, ids or texts of what uses it.
-  Registered here: workflows (published and draft, by `workflowRefs`; one that is archived does not
-  count) and the scheduling link. An unknown kind twice fails at start.
+  Registered here, all inside `uses.ts` so that no file of another track changes: `workflow` (published and
+  draft, enabled or not, by `workflowRefs`; it answers nothing for a body that fails its shape, so there
+  the connection's id is looked for in the body's text), `schedule` (`tenant.schedule_calendly`) and `inbox`
+  (`tenant.inbox_channels.connection_id`). The same kind twice fails at start.
+- **Q40.603b None forgotten.** A test reads the catalog: a tenant table with a column `connection_id` is
+  registered or on the list of exceptions (`connector_calls`, `integration_oauth`), else it fails. If TINT's
+  `integration_sync_rules` is in `main`, it is registered here; if not, that track meets this test.
 - **Q40.604 Removing stays as it is.** `connections.remove` keeps its behaviour and its answer.
 - The documents of the acceptance step.
 
@@ -75,7 +88,7 @@ D10 and D17 of the design, with their reasons there.
 | --- | --- | --- | --- | --- | --- | --- |
 | TIMPDWS01 | What exists, and its tests first | test | A report that names the lines to change and that no unmerged branch changes the two files (check again); `test/csv/import-version.test.ts` and the isolation cases (design section 9, case 10; a use in another workspace is not counted); they fail | opus, high | opus, high | Q40.600, Q40.601 |
 | TIMPDWS02 | The version on a line | build | About ten added lines in `csv-import.ts` and `records-import.ts` | opus, high | opus, high | Q40.600 to Q40.602 |
-| TIMPDWS03 | Who uses a connection | build | `connectors/uses.ts` and its two registrations, one line each | sonnet, high | opus, high | Q40.603, Q40.604 |
+| TIMPDWS03 | Who uses a connection | build | `connectors/uses.ts` with its three registrations and the test of Q40.603b | sonnet, high | opus, high | Q40.603, Q40.603b, Q40.604 |
 | TIMPDWS04 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.600 to Q40.604 |
 | TIMPDWS05 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE (section 10, one sentence each), HOWTO ("Say that your module uses a connection"), BUILD_REPORT, DECISIONS; the "ready" message (nothing to deploy but code) and the deleted-files reading | sonnet, medium | opus, medium | all |
 
