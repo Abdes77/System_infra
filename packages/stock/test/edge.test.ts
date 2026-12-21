@@ -614,6 +614,17 @@ describe('planReversal', () => {
     expect(v.issues).toEqual([{ line: 'l1', code: 'out_of_range' }]);
   });
 
+  it('refuses a given entry whose |value| passes MAX_VALUE even when the final state is in bounds', () => {
+    // (2 units, M) turned by (−1 unit, −(M + 1)) ends at (1 unit, −1): in bounds, so only the
+    // entry bound refuses it, on its key (the total check alone would answer on line '')
+    const r = planReversal({
+      entries: [at('l1', 'p', U, M + 1n)],
+      balances: { 'w|p': { qty: 2n * U, value: M, rate: null } },
+      allowNegative: {},
+    });
+    expect(r).toEqual({ ...EMPTY, issues: [{ line: 'l1', code: 'out_of_range' }] });
+  });
+
   it("refuses a reversal whose total passes MAX_VALUE with out_of_range on line ''", () => {
     // two keys each turned to (1 unit, MAX_VALUE): each state in bounds, total 2 × MAX_VALUE
     const balances = {
