@@ -16,5 +16,7 @@ export {
 } from './accounts.ts';
 export type { EntryIssue, EntryLine, EntryTotals } from './entry.ts';
 export { checkEntry, entryTotals, mergeLines, reverseLines } from './entry.ts';
+export type { InvoicePostingInput } from './rules/invoice.ts';
+export { invoiceEntry } from './rules/invoice.ts';
 export type { AccountMap, RuleIssue, RuleResult } from './rules/types.ts';
 export type { AccountKind, LanguageMap, Side } from './types.ts';
