@@ -552,7 +552,7 @@
         "en": "Other income"
       },
       "kind": "income",
-      "reportLine": "pl.other_income"
+      "reportLine": "pl.financial_income"
     },
     {
       "number": "8500",
@@ -576,7 +576,7 @@
         "en": "Other expense"
       },
       "kind": "expense",
-      "reportLine": "pl.other_operating"
+      "reportLine": "pl.financial_expense"
     },
     {
       "number": "8900",
@@ -661,13 +661,25 @@
       "en": "Cost of goods sold"
     },
     "pl.external": {
-      "en": "Operating expenses"
+      "en": "Selling, general and administrative expenses"
     },
     "pl.personnel": {
       "en": "Payroll expenses"
     },
     "pl.tax": {
       "en": "Income tax expense"
+    },
+    "pl.depreciation": {
+      "en": "Depreciation and amortization"
+    },
+    "pl.other_operating": {
+      "en": "Other operating expenses"
+    },
+    "pl.financial_income": {
+      "en": "Interest and other income"
+    },
+    "pl.financial_expense": {
+      "en": "Interest and other expense"
     }
   },
   "statementLayout": "by_function"

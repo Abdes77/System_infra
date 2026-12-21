@@ -1,7 +1,8 @@
 // The United States pack: the tax section (T14US02): codes, regions, tax classes, defaults and the
 // header, checked with `validatePack` and the lookups; the chart `us-gaap-starter` (T14US01); the
 // economic-nexus rules (T14US03); the reports (T14US04); the invoice rules and the registry line
-// (T14US05); the soundness of the whole pack (T14US06, Q14.86), checked against values written here.
+// (T14US05); the soundness of the whole pack (T14US06, Q14.86), checked against values written here;
+// the hardening of the facts after the reviews (T14US07).
 import { describe, expect, it } from 'vitest';
 import schema from '../../schema/country-pack.schema.json' with { type: 'json' };
 import {
@@ -943,5 +944,100 @@ describe('us pack: soundness', () => {
       if (typeof s.url === 'string') expect(s.url).toMatch(/^https:\/\//);
     }
     expect(US_PACK.version.slice(0, 10) >= US_PACK.checkedOn).toBe(true);
+  });
+});
+
+// T14US07: the points the reviews of T14US01 to T14US06 left open, and the facts read once more
+// against what each step recorded. Every expected value is written here.
+describe('us pack: hardening', () => {
+  const usChart = US_PACK.chart;
+  if (usChart === undefined) throw new Error('the US pack has no chart');
+  const byNumber = (n: string) => {
+    const a = usChart.accounts.find((x) => x.number === n);
+    if (a === undefined) throw new Error(`no account ${n}`);
+    return a;
+  };
+  const usNexus = US_PACK.tax?.nexus ?? [];
+
+  it('shows other income and other expense below operating income, beside interest', () => {
+    expect([byNumber('8300').name.en, byNumber('8300').reportLine]).toEqual([
+      'Other income',
+      'pl.financial_income',
+    ]);
+    expect([byNumber('8800').name.en, byNumber('8800').reportLine]).toEqual([
+      'Other expense',
+      'pl.financial_expense',
+    ]);
+    // Class 8 is "other income and expense": every account of it sits below operating income,
+    // except the rounding difference, which is part of running the books.
+    const class8 = usChart.accounts
+      .filter((a) => a.number[0] === '8')
+      .map((a) => [a.number, a.reportLine]);
+    expect(class8).toEqual([
+      ['8000', 'pl.financial_income'],
+      ['8100', 'pl.financial_income'],
+      ['8300', 'pl.financial_income'],
+      ['8500', 'pl.financial_expense'],
+      ['8600', 'pl.financial_expense'],
+      ['8800', 'pl.financial_expense'],
+      ['8900', 'pl.other_operating'],
+    ]);
+    expect(usChart.accounts.filter((a) => a.reportLine === 'pl.other_income')).toEqual([]);
+  });
+
+  it('labels the statement lines the way a US bookkeeper reads them', () => {
+    expect(usChart.reportLabels).toEqual({
+      'bs.vat.output': { en: 'Sales tax payable' },
+      'bs.vat.input': { en: 'Input tax (not used in the US)' },
+      'bs.vat.settlement': { en: 'Sales tax clearing' },
+      'bs.liabilities.tax': { en: 'Income and payroll taxes payable' },
+      'bs.equity.result': { en: 'Net income for the year' },
+      'pl.revenue': { en: 'Revenue' },
+      'pl.goods': { en: 'Cost of goods sold' },
+      'pl.external': { en: 'Selling, general and administrative expenses' },
+      'pl.personnel': { en: 'Payroll expenses' },
+      'pl.depreciation': { en: 'Depreciation and amortization' },
+      'pl.other_operating': { en: 'Other operating expenses' },
+      'pl.financial_income': { en: 'Interest and other income' },
+      'pl.financial_expense': { en: 'Interest and other expense' },
+      'pl.tax': { en: 'Income tax expense' },
+    });
+  });
+
+  it('drops the count test exactly where the cross-check source says, keeping 100,000 dollars', () => {
+    // The `economic nexus ... (cross-check)` source names the states whose count test was dropped.
+    const crossCheck = US_PACK.sources.find((s) => /\(cross-check\)$/.test(s.topic));
+    const named = ['SD', 'LA', 'IN', 'NC', 'WY', 'UT', 'IL', 'KY'];
+    for (const r of named) expect(crossCheck?.note).toContain(r);
+    for (const r of named) {
+      const rows = usNexus.filter((x) => x.region === r);
+      const first = rows[0];
+      const last = rows[rows.length - 1];
+      expect([r, rows.length, first?.transactionThreshold, last?.transactionThreshold]).toEqual([
+        r,
+        2,
+        200,
+        null,
+      ]);
+      expect([r, first?.salesThreshold, last?.salesThreshold]).toEqual([r, 10000000, 10000000]);
+    }
+  });
+
+  it('covers Puerto Rico only by the "from memory" source, as the cross-check says', () => {
+    const crossCheck = US_PACK.sources.find((s) => /\(cross-check\)$/.test(s.topic));
+    expect(crossCheck?.note).toMatch(/Puerto Rico is not in it/);
+    const memory = US_PACK.sources.find((s) =>
+      /^economic nexus: all states, DC and PR/.test(s.topic),
+    );
+    expect(memory?.note).toBe('from memory');
+    expect(
+      usNexus.filter((x) => x.region === 'PR').map((x) => [x.validFrom, x.salesThreshold]),
+    ).toEqual([['2020-01-01', 10000000]]);
+  });
+
+  it('keeps no rate and no amount of tax in the tax section', () => {
+    const text = JSON.stringify(US_PACK.tax);
+    expect(text).not.toMatch(/"rates?"\s*:/);
+    expect(text).not.toMatch(/"percent"|"%"/);
   });
 });
