@@ -24,7 +24,8 @@ Where the definitions live now (track T10A): the pure halves are in `packages/pr
 
 Use this when a background job or a part of the server needs a PDF or an e-mail made from a template, as the person it is for (part 15's invoices and e-mails).
 
-1. Import from `@erp/server/print`. Call `renderDocumentPdf(db, { tenantId, userId, pageId, recordId, lang?, timeZone?, strict? })` outside any transaction: it reads as the person (`printAccess`, never as the system), builds the document and calls the renderer, and it takes seconds. It returns the PDF bytes with the notices and the `permVersion` of the access it used. A file is an export: a record whose type the person may read but not export (`exportAccess`, `docs/contracts/permissions.md` §3.11) is not in it.
+1. Import from `@erp/server/print`. Call `renderDocumentPdf(db, { tenantId, userId, pageId, recordId, lang?, timeZone?, strict? })` outside any transaction: it reads as the person (`printAccess`, never as the system), builds the document and calls the renderer, and it takes seconds. It returns the PDF bytes with the notices and the `permVersion` of the access it used.
+   A file is an export: a record whose type the person may read but not export (`exportAccess`, `docs/contracts/permissions.md` §3.11) is not in it.
 2. It throws `PrintRenderError` (`print_member_missing`, `print_template_missing`, `print_record_missing`) and `PdfRendererError` (`renderer_missing`, `renderer_refused`, `renderer_failed`, `renderer_timeout`). Let `renderer_failed` and `renderer_timeout` reach the queue so it tries again.
 3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
 4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
@@ -801,7 +802,8 @@ and so on.
 - Fields: a field the server tags off the device is listed in `offDevice` per type by
   `offDeviceFields` (`packages/server/src/device/digest.ts`), which `device.open` returns in
   `types`. `persistQueries` removes those values before sealing and keeps no labels of such a type.
-  The tag itself is the field's `tags` in the configuration (`docs/contracts/configuration.md`
+  The tag itself is set by the part that tags fields; there is none yet on this branch.
+  Since track T12D it is the field's `tags` in the configuration (`docs/contracts/configuration.md`
   §2.3); a computed field carries the tags of the fields its formula reads (§3.6).
 - To store a new kind: add its key to `shapeOf`, give its entries a version the server can
   confirm (an id and a version listed in the sealed index and re-checked through `getMany`, which
