@@ -104,7 +104,8 @@
     },
     "T14ES13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T14ES14": {
       "status": "todo",
@@ -118,6 +119,16 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T14ES13a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T14ES13b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -133,18 +144,19 @@
     "T14ES10",
     "T14ES11",
     "T14ES12",
-    "T14ES13",
+    "T14ES13a",
+    "T14ES13b",
     "T14ES14"
   ],
   "watchdog": "trig_0116zngr1CudUvkVxwhS4uD5",
   "runner_started_at": "2026-12-09T11:27:56Z",
   "taken_over_at": "2026-12-20T23:07:04Z",
   "last_failure": {
-    "id": "T14ES07",
+    "id": "T14ES13",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ce ends, through tenants.handoff with host and next, on that host and path (a custom domain too) 329ms\nKC1 p95 42.2 ms over 200 comments\n ✓ |node-isolated| packages/server/test/comments/kpi.test.ts (1 test) 1772ms\n   ✓ comments speed (short form, 200 comments) (1)\n     ✓ KC1: comments.list, first page, on a record with many comments 868ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/jobs/test/logs/both-tables.test.ts (5 tests) 2032ms\n   ✓ the job runner reads both outbox tables (Q11.8) (5)\n     ✓ delivers events written before and after the switch exactly once to each subscribed job 641ms\n     ✓ the rebuild points again at the pending rows of both tables, staff rows by role only 417ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/background/records-counts.test.ts (6 tests) 1770ms\n   ✓ records.counts (6)\n     ✓ writes the counts and counted_at of the run, with one audit row and one event 534ms\n ✓ |node-isolated| packages/server/test/workflows/limits-concurrent.test.ts (4 tests) 1780ms\n   ✓ L1 (F-26): concurrent starts and steps cannot pass the per-tenant limits (4)\n     ✓ emailsPerDay: of many email steps at once with room for two messages, exactly two send 374ms\n     ✓ callsPerMonth: of many connector steps at once with room for two calls, exactly two call 372ms",
-    "log": "autobuild/logs/T14ES07.build.4.log",
-    "at": "2026-12-21T03:29:09Z"
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14ES13.md) says:\nThe first acceptance command ended with `exit 1`, so the second (kpi:k3, kpi:k7) and the other \"Done when\" commands were not run. Two suites failed, and each failed again on a second run. This step repairs nothing.\n\nFlaky check named in state.json: T14ES03 (`pnpm verify`).\n\n## Suites, first command (`.tmp/accept-1.log`)\n| suite | result | seconds |\n| --- | --- | --- |\n| verify | fail (timed out at the 1000 s limit) | 1001.1 |\n| test:e2e | pass | 2040.5 |\n| test:a11y | pass | 357.1 |\n| check:selftest | pass | 24.9 |\n| frozen:reviewed | pass | 0.7 |\n| e2e-gate:reviewed | pass | 0 |\n| kpi:k1 | pass | 161 |\n| kpi:k2 | pass | 50.4 |\n| kpi:k4 | fail (exit 1, no reading) | 100.6 |\n| kpi:k5 | pass | 33.3 |\n| kpi:k6 | pass | 142.1 |\n| kpi:k3, kpi:k7 | not run | - |\n\nPlaywright counts for test:e2e and test:a11y are in `docs/acceptance/suites.json`.\n\n## Second runs\n- verify, alone: failed again, timed out at 1001.1 s. SIGTERM came at 1000.7 s while `pnpm test` was still running node-isolated files (last lines: workflows/limits-concurrent, inbox/reconcile). No test failure was shown. This looks like the 1000 s suite limit being too short on this machine, not a failing test. `verify` normally n",
+    "log": null,
+    "at": "2026-12-21T15:16:05Z"
   }
 }
