@@ -1272,6 +1272,8 @@ Refusals (a `ValidationError` unless noted):
 
 A new token means changing, together: `DESIGN_COLOR_TOKENS`, `packages/ui/src/styles.css` (`:root`, `.dark` and `@theme inline`), `default.json` and the compile test. Shadow utilities read the run-time variables `--design-shadow-*` whole, so a shadow colour utility (`shadow-<colour>`) has no effect and is not used. A hard-coded colour in a screen folder is refused by `design-colors`; an exception needs a reason in `tools/checks/design-colors-allow.json`.
 
+A font a pack names must be in the stylesheet: an `@font-face` in `packages/ui/src/styles.css` with its file under `packages/ui/src/fonts/` and a row in `THIRD_PARTY.md` (the content policy allows fonts from the app's own address only). Manrope and Alexandria are there for the pack `vanyre`.
+
 Staff then choose the pack as the platform default with `design.platformSet` (permission `design.manage`); a workspace with the feature `design.packs` chooses its own with `design.settingsSet`.
 
 ## Read a tenant's website into facts
@@ -1483,3 +1485,34 @@ Work over many rows runs as a job on the `bulk` queue, one slice a run (the job 
    where the slice began, so a cancel or a second run is never overwritten.
 6. Test with `runJobsUntilIdle` and small `batchRows`/`sliceMs` options, and cut a run off between an
    item and the progress (as `packages/server/test/limits/import-job.test.ts` does).
+## Add a country pack
+
+A country pack is the data one country's accounting and invoicing need: chart of accounts, tax codes with
+dated rates, tax returns, invoice mentions, e-invoice formats and defaults (design: `docs/design/part-14.md`,
+P9; what is built: `docs/ARCHITECTURE.md` section 6f). Packs are JSON, reviewed, and ship with the code.
+
+1. Create `packages/country-packs/packs/<cc>/` (the ISO code in lower case) with the sections the country
+   needs, as JSON files imported with `with { type: 'json' }` (the form the package settled; the `.ts`
+   fallback of design P3 is not used): the pack's own members (`id`, `kind`, `countries`, `name`, `locale`,
+   `fiscalYear`), `tax`, `chart`, `reports`, `invoice`, `einvoice` and `exports`. Names come from the lists
+   of `src/vocabulary.ts` (account kinds, report lines, roles, rate classes, formats, number tokens);
+   money values are minor units; days are `YYYY-MM-DD`; rates are decimal percent texts.
+2. List `sources` (topic, source, `url`, `readOn`: the day you read it) for every fact that came from an
+   authority, and `note: 'from memory'` where a source could not be read. Set `version` (raised at every data
+   change) and `checkedOn` (the day the facts were last checked).
+3. Run `pnpm test packages/country-packs` until `validatePack` answers no issue for the pack (it reports
+   `{ path, code }`, codes in `PACK_ISSUE_CODES`; every role of `ACCOUNT_ROLE_KEYS` must be mapped to an
+   account of the chart).
+4. Add one line to `PACKS` in `src/registry.ts`: the pack object assembled from its JSON files. A layer
+   (such as `eu`) is listed the same way and named in a country pack's `extends`. `createRegistry` refuses a
+   pack with an issue, two packs for one country and an unknown or cyclic layer.
+5. Add `packages/country-packs/test/packs/<cc>.test.ts`: the rates on their change days (`rateOn`,
+   `taxCodesOn`), every role mapped, and the return's boxes on hand-computed cases (`evaluateTaxReport`).
+6. Change nothing else: no other package imports the pack by name; they ask `packFor(country)`.
+
+A country whose regime is not `eu_vat` or `us_sales_tax` needs the regime added once in `@erp/tax` (today
+`determineTax`; design P9 names it `determineSaleTax`), or the `provider` engine (rates from a provider,
+none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixtureRegistry()` from
+`@erp/country-packs/testing` (countries `XA`, EU-style, and `XU`, US-style). `XA` and `XU` are not EU
+countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
+goods) needs the real `se` pack (T14S) or a test registry of its own.

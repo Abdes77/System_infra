@@ -19,8 +19,11 @@ export {
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
   DESIGN_PACKS_FEATURE,
+  type DesignModeChoice,
+  designChoiceOf,
   designOf,
   platformDesignPack,
+  tenantDesign,
   tenantDesignPack,
 } from './design.ts';
 export {

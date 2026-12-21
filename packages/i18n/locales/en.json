@@ -18,9 +18,11 @@
     "design": {
       "packs": {
         "default": "Standard",
-        "compact-dark-topbar": "Compact dark, top bar"
+        "compact-dark-topbar": "Compact dark, top bar",
+        "vanyre": "Vanyre"
       }
-    }
+    },
+    "brand": "Vanyre"
   },
   "auth": {
     "signIn": "Sign in",
@@ -35,6 +37,40 @@
     "useAnotherEmail": "Use another email"
   },
   "shell": {
+    "navigation": {
+      "label": "Navigation",
+      "menu": "Navigation",
+      "title": "Navigation",
+      "intro": "Choose how people move around the workspace. The desktop and the phone are set apart.",
+      "desktop": "Desktop",
+      "desktopHelp": "Windows as wide as a tablet or wider.",
+      "mobile": "Phone",
+      "mobileHelp": "Narrow windows, such as a phone.",
+      "sideMenu": "Side menu",
+      "sideMenuHelp": "The menu at the side. On a phone it opens from the menu button.",
+      "bottomBar": "Bottom bar",
+      "bottomBarHelp": "Up to five pages at the bottom of the window. The others are under More.",
+      "oneNeeded": "One of the two is always on.",
+      "modes": {
+        "side": "Side menu",
+        "bottom": "Bottom bar",
+        "both": "Side menu and bottom bar"
+      },
+      "workspaceDefault": "Workspace default",
+      "members": "Members with their own choice",
+      "membersHelp": "A member listed here sees this choice instead of the workspace's.",
+      "member": "Member",
+      "addMember": "Add a member",
+      "chooseMember": "Choose a member",
+      "remove": "Remove",
+      "noMembers": "Every member sees the workspace's choice.",
+      "tooMany": "No more members can have a choice of their own.",
+      "loading": "Loading the navigation settings…",
+      "loadFailed": "The navigation settings could not be loaded.",
+      "saved": "Navigation saved.",
+      "saveFailed": "The change could not be saved. Try again.",
+      "conflict": "Someone else changed this setting. The page shows the newest values."
+    },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
     "refresh": "Refresh",
@@ -281,6 +317,33 @@
     },
     "email": {
       "menu": "Email"
+    },
+    "design": {
+      "menu": "Design",
+      "title": "Design",
+      "intro": "Choose how this workspace looks, for every member.",
+      "packsTitle": "Design",
+      "platform": "Platform default",
+      "platformHelp": "Follows what {{brand}} sets for every workspace: currently {{pack}}.",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "modeTitle": "Mode",
+      "modeHelp": "Each design opens light or dark by itself; you can fix one.",
+      "modeChoice": {
+        "own": "The design's own",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "loading": "Loading the design…",
+      "loadFailed": "The design settings could not be loaded.",
+      "saved": "Saved. Every member sees the change at their next page load or within a few minutes.",
+      "saveFailed": "The change was not saved. Try again."
     }
   },
   "records": {
@@ -1459,7 +1522,7 @@
       }
     },
     "shell": {
-      "brand": "Admin",
+      "brand": "Staff",
       "signOut": "Sign out",
       "toggleSidebar": "Toggle sidebar"
     },
@@ -2177,6 +2240,48 @@
       "fromBaseUrl": "From the base URL",
       "empty": "No connector types are registered.",
       "failed": "The connector types could not be loaded. Try again."
+    },
+    "plans": "Plans",
+    "plansPage": {
+      "title": "Plans",
+      "intro": "Every workspace gets the features of its plan. Give a feature to a plan and the workspaces on it, new ones included, get the module within a minute.",
+      "failed": "The plans could not be loaded.",
+      "empty": "No plans yet.",
+      "name": "Name",
+      "key": "Key",
+      "status": "Status",
+      "features": "Features",
+      "tenants": "Workspaces",
+      "statusValue": {
+        "active": "Active",
+        "retired": "Retired"
+      },
+      "notFound": "This plan does not exist.",
+      "back": "All plans",
+      "planIntro_one": "{{count}} workspace is on this plan. A workspace's own override of a feature wins over the plan.",
+      "planIntro_other": "{{count}} workspaces are on this plan. A workspace's own override of a feature wins over the plan.",
+      "saveFailed": "The change was not saved. Try again.",
+      "readOnly": "You can read the plans; changing them needs the permission to write plans.",
+      "feature": "Feature",
+      "onPlan": "On the plan"
+    },
+    "design": "Design",
+    "designPage": {
+      "title": "Design",
+      "intro": "The platform default is what every workspace shows unless it chooses its own. A change applies at once, without a reload.",
+      "failed": "The designs could not be loaded.",
+      "saveFailed": "The platform default was not changed. Try again.",
+      "default": "Platform default",
+      "makeDefault": "Set as platform default",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "readOnly": "Changing the platform default needs the permission to manage the design."
     }
   },
   "emails": {

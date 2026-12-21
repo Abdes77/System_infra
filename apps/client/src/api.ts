@@ -216,6 +216,8 @@ export type Branding = {
   colors: { primary?: string; accent?: string };
   /** Key of the design pack the workspace shows (`default` when the answer names no known pack). */
   design: string;
+  /** The workspace's fixed mode of the pack (Settings, Design); null: the pack's own appearance. */
+  mode: 'light' | 'dark' | null;
 };
 
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -226,7 +228,7 @@ const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
  * Only plain hex colours are accepted.
  */
 async function loadBranding(): Promise<Branding> {
-  type Answer = { colors?: Record<string, unknown>; design?: unknown };
+  type Answer = { colors?: Record<string, unknown>; design?: unknown; mode?: unknown };
   const [base, answer] = await Promise.all([
     api.branding.get(),
     fetch('/api/branding/colors', { headers: { 'x-build-id': __BUILD_ID__ } })
@@ -242,11 +244,18 @@ async function loadBranding(): Promise<Branding> {
     ...base,
     colors: { primary: pick('primary'), accent: pick('accent') },
     design: designKeyOf(answer),
+    mode: modeOf(answer),
   };
 }
 
 export const brandingQuery = () =>
   queryOptions({ queryKey: ['branding'], queryFn: loadBranding, staleTime: 5 * 60_000 });
+
+/** The mode of an answer `{ mode }`: `light` or `dark`, null for anything else. */
+function modeOf(answer: unknown): 'light' | 'dark' | null {
+  const mode = (answer as { mode?: unknown } | null)?.mode;
+  return mode === 'light' || mode === 'dark' ? mode : null;
+}
 
 /** The pack key of an answer `{ design }`; `default` for anything that is not a known pack. */
 function designKeyOf(answer: unknown): string {

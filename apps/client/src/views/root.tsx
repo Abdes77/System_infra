@@ -33,11 +33,15 @@ export function toastPlacement(lang: string): {
 
 /**
  * The design of a pack key: the pack, or `default` for a key no pack has (also a branding copy
- * stored on the device before packs existed, which has no key).
+ * stored on the device before packs existed, which has no key), in the workspace's fixed `mode`
+ * when it has one, else in the pack's own appearance.
  */
-export function designOfKey(key: string | undefined): AppliedDesign | undefined {
+export function designOfKey(
+  key: string | undefined,
+  mode?: 'light' | 'dark' | null,
+): AppliedDesign | undefined {
   const pack = (key ? designPack(key) : undefined) ?? designPack(DEFAULT_DESIGN_PACK_KEY);
-  return pack ? appliedDesign(pack) : undefined;
+  return pack ? appliedDesign(pack, mode ?? undefined) : undefined;
 }
 
 export function Root() {
@@ -46,9 +50,12 @@ export function Root() {
   const router = useRouter();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
-  // The app host shows no workspace's branding: its design pack is the platform default.
-  const designDefault = useQuery({ ...designDefaultQuery(), enabled: appHost });
-  const awaited = appHost ? designDefault : branding;
+  // The app host shows no workspace's branding: its design pack is the platform default. So does
+  // a workspace whose branding cannot be read (a shut workspace's payment page, where
+  // `branding.get` is refused): the platform default, not the stylesheet's pack `default`.
+  const brandingFailed = !appHost && branding.isError && !branding.data;
+  const designDefault = useQuery({ ...designDefaultQuery(), enabled: appHost || brandingFailed });
+  const awaited = appHost || brandingFailed ? designDefault : branding;
   // The first answer (or failure) of the branding is awaited, so the page does not flash the
   // default colours or pack; a later refetch, or a failure while offline, never takes the shell
   // away.
@@ -58,8 +65,10 @@ export function Root() {
   }, [awaited.isPending]);
   // A new answer (a refetch, or `['branding']` invalidated) applies its pack in place: the same
   // `ThemeProvider` and tree below it, so nothing remounts and the page does not reload.
-  const designKey = appHost ? designDefault.data : branding.data?.design;
-  const design = useMemo(() => designOfKey(designKey), [designKey]);
+  const designKey = appHost || brandingFailed ? designDefault.data : branding.data?.design;
+  // The workspace's fixed mode (Settings, Design); the platform default has none.
+  const designMode = appHost || brandingFailed ? null : (branding.data?.mode ?? null);
+  const design = useMemo(() => designOfKey(designKey, designMode), [designKey, designMode]);
 
   // The page's title, Apple icon and theme colour follow the branding (none on the app host).
   const brandingData = appHost ? undefined : branding.data;
