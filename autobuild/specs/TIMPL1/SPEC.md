@@ -93,6 +93,18 @@ L3 to L7 and L9 of the design, with their reasons there.
 | TIMPL1S06 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.660 to Q40.669 |
 | TIMPL1S07 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPI; ARCHITECTURE (platform tables), RUNBOOK ("Review an offered profile"), DECISIONS, BUILD_REPORT, UI_DEFERRED; the "ready" message with its `Deploy:` line (one additive platform migration, no variable) and the deleted-files reading | sonnet, medium | opus, medium | all |
 
+What proves each step, beside the gates below (`T` is `packages/server/test`):
+
+| Step | Command |
+| --- | --- |
+| S01 | `pnpm test T/intake/learned/format.test.ts` |
+| S02 | the cases run and fail, listed in the report |
+| S03 | `pnpm db:migrate`; `pnpm test packages/db`; cases 18, 22 and 26 |
+| S04 | `pnpm test packages/server-admin packages/api-contract-admin`; cases 20 and 24 |
+| S05 | the tests of deleting and restoring a workspace in `packages/server-admin`; case 25 |
+| S06 | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
+| S07 | the commands in its row |
+
 Order: as numbered. The gates of the build steps are the step's own
 checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the report
 line `Verify: exit 0` (`autobuild/CHAIN_C.md`, difference 8).

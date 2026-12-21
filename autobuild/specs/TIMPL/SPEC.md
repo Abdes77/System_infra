@@ -40,7 +40,7 @@ in `main`: TIMPL1, TIMPS (with TIMPS1), TIMPP (with TIMPK, TIMPR). Not TIMPD. Th
 - **Q40.684 Feature key.** `intake.profiles`, off, needs `intake.core`: covers `check`, `offer` and
   using.
 - **Q40.685 Isolation and permissions.** K1 rows for the four procedures and the job; attack cases
-  19, 20, 21, 23 and 25 of section 9; K2 for `customize`.
+  19, 20, 21, 23, 25 and 27 of section 9; K2 for `customize`.
 - **Q40.686 Documents.** The lines of the acceptance step.
 
 ## KPIs of this track
@@ -81,12 +81,24 @@ L1, L2, L4, L6, L8 to L10 of the design, with their reasons there.
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TIMPLS01 | What exists, key and setting | build | A report comparing the merged code with the design's names; the feature key; the setting with texts and `pnpm settings:docs`; the test of the equal lists | sonnet, high | opus, high | Q40.675, Q40.682, Q40.684 |
-| TIMPLS02 | Attack cases and planted values first | test | Cases 19 to 25 in `test/isolation/intake-profiles.test.ts`, inputs for procedures and the job, the generator of L6 and the 40 files; they fail | opus, high | opus, high | Q40.683, Q40.685 |
+| TIMPLS02 | Attack cases and planted values first | test | Cases 19 to 25 and 27 in `test/isolation/intake-profiles.test.ts`, inputs for procedures and the job, the generator of L6 and the 40 files; they fail | opus, high | opus, high | Q40.683, Q40.685 |
 | TIMPLS03 | Making the body | build | `learned/make.ts` | opus, high | opus, high | Q40.676, Q40.677 |
 | TIMPLS04 | Check, offer, withdraw | build | `procedures/intake/profiles.ts` and contract, `jobs/intake-profiles.ts` | opus, high | opus, high | Q40.678 to Q40.680 |
 | TIMPLS05 | Using | build | `learned/use.ts`, one call in `plan.propose`; `learned-path.test.ts` through the staff procedures | opus, high | opus, high | Q40.681 |
 | TIMPLS06 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.675 to Q40.685 |
 | TIMPLS07 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE (intake), HUMAN_TODO (the privacy text), DECISIONS, BUILD_REPORT, UI_DEFERRED; the "ready" message (nothing to migrate, no variable) and the deleted-files reading | sonnet, medium | opus, medium | all |
+
+What proves each step, beside the gates below (`T` is `packages/server/test`):
+
+| Step | Command |
+| --- | --- |
+| S01 | `pnpm check`; the test of the equal lists |
+| S02 | `node tools/verify.mjs --only typecheck`; the cases run and fail, listed in the report |
+| S03 | `pnpm test T/intake/learned/make.test.ts`; case 21 |
+| S04 | `pnpm test T/intake/learned/offer.test.ts`; cases 19, 20, 25 and 27 |
+| S05 | the command of KIMP36; case 23 |
+| S06 | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
+| S07 | the commands in its row |
 
 Order: as numbered; S05 needs only S01 and may run beside S03 and S04. The gates of the build steps are the step's own
 checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the report

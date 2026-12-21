@@ -79,6 +79,16 @@ D10 and D17 of the design, with their reasons there.
 | TIMPDWS04 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.600 to Q40.604 |
 | TIMPDWS05 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE (section 10, one sentence each), HOWTO ("Say that your module uses a connection"), BUILD_REPORT, DECISIONS; the "ready" message (nothing to deploy but code) and the deleted-files reading | sonnet, medium | opus, medium | all |
 
+What proves each step, beside the gates below (`T` is `packages/server/test`):
+
+| Step | Command |
+| --- | --- |
+| S01 | the new cases run; those for `version` fail, listed in the report |
+| S02 | `pnpm test T/csv` |
+| S03 | `pnpm test T/connectors` |
+| S04 | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate`; `pnpm kpi:k3 --gate` |
+| S05 | the commands in its row |
+
 Order: as numbered; S03 touches no file of S02 and may run beside it. The gates of the build steps are the step's own
 checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the report
 line `Verify: exit 0` (`autobuild/CHAIN_C.md`, difference 8).
