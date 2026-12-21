@@ -14,4 +14,7 @@ export {
   REPORT_LINES,
   reportLine,
 } from './accounts.ts';
+export type { EntryIssue, EntryLine, EntryTotals } from './entry.ts';
+export { checkEntry, entryTotals, mergeLines, reverseLines } from './entry.ts';
+export type { AccountMap, RuleIssue, RuleResult } from './rules/types.ts';
 export type { AccountKind, LanguageMap, Side } from './types.ts';
