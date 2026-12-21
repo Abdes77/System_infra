@@ -8,6 +8,11 @@ import { adminAuthSecret, adminSecretProblem } from '../../src/auth/index.ts';
 const root = resolve(__dirname, '../../../..');
 const entry = resolve(root, 'apps/admin/server/index.ts');
 
+// The entry's child gets 60 s: a cold `tsx` start on a busy runner can take longer than vitest's
+// 10 s hook default. The hook waits a little longer than its child, so the child's own limit ends
+// a slow start (the 19 December 2026 decision in docs/DECISIONS.md).
+const SPAWN_TIMEOUT = 70_000;
+
 interface Run {
   status: number | null;
   stdout: string;
@@ -62,7 +67,7 @@ describe('the admin entry', () => {
       startWith({ ADMIN_AUTH_SECRET: '' }),
       startWith({ ADMIN_AUTH_SECRET: same, AUTH_SECRET: same }),
     ]);
-  });
+  }, SPAWN_TIMEOUT);
 
   it('refuses to start with ADMIN_AUTH_SECRET unset', () => {
     const run = unset;

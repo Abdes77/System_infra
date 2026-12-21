@@ -14,6 +14,7 @@ const folders = [
   'packages/blocks-staff',
   'packages/builder',
   'packages/config',
+  'packages/country-packs',
   'packages/db',
   'packages/egress',
   'packages/einvoice',
@@ -33,6 +34,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
+  'packages/stock',
   'packages/tax',
   'packages/ui',
   'packages/workflow',
@@ -68,7 +70,10 @@ const allowed = {
   'packages/script-sdk': [],
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],
+  // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
+  'packages/stock': [],
   'packages/tax': [],
+  'packages/country-packs': [T('money'), T('tax')],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -108,6 +113,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -121,6 +127,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -136,6 +143,7 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('tax'),
+    T('country-packs'),
   ],
   'packages/server': [
     T('db'),
@@ -152,6 +160,7 @@ const allowed = {
     T('einvoice'),
     T('settings-registry'),
     T('tax'),
+    T('country-packs'),
     T('script-sandbox'),
     T('regions'),
     T('scheduling'),
@@ -225,6 +234,8 @@ for (const f of folders) {
 // (`@erp/script-sdk`, `packages/script-sdk/src/index.ts`) for `packages/script-sandbox`.
 for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
+  // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
+  if (f === 'packages/stock') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
