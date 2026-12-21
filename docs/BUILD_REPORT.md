@@ -4194,8 +4194,8 @@ Readings at closing (21 December 2026, `main` with T06B merged into the track):
 
 | Suite or KPI | Result | Note |
 | --- | --- | --- |
-| K1 (T11E closing) | pass | 0 leaks over 2333 cases; tables 91 of 91, procedures 204 of 204, jobs 46 of 46 |
-| K2 (T11E closing) | pass | 100 % (12974 of 12974 matrix cases) |
+| K1 (T11E closing) | pass | 0 leaks over 2375 cases; tables 93 of 93, procedures 208 of 208, jobs 49 of 49 (read again after T06C was merged; 2333 cases before) |
+| K2 (T11E closing) | pass | 100 % (12974 of 12974 matrix cases), the same after T06C was merged |
 | K3 (T11E closing) | pass | list p95 47.7 ms, grouped total 553.3 ms (`main`'s record: 47.7 / 487.4 ms, another container) |
 | K4 (T11E closing) | pass | 0 failed of 5111 requests with `1115_rollouts.sql` applied under load, 0 jobs lost or run twice; request latency p50 1,964 ms and p95 5,800 ms (`main`'s record: 54 and 1,642 ms, another container; latency has no target) |
 | K5 (T11E closing) | pass | signup 6.11 s, provisioning 1.3 s |
