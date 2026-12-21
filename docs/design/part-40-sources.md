@@ -15,9 +15,11 @@ the vendor's mark of where the next page starts. *Staging* is the store of raw r
 
 A customer connects the platform they use today, and the app can list what is there, read every
 object page by page as tables of text cells, stop and go on without losing or repeating a row, and
-ask later only for what changed. Ten vendors in this design: Pipedrive, Jobber, ServiceTitan,
-Google (Sheets, Contacts), Microsoft 365 (Excel, Outlook contacts), Airtable, Notion, monday.com,
-Salesforce and Zoho CRM. The connected platform only ever gives; nothing here can write to it.
+ask later only for what changed. Ten vendors in this design: Pipedrive, Jobber, ServiceTitan, Google
+(Sheets, Contacts), Microsoft 365 (Outlook contacts; Excel stays with the file door, section 7),
+Airtable, Notion, monday.com, Salesforce and Zoho CRM. **Eight of the ten may forbid it in their
+terms: read section 7.1 before starting a vendor track.** The connected platform only ever gives;
+nothing here can write to it.
 
 Out: understanding the tables (TIMPK, TIMPP, TIMPA); staging, preview, load, undo (TIMPS); turning
 pipelines and custom fields into configuration (TIMPC); the bytes of files (TIMPF); the schedule of
@@ -30,10 +32,10 @@ every screen (section 8).
 | --- | --- | --- |
 | An operation's `read` returns `Record<string, Json>`, and nothing checks it against `output`. `calendly.event_types` already returns a list this way with `output: []` | `connectors/registry.ts`, `types/calendly.ts` | A whole page of a list can be returned today. T09F's body option is not needed for JSON (S3) |
 | `build` may return `policy`; `callConnector` keeps its `timeoutMs` (at most 15,000) and `maxResponseBytes` (default 1,048,576, no upper bound) and always replaces hosts and ports | `connectors/call.ts` step 4, `egress/src/check.ts` | A read operation asks for a larger answer by itself |
-| A failed call (status 400 or more) gives back only `code`, `status`, `transient`: no header, no body | `connectors/call.ts` step 5 | `Retry-After` is not visible; waiting follows our own rule (S6). TINT's branch adds `retryAfterSeconds`, TINB2's adds `detail` |
+| A failed call (status 400 or more) gives back only `code`, `status`, `transient`: no header, no body | `connectors/call.ts` step 5 | `Retry-After` is not visible; waiting follows our own rule (S6). TINT's branch adds `retryAfterSeconds`, TINB2's adds `readError` (a small `detail` of the error body) |
 | `ConnectorCallSource` is `'test' \| 'workflow' \| 'schedule'`. The database check already allows `import` | `connectors/call.ts`, migration `3723` | One word must be added to the type (S4) |
 | Every call writes one `connector_calls` row, an audit row and an event | `writeCallRecord` | One call must bring many rows: pages as large as the vendor allows |
-| An OAuth connector needs fixed hosts; its client is the platform's own, from the environment; the token request is a form post | `registry.ts` `checkOAuth`, `oauth/flow.ts` | Fits Jobber, Google, Microsoft and Airtable. Does not fit Salesforce and Zoho (host per customer), ServiceTitan (client per customer), Notion and monday.com (JSON token request) (S8) |
+| An OAuth connector needs fixed hosts; its client is the platform's own, from the environment; the token request is a form post | `registry.ts` `checkOAuth`, `oauth/flow.ts` | Fits Jobber, Google, Microsoft and Airtable. Does not fit Zoho (host per customer), Salesforce (host and client per customer), ServiceTitan (client per customer), Notion and monday.com (JSON token request) (S8) |
 | A connector with `oauth` cannot be used without a sign-in | `callConnector` step 1b | A vendor that also takes a personal token needs a second connector entry (S7) |
 | A `client_credentials` connector must not pick the vendor's account by a setting while it uses the platform's client | `docs/DECISIONS.md`, TOAUS09 | ServiceTitan needs a client per connection (S8) |
 | A job ends within 20 seconds and continues with `{ again }` | `docs/HOWTO.md`, "Add a job" | Pages are read in slices (S5) |
@@ -41,12 +43,13 @@ every screen (section 8).
 | Labels of connectors are in `packages/i18n/locales/en.json`, namespace `connectors` (and the generated `ar-XB.json`); `docs/HOWTO.md` point 4 names another file | the two catalogs | Specs name the right file |
 | `packages/server/test/connectors/registry.test.ts` repeats the list of built-in connectors four times | that test | TIMPV1 turns it into one list with one key per line, so that each track adds one line |
 
-**How sure the vendor facts are.** The vendors' documentation sites could not be opened from this
-session. The facts in section 7 come from search summaries of the official pages and from two
-official npm packages (`pipedrive` 43.0.2, `@zohocrm/nodejs-sdk-8.0` 6.0.0). Anything marked "to
-check" is not confirmed. The first step of every vendor track checks them again against
-`docs/design/part-40-vendors/<vendor>.md` (written by other sessions) and the vendor's own
-documentation, and where they differ the documentation wins and the report says so.
+**How sure the vendor facts are.** The facts in section 7 come from the vendor notes written on 21
+December 2026 by other sessions (`docs/design/part-40-vendors/<vendor>.md`, on the branches
+`claude/part-40-vendors-crm-a`, `-crm-b`, `-field`, `-work` and `-suites` until they are merged).
+Most vendor sites could not be opened from there either; each note marks what was read at the
+source, seen only in a search, or remembered. The first step of every vendor track checks again
+against the note and the vendor's own documentation; where they differ the documentation wins and
+the report says so.
 
 ## 3. Decisions
 
@@ -100,11 +103,11 @@ A source lists both. Rejected: replacing the token entry later (it would break c
 says "a host the vendor's token answer names, inside a pattern". This design keeps the pattern and
 drops the answer: the host comes from a required setting (Salesforce's My Domain name, Zoho's data
 centre), either one value of a closed list or one name in front of a fixed ending. Reasons: the
-secret box is sealed for the connection's host, so the host must be known before a secret exists;
-no answer from outside then writes a host into our row; the person sees where the data comes from.
-The price is one more field to fill (the later screen can offer the choices). Section 6 has the
-exact rule, with the client per connection for ServiceTitan and the JSON token request. It is one
-track, TIMPVH, with its own independent review.
+secret box is sealed for the connection's host, so the host must be known before a secret exists; no
+answer from outside then writes a host into our row; the person sees where the data comes from. The
+price is one more field to fill (the later screen can offer the choices). Section 6 has the exact
+rule, with the client per connection for ServiceTitan and Salesforce and the JSON token request. It
+is one track, TIMPVH, with its own independent review.
 
 **S9. A source never picks the objects.** Salesforce lists its own objects at run time; which of
 them are imported is said by the profile in `templates/crm/intake/` or by the person. So no code
@@ -118,17 +121,20 @@ field's column is its label, because a vendor's key for it often says nothing (P
 random characters). Both are always in `SourceField`. Rejected: labels everywhere (they follow the
 account's language); keys everywhere (rules and AI would see noise).
 
-**S11. Read access.** Only read scopes are asked for. Four vendors have no such thing at connection
-level: Salesforce's `api` scope, personal tokens (Pipedrive, monday.com), and the app-level settings
-of Jobber and ServiceTitan. So the promise is held by the code: a source can call only operations
-named `import_*`, each is a GET, or a POST whose path and query document are constants, and a test
-runs over all of them. A scope that can write is never asked for to make a read work (section 7,
-Microsoft).
+**S11. Read access.** Only read scopes are asked for. Some have no such thing at connection level:
+Salesforce (there the customer's administrator can choose a reading-only user), personal tokens
+(Pipedrive, monday.com), and the app-level settings of Jobber and ServiceTitan. So the promise is
+held by the code: a source can call only operations named `import_*`, each is a GET, or a POST whose
+path and query document are constants, and a test runs over all of them. A scope that can write is
+never asked for to make a read work (section 7, Excel).
 
 **S12. A person gives a Google sheet by its address.** Listing a person's spreadsheets needs a
 Drive scope that Google calls restricted, which can bring a paid security assessment. The scope
 `spreadsheets.readonly` is only "sensitive". So the Google Sheets source takes the links as a
-parameter. Rejected: `drive.metadata.readonly`; the Google picker (a screen).
+parameter. Rejected: `drive.metadata.readonly`. Not now: `drive.file`, which the vendor note
+prefers. It reaches only the files a person picks and needs no review, but it can also write, and it
+needs Google's picker, so a screen or a change in the sign-in's callback. Google Contacts needs the
+review for sensitive scopes anyway. The choice can be made again when the screens are drawn.
 
 ## 4. The interface
 
@@ -292,7 +298,7 @@ members behaves exactly as before: every existing test passes unchanged.
   declared and required, the choice setting's `options` equal the keys of `choices`, every host is a
   full name without `*`, all `api` hosts differ, the suffix starts with `.` and has at least two
   dots, and `pattern` passes only names of 1 to 63 characters per part with no dot except a fixed,
-  listed second part (`.sandbox`).
+  listed second part (Salesforce: `.sandbox`, `.develop`).
 - OAuth URLs may be written `https://{api}/path` or `https://{oauth}/path`; the placeholder is the
   whole host or nothing. They are filled from the connection's settings at start, finish, refresh
   and revoke. The form post then goes to that host only.
@@ -308,25 +314,31 @@ members behaves exactly as before: every existing test passes unchanged.
 `platform`). With `connection`, allowed only for `client_credentials`, the client id and secret are
 the connection's own secrets named `clientId` and `clientSecret`. Changing or clearing either drops
 the stored access token in the same transaction, so a token of the old client is never used with the
-new one. This is what TOAUS09 left to be added; TINT2 then finds it built.
+new one. It may be combined with account hosts (Salesforce): the token address is then the
+customer's own host, and no other host ever gets that secret. This is what TOAUS09 left to be added;
+TINT2 then finds it built.
 
 **6.3 Platform values for the gate.** `ConnectorDef.platformSecrets?: Record<name, env>` with `env`
 matching `^OAUTH_[A-Z0-9_]+$`: handed to the gate as `{{secret:<name>}}` and cleaned from answers
 like any secret; missing gives `oauth_not_configured`. Needed for ServiceTitan's app key.
 
 **6.4 Token requests.** `ConnectorOAuth.tokenBody?: 'form' | 'json'` (default `form`), used for
-token, refresh and revoke. `ConnectorOAuth.defaultLifetimeSeconds?` replaces the 3,600 s taken when
-a vendor names no lifetime (Salesforce: 900, because an organisation can set a short session).
+token, refresh and revoke. `ConnectorOAuth.defaultLifetimeSeconds?` is the lifetime taken when a
+vendor names none, with or without a refresh token (Salesforce: 900, because an organisation can set
+a short session). Today that is 3,600 s with a refresh token and "never ends" without one.
 
 **6.5 Operations for one caller.** `ConnectorOperation.sources?: readonly ConnectorCallSource[]`:
 `callConnector` answers `invalid_input` for another source, and `connections.types` leaves the
 operation out when `workflow` is not listed. TIMPVH sets `['import']` on every `import_*` operation
-in `main`; later tracks set it themselves.
+in `main`; later tracks set it themselves. TIMPVH also lets the runner use TINB2's `readError`: an
+error detail `{ error: SourceErrorCode }` decides the code, because Salesforce answers "limit
+reached" with status 403.
 
 **6.6 What the reviewer examines.** That no value of a tenant, a record, a request or an answer can
 name a host outside the connector's constants; that the platform's client secret reaches only the
-vendor's own hosts; the state box rule; the token drop of 6.2; that two tenants with one vendor
-account never share a token; that every old connector is unchanged.
+vendor's own hosts, and a customer's only that customer's host; the state box rule; the token drop
+of 6.2; that two tenants with one vendor account never share a token; that every old connector is
+unchanged.
 
 **6.7 Waiting.** TIMPVH edits `registry.ts` and `call.ts`, which TINB2 and TINT change on their
 branches. It waits for TINB2. It does **not** wait for TINT: TINT is paused without a date, its
@@ -340,18 +352,17 @@ kept). This corrects part 40 section 13.3.
 
 | Vendor | Entries, hosts, sign-in | Objects and paging | Changes | Limits |
 | --- | --- | --- | --- | --- |
-| Pipedrive | `pipedrive`: `api.pipedrive.com`, header `x-api-token`. Later `pipedrive_signin`: `<name>.pipedrive.com`, OAuth at `oauth.pipedrive.com` (Basic) | v2 `cursor`, `limit` 500: deals, persons, organizations, activities, products. v1 `start`, `limit`: leads, notes, files (100), users. Field lists, pipelines, stages: v2 | `updated_since` on all but files, users, fields, pipelines | daily budget by plan and seats; headers `x-ratelimit-*` |
-| Jobber | `jobber`: `api.getjobber.com`, OAuth, client in the body; scopes set on the app | GraphQL, cursors, header `X-JOBBER-GRAPHQL-VERSION`: clients, properties, requests, quotes with lines, jobs, visits, invoices. `/api/graphql` and largest `first`: to check | filter by `updatedAt`: to check per type; else `full` | cost 10,000 points, 500 a second, in `extensions.cost`; 2,500 requests in 5 minutes |
-| ServiceTitan | `servicetitan`: `api.servicetitan.io`, `auth.servicetitan.io`; client per customer, app key, tenant id in the path | customers and their contacts, locations, jobs, estimates, invoices, employees, technicians. Every path and paging name: to check | `export` endpoints with `from` and `continueFrom` (seen on one endpoint only) as `mark`; else a modified-since filter | 60 calls a second per app and customer |
+| Pipedrive | `pipedrive`: `api.pipedrive.com`, header `x-api-token`. Later `pipedrive_signin`: `<name>.pipedrive.com`, OAuth at `oauth.pipedrive.com` (Basic) | v2 `cursor`, `limit` 500: deals, persons, organizations, activities, products, lines of deals. v1 `start`, `limit`: leads, notes, files (100), users, activity fields. Archived deals and leads have lists of their own | `updated_since` on all but files, users, fields, pipelines, archived leads | daily budget by plan and seats, shared with the customer's other apps; headers `x-ratelimit-*` |
+| Jobber | `jobber`: `api.getjobber.com`, OAuth, client in the body; scopes set on the app | GraphQL at `/api/graphql`, cursors, header `X-JOBBER-GRAPHQL-VERSION`: clients, properties, requests, quotes with lines, jobs, visits, invoices; largest `first`: to check, 100 used | filter `updatedAt` for clients, requests, quotes, invoices; jobs sorted by change; else `full` | cost 10,000 points, 500 a second, in `extensions.cost`; 2,500 requests in 5 minutes |
+| ServiceTitan | `servicetitan`: `api.servicetitan.io`, `auth.servicetitan.io`; client per customer, app key, tenant id in the path; the owner adds each customer to the app first | customers, their phones and e-mails, locations, jobs, estimates, invoices, employees, technicians: paths and scopes in the note | export feeds with `from` and `continueFrom` as `mark`; else `modifiedOnOrAfter` | 60 calls a second per app and customer |
 | Google Sheets | `google_sheets`: `sheets.googleapis.com`, OAuth `accounts.google.com`, `oauth2.googleapis.com`; `spreadsheets.readonly` | each tab a table, by ranges of 1,000 rows, `UNFORMATTED_VALUE` with formatted date strings | `full` | 60 reads a minute per person, 300 per project |
-| Google Contacts | `google_contacts`: `people.googleapis.com`, `contacts.readonly` | `connections.list`, `pageSize` 1,000; groups | `mark`: sync token, 7 days; expired as 400 or 410 | 429 |
-| Microsoft Excel | `microsoft_excel`: `graph.microsoft.com`, OAuth `login.microsoftonline.com`; `Files.Read`, `offline_access` | workbooks by search; each sheet a table through the workbook API, by ranges of 1,000 rows | `full` | 1,500 requests in 10 s per app and tenant |
-| Outlook contacts | `microsoft_contacts`: the same hosts; `Contacts.Read` | default folder and the other contact folders | `mark`: delta link, kept as its token only | 429 |
-| Airtable | `airtable` (personal token) and `airtable_signin` (OAuth, Basic, PKCE): `api.airtable.com`, `airtable.com`; `data.records:read`, `schema.bases:read` | each table of each granted base; `pageSize` 100, `offset` (can expire: 422) | a formula on `LAST_MODIFIED_TIME()`: to check; else `full` | 5 a second per base; after 429 wait 30 s |
-| Notion | `notion` (internal token); later `notion_signin` (OAuth, Basic, JSON): `api.notion.com` | each data source; `page_size` 100, `start_cursor`; a query ends at 10,000 rows with `request_status` "incomplete" | filter `last_edited_time` | 180 in 60 s; also 529 |
-| monday.com | `monday` (personal token); later `monday_signin` (OAuth 2.1, JSON, `auth.monday.com`): `api.monday.com` | each board; `items_page` 500, cursor lives 60 minutes | no filter by a time found: `full` with `updated_at` | calls a day by plan (from 200); complexity 5 million |
-| Salesforce | `salesforce`: `<name>[.sandbox].my.salesforce.com`; scopes `api`, `refresh_token` | every readable object by SOQL, 2,000 rows, `nextRecordsUrl` | `SystemModstamp` | daily calls, header `Sforce-Limit-Info` |
-| Zoho CRM | `zoho_crm`: pairs `www.zohoapis.<dc>`, `accounts.zoho.<dc>`; client in the body; `ZohoCRM.modules.READ,ZohoCRM.settings.READ` as one scope text; header `Zoho-oauthtoken` | every readable module; 200 rows, `page_token` (24 h), at most 50 fields a call | `If-Modified-Since` | credits in 24 h; 15 at once |
+| Google Contacts | `google_contacts`: `people.googleapis.com`, `contacts.readonly` | `connections.list`, `pageSize` 1,000; groups | `mark`: sync token, 7 days; expired as 400 (older pages: 410) | 429 |
+| Outlook contacts | `microsoft_contacts`: `graph.microsoft.com`, OAuth `login.microsoftonline.com`; `Contacts.Read`, `User.Read`, `offline_access` | default folder, the other folders and their subfolders; contact groups | `mark`: a delta link per folder, kept as its token only | 10,000 in 10 minutes and 4 at once per mailbox |
+| Airtable | `airtable` (personal token) and `airtable_signin` (OAuth, Basic, PKCE): `api.airtable.com`, `airtable.com`; `data.records:read`, `schema.bases:read` | each table of each granted base; `pageSize` 100, `offset` (can expire: 422) | a formula on `LAST_MODIFIED_TIME()`, reported to work, to check; else `full` | 5 a second per base, after 429 wait 30 s; 1,000 calls a month on the free plan |
+| Notion | `notion` (internal token); later `notion_signin` (OAuth, Basic, JSON): `api.notion.com` | each data source; `page_size` 100, `start_cursor`; properties must be named; a query ends at 10,000 rows with `request_status` "incomplete" | filter `last_edited_time`, cut to the minute | 180 in 60 s (600 on larger plans); also 529 |
+| monday.com | `monday` (personal token); later `monday_signin` (OAuth 2.1, JSON, `auth.monday.com`): `api.monday.com` | each board; `items_page` 500, cursor lives 60 minutes from the first call | filter on the last update by whole days, then `updated_at`; to check, else `full` | calls a day by plan (from 200); complexity 5 million |
+| Salesforce | `salesforce`: `<name>[.sandbox or .develop].my.salesforce.com`; `client_credentials` with an app the customer makes | every readable object by SOQL, 2,000 rows, `nextRecordsUrl` | `SystemModstamp` | daily calls shared with all the customer's tools, header `Sforce-Limit-Info`; refused with 403 |
+| Zoho CRM | `zoho_crm`: seven fixed pairs, `www.zohoapis.<dc>` with `accounts.zoho.<dc>` (Canada: `accounts.zohocloud.ca`); client in the body; header `Zoho-oauthtoken`; scopes below | every readable module; 200 rows, `page_token` (24 h), at most 50 fields a call | `If-Modified-Since`, to check; else sorted by `Modified_Time` | credits in 24 h by plan; 5 to 25 at once |
 
 Choices that need a word:
 
@@ -361,18 +372,58 @@ Choices that need a word:
 - **monday.com needs no host rule.** One address for every customer is documented; whether that
   holds for its EU region is to check. It leaves wave 3 and starts right after TIMPV1. Its older
   sign-in ends with API version 2027-04, so only OAuth 2.1 is built.
-- **Microsoft Excel is the one uncertain source.** Two pages ask for `Files.ReadWrite` to read cells,
-  a third says `Files.Read` is enough. We ask for `Files.Read` and never for more. If the live check
-  is refused, the source answers `not_allowed`, stays off, and the customer drops the workbook as a
-  file (TIMPR reads it). Downloading the workbook is no way round today: Graph redirects to a host
-  per customer, which the gate refuses. Microsoft retires that redirect from April 2027; the track's
-  first step looks whether a direct download exists by then, which would be the better way.
-- **Notion's 10,000 rows.** The source sorts by `last_edited_time` and starts a new window from the
-  last time seen; repeated rows are harmless (S5).
+- **Excel in OneDrive is not read here.** Microsoft's permission tables name `Files.ReadWrite` for
+  reading cells, and personal accounts are not supported; one overview page says `Files.Read` is
+  enough, but nobody has seen it work. The other way, downloading the workbook with `Files.Read`,
+  leads to a storage host per customer (`<name>-my.sharepoint.com`, others for personal accounts),
+  and Microsoft publishes no list of them. The customer drops the workbook as a file (TIMPR); for a
+  single import that is also the least access. If the owner wants it later, it is a track of its own
+  with needs TIMPVH, TIMPR and TINB2's `raw`, a rule for download hosts and its own review.
+- **Salesforce uses the customer's own app.** An app of ours would have to be a package that each
+  customer's administrator installs; from 30 March 2027 new installs also need rotating refresh
+  tokens and either a fixed outgoing address or signed requests (DPoP), which the platform has not.
+  An administrator can instead make a local app in their own organisation, let it run as a user with
+  reading rights only, and give us its id and secret (6.2 with 6.1). That needs no person to sign in
+  again and no refresh token. The flow itself is from memory and is the first thing the track checks;
+  if it fails, the track stops and reports. Small plans have no API at all: there the export files
+  are the only way.
+- **Zoho's data centres.** The person picks one of seven; China, the Emirates and the UK are left
+  out until a customer needs one and its hosts are confirmed. By default Zoho gives a client secret
+  per centre; a setting makes one valid for all, and the owner switches it on. Scopes, joined by
+  commas: `ZohoCRM.modules.READ`, `ZohoCRM.modules.notes.READ`, `ZohoCRM.settings.modules.READ`,
+  `ZohoCRM.settings.fields.READ`, `ZohoCRM.settings.layouts.READ`, `ZohoCRM.settings.pipeline.READ`,
+  `ZohoCRM.users.READ`, `ZohoCRM.org.READ`.
+- **Shared daily limits.** Pipedrive, monday.com, Salesforce and Zoho count our calls together with
+  the customer's other tools. Where the vendor shows what is left, a read ends for the day at half.
+- **Notion's 10,000 rows.** The source sorts by `created_time` and starts a new window from the last
+  one seen; repeated rows are harmless (S5). Sorting by the edit time would lose rows, because they
+  move while people work.
 - **Zoho's 50 fields.** A page lists 200 ids with the first 50 fields, then asks for the other fields
   by id. `maxCalls` is 4; a module that needs more says so in its report and leaves out the emptiest.
 - **Files.** `files` lists what there is, for TIMPF. Vendors' file links often lead to a storage host;
   which hosts are allowed is TIMPF's decision and review.
+
+### 7.1 The vendors' terms: the owner's decision, before anything is registered
+
+The notes report the following; **nobody has read the full terms**, and this is not legal advice. The
+platform is a CRM that customers switch to, so a clause against competitors can reach us.
+
+| Vendor | What the notes report | What follows here |
+| --- | --- | --- |
+| ServiceTitan | No application whose main purpose is to move customers off it; approval needed to serve more than one customer | **Not started** without a written yes; files instead |
+| Salesforce | No use for a product that replaces its core functions; moving a customer away only at that customer's documented request (sources disagree); commercial use wants its partner programme | Last, after the owner's answer |
+| Zoho CRM | No use "for competitive purposes" in the general terms; the developer terms expect competing apps | Last, after the owner's answer |
+| Pipedrive, Jobber | A direct competitor may not use the service (Jobber: without its written permission) | Built against a fake; no app, no live check, key off until the owner's answer |
+| Airtable | A direct competitor needs prior written consent to use the API | The same |
+| Notion, monday.com | No use of the API or service to compete with it | The same |
+| Google, Microsoft | No such clause named; not read for this question | Free to go on |
+
+One lawyer's reading can cover all eight with one question: may a competing CRM read a customer's
+data through your API at that customer's written request? Until then the file door carries these
+vendors, and its profiles (TIMPP) must not depend on any track here. Whether to spend build time on
+the five vendors in the middle before the answer is the owner's choice; the order in section 8 puts
+the two free ones first. If Pipedrive's answer is no, TIMPV1's interface, runner and kit stay as they
+are and only its connector is left off.
 
 ## 8. Tracks, needs and order
 
@@ -381,18 +432,18 @@ Choices that need a word:
 | TIMPV1 | The source interface, its test kit, Pipedrive | nothing unmerged: **starts today** | 9 |
 | TIMPVJ | Jobber | TIMPV1 | 5 |
 | TIMPVG | Google Sheets and Contacts | TIMPV1 | 6 |
-| TIMPVM | Microsoft Excel and Outlook contacts | TIMPV1 | 6 |
+| TIMPVM | Outlook contacts | TIMPV1 | 5 |
 | TIMPVA | Airtable | TIMPV1 | 5 |
 | TIMPVN | Notion | TIMPV1 | 5 |
 | TIMPVD | monday.com | TIMPV1 | 5 |
 | TIMPVH | Hosts and clients that belong to a customer | TIMPV1, TINB2 | 8 |
-| TIMPVO | Sign-in for Pipedrive, Notion and monday.com | TIMPVH, TIMPVN, TIMPVD | 6 |
-| TIMPVT | ServiceTitan | TIMPVH | 5 |
-| TIMPVS | Salesforce | TIMPVH | 6 |
-| TIMPVZ | Zoho CRM | TIMPVH | 6 |
+| TIMPVO | Sign-in for Pipedrive, Notion and monday.com | TIMPVH, TIMPVN, TIMPVD; the terms | 6 |
+| TIMPVT | ServiceTitan | TIMPVH; a written yes | 5 |
+| TIMPVS | Salesforce | TIMPVH, TIMPP; the terms | 6 |
+| TIMPVZ | Zoho CRM | TIMPVH, TIMPP; the terms | 6 |
 | TIMPVW | Connected platforms in the import: collecting, and the profiles | TIMPV1, TIMPS, TIMPP | 8 |
 
-80 steps. All vendor tracks can run beside each other: each adds its connector file, source file,
+79 steps. All vendor tracks can run beside each other: each adds its connector file, source file,
 fake and tests, and one line (or block) to `connectors/types/index.ts`, `intake/sources/index.ts`,
 `features.ts`, the `connectors` namespace of the two catalogs, and the list in `registry.test.ts`.
 A merge keeps both sides.
@@ -401,9 +452,9 @@ Nothing else can start today: the vendor files are written against TIMPV1's help
 its kit, and copies of either would have to be thrown away. TIMPV1 is ordered so that the interface
 and kit are finished by its fifth step, but tracks start from `main`, never from its branch.
 
-Priority after TIMPV1: TIMPVG and TIMPVA (companies whose system is a sheet), TIMPVJ, TIMPVM,
-TIMPVN, TIMPVD; TIMPVH as soon as TINB2 is in; TIMPVW as soon as TIMPS and TIMPP are, whichever
-vendors are there by then.
+Priority after TIMPV1: TIMPVG and TIMPVM (no obstacle in the terms is known), then TIMPVA, TIMPVJ,
+TIMPVN and TIMPVD; TIMPVH as soon as TINB2 is in; TIMPVW as soon as TIMPS and TIMPP are, whichever
+vendors are there by then. TIMPVS and TIMPVZ come last; TIMPVT only with its written yes.
 
 **Profiles.** TIMPVW builds the profiles (TIMPP's format) for the vendors with fixed objects that are
 in `main` when it is planned: it teaches the existing profile of the same system the API's column
@@ -418,24 +469,27 @@ written by upsert; and `intake.collect` calling one function per source kind. TI
 `4000` to `4004`; with that column no migration is needed here.
 
 **Screens for later** (`autobuild/UI_DEFERRED.md`): picking a platform and signing in; the token
-field with a help text per vendor; Google links; Salesforce's name and Zoho's data centre; the list
-of objects with counts and a choice; reading progress with the reason for a wait; "sign in again".
+field with a help text per vendor; Google links; Salesforce's name and app values, and Zoho's data
+centre; the list of objects with counts and a choice; reading progress with the reason for a wait;
+"sign in again".
 
 ## 9. HubSpot, GoHighLevel and Housecall Pro
 
 Their connector files are on TINT's branch only and are neither copied nor rewritten here. When they
 reach `main`, each vendor needs its `import_*` operations added to its file, one source file, a fake
-and a profile alias list: about five steps for the three, on TIMPV1's kit. From memory, to check:
+and a profile alias list: about five steps for the three, on TIMPV1's kit. From the vendor notes,
+to check like the rest:
 
-- **HubSpot** (private app token): `GET /crm/v3/objects/{object}` with `limit` 100, `after` and a
-  `properties` list; `GET /crm/v3/properties/{object}`, `/crm/v3/pipelines/{object}`,
-  `/crm/v3/owners`. Changes through the search endpoint on the last-modified property, windowed
-  because a search ends at 10,000 rows. Associations give the references. Read scopes per object.
-- **GoHighLevel** (private integration token, location id in the settings): the search or list
-  endpoints of contacts and opportunities with their cursor, `/opportunities/pipelines`, custom
-  fields of the location, users; the version header the file already sends.
-- **Housecall Pro** (API key): customers, jobs, estimates, leads and employees with `page` and
-  `page_size`; changes `full` unless a filter by update time is documented.
+- **HubSpot**: the dated API `2026-09` (v4 loses support on 30 March 2027, v1 to v3 in September
+  2027); lists have no filter by time, search has one but ends at 10,000 rows, so changes are read in
+  windows. The terms allow a competing product, with conditions on deleting data. An app that is not
+  listed at HubSpot stops at 25 customer accounts.
+- **GoHighLevel**: API v2 with a token of one location and the header `Version: v3`; contacts and
+  opportunities have a filter by change, the rest is `full`; notes cost a call per contact. The terms
+  bar competitors, and an app that is not listed stops at 5 agencies.
+- **Housecall Pro**: an API key, which can be made read-only; it needs the largest plan, so most
+  customers there bring files. No filter by change was found: sorted by `updated_at` where allowed.
+  Its API terms could not be found.
 
 The connector's feature there is `integrations.<vendor>`; the source has its own `intake.<vendor>`
 and both must be on. For Jobber and ServiceTitan the reading side comes first: when TINT2 resumes it
@@ -455,32 +509,44 @@ Every vendor has a fake: `packages/server/test/intake/sources/fakes/<vendor>.ts`
 vendor's real behaviour; the live check does that: `packages/server/test/live/intake-<vendor>.live.test.ts`,
 run with `pnpm test:live`.
 
-Lines for `docs/HUMAN_TODO.md`, written by each track: a test account with sample data; for sign-in
-entries an app with the one redirect address
-(`https://app.<APP_DOMAIN>/api/connections/oauth/callback`) and its two variables. Per vendor:
-Google, one app for Sheets and Contacts, verification for sensitive scopes, and out of "testing"
-(there a refresh token lives 7 days); Microsoft, publisher verification; Jobber, read scopes only on
-the app; Zoho, "multi-DC" on with **one shared secret** for all centres; Salesforce, how a customer's
-administrator approves the app; ServiceTitan, the app key; monday.com, read scopes and OAuth 2.1.
+Lines for `docs/HUMAN_TODO.md`, written by each track. **First the terms** (section 7.1), one line
+per vendor, before any account or app. Then: a test account with sample data; for sign-in entries an
+app with the one redirect address (`https://app.<APP_DOMAIN>/api/connections/oauth/callback`) and
+its two variables. Per vendor: Google, one app for Sheets and Contacts, verification for sensitive
+scopes, and out of "testing" (there a refresh token lives 7 days); Microsoft, publisher
+verification, without which people in other companies cannot allow the app; Jobber, read scopes
+only, and its review, since an unreviewed app stops at 5 paying accounts; monday.com, read scopes,
+OAuth 2.1 and a published app; Zoho, the seven data centres and **one secret for all** of them;
+Salesforce, no app of ours but the text for a customer's administrator; ServiceTitan, the app key
+and the approval.
 
 ## 11. Corrections to part-40.md, for the chain session
 
 1. **Needs.** TIMPV1 needs neither TIMPS nor TIMPP: reading can be built and proved without staging.
    What needs them is cut out as TIMPVW.
-2. **Split.** TIMPV2, TIMPV3 and TIMPV4 become the tracks of section 8 (80 steps against 43): one
+2. **Split.** TIMPV2, TIMPV3 and TIMPV4 become the tracks of section 8 (79 steps against 43): one
    track per vendor lets them run at once, and sign-in needed changes nobody had seen.
 3. **monday.com** has one address and does not wait for M9. **Pipedrive's sign-in** does.
 4. **ServiceTitan** does not fit "in wave 2 without a rule": its client is issued per customer (6.2).
-5. **M9**: the host comes from a setting, not from the token answer (S8).
+5. **M9**: the host comes from a setting, not from the token answer (S8). The Salesforce note proposes
+   to follow `instance_url` inside a pattern; the setting is stricter, and the client-credentials
+   sign-in needs the address before there is an answer.
 6. **Section 13.3**: `call.ts` gets one word in TIMPV1 (S4); TIMPVH waits for TINB2 only (6.7).
 7. **M1**: `describe` and `preferences` are split into functions that can stop between calls (S2).
 8. **Migrations**: section 7 of part 40 gives `4010` to TIMPC; the block `4010` to `4019` offered to
    this design is not used.
 9. **M13**: one file per vendor holds; a vendor may have two entries (S7).
 10. **Google Sheets** cannot be listed without a restricted scope; the person gives the links (S12).
+11. **Excel in OneDrive** leaves the connected door (section 7). **ServiceTitan** leaves wave 2 and is
+    served by files; "signs in once" is not possible there or at Salesforce, where an administrator
+    hands over values, so KIMP7 (at most 3 things to do) must be counted anew for both.
+12. **The vendors' terms** (7.1) need an owner's line before wave 1 registers any app. ServiceTitan's
+    side of TINT2 (part 37) has the same question.
 
 ## 12. Not settled here
 
-Whether Excel can be read with `Files.Read`; Jobber's time filters; ServiceTitan's paths; Airtable's
-time filter; monday.com's EU address. Each has a fallback above and is settled by the first step of
-its track or by the live check. No frozen contract clause changes in any track here.
+The terms of eight vendors (7.1). Salesforce's client-credentials sign-in, on which its track rests.
+Airtable's and monday.com's time filters; monday.com's EU address; Zoho's comma-joined scopes and
+one secret for all centres; which hosts serve files (TIMPF). Each but the first two has a fallback
+above and is settled by the first step of its track or by the live check. No frozen contract clause
+changes in any track here.
