@@ -22,8 +22,15 @@ export { invoiceEntry } from './rules/invoice.ts';
 export type { PaymentPostingInput } from './rules/payment.ts';
 export { paymentEntry, settlementLine } from './rules/payment.ts';
 export type { AccountMap, RuleIssue, RuleResult } from './rules/types.ts';
-export type { SieBalance, SieExport, SieTrans, SieVoucher } from './sie.ts';
-export { writeSie4 } from './sie.ts';
+export type {
+  SieBalance,
+  SieExport,
+  SieFile,
+  SieIssue,
+  SieTrans,
+  SieVoucher,
+} from './sie.ts';
+export { parseSie, writeSie4 } from './sie.ts';
 export type {
   BalanceSheet,
   DayRange,
