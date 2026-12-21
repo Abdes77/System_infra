@@ -2,8 +2,9 @@
 
 The detailed design of the piece `docs/design/part-40.md` section 5 calls TIMPS. That file is "the
 part design" below; its decisions M1 to M15 hold except where section 11 corrects them. Checked
-against `main` at `94e5a6a5` (branch head `f9f71a50`, documents only on top) and against T06C at
-`3564fc7f` (`origin/claude/final-build-t06c`, pull request 71, not merged). Specs:
+against `main` at `25c73fd5`, which holds T06C (pull request 71). The design of reading from
+connected platforms, `docs/design/part-40-sources.md` ("the sources design", branch
+`claude/part-40-design-sources`), was read at `6366d9fa`; section 10 says how the two meet. Specs:
 `autobuild/specs/TIMPS1/SPEC.md`, `TIMPS2/SPEC.md`, `TIMPS/SPEC.md`.
 
 Words. *Staging*: the tables that hold the rows of a source before they are records. *Object*: one
@@ -28,13 +29,12 @@ scheduled changes, cut-over (TIMPD, on T09F); documents (TIMPU); staff runs and 
 
 ## 2. Decisions
 
-**C1. Three tracks, two of which need nothing of T06C.** TIMPS1 holds every table, projects,
+**C1. Three tracks.** TIMPS1 holds every table, projects,
 files, staging, the plan and the import mark. TIMPS2 holds undo. TIMPS holds the preview, the load
 and the report. Only TIMPS calls T06C's code. TIMPS1 can start when TIMPK and TIMPR are in `main`;
-TIMPS2 and TIMPS both start from TIMPS1 and touch no common file but one-line lists. Reason: T06C
-waits for chain B until 24 December 2026 at the earliest, and more than half of the work does not
-depend on it. Rejected: one track of 18 steps that waits; splitting preview from load (they share
-the row step, C8).
+TIMPS2 and TIMPS both start from TIMPS1 and touch no common file but one-line lists. Reason:
+the work is 32 steps, two of the tracks run beside each other, and TIMPVW can begin to fill staging
+after the first. Rejected: one track; splitting preview from load (they share the row step, C8).
 
 **C2. A batch is one `tenant.imports` row of at most 1,000 rows, one at a time per run.** The part
 design left this open (M5). The load writes, in one transaction, the import, its chunks, the ledger
@@ -202,7 +202,7 @@ counts stay until the project is removed.
 
 ## 3. Data
 
-Eight tables in four files of `packages/db/migrations/tenant/`, all in TIMPS1.
+Nine tables in four files of `packages/db/migrations/tenant/`, all in TIMPS1.
 `4004` to `4009` stay free for repairs. Every table: `tenant_id uuid not null` first in the primary
 key, `select tenant_fn.protect('tenant.<name>')`, the default grants. No online step: all tables
 start empty, and nothing of an existing tenant changes.
@@ -217,7 +217,8 @@ start empty, and nothing of an existing tenant changes.
 | `name` | `text not null` | 1 to 100 characters |
 | `owner_user_id` | `uuid not null` | who made it; every run acts as this person |
 | `source_kind` | `text not null` | check in `('files','connector')`; TIMPS1 writes `files` only |
-| `connection_id` | `uuid` | for TIMPV1; null for `files` |
+| `connection_id` | `uuid` | for TIMPVW; null for `files` |
+| `source_config` | `jsonb not null default '{}'` | for TIMPVW: `{ source, params, objects }`, the source's key, its parameters, the objects chosen |
 | `state` | `text not null default 'open'` | check in `('open','closed','removing')` |
 | `options` | `jsonb not null default '{}'` | section 4.2 `ProjectOptions` |
 | `plan` | `jsonb` | `IntakePlan`; null until proposed or saved |
@@ -227,21 +228,22 @@ start empty, and nothing of an existing tenant changes.
 | `created_at`, `touched_at` | `timestamptz not null default now()` | |
 
 `tenant.intake_runs`, key `(tenant_id, id)`; index `(tenant_id, project_id, created_at)`; unique
-index `(tenant_id, project_id) where state in ('queued','running')` (one run at a time); unique
+index `(tenant_id, project_id) where state in ('queued','running','paused')` (one run at a time); unique
 index `(tenant_id, batch_import_id) where batch_import_id is not null`:
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id`, `project_id` | `uuid not null` | |
 | `kind` | `text not null` | check in `('collect','preview','load','changes','undo')`; `changes` is TIMPD's |
-| `state` | `text not null default 'queued'` | check in `('queued','running','done','failed','cancelled')` |
+| `state` | `text not null default 'queued'` | check in `('queued','running','paused','done','failed','cancelled')`. `paused`: a read that waits for a person, for example to sign in again; only TIMPVW sets it. A paused run is cancelled at once |
 | `phase` | `text not null default ''` | the step a run stands at (section 5) |
 | `cursor` | `jsonb not null default '{}'` | where it goes on: numbers and ids only |
+| `progress` | `jsonb not null default '{}'` | the state of reading a connected source, written by TIMPVW only: per object cursor, `since`, mark, counts, tries, first refusal. No label, no name, no value of a row, and **not** the saved fields (see `intake_source_info`) |
 | `cancel_requested` | `boolean not null default false` | |
 | `plan`, `plan_version` | `jsonb`, `int` | a load keeps the plan it wrote with |
 | `sets_off` | `text[] not null default '{}'` | C7; check: a subset of the five kinds |
 | `leave_out` | `boolean not null default false` | C14 |
-| `counts` | `jsonb not null default '{}'` | `RunCounts`, section 4.2: numbers and codes, never a value of a row |
+| `counts` | `jsonb not null default '{}'` | `RunCounts`, section 4.2: names of tables and columns, numbers and codes, never a value of a row |
 | `error_code` | `text` | at most 64 characters |
 | `batch_import_id` | `uuid` | the `tenant.imports` row the load waits for |
 | `undoes_run_id`, `undone_by_run_id` | `uuid` | |
@@ -262,6 +264,15 @@ null` (the reader's table name), `columns jsonb not null`, `signature text not n
 (`signatureHash`), `rows int not null default 0`, `profiles jsonb not null` (`ColumnProfile[]`),
 `state text not null` check in `('staging','ready','stale')`, `level int` (set by the preview).
 
+`tenant.intake_source_info` (what a connected source says about itself), key `(tenant_id,
+project_id, kind, object, seq)`: `kind text not null` check in `('fields','pipelines','users',
+'files')`, `object text not null default ''`, `seq int not null` (the page), `items jsonb not
+null`, `run_id uuid not null`, `created_at`. TIMPS1 makes the table and the clean-up; TIMPVW fills
+it; TIMPC and TIMPF read it. Why not in `progress`, as the sources design asked: `progress` is
+written again with every page, and 300 objects of up to 500 fields would be written with it; and
+the users of the old system are personal data, which a run must not hold and which has to go with
+staging after 30 days.
+
 *Keeping the same object across files.* A table's key is its name. When a new table's name is not
 known in the project but its signature equals that of exactly one object, it takes that object's
 key and replaces its rows. So `contacts-december.csv` after `contacts-november.csv` updates and
@@ -276,14 +287,17 @@ does not duplicate.
 | `project_id` | `uuid not null` | |
 | `object_no`, `row_no` | `int not null` | `row_no` from 1, the row's place in its table |
 | `cells` | `jsonb not null` | array of text or null, as many as the object's columns |
-| `source_key` | `text` | `i:<id>` (or `s:<sha256>` when the id is over 200 characters) or C12's `h:` form; set by the preview |
+| `read_id` | `text` | the vendor's id of the row, in the form of `source_key`; null for files |
+| `source_changed_at` | `timestamptz` | what the vendor says; null for files |
+| `source_key` | `text` | `read_id` when there is one; else `i:<id>` (or `s:<sha256>` when the id is over 200 characters) or C12's `h:` form; set by the preview |
 | `outcome` | `text` | check in `('create','update','unchanged','skip')`; what the preview decided |
 | `reason` | `text` | the code of a skip |
 | `issues` | `jsonb not null default '[]'` | `{ field, column, code }[]`, at most 20; no value |
 | `record_id` | `uuid` | C4 |
 | `result` | `text` | check in `('created','updated','skipped')`; null while open |
 
-Indexes: `(tenant_id, project_id, object_no, source_key)`; `(tenant_id, project_id, object_no,
+Indexes: unique `(tenant_id, project_id, object_no, read_id) where read_id is not null`, so that a
+page of a vendor read twice is an upsert; `(tenant_id, project_id, object_no, source_key)`; `(tenant_id, project_id, object_no,
 row_no) where result is null and outcome in ('create','update')`.
 
 `tenant.intake_keys` (references by another column than the id), key `(tenant_id, project_id,
@@ -322,7 +336,7 @@ seq)`; unique index `(tenant_id, undo_command_id) where undo_command_id is not n
 
 Restore manifest (`packages/db/src/tenant-tables.ts`): `intake_projects`, `intake_runs`,
 `intake_sources`, `intake_links`, `intake_writes`: `restore`; `intake_objects`, `intake_rows`,
-`intake_keys`: `transient`. In this repository `transient` means that a restore neither copies nor
+`intake_keys`, `intake_source_info`: `transient`. In this repository `transient` means that a restore neither copies nor
 empties the table. So a restore needs a hook: `registerRestoreReplay({ name: 'intake.stop' })` in
 `packages/server-admin/src/restore/intake.ts` sets active runs to `failed` with `error_code`
 `restored`, clears every `preview_run_id` and sets every object to `stale`; the sweep deletes the
@@ -337,7 +351,7 @@ of the staff export; the raw source is the customer's own file.
 | --- | --- | --- |
 | `packages/server/src/intake/store.ts` | TIMPS1 | reading and changing projects, runs, objects; the owner check `ownProject` |
 | `intake/targets.ts` | TIMPS1 | `targetsFor(access)`: `TargetType[]` from the person's schema and policy |
-| `intake/sources.ts`, `intake/stage.ts` | TIMPS1 | uploads; scanning, reading and staging |
+| `intake/uploads.ts`, `intake/collect.ts`, `intake/stage.ts` | TIMPS1 | uploads; the collector per source kind, with the one for files; writing staging. The folder `intake/sources/` beside them is TIMPV1's |
 | `intake/plan.ts` | TIMPS1 | `checkPlan`, the proposal |
 | `intake/mark.ts` | TIMPS1 | C5 |
 | `intake/settings.ts` | TIMPS1 | the module setting |
@@ -367,6 +381,9 @@ interface RunCounts {
     identicalRows: number;
   }>;
   totals: { object: string; fieldKey: string; currency: string; source: number; written: number | null }[];
+  noHome: { objects: { object: string; rows: number; reason: 'not_in_plan' | 'needs_new' }[];
+    columns: { object: string; column: string; filled: number; reason: 'not_in_plan' | 'needs_new' }[];
+    options: { object: string; column: string; distinct: number; count: number }[] };
   undo?: { removed: number; restored: number; kept: Record<string, number> };
 }
 type RunView = { id; kind; state; phase; done: number; total: number; counts: RunCounts;
@@ -397,9 +414,9 @@ sums are whole minor units.
 | `intake.plan.propose` | change | `{ projectId, expectedVersion, useAi: boolean }` | as `plan.get` plus `source: 'profile' \| 'rules' \| 'rules+ai'`; `CONFLICT` `version`, `run_active`, `nothing_staged` | TIMPS1 |
 | `intake.plan.save` | change | `{ projectId, expectedVersion, plan }` | as `plan.get`; `VALIDATION` with every issue of level `error`, nothing saved | TIMPS1 |
 | `intake.preview.start` | change | `{ projectId, planVersion }` | `{ runId }`; `CONFLICT` `version`, `run_active`, `no_plan`, `nothing_staged` | TIMPS |
-| `intake.preview.get` | read | `{ projectId, object?, outcome?, reason?, cursor? }` | counts, totals, `quota: { create, used, limit }`, `mayStillRefuse: true`, `estimatedSeconds`, `needs`, and per object 20 examples at a time: `{ rowNo, outcome, reason, issues, values }` | TIMPS |
+| `intake.preview.get` | read | `{ projectId, object?, outcome?, reason?, cursor? }` | counts, totals, `quota: { create, used, limit }`, `mayStillRefuse: true`, `estimatedSeconds`, `needs`, `noHome` (5.3), and per object 20 examples at a time: `{ rowNo, outcome, reason, issues, values }` | TIMPS |
 | `intake.load.start` | change | `{ projectId, previewRunId, confirm: { updates: string[], leaveOut: boolean } }` | `{ runId }`; refusals in 5.4 | TIMPS |
-| `intake.report.get` | read | `{ projectId, runId }` | `RunView` with `totals` filled | TIMPS |
+| `intake.report.get` | read | `{ projectId, runId }` | `RunView` with `totals` filled, and `noHome` as at the load | TIMPS |
 | `intake.report.skipped` | read | `{ projectId, runId, cursor? }` | `{ csv, rows, nextCursor }`, at most 5,000 rows a page | TIMPS |
 | `intake.undo.start` | change | `{ projectId, runId }` | `{ runId }`; refusals in 5.6 | TIMPS2 |
 | `intake.undo.kept` | read | `{ projectId, runId, cursor? }` | `{ kept: { typeId, recordId, reason }[], nextCursor }`, 100 a page, only records the person may read now (`getMany`), the rest as a number | TIMPS2 |
@@ -417,10 +434,9 @@ sums are whole minor units.
   `intake.rows` 250,000 staged rows a project; `intake.projects` 20 open projects a workspace;
   `intake.file_bytes` 26,214,400 a file, never above it. (One table never passes 250,000 rows, the
   reader's own limit; a raised `intake.rows` helps a project with several tables.) They hold in both modes of T06C, like
-  `import.rows`. Not in `fair-use.ts`: it is T06C's and not in `main` when TIMPS1 starts. Staff
+  `import.rows`. Not in `fair-use.ts`: these are limits of one module, not of the workspace's use. Staff
   raise one with `overrides.setLimit`, which takes any key.
-- **Quotas** (T06C, so in TIMPS): `checkQuota(ctx, 'records.count', rows to create)` in
-  `load.start`; `meta.quota: 'storage.bytes'` on `intake.files.start` with its line in
+- **Quotas**: `checkQuota(ctx, 'records.count', rows to create)` in `load.start` (TIMPS); `meta.quota: 'storage.bytes'` on `intake.files.start` with its line in
   `QUOTA_SITES`.
 - **Setting**: module `intake`, key `ai.sends`, a choice, default `examples`, `tenantEditable`,
   scopes `preset` and `tenant`, listed in `MODULE_SETTINGS`:
@@ -458,12 +474,25 @@ billing stage is `restricted` or `shut`: `again` after 900 s, nothing written. T
 is built anew in every slice with `recipientAccess`; null ends the run `failed` with `no_access`.
 On `ctx.lastAttempt` an error ends the run `failed` with `internal`. A failed or cancelled run
 leaves what it wrote; it is not resumed: a new preview finds the links and goes on with the rest.
-Until T06C is in `main` the constants of its `limits/bulk.ts` are repeated in `intake/store.ts`
-(1,000 rows, 4,000 ms); TIMPS replaces them.
+`SLICE_MS` and `BULK_BATCH_ROWS` come from `limits/bulk.ts`; a job says where it goes beyond them
+(reading a file again costs up to 5 s, so `intake.collect` works up to 12).
 
 ## 5. How each run works
 
 ### 5.1 Collect
+
+`jobs/intake-collect.ts` picks one function by the project's `source_kind` from the registry in
+`intake/collect.ts`:
+
+```ts
+type Collector = (c: { ctx: JobContext; run: IntakeRun; project: IntakeProject }) =>
+  Promise<{ state: 'done' } | { state: 'again'; afterSeconds: number }
+    | { state: 'paused' | 'stopped'; code: string }>;
+```
+
+TIMPS1 registers `files`; TIMPVW registers `connector`. A kind without a collector fails the run
+with `source_not_available`. `done` ends the run, `stopped` fails it, `paused` leaves it active until
+the collector's own track queues its event again. The rest of this section is `files`.
 
 For each source in state `uploaded`, oldest first:
 
@@ -516,6 +545,17 @@ Phases, each in slices of at most 5,000 rows:
    `create` without a link; then C11.
 3. `sum`: counts per object, codes, and for at most 10 money fields the sums per currency of the
    source values.
+
+**What has no home** is shown, never passed over. `noHome` is made from the staged objects and the
+plan: `objects`: each table with rows that no plan object takes, or whose type is new, with its
+rows; `columns`: each column with at least one filled cell that no plan field reads, or that only
+fills a new field, with its table and the number of filled cells; `options`: each column with
+values that need a new option, how many different ones and in how many rows (the values themselves
+are in the plan). The reason stands with each: `not_in_plan` or `needs_new`. A column
+read as `sourceId` or by a reference, a currency or a `join` counts as used. A CRM lead without a
+place for its company, status or source, or a source's products, is therefore in the preview
+before anything is loaded, and again in the report. A load keeps its list in `counts` (names and
+numbers only).
 
 The last commit stores the counts and sets `preview_run_id` if the plan and staging are still those
 of the start; else the run fails with `outdated`. `preview.get` builds examples when asked, from
@@ -619,7 +659,7 @@ a numbered field are not given back. Its writes are marked, so they are as quiet
 
 ### 5.7 Sweep
 
-Per workspace, in slices: staging (`rows`, `keys`, `objects`), sources and their files of projects
+Per workspace, in slices: staging (`rows`, `keys`, `objects`, `source_info`), sources and their files of projects
 untouched for 30 days or `removing` (bytes first marked `deleted_at`, then removed from the store);
 rows of `stale` objects; uploads never completed after 24 hours; ledger rows of runs finished more
 than 30 days ago **and never sooner**, since a waiting `record.*` event still needs them; the links
@@ -627,7 +667,7 @@ and runs of `removing` projects, then the project once its ledger is empty; stuc
 
 ## 6. Isolation, sign-in and permissions
 
-What changes: eight tenant tables; a way to write many records by jobs as one person; a read of the
+What changes: nine tenant tables; a way to write many records by jobs as one person; a read of the
 mark in `workflows.trigger`. Sign-in, roles, grants and the store's rules do not change.
 
 **K1, the isolation suite.** `tenant table intake_projects`, `intake_runs`, `intake_sources`,
@@ -675,7 +715,7 @@ for roles with every mix of create, update and delete on a type, field hidden, f
 **What the independent reviewer examines** (an agent that did not see the work,
 `docs/REQUIREMENTS.md` section 12):
 
-- TIMPS1: that all eight tables are protected and keyed; that `ownProject` is asked in every
+- TIMPS1: that all nine tables are protected and keyed; that `ownProject` is asked in every
   procedure before anything else is read; that no job takes a tenant or a person from its payload;
   the new file kind (cases 10, 11); the mark: who can write a ledger row, whether an ordinary
   record can be made quiet, whether an imported one can leak a run.
@@ -746,8 +786,18 @@ intake.test.ts`, `packages/records/test/links-pointed.test.ts`.
   of the plan by ids with `savePlan(db, actor, …)` of `intake/store.ts`; `source_owner` of a link.
 - **TIMPF**: `files` of a bundle stay in the store as long as staging; the ledger row of a record
   gives its id.
-- **TIMPV1**: `source_kind = 'connector'`, `connection_id`; `stageTable(...)` of `intake/stage.ts`
-  takes tables page by page; `source_changed_at`.
+- **TIMPV1** needs nothing of these tracks and adds only the folder `intake/sources/`.
+- **TIMPVW**: `source_kind = 'connector'`, `connection_id`, `source_config`; one entry in the
+  registry of 5.1; `progress` and the state `paused`; `intake_source_info`; and, of
+  `intake/stage.ts`, `stagePage(tx, { projectId, runId, objectKey, table, readIds, changedAt })`,
+  which writes inside the caller's transaction, so that rows and cursor are saved together. It
+  locks the project, upserts by `read_id` (new rows get the next `row_no`) and answers
+  `too_many_rows` at `intake.rows`. `beginObject(tx, …)` empties an object before a full read and
+  before a run of kind `changes`: staging then holds only what changed, and references to the rest
+  resolve through the links (5.4). `endObject(tx, …)` sets profiles, count and `ready`. The object
+  key is the source's object key, with the plan's `sourceId` set to the id's column by the profile;
+  `source_key` follows `read_id` in any case.
+  TIMPVW can start from TIMPS1 for everything but its whole-path test, which needs TIMPS.
 - **TIMPD**: runs of kind `changes`; `match.by = 'field'` becomes valid by removing one check and
   passing T09F's `match_field_id` in `hand-over.ts`.
 - **TIMPL**: `ownProject` is the one place that says whose project it is.
@@ -758,15 +808,14 @@ intake.test.ts`, `packages/records/test/links-pointed.test.ts`.
   days; its erasure should mark the workspace's staging `stale`. `markStagingStale(tx)` of
   `intake/store.ts` does it.
 
-Assumed: `@erp/intake` and `@erp/intake-files` exactly as part design section 14; T06C merged with
-the files this document names as they are at `3564fc7f`. The first step of TIMPS reads them again.
+Assumed: `@erp/intake` and `@erp/intake-files` exactly as part design section 14.
 
 ## 11. Corrections
 
 To `docs/design/part-40.md`; the chain session applies them there:
 
 1. **M5, section 13.1: `tenant.import_done` does not exist.** T06C was built without it
-   (`docs/DECISIONS.md` on its branch, "T06C plan review round 1"): each row once is the work of
+   (`docs/DECISIONS.md`, "T06C plan review round 1"): each row once is the work of
    `tenant.command_log`. `docs/design/part-06.md` still describes the marker table.
 2. **M8: the mark is not a member of the audit entry and the event, and it is not set in T06C's
    job.** C5. No frozen clause changes and T06C's file gets no line. Section 13.3's row "T06C's
@@ -782,7 +831,7 @@ To `docs/design/part-40.md`; the chain session applies them there:
    version written, and whether the write created or updated. That is the ledger.
 7. **M14: "cells that begin like a formula are stored as text (`neutralise`)".** They are stored
    as they are; `neutralise` protects a CSV on its way out, and `restore` undoes it on the way in.
-8. **Section 6, M6 and section 7**: eight tables, not four; staging is 30 days after the last
+8. **Section 6, M6 and section 7**: nine tables, not four; staging is 30 days after the last
    activity (C20).
 9. **Section 7: "staging: transient"** needs the replay hook of section 3, because a restore leaves
    transient tables as they are.
@@ -792,8 +841,9 @@ To `docs/design/part-40.md`; the chain session applies them there:
     20 whole rows only when an administrator allows it.
 12. **Section 14.2**: a file is at most 25 MB on the server (C16).
 13. **Section 5**: TIMPS becomes three tracks (C1), 12, 7 and 13 steps (32, not 18). TIMPS1
-    and TIMPS2 do not need T06C. Needs of the others: TIMPC, TIMPF, TIMPV1: TIMPS (unchanged);
-    TIMPL: TIMPS, TIMPP (unchanged).
+    needs TIMPK and TIMPR; TIMPS2 needs TIMPS1; TIMPS needs TIMPS1, and TIMPS2 before its step S11.
+    TIMPC, TIMPF and TIMPL are unchanged; TIMPV1 needs none of them, TIMPVW needs TIMPS (sources
+    design, sections 8 and 11).
 
 To `docs/design/part-37.md` and `autobuild/specs/TINT/SPEC.md` nothing: they write the topics as
 `records.created`, but the code on TINT's branch subscribes to `record.*` rightly.

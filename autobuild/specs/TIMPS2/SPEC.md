@@ -4,7 +4,7 @@ Part 40 (`docs/design/part-40.md`), the second of three tracks of the intake cor
 design is `docs/design/part-40-core.md` ("the design" below; section numbers are its). This track
 takes back what one load wrote and lists what it had to keep. Step ids are `TIMPS2S01` to
 `TIMPS2S07`. Migration `4006` only if one is needed. No online step. Branch
-`claude/final-build-timps2`. Needs: TIMPS1 in `main`; not T06C and not TIMPS, beside which it can be
+`claude/final-build-timps2`. Needs: TIMPS1 in `main`; not TIMPS, beside which it can be
 built. The chain rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
 ## Where the track starts
