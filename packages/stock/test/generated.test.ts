@@ -23,6 +23,11 @@ function invariantFailures(seq: GenSequence, results: (PlanResult | null)[]): st
     const r = results[i];
     if (!r || r.issues.length > 0) return;
     const next = { ...current, ...r.balances };
+    // every key an entry touches is listed in balances, so the sums below cover every key
+    for (const e of r.entries) {
+      const key = `${e.warehouse}|${e.product}`;
+      if (!Object.hasOwn(r.balances, key)) failures.push(`step ${i} ${key}: entry key not listed`);
+    }
     for (const [key, end] of Object.entries(r.balances)) {
       const was = current[key] ?? EMPTY;
       const mine = r.entries.filter((e) => `${e.warehouse}|${e.product}` === key);
