@@ -9,6 +9,7 @@ export {
   type ProposeDraftOpsInput,
   proposeDraftOps,
 } from './ai/builder-help.ts';
+export { countDailyKey } from './ai-limit.ts';
 export { type AppDeps, createApp } from './app.ts';
 export {
   DEFAULT_GRACE_DAYS,

@@ -44,11 +44,11 @@ const storeConn = (tx: SqlRunner): SqlRunner => ({
 });
 
 /** Runs `run` in one transaction on the admin role's platform connection. */
-const inStore = <T>(run: (conn: SqlRunner, tx: SqlRunner) => Promise<T>): Promise<T> =>
+export const inStore = <T>(run: (conn: SqlRunner, tx: SqlRunner) => Promise<T>): Promise<T> =>
   authDb('admin').transaction((tx) => run(storeConn(tx), tx));
 
 /** Runs a store call and raises the contract error for what the store refused. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
+export async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
@@ -68,7 +68,7 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** An id that is none is refused as `VALIDATION`; only a well-formed id can be `NOT_FOUND`. */
-function checkId(errors: unknown, templateId: string): void {
+export function checkId(errors: unknown, templateId: string): void {
   if (UUID.test(templateId)) return;
   throw (errors as Raise).VALIDATION?.({
     data: { issues: [{ path: 'templateId', code: 'invalid_id' }] },

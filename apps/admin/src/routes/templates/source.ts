@@ -3,7 +3,8 @@
 //   - `source` is a `DraftSource` over `templates.draftGet`, `draftApply` and `publish`. A template
 //     has no `draft_rev` (configuration.md §9.4), so `rev` is a counter this module raises with
 //     every write; the preview draws again when it changes. A template has no versions of the
-//     builder's kind (they are on the detail screen) and no discard (§9.3).
+//     builder's kind (they are on the detail screen) and no discard (§9.3). `propose` asks
+//     `templates.aiPropose` for proposed operations and applies none.
 //   - `api` answers `me.get` in the shape of the tenant contract with every feature key, as a
 //     template is not bound to one plan; the staff member holds every role of the draft.
 //   - `previewApi` adds `config.resolved()`: the draft alone as a stack of its one layer under the
@@ -15,6 +16,8 @@ import {
   type DraftSource,
   type DraftState,
   type PreviewApi,
+  type Proposal,
+  type ProposeRequest,
 } from '@erp/builder';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -87,6 +90,17 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
     async publish() {
       await api.templates.publish({ templateId });
       rev += 1;
+    },
+    // The builder help on the template draft (design part 13, 2.32): a proposal only; applying it
+    // stays `apply` (`templates.draftApply`). A template has no revision to send.
+    async propose(_current: DraftState, request: ProposeRequest): Promise<Proposal> {
+      const { ops, summary, issues, doc } = await api.templates.aiPropose({
+        templateId,
+        description: request.description,
+        focus: request.focus,
+        ...(request.pageId ? { pageId: request.pageId } : {}),
+      });
+      return { ops, summary, issues, doc };
     },
   };
 

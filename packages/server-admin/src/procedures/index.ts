@@ -62,6 +62,7 @@ import {
   templatesPublish,
   templatesVersions,
 } from './templates.ts';
+import { templatesAiPropose } from './templates-ai.ts';
 import {
   tenantConfigDraftApply,
   tenantConfigDraftDiscard,
@@ -118,6 +119,7 @@ export const implemented: Tree = {
     draftApply: templatesDraftApply,
     publish: templatesPublish,
     versions: templatesVersions,
+    aiPropose: templatesAiPropose,
   },
   upgrades: {
     candidates: upgradesCandidates,

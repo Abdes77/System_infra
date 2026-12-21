@@ -169,6 +169,8 @@ describe('no record data in a staff answer', () => {
       'templates.draftApply': { templateId, draftRev: 0, ops: [] },
       'templates.publish': { templateId: newId() },
       'templates.versions': { templateId },
+      // Refused before the model: no template of that id (no model is configured in tests).
+      'templates.aiPropose': { templateId: newId(), description: 'sentinel test', focus: 'page' },
       'upgrades.candidates': { templateId, version },
       'upgrades.plan': { tenantIds: [tenantId], target: { templateId, version } },
       'upgrades.apply': { tenantIds: [tenantId], target: { templateId, version } },
