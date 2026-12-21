@@ -52,8 +52,12 @@
       "review": "applied"
     },
     "T15JS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T08:02:46Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T15JS08": {
       "status": "todo",
