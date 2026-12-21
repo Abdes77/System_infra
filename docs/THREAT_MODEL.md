@@ -494,7 +494,11 @@ of them gives one tenant's data to another tenant. Two of them were named by the
   the name resolves to no tenant, or to a tenant whose database does not hold them. The one
   exception is another process whose cache still maps the name to A (PD-6): there they work for
   at most 30 s. The sessions work again on the name only after a second failed write, the
-  activation's, and then only until their `expires_at`.
+  activation's, and then only until their `expires_at`. Since track T06C a tenant whose limits are
+  enforced can meet such a failure without a fault: when its own `db.concurrent` places are all
+  taken, the `commitChange` is refused (`429 TENANT_BUSY`). The name is then already gone, so
+  removing it again answers `NOT_FOUND`, and the removal has no audit row and the hosting was not
+  asked. The workspace's `domains.remove` has the same order.
 
 ## What is accepted
 

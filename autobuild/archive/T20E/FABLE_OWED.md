@@ -14,3 +14,4 @@ closing this file moves to `autobuild/archive/T20E/FABLE_OWED.md` and its lines 
 | T20ES03b | independent review of the job's portal path, expiry and 48-hour deactivation with session removal (done on Opus at high; closed by the owner's timing rule) | c01fe906 and the review commit |
 | T20ES04 | independent security review of the whole track and of migration 2003 (`provision_tenant` with the hostname lock) and tenancy §3 (done on Opus at high; closed by the owner's timing rule) | 4e9c7ab7 and the review commit |
 | T20EM1 | independent review of the merge of main: migration 2004 (`provision_tenant` = 0643 + the T20E hostname lock) and the merged tenancy.md and client-role.allow.json (done on Opus at high) | `autobuild/reports/T20EM1.review.md` |
+| T20EM3 | independent review of the third merge of main (T06C): the merged `docs/contracts/tenancy.md` and its record lines (done on Opus at high) | `autobuild/reports/T20EM3.review.md` |
