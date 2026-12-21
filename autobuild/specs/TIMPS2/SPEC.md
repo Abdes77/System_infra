@@ -39,7 +39,7 @@ built. The chain rules are `autobuild/CHAIN.md` with the differences of `autobui
 - **Q40.165 Once, and quiet.** A stop at any point and a second run write nothing twice, also when
   the command log was emptied in between; an undo that failed or was cancelled can be started again
   and finishes; no
-  workflow starts from an undo unless the run was set to.
+  workflow starts from an undo unless the run was set to. The job yields between slices (4.5).
 - **Q40.166 After undo.** Links of removed records are gone, a new preview offers the rows as new,
   and an earlier load of the project can be undone next.
 - **Q40.167 Rights.** Undo acts with the person's rights of the moment; attack cases 12 and 18 (the undo half)

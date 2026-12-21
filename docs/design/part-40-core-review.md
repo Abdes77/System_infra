@@ -107,7 +107,7 @@ person's real rights, whatever roles were previewed. Workflows refuse this
 (4.3; attack case 16).
 
 **16. Documents did not fit staging.** Their design assumed cells keyed by column name, a place
-beside each value and run kinds of their own, and offered migration 4050 otherwise. Changed: section
+beside each value and run kinds of their own. Changed: section
 2 below. One trap: with `source_key` always following `read_id`, the first row of two different
 documents would have been one record. Now only a connected source's `read_id` decides identity.
 
@@ -131,6 +131,18 @@ write ledger rows without an import, which `settleRun` would have passed over: a
 left the link at an old version, and undo would have kept the record as `changed`. `settleRun` now
 covers them (3, 5.4, 10; Q40.100, Q40.115, Q40.116). `stagePage` writes inside the caller's
 transaction, so TIMPVW's page and cursor in one `commitChange(ctx.db, …)` fit it as it is.
+
+**21. The AI's turn could not have finished.** 5.2 gave it 60 s in the request; the hosted functions end
+after 30 (`tools/build/functions.mjs:61`). Changed: one turn a call of at most 20 s, `goOn`, and
+`intake_projects.plan_to_ask` for TIMPA's `stillToAsk` (3, 4.3, 5.2; Q40.108).
+
+**22. From the reviewed documents design (`dcec5295`).** `places` is an array beside `cells`; `read_id`
+stays null for documents; the reading's state is in TIMPU's own table. The run kind `document`, added
+in this review's first pass, is gone: exact reading is part of `intake.collect`. `extract` stays a kind of its own,
+because the sweep and a cancel find the job by it. One rule now says what `cursor`, `progress` and
+`counts` may hold, one that every long job yields the queue, and one that `ai.sends` is the master of
+`documents.sends` (3, 4.4, 4.5, 10). In the last, `names` forbids documents as `off` does: it promises
+that no value leaves.
 
 ## 2. The point left open: a record's owner
 
@@ -196,26 +208,27 @@ For `docs/design/part-40-documents.md` and TIMPU:
 | Need | Name in the core |
 | --- | --- |
 | Stored-file kind | `file_objects.kind = 'intake_source'`; the file's row is in `tenant.intake_sources` |
-| Accepted types | `SOURCE_TYPES` in `intake/uploads.ts`, with `reader: 'documents'` |
-| Adding a file from the server | `addSource(db, actor, { projectId, name, bytes })`; scanning with `scanSource(ctx, source)` |
-| Values | `intake_rows.cells`, an array in the order of `intake_objects.columns`, not keyed by name; a shorter array ends in empty cells |
-| Places | `intake_rows.places jsonb`, `RowPlaces` as designed; argument `places` of `stagePage` |
-| Row id | `read_id` = `<source_id>:<piece id>:<n>`. It only prevents double staging; a record's identity is the plan's `sourceId` or the content |
-| `ExtractState` | `intake_runs.progress`, not `cursor` |
-| Run kinds | `document` and `extract`, in the check from the start; one active run per project |
+| Accepted types | `SOURCE_TYPES` in `intake/uploads.ts`, with `reader: 'documents'`; the project's `source_kind` is `files` |
+| Adding a file from the server | `addSource(db, actor, { projectId, name, bytes })` |
+| Values | `intake_rows.cells`, an array in the order of `intake_objects.columns`; a shorter array ends in empty cells |
+| Places | `intake_rows.places jsonb`, an array in the order of `cells`, each null or `{ place, from, unsure? }`; in `4002`, so it leaves `4050` |
+| Row id | `read_id` null; identity is the plan's `sourceId` or the content |
+| State, lines, estimate | `tenant.intake_documents` in `4050`, TIMPU's own |
+| Run kind | `extract` for the job `intake.extract`, not `collect` with a phase; exact reading is in `intake.collect` |
+| Setting | `documents.sends`, asked through `mayLeave`; `ai.sends` `off` and `names` act as `none` (D16 says `off` only) |
 | Bundle | `SourceBundle.kind` `'document'`, added by TIMPU2; staging does not store it |
-| Migration 4050 | not needed |
 
 For `docs/design/part-40-settings.md`, TIMPCP and TIMPF:
 
 | Need | Name in the core |
 | --- | --- |
-| Run kinds | `people` and `files` in `4000`, constraint `intake_runs_kind_check`. `4012` and the first lines of `4020` fall away; if they stay, their list must hold all nine kinds, else they would take `document` and `extract` away |
+| Run kinds | `people` and `files` in `4000`, constraint `intake_runs_kind_check`. `4012` and the first lines of `4020` fall away; if they stay, their list must hold all eight kinds, else they would take `extract` away |
 | Ledger | `pass` 3 and 4, `import_id` null; the same states |
 | The added call at settling | `intake/settle.ts`, in the commit that settles; also reached by `settleRun` |
 | Users, fields, pipelines, files of a platform | `tenant.intake_source_info` |
 | Stored files | `intake_source` is the uploaded source; `intake_file` stays TIMPF's own kind |
 
-All: KPI ids KIMP17 (silence) and KIMP1b are the core's; KIMP11 to 16 stay with the documents and
-KIMP20 to 22 with the sources. The settings design uses KIMP12 to 15 for
-other things than the documents design: it takes KIMP30 to 33 instead. `intake_links.source_owner` is the one place for a source's owner.
+All: KPI ids KIMP17 (silence) and KIMP1b are the core's; KIMP20 to 22 stay with the sources and
+KIMP31 to 36 with the documents (as reviewed). The settings design (KIMP30 to 33) and the design of
+changes (KIMP30 to 36, `part-40-changes.md`) use the same numbers for other things: they take KIMP40
+to 43 and KIMP50 to 56. `intake_links.source_owner` is the one place for a source's owner.
