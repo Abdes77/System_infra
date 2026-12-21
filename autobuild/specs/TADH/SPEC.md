@@ -34,7 +34,8 @@ On `main` (`25c73fd5` when this was written):
   environment names `OAUTH_[A-Z0-9_]+`, static `extraParams`).
 - The gate: `packages/egress/src/{types,request,check}.ts`. The body limit is the constant
   `MAX_BODY_BYTES` (262,144) in `request.ts`; the file stand-in of
-  `packages/server/src/adapters/egress.ts` has its own `MAX_BODY`. Placeholders never work in a body.
+  `packages/server/src/adapters/egress.ts` has its own `MAX_BODY`. Placeholders never work in a
+  body.
 - Tests to build on: `packages/server/test/connectors/` (`oauth-fake.ts`, `oauth-flow.test.ts`,
   `oauth.test.ts`, `oauth-refresh.test.ts`, `leak.test.ts`), `packages/server/test/isolation/`,
   `createTestEgress` and `startTestServer` of `@erp/egress/testing`.
@@ -140,20 +141,22 @@ This track uses `Q41.401` to `Q41.425` (the chain session's rule: row in the tra
   `code` answers as today. TikTok sends **both, with different values**, so "exactly one" of the
   design cannot hold. The rule: hop one forwards `auth_code` only when the peeked state belongs to a
   connector whose dialect has `codeParam: 'auth_code'`, and then forwards no `code`;
-  `finishOAuthFlow` uses the dialect's name only. A TikTok callback without `auth_code`, or with two,
-  is `oauth_bad_code`. For every other connector `auth_code` is ignored however often it occurs, and
-  a callback with only `auth_code` is `oauth_bad_code`. State check, the two hops, the session
-  binding and one-time use do not change; the existing tests of them pass unedited.
+  `finishOAuthFlow` uses the dialect's name only. A TikTok callback without `auth_code`, or with
+  two, is `oauth_bad_code`. For every other connector `auth_code` is ignored however often it
+  occurs, and a callback with only `auth_code` is `oauth_bad_code`. State check, the two hops, the
+  session binding and one-time use do not change; the existing tests of them pass unedited.
 - **Q41.404 TikTok's token exchange.** With `token: 'tiktok'`: POST to the connector's `tokenUrl`,
-  `content-type: application/json`, body exactly `{ "app_id", "secret", "auth_code" }`. The answer is
-  `{ code, message, data: { access_token, scope, advertiser_ids }, request_id }`. `code` other than 0
-  is `oauth_vendor_error`, with the numeric code as the vendor's code and never the message.
+  `content-type: application/json`, body exactly `{ "app_id", "secret", "auth_code" }`. The answer
+  is `{ code, message, data: { access_token, scope, advertiser_ids }, request_id }`. `code` other
+  than 0 is `oauth_vendor_error`, with the numeric code as the vendor's code and never the message.
   `access_token` must be a non-empty string. `scope` is a list of numbers; it is stored as strings.
-  No refresh token, `expiresAt: null`. `advertiser_ids` is not kept. No refresh request is ever
-  built for this dialect. Revoking: no `revokeUrl` (the vendor's revoke call wants the token in the
-  body and in a header); `docs/HUMAN_TODO.md` says how access is ended at the vendor. As for
-  `clientAuth: 'body'` today, the app secret is in this one body because the vendor takes it nowhere
-  else; it is in no record, log, error or answer (Q41.421).
+  No refresh token, `expiresAt: null`. The first 60 of `advertiser_ids` (digits only) are kept
+  beside the scopes as `advertiser:<id>`, because the wire cannot list accounts outside a Business
+  Center (that call needs the app secret); `signedInAccounts` reads them (Q41.415). No refresh
+  request is ever built for this dialect. Revoking: no `revokeUrl` (the vendor's revoke call wants
+  the token in the body and in a header); `docs/HUMAN_TODO.md` says how access is ended at the
+  vendor. As for `clientAuth: 'body'` today, the app secret is in this one body because the vendor
+  takes it nowhere else; it is in no record, log, error or answer (Q41.421).
 - **Q41.405 Five connectors.** `packages/server/src/connectors/types/`: `google-ads.ts`,
   `meta-ads.ts`, `microsoft-ads.ts`, `tiktok-ads.ts`, `linkedin-ads.ts`, keys `google_ads`,
   `meta_ads`, `microsoft_ads`, `tiktok_ads`, `linkedin_ads`, features `advertising.<platform>`,
@@ -218,14 +221,15 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
 - **Q41.408 Manager table, migration `4101_ads_managers.sql`.** `platform.ads_managers (platform
   text primary key, external_id text, billing_id text, box jsonb, inbox text, expires_at,
   lease_until, state text, last_error text, set_by uuid, verified_at, check_requested_at)`, plus
-  `created_at`, `updated_at`. `inbox`, `verified_at` and `check_requested_at` are additions (Q41.410,
-  Q41.411). `state` is `received`, `ready` or `failed`. `last_error` holds a code of a closed list.
-  Functions, client role only: `ads_manager_get(p_platform)` returns the row with the sealed `box`
-  and the encrypted `inbox`, never a plain value; `ads_manager_lease(p_platform, p_seconds)` returns
-  the new `lease_until`, or null while another holds it; `ads_manager_store(p_platform, p_lease_until,
-  p_box, p_expires_at, p_state, p_last_error)` writes only while `lease_until` is still the given
-  one, empties `inbox` and ends the lease. Setting a new credential ends any lease, so a refresh of
-  the old one can never overwrite the new one.
+  `created_at`, `updated_at`. `inbox`, `verified_at` and `check_requested_at` are additions
+  (Q41.410, Q41.411). `state` is `received`, `ready` or `failed`. `last_error` holds a code of a
+  closed list. Functions, client role only: `ads_manager_get(p_platform)` returns the row with the
+  sealed `box` and the encrypted `inbox`, never a plain value;
+  `ads_manager_lease(p_platform, p_seconds)` returns the new `lease_until`, or null while another
+  holds it;
+  `ads_manager_store(p_platform, p_lease_until, p_box, p_expires_at, p_state, p_last_error)` writes
+  only while `lease_until` is still the given one, empties `inbox` and ends the lease. Setting a new
+  credential ends any lease, so a refresh of the old one can never overwrite the new one.
 - **Q41.409 The staff alarm.** In `4100`: `platform.ads_alarms (platform, tenant_id uuid, day date,
   code text, count integer)`, key the first four; `platform_api.ads_alarm_note(p_platform,
   p_tenant_id, p_code)` adds one; `p_code` is of a closed list (`wrong_account`).
@@ -249,10 +253,10 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
 
   The staff side cannot seal (see "Where the track starts") and that rule stays. So
   `setCredential` encrypts the value for a public key: JWE compact form of `jose` (MIT, in the
-  catalog), `ECDH-ES+A256KW` with `A256GCM`, key `ADS_MANAGER_PUBLIC_KEY` (a P-256 JWK in base64url),
-  with the platform and the external id in the protected header. It writes `inbox`, sets `state`
-  `received`, clears `box`, `expires_at`, `lease_until` and `last_error`. Without the key it answers
-  `not_configured` and writes nothing. The private key lives on the client side only;
+  catalog), `ECDH-ES+A256KW` with `A256GCM`, key `ADS_MANAGER_PUBLIC_KEY` (a P-256 JWK in
+  base64url), with the platform and the external id in the protected header. It writes `inbox`, sets
+  `state` `received`, clears `box`, `expires_at`, `lease_until` and `last_error`. Without the key it
+  answers `not_configured` and writes nothing. The private key lives on the client side only;
   `adminKeysProblem` also refuses to run while `ADS_MANAGER_PRIVATE_KEY` is set.
   `node tools/ads/manager-key.mjs` prints a new pair, once, and writes no file.
   `REDACTED_INPUT['advertisingManagers.setCredential'] = ['refreshToken']`; without it the audit row
@@ -279,12 +283,12 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
   that session in memory, and signs out at the end. It prints the vendor's address, waits on
   `http://127.0.0.1:<port>/callback` for one callback with the right `state`, exchanges the code
   with the app's id and secret from the machine's environment, and calls
-  `advertisingManagers.setCredential`. It prints "stored" and nothing of the credential. It writes no
-  file and never takes a credential as an argument (arguments show in the process list). `--paste`
-  reads the redirected address, or for Meta's system user the token, from a prompt without echo, for
-  vendors that refuse a loopback address. It reads `dialects.ts` and the connector definitions, so
-  nothing is written twice. `--dry-run` prints the steps. Tests run it against the fake vendor and
-  the admin test app; this track never runs it against a vendor.
+  `advertisingManagers.setCredential`. It prints "stored" and nothing of the credential. It writes
+  no file and never takes a credential as an argument (arguments show in the process list).
+  `--paste` reads the redirected address, or for Meta's system user the token, from a prompt without
+  echo, for vendors that refuse a loopback address. It reads `dialects.ts` and the connector
+  definitions, so nothing is written twice. `--dry-run` prints the steps. Tests run it against the
+  fake vendor and the admin test app; this track never runs it against a vendor.
 - **Q41.413 Staff permissions.** `advertising.read` and `advertising.money` in `STAFF_PERMISSIONS`,
   at the end, in this order. `owner` has all; `support` gets `advertising.read`, idempotently, in
   `4101`, as `1205_fleet_staff_permissions.sql` does. TADY adds the same two, with the same labels
@@ -313,8 +317,9 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
 ### Transport
 
 - **Q41.415 The contract.** `packages/server/src/advertising/transport/wire-types.ts` holds the
-  first part of the wire types (design 14.1) byte for byte. `transport/index.ts` holds, word for
-  word from design 14.3:
+  first part of the wire types (design 14.1) byte for byte as the start of
+  `autobuild/specs/part-41/wire.ts.txt` has it (`autobuild/CHAIN_E.md`, difference 9).
+  `transport/index.ts` holds, word for word from design 14.3:
 
   ```ts
   /** Who an account is reached through. The row is TADS's `ads_accounts`; TADH takes it as a value. */
@@ -356,7 +361,7 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
   export function setFakeWire(fake: ((platform: AdsPlatform, request: WireRequest) => Promise<SendAnswer>) | null): void;
   ```
 
-  Three exports are added, because the design or a wire's spec needs them and names no function:
+  Four exports are added, because the design or a wire's spec needs them and names no function:
 
   ```ts
   /** A wire's `parse` found class 'rate' in the body of an answer: stop that account. */
@@ -365,6 +370,8 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
   export function registerPlatformStop(check: ((platform: AdsPlatform) => Promise<boolean>) | null): void;
   /** Meta only: the request is sent with the Page's own token (TADF's PAGE_TOKEN_OPERATIONS). */
   export function sendWireAsPage(input: SendInput & { pageId: string }): Promise<SendAnswer>;
+  /** TikTok only: the account ids the tenant's sign-in named; empty for another platform. */
+  export function signedInAccounts(input: { db: TenantDb; connectionId: string }): Promise<string[]>;
   ```
 
   `accountId` of `noteRate` is the platform's id, as in the request; null stops the whole platform.
@@ -379,16 +386,22 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
   5. The credential: Q41.419 or Q41.420.
   6. Holds, then pacing (Q41.422).
   7. `egress().request`: 15 seconds, no redirect, `maxRequestBytes` and `maxResponseBytes` from the
-     request within the design's limits, `hosts` from the caller within TADH's own table.
+     request, at most 6,291,456 and 8,388,608 (Google's pages of figures need the latter), `hosts`
+     from the caller within TADH's own table.
   8. A `401`, once: read the credential again. When another process stored a newer one, use it; else
-     refresh by force. Then steps 6 and 7 once more. A credential without an end: `sign_in_again`.
+     refresh by force. Then steps 6 and 7 once more. A refresh refused for good: `sign_in_again`.
+     A second `401`, or one for a credential without an end, is `answered`: the wire's `parse`
+     decides, because LinkedIn also says `401` for a missing right.
   9. Clean the answer with `redactSecrets` for every value used and every value it was derived from;
      drop `set-cookie`. Return status, headers and bytes. No row is written.
 
   Callers never call `sendWire` inside a database transaction; the file's comment says so and why.
 - **Q41.417 Whose account.** Compared as exact text: `accountOf(request)` with the row's
   `externalId`. When it is null, `objects` must be given, its `ids` must not be empty, and
-  `owned(db, account.id, ids)` must be true. When `objects` is given beside a named account, `owned`
+  `owned(db, account.id, ids)` must be true. One exception: an empty list is allowed for a GET of
+  Meta's `/v27.0/search` and `/v27.0/me`, a fixed list, because they name no object at all. Meta's
+  Pages, forms, leads and datasets are ids like the others, so `owned` must know them (TADS, TADF2).
+  When `objects` is given beside a named account, `owned`
   must be true as well: Microsoft names the account only in a header for ad groups, ads and
   keywords, and may not notice an object of another account of the same customer (TADB's spec).
   Anything else, and an `accountOf` or `owned` that throws, is `wrong_account`, notes an alarm
@@ -407,9 +420,9 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
   `*.blob.core.windows.net` or another download host; to `www.linkedin.com` one goes only below
   `/dms-uploads/`. `request.secrets` must be exactly the placeholders used in URL and headers, and
   each must be one the platform has (all: `oauthAccessToken`; Microsoft also `developerToken`; Meta
-  also `appSecretProof`; TikTok also `clientId`). A body with `{{secret:` in it, or with the bytes of
-  any credential value of this call, is refused. These are mistakes of our own code: they are thrown
-  as `TypeError` with a fixed text, no value and no URL.
+  also `appSecretProof`; TikTok also `clientId`). A body with `{{secret:` in it, or with the bytes
+  of any credential value of this call, is refused. These are mistakes of our own code: they are
+  thrown as `TypeError` with a fixed text, no value and no URL.
 - **Q41.419 Connected accounts and discovery.** The connection is read by the row's
   `connectionId` with the tenant's `db`; its connector must be the platform's; its box is opened for
   `boxOwner` of that row; `refreshConnection` runs when the token ends within 5 minutes.
@@ -424,11 +437,13 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
   without one, is `wrong_account`. The row's `parentExternalId`, when set, must be the manager's
   external id. `sendManager` compares `accountOf(request)` with the manager's own id and runs the
   same second look; an id of another account in the request (moving a balance, closing an account)
-  is allowed only when the request's path is in a fixed list of manager calls. It needs
-  `advertising.managed` of the given tenant and takes that tenant's share. The staff side holds no
-  key, so there `sendManager` answers `not_available`: staff procedures leave it to a job of the
-  client side. A test reads the imports: `sendWire`, `sendWireAsPage` and `sendDiscovery` only from
-  `packages/server/src/advertising/**`, `sendManager` only from TADM's folder
+  is allowed only when the request's path is in a fixed list of manager calls. For those the caller
+  (TADM) checks that the named account is this tenant's: the contract has no place for it. LinkedIn
+  has no manager account, so its row's `externalId` is our signed-in member's id. `sendManager`
+  needs `advertising.managed` of the given tenant and takes that tenant's share. The staff side
+  holds no key, so there `sendManager` answers `not_available`: staff procedures leave it to a job
+  of the client side. A test reads the imports: `sendWire`, `sendWireAsPage` and `sendDiscovery`
+  only from `packages/server/src/advertising/**`, `sendManager` only from TADM's folder
   `advertising/managed/`; none from workflows, scripts or the public API (A2).
 - **Q41.421 Nothing leaks.** Derived secrets are made in `transport/secrets.ts`: `appSecretProof` is
   the hex HMAC-SHA256 of the access token with the app secret; `developerToken` and `clientId` come
@@ -438,17 +453,18 @@ method in `PlatformApi`, an input in `isolation-inputs/platform-api.ts`. The fro
   stand-in's files, an audit row, an outbox row, a queue row, or a request body other than the
   vendor's own token request. Proven with marked values over every path of this spec, including
   failing ones and answers in which the vendor sends the token back.
-- **Q41.422 Pacing and stops.** `transport/pacing.ts`. Requests a second for our whole app: TikTok 8,
-  Google 8, Microsoft 5, LinkedIn 5, Meta 20. One tenant: a fifth, rounded down, at least 1. Windows
-  are one second. `cost` is an integer from 1 to the platform's maximum. A tenant with nothing used
-  in the window may take a cost above its share, so TikTok's ad creation is `cost: 2` (4 a second)
-  and still possible. `priority: 'safety'` skips the tenant's share only. Meta: a change of one
-  object also takes the bucket `object:<id>`, 1 in 30 seconds. `sendWire` waits for a slot up to 2
-  seconds in all, then answers `paced` with `retryAfterMs`. Stops, per platform and account: HTTP
-  `429`, or `noteRate`; for `retryAfterMs` (`retry-after` in seconds or as a date), else 60 seconds,
-  doubled each time to 30 minutes. For `safety` our own doubling counts at most 60 seconds; a wait
-  the platform named is kept. Meta's `X-Business-Use-Case-Usage` above 80 % holds that account for
-  60 seconds, or for the time the header names. A stopped account never stops another one.
+- **Q41.422 Pacing and stops.** `transport/pacing.ts`. Requests a second for our whole app: TikTok
+  8, Google 8, Microsoft 5, LinkedIn 5, Meta 20. One tenant: a fifth, rounded down, at least 1.
+  Windows are one second. `cost` is an integer from 1 to the platform's maximum. A tenant with
+  nothing used in the window may take a cost above its share, so TikTok's ad creation is `cost: 2`
+  (4 a second) and still possible. `priority: 'safety'` skips the tenant's share only. Meta: a
+  change of one object also takes the bucket `object:<id>`, 1 in 30 seconds. `sendWire` waits for a
+  slot up to 2 seconds in all, then answers `paced` with `retryAfterMs`. Stops, per platform and
+  account: HTTP `429`, or `noteRate`; for `retryAfterMs` (`retry-after` in seconds or as a date),
+  else 60 seconds, doubled each time to 30 minutes. For `safety` our own doubling counts at most 60
+  seconds; a wait the platform named is kept. Meta's `X-Business-Use-Case-Usage` above 80 % holds
+  that account for 60 seconds, or for the time the header names. A stopped account never stops
+  another one.
 - **Q41.423 Sent or not.** `answered` for every HTTP answer. `lost`, with the gate's code:
   `timeout`, `connect_failed`, `response_too_large`. `not_sent`: `dns_failed` and `tls` are `paced`
   with 60,000 ms; `host_blocked`, `address_not_public`, `self_host` are `not_available`. The other
@@ -507,14 +523,16 @@ procedures and screens; any real sign-in, account or call.
    refuses to run with the sealing key. Chosen: encrypt for a public key, seal on the client side
    (Q41.410). Rejected: giving the admin API the key, which could then open every tenant's box.
 2. **`check` asks, the client side checks** (Q41.411), for the same reason.
-3. **TikTok sends `code` and `auth_code` together.** The dialect decides, not "exactly one" (Q41.403).
+3. **TikTok sends `code` and `auth_code` together.** The dialect decides, not "exactly one"
+   (Q41.403).
 4. **`paramsFromEnv`** is added to `OAuthDialect` for Meta's `config_id` (Q41.402).
 5. **`packages/egress/src/check.ts`** is edited too: `validatePolicy` is there.
 6. **`advertising.managed`** is added here, not by TADM.
 7. **Additions to design 7**: `platform.ads_holds`, `platform.ads_alarms`, three columns of
    `ads_managers`, and their functions.
 8. **Additions to design 14.3**: `noteRate` (the transport cannot read a `rate` error in a body),
-   `registerPlatformStop` (the stop switch is TADS's table) and `sendWireAsPage` (Q41.425).
+   `registerPlatformStop` (the stop switch is TADS's table), `sendWireAsPage` (Q41.425) and
+   `signedInAccounts` (TikTok).
 9. **Reasons.** `SendAnswer` has no reason for a failed name lookup or a busy refresh; `paced` with
    a time is used, so callers try again (Q41.419, Q41.423).
 10. **A second look at the account** (Q41.417). A mistake in one binding's `accountOf` would
@@ -524,10 +542,13 @@ procedures and screens; any real sign-in, account or call.
     Meta's page for this login does not mention it. The secret, the state and the session binding
     still protect the exchange.
 13. **The two staff routers** share no index file: TADH writes `managers.ts` and mounts
-    `advertisingManagers`, TADY its own file and `advertisingFunds`. The two permissions are the same
-    lines in both (Q41.413).
-14. **`advertiser_ids` of TikTok's sign-in** is not kept, though TADT's spec says it could be: the
-    accounts are found by discovery.
+    `advertisingManagers`, TADY its own file and `advertisingFunds`. The two permissions are the
+    same lines in both (Q41.413).
+14. **What the contract of 14.3 cannot carry**, left to others: that the target account of a TikTok
+    transfer is the tenant's (TADM, before `sendManager`); that Meta's Pages, forms, leads and
+    datasets are known to `owned` (TADS, TADF2); that every Microsoft request passes `objects`
+    (TADS). TikTok's account ids are kept among the connection's scopes, so that no table and no
+    other file changes; a tenant with more than 60 uses a Business Center.
 15. **Eighteen steps; the design estimates fourteen.** The vendor facts, the golden test, the staff
     procedures, the sign-in tool and the documents each need their own step. Folding them into a
     reviewed step would pass 770 lines and blur what the reviewer looks at.
@@ -563,7 +584,7 @@ ends" come from TADS.
 | TADHS09 | Open, seal, refresh, check | build | `transport/managers.ts`, `adsManagersJob`, tests with two processes, rotation, refusal, a swapped inbox. Proven by `pnpm test packages/server/test/advertising/transport` | opus, high | Review I (credentials) | Q41.411 |
 | TADHS10 | The sign-in tool | build | `tools/ads/manager-sign-in.mjs`, `tools/test/ads-manager-sign-in.test.ts` against the fake vendor and the admin test app; its output searched for marked values. Proven by the test | opus, high | Review I (credentials) | Q41.412 |
 | TADHS11 | The gate's larger body | build | `packages/egress/src/{types,check,request}.ts`, `adapters/egress.ts`, the source test, the record in `docs/DECISIONS.md`. Proven by `pnpm test packages/egress packages/server/test/adapters` | opus, high | Review I (the gate) | Q41.414 |
-| TADHS12 | Request, account and secret checks | build | Sample requests per platform and their swapped forms first; then `wire-types.ts`, `accounts.ts`, `request.ts`, `secrets.ts` (all pure), the byte comparison of `wire-types.ts` with design 14.1. Proven by `pnpm test packages/server/test/advertising/transport` | opus, high | Review I (isolation, credentials) | Q41.417, Q41.418, Q41.421 |
+| TADHS12 | Request, account and secret checks | build | Sample requests per platform and their swapped forms first; then `wire-types.ts`, `accounts.ts`, `request.ts`, `secrets.ts` (all pure), the byte comparison of `wire-types.ts` with the contract file. Proven by `pnpm test packages/server/test/advertising/transport` | opus, high | Review I (isolation, credentials) | Q41.417, Q41.418, Q41.421 |
 | TADHS13 | Pacing and stops | build | `transport/pacing.ts`, `noteRate`, tests with a fixed clock. Proven by the same command | opus, high | opus, high | Q41.422 |
 | TADHS14 | `sendWire` for connections, discovery, the fake | build | `transport/index.ts`, `connected.ts`, `fake.ts`; tests with a real local server: another tenant's connection and account, refresh, `401`, lost answers, each gate code. Proven by the same command | opus, high | Review I (isolation, credentials) | Q41.415, Q41.416, Q41.419, Q41.423, Q41.424 |
 | TADHS15 | Managed accounts, `sendManager`, Page tokens, the alarm | build | `transport/managed.ts`, `page.ts`, the import test, alert rule `ads_wrong_account`; tests with two tenants under one manager on every platform. Proven by the same command and `pnpm test packages/server-admin/test/fleet` | opus, high | Review I (isolation: the managed door) | Q41.409, Q41.420, Q41.425 |

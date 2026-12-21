@@ -302,3 +302,13 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - `CreateLeadFormInput` lacks the business name and the call line: taken from `name` (TADI names forms `<business name> [<marker>]`) and `headline`; `message` is refused.
 - Unsupported input gives `invalid` after one harmless read; the Microsoft and TikTok wires throw a `TypeError` with a `WireError` as `cause` instead. TADS's driver handles both.
 - `listAccounts` starts with an empty page: callers follow `nextCursor`. Pages are fixed at 10,000 rows, so figures, keywords, search terms and leads may reach 8 MiB, not the design's 1 MiB (TADH's `maxResponseBytes`).
+
+### From TADH (the door)
+
+- The staff side cannot seal a secret box (the admin API refuses to run with the sealing key), so `setCredential` encrypts for a public key (`ADS_MANAGER_PUBLIC_KEY`) and only the client side opens and seals. `check` only asks; the cron entry `adsManagersJob` does the work. The staff side answers `not_available` to `sendManager`: staff procedures of TADM hand the call to a job of the client side.
+- Exports beside the contract of 14.3: `noteRate`, `registerPlatformStop`, `sendWireAsPage` (Meta's Page token), `signedInAccounts` (TikTok, at most 60 ids). Tables beside design 7: `platform.ads_holds`, `platform.ads_alarms`, three more columns in `ads_managers`.
+- TADS: calls `noteRate` on the error class `rate`; registers its stop switch with `registerPlatformStop`; passes `objects` for every Microsoft request; its `owned` knows Meta's Pages, forms, leads and datasets (an empty `ids` list passes only for Meta's `/search` and `/me`); adds the permission `advertising.manage`.
+- TADM: the feature key `advertising.managed` is TADH's, not TADM's. TADM itself checks that the target account of a TikTok transfer is the tenant's, before `sendManager`. `sendManager` is imported only from `advertising/managed/`.
+- TADF2: Meta's lead-form operations go through `sendWireAsPage`. TADT2: creating an ad at TikTok costs 2 in the pacing.
+- A second `401` comes back as `answered`: the wire's `parse` decides. TikTok sends `code` and `auth_code` together; the dialect decides. PKCE is off for Meta and LinkedIn.
+- The two staff permissions and the grant to `support` are the same lines in TADH (migration 4101) and TADY (4106); the labels of whichever merges first stand.
