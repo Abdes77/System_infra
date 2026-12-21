@@ -31,6 +31,7 @@ import {
   isolationRun,
 } from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
+import { limitsReport } from './limits.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -150,6 +151,7 @@ export const implemented: Tree = {
   signin: { authenticatorRemove: signinAuthenticatorRemove },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
   emailOps: {
     domains: emailOpsDomains,

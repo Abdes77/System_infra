@@ -77,6 +77,41 @@ async function storageBytes(tenantId: string): Promise<number> {
   return Number(row?.bytes ?? 0);
 }
 
+/** What `measureTenantUsage` counted and wrote for one tenant. */
+export interface MeasuredTenantUsage {
+  /** `YYYY-MM-DD` (UTC) the values were written for. */
+  day: string;
+  seats: number;
+  records: number;
+  storageBytes: number;
+}
+
+/**
+ * Counts the tenant's seats, live records and stored bytes and writes them for today (the UTC day
+ * of `options.now`) as `seats`, `records` and `storage_bytes` with `set`, without the daily cursor.
+ * The daily sweep and the job `limits.measure` both measure through this, so the two never count
+ * differently (docs/DECISIONS.md, T06C plan).
+ */
+export async function measureTenantUsage(
+  tenantId: string,
+  options: UsageSweepOptions = {},
+): Promise<MeasuredTenantUsage> {
+  const at = (options.now ?? (() => new Date()))();
+  const day = at.toISOString().slice(0, 10);
+  const seats = await (options.seatsOf ?? ((id) => countSeats(id)))(tenantId);
+  const records = await countRecords(
+    tenantId,
+    await (options.schemaOf ?? defaultSchemaOf)(tenantId),
+  );
+  const storage = await storageBytes(tenantId);
+  await platformApi().usage_add([
+    { tenantId, day, metric: 'seats', value: seats, set: true },
+    { tenantId, day, metric: 'records', value: records, set: true },
+    { tenantId, day, metric: 'storage_bytes', value: storage, set: true },
+  ]);
+  return { day, seats, records, storageBytes: storage };
+}
+
 /** Writes the three metrics of one tenant for today unless that was done; true when it wrote. */
 export async function sweepTenantUsage(
   tenantId: string,
@@ -87,17 +122,7 @@ export async function sweepTenantUsage(
   const api = platformApi();
   const name = cursorName(tenantId);
   if ((await api.job_cursor_get(name)) === day) return false;
-  const seats = await (options.seatsOf ?? ((id) => countSeats(id)))(tenantId);
-  const records = await countRecords(
-    tenantId,
-    await (options.schemaOf ?? defaultSchemaOf)(tenantId),
-  );
-  const bytes = await storageBytes(tenantId);
-  await api.usage_add([
-    { tenantId, day, metric: 'seats', value: seats, set: true },
-    { tenantId, day, metric: 'records', value: records, set: true },
-    { tenantId, day, metric: 'storage_bytes', value: bytes, set: true },
-  ]);
+  await measureTenantUsage(tenantId, { ...options, now: () => at });
   await api.job_cursor_set(name, day);
   return true;
 }
