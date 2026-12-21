@@ -82,6 +82,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
