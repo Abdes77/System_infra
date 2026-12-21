@@ -154,7 +154,7 @@ check-in it created itself).
 
 | Track | Session | Check-ins of the chain session |
 | --- | --- | --- |
-| T18P | session_01Mqro96ybBgnXV7xn7Xji7U | trig_011N2b7UomFhGSf7SnworQ38 (:03), trig_019ScsGutH4PCchPJeqoeij1 (:23) |
+| T18P | session_01Mqro96ybBgnXV7xn7Xji7U | none: merged (trig_011N2b7UomFhGSf7SnworQ38 and trig_019ScsGutH4PCchPJeqoeij1 are switched off) |
 | T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | trig_01QRYu7BAVvU4pFadTMGeoQW (:03), trig_018TcZwYt9kpqubQVnicQnQz (:23) |
 | T16V | session_01Mqro95WG6mK6Q29cgAFhbb | none: merged 21 December 2026, check-in deleted |
 | T15J | session_01Mqro971MqhCLrdtRk62Cnb | none: merged 21 December 2026, check-ins deleted |
@@ -382,5 +382,14 @@ check-in it created itself).
   from main 00e3c455) takes those three by cause, measured first, by the rules of
   `docs/HOWTO.md`, with an independent review. If pull request 94's re-run is red again on
   tests it does not touch, it gets one comment and waits for a new head.
+- 21 December 2026, 16:06 UTC: main's run on 6fbbbfe6 (T14C) is green in all four jobs,
+  `deploy` included. Pull request 94's one re-run of `verify` was green (`e2e` green on the
+  first run), a trial merge of main 00e3c455 into its head changed nothing and its diff
+  against main was T18P's own work: T18P is merged into main as 0fac0569 and answered "done";
+  its two extra check-ins are switched off. In main from chain C: T16V, T15J, T15V, T14C, T18P
+  and the four test repairs. Running: T14E (step 13 of 15), T17P (step 8 of 9), T14S, T14U and
+  the third repair session. Held: T15P (draft pull request 90). No accounting track can start
+  from what is in main now: T14F and T14K wait for T14E, T15K for T14E, T14K and T14S, and
+  T15I, T18L and what follows them for chain B's T12D as well.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
