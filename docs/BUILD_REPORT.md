@@ -3686,6 +3686,58 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
 
+## Final build, track T15J
+
+Track T15J added two files to `packages/tax` (`@erp/tax`): `src/sale.ts` with `determineSaleTax`, which
+decides the tax of one sale for a seller under EU VAT (through `determineTax`, unchanged) or under US
+sales tax (export, no sales tax in the state, seller not registered there, or hand the sale to the tax
+provider), and `src/nexus.ts` with `nexusPeriod` and `nexusStatus`, the calendar arithmetic that says
+whether a state's economic-nexus threshold is reached. The package still has no dependency, no `Date`
+and no clock. Nothing changes for people using the app, because no package imports the new code yet;
+tracks T15I (invoices), T15U (the US pack) and T15N (nexus) will call it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15JS01 | Sale input checks and the harness (with T15JS01a, the input cases) | done |
+| T15JS02 | Sale determination for `eu_vat` | done |
+| T15JS03 | Sale determination for `us_sales_tax` | done |
+| T15JS04 | Nexus arithmetic | done |
+| T15JS05 | Case tables complete in both environments, and the exports | done |
+| T15JS06 | Harden `determineSaleTax` and the nexus arithmetic | done |
+| T15JS07 | Acceptance run of track T15J | done |
+| T15JS08 | Documents describe the sale determination and the nexus arithmetic | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1292 s, 41434 tests passed (T15JS07 report); the gate did not run it for T15JS07 (over its time limit on this machine) |
+| `pnpm check:selftest` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` (T15JS07 report: 198 fixtures of 35 checks) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` |
+| `node tools/accept/run.mjs --floor` | exit 0, "accept: floor ok" |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 76.1 ms, shell 317.25 kB gzip (`autobuild/kpi.json`, `docs/KPI_LOG.md`) |
+| `pnpm test packages/tax` | exit 0, 15 test files and 7243 tests passed (T15JS07 report) |
+| `pnpm test:e2e` | run at the track's closing, after main is merged |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KT2 sale determination and nexus | at least 80 determination and 40 nexus cases, T15T's cases unchanged and passing | not applicable (the code is new) | 95 determination, 58 input and 112 nexus cases, 597 tests in happy-dom and 597 in node, all passed; T15T's 100 determine tests pass (`docs/KPI_LOG.md`, T15JS07 row) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB (`origin/main:autobuild/kpi.json`) | navigation p95 76.1 ms, shell 317.25 kB | target met; not "not worse" by the numbers: the track's readings are 12.9 ms and 9.64 kB above main's. No app imports `@erp/tax`, so the track cannot change the shell; the difference is the state of the branch and the measuring machine, not this track's code |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 failed of 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+
+Not verified: the browser suite (`pnpm test:e2e`) and the GitHub checks of the track's pull request,
+which run at the track's closing after main is merged. The rule choices that need an accountant's or a
+US tax adviser's reading: digital services to EU consumers are refused (`regime_not_supported`, as they
+would owe EU VAT through non-Union OSS); the ids of the three digital tax classes, which the US pack
+must use; a state's 12-month window counted by the day (the day after the same day a year earlier);
+and a registration counted only when the caller passes it (the function has no clock).
+
+The track adds no security finding.
+
 ## Final build, track T16V
 
 Track T16V added `packages/stock` (`@erp/stock`): the pure code for the value of stock. It holds the
