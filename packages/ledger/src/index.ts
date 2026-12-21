@@ -3,4 +3,15 @@
 // only erasable TypeScript: no `enum`, no `namespace`, no constructor parameter properties;
 // `import type` / `export type` for types. Add each new name here by name, never as a star export.
 
+export type { AccountRole, ChartInput, ChartIssue, ReportLine } from './accounts.ts';
+export {
+  ACCOUNT_KINDS,
+  ACCOUNT_ROLES,
+  accountNumberOk,
+  checkChart,
+  kindFitsReportLine,
+  normalSide,
+  REPORT_LINES,
+  reportLine,
+} from './accounts.ts';
 export type { AccountKind, LanguageMap, Side } from './types.ts';
