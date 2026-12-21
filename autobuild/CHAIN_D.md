@@ -40,10 +40,15 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 ## The chain session
 
-- **Start.** A track starts when everything it needs is in `main` (design section 5), each in
-  a session of its own: model Opus, the session's default effort (chain C's decision of
+- **Nobody is asked** (the owner, 21 December 2026: "never wait for me and always make sure
+  you are using as many sessions as you can"). Every decision gets one line under "Decisions".
+  There is no limit on the number of sessions: every track, design and research task that can
+  run is started at once.
+- **Start.** A track starts when everything it needs is in `main` (design section 5), or, as
+  chain C does, from the head of a pull request of chain D that only waits for GitHub's
+  checks; each in a session of its own: model Opus, the session's default effort (chain C's decision of
   20 December 2026 holds: cost), tags `["autobuild", "final-build", "chain-d"]`.
-- **Check-in.** A scheduled task fires into the chain session every two hours, at minute 17
+- **Check-in.** A scheduled task fires into the chain session every hour, at minute 17
   (`trig_01CAPWsVxz7S9ezmAHGCC3Nn`). On a check-in:
   `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
   session). A track with no commit for three hours, or idle with a failed last turn, gets one
@@ -71,6 +76,19 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - 21 December 2026: profiles of vendors' exports and the binding of concepts to record types
   live in `templates/crm/intake/` (design M15), because they name the CRM template's objects and
   `CLAUDE.md` keeps those out of `packages/`.
+- 21 December 2026 (designs and research beside the build): the tracks after the first four had
+  no detailed design and no spec, and nothing of them could be built before TIMPK and TIMPR
+  are in `main`. So that no session stands still, three designers and five research sessions
+  were started at 23:00 UTC, each on a branch of its own, writing new files only: the designs
+  of the intake core (`docs/design/part-40-core.md`), of reading from connected platforms
+  (`part-40-sources.md`) and of documents (`part-40-documents.md`) with their specs, and the
+  notes on fifteen outside systems (`docs/design/part-40-vendors/`). Each designer was told to
+  cut out, as a track that starts at once, every piece that needs nothing unmerged. Their
+  branches are merged into the documents branch when they report. The designs of TIMPC,
+  TIMPF, TIMPD and TIMPL follow the core's design, which they build on.
+- 21 December 2026 (documents pull request): every push to pull request 98 starts its checks
+  again (about 35 minutes), so documents are pushed to it in few, whole commits. It is merged
+  when its head is green; what is written later goes into the next documents pull request.
 
 ## Where chain D is
 
@@ -80,8 +98,21 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TIMPR | Reading files (`@erp/intake-files`) | merged only | running since 21 December 2026, 22:18 UTC: `session_01Mqro96LU1pncyS8EdtS1j8`, branch `claude/final-build-timpr`, from de325dfe |
 | TIMPP | Profiles of known exports | TIMPK, TIMPR | prepared |
 | TIMPA | The AI's part in mapping | TIMPK | prepared |
-| TIMPS | Intake core on the server | TIMPK, TIMPR, T06C (chain B, pull request 71) | designed |
+| TIMPS | Intake core on the server | TIMPK, TIMPR, T06C (chain B, pull request 71) | being designed |
 | TIMPC, TIMPF, TIMPV1 to TIMPV4, TIMPU, TIMPD, TIMPL | design section 5 | TIMPS and more | designed |
+
+Designs and research (sessions started 21 December 2026, 23:00 UTC, from f9f71a50):
+
+| What | Session | Branch |
+| --- | --- | --- |
+| Design: intake core (TIMPS) | session_01Mqro98GJnjyf5zGdDVEXMA | `claude/part-40-design-core` |
+| Design: reading from connected platforms (TIMPV*) | session_01Mqro96nNzCyBKjbMifbqYC | `claude/part-40-design-sources` |
+| Design: documents and pictures (TIMPU) | session_01Mqro95ugWVEts8aTscQwn7 | `claude/part-40-design-documents` |
+| Notes: HubSpot, Pipedrive, GoHighLevel | session_01Mqro97zY1VoaBAT1N7J2XB | `claude/part-40-vendors-crm-a` |
+| Notes: Salesforce, Zoho CRM | session_01Mqro96dwjvkE3oEwouqy4N | `claude/part-40-vendors-crm-b` |
+| Notes: Jobber, ServiceTitan, Housecall Pro | session_01Mqro96UyUpCmF4cPR8g3ie | `claude/part-40-vendors-field` |
+| Notes: monday.com, Airtable, Notion | session_01Mqro99a7tEuAxivVqPrSCT | `claude/part-40-vendors-work` |
+| Notes: Google, Microsoft 365, iCloud contacts | session_01Mqro94w5KRQjDXtxLvok56 | `claude/part-40-vendors-suites` |
 
 - 21 December 2026, 22:15 UTC: pull request 98 holds the design, this file and the specs
   (documents only). The local `pnpm verify` on its merge of `main` 94e5a6a5 ended with 50,164
