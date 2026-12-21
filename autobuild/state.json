@@ -4,16 +4,7 @@
   "started_at": "2026-12-20T22:25:45Z",
   "runner": "01Mqro951rogCHmjbbaViqK8",
   "lean": true,
-  "current": {
-    "id": "T15PS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e0ea62838e31dfd6d41f8d549f50a14ef3663601",
-    "issued": false,
-    "issued_at": "2026-12-21T05:02:07Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15PS01": {
       "status": "todo",
@@ -48,7 +39,7 @@
       "review": "applied"
     },
     "T15PS05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -58,7 +49,11 @@
             "STRIPE_TAX_LIVE_ACCOUNT"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-21T05:56:41Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T15PS06": {
       "status": "todo",
