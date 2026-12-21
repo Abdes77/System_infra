@@ -82,7 +82,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+| verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
@@ -102,6 +104,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
@@ -151,6 +156,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 
 ## Requirements
 
@@ -3685,6 +3693,227 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the staff routes `plans`, `billing-policies` and `trials` (T06BS05 row) and the client billing page, the days left of a trial and the signup offer and code step (T06BS10 row). Until they exist the procedures named in the runbook section are called directly.
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
+
+## Final build, track T14C
+
+Track T14C added `packages/country-packs` (`@erp/country-packs`): the format of a country pack (the data one
+country's accounting and invoicing need), a validator with a JSON Schema kept equal to it, a registry that
+resolves a country pack with the layers it extends (no fallback pack: an unknown country answers `no_pack`),
+the lookups (tax codes and rates on a day, legal mentions, nexus rules, reports, the 1099 threshold,
+defaults) and the arithmetic of a tax return. It depends on `@erp/money` and `@erp/tax` only and holds no real
+country. Nothing changes for people using the app, because no package imports it yet. T14S (Sweden and the EU
+layer), T14U (the United States) and T14K (packs in a workspace) come next. The package ships two fixture
+packs for tests, `XA` (EU-style, rates in the pack) and `XU` (US-style, rated by a provider), under
+`@erp/country-packs/testing`; both are ISO user-assigned codes and not EU countries for `isEuCountry`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14CS01 | Package skeleton | done |
+| T14CS02 | Format and vocabulary | done |
+| T14CS03 | Validator | done |
+| T14CS04 | JSON Schema | done |
+| T14CS05 | Registry and layers | done |
+| T14CS06 | Lookups and conditions (closed by T14CS06a) | done |
+| T14CS07 | Tax report arithmetic and fixtures | done |
+| T14CS08 | Harden | done |
+| T14CS09 | Acceptance (replaced by T14CS09a) | done |
+| T14CS10 | Documents describe the country-pack package as built | done |
+
+T14CS06a and T14CS09a are rescue steps: their gates failed only because `pnpm verify` ran past the 1,000 s
+cap, so they re-applied the patches of T14CS06 and T14CS09 unchanged. The acceptance `verify` suite of
+T14CS09 ran past its 1,000 s cap on time only (the entry of `docs/acceptance/suites.json` is `fail`, timed out
+at 1001.1 s with every test passing); the builder of T14CS09a ran `pnpm verify` in full and it exited 0 in
+1239 s (`autobuild/reports/T14CS09a.md`).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the acceptance suite timed out at the 1,000 s cap on time only; the full run of T14CS09a exited 0 in 1239 s |
+| `pnpm test:e2e` | exit 0, 190 passed, none failed, flaky or skipped, 21 December 2026 |
+| `pnpm check:selftest` | exit 0, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
+| `node tools/accept/run.mjs --floor` | the gate passed it (T14CS09) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 64.3 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/country-packs` | exit 0, 18 test files and 1547 tests passed: 222 validator cases, 191 agreement fixtures, 48 report cases, each in happy-dom and in node |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KC1 pack validation | 100 % of validator, schema and lookup cases; schema and validator agree on every fixture | not applicable (the package is new) | 1547 of 1547 tests pass: 222 validator cases (224 tests in each environment), 191 agreement fixtures (196 tests in each environment), 37 condition tests, 161 lookup tests, 48 report cases (55 tests) in each environment; schema and validator agree on all 191 | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB (`autobuild/kpi.json` of 19 December 2026, from `git show HEAD:autobuild/kpi.json` in the T14CS09 report) | navigation p95 64.3 ms, shell 317.25 kB | worse in reading, target still met: the shell is 9.64 kB larger and navigation 1.1 ms slower than main's reading; nothing imports `@erp/country-packs`, so the package cannot add bytes to the shell, and the difference comes from `main` merged into the track on 20 December 2026 (not measured apart) |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K2 permission matrix | 100% of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost or run twice | 0 failed of 5113, 0 jobs lost or run twice | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K7 template fixtures | 100% of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing). The 52 USPS codes
+and English names of `US_REGIONS` were written from knowledge, not from a source page (`Rule 14:` of
+T14CS01). The account kinds each report line accepts (`REPORT_LINE_KINDS`) are a default of this track,
+narrower than part 18 states; T18P and T18L compare them with `REPORT_LINES` of the ledger. The role-to-kind
+check (part 18's `role_kind`: a role mapped to an account of a fitting kind) is not made by `validatePack`;
+T14S and T18L make it (`checkChart`). Exemption codes are checked against the VATEX list under `eu_vat`
+only, so the exemption texts of a `us_sales_tax` pack are for T14U to confirm. The track adds no security
+finding.
+## Final build, track T15V
+
+Track T15V added the two vendor adapters of invoicing in `packages/server/src/adapters/`: `vies.ts` (the check of an EU
+VAT number against the Commission's VIES service) and `einvoice.ts` (the hand-over of a finished e-invoice to a Peppol
+access point, Storecove first), both through the internal `vendor-http.ts` (8 s or 15 s over the whole request, 1 MiB,
+no redirect followed). Each has a fixture that is the default in development and test; outside them VIES is live and
+the access point is off. A VIES answer that is not clear is `unavailable`, never `invalid`. Nothing changes for people
+using the app, because nothing calls the adapters yet: T15K (`checkVatNumber`) and T15S (Peppol delivery) will. The
+built design is `docs/ARCHITECTURE.md`, "VIES and Peppol adapters (track T15V)"; the boundary is in
+`docs/THREAT_MODEL.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15VS01 | The limited vendor request `vendorRequest` and its tests | done |
+| T15VS02 | The VIES adapter | done |
+| T15VS03 | VIES: stand-in tests | done |
+| T15VS04 | The access-point adapter | done |
+| T15VS05 | Access point: stand-in tests | done |
+| T15VS06 | Live checks | done |
+| T15VS07 | Harden | done |
+| T15VS08 | Integration | closed for verify timing (gate only), replaced by T15VS08a |
+| T15VS08a | Integration (the patch of T15VS08 re-applied) | done |
+| T15VS09 | Acceptance | closed for verify timing (gate only), replaced by T15VS09a |
+| T15VS09a | Acceptance (the patch of T15VS09 re-applied, the tests in two shards) | done |
+| T15VS10 | Documents describe the VIES and access-point adapters as built | this step |
+
+Commands and results of T15VS09a and its gate:
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` in two shards | shard 1/2 exit 0 (648 files passed, 11 skipped; 24,799 tests passed, 17 skipped) in 658 s; shard 2/2 exit 0 (644 files passed, 15 skipped; 15,563 tests passed, 29 skipped) in 561 s; together 40,362 tests passed |
+| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 (1 s, 4 s, 64 s) |
+| `pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict` | exit 0: test:e2e pass (floor 184), test:a11y pass (floor 29), check:selftest pass, kpi:k1 pass, frozen:reviewed pass, e2e-gate:reviewed pass |
+| `pnpm test:live vies`, `pnpm test:live einvoice` | exit 0, clean skips (no network to the Commission from the build host, no `STORECOVE_API_KEY`); the VIES live check passed once in T15VS06 |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KV1 adapter cases | every labelled case passes, none skipped | not applicable (new adapters) | 84 of 84 passed (VIES 37 of 37, access point 47 of 47), none skipped | met |
+| K1 tenant isolation | 0 leaks | 0 leaks | 0 leaks (`pnpm kpi:k1` pass; every tenant table, procedure and job covered) | met |
+
+`verify` as one command ran past the gate's 1,000 s limit on this container, with every test passing (`pnpm test`
+alone exited 0 in 1,221 to 1,280 s), so T15VS08 and T15VS09 were closed for time only and the work was re-applied as
+T15VS08a and T15VS09a (the tests in two shards plus `--only typecheck|lint|check`); no limit was raised and no test
+changed. T15VS10 ran `pnpm verify` in full (see its report).
+
+Not run: K2 to K7. The track adds no permission, store code, migration, sign-up, client bundle or configuration, so
+the readings of `main` stand (`autobuild/reports/T15VS09a.md`).
+
+Not verified: real Storecove calls (no account; `pnpm test:live einvoice` skips without a key), the Storecove status
+path and its answer fields, the `id` of the legal-entity answer, whether `parse: false` is accepted, each Storecove
+scheme name (`docs/HUMAN_TODO.md` item 9.T15V-2). The VIES request and answer fields were read from the Commission's
+OpenAPI document and a real answer (T15VS02); the live check passed in T15VS06 and still has to run from the hosting
+region (item 9.T15V-1).
+
+Open owner items: item 1.T15V-1 (the Peppol access-point account, planned Storecove) and item 5.T15V-1 (its
+variables). Open control: T15S must register only the tenant's own legal entity as `peppolId`
+(`docs/THREAT_MODEL.md`).
+## Final build, track T15J
+
+Track T15J added two files to `packages/tax` (`@erp/tax`): `src/sale.ts` with `determineSaleTax`, which
+decides the tax of one sale for a seller under EU VAT (through `determineTax`, unchanged) or under US
+sales tax (export, no sales tax in the state, seller not registered there, or hand the sale to the tax
+provider), and `src/nexus.ts` with `nexusPeriod` and `nexusStatus`, the calendar arithmetic that says
+whether a state's economic-nexus threshold is reached. The package still has no dependency, no `Date`
+and no clock. Nothing changes for people using the app, because no package imports the new code yet;
+tracks T15I (invoices), T15U (the US pack) and T15N (nexus) will call it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15JS01 | Sale input checks and the harness (with T15JS01a, the input cases) | done |
+| T15JS02 | Sale determination for `eu_vat` | done |
+| T15JS03 | Sale determination for `us_sales_tax` | done |
+| T15JS04 | Nexus arithmetic | done |
+| T15JS05 | Case tables complete in both environments, and the exports | done |
+| T15JS06 | Harden `determineSaleTax` and the nexus arithmetic | done |
+| T15JS07 | Acceptance run of track T15J | done |
+| T15JS08 | Documents describe the sale determination and the nexus arithmetic | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1292 s, 41434 tests passed (T15JS07 report); the gate did not run it for T15JS07 (over its time limit on this machine) |
+| `pnpm check:selftest` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` (T15JS07 report: 198 fixtures of 35 checks) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` |
+| `node tools/accept/run.mjs --floor` | exit 0, "accept: floor ok" |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 76.1 ms, shell 317.25 kB gzip (`autobuild/kpi.json`, `docs/KPI_LOG.md`) |
+| `pnpm test packages/tax` | exit 0, 15 test files and 7243 tests passed (T15JS07 report) |
+| `pnpm test:e2e` | run at the track's closing, after main is merged |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KT2 sale determination and nexus | at least 80 determination and 40 nexus cases, T15T's cases unchanged and passing | not applicable (the code is new) | 95 determination, 58 input and 112 nexus cases, 597 tests in happy-dom and 597 in node, all passed; T15T's 100 determine tests pass (`docs/KPI_LOG.md`, T15JS07 row) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB (`origin/main:autobuild/kpi.json`) | navigation p95 76.1 ms, shell 317.25 kB | target met; not "not worse" by the numbers: the track's readings are 12.9 ms and 9.64 kB above main's. No app imports `@erp/tax`, so the track cannot change the shell; the difference is the state of the branch and the measuring machine, not this track's code |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 failed of 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+
+Not verified: the browser suite (`pnpm test:e2e`) and the GitHub checks of the track's pull request,
+which run at the track's closing after main is merged. The rule choices that need an accountant's or a
+US tax adviser's reading: digital services to EU consumers are refused (`regime_not_supported`, as they
+would owe EU VAT through non-Union OSS); the ids of the three digital tax classes, which the US pack
+must use; a state's 12-month window counted by the day (the day after the same day a year earlier);
+and a registration counted only when the caller passes it (the function has no clock).
+
+The track adds no security finding.
+
+## Final build, track T16V
+
+Track T16V added `packages/stock` (`@erp/stock`): the pure code for the value of stock. It holds the
+exact arithmetic of quantities (six decimals, scaled by 10^6), costs and rates (scaled by 10^12),
+the moving average per product and warehouse (the last unit takes the remaining value, the zero
+rule writes a revaluation entry, negative stock only where the warehouse allows it), and the plans
+of a stock move and of its reversal (`planMove`, `planReversal`). It has no dependency, and nothing
+imports it yet. Nothing changes for people using the app; track T16C (stock in warehouses) will use
+it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T16VS01 | Package skeleton | done |
+| T16VS02 | Quantities and costs | done |
+| T16VS03 | Applying entries | done |
+| T16VS04 | Plans: the tests (the 93 fixed cases in both environments) | done |
+| T16VS04B | Plans: the code (`planMove`, `planReversal`) | done |
+| T16VS05 | Generated cases (KV1) | done |
+| T16VS06 | Harden | done |
+| T16VS07 | Acceptance | done |
+| T16VS08 | Documents describe the stock valuation library as built | done |
+
+T16VS04 (tests only) and T16VS04B (the code) are the two steps split from the spec's "Plans" step.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1,121 s (builder run of T16VS07b: 1298 test files passed, 24 skipped; 45,741 tests passed, 41 skipped); the acceptance run of T16VS07 timed out at 1,001.1 s against the 1,000 s suite limit, so `docs/acceptance/suites.json` still holds its row of 18 December 2026 (pass, 967.2 s) |
+| `pnpm check:selftest` | exit 0 in 25.7 s, 21 December 2026 (`docs/acceptance/suites.json`) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed (the gate passed it) |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed (the gate passed it) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 63.8 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/stock` | exit 0, 11 test files and 5526 tests passed: 93 fixed plan cases (98 tests in happy-dom, 98 in node), 40 state and 46 number tests per environment, 5,000 of 5,000 generated sequences (seed 160705) |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KV1 valuation arithmetic | 100 % of fixed and generated cases | not applicable (the package is new) | 93 fixed plan cases pass in happy-dom and in node; 5,000 of 5,000 generated sequences agree with the exact-fraction reference (`pnpm test packages/stock`: 5526 tests passed) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 63.8 ms, shell 317.25 kB | worse in reading: the shell is 9.64 kB larger and the navigation reading is 0.6 ms above main's, although nothing imports `@erp/stock` and the track changes no app file; target met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing); 
+`pnpm test:e2e`, which was not run because the track adds no screen and nothing imports the package. The
+acceptance run of `pnpm verify` ran past its suite limit by 1.1 s, so the full pass is the builder's
+run of 1,121 s, and the suite limit needs raising for a later full acceptance run. The track adds no
+security finding. The K6 shell reading is above main's with no importer, so the track session should
+compare it again after the merge of `main`.
 
 ## Final build, track T17P
 
