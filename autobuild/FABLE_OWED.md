@@ -13,6 +13,11 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T04 | T04S15 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
 | T04 | T04S16 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
 | T04 | T04S17 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
+| T15V | T15VS01 | review of the shared vendor request (network boundary carrying the access point's key), done on Opus at high | commits `2658350058d1`, `d636cf7e` |
+| T15V | T15VS01 (review repair) | independent review of the `closureMove` delete rewrite in `packages/permissions/src/server/org.ts` (permissions area), done on Opus at high: approve | `d636cf7e`; `autobuild/reviews/T15VS01-org-closure.independent-review.md` |
+| T15V | T15VS04 | review of the Storecove access-point adapter (handles the API key), done on Opus at high | commits `16b2d0ed52a3`, review commit of T15VS04 |
+| T15V | T15VS05 | review of the access-point stand-in tests and the key-leak proof, done on Opus at high | commits `029705199ead`, review commit of T15VS05 |
+| T15V | T15VS07 | review of the harden step of both adapters (network boundary carrying the key), done on Opus at high | commits `6f5bce906b90`, review commit of T15VS07 |
 | TOBS | TOBS02 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
 | TOBS | TOBS03 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
 | TOBS | TOBS04 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
@@ -284,9 +289,16 @@ code).
 - T05 T05S14a: threat-model pass over the finished flows (design 5.5 "The whole"): findings and the `docs/THREAT_MODEL.md` sign-in section, run on Opus at high — commits: 1eaf4b2e
 - T05 T05S14b: independent review of the repairs of T05S14a's findings and the completed attack cases and takeover rows — commits: 37f04a9a, df4aa64c
 - T05 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: c124c07
+- T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
+- T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
 | T14E | T14ES01 | independent review of the three tenant tables and the revoked DELETE (tenant isolation, frozen clause; done on Opus at high) | `git log --oneline --grep '^T14ES01'`: 22a1163ce, 84069bec5 |
 | T14E | T14ES02 | independent review of the race-safe create around commitChange (design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES02'`: 8086baf53, c9334c689 |
 | T14E | T14ES03 | independent review of the per-tenant default-entity online step run as the migrator (design 5 item 7; done on Opus at high) | `git log --oneline --grep '^T14ES03'`: 719f8a30c, 7e3e97fdb |
 | T14E | T14ES04 | independent review of the entity write actions (design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES04'`: fc8b4b2a2, 983c5944d |
 | T14E | T14ES05 | independent review of the `money.entities.*` procedures (permissions, design 5 item 6; done on Opus at high) | `git log --oneline --grep '^T14ES05'`: 6c23a5b92, d7a18c93f |
 | T14E | T14ES06 | independent review of `money.currencies.*` and `money.rates.*` (isolation, design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES06'`: 1fed96384, 1e007991b |
+| T14E | T14ES07a | independent review of the rate source `rateSourceFor(tenantId)` (tenant isolation of rate reads; done on Opus at high) | `git log --oneline --grep '^T14ES07a'`: 47d3dc79d, 010f00b91 |
+| T14E | T14ES08 | independent review of the procedure `money.rates.table` (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14ES08'`: 06b6d5999, c9db08c8b |
+| T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
+| T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
+| T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |

@@ -154,6 +154,8 @@ order. Several items change frozen contract files: the owner gave standing conse
    - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
 1.14 **Plans for the money features.** Decide which plans get `money.entities` and `money.currencies` (and, after T14N, `money.numbering`) and add them in `tools/seed/platform.mjs`. Until then switch them on per tenant with a staff override. (from T14E)
 1.15 **Signup and the currency.** Decide whether signup asks for country and currency. Today every new workspace's default company starts with base currency USD; the admin changes it under Settings, Company. (from T14E)
+1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
+   - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
 
 ## 2. Accounts
 
@@ -412,6 +414,8 @@ explains each one in one line. Make each secret fresh, for example with
 
 5.T05-1 (from T05S16, track T05) **Variables of the sign-in methods**, in the client project: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 2.T05-1), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 2.T05-2) and `SIGNIN_METHODS` (item 12.T05-1). Never set `GOOGLE_OIDC_DISCOVERY_URL` or `MICROSOFT_AUTHORITY` on a hosted project: they are for the local stand-in `tools/idp-mock` only, and the API refuses to start with them outside a local environment. Without `SIGNIN_METHODS` the sign-in stays as before (emailed code only).
    - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
+5.T15V-1 (from T15VS10, track T15V) **Variables of the VIES and access-point adapters**, in the client project and the worker's environment: `VIES_SOURCE` (`vies` in production by default, `fixture`, `off`), `VIES_URL` (only to point at a mirror); `EINVOICE_SOURCE` (empty gives `fixture` when `APP_ENV` is `development` or `test` and off otherwise, which T15S reads as "Peppol unavailable"; set `storecove` once the account of item 1.T15V-1 exists), `STORECOVE_URL` (empty: `https://api.storecove.com/api/v2`), `STORECOVE_API_KEY` (a secret: only in the hosting secrets, never in a file that is committed). Claude sets them at go-live with the stored hosting access; the key comes from the owner (item 1.T15V-1).
+   - Confirm: after the redeploy `/api/health` answers 200; `EINVOICE_SOURCE` is `storecove` only once the key is set.
 
 ## 6. First migration, seed and first deployment
 
@@ -702,6 +706,18 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `invalid_grant`, not `invalid_client`. Skipped in the build because no app registration exists.
    - Confirm: the command passes. Then sign in once by hand with each (Google and Microsoft), and
      once with a passkey on a phone and on a laptop.
+9.T15V-1 (from T15VS10, track T15V) **VIES live check.** Claude, at go-live, from the hosting region (VIES needs no account): run `pnpm test:live vies` (the test sets `VIES_SOURCE=vies` itself; `VIES_LIVE_REQUESTER=<own VAT number>` adds its third case). It already passed once in the build (T15VS06: the real service answered, IE6388047V valid and IE1234567X invalid; the requester case was skipped); the later runs of T15VS08a, T15VS09 and T15VS09a skipped it because the build host had no network to the Commission. The VIES request and answer fields were read from the Commission's OpenAPI document and a real answer (T15VS02), not written from memory.
+   - Confirm: the command passes with the requester case run, not skipped.
+9.T15V-2 (from T15VS10, track T15V) **Storecove live check.** With the account (sandbox; without the key the test skips): `STORECOVE_API_KEY=<sandbox key> EINVOICE_LIVE_PARTICIPANT=<Peppol id> pnpm test:live einvoice`. Storecove's documentation and OpenAPI file answered a sign-in page and 401 in the build (T15VS04), so these were written from memory or from older files and the live check must confirm or correct them in `packages/server/src/adapters/einvoice.ts`: the status path `GET /document_submissions/{guid}/evidence/sending` and its answer fields (`status`, `actions[].transmission_result`, `transmission_datetime`); the `id` of the legal-entity answer; whether `rawDocumentData.parse: false` is accepted; and each scheme name (`0007` `SE:ORGNR`, `0088` `GLN`, `0192` `NO:ORG`, `0208` `BE:EN`, `9955` `SE:VAT`, the last marked removed in the Peppol list).
+   - Confirm: the command passes with no skip, and `docs/DECISIONS.md` records each correction.
+9.T18P-1 (from T18PS09, track T18P) **SIE 4 labels.** The SIE 4 labels and encoding in
+   `packages/ledger/src/sie.ts` were written from memory; confirm them with SIE-gruppen's format
+   description. The build could not reach SIE-gruppen's site (only npm and GitHub). The reader's
+   handling of other programs' extra fields (`#GEN` signature, `#VER` registration date and signature,
+   `#TRANS` quantity and signature, `#RTRANS`, `#BTRANS`, `#ADRESS`, `#KSUMMA`, `#PSALDO`, `#TAXAR`)
+   was written from memory too.
+   - Confirm: you compared the labels, their order, the quoting and code page 437 with the format
+     description and say which differ, or that all agree.
 
 ## 10. CI workflow
 
