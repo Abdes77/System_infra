@@ -307,3 +307,15 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+
+## T09A
+
+No agent of this track runs on Fable: each review below runs on Opus at high by an agent that did not see the work; a Fable second look is owed.
+
+- T09A T09AS02: independent sign-in review of the API key (format, hash and constant-time compare, one read inside one tenant), of the credential registry (`tenantOf`, prefixes, what a later kind can change) and of the scrubber's new pattern — commits: see step
+- T09A T09AS03: independent isolation and permissions review of the moves on the shared request path (error mapping, base context, fresh tenant state) and of `roleAccess` and the §5.8 rules moved out of `rolePrincipal` and `resolveConfig` — commits: see step
+- T09A T09AS04: independent permissions review of `withKeyAccess`, `accessContext` and `serviceRecordTypes` (no user, no grant, never a draft, no shared totals, no hidden field) — commits: see step
+- T09A T09AS05: independent review of the `commandId` per key on the write path of every record (migration 0902, `claimCommand`) and of the frozen `docs/contracts/records.md` §6.14 — commits: see step
+- T09A T09AS06: independent sign-in and isolation review of the `/api/v1` stage (order of refusals, what a caller without a key may cost, one identical 401, cookie never read, only public procedures, plain error answers, route limit and front door) and of the frozen `docs/contracts/tenancy.md` §6.8 — commits: see step
+- T09A T09AS09: independent permissions review of the delegation in `apiKeys.create` (the caller's rights read in the write, fresh sign-in, support session and preview, `coverIssues` and `conditionIssues`, the race at the limit), of the lock-exempt `list` and `revoke` and of the key shown only once — commits: see step
+- T09A T09AS14: independent end-to-end review of the hardened path (stage, key, access, procedures, job, migrations, restore) — commits: see step
