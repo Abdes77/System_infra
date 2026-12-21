@@ -4,7 +4,9 @@
 // Only erasable TypeScript is used, because the plan's checks load this file with plain `node`
 // (type stripping): no `enum`, no `namespace`, no constructor parameter properties; use
 // `import type` / `export type` for types.
-// Every name is exported by name from this file, never through a wildcard re-export.
+// Every name is exported by name from this file, never through a wildcard re-export. The surface is
+// exactly design 4.1 as re-cut: 23 values and 10 types (`test/surface.test.ts`); the helper result
+// types stay inside their modules (their shapes are the functions' return types).
 
 export {
   allocate,
@@ -14,43 +16,35 @@ export {
   type PurchaseCalculation,
   type PurchaseRow,
 } from './calculate.ts';
-export { type GrniClearing, type GrniInput, grniClearing } from './grni.ts';
+export { grniClearing } from './grni.ts';
 export {
   checkReceipt,
   checkReceiptReversal,
   closeLine,
   invoiceStateOf,
   type LineQty,
-  type LineState,
   openQuantity,
-  type ReceiptCheck,
-  type ReceiptReversalCheck,
   receiptStateOf,
   toInvoice,
 } from './lines.ts';
 export {
   type MatchInput,
   type MatchPolicy,
-  type MatchResult,
-  type MatchState,
   matchLine,
   matchStateOf,
 } from './match.ts';
 export {
   applyPercent,
   PurchaseMathError,
-  type PurchaseMathErrorCode,
   parsePercent,
   QTY_ONE,
   roundDiv,
 } from './math.ts';
 export {
   checkPayment,
-  type PaymentCheck,
-  type PaymentState,
   paymentStateOf,
 } from './payables.ts';
-export { type SuggestInput, suggestQuantity } from './suggest.ts';
+export { suggestQuantity } from './suggest.ts';
 export {
   type DeterminePurchaseInput,
   type DeterminePurchaseResult,

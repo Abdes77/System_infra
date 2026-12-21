@@ -68,7 +68,8 @@ type Reason = 'chosen' | 'domestic' | 'eu_goods' | 'eu_services' | 'non_eu_servi
  * `import` code for goods and the `non_eu_services` code for services (`find` returning `null` is
  * `no_code_for_kind`; `inEu` unknown is `supplier_country_required`); (4) a resulting code with a
  * kind needs the self-assessed rate of its rate class (`no_self_rate`), a code without one has
- * `selfRate: null`. `find` and `selfRate` are called only when a rule needs them.
+ * `selfRate: null`. `find` and `selfRate` are called only when a rule needs them. The result's `code`
+ * is a new object, a copy of the chosen or found code.
  */
 export function determinePurchaseTax(i: DeterminePurchaseInput): DeterminePurchaseResult {
   const c = i.chosen;
@@ -93,8 +94,9 @@ export function determinePurchaseTax(i: DeterminePurchaseInput): DeterminePurcha
     code = found;
     reason = kind;
   }
-  if (code.kind === null) return { ok: true, code, selfRate: null, reason };
+  // The result holds a copy of the code, never the caller's object (results are new objects).
+  if (code.kind === null) return { ok: true, code: { ...code }, selfRate: null, reason };
   const selfRate = i.selfRate(code.rateClass);
   if (selfRate === null) return { ok: false, issue: 'no_self_rate' };
-  return { ok: true, code, selfRate, reason };
+  return { ok: true, code: { ...code }, selfRate, reason };
 }

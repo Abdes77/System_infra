@@ -4,7 +4,16 @@
   "started_at": "2026-12-20T22:24:29Z",
   "runner": "01Mqro98jjZ5dGeqCbmXrUDm",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T17PS07",
+    "phase": "review",
+    "attempt": 2,
+    "base": "f0e33be643cec4304169e8119f970a8118d17d8c",
+    "issued": false,
+    "issued_at": "2026-12-21T08:23:14Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T17PS01": {
       "status": "todo",
@@ -53,7 +62,7 @@
     },
     "T17PS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T17PS08": {
       "status": "todo",
@@ -85,5 +94,13 @@
     "T17PS09"
   ],
   "watchdog": "trig_01EQmWvDL72mc7esMbjfv6XL",
-  "runner_started_at": "2026-12-20T22:24:37Z"
+  "runner_started_at": "2026-12-20T22:24:37Z",
+  "last_failure": {
+    "id": "T17PS07",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"for l in 'Probed:' 'Review items:'; do grep -qF \"$l\" autobuild/reports/T17PS07.md || { echo \"report lacks $l\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nreport lacks Probed:",
+    "log": "autobuild/logs/T17PS07.build.1.log",
+    "at": "2026-12-21T08:23:14Z"
+  }
 }

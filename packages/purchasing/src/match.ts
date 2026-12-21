@@ -2,7 +2,7 @@
 // Everything is exact `bigint`: cross multiplication, no division, no `Number`. No function changes
 // its input; every object result is a new object.
 import type { LineQty } from './lines.ts';
-import { parsePercent } from './math.ts';
+import { PurchaseMathError, parsePercent } from './math.ts';
 
 /** Three-way matches an invoice against what was received; two-way against what was ordered. */
 export type MatchPolicy = 'three_way' | 'two_way';
@@ -41,7 +41,8 @@ function abs(n: bigint): bigint {
 }
 
 /**
- * Matches one invoice or credit line (rule 2), in this order:
+ * Matches one invoice or credit line (rule 2), in this order (a policy other than `'three_way'` or
+ * `'two_way'` throws `PurchaseMathError('out_of_range')` first, as `toInvoice` does):
  * 1. both tolerances and both discounts are parsed first, for every line, so a bad setting throws
  *    `PurchaseMathError` even on a credit;
  * 2. `invoicedAfter = max(0, invoiced + qty)`: a credit never takes the invoiced quantity below 0
@@ -57,6 +58,8 @@ function abs(n: bigint): bigint {
  *    the price tolerance of the order's net price. The quantity issue wins when both apply.
  */
 export function matchLine(m: MatchInput): MatchResult {
+  if (m.policy !== 'three_way' && m.policy !== 'two_way')
+    throw new PurchaseMathError('out_of_range');
   const quantityTolerance = parsePercent(m.quantityTolerance);
   const priceTolerance = parsePercent(m.priceTolerance);
   const orderDiscount = m.orderDiscount === null ? 0n : parsePercent(m.orderDiscount);
