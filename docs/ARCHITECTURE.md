@@ -41,6 +41,7 @@ db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
 tax           -> (none)
+stock         -> (none)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -106,6 +107,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/stock` imports nothing and has no dependency; no package may import it yet
+  (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
+  package); track T16C lets `server` and `blocks` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1196,6 +1200,71 @@ step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
   `ubl-invoice` and `ubl-creditnote`, the example files, the EAS code list, the rule pages `ubl-tc434`
   and `ubl-peppol` (May 2026 release; BR-CO-25 from its own November 2025 page) at docs.peppol.eu, and
   the UBL 2.1 schema from docs.oasis-open.org.
+
+## 6e. Stock valuation library (track T16V)
+
+The design is `docs/design/part-16.md` (D5 to D9: moving average per product and warehouse, the last
+unit takes the remaining value, the zero rule's revaluation entry, negative stock only where the
+warehouse allows it, a cost for stock that comes in without a price; D14; section 4.1: the names).
+The package is not used by the app yet. `packages/stock` (`@erp/stock`) is pure and browser-safe (no
+clock, no I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`, file
+`src/index.ts`) and no dependency. Quantities are decimals with at most 6 digits after the point and
+less than 10^9 in size, held as `BigInt` scaled by 10^6; values are whole minor units of one currency;
+rates (minor units per unit) are scaled by 10^12; all arithmetic is `BigInt`, and every division
+rounds half away from zero (`docs/contracts/records.md` section 6.7). `src/index.ts` exports by name,
+never `export *`, seventeen values and seven types: the values are `QTY_SCALE`, `QTY_LIMIT`,
+`RATE_SCALE`, `StockMathError`, `parseQty`, `formatQty`, `qtyToNumber`, `parseRate`, `formatRate`,
+`roundDiv`, `valueOf`, `valueAtRate`, `rateOf`, `rateFromUnit`, `planMove`, `planReversal` and
+`stockKey`; the types are `StockState`, `MoveKind`, `PlanLine`, `PlanInput`, `PlanEntry`, `PlanIssue`
+and `PlanResult`. A JavaScript caller that passes something other than a `BigInt` where a `BigInt` is
+typed gets a `RangeError` (a programming error), never a figure.
+
+- `quantity.ts`: `QTY_SCALE` (6), `QTY_LIMIT` (`10n ** 15n`, exclusive, the scaled 1,000,000,000) and
+  `StockMathError` (`code` `not_a_number`, `too_precise` or `out_of_range`; `name` `'StockMathError'`;
+  the message is the code when none is given). `parseQty(v)` reads a number through its shortest
+  decimal form (`String(v)`, exponent forms such as `1e-7` expanded exactly) or text matching
+  `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` and checks in this order: not a finite number or not such text is
+  `not_a_number`; a non-zero digit after the 6th decimal is `too_precise` (`0.1 + 0.2` is refused);
+  a size at or above `QTY_LIMIT` is `out_of_range`; an exponent is judged from the first and last
+  non-zero digit before any digit is expanded, so `1e999999999` returns at once; `-0` gives `0n`.
+  `formatQty(q)` gives the shortest decimal without exponent (`1500000n` is `'1.5'`, never `'-0'`).
+  `qtyToNumber(q)` is `Number(formatQty(q))`, exact under the limit, `out_of_range` at or above it,
+  so `qtyToNumber(parseQty(x)) === x` for every number within the limits.
+- `cost.ts`: `RATE_SCALE` (12). `parseRate(s)` reads `^-?\d+(\.\d+)?$` scaled by 10^12 (no size
+  limit, `not_a_number` for other text, `too_precise` past 12 decimals); `formatRate(r)` always writes
+  12 decimals. `roundDiv(n, d)` rounds half away from zero for every sign (`d === 0n` throws
+  `RangeError`). `valueOf(qty, unitMinor)` is `roundDiv(qty * unitMinor, 10^6)`; `valueAtRate(qty,
+  rate)` is `roundDiv(qty * rate, 10^18)`; `rateOf(value, qty)` is `roundDiv(value * 10^18, qty)`;
+  `rateFromUnit(unitMinor)` is `unitMinor * 10^12`. These check no size limit; the bounds belong to
+  `state.ts` and `plan.ts`.
+- `state.ts`: `StockState` (`qty`, `value`, `rate` or `null`) and `stockKey(warehouse, product)`,
+  `${warehouse}|${product}` (an id that is not a string or contains `|` throws `RangeError`). The
+  rules of design 4.1 live here as functions the planner uses and `src/index.ts` does not export:
+  the out rule (`insufficient_stock` before any cost, the whole value for the last unit, goods beyond
+  stock at the last rate, then the fallback rate, else `no_cost`), the in rule (the line's cost, else
+  the state's rate, else the fallback rate, else `no_cost`), applying an entry with the rate rule,
+  the zero rule (a state of quantity 0 with a value gets one `revaluation` entry of quantity 0 that
+  brings it to value 0) and the bounds (`|Q| < QTY_LIMIT`, `|V| <= Number.MAX_SAFE_INTEGER`).
+- `plan.ts`: `MoveKind` (`receipt`, `issue`, `transfer`, `adjustment`, `count`), `PlanLine`,
+  `PlanInput`, `PlanEntry`, `PlanIssue` (ten codes; `available` with `insufficient_stock`) and
+  `PlanResult` (`entries` in application order, every touched balance, each line's `delta`, `value`
+  and `expected`, `total` the sum of the entries' value, `issues`). `planMove(input)` applies the lines
+  in order, each on the state the earlier lines left; a transfer writes the out entry at the source and
+  an in entry of the same value at the destination; a count takes `delta` and `expected` from the state
+  when its line applies and writes no entry for a zero delta; stock that comes in without a receipt
+  value takes the line's cost, then the rate, then the fallback rate (D9). With any issue the result
+  still lists every issue, so a screen can show them at once; two lines with one key and malformed input
+  throw `RangeError`. `planReversal(input)` turns both signs of each given entry, last first, the
+  revaluation entries of the original included, applies the rate rule after each, and runs the
+  negative-stock check and the zero rule once per key on its state after all its turned entries, so a
+  reversal posted right after its move returns every touched key to what it was.
+- Tests (`packages/stock/test`, KV1): 93 fixed plan cases and the state and number cases, each run in
+  the `browser` project of `vitest.config.ts` and in files marked `// @vitest-environment node`; 5,000
+  generated sequences of moves and reversals (seed 160705, reproducible) compared with a slow
+  reference written with exact fractions (`test/reference.ts`), checking equal states, `Σ entries =
+  V_end − V_start` per key, quantity 0 implies value 0, and that a reversal returns quantity and value
+  of every key to what they were before the move; `test/imports.test.ts` pins that `src` imports only
+  its own files. `pnpm test packages/stock` runs all of it.
 
 ## 7. Permissions
 
