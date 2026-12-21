@@ -5,4 +5,25 @@
 // (type stripping): no `enum`, no `namespace`, no constructor parameter properties; use
 // `import type` / `export type` for types.
 // Every name is exported by name from this file, never through a wildcard re-export.
-export {};
+export {
+  checkReceipt,
+  checkReceiptReversal,
+  closeLine,
+  invoiceStateOf,
+  type LineQty,
+  type LineState,
+  openQuantity,
+  type ReceiptCheck,
+  type ReceiptReversalCheck,
+  receiptStateOf,
+  toInvoice,
+} from './lines.ts';
+export type { MatchPolicy } from './match.ts';
+export {
+  applyPercent,
+  PurchaseMathError,
+  type PurchaseMathErrorCode,
+  parsePercent,
+  QTY_ONE,
+  roundDiv,
+} from './math.ts';
