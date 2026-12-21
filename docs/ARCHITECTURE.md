@@ -41,6 +41,7 @@ db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
 tax           -> (none)
+country-packs -> money, tax
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -103,6 +104,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
   imports it yet (tracks T15K and T15I are the first).
+- `packages/country-packs` imports only `@erp/money` and `@erp/tax`; `server`, `blocks`, `runtime` and
+  `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
+  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); no package
+  imports it yet (track T14K is the first).
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
@@ -1158,6 +1163,113 @@ step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
   `ubl-invoice` and `ubl-creditnote`, the example files, the EAS code list, the rule pages `ubl-tc434`
   and `ubl-peppol` (May 2026 release; BR-CO-25 from its own November 2025 page) at docs.peppol.eu, and
   the UBL 2.1 schema from docs.oasis-open.org.
+
+## 6e. Country packs (track T14C)
+
+The design is `docs/design/part-14.md`, section "Country packs re-cut" (P1 to P5, the format, the registry,
+the lookups and the tax-report arithmetic). A country pack is the data one country's accounting and invoicing
+need (starter chart of accounts, tax codes with dated rates, tax returns, invoice legal mentions and numbering,
+e-invoice formats, exports, fiscal-year, date, number and currency defaults). Packs are reviewed data that
+ship with the code and change by a commit with its tests, never from the database; the tax regimes they
+choose (`eu_vat`, `us_sales_tax`) are code in `@erp/tax`. There is no fallback pack: a country without a pack
+answers `no_pack`. The package is not used by the app yet and holds no real country (T14S adds Sweden and the
+EU layer, T14U the United States, T14K the tenant side). `packages/country-packs` (`@erp/country-packs`) is
+pure and browser-safe (no clock, no random number, no I/O, no Node module), has `"sideEffects": false`, two
+entries (`exports` has `"."`, file `src/index.ts`, and `"./testing"`, file `src/testing.ts`) and the workspace
+dependencies `@erp/money` and `@erp/tax` only. What it answers is deeply frozen data. Money is whole minor
+units. `src/index.ts` exports by name, never `export *`, 35 values and 38 types; plain `node` loads the
+sources by type stripping, so only erasable TypeScript is used.
+
+- `format.ts`: `PACK_FORMAT` (`1`) and the types of design P3: `CountryPack`, `TaxSection`, `PackTaxCode`,
+  `DatedRate`, `NexusRule`, `ChartSection`, `ReportDef`, `BoxDef`, `FigureSelector`, `InvoiceSection`,
+  `Condition`, `PackFacts`, and two types of this track, `LayerTaxSection` and `LayerPack` (a layer carries
+  only what it can merge into a country pack: its tax section holds the regime, `foreign`, optional codes,
+  exemptions and tax classes, and its codes are rated like a `pack`-engine pack's), and `ForeignRates`.
+  `CountryPack.kind` stays `'country' | 'layer'`; a resolved country pack is always `kind: 'country'`. Types
+  only, besides `PACK_FORMAT`.
+- `vocabulary.ts`: the closed lists a pack may use, each frozen and typed `as const`: `ACCOUNT_KINDS`,
+  `REPORT_LINE_KEYS` (the report lines of part 18 4.1), `REPORT_LINE_KINDS` (the account kinds each report
+  line accepts: a default of this track, narrower than part 18 states, in `docs/DECISIONS.md`),
+  `RATE_CLASSES` (kept equal to `RateClass` of `@erp/tax` by a compile-time assertion), `ACCOUNT_ROLE_KEYS`
+  (the account roles of part 18 4.1), `VAT_ROLES`, `PURCHASE_KINDS` (the six kinds of part 17 D16 and D24),
+  `REGIMES` (`eu_vat`, `us_sales_tax`), `ENGINES` (`pack`, `provider`), `PROVIDERS` (`stripe_tax`),
+  `EINVOICE_FORMATS` (`peppol-bis-billing-3`), `EXPORT_FORMATS` (`sie4`), `NUMBER_TOKENS` (`{ENTITY}`, `{FY}`,
+  `{FYY}`, `{YYYY}`, `{YY}`, `{MM}`, `{seq:n}`), `FACT_KEYS` (the keys of `PackFacts`), `TAX_REASONS` (the
+  reasons of `DetermineResult`, kept equal to it by a compile-time assertion, so a typo in a
+  `{ fact: 'reasons', has }` condition is caught) and `US_REGIONS` (the 50 states, `DC` and `PR` with English
+  names, read from `data/us-regions.json`, sorted by code); and the types `AccountKind`, `ReportLineKey`,
+  `AccountRoleKey`, `VatRole`, `PurchaseKind`, `Regime`, `Engine`, `Provider`, `EinvoiceFormat`,
+  `ExportFormat`, `NumberToken`, `FactKey`, `TaxReason` and `UsRegion`.
+- `validate.ts`: `validatePack(data: unknown): PackIssue[]` (`{ path, code }`, in check order) and
+  `PACK_ISSUE_CODES`, the frozen list of the 34 codes of design P3 "Validation" (`format`, `id_shape`,
+  `rate`, `rate_order`, `role_unmapped`, `box_cycle`, `not_plain_data` and the rest), with the types
+  `PackIssue` and `PackIssueCode`. It has no dependency, never throws and never changes its input: it reads
+  each member once through its property descriptor and walks that plain copy, so a proxy or a getter cannot
+  answer twice. Rules beyond P3's table: `exemption_required` and `unknown_exemption` apply under `eu_vat`
+  only (the VATEX list is EU law); data nested deeper than 64 levels is `not_plain_data`; a text holding a
+  lone surrogate is `format`; a `-0` threshold is zero. The full list of settled details is the doc comment of
+  `validatePack` and `autobuild/reports/T14CS03.md`.
+- `conditions.ts`: the shape check of a `Condition` for the validator, and `evaluateCondition(cond, facts)`:
+  `all` of `[]` is true, `any` of `[]` false, `{ fact, has }` is list membership and `{ fact, eq }` is `===`
+  (a value of the wrong type is unequal). It throws `TypeError` for a condition that is none of the six
+  shapes, an object with members beyond a shape, an operand that is not a list or condition, a hole in a
+  list, a fact outside `FACT_KEYS` and nesting deeper than 10.
+- `registry.ts`: `PACKS` (the packs the platform ships, one line per pack, empty of content in this track),
+  `createRegistry(packs)`, `packFor(country)`, `resolvePack(id)`, `listPacks()`, `PackRegistryError` and the
+  types `PackRegistry`, `PackAnswer` and `RegistryIssue`. `packFor` answers `{ ok: true, pack }` or `{ ok:
+  false, reason: 'no_country' | 'no_pack' }` (`no_country` for a missing or malformed country, `no_pack` for
+  a country without a pack; never a layer, never a fallback). `createRegistry` copies its input, refuses it
+  with one `PackRegistryError` (its `issues` frozen, the message naming the count and the first issue) at the
+  first stage that finds an issue: every input through `validatePack` (an input that cannot be cloned or
+  whose `id` cannot be read is `not_plain_data`); then duplicate ids, an unknown or cyclic layer, two packs
+  for one country, `tax.foreign` in a country pack, and a layer of another regime than the pack's; then every
+  resolved pack through `validatePack` again, where a reference to a code of a layer is known. The standalone
+  `packFor`, `resolvePack` and `listPacks` use the registry of `PACKS`, created on first use. Every call
+  answers the same deeply frozen objects.
+- `resolve.ts`: the layer merge (internal to the registry, not exported from the package). The pack's own
+  values win; codes merge by `code`, exemptions and tax classes by `id`, reports by `id`, legal mentions by
+  `id`, `foreign` by country and rate class; merged members come after the pack's own, in its order; sources
+  are concatenated. Only a country pack drops a `foreign` entry for its own country (`countries[0]`) and
+  keeps no empty `foreign`; a layer without its own `tax` or `invoice` collects those of its layers.
+- `lookups.ts`: `taxCodesOn(pack, day, appliesTo?)` (the codes valid on `day` as `PackTaxCodeInfo`, with
+  `id` `<packId>:<code>`, `packId`, `packVersion`, `purchaseKind` and `providerRated`; under the `provider`
+  engine every code is kept with rate `'0'` and `providerRated: true`; `TypeError` for an `appliesTo` other
+  than `sales`, `purchases` or `undefined`), `findTaxCode(pack, day)` (the `find` of `determineTax`: the
+  pack's own codes by category or by rate class of category `S`; for another country of the layer a code
+  `OSS_<CC>_<ABBR>` synthesized from `foreign`, category `S`, with `ABBR` `STD`, `RED`, `RED2`, `SRED`,
+  `PARK`, `ZERO` or `NONE`, for example `OSS_DE_STD`: design P4 names `OSS_<CC>_<RATECLASS>`, shortened so
+  that every code fits 12 characters; only for a country of `^[A-Z]{2}$`), `rateOn(code, day)` (the rate
+  text of the last entry on or before `day`, or `null`), `legalMentions(pack, facts)` (the mentions whose
+  condition holds, in pack order), `nexusRule(pack, region, day)` and `form1099Threshold(pack, year)` (the
+  entry with the greatest `validFrom` on or before the day, or 31 December of the year; `-0` answered as
+  `0`; a year outside 1900 to 9999 answers `null`), `reportOf(pack, idOrKind)` (a deep copy) and
+  `defaultsOf(pack)` (`PackDefaults`: currency, time zone, fiscal-year start month, locale). A day that is
+  not a real `YYYY-MM-DD` day is a `RangeError` in every lookup that takes one, checked before any work.
+- `report.ts`: `evaluateTaxReport(def, figures, currency)` and the types `TaxFigure` and `TaxReportLine`
+  (design P5). A sum box adds the figures its selectors match (a `null` purchase kind counts as `'none'`),
+  negated when `sign` is `credit`; `whole_units_toward_zero` truncates each sum box toward zero to a whole
+  multiple of `10 ** currencyDigits(currency)` and keeps minor units (SEK 1,000.50 = 100050 answers 100000);
+  `minor_units` does not round; a formula box adds and subtracts the rounded boxes in dependency order;
+  lines come in definition order, labels copied, never `-0`. It takes three arguments, as design P5 writes
+  it (the currency decides the digits). A box or `rounding` of the wrong shape throws `TypeError`; an
+  unknown or repeated box, a cycle or a total outside the safe integer range throws `RangeError`.
+- `testing.ts` (entry `./testing`, test code only): `FIXTURE_PACKS` (`xa`: country `XA`, `eu_vat`, engine
+  `pack`, a 20-account chart, three codes, one return of five boxes; `xu`: country `XU`, `us_sales_tax`,
+  engine `provider`, a 20-account chart, three regions with nexus rules, the two US-style reports; deep-frozen
+  copies of `fixtures/xa.json` and `fixtures/xu.json`) and `fixtureRegistry()` (a new registry of both on every
+  call). `XA` and `XU` are ISO user-assigned codes, never real countries, and not EU countries for
+  `isEuCountry` of `@erp/tax`; only this file may import `../fixtures/`.
+- `schema/country-pack.schema.json`: JSON Schema 2020-12 for the same format, stricter than P3's text where
+  that never refuses a valid pack (it has no `format` keyword, and its `$id` is on the reserved `.invalid`
+  domain). `ajv` (MIT, a dev dependency of this package only) checks it in a test; the package itself never
+  loads the schema or `ajv`.
+- Tests (`packages/country-packs/test`): `imports.test.ts` proves `src` imports only `@erp/money`, `@erp/tax`
+  and its own files; the cases run in the `browser` (happy-dom) project and, from files marked
+  `// @vitest-environment node`, in node. KC1 (`pnpm test packages/country-packs`, 21 December 2026): 18
+  files, 1547 tests passed; 222 validator cases (224 tests in each environment, one per issue code at least),
+  191 agreement fixtures valid or invalid for both the schema and `validatePack` (196 tests in each
+  environment; they fail when the two disagree), 37 condition tests, 161 lookup tests (rate-change days
+  included) and 48 hand-computed report cases (55 tests) in each environment.
 
 ## 7. Permissions
 

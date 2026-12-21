@@ -1421,3 +1421,35 @@ A notice is a reminder mail the sweep claims once per tenant and key (track T06B
 2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
 3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
 4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
+
+## Add a country pack
+
+A country pack is the data one country's accounting and invoicing need: chart of accounts, tax codes with
+dated rates, tax returns, invoice mentions, e-invoice formats and defaults (design: `docs/design/part-14.md`,
+P9; what is built: `docs/ARCHITECTURE.md` section 6e). Packs are JSON, reviewed, and ship with the code.
+
+1. Create `packages/country-packs/packs/<cc>/` (the ISO code in lower case) with the sections the country
+   needs, as JSON files imported with `with { type: 'json' }` (the form the package settled; the `.ts`
+   fallback of design P3 is not used): the pack's own members (`id`, `kind`, `countries`, `name`, `locale`,
+   `fiscalYear`), `tax`, `chart`, `reports`, `invoice`, `einvoice` and `exports`. Names come from the lists
+   of `src/vocabulary.ts` (account kinds, report lines, roles, rate classes, formats, number tokens);
+   money values are minor units; days are `YYYY-MM-DD`; rates are decimal percent texts.
+2. List `sources` (topic, source, `url`, `readOn`: the day you read it) for every fact that came from an
+   authority, and `note: 'from memory'` where a source could not be read. Set `version` (raised at every data
+   change) and `checkedOn` (the day the facts were last checked).
+3. Run `pnpm test packages/country-packs` until `validatePack` answers no issue for the pack (it reports
+   `{ path, code }`, codes in `PACK_ISSUE_CODES`; every role of `ACCOUNT_ROLE_KEYS` must be mapped to an
+   account of the chart).
+4. Add one line to `PACKS` in `src/registry.ts`: the pack object assembled from its JSON files. A layer
+   (such as `eu`) is listed the same way and named in a country pack's `extends`. `createRegistry` refuses a
+   pack with an issue, two packs for one country and an unknown or cyclic layer.
+5. Add `packages/country-packs/test/packs/<cc>.test.ts`: the rates on their change days (`rateOn`,
+   `taxCodesOn`), every role mapped, and the return's boxes on hand-computed cases (`evaluateTaxReport`).
+6. Change nothing else: no other package imports the pack by name; they ask `packFor(country)`.
+
+A country whose regime is not `eu_vat` or `us_sales_tax` needs the regime added once in `@erp/tax` (today
+`determineTax`; design P9 names it `determineSaleTax`), or the `provider` engine (rates from a provider,
+none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixtureRegistry()` from
+`@erp/country-packs/testing` (countries `XA`, EU-style, and `XU`, US-style). `XA` and `XU` are not EU
+countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
+goods) needs the real `se` pack (T14S) or a test registry of its own.

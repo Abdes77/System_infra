@@ -151,6 +151,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 
 ## Requirements
 
@@ -3685,3 +3688,65 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the staff routes `plans`, `billing-policies` and `trials` (T06BS05 row) and the client billing page, the days left of a trial and the signup offer and code step (T06BS10 row). Until they exist the procedures named in the runbook section are called directly.
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
+
+## Final build, track T14C
+
+Track T14C added `packages/country-packs` (`@erp/country-packs`): the format of a country pack (the data one
+country's accounting and invoicing need), a validator with a JSON Schema kept equal to it, a registry that
+resolves a country pack with the layers it extends (no fallback pack: an unknown country answers `no_pack`),
+the lookups (tax codes and rates on a day, legal mentions, nexus rules, reports, the 1099 threshold,
+defaults) and the arithmetic of a tax return. It depends on `@erp/money` and `@erp/tax` only and holds no real
+country. Nothing changes for people using the app, because no package imports it yet. T14S (Sweden and the EU
+layer), T14U (the United States) and T14K (packs in a workspace) come next. The package ships two fixture
+packs for tests, `XA` (EU-style, rates in the pack) and `XU` (US-style, rated by a provider), under
+`@erp/country-packs/testing`; both are ISO user-assigned codes and not EU countries for `isEuCountry`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14CS01 | Package skeleton | done |
+| T14CS02 | Format and vocabulary | done |
+| T14CS03 | Validator | done |
+| T14CS04 | JSON Schema | done |
+| T14CS05 | Registry and layers | done |
+| T14CS06 | Lookups and conditions (closed by T14CS06a) | done |
+| T14CS07 | Tax report arithmetic and fixtures | done |
+| T14CS08 | Harden | done |
+| T14CS09 | Acceptance (replaced by T14CS09a) | done |
+| T14CS10 | Documents describe the country-pack package as built | done |
+
+T14CS06a and T14CS09a are rescue steps: their gates failed only because `pnpm verify` ran past the 1,000 s
+cap, so they re-applied the patches of T14CS06 and T14CS09 unchanged. The acceptance `verify` suite of
+T14CS09 ran past its 1,000 s cap on time only (the entry of `docs/acceptance/suites.json` is `fail`, timed out
+at 1001.1 s with every test passing); the builder of T14CS09a ran `pnpm verify` in full and it exited 0 in
+1239 s (`autobuild/reports/T14CS09a.md`).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the acceptance suite timed out at the 1,000 s cap on time only; the full run of T14CS09a exited 0 in 1239 s |
+| `pnpm test:e2e` | exit 0, 190 passed, none failed, flaky or skipped, 21 December 2026 |
+| `pnpm check:selftest` | exit 0, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
+| `node tools/accept/run.mjs --floor` | the gate passed it (T14CS09) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 64.3 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/country-packs` | exit 0, 18 test files and 1547 tests passed: 222 validator cases, 191 agreement fixtures, 48 report cases, each in happy-dom and in node |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KC1 pack validation | 100 % of validator, schema and lookup cases; schema and validator agree on every fixture | not applicable (the package is new) | 1547 of 1547 tests pass: 222 validator cases (224 tests in each environment), 191 agreement fixtures (196 tests in each environment), 37 condition tests, 161 lookup tests, 48 report cases (55 tests) in each environment; schema and validator agree on all 191 | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB (`autobuild/kpi.json` of 19 December 2026, from `git show HEAD:autobuild/kpi.json` in the T14CS09 report) | navigation p95 64.3 ms, shell 317.25 kB | worse in reading, target still met: the shell is 9.64 kB larger and navigation 1.1 ms slower than main's reading; nothing imports `@erp/country-packs`, so the package cannot add bytes to the shell, and the difference comes from `main` merged into the track on 20 December 2026 (not measured apart) |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K2 permission matrix | 100% of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost or run twice | 0 failed of 5113, 0 jobs lost or run twice | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K7 template fixtures | 100% of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing). The 52 USPS codes
+and English names of `US_REGIONS` were written from knowledge, not from a source page (`Rule 14:` of
+T14CS01). The account kinds each report line accepts (`REPORT_LINE_KINDS`) are a default of this track,
+narrower than part 18 states; T18P and T18L compare them with `REPORT_LINES` of the ledger. The role-to-kind
+check (part 18's `role_kind`: a role mapped to an account of a fitting kind) is not made by `validatePack`;
+T14S and T18L make it (`checkChart`). Exemption codes are checked against the VATEX list under `eu_vat`
+only, so the exemption texts of a `us_sales_tax` pack are for T14U to confirm. The track adds no security
+finding.
