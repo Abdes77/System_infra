@@ -4,16 +4,7 @@
   "started_at": "2026-12-21T14:34:29Z",
   "runner": "01Mqro98R6t2eCzGyTmAwkbH",
   "lean": true,
-  "current": {
-    "id": "T14US05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "c5d6642e4d044bc68f874fd9ab8a231db2780c55",
-    "issued": false,
-    "issued_at": "2026-12-21T18:17:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T14US02": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "T14US05": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T18:20:49Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T14US06": {
       "status": "todo",
@@ -80,13 +75,5 @@
     "T14US09"
   ],
   "watchdog": "trig_0161kUepBpShwGVyRMF91HcY",
-  "runner_started_at": "2026-12-21T14:34:37Z",
-  "last_failure": {
-    "id": "T14US05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14US05.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T14US05.build.1.log",
-    "at": "2026-12-21T18:17:00Z"
-  }
+  "runner_started_at": "2026-12-21T14:34:37Z"
 }
