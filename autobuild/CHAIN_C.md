@@ -126,7 +126,7 @@ check-in it created itself).
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | trig_01CfdgafYbUA8FXHX8U1C4dD (:08) |
-| T15V | session_01Mqro967382VoTuHUdQwP4f | trig_01UoAJp5fHWcpAzwWCuLzKPE (:08) |
+| T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
 
 ## Where chain C is
 
@@ -275,5 +275,12 @@ check-in it created itself).
   message as leave to, so a second repair session (session_01Mqro95HqUzTKme9sdzFqj2, the same
   branch, brief allowing that one entry) makes repair 4. The first repair session no longer
   pushes to the branch.
+- 21 December 2026, 14:05 UTC: pull request 91's one re-run of `verify` was green (`e2e` green
+  on the first run), the head held main a011fca6, no `MERGE_LOCK`: T15V is merged into main as
+  f4d6a384 and answered "done"; its check-in is switched off. T14C was told that main moved
+  (merge main, quick checks, then its pull request). The second repair session merges main
+  f4d6a384 before it pushes repair 4 to pull request 92. Main's own `e2e` on f4d6a384 can be
+  red on `e2e/device/settings.spec.ts:44` until pull request 92 is in main; it is not re-run
+  for that. Nothing new can start from T15V alone (T15K also needs T14E, T14K and T14S).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
