@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-21 22:46: T06C merged (PR #71, 25c73fd5) after a clean-copy pass (verify 1,330 s, e2e 2,086 s, checks ok). T20E PR #99 now conflicts with the new main in code and frozen files (matrix.test.ts, contract-frozen.json, two docs), so it was sent back to merge main itself. One place was free, so T09A started (session_01LiNex31z7EWD94BdNFubvC): it ties with T09F for the most Fable lines in its spec, and T19C and T19S wait on it. T06D, T09F, T20C and T09E are next as places free up.
+
 - 2026-12-21 22:28: T06C verify passed on the clean-copy re-run (50,437 tests). Cause of the first failure, per T06C: its test setup never granted records.csv, so the result depended on file order. The fix (test files only, no assertion changed) follows as a PR after #71. Not holding #71 for it, nor for import-job.slow (ERP_SLOW_TESTS only, 1,200-row case "still busy after 2000 passes"), which T06C is investigating with a KL4 rerun; recorded as a finding. T20E PR #99 (aa17d3bf) passed the static checks (9 definers end in pg_temp; portal_domains is a platform table; no frozen change; removed preview-200 expect is now a stricter 401, reviewed in T20ES02); its clean-copy gate is queued after T06C.
 
 - 2026-12-21 21:42: T06C clean-copy gate (3564fc7f on main 94e5a6a5): verify failed, 1 file (T06C's own packages/server/test/limits/import-start.test.ts, 9 tests answering 404). The file passes 9/9 when run alone, so the cause is order or shared state in the full run. Sent to T06C to fix in code; verify re-run once in the clean copy. No merge until it passes.
