@@ -377,6 +377,23 @@ describe('the answer', () => {
     );
   });
 
+  it.each([
+    [201, STATE_CA],
+    [302, ''],
+  ])('maps a status that is no answer (%i) to unavailable', async (status, body) => {
+    await serve({ status, body });
+    expect(await driver().calculate(ACCOUNT, caRequest())).toEqual(
+      failed('unavailable', `http_${status}`),
+    );
+  });
+
+  it('maps stripe_tax_inactive on a 4xx other than 400 to not_registered too', async () => {
+    await serve({ status: 403, body: TAX_INACTIVE });
+    expect(await driver().calculate(ACCOUNT, caRequest())).toEqual(
+      failed('not_registered', 'stripe_tax_inactive (invalid_request_error/stripe_tax_inactive)'),
+    );
+  });
+
   it('maps a 200 body that is not JSON to unavailable (bad_json)', async () => {
     await serve({ status: 200, body: '<html>maintenance</html>' });
     expect(await driver().calculate(ACCOUNT, caRequest())).toEqual(
