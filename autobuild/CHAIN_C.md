@@ -137,6 +137,15 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
   touch. So the two tracks start now from T14C's head 977cca56 (which holds `main` f4d6a384)
   and not at the merge. If pull request 93 should change before it merges, they get the change
   with `main` at their closing, like every track.
+- 21 December 2026 (pull requests checked side by side): GitHub's checks take 35 minutes and
+  each merge sent the next pull request back for a merge of main and another 35 minutes. From
+  now on the next branch in line merges the head of the pull request before it (which holds
+  main) and its checks run at the same time. The merges stay strictly in order, one after the
+  other. "Contains the current main" is then read as: a trial merge of `origin/main` into the
+  head changes no file (`git merge-tree --write-tree <head> origin/main` gives the head's own
+  tree), so the merge commit GitHub makes has exactly the tree its checks ran on; and the
+  pull request's diff against main holds only its own work. If a pull request ahead changes,
+  those behind merge again.
 
 ## Check-ins the chain session created
 
@@ -319,5 +328,13 @@ check-in it created itself).
   `claude/keen-brahmagupta-qnntx5` (main f4d6a384, T14C's head 977cca56 and this file), on
   `claude/final-build-t14s` and `claude/final-build-t14u`. Running now: T14E, T17P, T18P, T14S,
   T14U and the second repair session; waiting on GitHub: pull requests 93 (T14C) and 92.
+- 21 December 2026, 14:25 UTC: T18P reported ready at d83bb9aa (12 of 12 steps; e2e 190
+  passed; verify 47,782 passed and 1 failed, main's `tools/db/prune-test-tenants.test.ts`
+  case (d) under load, whose time grows with the test tenants of the local database). It
+  passed the chain session's checks (new package `packages/ledger` only, no migration, nothing
+  deleted, the cp437 table in `THIRD_PARTY.md`). It was told to rebuild its local test
+  database and run the full verify once more, and to wait for the head of pull request 92.
+  Order of merges: 93 (T14C), 92 (repairs, merges T14C's head before its push), then T18P
+  (merges 92's head).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
