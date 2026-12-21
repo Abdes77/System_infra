@@ -497,5 +497,13 @@ check-in it created itself).
   repair by chain C (chain B's file, its repair is on the way). Main is red, so nothing of
   chain C merges until that repair is in main; then T14S and T14E merge main once more.
   T14E goes on with its merge of 25c73fd5 and counts failures of that one file as main's.
+- 21 December 2026, 23:25 UTC (check-in): main is still 25c73fd5 and red. Chain B's repair is
+  open as pull request 103 ("T06C: fix the import tests that turned main red"); its pull
+  requests 99 (T20E) and 102 (T11E) wait behind it. T14E's merge of main is running; T14S
+  waits. Also open, not chain C's and not touched: pull request 101, "Coordination of the
+  build chains: one board, one lane into main (proposed)" (`autobuild/COORDINATION.md`, a
+  board on the branch `claude/coord`, chain B proposed as keeper of main). Its own text says
+  nothing is switched on by its merge and that the owner tells each chain's conversation to
+  join; until the person in this conversation says so, chain C keeps the rules of this file.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
