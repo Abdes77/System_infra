@@ -178,5 +178,11 @@ check-in it created itself).
   reports to the chain session, which opens and merges its pull request by the same rule as a
   track's. Left alone: the tenant isolation tests that fail now and then (inbox, oauth, print
   case 8) and the 5 s cases on slow runners.
+- 21 December 2026, 11:12 UTC: the same run's `e2e` failed too, on one browser test T15J does
+  not touch (T15J only adds to `packages/tax`, which no app imports):
+  `e2e/device/settings.spec.ts:44`, the keyboard walk to the menu item "Data on devices" never
+  focused it (189 others passed). Both failed jobs were re-run once (attempt 2). The repair
+  session was given this test as a third repair (wait for the focus to move before the next
+  key press; keyboard only, assertions kept).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
