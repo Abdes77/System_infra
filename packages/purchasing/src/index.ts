@@ -45,6 +45,13 @@ export {
   roundDiv,
 } from './math.ts';
 export {
+  checkPayment,
+  type PaymentCheck,
+  type PaymentState,
+  paymentStateOf,
+} from './payables.ts';
+export { type SuggestInput, suggestQuantity } from './suggest.ts';
+export {
   type DeterminePurchaseInput,
   type DeterminePurchaseResult,
   determinePurchaseTax,
