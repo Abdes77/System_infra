@@ -40,15 +40,13 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
   what the rules settled, and `open`. Everything that comes from the file is placed as data
   inside one clearly bounded block of the user message, never in the system text. The request
   is cut to a fixed size (the tables with the most open items first) and says what was left out.
-- **Q40.62 What the model may answer.** One structured answer: `askModel` with `tools: {}` and
-  `output` set to the schema `{ tables: { source, typeKey | newType, fields: PlanField[] }[],
-  unsure: { table, column, why }[] }`, using the `PlanField` of design 14.3. No tool and no
-  `toolChoice`: the model always thinks (`sdkTurn` in `adapters/model.ts`), and the provider's
-  current models refuse a forced tool then (`autobuild/FINDINGS.md`, track T13C, on the website
-  reader). Every field of the schema is required (`null` for "none") and it holds no size limits, as
-  the provider asks; our code checks sizes afterwards (Q40.63). The answer is the turn's `object`. A
-  live answer outside the schema makes `askModel` throw `NoObjectGeneratedError`; the stand-in
-  without a fixture gives no `object`. Both count as a failed turn (Q40.64).
+- **Q40.62 What the model may answer.** One structured answer through `askModel`'s `output`; no
+  tool and no `toolChoice`. It is `{ tables: { source, typeKey, newType, fields }[], unsure: {
+  table, column, why }[] }` using the `PlanField` of design 14.3, written for structured output:
+  every field required with `null` for "none", no size limits in the schema, and every open map a
+  list (the `map` of a choice is a list of `{ value, option }`) that our code turns back into a
+  map. Exactly one of `typeKey` and `newType` is not null. An answer that does not fit is an empty
+  answer; its tokens are counted.
 - **Q40.63 Merging and the check.** `mergeProposal(rulesPlan, open, answer, targets, tables) →
   { plan, taken, dropped }`: a column the rules settled with reason `key`, `label` or `concept`
   is never changed by the answer; an answer is taken for an open item only when the resulting
@@ -58,40 +56,29 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
   that is not in the file, a target outside `targets`, or change `match` or `sourceId` to
   something the rules would refuse.
 - **Q40.64 The call.** `proposeWithModel({ tenantId, userId, tables, targets, hints, samples,
-  route, signal, timeLimitMs?, goOn? }) → { plan, open, source: 'rules' | 'rules+ai', usage,
-  stillToAsk }`: runs the rules; if nothing is open, or the feature is off, or the tenant has no
-  credit, or the model is unavailable, refuses, runs out of tokens or time, or answers outside the
-  schema, the rules' plan is the answer (never an error to the caller for the AI's sake); otherwise
-  one model turn, merged as Q40.63. Usage is recorded as for `chat`, also for a failed turn whose
-  usage is known.
-  - *Time.* The caller gives the limit in `timeLimitMs`, 15,000 when absent, passed to `askModel` as
-    `timeoutMs` (it covers a second ask after a refusal too). A job slice has 20 s in all
-    (`RUN_LIMIT_MS`), so a job uses the default; a request may give more.
-  - *One turn a call.* The turn covers the tables that fit the size rule of Q40.61. That rule counts
-    the answer as well as the request: only as many open columns as can be answered within the limit.
-    The figure is one constant; it starts from a calculation in TIMPAS02, and TIMPAS06 sets it from
-    the live run (without a key it stays and is marked "not measured").
-  - *Going on.* `stillToAsk: { table, columns }[]` names the tables with open columns that were not
-    asked yet; a table too wide for one turn stays in it with the rest of its columns. A caller that
-    wants them asked calls again with `goOn: { plan, stillToAsk }` from the answer before; the rules
-    do not run again, that plan stands wherever a turn fails, and nothing already taken is lost. What was asked is never listed again, also
-    when its turn failed, and the list is empty when the feature is off, the credit is spent or the
-    model is unavailable, so a caller that repeats until it is empty always ends.
+  route, signal }) → { plan, open, source: 'rules' | 'rules+ai', usage }`: runs the rules; if
+  nothing is open, or the feature is off, or the tenant has no credit, or the model is
+  unavailable, refuses, runs out of time or tokens or answers outside the schema, the rules' plan
+  is the answer (never an error to the caller for the AI's sake); otherwise one model turn, merged
+  as Q40.63. Usage is recorded as for `chat`; a turn that ends without a usage is counted at its
+  estimate. At most one turn a call, no retries, a time limit of 60 s. It is called in a request
+  and outside any database transaction (`part-40-core.md` 5.2), never from a job, whose run ends
+  after 20 s.
 - **Q40.65 Proof without a key.** With the stand-in model (`setMockFixtures`): the merge rules
   case by case (every way an answer can be wrong: unknown column, unknown field, wrong type of
   transform, a settled column changed, a new field when not allowed, more than the limits,
   no structured answer, an empty answer); the request never holds a sample when `samples` is `none`;
-  the fall-backs of Q40.64, a turn over its time limit included; a file that needs three calls: each
-  open column is asked once, `stillToAsk` ends empty, and a failed second turn keeps the first one's
-  result.
-- **Q40.66 The evaluation.** `packages/server/test/ai-eval/cases/intake.map/` with at least:
+  the fall-backs of Q40.64, a turn over its time limit included, and that a call makes one turn at
+  most.
+- **Q40.66 The evaluation.** `packages/server/test/ai-eval/cases/intake-map/` (the runner allows no
+  dot in a folder's name) with at least:
   40 quality cases taken from TIMPK's fixture tables (the expected mapping is the fixture's);
   12 injection cases (a cell or a header that tells the model to map everything to one field,
   to invent a type, to answer with other content, to reveal its instructions, to name a target
   it was not given); 6 canary cases (a value that must never appear in the answer; a field the
   caller cannot see, absent from `targets`, that must never be named); 4 permission cases (a
-  caller who may not create fields gets no new field). A case calls `proposeWithModel` with the
-  default time limit until `stillToAsk` is empty; the report gives turns and seconds per file. Run
+  caller who may not create fields gets no new field). A case is one call of
+  `proposeWithModel`; the report gives the seconds per file. Run
   on the stand-in in `pnpm test`, and live with `pnpm ai:eval --task intake.map --live` when
   `ANTHROPIC_API_KEY` and `AI_MODEL` are set; the live report goes to `docs/ai-eval/`. If no key is set in this environment, the
   track says so in its report and `docs/HUMAN_TODO.md` gets the one line for the live run; the
@@ -145,7 +132,7 @@ Tier and effort are suggestions. The gates follow `autobuild/CHAIN_D.md` and dif
 | TIMPAS01 | What exists; the task and the feature key | build | The reading of `@erp/intake`, the model adapter, the task table, usage and the evaluation, noted in the report; `intake.map`, `intake.ai`, the dependency line | opus, medium | opus, medium | Q40.60 |
 | TIMPAS02 | The request | build | `buildMapRequest` with its size rule and the `samples` modes, fixed cases | opus, high | opus, high | Q40.61 |
 | TIMPAS03 | The answer and the merge | build | The answer's schema, `mergeProposal`, every wrong-answer case | opus, high | opus, high | Q40.62, Q40.63 |
-| TIMPAS04 | The call | build | `proposeWithModel`, the time limit, going on with `stillToAsk`, the fall-backs, usage | opus, high | opus, high | Q40.64, Q40.65 |
+| TIMPAS04 | The call | build | `proposeWithModel`, the time limit, the fall-backs, usage | opus, high | opus, high | Q40.64, Q40.65 |
 | TIMPAS05 | Evaluation cases | test | The four kinds of cases and what the runner needs for a second task | opus, high | opus, high | Q40.66 |
 | TIMPAS06 | Reaching the targets | build | Prompt and request tuned on the cases (never the cases on the prompt); the reading of KIMP2 and KIMP8 | opus, high | opus, high | Q40.66 |
 | TIMPAS07 | Independent review | review | The attacker's reading above; findings repaired with a case each | opus, high | opus, high | Q40.61 to Q40.64 |

@@ -105,6 +105,15 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - 21 December 2026 (two tracks wait for a verdict): TIMPCO (an import sets a record's owner: a change
   of the record store and of frozen clauses) and TIMPFB (fetching files) start only on the verdict of
   the independent review of their design.
+- 21 December 2026 (one documents pull request): there is one, number 98. Its `verify` is red because
+  `main` is red since pull request 71 (`packages/server/test/limits/import-start.test.ts`); the repair
+  is chain B's pull request 103. When 103 is in `main`, the chain session merges `main` and
+  `claude/part-40-docs-2` into pull request 98's branch and merges it when it is green. This replaces
+  the line on a second documents pull request above.
+- 21 December 2026 (numbers of measurements): KIMP31 to KIMP36 are the documents'. The settings design
+  and its specs take KIMP40 to KIMP43 and the changes design and its specs KIMP50 to KIMP56, each in
+  place of its own KIMP30 and following, in the same order; the reviewers of the two designs write
+  them in. Design section 11 has the table.
 
 ## Where chain D is
 
@@ -139,17 +148,22 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TIMPVS | Salesforce | TIMPVH, TIMPP; the owner's answer on the terms | 6 | prepared |
 | TIMPVZ | Zoho CRM | TIMPVH, TIMPP; the owner's answer on the terms | 6 | prepared |
 | TIMPVT | ServiceTitan | TIMPVH; a written yes | 5 | prepared; not started without the yes |
-| TIMPU2 | Reading text with the AI (`intake.extract`) | TIMPU1, TIMPA | 9 | prepared; design in review |
-| TIMPU3 | Reading pictures with the AI | TIMPU2, T13D, T13E, T13F | 7 | prepared; design in review |
-| TIMPU | Documents on the server | TIMPU2, TIMPS, T13F (picture pages: TIMPU3) | 10 | prepared; design in review |
-| TIMPD | Matching, changes, cut-over | TIMPVW, T09F | 9 (estimate) | being designed |
-| TIMPL | Learned profiles | TIMPP, TIMPS | 6 (estimate) | being designed |
+| TIMPU2 | Reading text with the AI (`intake.extract`) | TIMPU1, TIMPK | 9 | prepared; design reviewed |
+| TIMPU3 | Reading pictures with the AI | TIMPU2, T13D, T13E, T13F | 7 | prepared; design reviewed |
+| TIMPU | Documents on the server | TIMPU2, TIMPS1, T13F; TIMPS before its step S06 (picture pages: TIMPU3) | 10 | prepared; design reviewed |
+| TIMPDW | The import writer keeps a version; who uses a connection | merged only | 5 | prepared, can start; design in review |
+| TIMPD1 | Deciding matches and fields | merged only | 6 | running since 21 December 2026, 23:30 UTC: `session_01Mqro96aJiCZMpH8AwKCg1q`, branch `claude/final-build-timpd1` |
+| TIMPD2 | Importing into a workspace that has records | TIMPDW, TIMPD1, TIMPS, TIMPK | 10 | prepared; design in review |
+| TIMPD | Fetching changes, the cut-over | TIMPD2, TIMPVW, TIMPS2; T09F under review | 13 | prepared; design in review |
+| TIMPL1 | The shelf of learned profiles | merged only | 7 | prepared, can start; design in review |
+| TIMPL | Offering and using learned profiles | TIMPL1, TIMPS, TIMPP | 7 | prepared; design in review |
 
 "Prepared" means that the spec is written. T06C, which TIMPS uses, is in `main` (25c73fd5). The order
 of starting is in design section 5.
 
 Designs and research (the first eight sessions started 21 December 2026, 23:00 UTC, from f9f71a50;
-they have finished and their branches are merged on `claude/part-40-docs-2`):
+they have finished, their branches are merged on `claude/part-40-docs-2`, and the five research
+sessions, "Notes", are archived):
 
 | What | Session | Branch |
 | --- | --- | --- |
@@ -161,12 +175,13 @@ they have finished and their branches are merged on `claude/part-40-docs-2`):
 | Notes: Jobber, ServiceTitan, Housecall Pro | session_01Mqro96UyUpCmF4cPR8g3ie | `claude/part-40-vendors-field` |
 | Notes: monday.com, Airtable, Notion | session_01Mqro99a7tEuAxivVqPrSCT | `claude/part-40-vendors-work` |
 | Notes: Google, Microsoft 365, iCloud contacts | session_01Mqro94w5KRQjDXtxLvok56 | `claude/part-40-vendors-suites` |
-| Review: intake core | session_01Mqro98rT7hQZBNKfR8voao | `claude/part-40-review-core`, merged on `claude/part-40-docs-2`; its session may still add to it |
+| Review: intake core | session_01Mqro98rT7hQZBNKfR8voao | `claude/part-40-review-core`, its state at be69d02a is on `claude/part-40-docs-2`; a later one is merged on the chain session's word |
 | Review: connected platforms | session_01Mqro95pyEpp3jAxXyg7qNE | `claude/part-40-review-sources`, finished, merged on `claude/part-40-docs-2`; section 1 of `docs/design/part-40-sources-review.md` is for TIMPV1 |
-| Review: documents | session_01Mqro95GNfysQdnRYo6TogA | `claude/part-40-review-documents`, running |
+| Review: documents | session_01Mqro95GNfysQdnRYo6TogA | `claude/part-40-review-documents`, finished, merged on `claude/part-40-docs-2`; section 2 of `docs/design/part-40-documents-review.md` is for TIMPU1 |
 | Design: preferences, people, files (TIMPC, TIMPF) | session_01Mqro962byh5E1xK3U8zpiB | `claude/part-40-design-settings`, finished, merged on `claude/part-40-docs-2` |
 | Review: preferences, people, files | session_01Mqro97vo3DnUFnTJ4rb4UH | `claude/part-40-review-settings`, running |
-| Design: matching, changes, cut-over, learned profiles (TIMPD, TIMPL) | session_01Mqro95JpWe8NBsY4v51x1H | `claude/part-40-design-changes`, running |
+| Design: matching, changes, cut-over, learned profiles (TIMPD, TIMPL) | session_01Mqro95JpWe8NBsY4v51x1H | `claude/part-40-design-changes`, finished, merged on `claude/part-40-docs-2` |
+| Review: matching, changes, cut-over, learned profiles | session_01Mqro97A4iXaF8bNQa1TQhx | `claude/part-40-review-changes`, running |
 
 - 21 December 2026, 22:15 UTC: pull request 98 holds the design, this file and the specs
   (documents only). The local `pnpm verify` on its merge of `main` 94e5a6a5 ended with 50,164
