@@ -487,5 +487,15 @@ check-in it created itself).
   For that merge it keeps both tracks' work, records the frozen merge, makes its `money.*`
   procedures meet T06C's limit rules and its `quota-sites` check, has the resolution reviewed
   by an agent that sees only the merge, and runs K1, K2 and one full `pnpm verify`.
+- 21 December 2026, 23:25 UTC: T14S merged main 25c73fd5 without a conflict (head 47f60186,
+  quick checks exit 0). GitHub's `verify` on pull request 100 is red on that head, and not by
+  T14S: the nine cases of `packages/server/test/limits/import-start.test.ts` (T06C's file) fail,
+  nothing else (51,006 passed), and main's own `verify` on 25c73fd5 fails on the same nine.
+  Chain B's log (23:17) names the cause (a test setup that never grants `records.csv`, so the
+  result depends on file order) and says T06C pushes the repair as an urgent pull request.
+  One comment on pull request 100 says so; no re-run (it would fail the same way) and no
+  repair by chain C (chain B's file, its repair is on the way). Main is red, so nothing of
+  chain C merges until that repair is in main; then T14S and T14E merge main once more.
+  T14E goes on with its merge of 25c73fd5 and counts failures of that one file as main's.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
