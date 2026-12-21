@@ -1515,3 +1515,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S081 | K6 | navigation p95 51.2 ms; shell 317.24 kB gzip | target met; visited p95 51.2 ms, hovered p95 38.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T15J-merge | K6 | navigation p95 58.5 ms; shell 317.24 kB gzip | target met; visited p95 58.5 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 72.4 ms; shell 317.25 kB gzip | target met; visited p95 72.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T14SS08 | KC2 | 510 tests of test/packs/se.test.ts passed; 48 hand-computed return cases; eu and se sound | target met |
+| 2026-12-21 | T14SS08 | K6 | navigation p95 68 ms; shell 317.24 kB gzip | target met; visited p95 68 ms, hovered p95 39.7 ms; browser test e2e/perf/navigation.spec.ts |
