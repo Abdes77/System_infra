@@ -4,16 +4,7 @@
   "started_at": "2026-12-20T22:17:39Z",
   "runner": "01Mqro971MqhCLrdtRk62Cnb",
   "lean": true,
-  "current": {
-    "id": "T15JS05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "6e20eb22b09b27a53d67c2613a0bf218c3b1ca9a",
-    "issued": false,
-    "issued_at": "2026-12-21T04:33:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15JS01": {
       "status": "todo",
@@ -45,8 +36,12 @@
       "review": "applied"
     },
     "T15JS05": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T05:58:14Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T15JS06": {
       "status": "todo",
@@ -81,13 +76,5 @@
     "T15JS08"
   ],
   "watchdog": "trig_01ENCsundRvhuwkREXWr6CQ2",
-  "runner_started_at": "2026-12-20T22:17:48Z",
-  "last_failure": {
-    "id": "T15JS05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T15JS05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nreport line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing",
-    "log": "autobuild/logs/T15JS05.build.1.log",
-    "at": "2026-12-21T04:33:27Z"
-  }
+  "runner_started_at": "2026-12-20T22:17:48Z"
 }

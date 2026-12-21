@@ -152,15 +152,20 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
   });
 
   describe('table sizes', () => {
-    it('has at least 80 SALE_CASES, 44 NEXUS_CASES and 24 SALE_INPUT_CASES, each why unique', () => {
-      expect(typeof window).toBe(windowType);
-      expect(SALE_CASES.length).toBeGreaterThanOrEqual(80);
-      expect(NEXUS_CASES.length).toBeGreaterThanOrEqual(44);
-      expect(SALE_INPUT_CASES.length).toBeGreaterThanOrEqual(24);
-      for (const table of [SALE_CASES, NEXUS_CASES, SALE_INPUT_CASES]) {
+    const sizes: [string, readonly { why: string }[], number][] = [
+      ['SALE_CASES', SALE_CASES, 80],
+      ['NEXUS_CASES', NEXUS_CASES, 44],
+      ['SALE_INPUT_CASES', SALE_INPUT_CASES, 24],
+    ];
+    it.each(sizes)(
+      '%s has at least its minimum of rows, each why unique and not empty',
+      (_name, table, minimum) => {
+        expect(typeof window).toBe(windowType);
+        expect(table.length).toBeGreaterThanOrEqual(minimum);
+        expect(table.every((c) => c.why.trim() !== '')).toBe(true);
         expect(new Set(table.map((c) => c.why)).size).toBe(table.length);
-      }
-    });
+      },
+    );
   });
 
   describe('SALE_CASES', () => {
