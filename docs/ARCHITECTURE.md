@@ -1017,6 +1017,13 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
 `vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
 `StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
 
+Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
+`nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
+`NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
+exists (T15K removes it). `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
+(invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
+yet, so the app does not use the new code.
+
 - `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
   `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
   present); types only.
@@ -1068,6 +1075,37 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
   `calculateDocument(lines)` (line nets, breakdown ordered by category in code-unit order then
   rate as a number, `netTotal`, `taxTotal`, `total`; rates are normalized, so `'25'` and `'25.00'`
   are one row; never `-0`). The type `TaxCalcErrorCode` stays out of `index.ts`.
+- `sale.ts` (track T15J): `SaleTaxInput`, `SaleTaxResult` and `determineSaleTax(input)`, which first
+  runs `checkSaleInput` (contract 2.1: `TypeError` for a missing part, `RangeError` for a malformed
+  value; the US address fields are read only for a US location, that is regime `us_sales_tax` and
+  buyer country `US` or `null`; a region is `^[A-Z]{2}$`, a postal code 1 to 10 characters and not
+  blank, a blank tax class is refused, `regionHasSalesTax` must be given for a US region, the
+  registrations follow the check of `1501_tax_registrations.sql` and a hole in them is a
+  `TypeError`). Regime `eu_vat` goes through `determineTax` unchanged (the seller's registrations
+  without `us_sales_tax`, the buyer's country and number, `item.supply`) and its answer becomes
+  `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
+  `us_sales_tax` decides in this order: a seller outside the US is `regime_not_supported`; a buyer
+  country `null` counts as `US`; a buyer abroad is `us_export` (engine `none`), except a digital class
+  sold to an EU consumer (no number, or `vatValid: false`), which is `regime_not_supported`; a US
+  buyer without a region is `buyer_region_required`; a state whose pack says no sales tax is
+  `us_no_sales_tax`; a state without a `us_sales_tax` registration is `us_not_registered`; otherwise
+  `engine: 'provider'` with the jurisdiction and `us_destination`, so the tax provider (T15U) computes
+  the tax. Every `none` answer carries `US_NT`, the pack's "no tax collected" code, read through
+  `find('US', { category: 'O' })` (`null` when absent). `US_DIGITAL_TAX_CLASSES` is
+  `electronically_supplied_services`, `software_as_a_service` and `digital_goods`, the ids the US pack
+  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult` so
+  `determine.ts` stays unchanged; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
+  file for tests only. The caller passes the registrations valid on the tax day and sets the supply
+  from the pack's tax class.
+- `nexus.ts` (track T15J): `NexusRuleInput`, `NexusPeriodKind`, `NexusRange`, `NexusTotal`,
+  `nexusPeriod(rule, day)` and `nexusStatus(rule, totals)`. A pack's nexus rule is assignable to
+  `NexusRuleInput`. `nexusPeriod` answers the ranges to add up for one of four periods:
+  `current_or_previous_calendar_year` (the current range first), `previous_calendar_year`,
+  `rolling_12_months` (from the day after the same day a year earlier, 29 February read as 28
+  February) and `previous_four_quarters`. `nexusStatus` checks every total first, then answers
+  `{ reached, range }` for the first total in the given order that reaches the thresholds (`or` or
+  `and`; a rule with both thresholds `null` is never reached; negative sales are allowed). The
+  calendar is written by hand, days of 1900 to 9999, with no `Date`.
 - Tests (KT1): `calc.test.ts` (the `browser` project, happy-dom) and `calc.node.test.ts`
   (`// @vitest-environment node`) run the same 210 fixed cases of `calc-cases.ts` in both
   environments; `calc-table.test.ts` checks the table against the reference without importing the
