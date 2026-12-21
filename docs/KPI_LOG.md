@@ -1516,3 +1516,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T14ES03 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-21 | T14ES11 | K6 | navigation p95 65.2 ms; shell 318.65 kB gzip | target met; visited p95 65.2 ms, hovered p95 34.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T14ES11 | K6 | navigation p95 92.3 ms; shell 318.65 kB gzip | target met; visited p95 92.3 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T14ES11 | K6 | navigation p95 86.3 ms; shell 318.65 kB gzip | target met; visited p95 86.3 ms, hovered p95 67.7 ms; browser test e2e/perf/navigation.spec.ts |

@@ -3,11 +3,10 @@
 // `money.currencies`, a `money.*` change invalidates both, and `useTotals` sends `convert` only
 // with the feature.
 import { type MoneyState, useMoney, useTotals } from '@erp/blocks';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moneyContextKey, moneyRatesKey } from '../../src/data/keys.ts';
-import { invalidateMoney } from '../../src/data/money.ts';
-import type { RuntimeApi } from '../../src/index.ts';
+import { invalidateMoney, type RuntimeApi } from '../../src/index.ts';
 import {
   type Fn,
   fakeApi,
@@ -16,6 +15,7 @@ import {
   meOf,
   mountRuntime,
   seen,
+  tick,
 } from '../data/helpers.tsx';
 
 let mounted: Mounted | undefined;
@@ -101,7 +101,37 @@ describe('money.context', () => {
     });
     expect(context).toHaveBeenCalledTimes(1);
   });
+
+  it('is not asked again by a later caller within five minutes, and is after them', async () => {
+    const { api, context } = withMoney(['core']);
+    mounted = await mount(api, <Later />);
+    expect(context).toHaveBeenCalledTimes(1);
+    await tick(4 * 60_000);
+    await act(async () => addCaller());
+    await flush();
+    expect(context).toHaveBeenCalledTimes(1);
+    await act(async () => dropCaller());
+    await tick(2 * 60_000);
+    await act(async () => addCaller());
+    await flush();
+    expect(context).toHaveBeenCalledTimes(2);
+  });
 });
+
+let addCaller: () => void = () => {};
+let dropCaller: () => void = () => {};
+/** One block that reads money (with rates) from the start, and a second one mounted on demand. */
+function Later() {
+  const [second, setSecond] = useState(false);
+  addCaller = () => setSecond(true);
+  dropCaller = () => setSecond(false);
+  return (
+    <>
+      <MoneyProbe rates />
+      {second ? <MoneyProbe rates /> : null}
+    </>
+  );
+}
 
 describe('money.rates.table', () => {
   it('is asked only with rates: true and the feature money.currencies', async () => {
@@ -124,6 +154,21 @@ describe('money.rates.table', () => {
       context: CONTEXT,
       rates: { base: 'EUR', day: '2026-12-18', rates: { USD: { rate: '0.9', stale: true } } },
     });
+  });
+
+  it('stays fresh for one hour for a later caller, and is asked again after it', async () => {
+    const { api, table } = withMoney(['core', 'money.currencies']);
+    mounted = await mount(api, <Later />);
+    expect(table).toHaveBeenCalledTimes(1);
+    await tick(59 * 60_000);
+    await act(async () => addCaller());
+    await flush();
+    expect(table).toHaveBeenCalledTimes(1);
+    await act(async () => dropCaller());
+    await tick(2 * 60_000);
+    await act(async () => addCaller());
+    await flush();
+    expect(table).toHaveBeenCalledTimes(2);
   });
 });
 
