@@ -1243,10 +1243,10 @@ result types stay inside their modules. No function changes its input; every obj
 - `calculate.ts`: `PurchaseCalcLine`, `PurchaseRow`, `PurchaseCalculation`, `calculatePurchase`,
   `applyStatedTax` and `allocate` (D17). `calculatePurchase` gives one row per code id, ordered by code
   then id; a domestic code gets charged VAT `applyPercent(taxable, rate)`, a code with a kind gets
-  self-assessed VAT at its `selfRate` and no charged VAT; `total = netTotal + taxTotal`, so
+  self-assessed VAT at its `selfRate` (`not_a_number` when that is null) and no charged VAT; `total = netTotal + taxTotal`, so
   self-assessed VAT is not owed to the supplier. Every row's rate must parse, and two lines of one code
   id with different `selfRate` strings are `out_of_range`. `applyStatedTax(calc, stated, lineCount)`
-  accepts a stated VAT equal to the computed one, otherwise accepts a difference of at most `max(1,
+  throws `out_of_range` when `lineCount` is not a whole number from 0, then accepts a stated VAT equal to the computed one, otherwise accepts a difference of at most `max(1,
   lineCount)` minor units and puts it on the domestic row (rate above 0) with the largest absolute VAT
   (ties: the first), else `tax_mismatch` with the difference. `allocate(parts, target)` adds the
   difference to the target on the part with the largest absolute value (ties: the first).
