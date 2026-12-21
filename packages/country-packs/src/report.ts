@@ -62,9 +62,9 @@ function safe(value: number, box: string): number {
 /**
  * Evaluates a tax return (design part 14, P5) on the ledger's tax figures.
  *
- * - `def` must be a `ReportDef` of kind `tax_return` (`TypeError` otherwise); `figures` an array of
- *   objects (`TypeError`); `currency` must pass `isCurrency` and every `amount` must be a safe
- *   integer (`RangeError` otherwise).
+ * - `def` must be a `ReportDef` of kind `tax_return` with a known `rounding` (`TypeError`
+ *   otherwise); `figures` an array of objects (`TypeError`); `currency` must pass `isCurrency`
+ *   and every `amount` must be a safe integer (`RangeError` otherwise).
  * - A sum box adds every figure matched by at least one of its selectors, each figure once per
  *   box. A selector matches when `role` is equal and each list it has (`categories`,
  *   `rateClasses`, `purchaseKinds`, where a `null` purchase kind counts as `'none'`) contains the
@@ -87,6 +87,10 @@ export function evaluateTaxReport(
 ): TaxReportLine[] {
   if (!isObject(def) || def.kind !== 'tax_return' || !Array.isArray(def.boxes)) {
     throw new TypeError('evaluateTaxReport needs a report definition of kind tax_return');
+  }
+  // An unknown rounding would otherwise answer unrounded amounts without a word.
+  if (def.rounding !== 'whole_units_toward_zero' && def.rounding !== 'minor_units') {
+    throw new TypeError(`unknown rounding of a tax return: ${String(def.rounding)}`);
   }
   if (!Array.isArray(figures)) throw new TypeError('evaluateTaxReport needs an array of figures');
   if (typeof currency !== 'string' || !isCurrency(currency)) {

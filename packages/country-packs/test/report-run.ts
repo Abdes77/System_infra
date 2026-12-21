@@ -71,6 +71,10 @@ export function registerReportTests(windowType: 'object' | 'undefined'): void {
       expect(() => evaluateTaxReport([] as unknown as ReportDef, [], 'SEK')).toThrow(TypeError);
       const noBoxes = { ...SIMPLE, boxes: undefined } as unknown as ReportDef;
       expect(() => evaluateTaxReport(noBoxes, [], 'SEK')).toThrow(TypeError);
+      for (const rounding of [undefined, 'whole_units', 'WHOLE_UNITS_TOWARD_ZERO']) {
+        const badRounding = { ...SIMPLE, rounding } as unknown as ReportDef;
+        expect(() => evaluateTaxReport(badRounding, [fig(-150)], 'SEK')).toThrow(TypeError);
+      }
       expect(() => evaluateTaxReport(SIMPLE, null as unknown as TaxFigure[], 'SEK')).toThrow(
         TypeError,
       );
