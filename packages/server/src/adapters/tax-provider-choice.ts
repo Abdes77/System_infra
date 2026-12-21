@@ -8,7 +8,7 @@
 // refused outside APP_ENV=test, as `setEgressForTests` in `egress.ts`.
 import { type TaxProvider, taxProviderChoice } from './tax-provider.ts';
 import { fakeTaxProvider } from './tax-provider-fake.ts';
-import { stripeTaxProvider } from './tax-provider-stripe.ts';
+import { stripeTaxKeyUsable, stripeTaxProvider } from './tax-provider-stripe.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -50,7 +50,7 @@ export function taxProviderAdapter(env: Env = process.env): TaxProvider {
 /**
  * The start-up check: throws an `Error` that names the variable (never a value) when TAX_PROVIDER is
  * invalid, when it is `fake` in production, or when the choice is `stripe` and STRIPE_TAX_API_KEY is
- * empty. It does not look at the test seam: a process that starts must be able to run for real.
+ * empty or holds a space or control character. It does not look at the test seam: a process that starts must be able to run for real.
  */
 export function assertTaxProviderConfig(env: Env = process.env): void {
   let choice: 'stripe' | 'fake';
@@ -64,18 +64,27 @@ export function assertTaxProviderConfig(env: Env = process.env): void {
         : 'TAX_PROVIDER must be stripe or fake',
     );
   }
-  if (choice === 'stripe' && (env.STRIPE_TAX_API_KEY ?? '').trim() === '') {
+  if (choice !== 'stripe') return;
+  const key = (env.STRIPE_TAX_API_KEY ?? '').trim();
+  if (key === '') {
     throw new Error('STRIPE_TAX_API_KEY is required when TAX_PROVIDER resolves to stripe');
+  }
+  if (!stripeTaxKeyUsable(key)) {
+    throw new Error(
+      'STRIPE_TAX_API_KEY must be visible ASCII without spaces, line breaks or control characters',
+    );
   }
 }
 
 /**
  * Test seam (like `setEgressForTests`): the given provider wins over the choice of the
- * environment; `null` removes it. Refused unless APP_ENV is `test`.
+ * environment; `null` removes it. Refused unless APP_ENV is `test`, and refused in a Vercel
+ * production deployment whatever APP_ENV says (as `fake` is), so it can never replace a production
+ * answer.
  */
 export function setTaxProviderForTests(p: TaxProvider | null): void {
-  if (lower(process.env.APP_ENV) !== 'test') {
-    throw new Error('setTaxProviderForTests: only with APP_ENV=test');
+  if (lower(process.env.APP_ENV) !== 'test' || lower(process.env.VERCEL_ENV) === 'production') {
+    throw new Error('setTaxProviderForTests: only with APP_ENV=test, never in Vercel production');
   }
   override = p;
 }

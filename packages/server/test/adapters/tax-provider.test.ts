@@ -934,3 +934,26 @@ describe('stripe_tax', () => {
     it(c.id, () => runSharedCase(stripeHarness, c));
   }
 });
+
+// ---------- T15PS06: no adapter file names a tenant ----------
+
+describe('adapter files and tenant data (T15PS06)', () => {
+  it('no tax-provider*.ts file imports @erp/db or @erp/records or names getTenantDb or tenantId', async () => {
+    const adapters = join(here, '../../src/adapters');
+    const files = (await readdir(adapters)).filter((name) => /^tax-provider.*\.ts$/.test(name));
+    expect(files.sort()).toEqual([
+      'tax-provider-choice.ts',
+      'tax-provider-fake.ts',
+      'tax-provider-stripe.ts',
+      'tax-provider.ts',
+      'tax-provider.type-cases.ts',
+    ]);
+    for (const name of files) {
+      const text = readFileSync(join(adapters, name), 'utf8');
+      expect(text, name).not.toMatch(/@erp\/(db|records)/);
+      expect(text, name).not.toMatch(/getTenantDb|tenantId/);
+      // Nor the SDK's HTTP client, which would bypass the gate (R4).
+      expect(text, name).not.toMatch(/from 'stripe'|require\('stripe'\)|import\('stripe'\)/);
+    }
+  });
+});

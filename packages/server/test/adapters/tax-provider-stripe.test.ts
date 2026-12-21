@@ -49,6 +49,14 @@ import {
   TRANSACTION_MISSING,
 } from './fixtures/stripe-tax/errors.ts';
 import {
+  INDEPENDENT_CALCULATION,
+  INDEPENDENT_CALCULATION_PARAMS,
+  INDEPENDENT_FULL_REVERSAL_PARAMS,
+  INDEPENDENT_ID,
+  INDEPENDENT_RECORD_PARAMS,
+  INDEPENDENT_REVERSAL_PARAMS,
+} from './fixtures/stripe-tax/independent.ts';
+import {
   CALCULATIONS_KEY,
   lineItemsKey,
   RECORD_KEY,
@@ -1099,5 +1107,289 @@ describe('what never leaks', () => {
         expect(answer.detail).not.toContain(value);
     }
     for (const spy of consoleSpies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+// ---------- T15PS06: the security pass and the vendor shape check ----------
+
+/** The request of the independent recording: a taxable line and a nontaxable one in CA. */
+function independentRequest(exempt = false): TaxCalcRequest {
+  return {
+    currency: 'USD',
+    taxDate: '2026-12-20',
+    customer: {
+      line1: '12 Written Lane',
+      city: 'Invented Springs',
+      region: 'CA',
+      postalCode: '95814',
+      country: 'US',
+      exempt,
+    },
+    lines: [
+      { reference: 'ind-line-1', amount: 24000, quantity: '2', taxCode: 'txcd_99999999' },
+      { reference: 'ind-line-2', amount: 5000, quantity: '1', taxCode: 'txcd_00000000' },
+    ],
+  };
+}
+
+/**
+ * The form fields of SDK-typed parameters as Stripe reads them: `a[b]` for an object, `a[i]` for a
+ * list of objects, `a[]` for a list of scalars; sorted, so the order of the body does not count.
+ */
+function formFields(params: object, prefix = ''): string[][] {
+  const out: string[][] = [];
+  for (const [name, value] of Object.entries(params)) {
+    const key = prefix === '' ? name : `${prefix}[${name}]`;
+    if (Array.isArray(value)) {
+      for (const [i, item] of value.entries()) {
+        if (typeof item === 'object' && item !== null)
+          out.push(...formFields(item, `${key}[${i}]`));
+        else out.push([`${key}[]`, String(item)]);
+      }
+    } else if (typeof value === 'object' && value !== null) {
+      out.push(...formFields(value, key));
+    } else {
+      out.push([key, String(value)]);
+    }
+  }
+  return prefix === '' ? out.sort((a, b) => (a.join('=') < b.join('=') ? -1 : 1)) : out;
+}
+
+/** The fields of a posted form body, sorted as `formFields` sorts them. */
+const sortedForm = (body: string) =>
+  [...new URLSearchParams(body)].sort((a, b) => (a.join('=') < b.join('=') ? -1 : 1));
+
+describe('the vendor shape check (T15PS06)', () => {
+  it('the independent recording, written field by field from the SDK type, reads as a calculation', async () => {
+    await serve({ status: 200, body: INDEPENDENT_CALCULATION });
+    const answer = await driver().calculate(ACCOUNT, independentRequest());
+    const entry = (level: string, name: string, rate: string, tax: number) => ({
+      level,
+      country: 'US',
+      region: 'CA',
+      name,
+      code: null,
+      rate,
+      taxable: 24000,
+      tax,
+      reason: 'standard_rated',
+    });
+    expect(answer).toEqual({
+      ok: true,
+      calculationId: INDEPENDENT_ID,
+      expiresAt: '2027-03-20T12:00:00.000Z',
+      totalTax: 1860,
+      lines: [
+        {
+          reference: 'ind-line-1',
+          tax: 1860,
+          breakdown: [
+            entry('state', 'California', '6', 1440),
+            entry('county', 'Written County', '0.25', 60),
+            entry('city', 'Invented Springs', '1', 240),
+            entry('district', 'Written Transit District', '0.5', 120),
+          ],
+        },
+        {
+          reference: 'ind-line-2',
+          tax: 0,
+          breakdown: [
+            {
+              level: 'state',
+              country: 'US',
+              region: 'CA',
+              name: 'California',
+              code: null,
+              rate: '0',
+              taxable: 0,
+              tax: 0,
+              reason: 'not_subject_to_tax',
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('txcd_00000000: a line with no entries at all, or only not_collecting ones, is answered and never not_registered', async () => {
+    // Stripe may answer a nontaxable line with no breakdown entry: it reads as no tax.
+    const bare = copy(INDEPENDENT_CALCULATION);
+    const line = bare.line_items.data[1];
+    if (!line) throw new Error('fixture: no second line');
+    line.tax_breakdown = [];
+    await serve({ status: 200, body: bare });
+    const answer = await driver().calculate(ACCOUNT, independentRequest());
+    expect(answer.ok && answer.lines[1]).toEqual({
+      reference: 'ind-line-2',
+      tax: 0,
+      breakdown: [],
+    });
+
+    // A request of nontaxable lines only, where the account collects nothing: still an answer.
+    const only = copy(bare);
+    only.line_items.data = [line];
+    Object.assign(only, { tax_amount_exclusive: 0, amount_total: 5000 });
+    await serve({ status: 200, body: only });
+    const [taxableLine, nontaxableLine] = independentRequest().lines;
+    if (!taxableLine || !nontaxableLine) throw new Error('request: two lines');
+    const req = { ...independentRequest(), lines: [nontaxableLine] };
+    expect(await driver().calculate(ACCOUNT, req)).toMatchObject({ ok: true, totalTax: 0 });
+    line.tax_breakdown = [
+      {
+        amount: 0,
+        jurisdiction: { country: 'US', display_name: 'California', level: 'state', state: 'CA' },
+        sourcing: 'destination',
+        tax_rate_details: null,
+        taxability_reason: 'not_collecting',
+        taxable_amount: 0,
+      },
+    ];
+    await serve({ status: 200, body: only });
+    expect(await driver().calculate(ACCOUNT, req)).toMatchObject({ ok: true, totalTax: 0 });
+
+    // The same line with a taxable code is not_registered.
+    const taxable = { ...req, lines: [{ ...nontaxableLine, taxCode: taxableLine.taxCode }] };
+    expect(await driver().calculate(ACCOUNT, taxable)).toEqual(
+      failed('not_registered', 'not_collecting'),
+    );
+  });
+
+  it('every form field the driver posts is a parameter of the SDK types, and nothing more', () => {
+    expect(sortedForm(encodeTaxCalculation(independentRequest(true)))).toEqual(
+      formFields(INDEPENDENT_CALCULATION_PARAMS),
+    );
+    // Not exempt: the same without the override.
+    const { taxability_override: _, ...details } = INDEPENDENT_CALCULATION_PARAMS.customer_details;
+    expect(sortedForm(encodeTaxCalculation(independentRequest()))).toEqual(
+      formFields({ ...INDEPENDENT_CALCULATION_PARAMS, customer_details: details }),
+    );
+    expect(
+      sortedForm(encodeTaxRecord({ calculationId: INDEPENDENT_ID, reference: 'inv-ind-1' })),
+    ).toEqual(formFields(INDEPENDENT_RECORD_PARAMS));
+    const original = new Map([
+      [
+        'ind-line-1',
+        { id: 'tax_li_IndepTxLine00001', reference: 'ind-line-1', amount: 24000, tax: 1860 },
+      ],
+    ]);
+    const partial = {
+      transactionId: 'tax_1IndepWritten00001',
+      reference: 'cn-ind-1',
+      lines: [{ reference: 'ind-line-1', amount: 12000 }],
+    };
+    expect(sortedForm(encodeTaxReversal(partial, original))).toEqual(
+      formFields(INDEPENDENT_REVERSAL_PARAMS),
+    );
+    const full = { transactionId: 'tax_1IndepWritten00001', reference: 'cn-ind-2' };
+    expect(sortedForm(encodeTaxReversal(full))).toEqual(
+      formFields(INDEPENDENT_FULL_REVERSAL_PARAMS),
+    );
+  });
+});
+
+describe('the security pass (T15PS06)', () => {
+  it('answers a key with a space, a line break or a control character unavailable (key_invalid) and calls nothing', async () => {
+    const tx = { calculationId: STATE_CA.id, reference: 'inv-sec-1' };
+    for (const bad of ['sk_test_abc\r\nx-evil: 1', 'sk_test_a b', 'sk_test_\u0000x', 'sk_test_é']) {
+      expect(await driver(bad).calculate(ACCOUNT, caRequest())).toEqual(
+        failed('unavailable', 'key_invalid'),
+      );
+      expect(await provider(bad).recordTransaction(ACCOUNT, tx)).toEqual(
+        failed('unavailable', 'key_invalid'),
+      );
+      expect(
+        await provider(bad).reverseTransaction(ACCOUNT, {
+          transactionId: REVERSE_FULL_ORIGINAL.id,
+          reference: 'cn-sec-1',
+        }),
+      ).toEqual(failed('unavailable', 'key_invalid'));
+    }
+    expect(await readFakeEgress(dir)).toEqual([]);
+  });
+
+  type Calc = typeof STATE_CA;
+  const line0 = (c: Calc) => {
+    const line = c.line_items.data[0];
+    if (!line) throw new Error('fixture: no line');
+    return line;
+  };
+  const forged: [string, (c: Calc) => void][] = [
+    [
+      'a negative entry tax that keeps every sum',
+      (c) => {
+        const entries = line0(c).tax_breakdown ?? [];
+        // 600 + 125 + 100 = 825 = 925 + 125 - 225: the line and total sums still agree.
+        Object.assign(entries[0] ?? {}, { amount: 925 });
+        Object.assign(entries[2] ?? {}, { amount: -225 });
+      },
+    ],
+    [
+      'a negative line tax and total',
+      (c) => {
+        for (const e of line0(c).tax_breakdown ?? []) e.amount = -e.amount;
+        line0(c).amount_tax = -825;
+        c.tax_amount_exclusive = -825 + 211;
+      },
+    ],
+    [
+      'a negative taxable amount',
+      (c) => Object.assign(line0(c).tax_breakdown?.[0] ?? {}, { taxable_amount: -10000 }),
+    ],
+    [
+      'entries whose sum is beyond a safe integer',
+      (c) => {
+        // 2^53 - 1 + 2 is 2^53 + 1, no safe integer (a float rounds it to 2^53).
+        const entries = line0(c).tax_breakdown ?? [];
+        Object.assign(entries[0] ?? {}, { amount: Number.MAX_SAFE_INTEGER });
+        Object.assign(entries[1] ?? {}, { amount: 2 });
+        Object.assign(entries[2] ?? {}, { amount: 0 });
+        line0(c).amount_tax = Number.MAX_SAFE_INTEGER;
+        c.tax_amount_exclusive = Number.MAX_SAFE_INTEGER;
+        Object.assign(c.line_items.data[1] ?? {}, { amount_tax: 0 });
+        for (const e of c.line_items.data[1]?.tax_breakdown ?? []) e.amount = 0;
+      },
+    ],
+  ];
+
+  it.each(forged)(
+    'answers a forged calculation (%s) rejected (unreadable_answer)',
+    async (_name, forge) => {
+      const body = copy(STATE_CA);
+      forge(body);
+      await serve({ status: 200, body });
+      expect(await driver().calculate(ACCOUNT, caRequest())).toEqual(
+        failed('rejected', 'unreadable_answer'),
+      );
+    },
+  );
+
+  it('reads the parsed answer field by field: fields hidden under __proto__ are never read', async () => {
+    const inner = JSON.stringify(STATE_CA);
+    // JSON.parse makes `__proto__` an own field; nothing is merged, so the calculation has no id.
+    await serve({ status: 200, body: `{"__proto__":${inner}}` });
+    expect(await driver().calculate(ACCOUNT, caRequest())).toEqual(
+      failed('rejected', 'unreadable_answer'),
+    );
+    await serve({
+      status: 400,
+      body: `{"__proto__":{"error":{"type":"invalid_request_error","code":"stripe_tax_inactive"}}}`,
+    });
+    expect(await driver().calculate(ACCOUNT, caRequest())).toEqual(failed('rejected', 'http_400'));
+  });
+
+  it('puts a calculation id into the line-items path encoded, and reads at most 10 pages', async () => {
+    await serve(
+      { status: 200, body: PAGED_CALCULATION },
+      { [lineItemsKey(PAGED_ID)]: { status: 200, body: PAGED_ENDLESS } },
+    );
+    await driver().calculate(ACCOUNT, withLines(caRequest(), ['pg-line-1', 'pg-line-2']));
+    const calls = await readFakeEgress(dir);
+    expect(calls).toHaveLength(10);
+    for (const call of calls.slice(1)) {
+      expect(
+        call.request.url.startsWith(`${CALC_URL}/${encodeURIComponent(PAGED_ID)}/line_items?`),
+      ).toBe(true);
+      expect(call.policy).toEqual(POLICY);
+    }
   });
 });

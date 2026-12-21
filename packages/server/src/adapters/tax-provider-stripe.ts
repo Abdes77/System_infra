@@ -19,9 +19,10 @@
 // written to the console.
 //
 // Whether a US invoice posts, waits as a draft or fails depends on the mapping (R5): `unavailable`
-// (retry later) for a missing key, 401, 429, 5xx, a gate error, a body that is not JSON or a list
+// (retry later) for a missing key or one with a space or control character (`key_invalid`), 401, 429, 5xx, a gate error, a body that is not JSON or a list
 // that does not end; `invalid_address` and `not_registered` from Stripe's own answers; `rejected`
-// for any other 4xx and for JSON that does not read as a calculation.
+// for any other 4xx and for JSON that does not read as a calculation (an amount that is no safe
+// integer, a negative tax, or sums that do not agree exactly, computed on BigInt).
 import { EgressError, type EgressPolicy } from '@erp/egress';
 import { egress } from './egress.ts';
 import {
@@ -72,6 +73,12 @@ const WORD = /^[a-z_]{1,64}$/;
 const STRIPE_ID = /^[A-Za-z0-9_]{1,255}$/;
 const TRANSACTION_ID = /^tax_[A-Za-z0-9_]+$/;
 const LEVELS: ReadonlySet<string> = new Set(['country', 'state', 'county', 'city', 'district']);
+/**
+ * A key the driver sends: visible ASCII only, no space, CR, LF or other control character, so the
+ * `Authorization` header can never be split or extended by the key (Stripe's keys are `sk_`/`rk_`
+ * and letters, digits and `_`).
+ */
+const KEY_TEXT = /^[\x21-\x7e]{1,512}$/;
 
 function failure(kind: TaxProviderFailure['kind'], detail: string): TaxProviderFailure {
   return { ok: false, kind, detail };
@@ -216,6 +223,16 @@ function readList(value: unknown): { data: unknown[]; hasMore: boolean } | null 
 }
 
 const isAmount = (value: unknown): value is number => Number.isSafeInteger(value);
+/** A tax or taxable amount of a calculation: prices are exclusive, so never below 0. */
+const isTaxAmount = (value: unknown): value is number => isAmount(value) && value >= 0;
+
+/** The exact sum of safe integers (on BigInt), or `null` when it is not a safe integer. */
+function exactSum(values: readonly number[]): number | null {
+  const sum = values.reduce((total, v) => total + BigInt(v), 0n);
+  return sum <= BigInt(Number.MAX_SAFE_INTEGER) && sum >= BigInt(Number.MIN_SAFE_INTEGER)
+    ? Number(sum)
+    : null;
+}
 
 /** One `tax_breakdown` entry, or `null` when it does not read. */
 function readEntry(value: unknown): TaxBreakdownEntry | null {
@@ -225,7 +242,7 @@ function readEntry(value: unknown): TaxBreakdownEntry | null {
   if (typeof j.country !== 'string' || j.country === '') return null;
   if (j.state !== null && j.state !== undefined && typeof j.state !== 'string') return null;
   if (typeof j.display_name !== 'string') return null;
-  if (!isAmount(amount) || !isAmount(taxable)) return null;
+  if (!isTaxAmount(amount) || !isTaxAmount(taxable)) return null;
   let rate: string | null = '0';
   if (details !== null && details !== undefined) {
     if (!isRecord(details) || typeof details.percentage_decimal !== 'string') return null;
@@ -249,7 +266,7 @@ function readEntry(value: unknown): TaxBreakdownEntry | null {
 
 /** One line item, or `null` when it does not read or its tax is not the sum of its entries. */
 function readLine(value: unknown): TaxCalcLine | null {
-  if (!isRecord(value) || typeof value.reference !== 'string' || !isAmount(value.amount_tax)) {
+  if (!isRecord(value) || typeof value.reference !== 'string' || !isTaxAmount(value.amount_tax)) {
     return null;
   }
   if (!Array.isArray(value.tax_breakdown)) return null;
@@ -259,8 +276,7 @@ function readLine(value: unknown): TaxCalcLine | null {
     if (entry === null) return null;
     breakdown.push(entry);
   }
-  const sum = breakdown.reduce((total, e) => total + e.tax, 0);
-  if (sum !== value.amount_tax) return null;
+  if (exactSum(breakdown.map((e) => e.tax)) !== value.amount_tax) return null;
   return { reference: value.reference, tax: value.amount_tax, breakdown };
 }
 
@@ -278,7 +294,8 @@ export function stripeTaxCalculator(
     const problem = taxAccountProblem(account) ?? taxRequestProblem(req);
     if (problem) return problem;
     const apiKey = keyOf(options);
-    if (apiKey === '') return failure('unavailable', 'key_missing');
+    const keyFailure = keyProblem(apiKey);
+    if (keyFailure) return keyFailure;
 
     const sent = await send(apiKey, account, BASE, encodeTaxCalculation(req));
     if (!sent.ok) return sent;
@@ -286,7 +303,7 @@ export function stripeTaxCalculator(
     if (!isRecord(calc)) return unreadable();
     const { id, expires_at: expiresAt, tax_amount_exclusive: totalTax } = calc;
     if (typeof id !== 'string' || !STRIPE_ID.test(id)) return unreadable();
-    if (!isAmount(expiresAt) || !isAmount(totalTax)) return unreadable();
+    if (!isAmount(expiresAt) || !isTaxAmount(totalTax)) return unreadable();
     const expires = new Date(expiresAt * 1000);
     if (Number.isNaN(expires.getTime())) return unreadable();
 
@@ -302,7 +319,11 @@ export function stripeTaxCalculator(
       query.append('limit', String(PAGE_LIMIT));
       query.append('expand[]', 'data.tax_breakdown');
       query.append('starting_after', after);
-      const next = await send(apiKey, account, `${BASE}/${id}/line_items?${query.toString()}`);
+      const next = await send(
+        apiKey,
+        account,
+        `${BASE}/${encodeURIComponent(id)}/line_items?${query.toString()}`,
+      );
       if (!next.ok) return next;
       page = readList(next.json);
       if (page === null) return unreadable();
@@ -324,7 +345,7 @@ export function stripeTaxCalculator(
       if (line === undefined) return unreadable();
       lines.push(line);
     }
-    if (lines.reduce((sum, l) => sum + l.tax, 0) !== totalTax) return unreadable();
+    if (exactSum(lines.map((l) => l.tax)) !== totalTax) return unreadable();
 
     // A taxable line where Stripe collects in no jurisdiction: the account is not registered there.
     for (const [i, asked] of req.lines.entries()) {
@@ -343,6 +364,17 @@ export function stripeTaxCalculator(
 /** The trimmed key of the options; empty when none was given. */
 function keyOf(options: StripeTaxOptions): string {
   return typeof options.apiKey === 'string' ? options.apiKey.trim() : '';
+}
+
+/** Whether a trimmed key is one the driver sends (`KEY_TEXT`); the start-up check uses it too. */
+export function stripeTaxKeyUsable(apiKey: string): boolean {
+  return KEY_TEXT.test(apiKey);
+}
+
+/** `unavailable` (`key_missing` or `key_invalid`) for a key that is not sent, else `null`. */
+function keyProblem(apiKey: string): TaxProviderFailure | null {
+  if (apiKey === '') return failure('unavailable', 'key_missing');
+  return stripeTaxKeyUsable(apiKey) ? null : failure('unavailable', 'key_invalid');
 }
 
 /** The form body of `POST /v1/tax/transactions/create_from_calculation`, in a fixed order. */
@@ -457,7 +489,8 @@ export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
     const problem = taxAccountProblem(account) ?? taxRecordProblem(r);
     if (problem) return problem;
     const apiKey = keyOf(options);
-    if (apiKey === '') return failure('unavailable', 'key_missing');
+    const keyFailure = keyProblem(apiKey);
+    if (keyFailure) return keyFailure;
     const sent = await send(
       apiKey,
       account,
@@ -479,7 +512,8 @@ export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
     const problem = taxAccountProblem(account) ?? taxReverseProblem(r);
     if (problem) return problem;
     const apiKey = keyOf(options);
-    if (apiKey === '') return failure('unavailable', 'key_missing');
+    const keyFailure = keyProblem(apiKey);
+    if (keyFailure) return keyFailure;
     let original = new Map<string, StripeTaxTransactionLine>();
     if (r.lines !== undefined) {
       const read = await originalLines(apiKey, account, r.transactionId);

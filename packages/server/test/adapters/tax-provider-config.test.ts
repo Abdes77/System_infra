@@ -2,6 +2,7 @@
 // The matrix is APP_ENV x VERCEL_ENV x TAX_PROVIDER x key; the entries that must refuse to start
 // without the key are started in a child process (APP_ENV=staging, no STRIPE_TAX_API_KEY).
 import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -276,4 +277,108 @@ describe('the entries refuse to start without the key (APP_ENV=staging)', () => 
       SPAWN_TIMEOUT,
     );
   }
+});
+
+// ---------- T15PS06: the security pass ----------
+
+describe('production never gets the fake or the seam (T15PS06)', () => {
+  const stub: TaxProvider = {
+    provider: 'fake',
+    calculate: async () => ({ ok: false, kind: 'unavailable', detail: 'stub' }),
+    recordTransaction: async () => ({ ok: false, kind: 'unavailable', detail: 'stub' }),
+    reverseTransaction: async () => ({ ok: false, kind: 'unavailable', detail: 'stub' }),
+  };
+
+  it('refuses the seam in a Vercel production deployment, even with APP_ENV=test', () => {
+    const saved = { APP_ENV: process.env.APP_ENV, VERCEL_ENV: process.env.VERCEL_ENV };
+    try {
+      process.env.APP_ENV = 'test';
+      for (const value of ['production', ' Production ']) {
+        process.env.VERCEL_ENV = value;
+        expect(() => setTaxProviderForTests(stub)).toThrow('APP_ENV=test');
+      }
+      process.env.VERCEL_ENV = 'preview';
+      expect(() => setTaxProviderForTests(stub)).not.toThrow();
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it('a production answer is the Stripe driver whatever FAKE_TAX_DIR and its switches say', async () => {
+    // Every switch of the fake is on, in the folder every process shares.
+    writeFileSync(join(dir, 'switches.json'), JSON.stringify({ unavailable: true }), 'utf8');
+    try {
+      const fake = taxProviderAdapter({ APP_ENV: 'test', TAX_PROVIDER: 'fake' });
+      expect(fake.provider).toBe('fake');
+      for (const app of ['production', 'staging']) {
+        const env = { APP_ENV: app, FAKE_TAX_DIR: dir, STRIPE_TAX_API_KEY: KEY };
+        const p = taxProviderAdapter(env);
+        expect(p.provider).toBe('stripe_tax');
+        expect(p).not.toBe(fake);
+        expect(() =>
+          taxProviderAdapter({ ...env, TAX_PROVIDER: 'fake', APP_ENV: 'production' }),
+        ).toThrow();
+      }
+    } finally {
+      await rm(join(dir, 'switches.json'), { force: true });
+    }
+  });
+
+  it('refuses a key with a space, a line break or a control character, naming only the variable', async () => {
+    for (const bad of [`${KEY}\r\nx-evil: 1`, 'sk_test_a b', 'sk_test_\u0007']) {
+      const env = { APP_ENV: 'staging', TAX_PROVIDER: 'stripe', STRIPE_TAX_API_KEY: bad };
+      let message = '';
+      try {
+        assertTaxProviderConfig(env);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain('STRIPE_TAX_API_KEY');
+      expect(message).not.toContain('sk_test');
+      expect(message).not.toContain('evil');
+      const answer = await taxProviderAdapter(env).recordTransaction('acct_1234567890abcdef', {
+        calculationId: 'taxcalc_x',
+        reference: 'inv-1',
+      });
+      expect(answer).toEqual({ ok: false, kind: 'unavailable', detail: 'key_invalid' });
+    }
+  });
+
+  it(
+    'an entry that refuses to start prints neither the key nor the bad value',
+    () => {
+      const root = resolve(__dirname, '../../../..');
+      const run = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', resolve(root, 'apps/client/server/index.ts')],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            APP_ENV: 'staging',
+            TAX_PROVIDER: 'bogus-value-planted',
+            STRIPE_TAX_API_KEY: KEY,
+            VERCEL_ENV: '',
+            AUTH_SECRET: 'a-secret-for-this-test-only-0123456789',
+            PORTAL_DOMAIN: 'portal.example.test',
+            PORT: '0',
+          },
+          encoding: 'utf8',
+          timeout: 60_000,
+        },
+      );
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain('client API refuses to start');
+      expect(run.stderr).toContain('TAX_PROVIDER');
+      for (const text of [run.stderr, run.stdout]) {
+        expect(text).not.toContain(KEY);
+        expect(text).not.toContain('bogus-value-planted');
+      }
+      expect(run.stdout).not.toContain('listening');
+    },
+    SPAWN_TIMEOUT,
+  );
 });
