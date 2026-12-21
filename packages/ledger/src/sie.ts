@@ -561,6 +561,11 @@ export function parseSie(
     const known = LABELS.has(label);
     const tokens = tokenize(s);
     if (!label.startsWith('#') || tokens === null) {
+      // A known label other than a `#TRANS` inside the braces still ends an open voucher.
+      if (open !== null && known && !(label === '#TRANS' && open.braced)) {
+        add(open.line, 'brace');
+        open = null;
+      }
       issues.set(line, 'syntax');
       if (label === '#VER') open = { line, braced: false, voucher: null };
       continue;

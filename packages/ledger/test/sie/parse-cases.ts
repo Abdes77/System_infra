@@ -257,6 +257,25 @@ export const PARSE_CASES: ParseCase[] = [
     issues: at('brace', 2, 3, 4, 5, 9, 10, 13, 15),
   },
   {
+    name: 'a known label with a syntax issue still leaves an open voucher unclosed',
+    text: lf(
+      '#FLAGGA 0',
+      '#VER A 1 20260101 "x"',
+      '{',
+      '#TRANS 1910 {} 5',
+      '#KONTO 1910 "Kassa',
+      '#VER A 2 20260101 "y"',
+      '{',
+      '#TRANS 1910 {} 5',
+      '#VER A 3 "z',
+      '{',
+      '#TRANS 1910 {1 "10} 5',
+      '#RTRANS 1910 {1 "10} 5',
+      '}',
+    ),
+    issues: [...at('brace', 2), ...at('syntax', 5), ...at('brace', 6), ...at('syntax', 9, 11, 12)],
+  },
+  {
     name: 'one issue per line: the first in field order, a syntax issue before all others',
     text: lf(
       '#SIETYP 4',
