@@ -34,6 +34,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
+  'packages/stock',
   'packages/tax',
   'packages/ui',
   'packages/workflow',
@@ -69,6 +70,8 @@ const allowed = {
   'packages/script-sdk': [],
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],
+  // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
+  'packages/stock': [],
   'packages/tax': [],
   'packages/ledger': [],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
@@ -231,6 +234,8 @@ for (const f of folders) {
 // (`@erp/script-sdk`, `packages/script-sdk/src/index.ts`) for `packages/script-sandbox`.
 for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
+  // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
+  if (f === 'packages/stock') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
