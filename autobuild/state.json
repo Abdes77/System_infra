@@ -100,9 +100,16 @@
       "review": "none"
     },
     "T15VS09a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "node tools/db/ensure.mjs && pnpm test --shard=2/2"
+      ],
+      "done_at": "2026-12-21T10:40:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
