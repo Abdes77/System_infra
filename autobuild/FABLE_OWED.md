@@ -290,3 +290,4 @@ code).
 - T05 T05S14b: independent review of the repairs of T05S14a's findings and the completed attack cases and takeover rows — commits: 37f04a9a, df4aa64c
 - T05 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: c124c07
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
+- T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)

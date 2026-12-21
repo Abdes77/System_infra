@@ -707,6 +707,14 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes with the requester case run, not skipped.
 9.T15V-2 (from T15VS10, track T15V) **Storecove live check.** With the account (sandbox; without the key the test skips): `STORECOVE_API_KEY=<sandbox key> EINVOICE_LIVE_PARTICIPANT=<Peppol id> pnpm test:live einvoice`. Storecove's documentation and OpenAPI file answered a sign-in page and 401 in the build (T15VS04), so these were written from memory or from older files and the live check must confirm or correct them in `packages/server/src/adapters/einvoice.ts`: the status path `GET /document_submissions/{guid}/evidence/sending` and its answer fields (`status`, `actions[].transmission_result`, `transmission_datetime`); the `id` of the legal-entity answer; whether `rawDocumentData.parse: false` is accepted; and each scheme name (`0007` `SE:ORGNR`, `0088` `GLN`, `0192` `NO:ORG`, `0208` `BE:EN`, `9955` `SE:VAT`, the last marked removed in the Peppol list).
    - Confirm: the command passes with no skip, and `docs/DECISIONS.md` records each correction.
+9.T18P-1 (from T18PS09, track T18P) **SIE 4 labels.** The SIE 4 labels and encoding in
+   `packages/ledger/src/sie.ts` were written from memory; confirm them with SIE-gruppen's format
+   description. The build could not reach SIE-gruppen's site (only npm and GitHub). The reader's
+   handling of other programs' extra fields (`#GEN` signature, `#VER` registration date and signature,
+   `#TRANS` quantity and signature, `#RTRANS`, `#BTRANS`, `#ADRESS`, `#KSUMMA`, `#PSALDO`, `#TAXAR`)
+   was written from memory too.
+   - Confirm: you compared the labels, their order, the quoting and code page 437 with the format
+     description and say which differ, or that all agree.
 
 ## 10. CI workflow
 
