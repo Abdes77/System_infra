@@ -25,21 +25,21 @@
       "name": "Adapter cases",
       "target": "100 % of the cases of Q15.22 pass (every source, fixture and stand-in label of both files, none failed or skipped)",
       "how": "pnpm test packages/server/test/adapters/vies.test.ts packages/server/test/adapters/einvoice.test.ts with the vitest JSON label count of T15VS09; one KV1 row in docs/KPI_LOG.md (not in autobuild/kpi.json: other tracks use the id KV1)",
-      "step": "T15VS09"
+      "step": "T15VS09a"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0 leaks; nothing tenant-related changes",
       "how": "suite kpi:k1 of the strict acceptance run, pnpm kpi:k1 --gate and node tools/kpi/validate.mjs --pass K1 in T15VS09",
-      "step": "T15VS09"
+      "step": "T15VS09a"
     },
     {
       "id": "E2E",
       "name": "Browser suites",
       "target": "test:e2e and test:a11y 100 % pass, none skipped, at least their floors in tools/accept/suites.json",
       "how": "suites test:e2e and test:a11y of the strict acceptance run in the gate of T15VS09, then node tools/accept/run.mjs --floor",
-      "step": "T15VS09"
+      "step": "T15VS09a"
     }
   ],
   "milestones": [
@@ -1931,13 +1931,13 @@
       "skip_verify": true
     },
     {
-      "id": "T15VS09",
-      "title": "Acceptance run of track T15V",
+      "id": "T15VS09a",
+      "title": "Acceptance run of track T15V (re-applied; the tests in two shards, closed T15VS09 for verify timing only)",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Running fixed commands and recording their readings is mechanical; every test, code file, tool and document but the KPI log is protected so nothing can be repaired or tuned (a red suite is reported BLOCKED), and the gate runs every command again including the long browser suite, so sonnet at medium without a review (the spec's).",
+      "why": "Running fixed commands and recording their readings is mechanical; every test, code file, tool and document but the KPI log is protected so nothing can be repaired or tuned (a red suite is reported BLOCKED), and the gate runs every command again including the long browser suite, so sonnet at medium without a review (the spec's). Rescue: T15VS09 failed its gate four times only because pnpm verify ran past the 1,000 s limit (pnpm test alone exits 0 in 1,221 to 1,280 s, every test passing); the gate now runs every test as pnpm test --shard=1/2 and --shard=2/2 (649 s and 666 s here), each within 1,000 s, plus verify's typecheck, lint and check phases; no limit raised, no test removed.",
       "depends_on": [
         "T15VS08a"
       ],
@@ -1949,8 +1949,19 @@
         "Q15.24"
       ],
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict",
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict",
           "timeout_s": 5400
         },
         "node tools/accept/run.mjs --floor",
@@ -1960,12 +1971,12 @@
         },
         "node tools/kpi/validate.mjs --pass K1 && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "mkdir -p .tmp && rm -f .tmp/t15v-kv1-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-kv1-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-kv1-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #5' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' && mkdir -p .tmp && rm -f .tmp/t15v-kv1-einvoice.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-kv1-einvoice.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-kv1-einvoice.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #6' 'fixture: #7' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: scheme' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key' 'stand-in: fetch error without the key'",
-        "node tools/checks/kpi-log.mjs KV1 && test \"$(grep -c '| T15VS09 | KV1 |' docs/KPI_LOG.md)\" = 1",
+        "node tools/checks/kpi-log.mjs KV1 && test \"$(grep -c '| T15VS09a\\? | KV1 |' docs/KPI_LOG.md)\" = 1",
         {
           "cmd": "pnpm test:live vies && pnpm test:live einvoice",
           "timeout_s": 600
         },
-        "for l in 'KV1:' 'K1:' 'Browser:' 'Live:' 'Not run:'; do grep -qF \"$l\" autobuild/reports/T15VS09.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'KV1:' 'K1:' 'Browser:' 'Live:' 'Not run:'; do grep -qF \"$l\" autobuild/reports/T15VS09a.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -2167,7 +2178,8 @@
         "pnpm-lock.yaml",
         "THIRD_PARTY.md"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T15VS10",
@@ -2178,7 +2190,7 @@
       "effort": "medium",
       "why": "Added lines in five documents, every place and fact named in the brief and read from the code and the reports, with commands proving nothing was removed and every name is present, so sonnet at medium; the reviewer is opus at medium (raised from the spec's sonnet) because a wrong statement about what leaves the platform passes every grep.",
       "depends_on": [
-        "T15VS09"
+        "T15VS09a"
       ],
       "covers": [
         "Q15.25"
