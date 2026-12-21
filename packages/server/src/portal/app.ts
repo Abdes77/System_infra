@@ -1,8 +1,8 @@
 // createPortalApp(deps): the portal API (docs/design/part-20.md 2.2 and 4.2), a second Hono app
 // that serves portal hosts only. It is built from the request-path pieces it shares with the
-// member API (`middleware/common.ts`, `stage.ts`, `runtime.ts`) and loads nothing of the sign-in
-// library, `auth/`, `billing/` or `procedures/`: no member procedure and no `/api/auth/*` route
-// exists here. The order of the stages:
+// member API (`middleware/common.ts`, `stage.ts`, `runtime.ts`, `allowance.ts`) and loads nothing
+// of the sign-in library, `auth/`, `billing/` or `procedures/`: no member procedure and no
+// `/api/auth/*` route exists here. The order of the stages:
 //   request id (`p-<id>`, a sent one ignored), security headers with `x-robots-tag`, the origin
 //   check (F-08), the 2 MB body limit (F-09), the settings refusal (with `PORTAL_DOMAIN`), the
 //   build check, open routes, the portal host, the state gate, usage, host routes, `/api/rpc/*`
@@ -12,6 +12,7 @@
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
+import { allowanceIn } from '../middleware/allowance.ts';
 import { buildCheck } from '../middleware/build-check.ts';
 import {
   bodyLimitStage,
@@ -23,7 +24,7 @@ import {
 import type { AppEnv } from '../middleware/context.ts';
 import { errorResponse, internalError } from '../middleware/errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
-import { runtimeReaderWith } from '../middleware/runtime.ts';
+import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { usageStage } from '../middleware/usage.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
@@ -86,10 +87,20 @@ const planLimits = async (
   runtime: { limits: Record<string, number> },
 ): Promise<Record<string, number>> => runtime.limits;
 
+/**
+ * The portal's tenant-state reader: the plan's limits (no seats) with the billing state applied
+ * as the member API applies it (`allowanceIn`): a trial's offer features are off and its limits
+ * hold, a read-only policy keeps only its `readonly_features` (T06B third merge review: a feature
+ * off for a tenant is off everywhere).
+ */
+export function portalRuntimeReader(now?: () => number): RuntimeReader {
+  return runtimeReaderWith(planLimits, now, allowanceIn);
+}
+
 export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   const app = new Hono<PortalEnv>();
   const report = deps.reportError ?? reportError;
-  const runtime = runtimeReaderWith(planLimits, deps.now);
+  const runtime = portalRuntimeReader(deps.now);
   const settings = portalSettingsReader(deps.now);
   const routeDeps: PortalRouteDeps = {
     startMinMs: deps.startMinMs ?? PORTAL_START_MIN_MS,

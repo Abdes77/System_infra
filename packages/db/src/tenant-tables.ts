@@ -89,6 +89,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // security settings.
   audit_log: { restore: 'keep' },
   outbox: { restore: 'keep' },
+  // T11A: the dated twins of the audit log and the outbox (docs/design/part-11.md 2.2).
+  audit_log_v2: { restore: 'keep' },
+  outbox_v2: { restore: 'keep' },
   jobs_done: { restore: 'keep' },
   command_log: { restore: 'keep' },
   staff_access: { restore: 'keep' },
@@ -102,6 +105,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // T05: the sign-in policy, a security setting a restore must never weaken.
+  signin_policy: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },

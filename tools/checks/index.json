@@ -30,6 +30,7 @@
   "script-sandbox",
   "settings-docs",
   "record-tables",
+  "log-tables",
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",

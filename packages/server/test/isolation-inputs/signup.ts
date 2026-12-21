@@ -7,6 +7,11 @@ export const procedures: ProcedureInputs = {
     input: () => ({ workspaceName: 'K1 isolation', subdomain: `k1s${newId().slice(-12)}` }),
     swap: {},
   },
+  // A's own signup has no code: the valid call answers `ok: false`; B's signup is "not found".
+  'signup.verify': {
+    input: (t) => ({ signupId: t.signupId, code: '000000' }),
+    swap: { signupId: 'signupId' },
+  },
   'signup.status': {
     input: (t) => ({ signupId: t.signupId }),
     swap: { signupId: 'signupId' },

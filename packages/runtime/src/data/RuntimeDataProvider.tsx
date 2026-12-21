@@ -69,7 +69,7 @@ import {
   registerRuntimeClient,
   setFeedPolling,
 } from './cache.ts';
-import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
@@ -482,20 +482,6 @@ function applyConflict(client: QueryClient, tenantId: string, error: unknown): v
 
 /** A write is repeated at most this often, and only when no HTTP answer came. */
 export const MAX_WRITE_RETRIES = 2;
-
-const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
-
-/**
- * True when the request ended without an HTTP answer: `fetch` rejects with a `TypeError` on a
- * network failure and with an `AbortError` (or `TimeoutError`) on an abort. An API error (it has a
- * `code` or a `status`) is an answer and is never repeated.
- */
-export function endedWithoutAnswer(error: unknown): boolean {
-  if (error === null || typeof error !== 'object') return false;
-  const e = error as { code?: unknown; status?: unknown; name?: unknown };
-  if (typeof e.code === 'string' || typeof e.status === 'number') return false;
-  return error instanceof TypeError || (typeof e.name === 'string' && NO_ANSWER_NAMES.has(e.name));
-}
 
 // TanStack Query repeats the mutation function with the same variables, so the `commandId` made
 // for the action stays the same on each repeat.
@@ -986,4 +972,4 @@ function MeGate({
   );
 }
 
-export { RuntimeDataError };
+export { endedWithoutAnswer, RuntimeDataError };

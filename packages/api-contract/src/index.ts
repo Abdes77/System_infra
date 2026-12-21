@@ -70,3 +70,9 @@ export {
   publicPaths,
 } from './public.ts';
 export * as schemas from './schemas/index.ts';
+export {
+  SIGNIN_FIRST_FACTORS,
+  SIGNIN_SECOND_FACTORS,
+  type SigninFirstFactor,
+  type SigninSecondFactor,
+} from './signin-methods.ts';

@@ -32,6 +32,7 @@ import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { settings } from './settings.ts';
+import { signin } from './signin.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -42,6 +43,7 @@ export const contract = {
   me,
   tenants,
   signup,
+  signin,
   branding,
   config,
   records,

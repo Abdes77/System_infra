@@ -852,6 +852,30 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
+| 2026-12-17 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 24 ms, p95 389 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 752 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 24 ms, p95 284 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 257 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 402 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 882 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 255 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 282 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 440 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 837 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 280 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 20 ms, p95 335 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 26 ms, p95 806 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 21 ms, p95 421 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5100; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 33 ms, p95 1313 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 21 ms, p95 781 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T05S15 | KS2 | split of 2000000 records in 3.0 min; longest lock 4 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T05S15 | K3 | list p95 37 ms; total 458.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T05S15 | K3 vs base | branch median total 511.1 ms, base 468.3 ms (ratio 1.091); list p95 median 35.4 ms | worse than c124c077; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | T05S15 | K3 | list p95 36.1 ms; total 455.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T05S15 | K3 vs base | branch median total 468.4 ms, base 452.2 ms (ratio 1.036); list p95 median 35 ms | not worse than c124c077; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S066 | K5 | signup 4.11 s; provisioning 0.75 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 45.7 ms; shell 298.95 kB gzip | target met; visited p95 45.7 ms, hovered p95 33.9 ms; browser test e2e/perf/navigation.spec.ts |
+
 | 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 453.6 s) |
 | 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 453.6 s) |
 | 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 453.6 s) |
@@ -1243,6 +1267,61 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T11D-close | K3 | list p95 47.7 ms; total 487.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | manual | K3 vs base | branch median total 580.9 ms, base 621.2 ms (ratio 0.935); list p95 median 45.2 ms | not worse than e93fa277; 3 rounds each; absolute 1000 ms met |
 | 2026-12-18 | S081 | K6 | navigation p95 106.3 ms; shell 303.96 kB gzip | target met; visited p95 106.3 ms, hovered p95 48.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 348 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S081 | K6 | navigation p95 64.7 ms; shell 299.73 kB gzip | target met; visited p95 64.7 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 75.5 ms; shell 307.57 kB gzip | target met; visited p95 75.5 ms, hovered p95 48.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 330.6 s) |
+| 2026-12-17 | T02AS18 | KJ2 | p95 1.44 s | target met; pnpm kpi:jobs (whole run 330.6 s) |
+| 2026-12-17 | T02AS18 | KJ3 | p95 1.41 s | target met; pnpm kpi:jobs (whole run 330.6 s) |
+| 2026-12-17 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 326.6 s) |
+| 2026-12-17 | T02AS18 | KJ2 | p95 2.81 s | target met; pnpm kpi:jobs (whole run 326.6 s) |
+| 2026-12-17 | T02AS18 | KJ3 | p95 1.48 s | target met; pnpm kpi:jobs (whole run 326.6 s) |
+| 2026-12-18 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-18 | T02AS18 | KJ2 | p95 2.53 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-18 | T02AS18 | KJ3 | p95 1.31 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-18 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 331.2 s) |
+| 2026-12-18 | T02AS18 | KJ2 | p95 2.16 s | target met; pnpm kpi:jobs (whole run 331.2 s) |
+| 2026-12-18 | T02AS18 | KJ3 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 331.2 s) |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 7681 (6472 during the switch); audit 0 lost, 0 doubled (2304 rows of 2304 writes, 664 rows before the switch); events 0 lost of 2305; mismatched 0; copied 1921, deleted 1921 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 18.7 ms against legacy 18.9 ms (-1.1 %); p50 v2 13.5 ms, legacy 13 ms; 200 saves each in alternating blocks of 10 after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | S081 | K6 | navigation p95 55.1 ms; shell 298.8 kB gzip | target met; visited p95 55.1 ms, hovered p95 53.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 7763 (6493 during the switch); audit 0 lost, 0 doubled (2328 rows of 2328 writes, 655 rows before the switch); events 0 lost of 2329; mismatched 0; copied 1883, deleted 1883 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 24.8 ms against legacy 20.6 ms (+20.4 %); p50 v2 13.8 ms, legacy 13.9 ms; 200 saves each in alternating blocks of 10 after 20 untimed, on one database | target missed; pnpm kpi:logs |
+| 2026-12-18 | T11AS10 | KL2 | diagnosis after the miss of +20.4 % (blocks of 10: p50 v2 13.8 ms, legacy 13.9 ms, the gap only in the tail): tools/perf/logs-saves.ts with the saves interleaved one by one, three runs on erp_rehearsal: p95 v2 14.7 / 17.4 / 16.2 ms against legacy 14.7 / 16.8 / 16.5 ms (0.0 %, +3.6 %, -1.8 %); p50 v2 +0.2 to +0.5 ms | no product cause (flag read, indexes and the union are the same work under both flags); the miss was a stall of the machine falling on blocks of one flag; harness only, not a reading |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 7510 (6367 during the switch); audit 0 lost, 0 doubled (2253 rows of 2253 writes, 698 rows before the switch); events 0 lost of 2254; mismatched 0; copied 1893, deleted 1893 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 15.2 ms against legacy 16 ms (-5 %); p50 v2 11.4 ms, legacy 11.3 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; round 2: saves interleaved one by one; pnpm kpi:logs |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 7828 (6486 during the switch); audit 0 lost, 0 doubled (2349 rows of 2349 writes, 816 rows before the switch); events 0 lost of 2350; mismatched 0; copied 1955, deleted 1955 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 16.6 ms against legacy 16.9 ms (-1.8 %); p50 v2 13.5 ms, legacy 13 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; harness moved to tools/perf; pnpm kpi:logs |
+| 2026-12-18 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 4046 ms, p95 7329 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T11AS10 | KS1 | 0 failed of 10818, 9507 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1103 records differ; longest lock 21 ms | target met; pnpm rehearse:split |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 7656 (6369 during the switch); audit 0 lost, 0 doubled (2295 rows of 2295 writes, 775 rows before the switch); events 0 lost of 2296; mismatched 0; copied 1990, deleted 1990 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 18.7 ms against legacy 18.6 ms (+0.5 %); p50 v2 12.9 ms, legacy 12.9 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | S083 | K4 | 0 failed of 5405; old session worked; jobs 1621 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 6852 ms, p95 8634 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T11AS10 | KS1 | 0 failed of 10807, 9437 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1105 records differ; longest lock 15 ms | target met; pnpm rehearse:split |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 8057 (6378 during the switch); audit 0 lost, 0 doubled (2417 rows of 2417 writes, 786 rows before the switch); events 0 lost of 2418; mismatched 0; copied 2038, deleted 2038 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 25.7 ms against legacy 25.8 ms (-0.4 %); p50 v2 19.3 ms, legacy 19.4 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 7905 (6355 during the switch); audit 0 lost, 0 doubled (2370 rows of 2370 writes, 825 rows before the switch); events 0 lost of 2371; mismatched 0; copied 2090, deleted 2090 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 16.9 ms against legacy 16.6 ms (+1.8 %); p50 v2 13.2 ms, legacy 13 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 3687 ms, p95 6497 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T11AS10 | KS1 | 0 failed of 10812, 9576 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1105 records differ; longest lock 12 ms | target met; pnpm rehearse:split |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 8224 (6455 during the switch); audit 0 lost, 0 doubled (2466 rows of 2466 writes, 904 rows before the switch); events 0 lost of 2467; mismatched 0; copied 1970, deleted 1970 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 18 ms against legacy 18.8 ms (-4.3 %); p50 v2 14.4 ms, legacy 14.5 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 3710 ms, p95 6131 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T11AS10 | KS1 | 0 failed of 10759, 9347 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1103 records differ; longest lock 17 ms | target met; pnpm rehearse:split |
+| 2026-12-18 | T11AS10 | KL1 | 0 failed of 8146 (6508 during the switch); audit 0 lost, 0 doubled (2443 rows of 2443 writes, 866 rows before the switch); events 0 lost of 2444; mismatched 0; copied 1977, deleted 1977 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS10 | KL2 | p95 v2 16.5 ms against legacy 17 ms (-2.9 %); p50 v2 12.4 ms, legacy 12.4 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | T11AS11 | KS2 | split of 2000000 records in 3.7 min; longest lock 10 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T11AS11 | K3 | list p95 67.8 ms; total 855.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S066 | K5 | signup 6.97 s; provisioning 1.4 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 60.2 ms; shell 298.81 kB gzip | target met; visited p95 60.2 ms, hovered p95 48.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 2407 ms, p95 5806 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T11AS11 | KL1 | 0 failed of 7979 (6509 during the switch); audit 0 lost, 0 doubled (2394 rows of 2394 writes, 846 rows before the switch); events 0 lost of 2395; mismatched 0; copied 1999, deleted 1999 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS11 | KL2 | p95 v2 15.2 ms against legacy 14.6 ms (+4.1 %); p50 v2 12.4 ms, legacy 12.1 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | manual | KL1 | 0 failed of 7893 (6355 during the switch); audit 0 lost, 0 doubled (2367 rows of 2367 writes, 917 rows before the switch); events 0 lost of 2368; mismatched 0; copied 2148, deleted 2148 | target met; pnpm rehearse:logs |
+| 2026-12-18 | manual | KL2 | p95 v2 14.4 ms against legacy 15.2 ms (-5.3 %); p50 v2 11 ms, legacy 10.9 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | manual | K3 | list p95 65.6 ms; total 770.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | manual | KL1 | 0 failed of 7858 (6451 during the switch); audit 0 lost, 0 doubled (2358 rows of 2358 writes, 902 rows before the switch); events 0 lost of 2359; mismatched 0; copied 2189, deleted 2189 | target met; pnpm rehearse:logs |
+| 2026-12-18 | manual | KL2 | p95 v2 14.5 ms against legacy 14.1 ms (+2.8 %); p50 v2 10.5 ms, legacy 10.3 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
 | 2026-12-17 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 42 ms, p95 2433 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 46 ms, p95 1926 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 85 ms, p95 2861 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
@@ -1254,6 +1333,17 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T20AS16a | K3 vs base | branch median total 584.7 ms, base 607.1 ms (ratio 0.963); list p95 median 53 ms | not worse than 0298e911; 3 rounds each; absolute 1000 ms met |
 | 2026-12-18 | S066 | K5 | signup 5.37 s; provisioning 0.98 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 61.2 ms; shell 298.84 kB gzip | target met; visited p95 61.2 ms, hovered p95 50.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-19 | S083 | K4 | 1 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 1124 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 29 ms, p95 715 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S081 | K6 | navigation p95 57.8 ms; shell 300.03 kB gzip | target met; visited p95 57.8 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 57.8 ms; shell 300.03 kB gzip | target met; visited p95 57.8 ms, hovered p95 35.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 51.3 ms; shell 300.03 kB gzip | target met; visited p95 51.3 ms, hovered p95 34.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 40.6 ms; shell 307.44 kB gzip | target met; visited p95 40.6 ms, hovered p95 26.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 50 ms; shell 307.43 kB gzip | target met; visited p95 50 ms, hovered p95 27.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-19 | S081 | K6 | navigation p95 72.8 ms; shell 307.46 kB gzip | target met; visited p95 72.8 ms, hovered p95 35.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 63.2 ms; shell 307.61 kB gzip | target met; visited p95 63.2 ms, hovered p95 38.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | KL1 | 0 failed of 7521 (6274 during the switch); audit 0 lost, 0 doubled (2256 rows of 2256 writes, 802 rows before the switch); events 0 lost of 2257; mismatched 0; copied 2043, deleted 2043 | target met; pnpm rehearse:logs |
+| 2026-12-18 | manual | KL2 | p95 v2 11.6 ms against legacy 12.1 ms (-4.1 %); p50 v2 9.8 ms, legacy 9.7 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
 | 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | T13CS07 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
@@ -1285,3 +1375,155 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | manual | K1 | 0 leaks (2200 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 199 of 199; tenant jobs covered 45 of 45) | target met; pnpm kpi:k1 --gate, 153.9 s (inside S097/S099 220 s); T05 fourth merge of main, independent review |
+| 2026-12-18 | T06BS07a | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 22 ms, p95 657 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 836 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T06BS07a | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 21 ms, p95 644 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 20 ms, p95 477 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T06BS12 | KB1 | 30.72 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 429.8 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 429.8 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 1 missing, 0 stray | target missed; pnpm kpi:billing (whole run 429.8 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.6 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 186.2 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 186.2 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.2 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.62 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 185.2 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 185.2 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 185.2 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.11 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.71 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 187.8 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 187.8 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 187.8 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.16 s (signup.start, code, signup.verify, hand-off), provisioning 0.11 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.74 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 188.2 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 188.2 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 188.2 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.1 s (signup.start, code, signup.verify, hand-off), provisioning 0.06 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.63 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 184.6 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 184.6 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 2 missing, 0 stray | target missed; pnpm kpi:billing (whole run 184.6 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.78 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 204.8 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 204.8 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 204.8 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.15 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.64 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 185.9 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 185.9 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 185.9 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.17 s (signup.start, code, signup.verify, hand-off), provisioning 0.12 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.75 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 185.2 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 185.2 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 185.2 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.63 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 184.8 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 184.8 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 184.8 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.11 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.62 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 184.1 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 184.1 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 184.1 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.11 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.7 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 199.9 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 199.9 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 199.9 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.66 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 186.3 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 186.3 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.3 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.1 s (signup.start, code, signup.verify, hand-off), provisioning 0.07 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.78 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 190.7 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 190.7 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 190.7 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.15 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.68 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 187.6 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 187.6 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 187.6 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.09 s (signup.start, code, signup.verify, hand-off), provisioning 0.06 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 30 ms, p95 917 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T06BS12 | KB1 | 30.63 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 177.6 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 177.6 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 177.6 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.1 s (signup.start, code, signup.verify, hand-off), provisioning 0.07 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS13 | KS2 | split of 2000000 records in 3.9 min; longest lock 5 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T06BS13 | K3 | list p95 33.7 ms; total 495.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T06BS13 | K3 vs base | branch median total 456 ms, base 447.1 ms (ratio 1.02); list p95 median 32.8 ms | not worse than e995c934; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S066 | K5 | signup 3.7 s; provisioning 0.64 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 48.5 ms; shell 298.89 kB gzip | target met; visited p95 48.5 ms, hovered p95 31.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | T06BS12 | KB1 | 30.69 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 186.9 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (418 of 418 cases pass) | target met; pnpm kpi:billing (whole run 186.9 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.9 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS12 | KB1 | 30.7 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 182.0 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (418 of 418 cases pass) | target met; pnpm kpi:billing (whole run 182.0 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 182.0 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 41 ms, p95 1651 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | T06BS12 | KB1 | 30.71 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 195.0 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (418 of 418 cases pass) | target met; pnpm kpi:billing (whole run 195.0 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 195.0 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.66 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 192.3 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (418 of 418 cases pass) | target met; pnpm kpi:billing (whole run 192.3 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 192.3 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 41 ms, p95 2890 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | T06BS12 | KB1 | 30.67 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 192.6 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (420 of 420 cases pass) | target met; pnpm kpi:billing (whole run 192.6 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 192.6 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.14 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.72 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 188.9 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (420 of 420 cases pass) | target met; pnpm kpi:billing (whole run 188.9 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 188.9 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.14 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 34 ms, p95 1507 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | T06BS12 | KB1 | 30.73 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 197.1 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (422 of 422 cases pass) | target met; pnpm kpi:billing (whole run 197.1 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 197.1 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.15 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.73 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 199.6 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (422 of 422 cases pass) | target met; pnpm kpi:billing (whole run 199.6 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 199.6 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.18 s (signup.start, code, signup.verify, hand-off), provisioning 0.13 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.65 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 189.4 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (422 of 422 cases pass) | target met; pnpm kpi:billing (whole run 189.4 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 189.4 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.63 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 188.5 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (422 of 422 cases pass) | target met; pnpm kpi:billing (whole run 188.5 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 188.5 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.11 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.69 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 198.8 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (422 of 422 cases pass) | target met; pnpm kpi:billing (whole run 198.8 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 198.8 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.15 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.65 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 193.3 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 193.3 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 193.3 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | T06BS12 | KB1 | 30.65 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 186.0 s) |
+| 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 186.0 s) |
+| 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.0 s) |
+| 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-21 | T14CS09 | KC1 | 1547 tests passed; 222 validator cases in happy-dom and node, 191 agreement fixtures, 48 report cases | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 64.3 ms; shell 317.25 kB gzip | target met; visited p95 64.3 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T15VS09 | KV1 | 84 of 84 adapter cases passed (VIES 37, access point 47) | target met; track T15V |
+| 2026-12-21 | T15JS07 | KT2 | 95 determination and 112 nexus cases (and 58 input cases), 597 tests in happy-dom and 597 in node, all passed; T15T's 100 determine tests pass | target met |
+| 2026-12-21 | T15JS07 | K6 | navigation p95 76.1 ms; shell 317.25 kB gzip | target met; visited p95 76.1 ms, hovered p95 44.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T16VS07 | KV1 | 93 fixed plan cases in happy-dom and in node, 5000 of 5000 generated sequences (seed 160705), 5526 tests | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 63.8 ms; shell 317.25 kB gzip | target met; visited p95 63.8 ms, hovered p95 36.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 51.2 ms; shell 317.24 kB gzip | target met; visited p95 51.2 ms, hovered p95 38.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T15J-merge | K6 | navigation p95 58.5 ms; shell 317.24 kB gzip | target met; visited p95 58.5 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 72.4 ms; shell 317.25 kB gzip | target met; visited p95 72.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T14US08 | KC3 | 71 tests passed in us.test.ts; 47 nexus regions, 23 dated changes, 1099 thresholds 2020 and 2026 | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 69 ms; shell 317.25 kB gzip | target met; visited p95 69 ms, hovered p95 39.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T18PS11 | KP1 | 821 of 821 tests (fixed in happy-dom and node, 5000 invoices, 1000 payment sequences, 1000 ledgers) | target met |
+| 2026-12-21 | T18PS11 | KP2 | 94 of 94 tests: 256 bytes, 2 golden files, 21 parse cases, 200 round trips | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 66 ms; shell 317.24 kB gzip | target met; visited p95 66 ms, hovered p95 46.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T17PS08 | KP1 | 290 fixed cases in happy-dom and in node, 3000 of 3000 generated sequences | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 70.6 ms; shell 317.24 kB gzip | target met; visited p95 70.6 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 90.1 ms; shell 317.24 kB gzip | target met; visited p95 90.1 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 82.9 ms; shell 317.25 kB gzip | target met; visited p95 82.9 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 79.9 ms; shell 317.24 kB gzip | target met; visited p95 79.9 ms, hovered p95 34.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 91.1 ms; shell 317.25 kB gzip | target met; visited p95 91.1 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 76.2 ms; shell 317.25 kB gzip | target met; visited p95 76.2 ms, hovered p95 47.9 ms; browser test e2e/perf/navigation.spec.ts |

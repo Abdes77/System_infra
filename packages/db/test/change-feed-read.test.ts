@@ -19,6 +19,7 @@ import {
   readFeedHeads,
   tenantDatabaseIds,
 } from '../src/index.ts';
+import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '../src/logs.ts';
 import {
   createTestTenant,
   pollUntil,
@@ -235,9 +236,9 @@ describe('the epoch', () => {
       asTenant(tenant.tenantId, async (q) => ({
         audit: await q.query(
           `select actor_user_id, object_kind, object_id::text as object_id, detail
-            from tenant.audit_log where action = 'feed.epoch_bumped'`,
+            from ${AUDIT_LOG_SOURCE} a where action = 'feed.epoch_bumped'`,
         ),
-        outbox: await q.query(`select topic, payload from tenant.outbox where topic = $1`, [
+        outbox: await q.query(`select topic, payload from ${OUTBOX_SOURCE} o where topic = $1`, [
           'feed.epoch_bumped',
         ]),
         ticks: Number(

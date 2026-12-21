@@ -12,6 +12,26 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The fonts of the design pack `vanyre` (./fonts, SIL Open Font License 1.1, THIRD_PARTY.md):
+   Manrope for Latin, Greek and Cyrillic text, Alexandria for Arabic. A browser fetches a file only
+   when a pack names the family in --font-sans and the page has text in its range. */
+@font-face {
+  font-family: Manrope;
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("./fonts/manrope-wght.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Alexandria;
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/alexandria-arabic-wght.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -47,6 +67,8 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --signal: #f59e0b;
+  --signal-foreground: #1c1917;
   /* Tailwind's shadows, read at run time by the shadow utilities (see @theme inline). */
   --design-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --design-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
@@ -88,6 +110,8 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --signal: #fbbf24;
+  --signal-foreground: #1c1917;
 }
 
 @theme inline {
@@ -128,6 +152,8 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-signal: var(--signal);
+  --color-signal-foreground: var(--signal-foreground);
   /* The shadow utilities read the pack's shadow variables instead of inlining Tailwind's values;
      the bare `shadow` has Tailwind's `shadow-sm` value, so it reads --design-shadow-sm. */
   --shadow-xs: var(--design-shadow-xs);
@@ -143,5 +169,13 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* The pack `vanyre` (BRIEF.md section 4.1): headings drawn a little tighter, and numbers of
+     equal width so columns of figures line up. Other packs keep the browser's spacing. */
+  [data-design="vanyre"] {
+    font-variant-numeric: tabular-nums;
+  }
+  [data-design="vanyre"] :is(h1, h2, h3, h4) {
+    letter-spacing: -0.02em;
   }
 }

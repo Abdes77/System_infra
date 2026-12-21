@@ -15,10 +15,12 @@ const CONTEXT = `select current_setting('app.tenant_id', true) as tenant,
   current_setting('transaction_read_only') as read_only`;
 const AUDIT = `select tenant_id::text, id::text, actor_user_id::text, actor_staff_id::text, action,
   object_kind, object_id, detail::text, request_id, abs(extract(epoch from now() - at)) < 300 as new
-  from tenant.audit_log where request_id = $1`;
+  from (select * from tenant.audit_log_v2 union all select * from tenant.audit_log) a
+  where request_id = $1`;
 const OUTBOX = `select tenant_id::text, topic, payload::text, attempts, processed_at is null as open,
   available_at <= now() as due, abs(extract(epoch from now() - created_at)) < 300 as new
-  from tenant.outbox where payload->>'request' = $1 order by topic`;
+  from (select * from tenant.outbox_v2 union all select * from tenant.outbox) o
+  where payload->>'request' = $1 order by topic`;
 const FILES = `select count(*)::int as n from tenant.files where id = ($1::jsonb->>'id')::uuid`;
 // The change feed of one transaction, found by its number (§5.1): `feed.ticks` is shared by every
 // tenant and every file of the run, so a tick is counted by its transaction and tenant only.
@@ -50,8 +52,11 @@ const NAMED_EVENTS = (mark: string): OutboxEvent[] => [
   },
 ];
 
-// The outbox rows of the `named` events: their payload holds the request as `mark`.
-const NAMED = `select count(*)::int as n from tenant.outbox where payload->>'mark' = $1`;
+// The outbox rows of the `named` events: their payload holds the request as `mark`. Like OUTBOX,
+// both outbox tables are read, since the flag decides which one the rows go to (§5.2).
+const NAMED = `select count(*)::int as n
+  from (select * from tenant.outbox_v2 union all select * from tenant.outbox) o
+  where payload->>'mark' = $1`;
 
 describe('commitChange', () => {
   let tenant: TestTenant;
@@ -204,7 +209,8 @@ describe('commitChange', () => {
   });
 
   // [role, statement, the answer: refused, or `rows` for a count above zero]
-  const READ = 'select count(*)::int as n from tenant.audit_log';
+  const READ = `select count(*)::int as n
+    from (select id from tenant.audit_log_v2 union all select id from tenant.audit_log) a`;
   const WRITES = [`update tenant.audit_log set action = 'x'`, 'delete from tenant.audit_log'];
   it.each([
     ['client', READ, DENIED],
