@@ -216,5 +216,9 @@ check-in it created itself).
   opened. New check before every pull request: `git diff --name-status --diff-filter=D
   origin/main...<branch> -- . ':!autobuild/archive'` prints nothing. The four tracks still
   building were told.
+- 21 December 2026, 13:00 UTC: T15V put the eleven reports back (head 142039ff); the chain
+  session's checks pass. Pull request 91 opened; merged when `verify` and `e2e` are green on its
+  head, then T15V is answered "done" and its extra check-in (`trig_01UoAJp5fHWcpAzwWCuLzKPE`)
+  deleted.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
