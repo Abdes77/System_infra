@@ -121,7 +121,7 @@ check-in it created itself).
 | --- | --- | --- |
 | T18P | session_01Mqro96ybBgnXV7xn7Xji7U | trig_011N2b7UomFhGSf7SnworQ38 (:03), trig_019ScsGutH4PCchPJeqoeij1 (:23) |
 | T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | trig_01QRYu7BAVvU4pFadTMGeoQW (:03), trig_018TcZwYt9kpqubQVnicQnQz (:23) |
-| T16V | session_01Mqro95WG6mK6Q29cgAFhbb | trig_01EM9oC9wzeXnwijuj6yaJfX (:03) |
+| T16V | session_01Mqro95WG6mK6Q29cgAFhbb | none: merged 21 December 2026, check-in deleted |
 | T15J | session_01Mqro971MqhCLrdtRk62Cnb | trig_01NznuAhWbL1XpNktLuW31Ri (:03), trig_01HMHtCPEhunpoMbNBeqgRK7 (:23) |
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
@@ -153,5 +153,11 @@ check-in it created itself).
   failed job was re-run once (run 50761698730, attempt 2), as chain B did for main on
   19 December. Rule for chain C: one re-run of a failed job; a second red on tests the pull
   request does not touch gets one comment on the pull request and no merge until a head is green.
+- 21 December 2026, 09:36 UTC: the re-run of `verify` was green in 21 minutes (a fast runner)
+  and `e2e` was green on the same head. Pull request 88 is merged: main is d2642a98 (T16V).
+  T16V was answered "done" and its extra check-in deleted. No new track can start from T16V
+  alone (T16C also needs T15I). T15J, in closing, was told that main moved.
+- Of the tracks the accounting tracks need, only chain B's T12D is not in main (checked
+  against `autobuild/archive/` on main, because `tracks.json` on main is out of date).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
