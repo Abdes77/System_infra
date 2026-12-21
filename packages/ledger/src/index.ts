@@ -41,3 +41,5 @@ export {
   trialBalance,
 } from './sums.ts';
 export type { AccountKind, LanguageMap, Side } from './types.ts';
+export type { EcInputRow, EcRow, VatFigure, VatRole } from './vat.ts';
+export { ecSalesList, wholeUnits } from './vat.ts';
