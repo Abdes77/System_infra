@@ -4,16 +4,7 @@
   "started_at": "2026-12-19T03:15:44Z",
   "runner": "01LiNewyuCzDBDFi6j49XRs8",
   "lean": true,
-  "current": {
-    "id": "T21CS11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d0bf89879f713390c18630c802da75c8fdad22b5",
-    "issued": false,
-    "issued_at": "2026-12-21T21:24:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T21CS01": {
       "status": "done",
@@ -82,8 +73,12 @@
       "reason": "depends on T21CS09b, which was not built"
     },
     "T21CS11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T22:00:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T21CS12": {
       "status": "skipped",
