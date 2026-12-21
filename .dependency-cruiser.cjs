@@ -22,6 +22,7 @@ const folders = [
   'packages/i18n',
   'packages/jobs',
   'packages/knowledge',
+  'packages/ledger',
   'packages/money',
   'packages/permissions',
   'packages/print',
@@ -76,6 +77,7 @@ const allowed = {
   'packages/stock': [],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
+  'packages/ledger': [],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -116,6 +118,7 @@ const allowed = {
     T('money'),
     T('tax'),
     T('country-packs'),
+    T('ledger'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -130,6 +133,7 @@ const allowed = {
     T('money'),
     T('tax'),
     T('country-packs'),
+    T('ledger'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -146,6 +150,7 @@ const allowed = {
     T('workflow'),
     T('tax'),
     T('country-packs'),
+    T('ledger'),
   ],
   'packages/server': [
     T('db'),
@@ -167,6 +172,7 @@ const allowed = {
     T('regions'),
     T('scheduling'),
     T('knowledge'),
+    T('ledger'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [

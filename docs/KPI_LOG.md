@@ -1515,6 +1515,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S081 | K6 | navigation p95 51.2 ms; shell 317.24 kB gzip | target met; visited p95 51.2 ms, hovered p95 38.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T15J-merge | K6 | navigation p95 58.5 ms; shell 317.24 kB gzip | target met; visited p95 58.5 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 72.4 ms; shell 317.25 kB gzip | target met; visited p95 72.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T18PS11 | KP1 | 821 of 821 tests (fixed in happy-dom and node, 5000 invoices, 1000 payment sequences, 1000 ledgers) | target met |
+| 2026-12-21 | T18PS11 | KP2 | 94 of 94 tests: 256 bytes, 2 golden files, 21 parse cases, 200 round trips | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 66 ms; shell 317.24 kB gzip | target met; visited p95 66 ms, hovered p95 46.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T17PS08 | KP1 | 290 fixed cases in happy-dom and in node, 3000 of 3000 generated sequences | target met |
 | 2026-12-21 | S081 | K6 | navigation p95 70.6 ms; shell 317.24 kB gzip | target met; visited p95 70.6 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 90.1 ms; shell 317.24 kB gzip | target met; visited p95 90.1 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
