@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-21 23:17: main CI is red since #71: import-start.test.ts fails on GitHub every time (vitest isolate: false), not once as in my clean copy. My mistake: I took the passing re-run as an order-dependent flake and did not check PR #71's own GitHub run, which was red. From now on I check each PR's GitHub verify before merging. T06C was asked to push its test-setup fix now as an urgent PR; it goes through the gate before T20E's next step.
+
 - 2026-12-21 22:58: SECURITY HIGH finding from T12D (on main, from T04S03, frozen configuration.md §8.3): a member with config.edit.roles and config.publish can widen their own role in the draft and use x-config-preview to read records their live role denies (records.list 403 → 200). Decision: T12D fixes it in a new step of its own. Preview never grants the previewer more than their live roles; a contract test reproduces the exploit; a CONTRACT line and the reason go in DECISIONS; an independent Opus review; listed as Fable-owed. Chosen because chain A cannot be reached and the hole should not wait for a track of its own. Until T12D merges, main has the hole; reported to the owner.
 
 - 2026-12-21 22:46: T06C merged (PR #71, 25c73fd5) after a clean-copy pass (verify 1,330 s, e2e 2,086 s, checks ok). T20E PR #99 now conflicts with the new main in code and frozen files (matrix.test.ts, contract-frozen.json, two docs), so it was sent back to merge main itself. One place was free, so T09A started (session_01LiNex31z7EWD94BdNFubvC): it ties with T09F for the most Fable lines in its spec, and T19C and T19S wait on it. T06D, T09F, T20C and T09E are next as places free up.
