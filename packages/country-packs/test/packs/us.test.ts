@@ -1,7 +1,9 @@
 // The United States pack: the tax section (T14US02): codes, regions, tax classes, defaults and the
 // header, checked with `validatePack` and the lookups; the chart `us-gaap-starter` (T14US01); the
-// economic-nexus rules (T14US03); the reports (T14US04).
+// economic-nexus rules (T14US03); the reports (T14US04); the invoice rules and the registry line
+// (T14US05); the soundness of the whole pack (T14US06, Q14.86), checked against values written here.
 import { describe, expect, it } from 'vitest';
+import schema from '../../schema/country-pack.schema.json' with { type: 'json' };
 import {
   ACCOUNT_ROLE_KEYS,
   createRegistry,
@@ -693,5 +695,253 @@ describe('us pack: invoice and registry', () => {
 
   it('stays deeply frozen', () => {
     expect(isDeepFrozen(US_PACK)).toBe(true);
+  });
+});
+
+type Verdict = (data: unknown) => boolean;
+type AjvClass = new (options: {
+  strict: boolean;
+  allErrors: boolean;
+}) => {
+  compile: (schema: object) => Verdict;
+};
+
+/** The 2020-12 class of ajv, which a CommonJS default export wraps once more. */
+async function compileSchema(): Promise<Verdict> {
+  const loaded = (await import('ajv/dist/2020.js')) as unknown as {
+    default: { default?: AjvClass } | AjvClass;
+  };
+  const wrapped = loaded.default as { default?: AjvClass };
+  const Ajv2020 = wrapped.default ?? (loaded.default as AjvClass);
+  return new Ajv2020({ strict: true, allErrors: true }).compile(schema);
+}
+
+/** The day before `day` (both `YYYY-MM-DD`). */
+function dayBefore(day: string): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The facts of an invoice of a US seller with these tax categories. */
+function saleFacts(categories: string[]): PackFacts {
+  return {
+    categories,
+    reasons: [],
+    kind: 'invoice',
+    sellerCountry: 'US',
+    buyerBusiness: false,
+    buyerEu: false,
+    foreignCurrency: false,
+    sellerFTax: false,
+  };
+}
+
+/**
+ * The `validFrom` days of every region with more than one nexus row, written here (T14US03's
+ * table), so that a row dropped or redated fails the test.
+ */
+const MULTI_ROW_NEXUS: Readonly<Record<string, readonly string[]>> = {
+  AZ: ['2019-10-01', '2020-01-01', '2021-01-01'],
+  CO: ['2018-12-01', '2019-04-01'],
+  CT: ['2018-12-01', '2019-07-01'],
+  GA: ['2019-01-01', '2020-01-01'],
+  IA: ['2019-01-01', '2019-07-01'],
+  IL: ['2018-10-01', '2026-01-01'],
+  IN: ['2018-10-01', '2024-01-01'],
+  KY: ['2018-10-01', '2026-08-01'],
+  LA: ['2020-07-01', '2023-08-01'],
+  MA: ['2017-10-01', '2019-10-01'],
+  ME: ['2018-07-01', '2022-01-01'],
+  MN: ['2018-10-01', '2019-10-01'],
+  NC: ['2018-11-01', '2024-07-01'],
+  ND: ['2018-10-01', '2019-01-01'],
+  NY: ['2018-06-21', '2019-06-24'],
+  SD: ['2018-11-01', '2023-07-01'],
+  TN: ['2019-10-01', '2020-10-01'],
+  UT: ['2019-01-01', '2025-07-01'],
+  WA: ['2018-10-01', '2019-03-14', '2020-01-01'],
+  WI: ['2018-10-01', '2021-02-20'],
+  WY: ['2019-02-01', '2024-07-01'],
+};
+
+/** The kind of ledger account each role of `ACCOUNT_ROLE_KEYS` must point at, written here. */
+const ROLE_KINDS: Readonly<Record<string, string>> = {
+  receivables: 'asset',
+  bank: 'asset',
+  card: 'asset',
+  cash: 'asset',
+  other_payment: 'asset',
+  sales_goods: 'income',
+  sales_services: 'income',
+  sales_goods_eu: 'income',
+  sales_services_eu: 'income',
+  sales_export: 'income',
+  sales_exempt: 'income',
+  output_vat: 'liability',
+  input_vat: 'asset',
+  vat_settlement: 'liability',
+  fx_gain: 'income',
+  fx_loss: 'expense',
+  rounding: 'expense',
+  retained_earnings: 'equity',
+  year_result: 'equity',
+  opening_balance: 'equity',
+  inventory: 'asset',
+  cogs: 'expense',
+  stock_adjustment: 'expense',
+  payables: 'liability',
+  purchases_goods: 'expense',
+  purchases_services: 'expense',
+  grni: 'liability',
+  purchase_variance: 'expense',
+};
+
+describe('us pack: soundness', () => {
+  const without = ['AK', 'DE', 'MT', 'NH', 'OR'];
+  const withTax = US_REGIONS.filter((r) => !without.includes(r.code)).map((r) => r.code);
+
+  it('is sound for validatePack, a registry of its own and the shipped registry', () => {
+    expect(validatePack(US_PACK)).toEqual([]);
+    const own = createRegistry([US_PACK]);
+    const answer = own.packFor('US');
+    expect(answer.ok).toBe(true);
+    if (answer.ok) expect(answer.pack).toEqual(US_PACK);
+    expect(own.listPacks().map((p) => p.id)).toEqual(['us']);
+    expect(own.packFor('SE')).toEqual({ ok: false, reason: 'no_pack' });
+    const shipped = packFor('US');
+    expect(shipped.ok).toBe(true);
+    if (shipped.ok) expect(shipped.pack).toEqual(US_PACK);
+  });
+
+  it('is accepted by the JSON schema of a country pack', async () => {
+    const valid = await compileSchema();
+    expect(valid(US_PACK)).toBe(true);
+    expect(valid(structuredClone(US_PACK))).toBe(true);
+  });
+
+  it('gives no code a rate: provider-rated sales tax on every day', () => {
+    expect([tax.regime, tax.engine, tax.provider]).toEqual([
+      'us_sales_tax',
+      'provider',
+      'stripe_tax',
+    ]);
+    expect(tax.codes.map((c) => c.code)).toEqual(['US_ST', 'US_EX', 'US_NT']);
+    for (const c of tax.codes) expect([c.code, 'rates' in c]).toEqual([c.code, false]);
+    for (const day of ['2020-01-01', '2022-06-15', '2024-02-29', '2026-12-21', '2030-12-31']) {
+      const answered = taxCodesOn(US_PACK, day);
+      expect([day, answered.map((c) => c.code)]).toEqual([day, ['US_ST', 'US_EX', 'US_NT']]);
+      for (const c of answered) {
+        expect([day, c.code, c.rate, c.providerRated]).toEqual([day, c.code, '0', true]);
+      }
+    }
+  });
+
+  it('has a nexus rule for every region with sales tax and none for the five without', () => {
+    // US_REGIONS (the vocabulary) holds codes and names; the pack's regions say which have sales tax.
+    expect(US_REGIONS.length).toBe(52);
+    expect(withTax.length).toBe(47);
+    const regions = tax.regions ?? [];
+    expect(regions.map((r) => r.code)).toEqual(US_REGIONS.map((r) => r.code));
+    expect(
+      regions
+        .filter((r) => !r.salesTax)
+        .map((r) => r.code)
+        .sort(),
+    ).toEqual(without);
+    for (const code of withTax) {
+      const taxed = regions.find((r) => r.code === code)?.salesTax;
+      expect([code, taxed, nexusRule(US_PACK, code, '2026-12-21') !== null]).toEqual([
+        code,
+        true,
+        true,
+      ]);
+    }
+    for (const code of without) {
+      for (const day of ['2017-01-01', '2020-06-30', '2026-12-21', '2040-01-01']) {
+        expect([code, day, nexusRule(US_PACK, code, day)]).toEqual([code, day, null]);
+      }
+      expect((tax.nexus ?? []).filter((r) => r.region === code)).toEqual([]);
+    }
+  });
+
+  it('answers every dated nexus change on its day and the earlier row the day before', () => {
+    const rows = tax.nexus ?? [];
+    const multi = withTax.filter((c) => rows.filter((r) => r.region === c).length > 1);
+    expect(multi).toEqual(Object.keys(MULTI_ROW_NEXUS).sort());
+    for (const [region, days] of Object.entries(MULTI_ROW_NEXUS)) {
+      const own = rows.filter((r) => r.region === region);
+      expect([region, own.map((r) => r.validFrom)]).toEqual([region, days]);
+      const first = days[0] as string;
+      expect([region, nexusRule(US_PACK, region, dayBefore(first))]).toEqual([region, null]);
+      expect([region, nexusRule(US_PACK, region, first)?.validFrom]).toEqual([region, first]);
+      for (let i = 1; i < days.length; i++) {
+        const from = days[i] as string;
+        const earlier = days[i - 1] as string;
+        const prev = dayBefore(from);
+        expect([region, prev, nexusRule(US_PACK, region, prev)?.validFrom]).toEqual([
+          region,
+          prev,
+          earlier,
+        ]);
+        expect([region, prev, nexusRule(US_PACK, region, prev)]).toEqual([
+          region,
+          prev,
+          own[i - 1],
+        ]);
+        expect([region, from, nexusRule(US_PACK, region, from)]).toEqual([region, from, own[i]]);
+        expect(nexusRule(US_PACK, region, from)).not.toEqual(nexusRule(US_PACK, region, prev));
+      }
+    }
+  });
+
+  it('answers the 1099-NEC threshold of each year', () => {
+    expect(form1099Threshold(US_PACK, 2019)).toBeNull();
+    expect(form1099Threshold(US_PACK, 2020)).toBe(60_000);
+    expect(form1099Threshold(US_PACK, 2025)).toBe(60_000);
+    expect(form1099Threshold(US_PACK, 2026)).toBe(200_000);
+    // Nothing from 2027: its inflation-adjusted row comes later; until then 2026's amount holds.
+    const report = reportOf(US_PACK, 'vendor_1099');
+    if (report === null || report.kind !== 'vendor_1099') throw new Error('no 1099 report');
+    expect(report.thresholds.filter((t) => t.validFrom > '2026-12-31')).toEqual([]);
+  });
+
+  it('maps every role to an account of the chart whose kind fits the role', () => {
+    expect(Object.keys(ROLE_KINDS).sort()).toEqual([...ACCOUNT_ROLE_KEYS].sort());
+    for (const role of ACCOUNT_ROLE_KEYS) {
+      const number = chart.roles[role];
+      const found = chart.accounts.find((a) => a.number === number);
+      expect([role, found?.kind]).toEqual([role, ROLE_KINDS[role]]);
+    }
+    const out = chart.accounts.find((a) => a.number === chart.roles.output_vat);
+    expect(out?.name).toEqual({ en: 'Sales tax payable' });
+  });
+
+  it('picks the legal mentions and buyer fields of an exempt, a taxed and an untaxed sale', () => {
+    const texts = (c: string[]) => legalMentions(US_PACK, saleFacts(c)).map((m) => m.text.en);
+    const buyerFields = (c: string[]) =>
+      (US_PACK.invoice?.requiredBuyerFields ?? [])
+        .filter((r) => evaluateCondition(r.when, saleFacts(c)))
+        .flatMap((r) => r.fields)
+        .sort();
+    const shipTo = ['address', 'postalCode', 'region'];
+    expect(texts(['E'])).toEqual(['Exempt from sales tax']);
+    expect(texts(['E'])).not.toContain('Sales tax');
+    expect(texts(['S'])).toContain('Sales tax');
+    expect(texts(['S'])).not.toContain('Exempt from sales tax');
+    expect(buyerFields(['E'])).toEqual(shipTo);
+    expect(buyerFields(['S'])).toEqual(shipTo);
+    expect(buyerFields(['O'])).toEqual([]);
+    expect(texts(['O'])).toEqual([]);
+  });
+
+  it('cites a url or "from memory" for every source and dates its version from checkedOn on', () => {
+    expect(US_PACK.sources.length).toBeGreaterThan(0);
+    for (const s of US_PACK.sources) {
+      expect([s.topic, typeof s.url === 'string' || s.note === 'from memory']).toEqual([
+        s.topic,
+        true,
+      ]);
+      if (typeof s.url === 'string') expect(s.url).toMatch(/^https:\/\//);
+    }
+    expect(US_PACK.version.slice(0, 10) >= US_PACK.checkedOn).toBe(true);
   });
 });
