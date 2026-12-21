@@ -18,7 +18,7 @@ import {
   type UpgradePlan,
 } from '@erp/config';
 import { commitVersion, getDraft, getPublished, getStoredDraft } from '@erp/config/server';
-import { type Actor, getTenantDb, platformApi, ValidationError } from '@erp/db';
+import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
 import { workflowsActiveOf } from '@erp/server';
 import { workflowUpgradeIssues } from './upgrade-check.ts';
 
@@ -26,6 +26,9 @@ import { workflowUpgradeIssues } from './upgrade-check.ts';
 export type UpgradeOutcome =
   | { tenantId: string; ok: true; version: number; plan: UpgradePlan }
   | { tenantId: string; ok: false; code: string; message: string; issues?: ConfigIssue[] };
+
+/** Opens one tenant's database for `applyUpgrade`. */
+export type TenantOpener = (tenantId: string) => TenantDb | Promise<TenantDb>;
 
 /** At most this many tenants per call (§10.7). */
 export const UPGRADE_TENANTS_MAX = 100;
@@ -77,7 +80,7 @@ function failed(tenantId: string, error: unknown): UpgradeOutcome {
  * configuration or its draft is not based on the published version.
  */
 export async function upgradeCurrentOf(
-  db: ReturnType<typeof getTenantDb>,
+  db: TenantDb,
   layerOfPin: (pin: Pin) => Promise<ConfigLayer | null> = layerOf,
 ): Promise<{ current: UpgradeCurrent; version: number; hasDraft: boolean }> {
   const published = await getPublished(db);
@@ -120,8 +123,9 @@ async function upgradeOne(
   target: ConfigLayer,
   actor: Actor,
   choices: UpgradeChoices | undefined,
+  open: TenantOpener,
 ): Promise<UpgradeOutcome> {
-  const db = getTenantDb(tenantId);
+  const db = await open(tenantId);
   const { current, version } = await upgradeCurrentOf(db);
   const plan = planUpgrade(current, target, choices);
   if (plan.issues.length > 0) {
@@ -156,12 +160,16 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  * that is no published template version. Each tenant is planned with its own entry of `choices`
  * only; a choice `planUpgrade` refuses (an object that is no merged item of that tenant's plan, a
  * unit choice its status does not allow) fails that tenant alone, with nothing written for it.
+ * `open` opens each tenant's database: the staff API passes `staffTenantDb` (the tenant's own log
+ * row first; a tenant whose row cannot be written fails alone, unread); the default, the tenant's
+ * database on the process role, is for `tools/seed`, where no staff member acts.
  */
 export async function applyUpgrade(
   tenantIds: readonly string[],
   target: Pin,
   actor: Actor,
   choices?: Record<string, UpgradeChoices>,
+  open: TenantOpener = (tenantId) => getTenantDb(tenantId),
 ): Promise<UpgradeOutcome[]> {
   if (
     !Array.isArray(tenantIds) ||
@@ -182,7 +190,7 @@ export async function applyUpgrade(
   for (const tenantId of new Set(tenantIds)) {
     const mine = choices && Object.hasOwn(choices, tenantId) ? choices[tenantId] : undefined;
     try {
-      outcomes.push(await upgradeOne(tenantId, layer, actor, mine));
+      outcomes.push(await upgradeOne(tenantId, layer, actor, mine, open));
     } catch (error) {
       outcomes.push(failed(tenantId, error));
     }

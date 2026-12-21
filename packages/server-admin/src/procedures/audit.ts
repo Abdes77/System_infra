@@ -1,10 +1,12 @@
 // `audit.list` (docs/ARCHITECTURE.md section 13): one tenant's audit log, newest first, read
-// through `getTenantDb(id, 'admin')` with keyset paging on (at, id). The log is read from both of
+// on the admin role through `staffTenantDb` (which first logs the read in that same log, action
+// `staff_access.audit_read`) with keyset paging on (at, id). The log is read from both of
 // its tables through `AUDIT_LOG_SOURCE` (part 11, 2.3 and 4.1): every row once, also a row the
 // switch copied into the new table. Only export may return
 // record data, so the detail of a row is cleaned (`cleanDetail`) before it leaves: ids, keys,
 // actors, the action and the ids of changed fields stay, every other value is hidden.
-import { AUDIT_LOG_SOURCE, authDb, getTenantDb } from '@erp/db';
+import { AUDIT_LOG_SOURCE, authDb } from '@erp/db';
+import { staffTenantDb } from '../tenant-access.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -159,7 +161,7 @@ export function auditListQuery(
 const validDate = (v: string | undefined): boolean =>
   v === undefined || !Number.isNaN(Date.parse(v));
 
-export const auditList = impl.audit.list.handler(async ({ input, errors }) => {
+export const auditList = impl.audit.list.handler(async ({ input, context, errors }) => {
   const issues: { path: string; code: string }[] = [];
   if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
   const filter = input.filter ?? {};
@@ -179,9 +181,8 @@ export const auditList = impl.audit.list.handler(async ({ input, errors }) => {
 
   const limit = input.limit ?? DEFAULT_LIMIT;
   const query = auditListQuery(input.tenantId, filter, cursor, limit);
-  const rows = await getTenantDb(input.tenantId, 'admin').read((tx) =>
-    tx.query<Row>(query.text, query.params),
-  );
+  const db = await staffTenantDb(context, input.tenantId, 'audit_read', 'admin');
+  const rows = await db.read((tx) => tx.query<Row>(query.text, query.params));
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return {

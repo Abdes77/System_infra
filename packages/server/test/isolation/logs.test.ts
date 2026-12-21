@@ -553,6 +553,8 @@ describe('the staff audit list of part 11 (T11A)', () => {
       session: { staffId: crypto.randomUUID(), roleKey: 'owner', secondFactor: true },
     });
     type Item = { id: string; objectId: string; action: string };
+    /** The action of the row each staff read of a tenant's log writes there first (T12GS02). */
+    const READ = 'staff_access.audit_read';
     /** Every page of A's list with `filter`, `limit` rows a page. */
     async function listOf(filter: Record<string, string> | undefined, limit: number) {
       const items: Item[] = [];
@@ -586,18 +588,30 @@ describe('the staff audit list of part 11 (T11A)', () => {
       ],
       [{ from: '2000-01-01T00:00:00.000Z' }, 100],
     ] as const) {
-      const items = await listOf(filter, limit);
+      const listed = await listOf(filter, limit);
       const label = JSON.stringify({ filter, limit });
+      // Each staff read of A's log first logs itself in A's log (T12GS02): those rows are A's
+      // own, about tenant A; every other row is a planted row of A.
+      const reads = listed.filter((i) => i.action === READ);
+      expect(
+        reads.filter((i) => i.objectId !== a.tenantId).map((i) => i.objectId),
+        label,
+      ).toEqual([]);
+      const items = listed.filter((i) => i.action !== READ);
       expect(
         items.filter((i) => i.objectId !== 'k1logs-a').map((i) => i.objectId),
         label,
       ).toEqual([]);
       expect(items.map((i) => i.id).sort(), label).toEqual([ids.old, ids.oldV4, ids.v2].sort());
     }
-    // And B's own list holds its rows: the planted rows were there to be leaked.
+    // And B's own list holds its rows: the planted rows were there to be leaked, and the one row
+    // of this read of B's log (T12GS02), about tenant B.
     const theirs = await app.call('audit.list', { tenantId: b.tenantId, limit: 100 });
     const theirItems = (theirs.data as { items: Item[] }).items;
-    expect(theirItems.every((i) => i.objectId === 'k1logs-b')).toBe(true);
-    expect(theirItems.length).toBe(7);
+    const theirReads = theirItems.filter((i) => i.action === READ);
+    expect(theirReads.map((i) => i.objectId)).toEqual([b.tenantId]);
+    const theirRows = theirItems.filter((i) => i.action !== READ);
+    expect(theirRows.every((i) => i.objectId === 'k1logs-b')).toBe(true);
+    expect(theirRows.length).toBe(7);
   }, 60_000);
 });

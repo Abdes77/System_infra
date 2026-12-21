@@ -24,6 +24,7 @@ import {
   workflowsActiveOfTenant,
   workflowUpgradeIssues,
 } from '../config/index.ts';
+import { staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -105,8 +106,8 @@ async function checkCall(
  * items `merged` carry their units (design part 4, 3.4); its draft issues are those of the draft
  * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored).
  */
-async function planOne(tenantId: string, target: ConfigLayer) {
-  const db = getTenantDb(tenantId);
+async function planOne(tenantId: string, target: ConfigLayer, context: AdminContext) {
+  const db = await staffTenantDb(context, tenantId, 'upgrade', 'client');
   const { current, hasDraft } = await upgradeCurrentOf(db, layerOf);
   const plan = planUpgrade(current, target);
   return {
@@ -121,13 +122,13 @@ async function planOne(tenantId: string, target: ConfigLayer) {
   };
 }
 
-export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, errors }) => {
+export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, context, errors }) => {
   const target = await checkCall(errors, input.tenantIds, input.target);
   const results = [];
   for (const tenantId of new Set(input.tenantIds)) {
     try {
       if (!UUID.test(tenantId)) throw new Error(`tenant id ${tenantId} is no UUID`);
-      results.push(await planOne(tenantId, target));
+      results.push(await planOne(tenantId, target, context));
     } catch (error) {
       results.push(failure(tenantId, error));
     }
@@ -143,6 +144,7 @@ export const upgradesApply = impl.upgrades.apply.handler(async ({ input, context
       input.target,
       actorOf(context),
       input.choices,
+      (tenantId) => staffTenantDb(context, tenantId, 'upgrade', 'client'),
     );
     return {
       results: outcomes.map((o) =>
@@ -167,7 +169,7 @@ export const upgradesRollback = impl.upgrades.rollback.handler(
   async ({ input, context, errors }) => {
     if (!UUID.test(input.tenantId)) invalid(errors, 'tenantId', 'invalid_id');
     try {
-      const db = getTenantDb(input.tenantId);
+      const db = await staffTenantDb(context, input.tenantId, 'upgrade', 'client');
       const versions = await listVersions(db);
       const newest = versions[0];
       if (!newest) throw new ConfigConflictError('not_provisioned');
