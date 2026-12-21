@@ -52,19 +52,39 @@
   ],
   "steps": [
     {
-      "id": "T15PS01",
+      "id": "T15PS01a",
       "title": "Tax-provider interface, input checks and the provider choice rule",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The types are given word for word by design R4 and the brief fixes every check, the reversal arithmetic and the choice rule, so sonnet at high can type them; the review is opus at high because the fail-safe choice rule decides whether production could ever compute invented tax (a Fable review in the guide's terms, owed per PLAN_REVIEW.md).",
+      "why": "The types are given word for word by design R4 and the brief fixes every check, the reversal arithmetic and the choice rule, so sonnet at high can type them; the review is opus at high because the fail-safe choice rule decides whether production could ever compute invented tax (a Fable review in the guide's terms, owed per PLAN_REVIEW.md). Replaced by T15PS01a after the rescue of 21 December 2026: the work of T15PS01 passed every test but its gate ran out of the 1,000 s limit on time only (docs/DECISIONS.md, T15P verify time); T15PS01a re-applies that work from autobuild/failed/T15PS01.patch.",
       "depends_on": [],
       "covers": [
         "Q15.120",
         "Q15.123"
       ],
       "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/adapters/tax-provider.test.ts",
         "test \"$(grep -c '@ts-expect-error' packages/server/src/adapters/tax-provider.type-cases.ts)\" -ge 6",
         "node tools/checks/env-example.mjs && grep -qx 'TAX_PROVIDER=' .env.example && grep -qx 'STRIPE_TAX_API_KEY=' .env.example",
@@ -118,7 +138,8 @@
         "docs/THREAT_MODEL.md",
         "docs/security",
         "apps"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T15PS02",
@@ -129,13 +150,33 @@
       "effort": "high",
       "why": "The fake defines the behaviour both drivers are held to (rounding per jurisdiction, registrations per account, repeat-safe references across processes, partial reversals) and the shared cases and their runner are the specification of the Stripe steps, which takes judgment; the case script checks the case data and the runs, and the review is opus at high because every later step is judged by these cases.",
       "depends_on": [
-        "T15PS01"
+        "T15PS01a"
       ],
       "covers": [
         "Q15.121",
         "Q15.124"
       ],
       "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
         "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs fake",
         "node -e \"const f=require('./packages/server/src/adapters/fixtures/tax-provider-fake.json');if(f.invented!==true||typeof f.note!=='string'||!/invented/i.test(f.note)){console.error('the fixture must say it is invented (invented: true and a note)');process.exit(1)}if(!f.accounts||typeof f.accounts!=='object'){console.error('the fixture has no accounts map');process.exit(1)}if((f.exemptTaxCodes||[]).includes('txcd_00000000')){console.error('txcd_00000000 is the nontaxable code, not an exempt class');process.exit(1)}\"",
         "node tools/checks/env-example.mjs && grep -qx 'FAKE_TAX_DIR=' .env.example",
@@ -191,7 +232,8 @@
         "packages/server/src/adapters/tax-provider.ts",
         "packages/server/src/adapters/tax-provider.type-cases.ts",
         "apps"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T15PS03",
@@ -202,7 +244,7 @@
       "effort": "high",
       "why": "The first integration with a vendor API, with a secret key, an exact form encoding and an error mapping that decides whether an invoice waits or fails, so opus at high; the shared cases and their runner from T15PS02 are frozen for it, and the review is opus at high because the step handles the key (a Fable review in the guide's terms, owed per PLAN_REVIEW.md).",
       "depends_on": [
-        "T15PS01",
+        "T15PS01a",
         "T15PS02"
       ],
       "covers": [
@@ -210,6 +252,26 @@
         "Q15.124"
       ],
       "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/adapters/tax-provider-stripe.test.ts",
         "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs stripe-calc",
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm --dir packages/server exec tsc --noEmit -p test/adapters/fixtures/stripe-tax/tsconfig.json",
@@ -270,7 +332,8 @@
         "packages/server/src/adapters/fixtures",
         "packages/server/test/adapters/tax-provider-cases.ts",
         "apps"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T15PS04",
@@ -290,6 +353,26 @@
         "Q15.124"
       ],
       "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
         "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs both",
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm --dir packages/server exec tsc --noEmit -p test/adapters/fixtures/stripe-tax/tsconfig.json",
         "node autobuild/steps/t15p-cases.mjs kept T15PS02 packages/server/test/adapters/tax-provider.test.ts",
@@ -349,7 +432,8 @@
         "packages/server/src/adapters/fixtures",
         "packages/server/test/adapters/tax-provider-cases.ts",
         "apps"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T15PS05",
@@ -367,6 +451,26 @@
         "Q15.123"
       ],
       "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/adapters",
           "timeout_s": 900
@@ -456,7 +560,8 @@
         "apps/worker/tsconfig.json",
         "apps/client/src",
         "apps/client/test"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T15PS06",
@@ -477,6 +582,26 @@
         "Q15.124"
       ],
       "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
         "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs both",
         "node tools/checks/findings.mjs --schema && n=$(awk '/^## Boundaries$/{s=1;next} /^## /{s=0} s && /^\\| / && /\\(track T15P\\)/' docs/THREAT_MODEL.md | wc -l); test \"$n\" -ge 2 || { echo \"docs/THREAT_MODEL.md: $n rows with (track T15P) in section Boundaries, at least 2 needed\"; exit 1; }",
         "grep -E '^- T15PS06: ' docs/DECISIONS.md | grep -q '23.2.0' || { echo 'docs/DECISIONS.md: the T15PS06 vendor check line naming the stripe package 23.2.0 is missing'; exit 1; }",
@@ -533,7 +658,8 @@
         "apps/admin",
         "apps/client/src",
         "apps/client/test"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T15PS07",
@@ -544,7 +670,7 @@
       "effort": "medium",
       "why": "Runs the acceptance commands and writes the KTP1 reading and the KPI log rows; every code path is protected so nothing can be repaired or weakened here, the accept:run suite already runs pnpm verify (so the gate's own verify is skipped), and the gate re-runs the strict suites, the case script, the browser suite and the review checks, so sonnet at medium without a review.",
       "depends_on": [
-        "T15PS01",
+        "T15PS01a",
         "T15PS02",
         "T15PS03",
         "T15PS04",
@@ -647,6 +773,26 @@
         "Q15.125"
       ],
       "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
         "node autobuild/steps/t15p-cases.mjs doc-lines",
         "h='## Tax-provider adapter (track T15P)'; grep -qxF \"$h\" docs/ARCHITECTURE.md && for w in TaxProvider TaxCalcRequest TaxCalcAnswer TaxProviderFailure reversedLineTax taxProviderAdapter assertTaxProviderConfig setTaxProviderForTests fakeTaxProvider FAKE_TAX_DIR stripeTaxProvider TAX_PROVIDER STRIPE_TAX_API_KEY VERCEL_ENV Stripe-Account Idempotency-Key egress unavailable invalid_address not_registered rejected unreadable_answer txcd_00000000 hosted.ts apps/worker/src/main.ts tax-provider-fake.json; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF -e \"$w\" || { echo \"ARCHITECTURE section lacks $w\"; exit 1; }; done",
         "mkdir -p .tmp && awk '/^## 9\\. /{in9=1;next} /^## /{in9=0} in9 && /^9\\.T15P-/{s=1} in9 && /^9\\./ && !/^9\\.T15P-/{s=0} in9 && s' docs/HUMAN_TODO.md > .tmp/t15p-todo.txt && test \"$(grep -c '^9\\.T15P-' .tmp/t15p-todo.txt)\" -ge 3 && for w in 'TAX_PROVIDER=stripe pnpm test:live tax-provider' STRIPE_TAX_API_KEY STRIPE_TAX_LIVE_ACCOUNT 'Connect' 'platform profile' 'docs/ACCOUNTS.md' 'Owner' 'Claude'; do grep -qF -e \"$w\" .tmp/t15p-todo.txt || { echo \"HUMAN_TODO items 9.T15P- lack $w\"; exit 1; }; done",
@@ -704,7 +850,8 @@
         ".env.example",
         "THIRD_PARTY.md",
         "docs/HOWTO.md"
-      ]
+      ],
+      "skip_verify": true
     }
   ]
 }

@@ -3,11 +3,50 @@
   "status": "running",
   "started_at": "2026-12-20T22:25:45Z",
   "runner": "01Mqro951rogCHmjbbaViqK8",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "T15PS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T15PS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15PS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15PS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15PS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15PS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15PS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15PS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15PS01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    }
+  },
   "known": [
-    "T15PS01",
+    "T15PS01a",
     "T15PS02",
     "T15PS03",
     "T15PS04",
@@ -17,5 +56,13 @@
     "T15PS08"
   ],
   "watchdog": "trig_014UfhrnPgSy8MbvvdZ3Azby",
-  "runner_started_at": "2026-12-20T22:25:52Z"
+  "runner_started_at": "2026-12-20T22:25:52Z",
+  "last_failure": {
+    "id": "T15PS01",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-21T00:53:36Z"
+  }
 }
