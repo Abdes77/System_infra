@@ -49,8 +49,10 @@ export async function enabledCurrencies(db: TenantDb): Promise<string[]> {
 /** The issues of a list: too long, an unknown code, a code twice. */
 function issuesOf(codes: unknown): ValidationIssue[] {
   if (!Array.isArray(codes)) return [{ path: 'codes', code: 'invalid_value' }];
+  // A list over the limit is refused as a whole: its members are not judged one by one, so a long
+  // list costs one issue, never one per member (an answer many times the size of the request).
+  if (codes.length > MAX_CURRENCIES) return [{ path: 'codes', code: 'too_many' }];
   const issues: ValidationIssue[] = [];
-  if (codes.length > MAX_CURRENCIES) issues.push({ path: 'codes', code: 'too_many' });
   const seen = new Set<string>();
   codes.forEach((code: unknown, i) => {
     if (typeof code !== 'string' || !isCurrency(code)) {

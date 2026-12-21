@@ -242,10 +242,15 @@ function checkedQuery(q: RateQuery): Required<RateQuery> {
 
 /**
  * The rate source of one tenant. `deps.db` replaces `getTenantDb(tenantId)` (taken at the first
- * manual read), `deps.platform` replaces `platformApi` with a cache of its own, and `deps.now` is
- * the clock of the cache.
+ * manual read) and must be a handle of that tenant (else this throws), `deps.platform` replaces
+ * `platformApi` with a cache of its own, and `deps.now` is the clock of the cache.
  */
 export function rateSourceFor(tenantId: string, deps: RateSourceDeps = {}): RateSource {
+  // A handle of another tenant would answer that tenant's manual rates as this tenant's: refused
+  // before anything is read (design 5, item 3: every tenant read is the asked tenant's).
+  if (deps.db !== undefined && deps.db.tenantId !== tenantId) {
+    throw new Error('rateSourceFor: the tenant handle is not of the asked tenant');
+  }
   const now = deps.now ?? (() => new Date());
   let db: TenantDb | undefined = deps.db;
   const tenantDb = (): TenantDb => {
