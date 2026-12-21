@@ -241,5 +241,14 @@ check-in it created itself).
   at a time": it repairs the test that keeps main red. Whichever of 91 and 92 is green first is
   merged; the other then merges main (quick checks) and runs GitHub's checks again. If 91's
   `e2e` fails on that same test, it is not re-run before 92 is in main.
+- 21 December 2026, 13:30 UTC: pull request 91 (T15V, head 142039ff), run 50805003179: `e2e`
+  green; `verify` red on one test the pull request does not touch,
+  `packages/records/test/scope-index-review/implies.test.ts` "over 4,000 generated rules"
+  (5 s limit; the run's test phase took 1,867 s, a slow runner; the same test failed pull
+  request 88's first re-run). The one re-run of the failed job is used. The repair session was
+  asked to prepare a fourth repair for that test on its machine only (measure first; build the
+  failure message only when a record fails; same 4,000 rules, seed, universe and condition;
+  test file only; proof that it still catches a fault; independent review), not pushed while
+  pull request 92's checks run.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
