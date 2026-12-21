@@ -3958,3 +3958,161 @@ Not verified:
 - That T18V leaves OSS sales (`OSS_*` codes) out of the figures of `se-vat-return`: its box rules would put them in boxes 05 and 10, and nothing in this track can enforce it.
 
 Deploy: nothing. JSON data, one registry line and tests in a package no app imports: no new variable, start-up check or migration.
+## Final build, track T14U
+
+Track T14U added the United States country pack to `packages/country-packs` as data: the chart of accounts (74 accounts, report lines), the tax section (sales tax rated by the provider, Stripe product tax codes, exemption text), the economic nexus table (47 regions: 45 states, DC and PR, 23 dated changes, 70 rows), the Form 1099-NEC thresholds (2020 and 2026) and the invoice, locale and fiscal-year defaults. `packFor('US')` ships it. Nothing changes for people using the app until T14K (packs in a workspace) and the tax tracks are merged, because no package imports `@erp/country-packs` yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14US01 | Chart of accounts | done |
+| T14US02 | Tax section and Stripe codes | done |
+| T14US03 | Nexus table | done |
+| T14US04 | 1099-NEC thresholds | done |
+| T14US05 | Invoice, locale and registry | done |
+| T14US06 | Soundness tests | done |
+| T14US07 | Review fixes | done |
+| T14US08 | Acceptance | done |
+| T14US09 | Documents (HUMAN_TODO and this section) | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the full run of the T14US08 builder, in place of the `verify` suite that the acceptance gate leaves out (`autobuild/CHAIN_C.md` differences 5 and 8): exit 0 in 1408.3 s, 1351 test files (1325 passed, 26 skipped), 48774 tests (48728 passed, 46 skipped before, 0 failed) |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks (gate, 21 December 2026) |
+| `node tools/checks/frozen.mjs --reviewed` (`frozen:reviewed`) | exit 0, 52 frozen files match and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` (`e2e-gate:reviewed`) | exit 0, 0 recorded exceptions |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 69 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/country-packs/test/packs/us.test.ts` | exit 0, 71 tests passed (KC3) |
+| `pnpm test packages/country-packs` | exit 0, 19 test files and 1618 tests passed |
+| `node tools/checks/kpi-log.mjs KC3` | `kpi-log ok: row for KC3` |
+| `pnpm test:e2e` | run at closing by the orchestrator |
+
+| Measure | Target | Before (branch start) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KC3 US pack | at least 60 tests in `us.test.ts`, each of six blocks passing | not applicable (new) | 71 of 71 passed; 47 nexus regions, 23 dated changes, 1099 thresholds 2020 and 2026 | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 72.4 ms, shell 317.25 kB (reading at the parent of the first T14US02 commit, T14US08 report) | navigation p95 69 ms, shell 317.25 kB | not worse; target met |
+
+From memory: the five states without state sales tax, the sales tax regime wording, the nexus start days, earlier rows, periods and measures, the chart layout and the $600 / $2,000 thresholds (amounts were cross-checked in MIT npm packages read as data). They are named in `docs/HUMAN_TODO.md` ("Country pack: United States (track T14U)") so a US accountant checks them first.
+
+Not verified: the facts no source could confirm (docs.stripe.com and irs.gov were not reachable): the facts from memory above, including KY 2026-08-01, PR's row and AR's `taxable` measure; two Stripe codes whose published names differ from design P7's (kept). The provider's real answers (Stripe Tax) are for T15P. `pnpm test:e2e` is run at closing by the orchestrator. The track adds no security finding.
+## Final build, track T18P
+
+Track T18P added `packages/ledger` (`@erp/ledger`): the pure code of the ledger. It holds the account
+vocabulary (kinds, report lines, account roles and `checkChart`, which checks a country pack's chart
+against them), the checks of a journal entry, the invoice and payment posting rules (they book by
+account role and tax code, never by account number), the arithmetic behind the trial balance, balance
+sheet and income statement, the VAT figures and the EC sales list, and SIE 4 (a writer, a reader and
+code page 437). It has no dependency, and the import rules allow four packages to use it. Nothing
+changes for people using the app, because no package imports it yet; tracks T18L to T18X will use it.
+Starter charts and the Swedish tax-return boxes are not in it: they are country-pack data (T14S, T14U).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T18PS01 | Package skeleton | done |
+| T18PS01a | Package skeleton, applied again (the first run failed on time only) | done |
+| T18PS02 | Accounts, report lines, roles | done |
+| T18PS03 | Entries | done |
+| T18PS04 | Invoice rule | done |
+| T18PS05 | Payment rule | done |
+| T18PS06 | Report arithmetic | done |
+| T18PS07 | VAT figures and EC list | done |
+| T18PS08 | Code page and SIE writer | done |
+| T18PS09 | SIE reader | done |
+| T18PS10 | Harden | done |
+| T18PS11 | Acceptance | done |
+| T18PS12 | Documents describe the ledger package as built | done |
+
+T18PS01a is the re-apply of T18PS01, which was closed for time only: its gates failed because
+`pnpm verify` ran past the 1,000 s limit on this container, not because a check failed. From T18PS01a
+to T18PS11a the gates ran `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and
+the test suite in two shards instead of the full `pnpm verify`; the full run is repeated at the
+track's closing. T18PS08a, T18PS10a and T18PS11a are rescue runs of T18PS08, T18PS10 and T18PS11.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | not finished in time: stopped at 1,001.1 s (limit 1,000 s), no test failed; run as typecheck, lint, check and two test shards instead (41,036 passed, 0 failed, 41 skipped in about 1,034 s); the full run is repeated at closing |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 66 ms, shell 317.24 kB gzip (`autobuild/kpi.json`, `docs/KPI_LOG.md`, 21 December 2026) |
+| `pnpm test packages/ledger` | exit 0, 16 test files and 821 tests passed |
+| `pnpm test packages/ledger/test/sie` | exit 0, 94 tests passed |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KP1 posting rules and report arithmetic | 100 % of fixed and generated cases | not applicable (the package is new) | 821 of 821 tests pass: the fixed tables in happy-dom and in node, 5,000 generated invoices (seed 180404), 1,000 payment sequences (seed 180505), 1,000 generated ledgers (seed 180606) | met |
+| KP2 SIE and code page | 100 % of round trips and the 256 bytes | not applicable (the package is new) | 94 of 94 tests pass: the 256 bytes, 2 golden files, 21 parse cases, 200 round trips (seed 0x51e4) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 66 ms, shell 317.24 kB | target met; "not worse" is not shown: the shell is 9.63 kB larger than main's reading, which was taken on 18 December 2026, and the navigation reading is 2.8 ms higher. Nothing imports `@erp/ledger` (`git grep` finds no importer), so the package is not in the bundle and the difference does not come from it; the cause was not investigated in this track, and the closing run measures K6 again |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+
+Not verified: `pnpm test:e2e` and its floor (`node tools/accept/run.mjs --floor`) were not run for this
+track; they run at the track's closing (`autobuild/CHAIN.md`, step 6c), because the track changes no
+screen. The full `pnpm verify` ran only as its parts (see the table); T18PS11 stopped it on time. The
+SIE labels, their order and the reader's handling of other programs' extra fields were written from
+memory and not compared with SIE-gruppen's format description, whose site the build cannot reach
+(`docs/HUMAN_TODO.md`, item 9.T18P-1). An import of the sample file `golden/small.se` into a Swedish
+accounting program has not been done; that is the line of track T18S. The track adds no security
+finding.
+## Final build, track T17P
+
+Track T17P added `packages/purchasing` (`@erp/purchasing`): the pure arithmetic of purchasing. It holds
+the quantities of an order line (ordered, cancelled, received, invoiced), three-way and two-way matching
+of invoice lines with tolerances, the clearing of goods received not invoiced (GRNI) at the cumulative
+average of the received value, purchase VAT with self-assessed reverse charge (`determinePurchaseTax`,
+`calculatePurchase`), the reconciliation with the VAT a supplier stated (`applyStatedTax`), payment
+states, and reorder quantities. It has no dependency, and the Swedish purchase tax codes are data of the
+Sweden pack, not of this package. Nothing changes for people using the app, because no package imports
+it yet; tracks T17O (orders and receipts), T17I (supplier invoices) and T17S will use it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T17PS01 | Package skeleton | done |
+| T17PS02 | Arithmetic and line quantities | done |
+| T17PS03 | Matching and GRNI | done |
+| T17PS04 | Purchase VAT | done |
+| T17PS05 | Payments and suggestions | done |
+| T17PS06 | Generated cases | done |
+| T17PS07 | Harden | done |
+| T17PS08 | Acceptance (closed as T17PS08a, a rescue replan for the verify time limit) | done |
+| T17PS09 | Documents describe the purchasing library as built | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the gate's run stopped at its 1,000 s limit (1001.1 s, no failing test, 21 December 2026); the full run of T17PS08a ended with exit 0 in 1291 s; it runs again at the track's closing |
+| `pnpm test:e2e` | exit 0, 190 passed, none failed, flaky or skipped, 21 December 2026 |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `node tools/accept/run.mjs --floor` | the gate passed it (T17PS08) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 79.9 ms, shell 317.24 kB gzip, target met |
+| `pnpm test packages/purchasing` | exit 0, 14 test files and 614 tests passed: 290 fixed cases in happy-dom and in node, 3000 of 3000 generated sequences (seed 386277414), 2,000 generated invoices for the VAT test |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KP1 purchasing arithmetic | 100 % of the fixed and generated cases | not applicable (the package is new) | 290 fixed cases pass in happy-dom and in node; 3000 of 3000 generated sequences pass; 614 of 614 tests of the package pass (`pnpm test packages/purchasing`) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 79.9 ms, shell 317.24 kB | worse in reading, target met: the shell is 9.63 kB larger and the navigation reading is 16.7 ms above main's, so "not worse" is not claimed; no workspace package imports `@erp/purchasing`, so it is not in the client bundle; the gate's earlier runs on this branch read 70.6, 90.1 and 82.9 ms with a shell of 317.24 to 317.25 kB |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+
+The `verify` suite of the gate failed on time only: it was stopped at its 1,000 s limit (1001.1 s) with
+every test shown passing and no failing test, in every gate run of T17PS08 (the builders' own full runs
+took 1,150 to 1,360 s on a 4-CPU container). T17PS08a closed the step by a full `pnpm verify` to its end
+with exit 0 (1291 s); no limit was raised and no test was removed or loosened. `node tools/checks/report.mjs --extras`
+fails on main for the rows of other tracks (`kpi:logs`, `logs:slow`, `test:logs-v2`); the track adds no
+failure there. The track adds no security finding.
+
+Not verified: the full `pnpm verify` and `pnpm test:e2e` at the track's closing, and the GitHub checks of
+the track's pull request (the track session runs them). No accountant has read the rules of D11, D12, D16
+and D17 as built (matching tolerances, the cumulative average of GRNI, self-assessed VAT, the one minor
+unit per line for a stated VAT). The GRNI residue after a receipt reversal is for T17O: GRNI moves only
+when `grniClearing` runs, so every reversal of a stock line must call it with `qty: 0n, netBase: 0n` and
+book the result, and a credit on a stock line invoiced beyond what was received (a two-way invoice
+before the goods) is refused by `grniClearing`, a gap for T17I.

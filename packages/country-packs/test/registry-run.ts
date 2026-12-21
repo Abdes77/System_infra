@@ -171,9 +171,9 @@ function isDeepFrozen(value: unknown): boolean {
 /** `typeof window` is `'object'` under happy-dom and `'undefined'` under node. */
 export function registerRegistryTests(windowType: 'object' | 'undefined'): void {
   describe('the shipped registry', () => {
-    it('ships the EU layer and Sweden: PACKS is [eu, se], SE answers se, eu resolves as a layer', () => {
+    it('ships the EU layer and Sweden: PACKS holds eu and se beside us, SE answers se, eu resolves as a layer', () => {
       expect(typeof window).toBe(windowType);
-      expect(PACKS.map((p) => (p as { id: unknown }).id)).toEqual(['eu', 'se']);
+      expect(PACKS.map((p) => (p as { id: unknown }).id)).toEqual(['eu', 'se', 'us']);
       expect(Object.isFrozen(PACKS)).toBe(true);
       expect(PACKS.every(isDeepFrozen)).toBe(true);
       const se = packFor('SE');
@@ -184,7 +184,24 @@ export function registerRegistryTests(windowType: 'object' | 'undefined'): void 
       expect(resolvePack('eu')?.kind).toBe('layer');
       expect(resolvePack('se')?.kind).toBe('country');
       // A layer is never a country pack: listPacks() holds country packs only.
-      expect(listPacks().map((p) => p.id)).toEqual(['se']);
+      expect(listPacks().map((p) => p.id)).toEqual(['se', 'us']);
+      expect(() => createRegistry([{}])).toThrow(PackRegistryError);
+    });
+
+    it('ships the US pack: PACKS holds US_PACK, US resolves, others do not', () => {
+      expect(typeof window).toBe(windowType);
+      expect(Object.isFrozen(PACKS)).toBe(true);
+      expect(PACKS.some((p) => (p as { id?: unknown }).id === 'us')).toBe(true);
+      const answer = packFor('US');
+      expect(answer.ok).toBe(true);
+      if (answer.ok) expect(answer.pack.id).toBe('us');
+      expect(resolvePack('us')?.id).toBe('us');
+      const ids = listPacks().map((p) => p.id);
+      expect(ids).toContain('us');
+      expect(ids).toEqual([...ids].sort());
+      expect(packFor('XX')).toEqual({ ok: false, reason: 'no_pack' });
+      expect(packFor('us')).toEqual({ ok: false, reason: 'no_country' });
+      expect(packFor(null)).toEqual({ ok: false, reason: 'no_country' });
       expect(() => createRegistry([{}])).toThrow(PackRegistryError);
     });
 
