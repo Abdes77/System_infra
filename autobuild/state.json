@@ -47,8 +47,12 @@
       "review": "applied"
     },
     "T14SS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T19:30:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T14SS07": {
       "status": "todo",

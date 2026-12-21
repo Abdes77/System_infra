@@ -1,18 +1,27 @@
 // The Swedish country pack `se` (autobuild/SPEC.md Q14.71, Q14.75, Q14.76): its tax codes, rates,
 // purchase kinds and exemptions, its chart se-bas, its VAT return se-vat-return; later steps of track T14S add their own `describe` blocks.
 // Runs under happy-dom, the package default.
-import { type DetermineInput, determineTax, EXEMPTION_CODES, starterCodes } from '@erp/tax';
+import {
+  type DetermineInput,
+  determineTax,
+  EU_COUNTRIES,
+  EXEMPTION_CODES,
+  starterCodes,
+} from '@erp/tax';
 import { describe, expect, it } from 'vitest';
+import schema from '../../schema/country-pack.schema.json' with { type: 'json' };
 import {
   ACCOUNT_ROLE_KEYS,
   type AccountKind,
   type BoxDef,
   type CountryPack,
+  createRegistry,
   defaultsOf,
   evaluateCondition,
   evaluateTaxReport,
   findTaxCode,
   legalMentions,
+  listPacks,
   PACKS,
   packFor,
   REPORT_LINE_KINDS,
@@ -1003,5 +1012,111 @@ describe('Swedish invoice rules and defaults', () => {
     expect(src?.readOn).toBe(RAW.checkedOn);
     expect(validatePack(RAW)).toEqual([]);
     expect(validatePack(SE)).toEqual([]);
+  });
+});
+
+describe('Sweden pack as a whole', () => {
+  type Verdict = ((data: unknown) => boolean) & { errors?: unknown };
+  type AjvClass = new (options: {
+    strict: boolean;
+    allErrors: boolean;
+  }) => {
+    compile: (schema: object) => Verdict;
+  };
+
+  /** The 2020-12 class of ajv, which a CommonJS default export wraps once more. */
+  async function compileSchema(): Promise<Verdict> {
+    const loaded = (await import('ajv/dist/2020.js')) as unknown as {
+      default: { default?: AjvClass } | AjvClass;
+    };
+    const wrapped = loaded.default as { default?: AjvClass };
+    const Ajv = wrapped.default ?? (loaded.default as AjvClass);
+    return new Ajv({ strict: true, allErrors: true }).compile(schema);
+  }
+
+  const rawOf = (id: string): CountryPack => {
+    const found = PACKS.find((p) => (p as { id?: unknown }).id === id);
+    if (found === undefined) throw new Error(`PACKS has no ${id}`);
+    return found as CountryPack;
+  };
+  const EU = rawOf('eu');
+  const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  it('is clean for validatePack, raw and resolved, eu included', () => {
+    expect(typeof window).toBe('object');
+    expect(PACKS.map((p) => (p as { id: string }).id)).toEqual(['eu', 'se']);
+    expect(() => createRegistry(PACKS)).not.toThrow();
+    expect(validatePack(EU)).toEqual([]);
+    expect(validatePack(RAW)).toEqual([]);
+    expect(validatePack(resolvePack('eu'))).toEqual([]);
+    expect(validatePack(SE)).toEqual([]);
+  });
+
+  it('is accepted by the JSON Schema: raw eu, raw se, resolved se', async () => {
+    expect(typeof window).toBe('object');
+    const verdict = await compileSchema();
+    for (const [what, data] of [
+      ['eu', EU],
+      ['se', RAW],
+      ['resolved se', SE],
+    ] as const) {
+      const ok = verdict(structuredClone(data));
+      expect([what, ok, ok ? null : verdict.errors]).toEqual([what, true, null]);
+    }
+  });
+
+  it('is the one listed pack and the only member state with a pack', () => {
+    expect(typeof window).toBe('object');
+    expect(listPacks().map((p) => p.id)).toEqual(['se']);
+    expect(resolvePack('se')).toBe(SE);
+    for (const cc of EU_COUNTRIES) {
+      if (cc !== 'SE') expect([cc, packFor(cc)]).toEqual([cc, { ok: false, reason: 'no_pack' }]);
+    }
+    expect(packFor('se')).toEqual({ ok: false, reason: 'no_country' });
+  });
+
+  it('resolves to a country pack with 26 foreign states, two reports and six mentions', () => {
+    expect(SE.kind).toBe('country');
+    expect(SE.extends).toBeUndefined();
+    expect(new Set((SE.tax?.foreign ?? []).map((f) => f.country)).size).toBe(26);
+    expect((SE.reports ?? []).map((r) => r.id).sort()).toEqual(['ec-sales-list', 'se-vat-return']);
+    expect(SE.invoice?.legalMentions).toHaveLength(6);
+  });
+
+  describe('sources', () => {
+    const TOPICS: Record<string, string[]> = {
+      eu: ['EU VAT rates', 'EU legal mentions'],
+      se: [
+        'Swedish VAT rates',
+        'Swedish purchase codes',
+        'BAS chart of accounts',
+        'SKV 4700 VAT return',
+        'Swedish invoice rules',
+      ],
+    };
+
+    for (const [id, pack] of [
+      ['eu', EU],
+      ['se', RAW],
+    ] as const) {
+      it(`${id} names its sources honestly`, () => {
+        const sources = pack.sources;
+        const topics = sources.map((s) => s.topic);
+        for (const t of TOPICS[id] ?? []) expect(topics, t).toContain(t);
+        expect(new Set(topics).size).toBe(topics.length);
+        for (const s of sources) {
+          expect(s.topic.length, s.topic).toBeGreaterThan(0);
+          expect(s.source.length, s.topic).toBeGreaterThan(0);
+          expect(s.readOn, s.topic).toMatch(DAY_RE);
+          const memory = typeof s.note === 'string' && s.note.includes('from memory');
+          const https = typeof s.url === 'string' && s.url.startsWith('https://');
+          expect(memory || https, `${s.topic}: an https url or a note "from memory"`).toBe(true);
+        }
+        const latest = sources.map((s) => s.readOn).sort()[sources.length - 1];
+        expect(pack.checkedOn).toBe(latest);
+        expect(pack.version.slice(0, 10) >= pack.checkedOn).toBe(true);
+        expect(pack.version).toMatch(/^\d{4}-\d{2}-\d{2}(\.\d{1,3})?$/);
+      });
+    }
   });
 });
