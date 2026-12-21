@@ -203,14 +203,66 @@ export function checkSaleInput(input: SaleTaxInput): void {
 }
 
 /**
- * The tax of one sale. Checks the input first (`checkSaleInput`). For regime `eu_vat` it answers
- * through `determineTax` unchanged, on the seller's registrations without the `us_sales_tax`
+ * A plain copy of the fields of `input` that the checks and the answer read, each read exactly
+ * once (T15JS06): a getter that answers differently on each read cannot pass a check with one
+ * value and decide the answer with another (a line must never reach the tax provider because a
+ * field changed after its check). A part that is not an object is kept as given, so the checks
+ * refuse it with the class of contract 2.1; `registrations` is copied by index up to its first
+ * entry that is not an object (a hole reads as `undefined`), which the checks then refuse.
+ * `chosen` and `find` are kept as the very values given; the copy is never written back.
+ */
+function readSaleInput(input: SaleTaxInput): SaleTaxInput {
+  if (!isObject(input)) return input;
+  const { seller, buyer, item, chosen, find } = input as unknown as Record<string, unknown>;
+  let sellerRead: unknown = seller;
+  if (isObject(seller)) {
+    const { country, regime, registrations } = seller;
+    let registrationsRead: unknown = registrations;
+    if (Array.isArray(registrations)) {
+      const list: unknown[] = [];
+      const length = registrations.length;
+      for (let i = 0; i < length; i++) {
+        const registration: unknown = registrations[i];
+        if (!isObject(registration)) {
+          list.push(registration);
+          break;
+        }
+        const { country: rCountry, scheme, region } = registration;
+        list.push({ country: rCountry, scheme, region });
+      }
+      registrationsRead = list;
+    }
+    sellerRead = { country, regime, registrations: registrationsRead };
+  }
+  let buyerRead: unknown = buyer;
+  if (isObject(buyer)) {
+    const { country, region, postalCode, vatNumber, vatValid } = buyer;
+    buyerRead = { country, region, postalCode, vatNumber, vatValid };
+  }
+  let itemRead: unknown = item;
+  if (isObject(item)) {
+    const { supply, taxClass, regionHasSalesTax } = item;
+    itemRead = { supply, taxClass, regionHasSalesTax };
+  }
+  return {
+    seller: sellerRead,
+    buyer: buyerRead,
+    item: itemRead,
+    chosen,
+    find,
+  } as unknown as SaleTaxInput;
+}
+
+/**
+ * The tax of one sale. Reads each field of the input once (`readSaleInput`), then checks it
+ * (`checkSaleInput`). For regime `eu_vat` it answers through `determineTax` unchanged, on the seller's registrations without the `us_sales_tax`
  * ones, each as `{ country, scheme }`; `determineTax`'s answer and throws pass through, with the
  * very `code` object `find` gave. The tax class, the region and the postal code change nothing
  * there: the caller sets `item.supply` from the tax class. For regime `us_sales_tax` it answers
  * as contract 2.3 says (`determineUsSale`). Never changes its input.
  */
-export function determineSaleTax(input: SaleTaxInput): SaleTaxResult {
+export function determineSaleTax(given: SaleTaxInput): SaleTaxResult {
+  const input = readSaleInput(given);
   checkSaleInput(input);
   const { seller, buyer, item, chosen, find } = input;
 

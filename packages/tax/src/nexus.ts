@@ -146,25 +146,41 @@ export function nexusStatus(
     throw new RangeError(`nexusStatus: unknown period ${String(period)}`);
   }
   if (!Array.isArray(totals)) throw new TypeError('nexusStatus: totals must be an array');
-  for (let i = 0; i < totals.length; i += 1) {
-    const total: unknown = totals[i];
-    if (!isObject(total)) throw new TypeError(`nexusStatus: totals[${i}] must be an object`);
-    const range = total.range;
-    if (!isObject(range)) throw new TypeError(`nexusStatus: totals[${i}].range must be an object`);
-    if (parseDay(range.from, 1900) === null || parseDay(range.to, 1900) === null) {
-      throw new RangeError(`nexusStatus: totals[${i}].range must hold two days of 1900 to 9999`);
-    }
-    if ((range.from as string) > (range.to as string)) {
-      throw new RangeError(`nexusStatus: totals[${i}].range starts after it ends`);
-    }
-    if (!Number.isSafeInteger(total.sales)) {
-      throw new RangeError(`nexusStatus: totals[${i}].sales must be an integer`);
-    }
-    if (!Number.isSafeInteger(total.transactions) || (total.transactions as number) < 0) {
-      throw new RangeError(`nexusStatus: totals[${i}].transactions must be a non-negative integer`);
+  // A hole anywhere is a TypeError before any total is checked (contract 3); each total and its
+  // fields are then read once, so a getter cannot pass the checks with one value and be
+  // evaluated with another (T15JS06), and the answer names the very range object read.
+  const length = totals.length;
+  for (let i = 0; i < length; i += 1) {
+    if (!Object.hasOwn(totals, i)) {
+      throw new TypeError(`nexusStatus: totals has a hole at ${i}`);
     }
   }
-  for (const total of totals) {
+  const read: { range: NexusRange; sales: number; transactions: number }[] = [];
+  for (let i = 0; i < length; i += 1) {
+    const total: unknown = totals[i];
+    if (!isObject(total)) throw new TypeError(`nexusStatus: totals[${i}] must be an object`);
+    const { range, sales, transactions } = total;
+    if (!isObject(range)) throw new TypeError(`nexusStatus: totals[${i}].range must be an object`);
+    const { from, to } = range;
+    if (parseDay(from, 1900) === null || parseDay(to, 1900) === null) {
+      throw new RangeError(`nexusStatus: totals[${i}].range must hold two days of 1900 to 9999`);
+    }
+    if ((from as string) > (to as string)) {
+      throw new RangeError(`nexusStatus: totals[${i}].range starts after it ends`);
+    }
+    if (!Number.isSafeInteger(sales)) {
+      throw new RangeError(`nexusStatus: totals[${i}].sales must be an integer`);
+    }
+    if (!Number.isSafeInteger(transactions) || (transactions as number) < 0) {
+      throw new RangeError(`nexusStatus: totals[${i}].transactions must be a non-negative integer`);
+    }
+    read.push({
+      range: range as unknown as NexusRange,
+      sales: sales as number,
+      transactions: transactions as number,
+    });
+  }
+  for (const total of read) {
     const s = salesThreshold === null ? null : total.sales >= salesThreshold;
     const t = transactionThreshold === null ? null : total.transactions >= transactionThreshold;
     let hit = false;
