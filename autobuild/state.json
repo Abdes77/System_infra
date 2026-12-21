@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T21CS11",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "d0bf89879f713390c18630c802da75c8fdad22b5",
     "issued": false,
-    "issued_at": "2026-12-19T08:30:43Z"
+    "issued_at": "2026-12-21T21:24:24Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T21CS01": {
