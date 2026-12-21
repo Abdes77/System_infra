@@ -278,8 +278,14 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   return summary;
 }
 
+/** The stop handle of a timer of `startFleetTicks`. */
+export interface TickHandle {
+  stop(): Promise<void>;
+}
+
 /**
- * The one stop handle of the staff worker and its fleet ticks, for `stopOnSignal`. The worker's
+ * The one stop handle of the staff worker and its ticks (the fleet's, the lifecycle's: one
+ * handle or a list), for `stopOnSignal`. The worker's
  * `stop()` is called first, before anything is awaited, so it takes no new job at once (what
  * `stopOnSignal` expects on an uncaught exception); the ticks stop beside it, and the handle
  * resolves when both ended. Stopping them one after the other would let the worker claim jobs for
@@ -287,12 +293,15 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
  */
 export function withFleetTicks(
   worker: WorkerHandle,
-  ticks: { stop(): Promise<void> } | null,
+  ticks: TickHandle | null | readonly (TickHandle | null)[],
 ): WorkerHandle {
+  const handles = (Array.isArray(ticks) ? ticks : [ticks]).filter(
+    (h): h is TickHandle => h !== null,
+  );
   return {
     id: worker.id,
     async stop() {
-      const stopping = [worker.stop(), ...(ticks ? [ticks.stop()] : [])];
+      const stopping = [worker.stop(), ...handles.map((h) => h.stop())];
       const results = await Promise.allSettled(stopping);
       const failed = results.find((r) => r.status === 'rejected');
       if (failed) throw failed.reason;
@@ -307,8 +316,13 @@ export function withFleetTicks(
  * a running tick; it is safe to call again.
  */
 export function startFleetTicks(
-  opts: { everyMs?: number; budgetMs?: number; tick?: typeof runFleetTick } = {},
-): { stop(): Promise<void> } {
+  opts: {
+    everyMs?: number;
+    budgetMs?: number;
+    /** Default `runFleetTick`; the lifecycle tick uses the same timer. */
+    tick?: (options: { budgetMs: number }) => Promise<unknown>;
+  } = {},
+): TickHandle {
   const everyMs = opts.everyMs ?? FLEET_WORKER_EVERY_MS;
   const budgetMs = opts.budgetMs ?? FLEET_WORKER_BUDGET_MS;
   const tick = opts.tick ?? runFleetTick;

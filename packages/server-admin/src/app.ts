@@ -8,7 +8,8 @@
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
 //      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
 //      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
-//      cron budget, at most FLEET_CRON_BUDGET_MS
+//      cron budget, at most FLEET_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
+//      lifecycle/tick.ts) with what is left of the cron budget
 //   2c the ops store's local download links at /api/ops/local/<token> (part 11 2.15,
 //      lifecycle/ops-local-route.ts): only while the local stand-in is the ops store, never in
 //      production; the signed token is the whole permission, no session is read
@@ -62,6 +63,7 @@ import {
 import { registerStaffJobs } from './jobs/index.ts';
 import { mountOpsLocalRoute } from './lifecycle/ops-local-route.ts';
 import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
+import { type LifecycleTickSummary, runLifecycleTick } from './lifecycle/tick.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { storedPlatformPack } from './procedures/design.ts';
 import { exportResponse } from './procedures/export.ts';
@@ -107,6 +109,12 @@ export interface AdminDeps {
    * `runFleetTick`. `false` runs none (the answer's `fleet` is null).
    */
   fleetTick?: false | ((budgetMs: number) => Promise<FleetTickSummary>);
+  /**
+   * The lifecycle tick (part 11, 2.9) the cron route runs after the fleet tick, with what is left
+   * of the cron budget; default `runLifecycleTick`. `false` runs none (the answer's `lifecycle` is
+   * null).
+   */
+  lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
 }
 
 /**
@@ -116,6 +124,22 @@ export interface AdminDeps {
 export function fleetCronBudgetMs(startedAt: number, now: number = Date.now()): number {
   const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
   return Math.max(0, Math.min(left, FLEET_CRON_BUDGET_MS));
+}
+
+/** Whether a lifecycle tick claimed an operation, ran or skipped a part, or counted an error. */
+export function lifecycleDidWork(summary: LifecycleTickSummary): boolean {
+  return (
+    summary.operation !== null ||
+    summary.stoppedEarly ||
+    Object.keys(summary.perTick).length > 0 ||
+    Object.keys(summary.hourly).length > 0 ||
+    Object.keys(summary.errors).length > 0
+  );
+}
+
+/** The lifecycle tick's budget in the cron route: what is left of the cron budget, never below 0. */
+export function lifecycleCronBudgetMs(startedAt: number, now: number = Date.now()): number {
+  return Math.max(0, CRON_BUDGET_MS - Math.max(0, now - startedAt));
 }
 
 export const HEALTH_TTL_MS = 60_000;
@@ -189,6 +213,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     deps.fleetTick === undefined
       ? (budgetMs: number) => runFleetTick({ budgetMs })
       : deps.fleetTick;
+  const lifecycleTick =
+    deps.lifecycleTick === undefined
+      ? (budgetMs: number) => runLifecycleTick({ budgetMs })
+      : deps.lifecycleTick;
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -358,8 +386,30 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // The lifecycle tick runs last, with what is left of the cron budget; it never throws, the
+    // catch is for an injected one.
+    let lifecycle: LifecycleTickSummary | null = null;
+    if (lifecycleTick) {
+      try {
+        lifecycle = await lifecycleTick(lifecycleCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: lifecycle tick failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:lifecycle',
+          reportableError(error, 'admin cron: lifecycle tick failed'),
+          { requestId },
+        );
+      }
+    }
     await settleReports();
-    return c.json({ drain, fleet });
+    // `lifecycle` is in the answer only when the tick did something: an idle tick, a tick turned
+    // off and a failed one add no key (the answer of the earlier tracks stays as it was).
+    return c.json({
+      drain,
+      fleet,
+      ...(lifecycle && lifecycleDidWork(lifecycle) ? { lifecycle } : {}),
+    });
   });
 
   // 2c. the ops store's local download links (the token is the permission): mounted only while

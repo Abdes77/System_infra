@@ -1,4 +1,10 @@
-export { type AdminDeps, createAdminApp, fleetCronBudgetMs, HEALTH_TTL_MS } from './app.ts';
+export {
+  type AdminDeps,
+  createAdminApp,
+  fleetCronBudgetMs,
+  HEALTH_TTL_MS,
+  lifecycleCronBudgetMs,
+} from './app.ts';
 export {
   changesSomething,
   READ_ONLY_PROCEDURES,
@@ -112,6 +118,7 @@ export {
   setIsolationCheckForTests,
 } from './fleet/isolation.ts';
 export { alertEmailText, alertText, reasonText } from './fleet/text.ts';
+export type { TickHandle } from './fleet/tick.ts';
 export {
   type AdminEnv,
   gateStage,
@@ -122,6 +129,39 @@ export {
   seededRolePermissions,
 } from './gate.ts';
 export { registerStaffJobs } from './jobs/index.ts';
+export { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK, LIFECYCLE_RUNNERS } from './lifecycle/index.ts';
+export {
+  CANCELLABLE_WHILE_RUNNING,
+  type ClaimedOperation,
+  cancelOperation,
+  createOperation,
+  getOperation,
+  LifecycleError,
+  type LifecycleErrorCode,
+  type LifecyclePart,
+  type LifecyclePartContext,
+  type LifecyclePartReport,
+  type LifecyclePartRun,
+  type LifecycleRunner,
+  type Operation,
+  type OperationKind,
+  type OperationState,
+  type SliceAnswer,
+  type SliceContext,
+} from './lifecycle/operations.ts';
+export {
+  LIFECYCLE_LEASE_MS,
+  LIFECYCLE_MAX_ATTEMPTS,
+  LIFECYCLE_STOP_MARGIN_MS,
+  LIFECYCLE_WORKER_BUDGET_MS,
+  LIFECYCLE_WORKER_EVERY_MS,
+  type LifecycleSeams,
+  type LifecycleTickOptions,
+  type LifecycleTickSummary,
+  runLifecycleTick,
+  runOperationInline,
+  type SliceOutcome,
+} from './lifecycle/tick.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export type { AdminContext } from './procedures/base.ts';
 export { type DeletedTenant, deleteTenant } from './procedures/delete.ts';
