@@ -19,7 +19,7 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
 ## Requirements
 
-- **Q40.557 Table and kind of run.** `tenant.intake_files` and the check as section 3.
+- **Q40.557 Table.** `tenant.intake_files` as section 3; the kind `files` is in core's `4000`.
 - **Q40.558 Feature key and limit.** `intake.files`, off, needs `intake.core`; `intake.attachments` 50,000.
 - **Q40.559 Reading the bundle.** `listBundleFiles` and `readBundleFile` in `@erp/intake-files` as 5.3,
   step 1, with TIMPR's rules and hostile files.
@@ -31,7 +31,8 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 - **Q40.576 Files of a platform are listed** from `files` of source info as 5.5, `FilePlan`
   `{ kind: 'source' }`; the test fills the table. The bytes come with TIMPFV; until then
   `source_refused`.
-- **Q40.564 The run.** `intake.attachments` as 5.3, steps 3 to 6; one file that fails stops no other.
+- **Q40.564 The run.** `intake.attachments` as 5.3, steps 3 to 6; one file that fails stops no other. A
+  file whose attaching is refused is dropped; one without a verdict ends as `scan_failed`.
 - **Q40.565 Each once.** Stopped anywhere and started again, each file is attached once.
 - **Q40.566 Room.** P23, in every slice; what no longer fits is `storage_full`.
 - **Q40.567 The report.** Attached plus skipped equals listed; every skip has a code of 5.4.
@@ -39,16 +40,16 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 - **Q40.569 Quiet and undo.** The updates start no workflow; the link's version follows them, so undo
   removes the records with their files.
 - **Q40.570 Left-overs.** The added call in `intake.sweep` as 5.3, step 7.
-- **Q40.571 Isolation and permissions.** K1 rows; attack cases 64 to 68; the K2 case of an attachment.
+- **Q40.571 Isolation and permissions.** K1 rows; attack cases 64 to 68 and 81; the K2 case of an attachment.
 - **Q40.572 Documents.** The lines of the acceptance step, with those of section 8.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1, K2 | whole; cases 64 to 68 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | whole; cases 64 to 68, 81 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 | KIMP32 files | 100 % attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` |
-| KIMP33 speed | 1,000 files of 200 KB within 20 minutes of job time | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/attachments.slow.test.ts` |
+| KIMP33 speed | 1,000 files of 200 KB from ten bundles (a bundle has at most 25 MB) within 20 minutes of job time | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/attachments.slow.test.ts` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app
