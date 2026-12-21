@@ -48,9 +48,9 @@
     {
       "topic": "Form 1099-NEC threshold",
       "source": "IRS instructions for Forms 1099-MISC and 1099-NEC: $600 of nonemployee compensation for payments made in 2020 to 2025, $2,000 for payments made from 2026 (Pub. L. 119-21); 2020 is the first tax year of the revived Form 1099-NEC; payments by card are left out because the card processor reports them on Form 1099-K. Cross-checked with the data of the npm package @earndrift/ten99 0.1.0 (MIT), read as data; nothing copied",
-      "url": "https://www.irs.gov/instructions/i1099mec",
+      "url": "https://www.npmjs.com/package/@earndrift/ten99",
       "readOn": "2026-12-21",
-      "note": "irs.gov was not reachable; the values were compared with the package and are otherwise from memory"
+      "note": "irs.gov (https://www.irs.gov/instructions/i1099mec) was not reachable; the two amounts were compared with the package data; the 2020 start of the revived form is from memory"
     }
   ]
 }
