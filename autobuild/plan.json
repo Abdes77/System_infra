@@ -810,13 +810,13 @@
       }
     },
     {
-      "id": "T14ES07",
-      "title": "Rate source rateSourceFor(tenantId)",
+      "id": "T14ES07a",
+      "title": "Re-apply T14ES07: Rate source rateSourceFor(tenantId)",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The rule every later part relies on for a rate, combining tenant rows and a process-wide cache of platform rows with the tie rules of D8: a subtle mistake would leak one tenant's rate into another's answer, so opus at high; deterministic tests with a fake platform, K1 case 7 and K1 run as checks, and an independent review examines design section 5 item 3 (a process cache beside tenant reads: tenant isolation). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "The rule every later part relies on for a rate, combining tenant rows and a process-wide cache of platform rows with the tie rules of D8: a subtle mistake would leak one tenant's rate into another's answer, so opus at high; deterministic tests with a fake platform, K1 case 7 and K1 run as checks, and an independent review examines design section 5 item 3 (a process cache beside tenant reads: tenant isolation). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md. Replaced by T14ES07a at its rescue: every gate failed only on the 1,000 s verify limit (chain C, owner rule of 18 December 2026, as T12G).",
       "depends_on": [
         "T14ES06"
       ],
@@ -838,7 +838,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14ES07a.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -927,7 +940,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14ES08",
@@ -938,7 +952,7 @@
       "effort": "high",
       "why": "One read procedure over the rate source, following T14ES05 and T14ES06 in the same files with every default written out and tests made deterministic by an injected platform, so sonnet; high for the defaults and the K1 case; the metadata command, its tests (twice) and K1 run as checks, and an opus review at high checks it, since a member-wide read of rates touches tenant isolation (K1 case 6). Design section 5 names its files for the independent reviewer (items 4 and 6), so the orchestrator writes a FABLE_OWED.md line for it as well.",
       "depends_on": [
-        "T14ES07"
+        "T14ES07a"
       ],
       "covers": [
         "Q14.26",
@@ -960,7 +974,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14ES08.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1050,7 +1077,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14ES09",
@@ -1081,7 +1109,20 @@
         },
         "grep -q 'moneyCounts' packages/records/src/contract.ts && grep -q 'moneyCounts' packages/records/test/totals/money-counts.test.ts && grep -q 'TOTALS_AT_PLAN' packages/records/test/totals/sql-text.test.ts && test ! -e packages/records/src/store/totals.at-plan.ts",
         "grep -q 'moneyCounts' docs/contracts/records.md && grep -E '^- CONTRACT [0-9-]+ \\| file: .?docs/contracts/records\\.md.? \\|.*\\| clause: [^|]*§6\\.7[^|]*\\| reason: .+\\| review: autobuild/reports/T14ES09\\.review\\.md *$' docs/DECISIONS.md >/dev/null || { echo 'no CONTRACT line for docs/contracts/records.md (T14ES09)'; exit 1; }",
-        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }"
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14ES09.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1170,7 +1211,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14ES10",
@@ -1182,7 +1224,7 @@
       "why": "Exact conversion after the policy shaped the store's result, a permissions case on hidden fields and row rules, and KE1 with expected values computed independently in BigInt: the totals path decides who sees which sums, so opus at high; KE1, the frozen store cases, K1 case 6 and the K2 file run as checks, and an independent review examines permissions on the totals path (design section 5 items 5 and 6). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
         "T14ES05",
-        "T14ES07",
+        "T14ES07a",
         "T14ES09"
       ],
       "covers": [
@@ -1207,7 +1249,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14ES10.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1301,7 +1356,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14ES11",
@@ -1333,7 +1389,20 @@
           "cmd": "K6_STEP=T14ES11 pnpm kpi:k6 --gate",
           "timeout_s": 1800
         },
-        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or in main as last merged');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\""
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or in main as last merged');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14ES11.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1424,7 +1493,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14ES12",
@@ -1441,7 +1511,7 @@
         "T14ES04",
         "T14ES05",
         "T14ES06",
-        "T14ES07",
+        "T14ES07a",
         "T14ES08",
         "T14ES09",
         "T14ES10",
@@ -1477,7 +1547,20 @@
         {
           "cmd": "pnpm test:e2e",
           "timeout_s": 3600
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14ES12.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1559,7 +1642,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14ES13",
