@@ -1426,7 +1426,7 @@ A notice is a reminder mail the sweep claims once per tenant and key (track T06B
 
 A country pack is the data one country's accounting and invoicing need: chart of accounts, tax codes with
 dated rates, tax returns, invoice mentions, e-invoice formats and defaults (design: `docs/design/part-14.md`,
-P9; what is built: `docs/ARCHITECTURE.md` section 6e). Packs are JSON, reviewed, and ship with the code.
+P9; what is built: `docs/ARCHITECTURE.md` section 6f). Packs are JSON, reviewed, and ship with the code.
 
 1. Create `packages/country-packs/packs/<cc>/` (the ISO code in lower case) with the sections the country
    needs, as JSON files imported with `with { type: 'json' }` (the form the package settled; the `.ts`

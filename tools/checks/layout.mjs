@@ -28,6 +28,7 @@ const expected = {
     'egress',
     'formula',
     'money',
+    'stock',
     'tax',
     'country-packs',
     'einvoice',

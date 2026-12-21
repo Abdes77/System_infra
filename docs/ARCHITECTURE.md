@@ -42,6 +42,7 @@ i18n          -> (none)            ui -> i18n
 money         -> (none)
 tax           -> (none)
 country-packs -> money, tax
+stock         -> (none)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -111,6 +112,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/stock` imports nothing and has no dependency; no package may import it yet
+  (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
+  package); track T16C lets `server` and `blocks` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1018,6 +1022,13 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
 `vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
 `StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
 
+Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
+`nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
+`NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
+exists (T15K removes it). `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
+(invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
+yet, so the app does not use the new code.
+
 - `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
   `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
   present); types only.
@@ -1069,6 +1080,37 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
   `calculateDocument(lines)` (line nets, breakdown ordered by category in code-unit order then
   rate as a number, `netTotal`, `taxTotal`, `total`; rates are normalized, so `'25'` and `'25.00'`
   are one row; never `-0`). The type `TaxCalcErrorCode` stays out of `index.ts`.
+- `sale.ts` (track T15J): `SaleTaxInput`, `SaleTaxResult` and `determineSaleTax(input)`, which first
+  runs `checkSaleInput` (contract 2.1: `TypeError` for a missing part, `RangeError` for a malformed
+  value; the US address fields are read only for a US location, that is regime `us_sales_tax` and
+  buyer country `US` or `null`; a region is `^[A-Z]{2}$`, a postal code 1 to 10 characters and not
+  blank, a blank tax class is refused, `regionHasSalesTax` must be given for a US region, the
+  registrations follow the check of `1501_tax_registrations.sql` and a hole in them is a
+  `TypeError`). Regime `eu_vat` goes through `determineTax` unchanged (the seller's registrations
+  without `us_sales_tax`, the buyer's country and number, `item.supply`) and its answer becomes
+  `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
+  `us_sales_tax` decides in this order: a seller outside the US is `regime_not_supported`; a buyer
+  country `null` counts as `US`; a buyer abroad is `us_export` (engine `none`), except a digital class
+  sold to an EU consumer (no number, or `vatValid: false`), which is `regime_not_supported`; a US
+  buyer without a region is `buyer_region_required`; a state whose pack says no sales tax is
+  `us_no_sales_tax`; a state without a `us_sales_tax` registration is `us_not_registered`; otherwise
+  `engine: 'provider'` with the jurisdiction and `us_destination`, so the tax provider (T15U) computes
+  the tax. Every `none` answer carries `US_NT`, the pack's "no tax collected" code, read through
+  `find('US', { category: 'O' })` (`null` when absent). `US_DIGITAL_TAX_CLASSES` is
+  `electronically_supplied_services`, `software_as_a_service` and `digital_goods`, the ids the US pack
+  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult` so
+  `determine.ts` stays unchanged; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
+  file for tests only. The caller passes the registrations valid on the tax day and sets the supply
+  from the pack's tax class.
+- `nexus.ts` (track T15J): `NexusRuleInput`, `NexusPeriodKind`, `NexusRange`, `NexusTotal`,
+  `nexusPeriod(rule, day)` and `nexusStatus(rule, totals)`. A pack's nexus rule is assignable to
+  `NexusRuleInput`. `nexusPeriod` answers the ranges to add up for one of four periods:
+  `current_or_previous_calendar_year` (the current range first), `previous_calendar_year`,
+  `rolling_12_months` (from the day after the same day a year earlier, 29 February read as 28
+  February) and `previous_four_quarters`. `nexusStatus` checks every total first, then answers
+  `{ reached, range }` for the first total in the given order that reaches the thresholds (`or` or
+  `and`; a rule with both thresholds `null` is never reached; negative sales are allowed). The
+  calendar is written by hand, days of 1900 to 9999, with no `Date`.
 - Tests (KT1): `calc.test.ts` (the `browser` project, happy-dom) and `calc.node.test.ts`
   (`// @vitest-environment node`) run the same 210 fixed cases of `calc-cases.ts` in both
   environments; `calc-table.test.ts` checks the table against the reference without importing the
@@ -1164,7 +1206,72 @@ step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
   and `ubl-peppol` (May 2026 release; BR-CO-25 from its own November 2025 page) at docs.peppol.eu, and
   the UBL 2.1 schema from docs.oasis-open.org.
 
-## 6e. Country packs (track T14C)
+## 6e. Stock valuation library (track T16V)
+
+The design is `docs/design/part-16.md` (D5 to D9: moving average per product and warehouse, the last
+unit takes the remaining value, the zero rule's revaluation entry, negative stock only where the
+warehouse allows it, a cost for stock that comes in without a price; D14; section 4.1: the names).
+The package is not used by the app yet. `packages/stock` (`@erp/stock`) is pure and browser-safe (no
+clock, no I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`, file
+`src/index.ts`) and no dependency. Quantities are decimals with at most 6 digits after the point and
+less than 10^9 in size, held as `BigInt` scaled by 10^6; values are whole minor units of one currency;
+rates (minor units per unit) are scaled by 10^12; all arithmetic is `BigInt`, and every division
+rounds half away from zero (`docs/contracts/records.md` section 6.7). `src/index.ts` exports by name,
+never `export *`, seventeen values and seven types: the values are `QTY_SCALE`, `QTY_LIMIT`,
+`RATE_SCALE`, `StockMathError`, `parseQty`, `formatQty`, `qtyToNumber`, `parseRate`, `formatRate`,
+`roundDiv`, `valueOf`, `valueAtRate`, `rateOf`, `rateFromUnit`, `planMove`, `planReversal` and
+`stockKey`; the types are `StockState`, `MoveKind`, `PlanLine`, `PlanInput`, `PlanEntry`, `PlanIssue`
+and `PlanResult`. A JavaScript caller that passes something other than a `BigInt` where a `BigInt` is
+typed gets a `RangeError` (a programming error), never a figure.
+
+- `quantity.ts`: `QTY_SCALE` (6), `QTY_LIMIT` (`10n ** 15n`, exclusive, the scaled 1,000,000,000) and
+  `StockMathError` (`code` `not_a_number`, `too_precise` or `out_of_range`; `name` `'StockMathError'`;
+  the message is the code when none is given). `parseQty(v)` reads a number through its shortest
+  decimal form (`String(v)`, exponent forms such as `1e-7` expanded exactly) or text matching
+  `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` and checks in this order: not a finite number or not such text is
+  `not_a_number`; a non-zero digit after the 6th decimal is `too_precise` (`0.1 + 0.2` is refused);
+  a size at or above `QTY_LIMIT` is `out_of_range`; an exponent is judged from the first and last
+  non-zero digit before any digit is expanded, so `1e999999999` returns at once; `-0` gives `0n`.
+  `formatQty(q)` gives the shortest decimal without exponent (`1500000n` is `'1.5'`, never `'-0'`).
+  `qtyToNumber(q)` is `Number(formatQty(q))`, exact under the limit, `out_of_range` at or above it,
+  so `qtyToNumber(parseQty(x)) === x` for every number within the limits.
+- `cost.ts`: `RATE_SCALE` (12). `parseRate(s)` reads `^-?\d+(\.\d+)?$` scaled by 10^12 (no size
+  limit, `not_a_number` for other text, `too_precise` past 12 decimals); `formatRate(r)` always writes
+  12 decimals. `roundDiv(n, d)` rounds half away from zero for every sign (`d === 0n` throws
+  `RangeError`). `valueOf(qty, unitMinor)` is `roundDiv(qty * unitMinor, 10^6)`; `valueAtRate(qty,
+  rate)` is `roundDiv(qty * rate, 10^18)`; `rateOf(value, qty)` is `roundDiv(value * 10^18, qty)`;
+  `rateFromUnit(unitMinor)` is `unitMinor * 10^12`. These check no size limit; the bounds belong to
+  `state.ts` and `plan.ts`.
+- `state.ts`: `StockState` (`qty`, `value`, `rate` or `null`) and `stockKey(warehouse, product)`,
+  `${warehouse}|${product}` (an id that is not a string or contains `|` throws `RangeError`). The
+  rules of design 4.1 live here as functions the planner uses and `src/index.ts` does not export:
+  the out rule (`insufficient_stock` before any cost, the whole value for the last unit, goods beyond
+  stock at the last rate, then the fallback rate, else `no_cost`), the in rule (the line's cost, else
+  the state's rate, else the fallback rate, else `no_cost`), applying an entry with the rate rule,
+  the zero rule (a state of quantity 0 with a value gets one `revaluation` entry of quantity 0 that
+  brings it to value 0) and the bounds (`|Q| < QTY_LIMIT`, `|V| <= Number.MAX_SAFE_INTEGER`).
+- `plan.ts`: `MoveKind` (`receipt`, `issue`, `transfer`, `adjustment`, `count`), `PlanLine`,
+  `PlanInput`, `PlanEntry`, `PlanIssue` (ten codes; `available` with `insufficient_stock`) and
+  `PlanResult` (`entries` in application order, every touched balance, each line's `delta`, `value`
+  and `expected`, `total` the sum of the entries' value, `issues`). `planMove(input)` applies the lines
+  in order, each on the state the earlier lines left; a transfer writes the out entry at the source and
+  an in entry of the same value at the destination; a count takes `delta` and `expected` from the state
+  when its line applies and writes no entry for a zero delta; stock that comes in without a receipt
+  value takes the line's cost, then the rate, then the fallback rate (D9). With any issue the result
+  still lists every issue, so a screen can show them at once; two lines with one key and malformed input
+  throw `RangeError`. `planReversal(input)` turns both signs of each given entry, last first, the
+  revaluation entries of the original included, applies the rate rule after each, and runs the
+  negative-stock check and the zero rule once per key on its state after all its turned entries, so a
+  reversal posted right after its move returns every touched key to what it was.
+- Tests (`packages/stock/test`, KV1): 93 fixed plan cases and the state and number cases, each run in
+  the `browser` project of `vitest.config.ts` and in files marked `// @vitest-environment node`; 5,000
+  generated sequences of moves and reversals (seed 160705, reproducible) compared with a slow
+  reference written with exact fractions (`test/reference.ts`), checking equal states, `Σ entries =
+  V_end − V_start` per key, quantity 0 implies value 0, and that a reversal returns quantity and value
+  of every key to what they were before the move; `test/imports.test.ts` pins that `src` imports only
+  its own files. `pnpm test packages/stock` runs all of it.
+
+## 6f. Country packs (track T14C)
 
 The design is `docs/design/part-14.md`, section "Country packs re-cut" (P1 to P5, the format, the registry,
 the lookups and the tax-report arithmetic). A country pack is the data one country's accounting and invoicing
