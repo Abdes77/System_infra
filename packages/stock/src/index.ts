@@ -20,3 +20,5 @@ export {
   qtyToNumber,
   StockMathError,
 } from './quantity.ts';
+export type { StockState } from './state.ts';
+export { stockKey } from './state.ts';
