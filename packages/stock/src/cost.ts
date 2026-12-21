@@ -3,7 +3,7 @@
 // by 10^12 (the 12-decimal text of `cost_rate`); a quantity is scaled by 10^6 (`quantity.ts`).
 // Every division rounds half away from zero (docs/contracts/records.md §6.7). Pure code: no clock,
 // no `Intl`, no Node module, no work at load beyond the constants below.
-import { StockMathError } from './quantity.ts';
+import { requireBigInt, StockMathError } from './quantity.ts';
 
 /** Digits after the point of a rate (`cost_rate`). */
 export const RATE_SCALE = 12;
@@ -39,6 +39,7 @@ export function parseRate(s: string): bigint {
  * `'-0.000000000000'` (`-500000000000n` gives `'-0.500000000000'`).
  */
 export function formatRate(r: bigint): string {
+  requireBigInt('formatRate', 'r', r);
   const negative = r < 0n;
   const abs = negative ? -r : r;
   const frac = (abs % RATE_FACTOR).toString().padStart(RATE_SCALE, '0');
@@ -48,8 +49,12 @@ export function formatRate(r: bigint): string {
 /**
  * `n / d` rounded half away from zero for every sign of `n` and `d` (`roundDiv(5n, 2n)` is `3n`,
  * `roundDiv(-5n, 2n)` and `roundDiv(5n, -2n)` are `-3n`). `d === 0n` throws `RangeError`.
+ * Here and in the functions below, an argument that is not a `BigInt` throws `RangeError`
+ * (T16VS06). No size limit: `BigInt` arithmetic is exact at any size.
  */
 export function roundDiv(n: bigint, d: bigint): bigint {
+  requireBigInt('roundDiv', 'n', n);
+  requireBigInt('roundDiv', 'd', d);
   if (d === 0n) throw new RangeError('roundDiv: division by zero');
   const q = n / d; // truncated toward zero
   const r = n % d; // carries the sign of n
@@ -63,11 +68,15 @@ export function roundDiv(n: bigint, d: bigint): bigint {
 /** The value of `qty` (scaled by 10^6) at `unitMinor` minor units per unit: `roundDiv(qty * unitMinor, 10^6)`. */
 // biome-ignore lint/suspicious/noShadowRestrictedNames: design 4.1 names this export `valueOf`; a module-level function shadows no object's own `valueOf`.
 export function valueOf(qty: bigint, unitMinor: bigint): bigint {
+  requireBigInt('valueOf', 'qty', qty);
+  requireBigInt('valueOf', 'unitMinor', unitMinor);
   return roundDiv(qty * unitMinor, QTY_FACTOR);
 }
 
 /** The value of `qty` (scaled by 10^6) at `rate` (scaled by 10^12): `roundDiv(qty * rate, 10^18)`. */
 export function valueAtRate(qty: bigint, rate: bigint): bigint {
+  requireBigInt('valueAtRate', 'qty', qty);
+  requireBigInt('valueAtRate', 'rate', rate);
   return roundDiv(qty * rate, QTY_RATE_FACTOR);
 }
 
@@ -76,10 +85,13 @@ export function valueAtRate(qty: bigint, rate: bigint): bigint {
  * `roundDiv(value * 10^18, qty)`. `qty === 0n` throws `RangeError` through `roundDiv`.
  */
 export function rateOf(value: bigint, qty: bigint): bigint {
+  requireBigInt('rateOf', 'value', value);
+  requireBigInt('rateOf', 'qty', qty);
   return roundDiv(value * QTY_RATE_FACTOR, qty);
 }
 
 /** The exact rate of a whole minor-unit price per unit: `unitMinor * 10^12`. */
 export function rateFromUnit(unitMinor: bigint): bigint {
+  requireBigInt('rateFromUnit', 'unitMinor', unitMinor);
   return unitMinor * RATE_FACTOR;
 }

@@ -84,20 +84,43 @@ function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-/** A balance absent from `balances` is `emptyState()`; a given one is copied (results are fresh). */
-function balanceOf(balances: PlanInput['balances'], key: string): StockState {
-  const s = own(balances, key);
-  return s === undefined ? emptyState() : { qty: s.qty, value: s.value, rate: s.rate };
+/**
+ * A balance absent from `balances` is `emptyState()`; a given one is copied (results are fresh).
+ * A given balance that is not `{ qty: BigInt, value: BigInt, rate: BigInt | null }` throws
+ * `RangeError` (T16VS06); only the balances a plan reads are looked at.
+ */
+function balanceOf(fn: string, balances: PlanInput['balances'], key: string): StockState {
+  const s = own(balances, key) as unknown;
+  if (s === undefined) return emptyState();
+  if (
+    !isObject(s) ||
+    typeof s.qty !== 'bigint' ||
+    typeof s.value !== 'bigint' ||
+    (s.rate !== null && typeof s.rate !== 'bigint')
+  )
+    fail(fn, `the balance of ${key} must be { qty: BigInt, value: BigInt, rate: BigInt | null }`);
+  return { qty: s.qty, value: s.value, rate: s.rate as bigint | null };
 }
 
-/** `allowNegative[w]` absent is `false`. */
-function allowsNegative(allowNegative: PlanInput['allowNegative'], warehouse: string): boolean {
-  return own(allowNegative, warehouse) === true;
+/** `allowNegative[w]` absent (or `null`) is `false`; anything but a boolean throws `RangeError`. */
+function allowsNegative(
+  fn: string,
+  allowNegative: PlanInput['allowNegative'],
+  warehouse: string,
+): boolean {
+  const v = own(allowNegative, warehouse) as unknown;
+  if (v === undefined || v === null) return false;
+  if (typeof v !== 'boolean') fail(fn, `allowNegative of ${warehouse} must be a boolean`);
+  return v;
 }
 
-/** `fallbackRate[product]` absent is `null`. */
+/** `fallbackRate[product]` absent is `null`; anything but a `BigInt` or `null` throws `RangeError`. */
 function fallbackOf(fallbackRate: PlanInput['fallbackRate'], product: string): bigint | null {
-  return own(fallbackRate, product) ?? null;
+  const v = own(fallbackRate, product) as unknown;
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'bigint')
+    fail('planMove', `fallbackRate of ${product} must be a BigInt or null`);
+  return v;
 }
 
 /** Sets an own enumerable member, so a key such as `__proto__` is stored as data. */
@@ -121,6 +144,103 @@ function given(v: bigint | null | undefined): v is bigint {
 
 function emptyPlan(issues: PlanIssue[]): PlanResult {
   return { entries: [], balances: {}, lines: {}, total: 0n, issues };
+}
+
+// --- shape checks (T16VS06) ---------------------------------------------------------------------
+// What a JavaScript caller can send that the types refuse (a `number` where a `BigInt` belongs, an
+// unknown kind, an id that is not a string, is empty or contains `|`) is a programming error, not
+// a plan issue: it throws `RangeError` before any rule runs, so it never becomes a crash deep
+// inside or a wrong figure. Plan issues stay for what a user can get wrong.
+
+function fail(fn: string, what: string): never {
+  throw new RangeError(`${fn}: ${what}`);
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null;
+}
+
+/** A warehouse or product id: a non-empty string without `|` (it would make `stockKey` ambiguous). */
+function checkId(fn: string, name: string, v: unknown): void {
+  if (typeof v !== 'string' || v === '') fail(fn, `${name} must be a non-empty string`);
+  if (v.includes('|')) fail(fn, `${name} may not contain "|"`);
+}
+
+/** A field typed `bigint`: a `BigInt`, or absent (`undefined`, or `null`, which counts as absent). */
+function checkAmount(fn: string, name: string, v: unknown): void {
+  if (v !== undefined && v !== null && typeof v !== 'bigint')
+    fail(fn, `${name} must be a BigInt or absent, got ${typeof v}`);
+}
+
+function checkRecords(fn: string, input: Record<string, unknown>, names: readonly string[]): void {
+  for (const name of names) if (!isObject(input[name])) fail(fn, `${name} must be an object`);
+}
+
+function isKind(v: unknown): v is MoveKind {
+  return (
+    v === 'receipt' || v === 'issue' || v === 'transfer' || v === 'adjustment' || v === 'count'
+  );
+}
+
+/**
+ * The shape of a move: a known `kind`, ids as above, `lines` an array of lines whose `key` is a
+ * non-empty string (`''` is the line of a move issue) and whose used fields are `BigInt`s or
+ * absent, and the three lookup records objects. Fields a kind does not use are not looked at.
+ */
+function checkMoveInput(input: PlanInput): void {
+  const fn = 'planMove';
+  if (!isObject(input)) fail(fn, 'the input must be an object');
+  if (!isKind(input.kind)) fail(fn, `unknown kind ${String(input.kind)}`);
+  checkId(fn, 'warehouse', input.warehouse);
+  if (input.kind === 'transfer') {
+    const to: unknown = input.toWarehouse;
+    // Absent, `null` or `''` is the move issue to_warehouse_required (settled: "Move issues").
+    if (to !== undefined && to !== null && to !== '') checkId(fn, 'toWarehouse', to);
+  }
+  if (!Array.isArray(input.lines)) fail(fn, 'lines must be an array');
+  checkRecords(fn, input as unknown as Record<string, unknown>, [
+    'balances',
+    'allowNegative',
+    'fallbackRate',
+  ]);
+  for (const line of input.lines as unknown[]) {
+    if (!isObject(line)) fail(fn, 'each line must be an object');
+    if (typeof line.key !== 'string' || line.key === '')
+      fail(fn, 'each line key must be a non-empty string');
+    checkId(fn, `the product of line ${line.key}`, line.product);
+    const fields =
+      input.kind === 'receipt'
+        ? ['qty', 'value']
+        : input.kind === 'count'
+          ? ['counted', 'unitCost']
+          : input.kind === 'adjustment'
+            ? ['qty', 'unitCost']
+            : ['qty'];
+    for (const f of fields) checkAmount(fn, `${f} of line ${line.key}`, line[f]);
+  }
+}
+
+/**
+ * The shape of a reversal's input: `entries` an array of entries with a `line` that is `null` or a
+ * non-empty string, ids as above, `qty` and `value` `BigInt`s and a `type` of `'move'` or
+ * `'revaluation'`, and the two lookup records objects.
+ */
+function checkReversalInput(input: Parameters<typeof planReversal>[0]): void {
+  const fn = 'planReversal';
+  if (!isObject(input)) fail(fn, 'the input must be an object');
+  if (!Array.isArray(input.entries)) fail(fn, 'entries must be an array');
+  checkRecords(fn, input as unknown as Record<string, unknown>, ['balances', 'allowNegative']);
+  for (const e of input.entries as unknown[]) {
+    if (!isObject(e)) fail(fn, 'each entry must be an object');
+    if (e.line !== null && (typeof e.line !== 'string' || e.line === ''))
+      fail(fn, 'an entry line must be null or a non-empty string');
+    checkId(fn, 'an entry warehouse', e.warehouse);
+    checkId(fn, 'an entry product', e.product);
+    if (typeof e.qty !== 'bigint' || typeof e.value !== 'bigint')
+      fail(fn, 'an entry qty and value must be BigInts');
+    if (e.type !== 'move' && e.type !== 'revaluation')
+      fail(fn, `unknown entry type ${String(e.type)}`);
+  }
 }
 
 // --- input checks (settled: "Line input issues") -----------------------------------------------
@@ -188,6 +308,7 @@ type Step = { ok: true } | { ok: false; code: IssueCode; available?: bigint };
  * changes nothing and the others are still planned.
  */
 export function planMove(input: PlanInput): PlanResult {
+  checkMoveInput(input);
   const { kind, warehouse, lines } = input;
 
   // Lookups: two lines with one `key` throw, whatever the kind and the issues.
@@ -280,7 +401,7 @@ function current(
   work: LineWork,
   key: string,
 ): StockState {
-  return work.states.get(key) ?? state.get(key) ?? balanceOf(input.balances, key);
+  return work.states.get(key) ?? state.get(key) ?? balanceOf('planMove', input.balances, key);
 }
 
 /**
@@ -343,7 +464,7 @@ function goOut(
   const out = outValue(
     current(input, state, work, key),
     q,
-    allowsNegative(input.allowNegative, warehouse),
+    allowsNegative('planMove', input.allowNegative, warehouse),
     fallbackOf(input.fallbackRate, line.product),
   );
   if (!out.ok)
@@ -468,6 +589,7 @@ export function planReversal(input: {
   balances: PlanInput['balances'];
   allowNegative: PlanInput['allowNegative'];
 }): PlanResult {
+  checkReversalInput(input);
   interface KeyWork {
     warehouse: string;
     product: string;
@@ -475,6 +597,7 @@ export function planReversal(input: {
     state: StockState;
     net: bigint; // net quantity change of the turned entries
     line: string; // the first non-null `line` among the key's given entries, else ''
+    entryOut: boolean; // a given entry of this key is outside rule 5's entry bounds (T16VS06)
   }
   const keys = new Map<string, KeyWork>(); // in the order the first turned entry was applied
 
@@ -494,7 +617,7 @@ export function planReversal(input: {
     const key = stockKey(e.warehouse, e.product);
     let k = keys.get(key);
     if (k === undefined) {
-      const before = balanceOf(input.balances, key);
+      const before = balanceOf('planReversal', input.balances, key);
       k = {
         warehouse: e.warehouse,
         product: e.product,
@@ -502,6 +625,7 @@ export function planReversal(input: {
         state: before,
         net: 0n,
         line: firstLine.get(key) ?? '',
+        entryOut: false,
       };
       keys.set(key, k);
     }
@@ -510,6 +634,7 @@ export function planReversal(input: {
     // Rule 3's rate rule after each turned entry; no zero rule midway (rule 6).
     k.state = applyEntry(k.state, q, v);
     k.net += q;
+    if (abs(q) >= QTY_LIMIT || abs(v) > MAX_VALUE) k.entryOut = true;
     total += v;
     entries.push({
       line: e.line,
@@ -525,12 +650,18 @@ export function planReversal(input: {
 
   // Once per key: a net out ending below 0 where the warehouse refuses negative stock →
   // insufficient_stock with available = Q before the reversal; else outside the bounds →
-  // out_of_range. One issue per key at most.
+  // out_of_range (also when one of its given entries is outside rule 5's entry bounds, which
+  // planMove never writes; T16VS06). One issue per key at most.
   const issues: PlanIssue[] = [];
   for (const k of keys.values()) {
-    if (k.net < 0n && k.state.qty < 0n && !allowsNegative(input.allowNegative, k.warehouse))
+    if (
+      k.net < 0n &&
+      k.state.qty < 0n &&
+      !allowsNegative('planReversal', input.allowNegative, k.warehouse)
+    )
       issues.push({ line: k.line, code: 'insufficient_stock', available: k.before.qty });
-    else if (!withinBounds(k.state)) issues.push({ line: k.line, code: 'out_of_range' });
+    else if (k.entryOut || !withinBounds(k.state))
+      issues.push({ line: k.line, code: 'out_of_range' });
   }
   if (issues.length > 0) return emptyPlan(issues);
 
@@ -551,6 +682,10 @@ export function planReversal(input: {
     total += zero.revaluation;
     k.state = zero.state;
   }
+  // The reversal's own |total| <= MAX_VALUE (T16VS06): else one out_of_range issue on line ''
+  // (the total belongs to no key). Only the final total: a turned plan's running sums may pass
+  // through larger values on the way although the plan it undoes kept every prefix in bounds.
+  if (abs(total) > MAX_VALUE) return emptyPlan([{ line: '', code: 'out_of_range' }]);
 
   // lines[line] sums the turned entries of that line at the warehouse of its first given entry;
   // a reversal's rows carry no expected, and a null line has no row.

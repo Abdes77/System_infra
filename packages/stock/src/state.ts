@@ -22,8 +22,17 @@ export function emptyState(): StockState {
   return { qty: 0n, value: 0n, rate: null };
 }
 
-/** The key of one product in one warehouse (Q16.4): `${warehouse}|${product}`. */
+/**
+ * The key of one product in one warehouse (Q16.4): `${warehouse}|${product}`. An id that is not a
+ * string, or that contains `|`, throws `RangeError` (T16VS06): with a `|` in an id two different
+ * pairs would share one key (`'a|b' + 'c'` and `'a' + 'b|c'`), and ids are uuids, so such an id is
+ * a programming error, never data.
+ */
 export function stockKey(warehouse: string, product: string): string {
+  if (typeof warehouse !== 'string' || typeof product !== 'string')
+    throw new RangeError('stockKey: the warehouse and the product must be strings');
+  if (warehouse.includes('|') || product.includes('|'))
+    throw new RangeError('stockKey: a warehouse or product id may not contain "|"');
   return `${warehouse}|${product}`;
 }
 

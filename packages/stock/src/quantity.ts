@@ -30,6 +30,18 @@ export class StockMathError extends Error {
 }
 
 /**
+ * A programming error, not a refused figure (T16VS06): a JavaScript caller passed something other
+ * than a `BigInt` (a `number`, a string, `null`, an object) where design 4.1 types a `bigint`.
+ * Throws `RangeError` naming the function and the argument, so the mistake never reaches the
+ * arithmetic (where it would be a bare "Cannot mix BigInt" `TypeError`) or a figure. Internal:
+ * `src/index.ts` does not export it.
+ */
+export function requireBigInt(fn: string, name: string, v: unknown): asserts v is bigint {
+  if (typeof v !== 'bigint')
+    throw new RangeError(`${fn}: ${name} must be a BigInt, got ${typeof v}`);
+}
+
+/**
  * Reads a quantity, scaled by 10^6. A `number` is read through its shortest decimal form
  * (`String(v)`; an exponent such as `1e-7` or `1.5e+21` is expanded exactly), so `0.1 + 0.2`
  * (`0.30000000000000004`) is `too_precise`. A `string` must match
@@ -86,9 +98,10 @@ export function parseQty(v: number | string): bigint {
 /**
  * The shortest decimal of any `BigInt` quantity: no exponent, no trailing zeros or point, `'-'`
  * for negatives and never `'-0'` (`1500000n` gives `'1.5'`, `-1n` gives `'-0.000001'`). No limit
- * is checked here.
+ * is checked here. Anything but a `BigInt` throws `RangeError` (T16VS06).
  */
 export function formatQty(q: bigint): string {
+  requireBigInt('formatQty', 'q', q);
   const negative = q < 0n;
   const abs = negative ? -q : q;
   const whole = (abs / QTY_FACTOR).toString();
@@ -98,9 +111,11 @@ export function formatQty(q: bigint): string {
 
 /**
  * The quantity as a JavaScript number, exact under `QTY_LIMIT` (at most 15 significant digits):
- * `Number(formatQty(q))`. `|q| >= QTY_LIMIT` throws `StockMathError` `out_of_range`.
+ * `Number(formatQty(q))`, so `0n` gives `0`, never `-0`. `|q| >= QTY_LIMIT` throws
+ * `StockMathError` `out_of_range`; anything but a `BigInt` throws `RangeError` (T16VS06).
  */
 export function qtyToNumber(q: bigint): number {
+  requireBigInt('qtyToNumber', 'q', q);
   if (q >= QTY_LIMIT || q <= -QTY_LIMIT) {
     throw new StockMathError('out_of_range', 'a quantity is less than 1,000,000,000 in size');
   }
