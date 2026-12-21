@@ -165,5 +165,18 @@ check-in it created itself).
   no migration, no file or test removed, no raised limit, caps unchanged). Pull request 89
   opened; merged when `verify` and `e2e` are green on its head, then T15J is answered "done"
   and its extra check-ins deleted.
+- 21 December 2026, 10:56 UTC: `verify` failed on pull request 89 (run 50781526683, a fast
+  runner, 1,149 s) with one test T15J does not touch: `tools/tenant-restore/test/cli.test.ts`,
+  "capture needs the fake source" answered `source_failed`. It is the failure recorded in
+  autobuild/FINDINGS.md on 18 December 2026 (pull request 57) and in docs/DECISIONS.md
+  (T11AS01a): `pg_dump` of the shared test database races test files that drop tables. The
+  failed job gets its one re-run when the run's `e2e` job has ended.
+- Repair session `session_01Mqro95SQgA72ErHorkkNYU`, branch `claude/chain-c-test-repairs`
+  (from main d2642a98): by-cause repair of that test and of
+  `packages/server/test/settings-module/resolver.test.ts` (a random id that contains `999`;
+  T15J's finding), with an independent review. No limit raised, no assertion weakened. It
+  reports to the chain session, which opens and merges its pull request by the same rule as a
+  track's. Left alone: the tenant isolation tests that fail now and then (inbox, oauth, print
+  case 8) and the 5 s cases on slow runners.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
