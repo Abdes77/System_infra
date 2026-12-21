@@ -80,7 +80,8 @@
     },
     "T18PS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T18PS11": {
       "status": "todo",
@@ -110,6 +111,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T18PS10a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -122,18 +128,18 @@
     "T18PS07",
     "T18PS08a",
     "T18PS09",
-    "T18PS10",
+    "T18PS10a",
     "T18PS11",
     "T18PS12"
   ],
   "watchdog": "trig_01LFx2ZgDpbGTdr6y9Fwy9ie",
   "runner_started_at": "2026-12-20T22:28:45Z",
   "last_failure": {
-    "id": "T18PS08",
+    "id": "T18PS10",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T18PS08.md) says:\nThe step is fully built and every check of the step passes except one, `node tools/verify.mjs --only check`, which fails at `no-crm-code`.\nThe brief requires that check, and it conflicts with the type the brief fixes. Getting past it would mean changing a file this step may not change, or\nhiding the word from the check, which rule 4 forbids.\n\n## What blocks\n\n`tools/checks/no-crm-code.mjs` fails on the word `company` as an identifier or in a string anywhere in\n`packages/*/src`. The brief fixes `SieExport.company: { name: string; orgNumber: string | null }`. The plan's\nwrite check calls `writeSie4` with literal JSON that has the key `\"company\"`, so `src/sie.ts` has to name that\nproperty. The output:\n\n```\nno-crm-code check failed:\n  packages/ledger/src/sie.ts:30: the identifier \"company\"\n  packages/ledger/src/sie.ts:111: the word \"company\" in a string\n  packages/ledger/src/sie.ts:113: the identifier \"company\"\n  packages/ledger/src/sie.ts:113: the word \"company\" in a string\n```\n\n(The string hits are template strings that contain `input.company`.) The check sits outside this step's paths\n(\"everything else outside packages/ledger\" is frozen). Renaming the key would break the plan's write",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T18PS10.md) says:\nBlocked by one plan check that no allowed change can satisfy. Everything else is built and passes.\n\nThe plan check of T18PS10 that fails:\n`for f in packages/ledger/test/accounts.test.ts … packages/ledger/test/edge.test.ts; do test -f $f || …; done && ! grep -l '@vitest-environment' packages/ledger/test/accounts.test.ts …`\nIt requires `packages/ledger/test/accounts.test.ts` to have no environment comment. That file was written by T18PS02 (commit 57aad87d8) and is unchanged from HEAD. Its line 1 is `// @vitest-environment node`, so it runs in the node project rather than the `browser` project. The same plan also lists `accounts.test.ts` in its `git diff --quiet HEAD -- …` check of frozen files, and the brief's \"Do not change\" covers it. Both checks cannot pass together.\n- File: `packages/ledger/test/accounts.test.ts`, line 1.\n- Why it is wrong: Q18.10 and this brief say the fixed case files run in happy-dom (the files without an environment comment). `accounts.test.ts` is one of those files, but it opts out of happy-dom.\n- Fix (one line, for the orchestrator or a plan change): delete line 1 of `accounts.test.ts`. I checked that this works without keeping the change: a copy of the fil",
     "log": null,
-    "at": "2026-12-21T07:06:22Z"
+    "at": "2026-12-21T09:22:46Z"
   }
 }
