@@ -21,4 +21,23 @@ export { invoiceEntry } from './rules/invoice.ts';
 export type { PaymentPostingInput } from './rules/payment.ts';
 export { paymentEntry, settlementLine } from './rules/payment.ts';
 export type { AccountMap, RuleIssue, RuleResult } from './rules/types.ts';
+export type {
+  BalanceSheet,
+  DayRange,
+  IncomeStatement,
+  LedgerAccount,
+  RangeSplit,
+  Section,
+  SumRow,
+  TrialBalance,
+  TrialBalanceRow,
+} from './sums.ts';
+export {
+  addSums,
+  balanceSheet,
+  incomeStatement,
+  runningBalance,
+  splitRange,
+  trialBalance,
+} from './sums.ts';
 export type { AccountKind, LanguageMap, Side } from './types.ts';
