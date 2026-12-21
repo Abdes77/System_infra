@@ -37,6 +37,8 @@ export const DESIGN_COLOR_TOKENS = [
   'sidebar-accent-foreground',
   'sidebar-border',
   'sidebar-ring',
+  'signal',
+  'signal-foreground',
 ] as const;
 export type DesignColorToken = (typeof DESIGN_COLOR_TOKENS)[number];
 export type DesignMode = 'light' | 'dark';

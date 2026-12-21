@@ -13,6 +13,11 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T04 | T04S15 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
 | T04 | T04S16 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
 | T04 | T04S17 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
+| T15V | T15VS01 | review of the shared vendor request (network boundary carrying the access point's key), done on Opus at high | commits `2658350058d1`, `d636cf7e` |
+| T15V | T15VS01 (review repair) | independent review of the `closureMove` delete rewrite in `packages/permissions/src/server/org.ts` (permissions area), done on Opus at high: approve | `d636cf7e`; `autobuild/reviews/T15VS01-org-closure.independent-review.md` |
+| T15V | T15VS04 | review of the Storecove access-point adapter (handles the API key), done on Opus at high | commits `16b2d0ed52a3`, review commit of T15VS04 |
+| T15V | T15VS05 | review of the access-point stand-in tests and the key-leak proof, done on Opus at high | commits `029705199ead`, review commit of T15VS05 |
+| T15V | T15VS07 | review of the harden step of both adapters (network boundary carrying the key), done on Opus at high | commits `6f5bce906b90`, review commit of T15VS07 |
 | TOBS | TOBS02 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
 | TOBS | TOBS03 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
 | TOBS | TOBS04 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md` |
@@ -269,6 +274,7 @@ code).
 | T20E | T20ES03a | independent review of `portalDomains.*`, the hosting project split and session removal on remove and activation (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
 | T20E | T20ES03b | independent review of the job's portal path, expiry and 48-hour deactivation with session removal (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
 | T20E | T20ES04 | independent security review of the track, migration 2003 (`provision_tenant` with the hostname lock) and tenancy §3 (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20EM1 | independent review of the merge of main: migration 2004 and the merged frozen files (done on Opus at high) | `autobuild/reports/T20EM1.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
 
@@ -290,4 +296,5 @@ code).
 - T05 T05S14a: threat-model pass over the finished flows (design 5.5 "The whole"): findings and the `docs/THREAT_MODEL.md` sign-in section, run on Opus at high — commits: 1eaf4b2e
 - T05 T05S14b: independent review of the repairs of T05S14a's findings and the completed attack cases and takeover rows — commits: 37f04a9a, df4aa64c
 - T05 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: c124c07
-| T20E | T20EM1 | independent review of the merge of main: migration 2004 and the merged frozen files (done on Opus at high) | `autobuild/reports/T20EM1.review.md` |
+- T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
+- T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)

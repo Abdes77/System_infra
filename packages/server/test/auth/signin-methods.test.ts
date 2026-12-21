@@ -13,6 +13,11 @@ import {
 } from '../../src/auth/signin-methods.ts';
 import { assertSigninConfig } from '../../src/auth/signin-providers.ts';
 
+// A test that starts an entry with `spawnSync` gives the child 60 s: a cold `tsx` start on a busy
+// runner can take longer than vitest's 5 s. The test waits a little longer than its child, so the
+// child's own limit ends a slow start (the 19 December 2026 decision in docs/DECISIONS.md).
+const SPAWN_TIMEOUT = 70_000;
+
 const ALL_BUILT = ['password', 'passkey', 'google', 'microsoft', 'totp'];
 const PROVIDERS = {
   GOOGLE_CLIENT_ID: 'g-id',
@@ -198,22 +203,26 @@ describe('the client API entry', () => {
   const root = resolve(__dirname, '../../../..');
   const entry = resolve(root, 'apps/client/server/index.ts');
 
-  it('refuses to start with GOOGLE_OIDC_DISCOVERY_URL set and APP_ENV=production', () => {
-    const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
-      cwd: root,
-      env: {
-        ...process.env,
-        APP_ENV: 'production',
-        AUTH_SECRET: 'a-secret-for-this-test-only-0123456789',
-        GOOGLE_OIDC_DISCOVERY_URL: 'http://localhost:9/.well-known/openid-configuration',
-        PORT: '0',
-      },
-      encoding: 'utf8',
-      timeout: 60_000,
-    });
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain('client API refuses to start');
-    expect(run.stderr).toContain('GOOGLE_OIDC_DISCOVERY_URL');
-    expect(run.stdout).not.toContain('listening');
-  });
+  it(
+    'refuses to start with GOOGLE_OIDC_DISCOVERY_URL set and APP_ENV=production',
+    () => {
+      const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
+        cwd: root,
+        env: {
+          ...process.env,
+          APP_ENV: 'production',
+          AUTH_SECRET: 'a-secret-for-this-test-only-0123456789',
+          GOOGLE_OIDC_DISCOVERY_URL: 'http://localhost:9/.well-known/openid-configuration',
+          PORT: '0',
+        },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain('client API refuses to start');
+      expect(run.stderr).toContain('GOOGLE_OIDC_DISCOVERY_URL');
+      expect(run.stdout).not.toContain('listening');
+    },
+    SPAWN_TIMEOUT,
+  );
 });

@@ -1,0 +1,404 @@
+{
+  "format": 1,
+  "id": "xu",
+  "kind": "country",
+  "countries": ["XU"],
+  "version": "2026-12-21",
+  "checkedOn": "2026-12-21",
+  "name": {
+    "en": "Fixture country XU (US sales tax)"
+  },
+  "sources": [
+    {
+      "topic": "fixture",
+      "source": "T14CS07",
+      "readOn": "2026-12-21",
+      "note": "A test fixture: XA and XU are ISO user-assigned codes, never real countries"
+    }
+  ],
+  "locale": {
+    "language": "en",
+    "numberLocale": "en-US",
+    "dateFormat": "MM/DD/YYYY",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "weekStart": 7
+  },
+  "fiscalYear": {
+    "defaultStartMonth": 1,
+    "allowedStartMonths": [1, 4, 7, 10]
+  },
+  "tax": {
+    "regime": "us_sales_tax",
+    "engine": "provider",
+    "provider": "stripe_tax",
+    "codes": [
+      {
+        "code": "US_ST",
+        "name": {
+          "en": "Sales tax"
+        },
+        "category": "S",
+        "rateClass": "standard",
+        "appliesTo": "both"
+      },
+      {
+        "code": "US_EX",
+        "name": {
+          "en": "Exempt sale"
+        },
+        "category": "E",
+        "rateClass": "none",
+        "appliesTo": "sales"
+      },
+      {
+        "code": "US_NT",
+        "name": {
+          "en": "Not taxable"
+        },
+        "category": "O",
+        "rateClass": "none",
+        "appliesTo": "both"
+      }
+    ],
+    "registrationSchemes": ["us_sales_tax"],
+    "taxClasses": [
+      {
+        "id": "general-goods",
+        "label": {
+          "en": "General goods"
+        },
+        "supply": "goods",
+        "providerTaxCode": "txcd_99999999"
+      },
+      {
+        "id": "general-services",
+        "label": {
+          "en": "General services"
+        },
+        "supply": "services",
+        "providerTaxCode": "txcd_20030000"
+      }
+    ],
+    "defaults": {
+      "sales": "US_ST",
+      "purchases": "US_ST",
+      "taxClassGoods": "general-goods",
+      "taxClassServices": "general-services"
+    },
+    "regions": [
+      {
+        "code": "CA",
+        "name": "California",
+        "salesTax": true
+      },
+      {
+        "code": "NY",
+        "name": "New York",
+        "salesTax": true
+      },
+      {
+        "code": "TX",
+        "name": "Texas",
+        "salesTax": true
+      }
+    ],
+    "nexus": [
+      {
+        "region": "CA",
+        "validFrom": "2019-04-01",
+        "salesThreshold": 50000000,
+        "transactionThreshold": null,
+        "combine": "or",
+        "period": "current_or_previous_calendar_year",
+        "measure": "gross"
+      },
+      {
+        "region": "NY",
+        "validFrom": "2019-06-21",
+        "salesThreshold": 50000000,
+        "transactionThreshold": 100,
+        "combine": "and",
+        "period": "previous_four_quarters",
+        "measure": "gross"
+      },
+      {
+        "region": "TX",
+        "validFrom": "2019-10-01",
+        "salesThreshold": 50000000,
+        "transactionThreshold": null,
+        "combine": "or",
+        "period": "previous_calendar_year",
+        "measure": "gross"
+      }
+    ]
+  },
+  "chart": {
+    "id": "xu-chart",
+    "name": {
+      "en": "Fixture chart XU"
+    },
+    "accounts": [
+      {
+        "number": "1000",
+        "name": {
+          "en": "Cash"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.cash"
+      },
+      {
+        "number": "1010",
+        "name": {
+          "en": "Bank"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.cash"
+      },
+      {
+        "number": "1020",
+        "name": {
+          "en": "Card and other clearing"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.receivables"
+      },
+      {
+        "number": "1100",
+        "name": {
+          "en": "Accounts receivable"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.receivables"
+      },
+      {
+        "number": "1200",
+        "name": {
+          "en": "Inventory"
+        },
+        "kind": "asset",
+        "reportLine": "bs.assets.inventory"
+      },
+      {
+        "number": "2000",
+        "name": {
+          "en": "Accounts payable"
+        },
+        "kind": "liability",
+        "reportLine": "bs.liabilities.payables"
+      },
+      {
+        "number": "2100",
+        "name": {
+          "en": "Received not invoiced"
+        },
+        "kind": "liability",
+        "reportLine": "bs.liabilities.other_current"
+      },
+      {
+        "number": "2200",
+        "name": {
+          "en": "Sales tax payable"
+        },
+        "kind": "liability",
+        "reportLine": "bs.vat.output"
+      },
+      {
+        "number": "2210",
+        "name": {
+          "en": "Sales tax receivable"
+        },
+        "kind": "asset",
+        "reportLine": "bs.vat.input"
+      },
+      {
+        "number": "2290",
+        "name": {
+          "en": "Sales tax clearing"
+        },
+        "kind": "liability",
+        "reportLine": "bs.vat.settlement"
+      },
+      {
+        "number": "3000",
+        "name": {
+          "en": "Retained earnings"
+        },
+        "kind": "equity",
+        "reportLine": "bs.equity.retained"
+      },
+      {
+        "number": "3900",
+        "name": {
+          "en": "Current year earnings"
+        },
+        "kind": "equity",
+        "reportLine": "bs.equity.result"
+      },
+      {
+        "number": "4000",
+        "name": {
+          "en": "Product sales"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue",
+        "taxCode": "US_ST"
+      },
+      {
+        "number": "4100",
+        "name": {
+          "en": "Service revenue"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue"
+      },
+      {
+        "number": "4200",
+        "name": {
+          "en": "Export sales"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue",
+        "taxCode": "US_NT"
+      },
+      {
+        "number": "4300",
+        "name": {
+          "en": "Exempt sales"
+        },
+        "kind": "income",
+        "reportLine": "pl.revenue",
+        "taxCode": "US_EX"
+      },
+      {
+        "number": "4900",
+        "name": {
+          "en": "Other income"
+        },
+        "kind": "income",
+        "reportLine": "pl.other_income"
+      },
+      {
+        "number": "5000",
+        "name": {
+          "en": "Cost of goods sold"
+        },
+        "kind": "expense",
+        "reportLine": "pl.goods"
+      },
+      {
+        "number": "6000",
+        "name": {
+          "en": "Operating expenses"
+        },
+        "kind": "expense",
+        "reportLine": "pl.external"
+      },
+      {
+        "number": "7000",
+        "name": {
+          "en": "Exchange losses"
+        },
+        "kind": "expense",
+        "reportLine": "pl.financial_expense"
+      }
+    ],
+    "roles": {
+      "receivables": "1100",
+      "bank": "1010",
+      "card": "1020",
+      "cash": "1000",
+      "other_payment": "1020",
+      "sales_goods": "4000",
+      "sales_services": "4100",
+      "sales_goods_eu": "4200",
+      "sales_services_eu": "4200",
+      "sales_export": "4200",
+      "sales_exempt": "4300",
+      "output_vat": "2200",
+      "input_vat": "2210",
+      "vat_settlement": "2290",
+      "fx_gain": "4900",
+      "fx_loss": "7000",
+      "rounding": "4900",
+      "retained_earnings": "3000",
+      "year_result": "3900",
+      "opening_balance": "3000",
+      "inventory": "1200",
+      "cogs": "5000",
+      "stock_adjustment": "5000",
+      "payables": "2000",
+      "purchases_goods": "5000",
+      "purchases_services": "6000",
+      "grni": "2100",
+      "purchase_variance": "5000"
+    },
+    "taxAccounts": {
+      "US_ST": {
+        "output": "2200",
+        "input": "2210"
+      }
+    },
+    "statementLayout": "by_function"
+  },
+  "reports": [
+    {
+      "id": "xu-sales-tax-due",
+      "kind": "jurisdiction_summary",
+      "name": {
+        "en": "Sales tax due by state"
+      },
+      "periods": ["month", "quarter", "year"]
+    },
+    {
+      "id": "xu-1099-nec",
+      "kind": "vendor_1099",
+      "name": {
+        "en": "Form 1099-NEC"
+      },
+      "form": "nec",
+      "thresholds": [
+        {
+          "validFrom": "2020-01-01",
+          "amount": 60000
+        },
+        {
+          "validFrom": "2026-01-01",
+          "amount": 200000
+        }
+      ],
+      "excludeMethods": ["card", "other"]
+    }
+  ],
+  "invoice": {
+    "numbering": {
+      "gapFree": false,
+      "perEntity": true,
+      "perFiscalYear": true,
+      "suggestedPattern": "{ENTITY}-{FY}-{seq:6}",
+      "creditNotes": "own_series"
+    },
+    "legalMentions": [
+      {
+        "id": "exempt-sale",
+        "when": {
+          "fact": "categories",
+          "has": "E"
+        },
+        "text": {
+          "en": "Exempt sale"
+        }
+      }
+    ],
+    "requiredSellerFields": ["legalName", "address"],
+    "requiredBuyerFields": [
+      {
+        "when": {
+          "fact": "buyerBusiness",
+          "eq": false
+        },
+        "fields": ["region", "postalCode"]
+      }
+    ]
+  }
+}

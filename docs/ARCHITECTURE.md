@@ -27,6 +27,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `apps/admin` | staff single-page app and its API entry | static files + one Node function |
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
+| `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -41,6 +42,10 @@ db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
 tax           -> (none)
+country-packs -> money, tax
+stock         -> (none)
+ledger        -> (none)
+purchasing    -> (none)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -103,9 +108,24 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
   imports it yet (tracks T15K and T15I are the first).
+- `packages/country-packs` imports only `@erp/money` and `@erp/tax`; `server`, `blocks`, `runtime` and
+  `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
+  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); no package
+  imports it yet (track T14K is the first).
+- `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
+  import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
+  imports it yet (track T18L is the first).
+- `packages/purchasing` imports nothing and has no dependency; no package may import it yet, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track T17P); like every
+  folder it may import `@erp/script-sdk` types through the loop that grants that to all, and
+  `packages/purchasing/test/imports.test.ts` keeps `src` free of workspace imports; track T17O adds
+  `server` and `blocks` (design part 17, D1).
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/stock` imports nothing and has no dependency; no package may import it yet
+  (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
+  package); track T16C lets `server` and `blocks` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1013,6 +1033,13 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
 `vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
 `StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
 
+Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
+`nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
+`NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
+exists (T15K removes it). `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
+(invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
+yet, so the app does not use the new code.
+
 - `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
   `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
   present); types only.
@@ -1064,6 +1091,37 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
   `calculateDocument(lines)` (line nets, breakdown ordered by category in code-unit order then
   rate as a number, `netTotal`, `taxTotal`, `total`; rates are normalized, so `'25'` and `'25.00'`
   are one row; never `-0`). The type `TaxCalcErrorCode` stays out of `index.ts`.
+- `sale.ts` (track T15J): `SaleTaxInput`, `SaleTaxResult` and `determineSaleTax(input)`, which first
+  runs `checkSaleInput` (contract 2.1: `TypeError` for a missing part, `RangeError` for a malformed
+  value; the US address fields are read only for a US location, that is regime `us_sales_tax` and
+  buyer country `US` or `null`; a region is `^[A-Z]{2}$`, a postal code 1 to 10 characters and not
+  blank, a blank tax class is refused, `regionHasSalesTax` must be given for a US region, the
+  registrations follow the check of `1501_tax_registrations.sql` and a hole in them is a
+  `TypeError`). Regime `eu_vat` goes through `determineTax` unchanged (the seller's registrations
+  without `us_sales_tax`, the buyer's country and number, `item.supply`) and its answer becomes
+  `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
+  `us_sales_tax` decides in this order: a seller outside the US is `regime_not_supported`; a buyer
+  country `null` counts as `US`; a buyer abroad is `us_export` (engine `none`), except a digital class
+  sold to an EU consumer (no number, or `vatValid: false`), which is `regime_not_supported`; a US
+  buyer without a region is `buyer_region_required`; a state whose pack says no sales tax is
+  `us_no_sales_tax`; a state without a `us_sales_tax` registration is `us_not_registered`; otherwise
+  `engine: 'provider'` with the jurisdiction and `us_destination`, so the tax provider (T15U) computes
+  the tax. Every `none` answer carries `US_NT`, the pack's "no tax collected" code, read through
+  `find('US', { category: 'O' })` (`null` when absent). `US_DIGITAL_TAX_CLASSES` is
+  `electronically_supplied_services`, `software_as_a_service` and `digital_goods`, the ids the US pack
+  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult` so
+  `determine.ts` stays unchanged; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
+  file for tests only. The caller passes the registrations valid on the tax day and sets the supply
+  from the pack's tax class.
+- `nexus.ts` (track T15J): `NexusRuleInput`, `NexusPeriodKind`, `NexusRange`, `NexusTotal`,
+  `nexusPeriod(rule, day)` and `nexusStatus(rule, totals)`. A pack's nexus rule is assignable to
+  `NexusRuleInput`. `nexusPeriod` answers the ranges to add up for one of four periods:
+  `current_or_previous_calendar_year` (the current range first), `previous_calendar_year`,
+  `rolling_12_months` (from the day after the same day a year earlier, 29 February read as 28
+  February) and `previous_four_quarters`. `nexusStatus` checks every total first, then answers
+  `{ reached, range }` for the first total in the given order that reaches the thresholds (`or` or
+  `and`; a rule with both thresholds `null` is never reached; negative sales are allowed). The
+  calendar is written by hand, days of 1900 to 9999, with no `Date`.
 - Tests (KT1): `calc.test.ts` (the `browser` project, happy-dom) and `calc.node.test.ts`
   (`// @vitest-environment node`) run the same 210 fixed cases of `calc-cases.ts` in both
   environments; `calc-table.test.ts` checks the table against the reference without importing the
@@ -1158,6 +1216,385 @@ step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
   `ubl-invoice` and `ubl-creditnote`, the example files, the EAS code list, the rule pages `ubl-tc434`
   and `ubl-peppol` (May 2026 release; BR-CO-25 from its own November 2025 page) at docs.peppol.eu, and
   the UBL 2.1 schema from docs.oasis-open.org.
+
+## 6e. Stock valuation library (track T16V)
+
+The design is `docs/design/part-16.md` (D5 to D9: moving average per product and warehouse, the last
+unit takes the remaining value, the zero rule's revaluation entry, negative stock only where the
+warehouse allows it, a cost for stock that comes in without a price; D14; section 4.1: the names).
+The package is not used by the app yet. `packages/stock` (`@erp/stock`) is pure and browser-safe (no
+clock, no I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`, file
+`src/index.ts`) and no dependency. Quantities are decimals with at most 6 digits after the point and
+less than 10^9 in size, held as `BigInt` scaled by 10^6; values are whole minor units of one currency;
+rates (minor units per unit) are scaled by 10^12; all arithmetic is `BigInt`, and every division
+rounds half away from zero (`docs/contracts/records.md` section 6.7). `src/index.ts` exports by name,
+never `export *`, seventeen values and seven types: the values are `QTY_SCALE`, `QTY_LIMIT`,
+`RATE_SCALE`, `StockMathError`, `parseQty`, `formatQty`, `qtyToNumber`, `parseRate`, `formatRate`,
+`roundDiv`, `valueOf`, `valueAtRate`, `rateOf`, `rateFromUnit`, `planMove`, `planReversal` and
+`stockKey`; the types are `StockState`, `MoveKind`, `PlanLine`, `PlanInput`, `PlanEntry`, `PlanIssue`
+and `PlanResult`. A JavaScript caller that passes something other than a `BigInt` where a `BigInt` is
+typed gets a `RangeError` (a programming error), never a figure.
+
+- `quantity.ts`: `QTY_SCALE` (6), `QTY_LIMIT` (`10n ** 15n`, exclusive, the scaled 1,000,000,000) and
+  `StockMathError` (`code` `not_a_number`, `too_precise` or `out_of_range`; `name` `'StockMathError'`;
+  the message is the code when none is given). `parseQty(v)` reads a number through its shortest
+  decimal form (`String(v)`, exponent forms such as `1e-7` expanded exactly) or text matching
+  `^-?\d+(\.\d+)?([eE][+-]?\d+)?$` and checks in this order: not a finite number or not such text is
+  `not_a_number`; a non-zero digit after the 6th decimal is `too_precise` (`0.1 + 0.2` is refused);
+  a size at or above `QTY_LIMIT` is `out_of_range`; an exponent is judged from the first and last
+  non-zero digit before any digit is expanded, so `1e999999999` returns at once; `-0` gives `0n`.
+  `formatQty(q)` gives the shortest decimal without exponent (`1500000n` is `'1.5'`, never `'-0'`).
+  `qtyToNumber(q)` is `Number(formatQty(q))`, exact under the limit, `out_of_range` at or above it,
+  so `qtyToNumber(parseQty(x)) === x` for every number within the limits.
+- `cost.ts`: `RATE_SCALE` (12). `parseRate(s)` reads `^-?\d+(\.\d+)?$` scaled by 10^12 (no size
+  limit, `not_a_number` for other text, `too_precise` past 12 decimals); `formatRate(r)` always writes
+  12 decimals. `roundDiv(n, d)` rounds half away from zero for every sign (`d === 0n` throws
+  `RangeError`). `valueOf(qty, unitMinor)` is `roundDiv(qty * unitMinor, 10^6)`; `valueAtRate(qty,
+  rate)` is `roundDiv(qty * rate, 10^18)`; `rateOf(value, qty)` is `roundDiv(value * 10^18, qty)`;
+  `rateFromUnit(unitMinor)` is `unitMinor * 10^12`. These check no size limit; the bounds belong to
+  `state.ts` and `plan.ts`.
+- `state.ts`: `StockState` (`qty`, `value`, `rate` or `null`) and `stockKey(warehouse, product)`,
+  `${warehouse}|${product}` (an id that is not a string or contains `|` throws `RangeError`). The
+  rules of design 4.1 live here as functions the planner uses and `src/index.ts` does not export:
+  the out rule (`insufficient_stock` before any cost, the whole value for the last unit, goods beyond
+  stock at the last rate, then the fallback rate, else `no_cost`), the in rule (the line's cost, else
+  the state's rate, else the fallback rate, else `no_cost`), applying an entry with the rate rule,
+  the zero rule (a state of quantity 0 with a value gets one `revaluation` entry of quantity 0 that
+  brings it to value 0) and the bounds (`|Q| < QTY_LIMIT`, `|V| <= Number.MAX_SAFE_INTEGER`).
+- `plan.ts`: `MoveKind` (`receipt`, `issue`, `transfer`, `adjustment`, `count`), `PlanLine`,
+  `PlanInput`, `PlanEntry`, `PlanIssue` (ten codes; `available` with `insufficient_stock`) and
+  `PlanResult` (`entries` in application order, every touched balance, each line's `delta`, `value`
+  and `expected`, `total` the sum of the entries' value, `issues`). `planMove(input)` applies the lines
+  in order, each on the state the earlier lines left; a transfer writes the out entry at the source and
+  an in entry of the same value at the destination; a count takes `delta` and `expected` from the state
+  when its line applies and writes no entry for a zero delta; stock that comes in without a receipt
+  value takes the line's cost, then the rate, then the fallback rate (D9). With any issue the result
+  still lists every issue, so a screen can show them at once; two lines with one key and malformed input
+  throw `RangeError`. `planReversal(input)` turns both signs of each given entry, last first, the
+  revaluation entries of the original included, applies the rate rule after each, and runs the
+  negative-stock check and the zero rule once per key on its state after all its turned entries, so a
+  reversal posted right after its move returns every touched key to what it was.
+- Tests (`packages/stock/test`, KV1): 93 fixed plan cases and the state and number cases, each run in
+  the `browser` project of `vitest.config.ts` and in files marked `// @vitest-environment node`; 5,000
+  generated sequences of moves and reversals (seed 160705, reproducible) compared with a slow
+  reference written with exact fractions (`test/reference.ts`), checking equal states, `Σ entries =
+  V_end − V_start` per key, quantity 0 implies value 0, and that a reversal returns quantity and value
+  of every key to what they were before the move; `test/imports.test.ts` pins that `src` imports only
+  its own files. `pnpm test packages/stock` runs all of it.
+
+## 6f. Country packs (track T14C)
+
+The design is `docs/design/part-14.md`, section "Country packs re-cut" (P1 to P5, the format, the registry,
+the lookups and the tax-report arithmetic). A country pack is the data one country's accounting and invoicing
+need (starter chart of accounts, tax codes with dated rates, tax returns, invoice legal mentions and numbering,
+e-invoice formats, exports, fiscal-year, date, number and currency defaults). Packs are reviewed data that
+ship with the code and change by a commit with its tests, never from the database; the tax regimes they
+choose (`eu_vat`, `us_sales_tax`) are code in `@erp/tax`. There is no fallback pack: a country without a pack
+answers `no_pack`. The package is not used by the app yet and holds no real country (T14S adds Sweden and the
+EU layer, T14U the United States, T14K the tenant side). `packages/country-packs` (`@erp/country-packs`) is
+pure and browser-safe (no clock, no random number, no I/O, no Node module), has `"sideEffects": false`, two
+entries (`exports` has `"."`, file `src/index.ts`, and `"./testing"`, file `src/testing.ts`) and the workspace
+dependencies `@erp/money` and `@erp/tax` only. What it answers is deeply frozen data. Money is whole minor
+units. `src/index.ts` exports by name, never `export *`, 35 values and 38 types; plain `node` loads the
+sources by type stripping, so only erasable TypeScript is used.
+
+- `format.ts`: `PACK_FORMAT` (`1`) and the types of design P3: `CountryPack`, `TaxSection`, `PackTaxCode`,
+  `DatedRate`, `NexusRule`, `ChartSection`, `ReportDef`, `BoxDef`, `FigureSelector`, `InvoiceSection`,
+  `Condition`, `PackFacts`, and two types of this track, `LayerTaxSection` and `LayerPack` (a layer carries
+  only what it can merge into a country pack: its tax section holds the regime, `foreign`, optional codes,
+  exemptions and tax classes, and its codes are rated like a `pack`-engine pack's), and `ForeignRates`.
+  `CountryPack.kind` stays `'country' | 'layer'`; a resolved country pack is always `kind: 'country'`. Types
+  only, besides `PACK_FORMAT`.
+- `vocabulary.ts`: the closed lists a pack may use, each frozen and typed `as const`: `ACCOUNT_KINDS`,
+  `REPORT_LINE_KEYS` (the report lines of part 18 4.1), `REPORT_LINE_KINDS` (the account kinds each report
+  line accepts: a default of this track, narrower than part 18 states, in `docs/DECISIONS.md`),
+  `RATE_CLASSES` (kept equal to `RateClass` of `@erp/tax` by a compile-time assertion), `ACCOUNT_ROLE_KEYS`
+  (the account roles of part 18 4.1), `VAT_ROLES`, `PURCHASE_KINDS` (the six kinds of part 17 D16 and D24),
+  `REGIMES` (`eu_vat`, `us_sales_tax`), `ENGINES` (`pack`, `provider`), `PROVIDERS` (`stripe_tax`),
+  `EINVOICE_FORMATS` (`peppol-bis-billing-3`), `EXPORT_FORMATS` (`sie4`), `NUMBER_TOKENS` (`{ENTITY}`, `{FY}`,
+  `{FYY}`, `{YYYY}`, `{YY}`, `{MM}`, `{seq:n}`), `FACT_KEYS` (the keys of `PackFacts`), `TAX_REASONS` (the
+  reasons of `DetermineResult`, kept equal to it by a compile-time assertion, so a typo in a
+  `{ fact: 'reasons', has }` condition is caught) and `US_REGIONS` (the 50 states, `DC` and `PR` with English
+  names, read from `data/us-regions.json`, sorted by code); and the types `AccountKind`, `ReportLineKey`,
+  `AccountRoleKey`, `VatRole`, `PurchaseKind`, `Regime`, `Engine`, `Provider`, `EinvoiceFormat`,
+  `ExportFormat`, `NumberToken`, `FactKey`, `TaxReason` and `UsRegion`.
+- `validate.ts`: `validatePack(data: unknown): PackIssue[]` (`{ path, code }`, in check order) and
+  `PACK_ISSUE_CODES`, the frozen list of the 34 codes of design P3 "Validation" (`format`, `id_shape`,
+  `rate`, `rate_order`, `role_unmapped`, `box_cycle`, `not_plain_data` and the rest), with the types
+  `PackIssue` and `PackIssueCode`. It has no dependency, never throws and never changes its input: it reads
+  each member once through its property descriptor and walks that plain copy, so a proxy or a getter cannot
+  answer twice. Rules beyond P3's table: `exemption_required` and `unknown_exemption` apply under `eu_vat`
+  only (the VATEX list is EU law); data nested deeper than 64 levels is `not_plain_data`; a text holding a
+  lone surrogate is `format`; a `-0` threshold is zero. The full list of settled details is the doc comment of
+  `validatePack` and `autobuild/reports/T14CS03.md`.
+- `conditions.ts`: the shape check of a `Condition` for the validator, and `evaluateCondition(cond, facts)`:
+  `all` of `[]` is true, `any` of `[]` false, `{ fact, has }` is list membership and `{ fact, eq }` is `===`
+  (a value of the wrong type is unequal). It throws `TypeError` for a condition that is none of the six
+  shapes, an object with members beyond a shape, an operand that is not a list or condition, a hole in a
+  list, a fact outside `FACT_KEYS` and nesting deeper than 10.
+- `registry.ts`: `PACKS` (the packs the platform ships, one line per pack, empty of content in this track),
+  `createRegistry(packs)`, `packFor(country)`, `resolvePack(id)`, `listPacks()`, `PackRegistryError` and the
+  types `PackRegistry`, `PackAnswer` and `RegistryIssue`. `packFor` answers `{ ok: true, pack }` or `{ ok:
+  false, reason: 'no_country' | 'no_pack' }` (`no_country` for a missing or malformed country, `no_pack` for
+  a country without a pack; never a layer, never a fallback). `createRegistry` copies its input, refuses it
+  with one `PackRegistryError` (its `issues` frozen, the message naming the count and the first issue) at the
+  first stage that finds an issue: every input through `validatePack` (an input that cannot be cloned or
+  whose `id` cannot be read is `not_plain_data`); then duplicate ids, an unknown or cyclic layer, two packs
+  for one country, `tax.foreign` in a country pack, and a layer of another regime than the pack's; then every
+  resolved pack through `validatePack` again, where a reference to a code of a layer is known. The standalone
+  `packFor`, `resolvePack` and `listPacks` use the registry of `PACKS`, created on first use. Every call
+  answers the same deeply frozen objects.
+- `resolve.ts`: the layer merge (internal to the registry, not exported from the package). The pack's own
+  values win; codes merge by `code`, exemptions and tax classes by `id`, reports by `id`, legal mentions by
+  `id`, `foreign` by country and rate class; merged members come after the pack's own, in its order; sources
+  are concatenated. Only a country pack drops a `foreign` entry for its own country (`countries[0]`) and
+  keeps no empty `foreign`; a layer without its own `tax` or `invoice` collects those of its layers.
+- `lookups.ts`: `taxCodesOn(pack, day, appliesTo?)` (the codes valid on `day` as `PackTaxCodeInfo`, with
+  `id` `<packId>:<code>`, `packId`, `packVersion`, `purchaseKind` and `providerRated`; under the `provider`
+  engine every code is kept with rate `'0'` and `providerRated: true`; `TypeError` for an `appliesTo` other
+  than `sales`, `purchases` or `undefined`), `findTaxCode(pack, day)` (the `find` of `determineTax`: the
+  pack's own codes by category or by rate class of category `S`; for another country of the layer a code
+  `OSS_<CC>_<ABBR>` synthesized from `foreign`, category `S`, with `ABBR` `STD`, `RED`, `RED2`, `SRED`,
+  `PARK`, `ZERO` or `NONE`, for example `OSS_DE_STD`: design P4 names `OSS_<CC>_<RATECLASS>`, shortened so
+  that every code fits 12 characters; only for a country of `^[A-Z]{2}$`), `rateOn(code, day)` (the rate
+  text of the last entry on or before `day`, or `null`), `legalMentions(pack, facts)` (the mentions whose
+  condition holds, in pack order), `nexusRule(pack, region, day)` and `form1099Threshold(pack, year)` (the
+  entry with the greatest `validFrom` on or before the day, or 31 December of the year; `-0` answered as
+  `0`; a year outside 1900 to 9999 answers `null`), `reportOf(pack, idOrKind)` (a deep copy) and
+  `defaultsOf(pack)` (`PackDefaults`: currency, time zone, fiscal-year start month, locale). A day that is
+  not a real `YYYY-MM-DD` day is a `RangeError` in every lookup that takes one, checked before any work.
+- `report.ts`: `evaluateTaxReport(def, figures, currency)` and the types `TaxFigure` and `TaxReportLine`
+  (design P5). A sum box adds the figures its selectors match (a `null` purchase kind counts as `'none'`),
+  negated when `sign` is `credit`; `whole_units_toward_zero` truncates each sum box toward zero to a whole
+  multiple of `10 ** currencyDigits(currency)` and keeps minor units (SEK 1,000.50 = 100050 answers 100000);
+  `minor_units` does not round; a formula box adds and subtracts the rounded boxes in dependency order;
+  lines come in definition order, labels copied, never `-0`. It takes three arguments, as design P5 writes
+  it (the currency decides the digits). A box or `rounding` of the wrong shape throws `TypeError`; an
+  unknown or repeated box, a cycle or a total outside the safe integer range throws `RangeError`.
+- `testing.ts` (entry `./testing`, test code only): `FIXTURE_PACKS` (`xa`: country `XA`, `eu_vat`, engine
+  `pack`, a 20-account chart, three codes, one return of five boxes; `xu`: country `XU`, `us_sales_tax`,
+  engine `provider`, a 20-account chart, three regions with nexus rules, the two US-style reports; deep-frozen
+  copies of `fixtures/xa.json` and `fixtures/xu.json`) and `fixtureRegistry()` (a new registry of both on every
+  call). `XA` and `XU` are ISO user-assigned codes, never real countries, and not EU countries for
+  `isEuCountry` of `@erp/tax`; only this file may import `../fixtures/`.
+- `schema/country-pack.schema.json`: JSON Schema 2020-12 for the same format, stricter than P3's text where
+  that never refuses a valid pack (it has no `format` keyword, and its `$id` is on the reserved `.invalid`
+  domain). `ajv` (MIT, a dev dependency of this package only) checks it in a test; the package itself never
+  loads the schema or `ajv`.
+- Tests (`packages/country-packs/test`): `imports.test.ts` proves `src` imports only `@erp/money`, `@erp/tax`
+  and its own files; the cases run in the `browser` (happy-dom) project and, from files marked
+  `// @vitest-environment node`, in node. KC1 (`pnpm test packages/country-packs`, 21 December 2026): 18
+  files, 1547 tests passed; 222 validator cases (224 tests in each environment, one per issue code at least),
+  191 agreement fixtures valid or invalid for both the schema and `validatePack` (196 tests in each
+  environment; they fail when the two disagree), 37 condition tests, 161 lookup tests (rate-change days
+  included) and 48 hand-computed report cases (55 tests) in each environment.
+
+## 6g. Ledger library (track T18P)
+
+The design is `docs/design/part-18.md` (D8: the result lines are computed, there are no closing
+entries; D11: posting rules book by account roles, never by numbers; D17 to D19: VAT figures, the
+payment rule and SIE 4; section 4.1: the names; the re-cut L1, L2: charts and tax-return boxes are
+data of the country packs). The package is not used by the app yet. `packages/ledger` (`@erp/ledger`)
+is pure and browser-safe (no clock, no I/O, no Node module), has `"sideEffects": false`, one entry
+(`exports` has only `"."`, file `src/index.ts`) and no dependency. All money is whole minor units of
+one currency; the package never converts currencies (callers pass base-currency amounts). Starter
+charts and the tax-return boxes are country-pack data of T14S (Sweden, `se-bas`) and T14U (the US):
+this package keeps only the vocabulary a chart is checked against (`checkChart`), and T18L compares
+the report-line and role keys with `@erp/country-packs`. `src/index.ts` exports by name, never
+`export *`, 27 values and 34 types. The values are `ACCOUNT_KINDS`, `ACCOUNT_ROLES`,
+`REPORT_LINES`, `accountNumberOk`, `addSums`, `balanceSheet`, `checkChart`, `checkEntry`,
+`cp437Decode`, `cp437Encode`, `ecSalesList`, `entryTotals`, `incomeStatement`, `invoiceEntry`,
+`kindFitsReportLine`, `mergeLines`, `normalSide`, `parseSie`, `paymentEntry`, `reportLine`,
+`reverseLines`, `runningBalance`, `settlementLine`, `splitRange`, `trialBalance`, `wholeUnits` and
+`writeSie4`. The types are `AccountKind`, `AccountMap`, `AccountRole`, `BalanceSheet`, `ChartInput`,
+`ChartIssue`, `DayRange`, `EcInputRow`, `EcRow`, `EntryIssue`, `EntryLine`, `EntryTotals`,
+`IncomeStatement`, `InvoicePostingInput`, `LanguageMap`, `LedgerAccount`, `PaymentPostingInput`,
+`RangeSplit`, `ReportLine`, `RuleIssue`, `RuleResult`, `Section`, `Side`, `SieBalance`, `SieExport`,
+`SieFile`, `SieIssue`, `SieTrans`, `SieVoucher`, `SumRow`, `TrialBalance`, `TrialBalanceRow`,
+`VatFigure` and `VatRole`.
+
+- `types.ts`: `LanguageMap` (language tag to text, `en` always present), `AccountKind` (`asset`,
+  `liability`, `equity`, `income`, `expense`) and `Side` (`debit`, `credit`); types only.
+- `accounts.ts`: `ACCOUNT_KINDS` (the five kinds), `normalSide(kind)` (assets and expenses debit,
+  the rest credit), `REPORT_LINES` (30 lines: `bs.*` 10 to 190 and `pl.*` 10 to 110 in steps of
+  10, each with its statement, section, allowed kinds, order and English label; one kind per line
+  except `bs.untaxed`, `bs.vat.input`, `bs.vat.settlement` and `pl.appropriations`, which allow
+  two), `reportLine(key)` (the frozen entry or `null`), `ACCOUNT_ROLES` (28 roles with allowed kinds
+  and `usedBy` of `ledger`, `invoicing`, `inventory` or `purchasing`), `accountNumberOk(text)`
+  (`^[0-9A-Za-z][0-9A-Za-z.\-]{0,19}$`, false for a non-string), `kindFitsReportLine(kind, key)`
+  (false for an unknown line) and `checkChart(chart, { roles? })` (the issues of a chart given as
+  data, in the order accounts, role entries, unmapped roles, tax accounts: `bad_number`,
+  `duplicate_number`, `unknown_report_line`, `kind_report_line`, `unknown_role`, `unknown_account`,
+  `role_kind`, `role_unmapped`, each with its path such as `accounts.0.number`; `opts.roles` narrows
+  the roles that must be mapped; an account with a bad or duplicate number is still checked for
+  its line and kind but never found by a role or tax lookup). Types `ReportLine`, `AccountRole`,
+  `ChartInput` (a pack's chart section fits it) and `ChartIssue`. The tables are frozen all the way
+  down.
+- `entry.ts`: `EntryLine` (account id, `debit`, `credit`, optional description, cost centre,
+  project, partner, VAT number, tax code and `amountCurrency`), `EntryIssue`, `EntryTotals`;
+  `checkEntry(lines, { maxLines = 1000 })` (codes `no_lines`, `too_many_lines`, `line_empty`,
+  `line_both_sides`, `line_negative`, `out_of_range` and `unbalanced`, each with the path `lines`,
+  `lines.<i>` or `lines.<i>.debit`; the totals are checked only when no line has an issue; a
+  non-number amount is `out_of_range`), `entryTotals(lines)` (debit, credit and their difference;
+  a non-number makes the totals `NaN`, never coerced), `reverseLines(lines)` (sides swapped, input
+  unchanged) and `mergeLines(lines)` (one line per account, cost centre, project, partner, VAT
+  number and tax code, absent and `null` the same, in order of first appearance, netted to one side,
+  zero nets dropped; a group of one line keeps its `amountCurrency`, a larger group loses it).
+- `rules/types.ts`: `AccountMap` (`role(key)` and `taxAccount(taxCode, side)` return an account id or
+  `null`), `RuleIssue` (`account_missing` with the `role` or `taxCode`, or `source_unbalanced` with
+  the `difference`) and `RuleResult` (`{ ok: true, lines }` or `{ ok: false, issue }`); types only.
+- `rules/invoice.ts`: `InvoicePostingInput` and `invoiceEntry(input, map)`: receivables debited with
+  the total, revenue credited per line on its product account or else the role of its category
+  (`K` `sales_goods_eu`, `AE` `sales_services_eu`, `G` and `O` `sales_export`, `E` and `Z`
+  `sales_exempt`) or else `sales_goods` or `sales_services` by supply, output VAT credited per
+  non-zero tax row on the tax code's output account or else `output_vat`; the party (customer and
+  buyer VAT number) goes on every line; a negative amount goes to the other side; a credit note
+  swaps every side; the lines are merged. Refusals in order: `receivables` unmapped, the first
+  line without a revenue account (naming the general role), the first tax row without an account,
+  then `source_unbalanced`. An amount that is not a safe integer throws `RangeError` first.
+- `rules/payment.ts`: `PaymentPostingInput`, `paymentEntry(input, map)` (the method's role, `bank`,
+  `card`, `cash` or `other_payment`, debited with `bankBase`; `receivables` credited with
+  `clearedBase` and the customer as partner; the difference to `fx_gain` or `fx_loss`; a refund swaps
+  every side; a bad amount or method throws `RangeError`) and `settlementLine(receivableLeft, map,
+  customerId = null)` (the two closing lines that empty a receivable left by cents rounding, against
+  `fx_loss` when above 0 and `fx_gain` when below; 0 gives no lines and needs no account).
+- `sums.ts`: `SumRow`, `LedgerAccount` and the result types; `splitRange(from, to)` (the full
+  calendar months of an inclusive range as `months: { first, last }`, both `YYYY-MM-01`, or `null`,
+  and the edge days around them), `addSums(a, b)` (one row per account), `trialBalance(accounts,
+  opening, period, { includeZero? })` (rows in plain string order of the account number, with
+  totals), `balanceSheet(accounts, upTo, resultOfYear, resultEarlier)` (assets and equity and
+  liabilities as sections, the two computed result lines as fields of their own that count as
+  equity, and the difference of the totals, which is 0 for a ledger that balances),
+  `incomeStatement(accounts, sums)` (one section per `pl.*` line and five subtotals in order:
+  `gross_profit` = `pl.revenue` minus `pl.goods`, `operating_result`, `result_after_financial`,
+  `result_before_tax` and `result`) and `runningBalance(opening, lines)`. A section is kept when
+  one of its accounts is not 0; an unknown account, a repeated account id, an unknown report line
+  or a sum beyond the safe integers throws `RangeError`; a sum of 0 is `+0`.
+- `vat.ts`: `VatFigure` (tax code, category, rate class, role and signed debit-positive amount, with
+  `purchaseKind`), `VatRole`, `EcInputRow`, `EcRow`, `wholeUnits(minor, digits)` (minor units
+  divided by `10 ** digits`, dropped toward zero, never `-0`, `digits` 0 to 6) and
+  `ecSalesList(rows, digits = 2)` (the EC sales list: category `K` is goods and `AE` services,
+  grouped by the VAT number without white space, upper-cased, negated so sales are positive,
+  summed in minor units and truncated once; rows sorted in plain string order, `triangular` always
+  0, `country` the two leading letters).
+- `cp437.ts`: `cp437Encode(text)` and `cp437Decode(bytes)`, IBM code page 437 for all 256 bytes (a
+  character outside the page becomes `?`); the table of the upper 128 characters is copied from
+  iconv-lite 0.7.3 (MIT, `THIRD_PARTY.md`).
+- `sie.ts`: `writeSie4(input: SieExport)` (an SIE 4 file of type 4E as code page 437 bytes, every
+  line ended by CR LF, texts in double quotes with `\` and `"` escaped, amounts with the currency's
+  `digits` 0 to 4, `#DIM 1` and `#DIM 6` objects; the owner field is `entity`; a bad date, index or
+  `digits` throws `RangeError`) and `parseSie(bytes, { digits = 2 })` (reads such a file and those
+  of other programs; answers `{ ok: true, file }` with a `SieFile` and its warnings, or `{ ok:
+  false, issues }` with at most one issue per line and the line number; unknown labels are
+  warnings; a trailing run of 0x1A is dropped). Types `SieBalance`, `SieTrans`, `SieVoucher`,
+  `SieExport`, `SieFile` and `SieIssue`. The labels were written from memory (`docs/HUMAN_TODO.md`,
+  item 9.T18P-1).
+- Tests, `packages/ledger/test/`: KP1 (`pnpm test packages/ledger`, 821 of 821 tests in 16 files:
+  the fixed tables in happy-dom and in node, 5,000 generated invoices with seed 180404, 1,000
+  payment sequences with seed 180505 and 1,000 generated ledgers with seed 180606) and KP2
+  (`pnpm test packages/ledger/test/sie`, 94 of 94 tests: the 256 bytes against iconv-lite, 2 golden
+  files, 21 parse cases and 200 round trips with seed 0x51e4). `imports.test.ts` checks that the
+  package imports nothing.
+## 6h. Purchasing library (track T17P)
+
+The design is `docs/design/part-17.md` (D10 to D12: order-line quantities, three-way matching and the
+clearing of goods received not invoiced (GRNI); D16: purchase VAT with self-assessed reverse charge;
+D17: the reconciliation with the VAT a supplier stated; section 4.1: the names). The package is not
+used by the app yet. `packages/purchasing` (`@erp/purchasing`) is pure and browser-safe (no clock, no
+randomness, no I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`,
+file `src/index.ts`) and no dependency. Quantities are `bigint` scaled by 10^6 (`QTY_ONE`), amounts are
+whole minor units as `bigint`, percentages and rates are decimal strings with at most four digits after
+the point; no value passes through `Number`. Rounding is half away from zero (`docs/contracts/records.md`
+§6.7). The Swedish purchase tax codes are not this package's: they are data of the Sweden pack
+(`packs/se/tax.json`, track T14S, codes with `purchaseKind`, design part 17 re-cut U5), and the server
+builds `PurchaseCode` values from them; `starter.ts` was not built. `src/index.ts` exports by name,
+never `export *`, 23 values and 10 types (`test/surface.test.ts`): the values are `PURCHASE_KINDS`,
+`PurchaseMathError`, `QTY_ONE`, `allocate`, `applyPercent`, `applyStatedTax`, `calculatePurchase`,
+`checkPayment`, `checkReceipt`, `checkReceiptReversal`, `closeLine`, `determinePurchaseTax`,
+`grniClearing`, `invoiceStateOf`, `matchLine`, `matchStateOf`, `openQuantity`, `parsePercent`,
+`paymentStateOf`, `receiptStateOf`, `roundDiv`, `suggestQuantity` and `toInvoice`; the types are
+`LineQty`, `MatchPolicy`, `MatchInput`, `PurchaseKind`, `PurchaseCode`, `DeterminePurchaseInput`,
+`DeterminePurchaseResult`, `PurchaseCalcLine`, `PurchaseRow` and `PurchaseCalculation`. The helper
+result types stay inside their modules. No function changes its input; every object result is new.
+
+- `math.ts`: `QTY_ONE` (`1_000_000n`), `PurchaseMathError` (`code` `too_precise`, `out_of_range` or
+  `not_a_number`; the message is the code), `roundDiv(n, d)` (half away from zero for every sign; `d`
+  of 0 is `out_of_range`), `parsePercent(s)` (a percentage from 0 to 100 as its value x 10^4; any
+  string that is not `-?digits[.digits]` is `not_a_number`; below 0 or above 100 is `out_of_range`,
+  checked before precision; more than four significant decimals is `too_precise`; trailing zeros are
+  ignored) and `applyPercent(amount, percent)` (`roundDiv(amount x p, 100 x 10^4)`).
+- `lines.ts`: `LineQty` (`ordered`, `cancelled`, `received`, `invoiced`), `openQuantity` (`max(0,
+  ordered - cancelled - received)`), `checkReceipt` (`quantity_positive` when the quantity is not above
+  0, `over_receipt` when `received + qty > ordered - cancelled`; both carry `available = ordered -
+  cancelled - received`, which is not floored and can be negative), `checkReceiptReversal` (a quantity
+  not above 0 throws `out_of_range`; `already_invoiced` with `available = received - invoiced` when
+  `received - qty < invoiced`), `closeLine` (cancels what is still to receive), `receiptStateOf`
+  (`none`, `partial`, `full`; `full` when every line received at least `ordered - cancelled`),
+  `invoiceStateOf` (the three-way view: `full` when every line has `invoiced >= received`; `'full'`
+  means "everything received is invoiced", not "the order is invoiced in full", so a line with nothing
+  received and nothing invoiced does not stop it) and `toInvoice(line, policy)` (three-way `received -
+  invoiced`, two-way `ordered - cancelled - invoiced`, never below 0; another policy throws
+  `out_of_range`).
+- `match.ts`: `MatchPolicy` (`three_way` or `two_way`), `MatchInput`, `matchLine` and `matchStateOf`
+  (D11). `matchLine` throws `out_of_range` for another policy, parses both tolerances and both
+  discounts first, and takes `invoicedAfter = max(0, invoiced + qty)`. A stock line refuses an invoice
+  (`qty > 0`) that takes the invoiced quantity beyond what was received, under either policy, as
+  `not_received` with `available = received - invoiced`; a credit or a zero quantity is never refused.
+  A credit raises no issue. Issue `quantity` when the invoiced quantity exceeds the limit (`received`
+  three-way, `ordered - cancelled` two-way) x (1 + the quantity tolerance); else issue `price` when
+  the exact net unit prices `price x (100 % - discount)` differ by more than the price tolerance of
+  the order's net price (cross multiplication, no division); the quantity issue wins. `matchStateOf`
+  is `unmatched` when no line is linked (an empty list too), else `variance` when any line has an
+  issue, else `matched`.
+- `grni.ts`: `grniClearing` (D12), the cumulative average of the received value. The invoiced quantity
+  after the line must lie in 0 to the received quantity, else `out_of_range`. `clearedAfter` is 0 when
+  that quantity is 0, the whole received value when it equals the received quantity, else
+  `roundDiv(invoicedAfter x receivedValue, receivedQty)`; `grni = clearedAfter - clearedBefore` and
+  `variance = netBase - grni`; a credit gives negative results. For T17O and T17I: a receipt reversal
+  of a stock line calls `grniClearing` with the received quantity and value after the reversal, the
+  invoiced quantity and the cleared value as they stand, `qty: 0n` and `netBase: 0n`, and books the
+  returned `grni` (its `variance` is the same amount with the other sign); that re-averages, and when
+  the invoiced quantity equals the received quantity it clears the whole rest, so a line received and
+  invoiced in full leaves exactly 0 on GRNI. A credit on a stock line invoiced beyond what was
+  received (a two-way invoice before the goods) is accepted by `matchLine` but refused by
+  `grniClearing` (`out_of_range`): a gap of D11 and D15 that T17I must book.
+- `tax.ts`: `PurchaseKind` and `PURCHASE_KINDS` (`eu_goods`, `eu_services`, `non_eu_services`,
+  `domestic_reverse_goods`, `domestic_reverse_services`, `import`; frozen; T17I checks it against the
+  vocabulary of `@erp/country-packs`), `PurchaseCode` (`id`, `code`, `category`, `rateClass`, `rate`,
+  `kind`; `kind` is `null` for a domestic code), `DeterminePurchaseInput`, `DeterminePurchaseResult`
+  and `determinePurchaseTax` (D16), in order: a chosen code whose category is not `S` is kept (reason
+  `chosen`); an unknown supplier country is `supplier_country_required`; a supplier in the entity's
+  country keeps the chosen code (`domestic`); a supplier in another EU state gets the `eu_goods` or
+  `eu_services` code of the chosen code's rate class, a supplier outside the EU the `import` code for
+  goods and the `non_eu_services` code for services (`no_code_for_kind` when `find` gives none); a
+  code with a kind needs the self-assessed rate of its rate class (`no_self_rate`). `determinePurchaseTax`
+  is for entities in EU member states: T17I passes `inEu = isEu(supplier) && isEu(entity)` and does
+  not call it for an entity outside the EU. The result holds a copy of the code.
+- `calculate.ts`: `PurchaseCalcLine`, `PurchaseRow`, `PurchaseCalculation`, `calculatePurchase`,
+  `applyStatedTax` and `allocate` (D17). `calculatePurchase` gives one row per code id, ordered by code
+  then id; a domestic code gets charged VAT `applyPercent(taxable, rate)`, a code with a kind gets
+  self-assessed VAT at its `selfRate` (`not_a_number` when that is null) and no charged VAT; `total = netTotal + taxTotal`, so
+  self-assessed VAT is not owed to the supplier. Every row's rate must parse, and two lines of one code
+  id with different `selfRate` strings are `out_of_range`. `applyStatedTax(calc, stated, lineCount)`
+  throws `out_of_range` when `lineCount` is not a whole number from 0, then accepts a stated VAT equal to the computed one, otherwise accepts a difference of at most `max(1,
+  lineCount)` minor units and puts it on the domestic row (rate above 0) with the largest absolute VAT
+  (ties: the first), else `tax_mismatch` with the difference. `allocate(parts, target)` adds the
+  difference to the target on the part with the largest absolute value (ties: the first).
+- `payables.ts`: `paymentStateOf(total, open)` (`paid` when `open <= 0`, `open` when `open >= total`,
+  else `partial`; `total` is what was owed before any payment, net of credit notes) and `checkPayment(
+  open, amount)` (`amount_zero` first, `overpayment` when a payment makes the open amount negative,
+  `refund_exceeds` when a refund makes it positive, else `openAfter`).
+- `suggest.ts`: `suggestQuantity({ onHand, minimum, reorderQuantity, onOrder })`: `needed = minimum -
+  onHand - onOrder`; 0 when `needed <= 0`, else the larger of `needed` and the reorder quantity (null
+  is 0).
+- Tests (KP1): the fixed cases (290) run in both environments, `*.test.ts` in the `browser` project
+  (happy-dom) and `*.node.test.ts` (`// @vitest-environment node`), with 291 tests each; `sequences.test.ts`
+  runs 3,000 generated sequences (seed 386277414) of receipts, receipt reversals, invoice lines and
+  credit lines on one order line against the slow reference of `sequence-reference.ts`, written with
+  exact fractions (`fraction.ts`), and compares line states, issues and GRNI at every step, plus the
+  planted faults that the comparison must catch; `vat-generated.test.ts` runs 2,000 generated invoices
+  (seed `0x17072026`) through `calculatePurchase` and `applyStatedTax`; `edge`, `surface` and
+  `imports` have their own files (`imports.test.ts` keeps `src` free of workspace imports).
 
 ## 7. Permissions
 
@@ -1659,7 +2096,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `verify`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -2735,6 +3172,8 @@ staff worker's environment: comma-separated staff addresses that get the email o
 critical alert; empty means alerts are only shown in the app) and `FLEET_TICKS` (admin only; the
 staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e` sets `off`).
 
+Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
+
 ## Outgoing calls and connectors (track T08A)
 
 Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
@@ -2923,6 +3362,82 @@ For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`),
 Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
 
 Track T07A (push, section 23): `VAPID_PUBLIC_KEY` (client and worker; the public key, base64url), `VAPID_PRIVATE_KEY` (client and worker; secret) and `VAPID_SUBJECT` (client and worker; a `mailto:` address) together switch push on, and `pnpm push:keys` makes the pair; `FAKE_PUSH_DIR` (none: local and tests) is the folder of the fake push service; `LIVE_PUSH_ENDPOINT` (none: the live check `pnpm test:live push` only) is an endpoint copied from a real device.
+
+## VIES and Peppol adapters (track T15V)
+
+Track T15V built the two vendor adapters that the invoicing tracks call: the check of an EU VAT number against the
+European Commission's VIES service and the hand-over of a finished e-invoice to a Peppol access point (planned
+provider: Storecove). Nothing calls them yet and nothing changes for people using the app. T15K
+(`checkVatNumber`, the tax setup) will call the VIES adapter; T15S (the PDF and XML work, e-mail and Peppol
+delivery) will call the access-point adapter.
+
+**Files.** `packages/server/src/adapters/vies.ts`, `packages/server/src/adapters/einvoice.ts` and the internal
+`packages/server/src/adapters/vendor-http.ts`. `vendor-http.ts` holds `vendorRequest`, the limited request both
+adapters send through; it is not exported from `index.ts`, only the two adapters may import it (a test
+guards this), and it has no entry in the egress allow list. Everything below is exported from
+`@erp/server/adapters`: `ViesQuery`, `ViesAnswer`, `ViesAdapter`, `ViesAdapterOptions`, `viesAdapter(env?, opts?)`
+(`null` when `VIES_SOURCE` is `off`); `SenderInput`, `EInvoiceAdapter` (`registerSender`, `lookup`, `send`, `status`),
+`EInvoiceError`, `EInvoiceErrorCode`, `einvoiceAdapter(env?, opts?)` (`null` when the source is `off`) and
+`resetEInvoiceFixture` (for tests: empties the fixture's state). `opts` (`fetch`, `now`, `timeoutMs`, `maxBytes`) are
+test seams.
+
+**Variables.** `VIES_SOURCE` (`vies`, `fixture`, `off`), `VIES_URL` (default
+`https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number`), `EINVOICE_SOURCE` (`storecove`, `fixture`,
+`off`), `STORECOVE_URL` (default `https://api.storecove.com/api/v2`) and `STORECOVE_API_KEY` (a secret). `APP_ENV`
+decides both sources when they are empty: in `development` and `test` both are the fixture (no network); anywhere else
+VIES is live (`vies`) and the access point is off (`null`), so a hosted deployment never reports a made-up "delivered"
+for a real invoice. T15S treats a `null` adapter as "Peppol unavailable" (no Peppol channel offered, no delivery
+attempted). An explicit `fixture` works everywhere. Both URLs must be https (http only for 127.0.0.1, ::1 and
+`localhost`) and carry no user info; they are the operator's environment, never a tenant setting. A bad value is a
+startup `Error`, and a `STORECOVE_URL` that holds the key is `not_configured`.
+
+**Limits** (`vendorRequest`): 8 s over the whole VIES request and 15 s over each access-point call, the body read
+included; at most 1 MiB (1,048,576 bytes) counted as read, whatever `content-length` says; every redirect (any 3xx)
+refused, even to the same host; https only except a loopback host.
+
+**What happens when a service fails.** VIES: only a clear answer is `valid` or `invalid`. A timeout, a network error,
+a non-200 status, a body that is not the expected JSON, a member-state error (for example `MS_UNAVAILABLE`,
+`MS_MAX_CONCURRENT_REQ`), and a 200 answer that contradicts itself (a `countryCode` other than the code sent, a
+`userError` that does not match `valid`, an `errorWrappers` that is not a list, an `actionSucceed` that is not `true`:
+`bad_answer`) all give `status: 'unavailable'` with a `detail`, and never throw. "`unavailable` is never `invalid`"
+(decision D13): T15K must never store "VIES unavailable" as evidence that a number is wrong. A country or number that is
+still malformed after the caller's normalisation throws a `RangeError` before any network call. Access point:
+every failure is an `EInvoiceError` whose `code` is `not_configured`, `invalid_participant`, `unauthorized`,
+`rate_limited`, `refused`, `not_found`, `receiver_rejected`, `unavailable`, `timeout`, `redirect_refused`, `too_large`
+or `bad_answer`; `transient` is true exactly for `rate_limited`, `unavailable` and `timeout` (T15S retries those and
+fails the delivery on the others). The message carries the code, the HTTP status, the method and the path, never a
+header, a body or the key; the adapter writes no log line.
+
+**The fixtures** (no network). VIES: a number starting `000` is `unavailable`; a number whose last character is an even
+digit is `valid` (name `Fixture <code> <number>`, request identifier `FIX-<number>`); every other number is `invalid`.
+A Swedish number ends in `01`, so the fixture never says a Swedish number is valid: tests use another state's number
+(for example `DE123456788`). Access point: `registerSender` gives `FIXREF-<legalEntityId>`; `lookup` of an id ending in
+`0` is unreachable, any other is reachable for invoices and credit notes; `send` to a receiver ending in `9` is
+`receiver_rejected`, otherwise it answers `FIXSEND-<n>`; `status` of such an id is `pending` the first time and
+`delivered` from the second. Idempotency is keyed on the pair `providerRef` and `idempotencyKey`: the same pair gives the
+same id, the same pair with another receiver or document type is `refused`. The state lives in the module (at most
+10,000 entries per map), and a well-formed `FIXSEND-<n>` another process sent is `delivered` (the API and the worker are
+separate processes).
+
+**Storecove, as built.** `registerSender` makes a legal entity and its Peppol identifier (and removes the entity again if
+the second call fails), `lookup` asks the discovery service once per document type, `send` posts the platform's UBL as
+it is (`parse: false`; the provider only carries a finished document), with a deterministic `idempotencyGuid` per
+`providerRef` and key, and `status` reads the sending evidence. The key lives only in the closure of the adapter and
+leaves only in the `authorization` header of a request to `STORECOVE_URL`. Paths and fields not confirmed against
+Storecove's own documentation (it answered a sign-in page) are listed in `docs/HUMAN_TODO.md` item 9.T15V-2. For T15S:
+the adapter trusts the `peppolId` it is given, so T15S must register only identifiers of the tenant's own legal entity
+(`docs/THREAT_MODEL.md`, "VIES and the Peppol access point (track T15V)").
+
+**Egress.** `tools/checks/egress-allow.json` has two entries, `packages/server/src/adapters/vies.ts` (the fixed
+Commission host, with the VAT number asked and the requester's own VAT number, no key) and
+`packages/server/src/adapters/einvoice.ts` (the fixed vendor host or `STORECOVE_URL`, with the platform's key,
+carrying UBL the platform built). `vendor-http.ts` has none.
+
+**Tests and live checks.** `packages/server/test/adapters/vendor-http.test.ts`, `vies.test.ts`, `einvoice.test.ts`,
+`t15v-dodges.test.ts` and `t15v-wiring.test.ts` (labels `source: `, `fixture: `, `stand-in: `, `wiring: `; the stand-ins
+are servers on 127.0.0.1); KV1 counts the 84 adapter cases. `pnpm test:live vies` and `pnpm test:live einvoice`
+(`packages/server/test/live/vies.live.test.ts`, `einvoice.live.test.ts`) skip without `ERP_LIVE=1`, and the second
+also without `STORECOVE_API_KEY`.
 
 ## The workflow engine (track T08E)
 
@@ -5901,17 +6416,32 @@ No answer holds a route key, a subscription URI, a signing key or a token.
 
 ## Design packs (track TDSN)
 
-- **A pack is data.** `packages/config/src/design/packs/*.json` (today `default.json` and `compact-dark-topbar.json`), schema `1`: `key` (equal to the file name, `^[a-z][a-z0-9-]{1,39}$`), `nameKey` (`common:design.packs.<key>`), `appearance` (`light` or `dark`), `colors.light` and `colors.dark` (each holds all 33 tokens of `DESIGN_COLOR_TOKENS`), `radius`, `spacing`, `fonts` (`sans`, `mono`), `shadows` (`xs`, `sm`, `md`, `lg`), `layout` (`sidebar` or `topbar`) and the optional `components.sidebar` (`sidebar`, `floating` or `inset`). Every value must match a closed grammar (`design/grammar.ts`, hand-written and zod-free): a colour is `#rgb`, `#rrggbb`, `#rrggbbaa`, `oklch(...)` or `rgb(...)`; a radius, spacing, font list and shadow list have bounded forms. No value can carry `url(`, `;`, `{`, `}`, `var(`, `expression(`, `@import` or a named colour, so a pack cannot put CSS of its own in the page. `parseDesignPack` answers the issue codes `unknown_key`, `bad_color`, `missing_token`, `unknown_variant`, `bad_value`, `bad_version` and `missing_key`. The registry (`registry.ts`) imports the files statically and deep-freezes them; no pack is loaded from data at run time.
+- **A pack is data.** `packages/config/src/design/packs/*.json` (today `default.json`, `compact-dark-topbar.json` and `vanyre.json`, the owner's design, which `designPackList()` puts first), schema `1`: `key` (equal to the file name, `^[a-z][a-z0-9-]{1,39}$`), `nameKey` (`common:design.packs.<key>`), `appearance` (`light` or `dark`), `colors.light` and `colors.dark` (each holds all 33 tokens of `DESIGN_COLOR_TOKENS`), `radius`, `spacing`, `fonts` (`sans`, `mono`), `shadows` (`xs`, `sm`, `md`, `lg`), `layout` (`sidebar` or `topbar`) and the optional `components.sidebar` (`sidebar`, `floating` or `inset`). Every value must match a closed grammar (`design/grammar.ts`, hand-written and zod-free): a colour is `#rgb`, `#rrggbb`, `#rrggbbaa`, `oklch(...)` or `rgb(...)`; a radius, spacing, font list and shadow list have bounded forms. No value can carry `url(`, `;`, `{`, `}`, `var(`, `expression(`, `@import` or a named colour, so a pack cannot put CSS of its own in the page. `parseDesignPack` answers the issue codes `unknown_key`, `bad_color`, `missing_token`, `unknown_variant`, `bad_value`, `bad_version` and `missing_key`. The registry (`registry.ts`) imports the files statically and deep-freezes them; no pack is loaded from data at run time.
 - **Two entries of `@erp/config`.** `@erp/config/design` is the browser entry (types, grammar, registry, `designVariables`, `appliedDesign`; no zod). `@erp/config/design/schema` holds the zod schema and `parseDesignPack` (tests and server code).
 - **What is applied.** `designVariables(pack, mode)` writes only the variables that differ from the `default` pack in the same mode, so `packages/ui/src/styles.css` stays the source of today's look and pack `default` in light mode sets nothing. `appliedDesign(pack, mode?)` returns `AppliedDesign` (`key`, `mode`, `variables`, `layout`, `sidebarVariant`); the mode defaults to the pack's `appearance`.
 - **`@erp/ui`.** `@erp/ui` may not import `@erp/config`, so `packages/ui/src/theme/design.ts` mirrors `AppliedDesign` (with its `mode`). `ThemeProvider` takes `design`: it sets `data-design` on the root, the variables, the class `dark` and `colorScheme` for mode `dark`, and the branding colours go on top (a branding `primary` wins over the pack's `--primary`). A switch is applied in place, with no remount; unmount removes what the provider set. `useDesign()` returns the current design. `AppShell` takes `layout` (`sidebar` or `topbar`, which draws a top bar with the navigation and no sidebar) and `sidebarVariant`; absent props take `useDesign()`.
-- **Tokens and shadows.** All colours are the 33 tokens (`:root`, `.dark` and `@theme inline` of `packages/ui/src/styles.css`); components use token classes, not colours. The shadow utilities read the run-time variables `--design-shadow-xs` to `--design-shadow-lg` whole, so a shadow colour utility (`shadow-<colour>`) or opacity modifier has no effect and is not used (`apps/client/test/design-tokens.test.ts` fails if one appears). The check `design-colors` (`tools/checks/design-colors.mjs`) fails a hex colour, colour function, Tailwind palette class or arbitrary colour in the screen folders; the exceptions are in `tools/checks/design-colors-allow.json`, each with a reason.
+- **Tokens and shadows.** All colours are the 35 tokens (the last two, `signal` and `signal-foreground`, colour items made or suggested by AI and nothing else: the badge variant `signal`, the small piece of `BrandMark`) (`:root`, `.dark` and `@theme inline` of `packages/ui/src/styles.css`); components use token classes, not colours. The shadow utilities read the run-time variables `--design-shadow-xs` to `--design-shadow-lg` whole, so a shadow colour utility (`shadow-<colour>`) or opacity modifier has no effect and is not used (`apps/client/test/design-tokens.test.ts` fails if one appears). The check `design-colors` (`tools/checks/design-colors.mjs`) fails a hex colour, colour function, Tailwind palette class or arbitrary colour in the screen folders; the exceptions are in `tools/checks/design-colors-allow.json`, each with a reason.
 - **The selection.** `platform.design_settings` holds the platform default, set by staff and read through `platform_api.design_default()` (no argument; callable by `erp_client`; pinned under CF-8 in the isolation tests). `tenant.design_settings` holds a workspace's own choice (tenant table, `tenant_fn.protect`). `designOf(tenant, runtime?)` in `packages/server/src/design.ts` answers the pack key: the tenant's own choice only while the tenant has the feature `design.packs` (off by default), else the platform default, else `default`; a key the registry does not know is never answered. Each side is read on its own, with no SQL joining the schemas. Procedures: `design.settingsGet` and `design.settingsSet` (tenant, feature `design.packs`, grant `customize`; `settingsSet` is one `commitChange`, action `design.settings_set`, outbox event `design.settings_changed`), and `design.platformGet` (`tenants.read`) and `design.platformSet` (staff permission `design.manage`, held by `owner`; one `authDb('admin')` transaction with its `platform.staff_audit` row). An unknown key answers `VALIDATION` with `unknown_pack`.
 - **How each app reads it.** `/api/branding/colors` of a workspace host answers `{ colors, design }` (`design` from `designOf`). `GET /api/design/default` exists on the client app host (route module of stage `open`) and on the admin host (`packages/server-admin/src/app.ts`; 503 `database-unavailable` when the database cannot be read); both answer `{ design }`, need no session and send `cache-control: no-cache`. The client app waits for its first answer (3 s limit, a failure gives `default`) before it draws; query `['branding', 'design-default']`; a workspace waits for its branding, and invalidating `['branding']` reads the choice again. The admin app draws at once with `default` and applies the platform pack in place when the answer arrives. Both pass `appliedDesign(...)` to `ThemeProvider` and `layout` and `sidebarVariant` from `useDesign()` to the shell.
+- **When the branding cannot be read.** A workspace whose `branding.get` fails (a shut workspace's payment page) shows the platform default: the client then reads `/api/design/default` as the app host does (`apps/client/src/views/root.tsx`), and only a failure of that too gives `default` (`apps/client/test/design-switch.test.tsx`).
+- **What the pack `vanyre` adds in the stylesheet.** The fonts Manrope and Alexandria as WOFF2 files (`packages/ui/src/fonts`), and two rules of the base layer that only `[data-design="vanyre"]` matches: numbers of equal width (`font-variant-numeric: tabular-nums`) and headings `h1` to `h4` at `letter-spacing: -0.02em` (BRIEF.md section 4.1). A utility class on an element still wins over them.
+- **The platform's lockup.** `BrandWordmark` (`@erp/ui`, beside `BrandMark`) draws the symbol and the platform's name (`common:brand`, "Vanyre") in weight 700 with letter-spacing -0.035em. The staff console shows it at the top of its sidebar with the badge "Staff" (mockup 27); a workspace keeps its own name beside the symbol.
 - **Test helper.** `withPlatformDesignPack(pack, fn)` (`packages/server/src/testing.ts`) sets the platform row under an advisory lock, restores what it found when `fn` returns or throws, and is reentrant; every test that writes or relies on the platform default runs inside it.
-- **Not built.** No screen chooses a pack: the pickers wait for the owner's mockups (`autobuild/UI_DEFERRED.md`).
+- **The mode of a workspace's design.** `tenant.design_settings.mode` (tenant migration `3830`, additive, nullable, check `light` or `dark`) fixes the mode the workspace's pack is shown in; null shows each pack in its own `appearance`. `design.settingsGet` and `design.settingsSet` carry `mode`; a set that omits it keeps the stored mode. The audit detail is `{ before, after, modeBefore, modeAfter }`, the event payload `{ pack, mode }`. `designChoiceOf(tenant)` answers `{ design, mode }` (the mode only while the tenant has `design.packs`, also while it follows the platform default); `/api/branding/colors` answers `{ colors, design, mode }` and the client passes the mode to `appliedDesign`. The platform default has no mode of its own.
+- **The pickers** (owner's mockups 27 and 28). Staff: `/design` of the admin app (`apps/admin/src/routes/design/page.tsx`, sidebar entry "Design"): one card per pack with `DesignPreview` and `DesignSwatches` (`@erp/ui`, drawn with token classes inside a box that sets the pack's own variables from its data), its mode and navigation, the platform default marked, and "Set as platform default" for a staff member holding `design.manage` (disabled, with a sentence saying why, for others). The answer of `design.platformSet` replaces the key `Root` reads (`platformDesignQuery`, `['design', 'platform']`, kept through sign-out), so the console switches in place. Workspace: `/settings/design` (`apps/client/src/views/settings/design.tsx`, user menu entry "Design" with the feature `design.packs` and `customize`): a radio group "Platform default" (named, with its picture) and every pack, and the mode (the design's own, light, dark); a save invalidates `['branding']`, so the page switches at once and other open pages at their next branding read. Test: `e2e/design-pickers.spec.ts` (with accessibility scans).
 
 **The `/` and `/p/<pageId>` loaders (QDSN.8, TDSNS15).** `/` and `/p/<pageId>` keep the previous content while their data loads. `indexRoute` (the home redirect) and `pageRoute` in `apps/client/src/router.tsx` have loaders that run after the unchanged sign-in guards (`authRoute.beforeLoad`) and before the shell shows the new page. The page loader (`loadPage` of the runtime) waits for the blocks' code and for the declared reads of the page that have no answer yet in the runtime's query client; a read already cached is not waited for, and a stale one is refreshed in the background. A page that does not open (hidden or unknown) reads nothing and shows `PageNotFound`. The route reaches the runtime's own client through `apps/client/src/page-data.ts`: `runtimeClient(me)` returns the one client of the signed-in tenant and user, `TenantShell` hands it to `AppRuntime` and holds it while mounted. The open page follows the route that finished loading (`shownHref` in `views/shell.tsx`), and the runtime's own navigations (sidebar links, actions, drawers) load the next page first (`navigateWhenLoaded`) and change the address and the page together; a newer navigation, or one the address left meanwhile, drops an older one. `/p/` has no `loaderDeps`: a change of query string on the same page does not wait for data. Cold start: a first load of `/p/<id>` (or `/` with a home page) draws the page with its data at first paint. Warm start (T13A, TDSNS14a): a start from the device copy waits for no read on its first `/p/` load, before a shell holds the runtime's client (`loadRuntimePage` returns at once when `deviceBootFor(me)` gives a boot); `RuntimeDataProvider` then hydrates the rows `device.open` confirmed in its first render, or the blocks show their own loading state, and every later navigation waits as above (`apps/client/test/page-data-warm-start.test.tsx`). A failed read shows the block's own error text, never the app error view, and a block whose read is still loading shows its own loading text. The test is `apps/client/test/page-data-pages.test.tsx` (with `packages/runtime/test/nav/load-page.test.tsx`). It closes the rows track TNAV2 wrote about `/` and `/p/`.
+
+## Navigation choice (owner's design, 19 December 2026)
+
+Which navigation the shell shows is chosen for the desktop and for the phone apart: the side menu (`side`), the bottom bar (`bottom`) or both (`both`). The owner's mockups are `autobuild/designs/vanyre/mockups/Nav*.dc.html`; the brief is `autobuild/designs/vanyre/BRIEF.md` section 6.
+
+- **Shell** (`packages/ui/src/layout/app-shell.tsx`): `AppShell` takes `navigation: { desktop, mobile }` (`ShellNavigation`; the side menu everywhere when absent), `bottomNavLabel` and `moreLabel`. A phone is a window under the sidebar's breakpoint (`useIsMobile`, 768 px). `side` is the pack's own navigation: the sidebar, or the bar in the header for a pack with the `topbar` layout. `bottom` adds `BottomNav` after the content: attached to the bottom edge on a phone (icon over label), floating and centred under the content in a wider window (icon beside label), in the sidebar's colours. It shows the first entries of the navigation, at most `BOTTOM_NAV_MAX` (5); with more, the last place is a "More" menu of the others; a branch opens a menu of its pages. An entry without an icon shows its first letter. Without the side navigation the brand moves to the start of the header and the sidebar button is not drawn. The root element carries `data-navigation`.
+- **Settings** (`packages/server/src/shell/settings.ts`, the first module on the settings registry): module `shell`, keys `navigation.desktop` and `navigation.mobile` (one of `side`, `bottom`, `both`; default `side`; preset and tenant layers) and `navigation.members` (tenant layer only: up to 100 entries `{ user, desktop, mobile }`, a user once, `null` meaning the workspace's choice). They are stored, versioned and audited by `settings.module.set` (feature `settings.module`, grant `customize`); `docs/SETTINGS.md` lists them.
+- **What a member gets** (`packages/server/src/shell/navigation.ts`): `me.get` (and `device.open`, which shares `buildMe`) answers `navigation: { desktop, mobile }` for a tenant with `settings.module`: the member's own entry for a device class when there is one, else the workspace's value in force. Without the feature the field is absent and the shell shows the side menu.
+- **Client**: `apps/client/src/views/shell.tsx` passes `me.navigation` to `RuntimeShell`; `/settings/navigation` (`views/settings/navigation.tsx`, user menu entry "Navigation" with the feature and `customize`) has one card per device class with a switch for each navigation (the only one that is on cannot be switched off) and, for a user who also holds `manageMembers`, the members with a choice of their own. A save reads `me` again, so the shell follows without a reload.
+- **Page tabs**: sub-navigation of one page is the existing block `tabs` (one slot per tab, the active tab in the address), set per page in the builder; nothing new was built for it.
+- **Tests**: `packages/ui/test/app-shell-navigation.test.tsx`, `packages/server/test/procedures/me-navigation.test.ts`, `e2e/navigation.spec.ts` (with accessibility scans).
 
 ## Knowledge base (track TKNW)
 
@@ -6422,7 +6952,9 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **The server gate.** `packages/server/src/middleware/tenant-state.ts` reads `billing_state` through the shared reader `runtimeReaderWith` of `packages/server/src/middleware/runtime.ts` (30 s cache per tenant, dropped by `noteBillingChange`; the portal API uses the same reader with the same allowance, `portalRuntimeReader` of `packages/server/src/portal/app.ts`, so a feature off for a tenant is off on the portal host too) and applies two pure functions of `packages/server/src/middleware/allowance.ts` (re-exported by `packages/server/src/billing/state.ts`; outside `billing/` because tenant mail, which the portal bundle loads, uses them): `applyTrial` (in `trialing`, the offer's `trial_features_off` are removed and its `trial_limits` laid over the limits) and `applyReadOnly` (in `restricted`, when the policy has `readonly_features`, only those features stay, plus the lock-exempt ones: `LOCK_EXEMPT_FEATURES`, computed from the tenant contract, today `core`, and `billing.self_service` once it holds a lock-exempt procedure). A computed state `closed` gives `status: 'closed'`, so the request path answers NOT_FOUND at once. `tenantAllowance` (same file) applies the same rules outside the request path (tenant mail limits). `me.get` and `billing.status` carry `state` and `trialEndsAt`. A trial cannot add a custom domain (`domains.custom` is off by default in an offer).
 
-**Staff procedures** (`packages/api-contract-admin`, `packages/server-admin/src/procedures`). `plans.list`, `get`, `save`, `setFeature`, `setLimit` (`plans.write`; `setFeature` refuses the override-only `staff` entitlement); `billingPolicies.list` and `save` (optimistic `expectedUpdatedAt`); `overrides.setStage` (`billing.override`: policy, grace and shut days, `until`, a reason of 1 to 500 characters, stored with who and when); `trials.offers.list` (`tenants.read`), `trials.offers.save` and `trials.offers.end` (`plans.write`), `trials.extend` (`billing.override`; only a card-less trial that never paid; the decision is read from `billing_state`). Every write is audited (`plan:<key>`, `billing_policy:<key>`, `trial_offer:<id>`, `tenant:<id>`). `overrides.get` and the tenant view compute grace days and dates from `billing_state`. The screens are deferred (`autobuild/UI_DEFERRED.md`).
+**Staff procedures** (`packages/api-contract-admin`, `packages/server-admin/src/procedures`). `plans.list`, `get`, `save`, `setFeature`, `setLimit` (`plans.write`; `setFeature` refuses the override-only `staff` entitlement); `billingPolicies.list` and `save` (optimistic `expectedUpdatedAt`); `overrides.setStage` (`billing.override`: policy, grace and shut days, `until`, a reason of 1 to 500 characters, stored with who and when); `trials.offers.list` (`tenants.read`), `trials.offers.save` and `trials.offers.end` (`plans.write`), `trials.extend` (`billing.override`; only a card-less trial that never paid; the decision is read from `billing_state`). Every write is audited (`plan:<key>`, `billing_policy:<key>`, `trial_offer:<id>`, `tenant:<id>`). `overrides.get` and the tenant view compute grace days and dates from `billing_state`. The screens are deferred (`autobuild/UI_DEFERRED.md`), except the Plans pages below.
+
+**The Plans pages of the admin app** (owner, 19 December 2026). `/plans` (`apps/admin/src/routes/plans/page.tsx`, sidebar entry "Plans" for roles that hold `tenants.read`) lists the plans (`plans.list`: name, key, status, number of features and of workspaces); `/plans/$planKey` lists every feature of `FEATURES` (`@erp/config`) with its description and a switch "On the plan" that calls `plans.setFeature` and puts the answered plan in both cached answers (`storePlan`, `routes/plans/queries.ts`). `admin.core` and the override-only `staff` are not listed. Without `plans.write` the switches are disabled and the page says so. A workspace gets a feature its plan gained within the 30 s cache of its state, new workspaces at once; a workspace's own override still wins. Editing a plan's other fields, limits, billing policies and trial offers stays deferred. Test: `e2e/admin/plans.spec.ts` (with accessibility scans).
 
 **Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the first `x-forwarded-for` entry) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
 

@@ -16,6 +16,8 @@ const badgeVariants = cva(
           'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
+        // An item made or suggested by AI (the pack's `signal` colours); used for nothing else.
+        signal: 'bg-signal text-signal-foreground [a&]:hover:bg-signal/90',
       },
     },
     defaultVariants: {
