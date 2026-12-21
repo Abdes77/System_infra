@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-19T01:29:12Z",
-  "runner": "01LiNex2QxwfZp1Nj8vDA1Zh",
-  "lean": true,
+  "runner": "01LiNewzhKu1ueYmS9iZzi6F",
+  "lean": false,
   "current": {
     "id": "T13ES05",
     "phase": "rescue",
@@ -95,7 +95,7 @@
     "T13ES08",
     "T13ES09"
   ],
-  "watchdog": "trig_01VWJsC1KvJqoAvr9HqkYnXX",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T01:29:17Z",
   "last_failure": {
     "id": "T13ES05",
@@ -105,5 +105,6 @@
     "log": "autobuild/logs/T13ES05.build.4.log",
     "at": "2026-12-19T08:57:46Z"
   },
-  "reason": "owner pause until 2026-12-24 21:00 GMT"
+  "reason": "owner pause until 2026-12-24 21:00 GMT",
+  "taken_over_at": "2026-12-21T21:21:03Z"
 }
