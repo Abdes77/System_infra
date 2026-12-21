@@ -4,16 +4,7 @@
   "started_at": "2026-12-20T22:24:29Z",
   "runner": "01Mqro98jjZ5dGeqCbmXrUDm",
   "lean": true,
-  "current": {
-    "id": "T17PS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "09e04e59c1d40d18f73c4796a147af84d303a5a4",
-    "issued": false,
-    "issued_at": "2026-12-21T01:41:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T17PS01": {
       "status": "todo",
@@ -21,8 +12,12 @@
       "rescued": true
     },
     "T17PS02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T02:56:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T17PS03": {
       "status": "todo",
