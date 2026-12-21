@@ -184,5 +184,19 @@ check-in it created itself).
   focused it (189 others passed). Both failed jobs were re-run once (attempt 2). The repair
   session was given this test as a third repair (wait for the focus to move before the next
   key press; keyboard only, assertions kept).
+- 21 December 2026, 11:30 UTC: T15P reported ready at 6af45bae (8 of 8 steps, main d2642a98
+  merged; verify exit 0 in 1,352 s, e2e 190 of 190) and passed the chain session's checks.
+  **It is held, not merged: draft pull request 90.** A merge deploys main to Vercel with
+  `--prod`; with T15P the client and portal functions call `assertTaxProviderConfig()` when
+  they load and throw without `STRIPE_TAX_API_KEY` (`fake` is refused in a production
+  deployment). Chain C's cloud environment has no access to Vercel, so it cannot set the
+  variable (docs/HUMAN_TODO.md, "from T15PS05"). Whoever has that access sets
+  `STRIPE_TAX_API_KEY` and `TAX_PROVIDER=stripe` on the client and portal projects, marks the
+  pull request ready, merges main into the branch if main moved, and merges when green. T15P's
+  session was told to stop. Only T15U (with T15I, T15J, T14U) needs T15P, so nothing else waits.
+- Rule for chain C from now on: before a track's pull request is opened, check what its merge
+  does to the hosted deployment (a new required variable, a start-up check, a migration). A
+  track that needs a variable chain C cannot set is held as a draft pull request with the
+  reason at the top.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
