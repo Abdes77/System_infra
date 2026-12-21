@@ -96,14 +96,7 @@ function designRows(): DesignRow[] {
  * must be a row of a design table (whose feature, grant and effect the case below checks). The
  * track's documentation step adds them to section 10 and empties this list.
  */
-const AWAITING_SECTION_10: readonly string[] = [
-  'money.currencies.list',
-  'money.currencies.set',
-  'money.rates.list',
-  'money.rates.table',
-  'money.rates.set',
-  'money.rates.remove',
-];
+const AWAITING_SECTION_10: readonly string[] = [];
 
 const metas = new Map<string, ProcedureMeta>();
 const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();

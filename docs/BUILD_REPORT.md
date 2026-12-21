@@ -4124,7 +4124,7 @@ before the goods) is refused by `grniClearing`, a gap for T17I.
 
 Track T14E built legal entities, the default entity, enabled currencies, manual exchange rates, the rate source for later parts and totals converted to one currency (section "Legal entities, currencies and rates (track T14E)" of `docs/ARCHITECTURE.md`; runbook section "Legal entities and the default entity (track T14E)"; how-to "Read an exchange rate or a legal entity"). Three tenant tables (`1410` to `1412`), online step `1415_money_default_entity`, twelve procedures, the feature keys `money.entities` and `money.currencies` (off) and the limit key `money.entities`.
 
-**Acceptance.** The acceptance step was blocked: `node tools/accept/run.mjs --check` named five suites of other tracks (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`, `kpi:ai`) that have no entry in `docs/acceptance/suites.json`, which `main` does not record either (`docs/HUMAN_TODO.md`, last line of the track's entries). Every suite of this track passed: 13 suites, K1 to K7, `test:e2e` 190, `test:a11y` 29; `pnpm verify` exit 0 in 1226 s (40640 tests passed, 43 skipped), run outside `accept:run`. K6's shell is 11.04 kB over main's (318.65 kB against 307.61 kB); 1.29 kB of that is step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); the 350 kB target is met.
+**Acceptance.** The acceptance step was blocked: `node tools/accept/run.mjs --check` named five suites of other tracks (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`, `kpi:ai`) that have no entry in `docs/acceptance/suites.json`, which `main` does not record either (`docs/HUMAN_TODO.md`, last line of the track's entries). Every suite of this track passed: 13 suites, K1 to K7, `test:e2e` 190, `test:a11y` 29; `pnpm verify` exit 0 in 1226 s (40640 tests passed, 43 skipped), run outside `accept:run`. K6's shell is 318.65 kB: 11.04 kB over main's reading at the start of T14E (307.61 kB), of which 1.29 kB is step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); at closing it is 1.40 kB over current main (317.25 kB at 70e8fbfcd, unchanged at 94e5a6a5); the 350 kB target is met.
 
 | KPI | Start (main e12dcc395) | End (T14ES13b) | Verdict |
 | --- | --- | --- | --- |
@@ -4134,7 +4134,7 @@ Track T14E built legal entities, the default entity, enabled currencies, manual 
 | K3 speed | list p95 47.7 ms, grouped 487.4 ms | list p95 54.4 ms, grouped 671.4 ms, index ready | pass |
 | K4 upgrade | 0 failed of 5113 | 0 failed of 5106; jobs 0 lost, 0 twice; step 1415 under load | pass |
 | K5 signup | 5.87 s, provisioning 3.23 s | 6.97 s, provisioning 1.44 s | pass |
-| K6 feel | shell 307.61 kB, navigation p95 63.2 ms | shell 318.65 kB (+11.04 kB, over the 1.0 kB gate, explained above), navigation p95 68.4 ms | pass |
+| K6 feel | shell 307.61 kB, navigation p95 63.2 ms (main at the start of T14E); shell 317.25 kB (main at 70e8fbfcd, unchanged at 94e5a6a5) | shell 318.65 kB (+11.04 kB over main at the start of T14E, +1.40 kB over main at 70e8fbfcd; over the 1.0 kB gate, explained above), navigation p95 68.4 ms | pass |
 | K7 saved configuration | 69 of 69 | 69 of 69 | pass |
 | KA browser suite | 184 passed | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
 | KB accessibility | 29 passed | 29 passed, 0 failed | pass |
@@ -4149,4 +4149,4 @@ The end readings are quoted from `autobuild/reports/T14ES13b.md` and `autobuild/
 
 **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the money input's currency select and converted amount (old T14ES10), the `convertMoney` setting of the blocks and `docs/BLOCKS.md` (old T14ES11), the Company page `/settings/company` (old T14ES12) and the Currencies page `/settings/currencies` (old T14ES13). Until they exist the procedures are called directly.
 
-Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14); the sections 10 rows of the six procedures `money.currencies.list`, `set`, `money.rates.list`, `set`, `remove`, `table` are not yet in `docs/ARCHITECTURE.md` and `AWAITING_SECTION_10` of `packages/api-contract/test/contract.test.ts` is not yet emptied.
+Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14).
