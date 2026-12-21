@@ -157,7 +157,7 @@
     "T12DS12",
     "T12DS13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01BDX6snUotAiNAoKoKSnYmY",
   "runner_started_at": "2026-12-18T15:10:04Z",
   "last_failure": {
     "id": "T12DS06",

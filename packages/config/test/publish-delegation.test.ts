@@ -407,6 +407,40 @@ describe('roleDelegationIssues', () => {
       );
       expect(issuesOf(stackOf(narrower, [layer]), before)).toEqual([]);
     });
+
+    // Review (T12DS06): storage 2 keeps an override of a template object as a patch entry; the
+    // check reads the body the patch makes live, so widening a template role by a patch, or
+    // unsetting its tag rule, is refused as an override with a whole body is.
+    it('a patch entry over a template role is judged by the body it makes live', () => {
+      const taggedLayer: ConfigLayer = {
+        ...layer,
+        doc: docOf([
+          ...(layer.doc as ConfigDoc).objects,
+          role(id(26), 'tagged', { rules: { [T1]: READ }, tagRules: { secret: 'hidden' } }),
+        ]),
+      };
+      const patched = (entryId: string, patch: Record<string, unknown>) =>
+        stackOf(
+          docOf([
+            ...(tenantDoc.objects as unknown[]),
+            { id: entryId, kind: 'role', key: 'x', rev: 1, base: { layer: id(90), rev: 1 }, patch },
+          ]),
+          [taggedLayer],
+        );
+      const from = stackOf(tenantDoc, [taggedLayer]);
+      const narrow = id(24);
+      const patchedNarrow = patched(narrow, { set: { [`/rules/${T2}`]: READ } });
+      const live = effectiveConfig(patchedNarrow).objects.find((o) => o.id === narrow);
+      expect((live?.body as { rules?: Record<string, unknown> } | undefined)?.rules?.[T2]).toEqual(
+        READ,
+      );
+      expect(issuesOf(patchedNarrow, from)).toEqual(refused(narrow));
+      // The template's tagged role reads NOTE once its tag rule is unset by a patch.
+      const untagged = patched(id(26), { unset: ['/tagRules'] });
+      expect(issuesOf(untagged, from)).toEqual(refused(id(26)));
+      // A patch that only renames the role changes nothing the check judges.
+      expect(issuesOf(patched(id(26), { set: { '/name/en': 'renamed' } }), from)).toEqual([]);
+    });
   });
 });
 
