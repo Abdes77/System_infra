@@ -5,6 +5,8 @@
 // (type stripping): no `enum`, no `namespace`, no constructor parameter properties; use
 // `import type` / `export type` for types.
 // Every name is exported by name from this file, never through a wildcard re-export.
+
+export { type GrniClearing, type GrniInput, grniClearing } from './grni.ts';
 export {
   checkReceipt,
   checkReceiptReversal,
@@ -18,7 +20,14 @@ export {
   receiptStateOf,
   toInvoice,
 } from './lines.ts';
-export type { MatchPolicy } from './match.ts';
+export {
+  type MatchInput,
+  type MatchPolicy,
+  type MatchResult,
+  type MatchState,
+  matchLine,
+  matchStateOf,
+} from './match.ts';
 export {
   applyPercent,
   PurchaseMathError,
