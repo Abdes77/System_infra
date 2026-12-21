@@ -48,6 +48,9 @@ export function paymentEntry(input: PaymentPostingInput, map: AccountMap): RuleR
     throw new RangeError('paymentEntry: bankBase and clearedBase are both 0');
   }
 
+  if (!Object.hasOwn(METHOD_ROLES, input.method)) {
+    throw new RangeError('paymentEntry: method is not one of bank, card, cash, other');
+  }
   const methodRole = METHOD_ROLES[input.method];
   const methodAccount = map.role(methodRole);
   if (methodAccount === null) return missing(methodRole);

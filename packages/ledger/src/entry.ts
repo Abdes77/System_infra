@@ -32,6 +32,9 @@ export type EntryTotals = { debit: number; credit: number; difference: number };
 
 const DEFAULT_MAX_LINES = 1000;
 
+/** `value` when it is a number, else `NaN`: an amount that is not a number is never coerced. */
+const num = (value: unknown): number => (typeof value === 'number' ? value : Number.NaN);
+
 /** Checks the lines of an entry the way the database trigger does, in a fixed issue order. */
 export function checkEntry(
   lines: readonly EntryLine[],
@@ -71,13 +74,16 @@ export function checkEntry(
   return [];
 }
 
-/** The total debit, the total credit and their difference (debit minus credit). */
+/**
+ * The total debit, the total credit and their difference (debit minus credit). An amount that is
+ * not a number makes the totals `NaN`, never a string.
+ */
 export function entryTotals(lines: readonly EntryLine[]): EntryTotals {
   let debit = 0;
   let credit = 0;
   for (const line of lines) {
-    debit += line.debit;
-    credit += line.credit;
+    debit += num(line.debit);
+    credit += num(line.credit);
   }
   return { debit, credit, difference: debit - credit };
 }
@@ -89,7 +95,8 @@ export function reverseLines(lines: readonly EntryLine[]): EntryLine[] {
 
 /**
  * One line per account, dimensions, partner, VAT number and tax code (absent and `null` are the
- * same), in the order each key first appears, netted to one side; zero nets are dropped.
+ * same), in the order each key first appears, netted to one side; zero nets are dropped. An
+ * amount that is not a number makes its group's sides `NaN`, so `checkEntry` refuses the result.
  */
 export function mergeLines(lines: readonly EntryLine[]): EntryLine[] {
   const groups = new Map<string, { first: EntryLine; count: number; net: number }>();
@@ -103,7 +110,7 @@ export function mergeLines(lines: readonly EntryLine[]): EntryLine[] {
       line.taxCode ?? null,
     ]);
     const group = groups.get(key);
-    const net = line.debit - line.credit;
+    const net = num(line.debit) - num(line.credit);
     if (group) {
       group.count += 1;
       group.net += net;

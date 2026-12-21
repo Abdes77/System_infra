@@ -217,6 +217,8 @@ const SIE_AMOUNT = /^([+-]?)(\d+)(?:\.(\d+))?$/;
 const SIE_INTEGER = /^[+-]?\d+$/;
 const DIGITS_ONLY = /^\d+$/;
 const MAX_SAFE = String(Number.MAX_SAFE_INTEGER);
+/** The end-of-file byte (Ctrl-Z) some programs append. */
+const EOF_BYTE = 0x1a;
 
 const isBlank = (c: string | undefined): boolean => c === ' ' || c === '\t';
 
@@ -540,7 +542,11 @@ export function parseSie(
     }
   };
 
-  const lines = cp437Decode(bytes).split(/\r?\n/);
+  // Some programs end a file with the old end-of-file byte 0x1A (Ctrl-Z): a run of it at the very
+  // end is dropped; a 0x1A anywhere else is read as any other byte.
+  let end = bytes.length;
+  while (end > 0 && bytes[end - 1] === EOF_BYTE) end--;
+  const lines = cp437Decode(bytes.subarray(0, end)).split(/\r?\n/);
   for (let k = 0; k < lines.length; k++) {
     const line = k + 1;
     const s = (lines[k] as string).trim();
