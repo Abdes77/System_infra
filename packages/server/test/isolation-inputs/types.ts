@@ -161,6 +161,8 @@ export interface TenantIds {
   portalActiveUserId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
+  importId: string;
   /**
    * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
    * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged

@@ -109,6 +109,8 @@ export interface Tenant {
   ownerEmail: string;
   /** The address of the member `ids.memberId` (holds the shared role, as the owner does). */
   memberEmail: string;
+  /** The address of the member `ids.spareId` (holds the shared role; a case may remove them). */
+  spareEmail: string;
   /** Ids of this tenant alone (not shared with the other tenant): an answer to A never holds one. */
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
@@ -1122,6 +1124,29 @@ async function buildTenant(
   };
   const reportPdfOutputId = await reportOutput('pdf');
   const reportXlsxOutputId = await reportOutput('xlsx');
+  // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
+  const importId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'imports',
+      values: {
+        id: importId,
+        type_id: shared.sharedTypeId,
+        mode: 'create',
+        status: 'running',
+        header: ['name'],
+        rows: 1,
+        created_by: user(ownerEmail),
+      },
+    },
+    {
+      table: 'import_chunks',
+      values: {
+        import_id: importId,
+        lines: [{ commandId: newId(), cells: [`${sentinel} import`] }],
+      },
+    },
+  ]);
   // Offline use allowed for every member (part 21) and one active device of the owner, its label
   // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
   const offlineDeviceId = newId();
@@ -1224,6 +1249,7 @@ async function buildTenant(
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
+    importId,
     offlineDeviceId,
     scheduleBookingId: schedule.bookingId,
     scheduleSlotId: schedule.slotId,
@@ -1243,6 +1269,7 @@ async function buildTenant(
     ownerApp,
     ownerEmail,
     memberEmail: email('member'),
+    spareEmail: email('spare'),
     ownIds: [
       ids.tenantId,
       ids.ownerId,
@@ -1294,6 +1321,7 @@ async function buildTenant(
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
+      ids.importId,
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
