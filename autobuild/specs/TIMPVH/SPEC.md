@@ -1,7 +1,7 @@
 # Spec of track TIMPVH: hosts and clients that belong to a customer
 
 Some platforms give each customer an address of their own (Salesforce, Zoho CRM, Pipedrive's sign-in)
-or a client id of their own (ServiceTitan), and two want their token requests in another form. This
+or a client id of their own (Salesforce, ServiceTitan), and two want their token requests in another form. This
 track teaches the connector gate those cases. **It changes isolation and sign-in and has an
 independent review of its own.**
 
@@ -23,10 +23,10 @@ The design is `docs/design/part-40-sources.md` (called "the design" here), part 
 - **Q40.221 OAuth on account hosts.** `{api}` and `{oauth}` in the OAuth URLs, filled at start, finish, refresh and revoke; the platform's client secret goes to no other host.
 - **Q40.222 The host sealed in the state.** A connection whose host changed between start and finish is refused with `oauth_state_invalid`; no token call is made.
 - **Q40.223 A moved connection.** A changed account setting drops the tokens and asks for the secrets again, as a changed `baseUrl` does; `openTokens` compares with `hostOf`.
-- **Q40.224 A client per connection.** `ConnectorOAuth.client: 'connection'`, design 6.2, with the drop of the access token when either secret changes, also while a refresh is running.
+- **Q40.224 A client per connection.** `ConnectorOAuth.client: 'connection'`, design 6.2, with the drop of the access token when either secret changes, also while a refresh is running; allowed together with account hosts, and then the customer's client secret goes to that customer's own host only.
 - **Q40.225 Platform values for the gate.** `platformSecrets`, design 6.3; never in an answer, a log, a call record or the connector's own code.
-- **Q40.226 JSON token requests and lifetimes.** `tokenBody` and `defaultLifetimeSeconds`, design 6.4.
-- **Q40.227 Operations for one caller.** `ConnectorOperation.sources`, design 6.5, set to `['import']` on every `import_*` operation in `main`; `connections.types` leaves them out.
+- **Q40.226 JSON token requests and lifetimes.** `tokenBody` and `defaultLifetimeSeconds`, design 6.4, also for a token that came without a refresh token.
+- **Q40.227 Operations for one caller.** `ConnectorOperation.sources`, design 6.5, set to `['import']` on every `import_*` operation in `main`; `connections.types` leaves them out. In `intake/sources/run.ts` a failed call whose `readError` (TINB2) gives `{ error: SourceErrorCode }` is mapped to that code: some vendors tell "limit reached" from "not allowed" only in the body.
 - **Q40.228 Nothing else moves.** Every existing connector and every existing test passes unchanged; the shape of `connections.types` and of the staff list is the same.
 - **Q40.229 Attack cases.** In `packages/server/test/connectors/account.test.ts` and `account-oauth.test.ts`: labels with a dot, a slash, `@`, `#`, a port, an encoded or full-width dot, punycode, capitals, an empty and a 64-character name; a choice outside the list and `__proto__`; a row changed in the database only; two tenants with one vendor account; a swap of host or client during start, finish and refresh; a connector defined with a wildcard, a bare domain or a missing setting.
 - **Q40.230 Documents.** `docs/HOWTO.md` ("Add a connector whose host belongs to the customer"), `docs/THREAT_MODEL.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` (one line per member added; TOAUS09's rest closed for clients per connection, and that TINT2 finds it built).

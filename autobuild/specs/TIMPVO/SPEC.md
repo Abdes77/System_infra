@@ -5,7 +5,7 @@ customer clicks "allow" at the platform and grants read access only.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
 `TIMPVOS01` to `TIMPVOS06`. No migration, no online step. Branch
-`claude/final-build-timpvo`. **Needs in `main`:** TIMPVH, TIMPVN and TIMPVD. The chain rules are
+`claude/final-build-timpvo`. **Needs in `main`:** TIMPVH, TIMPVN and TIMPVD, and the owner's answer on the terms of the three vendors (design 7.1); a vendor whose answer is no is left out. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
 ## Where the track starts
@@ -15,12 +15,12 @@ The design is `docs/design/part-40-sources.md` (called "the design" here), part 
 
 ## Requirements
 
-- **Q40.325 The facts.** The three sign-ins checked against the vendor notes and documentation: addresses, client proof, body form, whether the refresh token changes, scopes, revoke. What is not confirmed is marked.
-- **Q40.326 Pipedrive.** Entry `pipedrive_signin`: `hosts.account` with the setting `companyDomain`, suffix `.pipedrive.com`, `oauth` `oauth.pipedrive.com`; Basic; bearer header; scopes `deals:read`, `contacts:read`, `activities:read`, `products:read`, `leads:read`, `users:read`. The names `oauth`, `api`, `app` and `www` are refused as a company domain.
-- **Q40.327 Notion.** Entry `notion_signin`: Basic, `tokenBody: 'json'`, `owner=user`, no scopes, refresh and revoke.
-- **Q40.328 monday.com.** Entry `monday_signin`: OAuth 2.1 at `auth.monday.com`, PKCE, `clientAuth: 'body'`, `tokenBody: 'json'`, scopes `boards:read`, `users:read`, a refresh token good for one use. The older sign-in is not built.
+- **Q40.325 The facts.** The three sign-ins checked against the vendor notes and documentation: addresses, client proof, body form, whether the refresh token changes, scopes, revoke. What is not confirmed is marked. Pipedrive's scopes are set on its app: whether it takes the `scope` our sign-in sends is checked.
+- **Q40.326 Pipedrive.** Entry `pipedrive_signin`: `hosts.account` with the setting `companyDomain`, suffix `.pipedrive.com`, `oauth` `oauth.pipedrive.com`; Basic; bearer header; scopes `base`, `deals:read`, `contacts:read`, `activities:read`, `products:read`, `leads:read`, `users:read`. The names `oauth`, `api`, `app` and `www` are refused as a company domain. The token answer's `api_domain` is not used (S8).
+- **Q40.327 Notion.** Entry `notion_signin`: Basic, `tokenBody: 'json'`, `owner=user`, no scopes, refresh and revoke; an answer without a lifetime or without a refresh token is taken.
+- **Q40.328 monday.com.** Entry `monday_signin`: OAuth 2.1 at `auth.monday.com`, PKCE, `clientAuth: 'body'`, `tokenBody: 'json'`, scopes `me:read`, `boards:read`, `users:read`, a refresh token good for one use. The older sign-in is not built.
 - **Q40.329 Proof.** Each fake gets its sign-in; the kit runs for each new entry; a refresh in the middle of a read; a refused grant ends as `signed_out` and the read goes on after a new sign-in, from the same cursor.
-- **Q40.330 Documents.** `docs/HUMAN_TODO.md` (an app at each vendor, review and listing rules, six variables), `.env.example`, `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, live checks extended, `autobuild/UI_DEFERRED.md`.
+- **Q40.330 Documents.** `docs/HUMAN_TODO.md` (no app is registered before the vendor's terms line of design 7.1 is ticked; then an app at each vendor, review and listing rules, six variables), `.env.example`, `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, live checks extended, `autobuild/UI_DEFERRED.md`.
 
 ## KPIs of this track
 
