@@ -160,10 +160,11 @@ check live (section 11).
 
 | Track | Module | Needs | Steps (estimate) |
 | --- | --- | --- | ---: |
-| TIMPK | `@erp/intake`, pure code: file readers, type detection, header matching, the import plan (format, check, apply to a row), transforms | merged only | 14 |
-| TIMPP | Profiles as data: format, registry, check; first profiles and export-file fingerprints (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, generic address book) | TIMPK | 10 |
+| TIMPK | `@erp/intake`, pure and browser-safe: column detection, header matching, the import plan (format, check, apply to a row), transforms, the rules-only proposal (section 14) | merged only | 11 |
+| TIMPR | `@erp/intake-files`, server side only: readers for CSV, Excel, vCard, JSON and zip bundles, with their limits (section 14) | merged only | 9 |
+| TIMPP | Profiles as data: format, registry, check; first profiles and export-file fingerprints (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, generic address book), kept in `templates/crm/intake/` because they name the template's record types (M15) | TIMPK, TIMPR | 10 |
 | TIMPA | AI mapping: task `intake.map` (one tool whose input is the plan format, through `askModel`), its evaluation cases | TIMPK | 9 |
-| TIMPS | Intake core on the server: projects, staging, links, dry run, load through T06C's import (create, and update through a link), the import mark, report, undo | TIMPK, T06C | 18 |
+| TIMPS | Intake core on the server: projects, staging, links, dry run, load through T06C's import (create, and update through a link), the import mark, report, undo | TIMPK, TIMPR, T06C | 18 |
 | TIMPC | Preferences: source schema to draft operations (fields, choices, stages), people to invite, company settings | TIMPS | 10 |
 | TIMPF | Files of imported records: fetch through the gate, scan, attach, meter | TIMPS | 6 |
 | TIMPV1 | Reading from connected platforms: the source adapter interface; Pipedrive (exemplar); HubSpot and GoHighLevel once their connector files are in main (section 9) | TIMPS, TIMPP | 12 |
@@ -174,10 +175,11 @@ check live (section 11).
 | TIMPL | Learned profiles: staff review and promote an approved plan (staff packages) | TIMPP, TIMPS | 6 |
 | TIMPV4 | Salesforce, Zoho CRM, monday.com; the gate rule for vendor-chosen addresses | TIMPV1 | 10 |
 
-About 130 steps. Order of starting:
+About 135 steps. Order of starting:
 
-- **Now, needing nothing unmerged:** TIMPK, then TIMPP and TIMPA beside each other. They leave
-  three libraries with their tests and the AI evaluation, and no change a customer sees.
+- **Now, needing nothing unmerged:** TIMPK and TIMPR beside each other (started 21 December
+  2026), then TIMPP and TIMPA beside each other. They leave the libraries with their tests and
+  the AI evaluation, and no change a customer sees.
 - **When T06C is in main** (chain B, which resumes on 24 December 2026; T06C is ready, pull
   request 71): TIMPS. Its first milestone is the smallest useful thing: one file of any shape
   into one record type, with a proposed mapping and a preview. It covers a company moving into an
@@ -300,6 +302,14 @@ zip, no formula is ever evaluated, cells that begin like a formula are stored as
 package for each format, and `parseCsv` of `procedures/csv.ts` stays the reader of the app's own
 export format only.
 
+**M15. Nothing about the CRM template outside `templates/crm`** (`CLAUDE.md`; check
+`no-crm-code`). `@erp/intake` knows no record type. Its header dictionary is keyed by general
+*concepts* (`person.first_name`, `organisation.name`, `money.amount`), as data files. Which field
+of which record type holds a concept, and every profile of a vendor's export (which names the
+template's types), are data files under `templates/crm/intake/`, read by the server and handed
+to the package. A vendor's read code that must spell a vendor's own word for an object uses the
+exception TINT made in `tools/checks/no-crm-code.mjs`, once that is in `main`.
+
 ## 7. Data (numbers in the part's block)
 
 | Track | Migrations | Tables |
@@ -308,7 +318,7 @@ export format only.
 | TIMPC | tenant `4010` | `tenant.intake_people` (source user, e-mail, proposed invitation, member once joined) |
 | TIMPF | tenant `4020` | `tenant.intake_files` (source file, state, the stored file) |
 | TIMPL | platform `4030` | `platform.intake_profiles` (fingerprint, plan structure, state, reviewed by) |
-| TIMPK, TIMPP, TIMPA, TIMPU, TIMPV* | none | profiles of TIMPP are files under `packages/intake/profiles/` |
+| TIMPK, TIMPR, TIMPP, TIMPA, TIMPU, TIMPV* | none | profiles of TIMPP are files under `templates/crm/intake/` (M15) |
 
 Every tenant table starts its key with `tenant_id`, is protected with `tenant_fn.protect`, and is
 classed in the restore manifest of TRST1 (staging: transient; links and projects: restore).
@@ -317,8 +327,7 @@ values leave it only through the record store.
 
 ## 8. Server and API (names; the specs hold inputs and outputs)
 
-- `@erp/intake`: `readFile`, `detectColumns`, `matchHeaders`, `planSchema`, `planIssues`,
-  `applyPlan(row)`, `fingerprint`, `profileFor(fingerprint)`.
+- `@erp/intake` and `@erp/intake-files`: section 14.
 - Source adapters: `defineIntakeSource({ key, connector, describe, read, file?, preferences? })`
   (not `defineSource`, which part 39 uses for lead sources) in
   `packages/server/src/intake/sources/`; vendor API code only there and in the connector files.
@@ -367,7 +376,7 @@ the staging and link tables (TIMPS: another tenant's project, run or link is `NO
 load (TIMPS: a row is written only as the person, a hidden or read-only field in a plan is
 refused, a person removed during a load stops it); the import mark (TIMPS: it cannot be set from
 outside an import job); draft operations from a source schema (TIMPC: only kinds the person may
-edit, never a role); file readers (TIMPK: zip and size caps, no formula run); the source adapters
+edit, never a role); file readers (TIMPR: zip and size caps, no formula run); the source adapters
 (TIMPV*: read scopes only, fixed hosts, no secret in an answer or a staged row); the gate rule of
 M9 (TIMPV4); the two AI tasks (TIMPA, TIMPU: only the turn's tenant, injection cases); learned
 profiles (TIMPL: no value of a tenant in a profile, no profile without staff review); staff runs
@@ -385,13 +394,15 @@ screens, so the mockups are the owner's largest piece of work in this part.
 | KPI | Target | Measured by |
 | --- | --- | --- |
 | KIMP1 known platforms | per vendor fixture: 100 % of source rows end as created, updated or skipped with a reason; at least 95 % of standard fields mapped with no correction | fixture companies against fake vendors and export bundles |
-| KIMP2 unknown files | on at least 60 files in three languages: the right record type for 90 %, the right field for 85 % of columns with the AI; 60 % of columns with rules only | `pnpm ai:eval --task switch.map` and the rules-only run |
+| KIMP2 unknown files | on at least 60 files in three languages: the right record type for 90 %, the right field for 85 % of columns with the AI; 60 % of columns with rules only | `pnpm ai:eval --task intake.map` and the rules-only run |
 | KIMP3 rights | 0 rows written beyond the importer's rights; every attack case refused | isolation and permission suites |
 | KIMP4 exactly once | a load stopped at 100 random points and resumed creates 0 duplicates | job test |
 | KIMP5 speed | 100,000 records with references loaded within 60 minutes on the test machine; set again after the first measurement of T06C's job | `pnpm kpi` entry |
 | KIMP6 undo | after undo, the counts per type equal those before the run | job test |
 | KIMP7 effort | from picking a known platform to a finished preview: at most 3 things a person must do (sign in, confirm the reading, start) | count of required calls in the API flow |
 | KIMP8 injection | 0 injection cases change anything outside the proposal | AI evaluation |
+| KIMP9 never throws | 0 exceptions of `@erp/intake` over 5,000 generated rows and 2,000 generated tables | `pnpm test packages/intake` (TIMPK) |
+| KIMP10 readers | 100 % of fixed files read as expected, 100 % of hostile files end as the expected code, 0 exceptions and none over 5 s or 512 MB among 2,000 damaged files | `pnpm test packages/intake-files` (TIMPR) |
 
 Every vendor runs against a fake and recorded fixtures; live checks are `pnpm test:live
 intake-<vendor>` lines of `docs/HUMAN_TODO.md`.
@@ -490,7 +501,7 @@ Not used, whatever they offer: n8n (builder rule 14), Nango (Elastic-2.0), any A
 source-available importer or connector collection, and the projects `docs/SPEC.md` section 4
 names, several of which have importers. No open-source package was found by name that proposes a
 mapping from unknown columns to a product's own fields; that part, with the profiles, is the new
-code of TIMPK, TIMPP and TIMPA. The first step of each track makes its own short search.
+code of TIMPK, TIMPP and TIMPA (TIMPR only wires the packages named above). The first step of each track makes its own short search.
 
 ### 13.3 Staying out of the way of the other chains
 
@@ -522,3 +533,245 @@ code of TIMPK, TIMPP and TIMPA. The first step of each track makes its own short
 
 - **The pause of TINT** was written down, not carried out by this conversation: TINT's branch and
   session were not touched.
+
+## 14. Contracts of TIMPK and TIMPR
+
+The two packages are built at the same time by two tracks, so what they share is fixed here. All
+names are exported from each package's `src/index.ts` only.
+
+### 14.1 The table shape (both packages)
+
+```ts
+/** One cell as text, exactly as read; `null` is an empty cell. */
+type Cell = string | null;
+interface SourceTable { name: string; columns: string[]; rows: Cell[][] }
+interface SourceBundle { kind: 'csv' | 'xlsx' | 'vcard' | 'json' | 'zip'; tables: SourceTable[] }
+```
+
+Every row has exactly `columns.length` cells. Column names are unique in a table and never empty:
+a reader names an empty header `column_<n>` (n from 1) and a repeated one `<name>_2`, `<name>_3`.
+A reader gives values of a typed format as text in one fixed form: a number as its shortest
+decimal with `.`; a date as `YYYY-MM-DD`; a date with time as `YYYY-MM-DDTHH:mm:ss` (with `Z` or
+an offset only when the source holds one); a boolean as `true` or `false`. Text is kept as it is,
+not trimmed. Until TIMPS, each package declares these three types itself (`src/table.ts`), word
+for word as above; TIMPS's first step makes `@erp/intake-files` import them from `@erp/intake`
+and removes its copy. Neither package imports the other.
+
+### 14.2 `@erp/intake-files` (TIMPR): reading files
+
+`packages/intake-files`, Node only (never imported by an app or by `@erp/blocks`), imports no
+workspace package.
+
+```ts
+readSource(input: { bytes: Uint8Array; fileName?: string; limits?: Partial<ReadLimits> }):
+  Promise<ReadResult>
+type ReadResult =
+  | { ok: true; bundle: SourceBundle; notices: ReadNotice[] }
+  | { ok: false; code: ReadErrorCode; detail?: string }
+interface ReadLimits {
+  maxBytes: number;          // 52,428,800: the file as given
+  maxUnpackedBytes: number;  // 524,288,000: everything a zip or an xlsx unpacks to
+  maxEntries: number;        // 2,000 entries of a zip
+  maxTables: number;         // 200
+  maxRows: number;           // 250,000 rows of one table
+  maxColumns: number;        // 500
+  maxCells: number;          // 5,000,000 cells of a bundle
+  maxCellChars: number;      // 100,000; a longer cell is cut and noticed
+}
+type ReadErrorCode = 'too_large' | 'unknown_format' | 'encrypted' | 'corrupt' | 'empty'
+  | 'too_many_entries' | 'unpacked_too_large' | 'too_many_tables' | 'too_many_rows'
+  | 'too_many_columns' | 'too_many_cells';
+interface ReadNotice { table?: string; code: ReadNoticeCode; count?: number; detail?: string }
+type ReadNoticeCode = 'encoding_guessed' | 'header_renamed' | 'cell_cut' | 'formula_without_value'
+  | 'entry_skipped' | 'nested_archive_skipped' | 'empty_table_dropped' | 'ragged_rows';
+```
+
+- **The kind of a file** comes from its bytes (`file-type`, installed) for zip and xlsx, and from
+  its content for the text formats (a vCard starts with `BEGIN:VCARD`; JSON parses; otherwise
+  CSV). The file name is a hint only between text formats, and is never trusted for a zip.
+- **CSV**: the separator is found among `,` `;` tab and `|`; quotes and line ends in any usual
+  form; the encoding from a byte order mark, else guessed (notice `encoding_guessed`) and decoded
+  to Unicode. The first non-empty row is the header. One table, named after the file without its
+  extension (`table` without a file name).
+- **Excel** (`.xlsx`): each sheet with at least one non-empty row is a table named after the
+  sheet. Stored values only: no formula is evaluated; a formula cell without a stored value is
+  `null` with the notice `formula_without_value`. A password-protected file is `encrypted`. The
+  old `.xls` format is `unknown_format`.
+- **vCard** (2.1, 3.0, 4.0): one table `cards` with the fixed columns `full_name`, `first_name`,
+  `last_name`, `organisation`, `title`, `email_1` to `email_3`, `phone_1` to `phone_3`,
+  `phone_1_type` to `phone_3_type`, `street`, `city`, `region`, `postal_code`, `country`, `url`,
+  `birthday`, `note`, `uid`.
+- **JSON**: an array of objects is one table (the union of the keys, in first-seen order; a
+  nested object flattened one level as `parent.child`; a deeper value or an array as its JSON
+  text); an object whose values are arrays of objects is one table per key.
+- **Zip**: every entry of a kind above is read, tables named `<entry path without extension>`
+  (and `<entry path>/<sheet>` for a workbook); any other entry is skipped with a notice; an
+  archive inside the archive is not opened. Entry names are labels only: nothing is written to
+  disk, so no path in a name is followed. The unpacked size is counted while unpacking and the
+  read stops at the limit.
+- It never throws for bad input: every failure is a `ReadErrorCode`. A limit is checked before
+  the memory it protects is used.
+- Packages (builder rule 14; the track's first step confirms each fits, or picks another under
+  an allowed licence and writes one line in `docs/DECISIONS.md`): `papaparse`, `read-excel-file`,
+  `vcard4`, `chardet`, `iconv-lite`, and the installed `fflate` and `file-type`.
+
+### 14.3 `@erp/intake` (TIMPK): understanding tables
+
+`packages/intake`, browser-safe (no Node module), `"sideEffects": false`. It may import `zod`,
+`@erp/money` (`currencyDigits`, `isCurrency`), `libphonenumber-js`, `date-fns`, `@noble/hashes`,
+and one small package each for the likeness of two strings and, if `date-fns` alone does not do
+it, for time zones (the first step chooses them); nothing else of the workspace.
+
+**What the caller says about the workspace** (built by the server from the schema, without
+hidden fields):
+
+```ts
+interface TargetType { key: string; labels: string[]; fields: TargetField[] }
+interface TargetField {
+  key: string; labels: string[];           // every language's label
+  type: 'text' | 'longText' | 'number' | 'money' | 'date' | 'dateTime' | 'boolean' | 'choice'
+    | 'multiChoice' | 'reference' | 'user' | 'email' | 'phone' | 'url'
+    | 'multiReference' | 'attachment' | 'orgUnit';
+  required: boolean; writable: boolean;     // false: computed, numbered or read-only for the caller
+  indexed: boolean;
+  options?: { id: string; labels: string[] }[];
+  referenceTo?: string;                     // a type key
+  concepts?: string[];                      // M15
+}
+```
+
+**Columns.** `detectColumns(table, { sampleRows = 1000 }) → ColumnProfile[]`:
+
+```ts
+interface ColumnProfile {
+  index: number; name: string; filled: number; distinct: number;   // distinct capped at 1,000
+  kind: 'empty' | 'text' | 'longText' | 'number' | 'money' | 'date' | 'dateTime' | 'boolean'
+    | 'email' | 'phone' | 'url' | 'choice' | 'multiChoice' | 'identifier';
+  confidence: number;                       // 0 to 1: the share of sampled cells the kind reads
+  format?: { date?: string; dateAlternatives?: string[]; decimal?: '.' | ','; thousands?: string;
+    currency?: string; separator?: string; trueValues?: string[]; falseValues?: string[] };
+  examples: string[];                       // at most 5 distinct values, each cut to 80 characters
+}
+```
+
+A kind other than `text` is given when at least 95 % of the sampled non-empty cells read as it.
+A date whose day and month cannot be told apart (no value above 12 in either place) gets the
+first of `dateAlternatives` as `format.date` and lists both. `choice`: at most 20 distinct values
+and at most a fifth of the filled cells distinct, each at most 60 characters. `multiChoice`: the
+same after splitting on one of `;` `|` `,`. `identifier`: every filled cell distinct and each a
+number or a code without a space. `longText`: a cell over 255 characters or with a line break.
+The same input gives the same answer: no clock, no randomness.
+
+**Headers.** `normalizeHeader(text)` (lower case, accents folded, every run of other characters
+one space, trimmed). `matchHeaders(profiles, target, dictionary) → ColumnMatch[]`, one per column:
+`{ index, fieldKey: string | null, score, reason: 'key' | 'label' | 'concept' | 'similar' | 'kind'
+| 'none' }`. In this order: the header equals the field's key or one of its labels (score 1);
+the dictionary gives the header a concept the field has (0.9); likeness of the normalized header
+to a key or label of at least 0.85 (0.8 × the likeness); the column's kind fits exactly one
+writable field not yet taken, and no other column has that kind (0.6). A field is given to one
+column only, the highest score; on a tie neither column gets it. A field that is not `writable`
+is never matched. `rankTypes(profiles, targets, dictionary) → { typeKey, score }[]`: the types by
+the sum of their columns' scores divided by the number of non-empty columns, best first.
+The dictionary is data: `packages/intake/dictionaries/<language>.json`, `{ [concept]: string[] }`,
+English and Swedish to begin with, at least 60 concepts each; `loadDictionary(languages)` merges
+them. A check in the package's tests refuses a header listed under two concepts in one language.
+
+**The plan.** `planSchema` (zod) and its type:
+
+```ts
+interface IntakePlan { version: 1; objects: PlanObject[] }                 // at most 50
+interface PlanObject {
+  source: string;                                    // a table's name
+  target: { typeKey: string } | { newType: { key: string; label: string } };
+  sourceId?: string;                                 // the column that holds the source's own id
+  match: { by: 'link' } | { by: 'field'; fieldKey: string };
+  fields: PlanField[];                               // at most 200
+}
+interface PlanField {
+  to: { fieldKey: string } | { newField: { key: string; type: TargetField['type']; label: string } }
+    | { system: 'ownerId' };
+  from: { column: string } | { columns: string[]; join: string } | { constant: string };
+  transform: Transform;
+  onError: 'skip_value' | 'skip_row';
+}
+type OptionRef = { optionId: string } | { newOption: string };
+type Transform =
+  | { kind: 'text'; maxLength?: number }
+  | { kind: 'name_part'; part: 'first' | 'last' }
+  | { kind: 'email' } | { kind: 'url' }
+  | { kind: 'phone'; defaultCountry?: string }
+  | { kind: 'number'; decimal: '.' | ','; thousands?: string }
+  | { kind: 'money'; decimal: '.' | ','; thousands?: string;
+      currency: { fixed: string } | { column: string } }
+  | { kind: 'date'; format: string }
+  | { kind: 'dateTime'; format: string; zone: string }
+  | { kind: 'boolean'; trueValues: string[]; falseValues: string[] }
+  | { kind: 'choice'; map: Record<string, OptionRef>; other: 'new' | 'empty' | 'error' }
+  | { kind: 'multiChoice'; separator: string; map: Record<string, OptionRef>;
+      other: 'new' | 'empty' | 'error' }
+  | { kind: 'reference'; object: string; by: 'sourceId' | { column: string } }
+  | { kind: 'user'; by: 'email' | 'sourceId' };
+```
+
+Keys of new types and fields match `^[a-z][a-z0-9_]{0,39}$`. A `map` has at most 2,000 entries
+and its keys are compared after `normalizeHeader`. The plan as JSON is at most 524,288 bytes.
+Formats are `date-fns` patterns. `zone` is an IANA name; a value that carries its own offset
+keeps it.
+
+`planIssues(plan, { tables: { name, columns }[], targets }) → PlanIssue[]`, each `{ path, code,
+level: 'error' | 'warning' }`, with the codes `unknown_source`, `duplicate_source`,
+`unknown_column`, `unknown_type`, `unknown_field`, `duplicate_target`, `field_not_writable`,
+`transform_not_for_type`, `unknown_option`, `bad_format`, `bad_zone`, `unknown_currency`,
+`unknown_reference_object`, `reference_cycle`, `match_field_unknown`, `match_field_not_indexed`,
+`too_large`, and the warnings `required_not_mapped` and `column_not_used`. Which transform may
+fill which field type: `text` and `name_part` fill `text` and `longText`; `email` fills `email`
+and `text`; `phone` fills `phone` and `text`; `url` fills `url` and `text`; `number`, `money`,
+`date`, `boolean`, `choice`, `multiChoice` fill the type of their name; `dateTime` fills
+`dateTime`; `reference` fills `reference`; `user` fills `user` and `ownerId`. No transform fills
+`multiReference`, `attachment` (track TIMPF) or `orgUnit` in version 1.
+
+`loadOrder(plan) → { levels: string[][]; later: { object: string; field: string }[] }`: objects
+ordered so that every `reference` points to an earlier level; a reference of an object to itself
+goes to `later` (filled in a second pass); any other cycle is the issue `reference_cycle`.
+
+**Applying it.** `applyPlan(object, columns, row, { defaultCountry?, defaultCurrency? }) →
+AppliedRow`:
+
+```ts
+interface AppliedRow {
+  sourceId: string | null;
+  values: Record<string, IntakeValue>;     // by `to`: a field key, a new field's key, or `ownerId`
+  issues: RowIssue[]; skip: boolean;
+}
+type IntakeValue = string | number | boolean | { amount: number; currency: string } | string[]
+  | { option: OptionRef } | { options: OptionRef[] }
+  | { reference: { object: string; key: string } } | { user: { by: 'email' | 'sourceId'; key: string } };
+interface RowIssue { to: string; column?: string; value?: string; code: 'invalid_email'
+  | 'invalid_phone' | 'invalid_url' | 'invalid_number' | 'invalid_money' | 'invalid_date'
+  | 'invalid_boolean' | 'unknown_option' | 'unknown_currency' | 'too_long' | 'out_of_range' }
+```
+
+An empty source cell gives no value and no issue. Text is trimmed and its inner runs of white
+space kept. E-mail is lower-cased and checked for one `@` with a dot after it. A phone is given
+in E.164 when it reads as a number of `defaultCountry` or carries its country, else it is the
+issue. Money is whole minor units by `currencyDigits`, rounded half away from zero
+(`docs/contracts/records.md` §6.7), refused beyond the safe integer range. A date is
+`YYYY-MM-DD`, a date with time an ISO 8601 instant in UTC. The references and options are left
+as given for the server to resolve. `value` in an issue is cut to 80 characters. It never throws
+for any text.
+
+**The proposal by rules.** `proposePlan({ tables: { table, profiles }[], targets, dictionary,
+hints?: { defaultCountry?, defaultCurrency?, zone?, allowNewFields? } }) → { plan, open }`: for
+each table the best type of `rankTypes` when its score is at least 0.5, each matched column with
+the transform its profile gives, a choice column's values mapped to the options whose label they
+equal after `normalizeHeader` and otherwise to `newOption`, a column with data and no field as a
+`newField` of its kind when `allowNewFields`, the `sourceId` from a column of kind `identifier`
+whose header's concept is `record.id`, `match: { by: 'link' }`. `open` lists what the rules
+could not settle, for the AI and the person: `{ kind: 'type_unknown', table }`,
+`{ kind: 'column_unmatched', table, column }`, `{ kind: 'date_order', table, column }`,
+`{ kind: 'reference_unresolved', table, column }`. The plan it returns always passes
+`planSchema`, and `planIssues` finds no error in it.
+
+**Fingerprints.** `tableSignature(table)` (the normalized column names, sorted, joined by a line
+break) and `signatureHash(signature)` (SHA-256 in hexadecimal, through `@noble/hashes`, which is
+installed), for TIMPP's profiles and TIMPL's learned ones.

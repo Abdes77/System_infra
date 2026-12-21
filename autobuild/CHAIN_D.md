@@ -1,0 +1,83 @@
+# Chain D
+
+Chain D builds part 40, "switching in" (`docs/design/part-40.md`): imports from the platforms a
+customer uses today, from files and from documents. The owner ordered it in a conversation on
+21 December 2026 ("I want you to start working on this at full speed"; pull requests may be opened
+without asking "as long as it won't interfer with the other chain working"). It runs on the same
+account as chain C and beside chains A, B and C.
+
+Chain D's tracks are the `TIMP*` tracks of design section 5. Each runs in a session of its own on
+the branch `claude/final-build-<track id in lower case>`, started from the commit its first
+message names. Their specs are `autobuild/specs/TIMP*/SPEC.md`. They are not in
+`autobuild/tracks.json` (that file is chain A's); the list is under "Where chain D is" below.
+
+A chain D track session follows `autobuild/CHAIN.md`, "A track session, step by step", with
+differences 2 and 4 to 9 of `autobuild/CHAIN_C.md` and the lines below. Where they disagree,
+this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
+
+## Differences
+
+1. **The chain session** is `session_01Mqro95Ett8VU4D2ZEMwCTN`. Wherever `autobuild/CHAIN_C.md`
+   says "the chain session", read this one. Send nothing to chain C's session, to the
+   `chain_session` of `autobuild/tracks.json`, or to any other session.
+2. **Only your own branch and only part 40's ground.** Push to no other branch. Change no file
+   another chain's unmerged work changes, beyond adding one line to a shared list (the layout
+   check, the dependency rules, the catalog of `pnpm-workspace.yaml`, a feature-key or job
+   list): design section 13.3 names those files and whose they are. A step that would need
+   more than that stops and says so in its report; the chain session decides.
+3. **Check-in.** As step 1 of `autobuild/CHAIN.md` says, with "and autobuild/CHAIN_D.md" added
+   after "read autobuild/CHAIN.md" in its prompt.
+4. **Use what exists** (the owner, 21 December 2026: "make sure you are not building anything
+   that already exists in our codebase, that you are not building something that is open source
+   code"). Builder rule 14 holds with this addition: the plan's first step names, for each thing
+   the track needs, the code of this repository or the package it uses (design sections 13.1
+   and 13.2), and a builder who finds a fitting piece later uses it and says so in its report.
+5. **No screen** (builder rule 16): a screen a track would need goes to
+   `autobuild/UI_DEFERRED.md`.
+6. **Usage.** The account's 5-hour limit is shared with chain C's tracks. A track runs one
+   builder or reviewer at a time unless its plan's steps are independent, and never more than
+   two.
+
+## The chain session
+
+- **Start.** A track starts when everything it needs is in `main` (design section 5), each in
+  a session of its own: model Opus, the session's default effort (chain C's decision of
+  20 December 2026 holds: cost), tags `["autobuild", "final-build", "chain-d"]`.
+- **Check-in.** A scheduled task fires into the chain session every two hours. On a check-in:
+  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  session). A track with no commit for three hours, or idle with a failed last turn, gets one
+  message asking it to continue; a dead one is replaced by a new session on the same branch
+  with the takeover line of `autobuild/CHAIN.md`. Then "Ready" and "Start".
+- **Ready.** The checks of `autobuild/CHAIN_C.md`, "Ready", then the pull request into `main`,
+  titled `Final build, <track id>: <name>`.
+- **Merge.** A pull request of chain D merges only when GitHub's `verify` and `e2e` are green
+  on its head and its branch contains the current `main`, never while
+  `origin/claude/final-build-b` holds an unexpired `MERGE_LOCK`, and never between two pull
+  requests chain C has lined up (its "checked side by side" rule in `autobuild/CHAIN_C.md`): a
+  merge in between would send its waiting pull requests round again. Who merges is the
+  owner's word in the conversation; until it is given, chain D opens pull requests and merges
+  none.
+- **The board.** `origin/claude/coord` lists part 40 (registered by chain A). Its tool
+  `autobuild/coord.mjs` and rules `autobuild/COORDINATION.md` are not in `main` on 21 December
+  2026. When they are, the chain session claims chain D's tracks with the tool. The board is
+  never edited by hand.
+
+## Decisions
+
+- 21 December 2026: the readers of files are a track of their own (TIMPR, `@erp/intake-files`),
+  not part of TIMPK: `@erp/intake` must run in a browser for the mapping screen, and the readers
+  need Node and heavy packages. The two share three types (design 14.1) and start together.
+- 21 December 2026: profiles of vendors' exports and the binding of concepts to record types
+  live in `templates/crm/intake/` (design M15), because they name the CRM template's objects and
+  `CLAUDE.md` keeps those out of `packages/`.
+
+## Where chain D is
+
+| Track | Name | Needs | State |
+| --- | --- | --- | --- |
+| TIMPK | Understanding tables (`@erp/intake`) | merged only | prepared |
+| TIMPR | Reading files (`@erp/intake-files`) | merged only | prepared |
+| TIMPP | Profiles and export fingerprints | TIMPK, TIMPR | designed |
+| TIMPA | AI mapping | TIMPK | designed |
+| TIMPS | Intake core on the server | TIMPK, TIMPR, T06C (chain B, pull request 71) | designed |
+| TIMPC, TIMPF, TIMPV1 to TIMPV4, TIMPU, TIMPD, TIMPL | design section 5 | TIMPS and more | designed |
