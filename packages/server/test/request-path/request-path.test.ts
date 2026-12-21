@@ -413,31 +413,35 @@ describe('role safety', () => {
     SPAWN_TIMEOUT,
   );
 
-  it('the server entry starts with the safe role', async () => {
-    const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', entry], {
-      cwd: resolve(__dirname, '../../../..'),
-      env: { ...process.env, PORT: '0' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    try {
-      const out = await new Promise<string>((done, fail) => {
-        let text = '';
-        const timer = setTimeout(() => fail(new Error(`no start: ${text}`)), 45_000);
-        child.stdout?.on('data', (d) => {
-          text += String(d);
-          if (text.includes('listening')) {
-            clearTimeout(timer);
-            done(text);
-          }
-        });
-        child.stderr?.on('data', (d) => {
-          text += String(d);
-        });
-        child.on('exit', (code) => fail(new Error(`exited ${code}: ${text}`)));
+  it(
+    'the server entry starts with the safe role',
+    async () => {
+      const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', entry], {
+        cwd: resolve(__dirname, '../../../..'),
+        env: { ...process.env, PORT: '0' },
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
-      expect(out).toContain('client API listening');
-    } finally {
-      child.kill('SIGKILL');
-    }
-  });
+      try {
+        const out = await new Promise<string>((done, fail) => {
+          let text = '';
+          const timer = setTimeout(() => fail(new Error(`no start: ${text}`)), 45_000);
+          child.stdout?.on('data', (d) => {
+            text += String(d);
+            if (text.includes('listening')) {
+              clearTimeout(timer);
+              done(text);
+            }
+          });
+          child.stderr?.on('data', (d) => {
+            text += String(d);
+          });
+          child.on('exit', (code) => fail(new Error(`exited ${code}: ${text}`)));
+        });
+        expect(out).toContain('client API listening');
+      } finally {
+        child.kill('SIGKILL');
+      }
+    },
+    SPAWN_TIMEOUT,
+  );
 });
