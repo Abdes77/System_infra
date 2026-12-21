@@ -134,5 +134,12 @@ check-in it created itself).
   1,151 s, e2e 190 passed). Checked by the chain session (contains main 809a598c, no migration,
   no test removed, caps unchanged). Pull request 88 opened; it is merged when GitHub's `verify`
   and `e2e` are green on that head, then T16V is answered "done" and its extra check-in deleted.
+- 21 December 2026, 08:35 UTC: GitHub's `verify` failed on pull request 88 with one test that
+  T16V does not touch: `packages/server-admin/test/gate/entry.test.ts`, "starts with the safe
+  role", ended by vitest at its 5 s default while the test gives its child 45 s (the same
+  mismatch as the 19 December 2026 decision in docs/DECISIONS.md, which repaired the `spawnSync`
+  tests and missed this `spawn` one). T16V was asked to pass `SPAWN_TIMEOUT` to that test on
+  its branch and push; pull request 88 is merged when both checks are green on the new head.
+  The test's own 45 s limit and its expectations stay.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
