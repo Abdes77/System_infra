@@ -3914,3 +3914,47 @@ acceptance run of `pnpm verify` ran past its suite limit by 1.1 s, so the full p
 run of 1,121 s, and the suite limit needs raising for a later full acceptance run. The track adds no
 security finding. The K6 shell reading is above main's with no importer, so the track session should
 compare it again after the merge of `main`.
+
+## Final build, track T14S
+
+The track adds the Sweden pack and the EU layer to `@erp/country-packs`: JSON data under `packs/eu/` and
+`packs/se/`, one `PACKS` line in `src/registry.ts` and tests. The chart is `se-bas` and the tax return is
+`se-vat-return`. Nothing changes for people using the app until T14K and the tax and ledger tracks use it,
+since no package imports `@erp/country-packs`.
+
+| Step | What | Status |
+|---|---|---|
+| T14SS01 | the `eu` layer: foreign rates, OSS codes, mentions | done |
+| T14SS02 | Swedish tax codes | done |
+| T14SS03 | the chart `se-bas` | done |
+| T14SS04 | the return `se-vat-return` | done |
+| T14SS05 | invoice, e-invoice and fiscal-year rules | done |
+| T14SS06 | sources and whole-pack tests | done |
+| T14SS07 | cross-checks | done |
+| T14SS08 | acceptance run | done |
+| T14SS09 | documents | done |
+
+T14SS08 and its gate:
+
+- `pnpm verify` (full run): exit 0 in 1423 s.
+- `pnpm test packages/country-packs`: 23 files and 2123 tests passed.
+- KC2: `node autobuild/steps/t14s-checks.mjs kc2` printed `KC2 met: 510 of 510 tests of test/packs/se.test.ts passed`.
+- `check:selftest`, `frozen:reviewed` and `e2e-gate:reviewed` ran in the gate and passed.
+- `pnpm kpi:k6 --gate` ran for K6 (reading below).
+- `pnpm test:e2e` runs at the track's closing; this track adds no screen.
+
+| Measure | Target | Reading | Verdict |
+|---|---|---|---|
+| KC2 | 510 tests of the Swedish pack, none skipped | 510 of 510 passed, 48 hand-computed return cases | met |
+| K6, main | navigation p95 <= 150 ms, shell <= 350 kB gzip | 72.4 ms, 317.25 kB | pass |
+| K6, track | same | 68 ms, 317.24 kB gzip | not worse (68 ms navigation p95 below 72.4 ms; 317.24 kB shell below 317.25 kB) |
+| K1 to K5, K7 | | not run | no tenant data, procedure, migration or store change |
+
+Not verified:
+
+- Facts kept `from memory`: every source host except npm and GitHub was refused, so the `eu` sources `EU VAT rate start days` and `EU legal mentions`, and the `se` sources `Swedish VAT rates`, `Swedish purchase codes`, `BAS chart of accounts` (terms of use unread), `SKV 4700 VAT return` and `Swedish invoice rules` are from memory. Only `EU VAT rates` was read.
+- The Swedish accountant's checks of the chart, form SKV 4700, the mentions and the rates (`docs/HUMAN_TODO.md`, items 9.T14S-1 to 9.T14S-8).
+- GitHub's checks on the pull request.
+- That T18V leaves OSS sales (`OSS_*` codes) out of the figures of `se-vat-return`: its box rules would put them in boxes 05 and 10, and nothing in this track can enforce it.
+
+Deploy: nothing. JSON data, one registry line and tests in a package no app imports: no new variable, start-up check or migration.
