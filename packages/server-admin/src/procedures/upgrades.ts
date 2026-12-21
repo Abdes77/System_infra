@@ -24,7 +24,7 @@ import {
   workflowsActiveOfTenant,
   workflowUpgradeIssues,
 } from '../config/index.ts';
-import { staffTenantDb } from '../tenant-access.ts';
+import { staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -107,7 +107,7 @@ async function checkCall(
  * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored).
  */
 async function planOne(tenantId: string, target: ConfigLayer, context: AdminContext) {
-  const db = await staffTenantDb(context, tenantId, 'upgrade', 'client');
+  const db = await staffTenantDb(context, tenantId, 'upgrade', staffProcessRole());
   const { current, hasDraft } = await upgradeCurrentOf(db, layerOf);
   const plan = planUpgrade(current, target);
   return {
@@ -144,7 +144,7 @@ export const upgradesApply = impl.upgrades.apply.handler(async ({ input, context
       input.target,
       actorOf(context),
       input.choices,
-      (tenantId) => staffTenantDb(context, tenantId, 'upgrade', 'client'),
+      (tenantId) => staffTenantDb(context, tenantId, 'upgrade', staffProcessRole()),
     );
     return {
       results: outcomes.map((o) =>
@@ -169,7 +169,7 @@ export const upgradesRollback = impl.upgrades.rollback.handler(
   async ({ input, context, errors }) => {
     if (!UUID.test(input.tenantId)) invalid(errors, 'tenantId', 'invalid_id');
     try {
-      const db = await staffTenantDb(context, input.tenantId, 'upgrade', 'client');
+      const db = await staffTenantDb(context, input.tenantId, 'upgrade', staffProcessRole());
       const versions = await listVersions(db);
       const newest = versions[0];
       if (!newest) throw new ConfigConflictError('not_provisioned');

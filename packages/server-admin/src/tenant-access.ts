@@ -7,7 +7,14 @@
 // staff touch of their data in their log; `platform.staff_audit` keeps the staff side. When the
 // row cannot be written the call throws and the procedure has read nothing (fail closed). One row
 // per request and tenant: a second open of the same tenant in the same request writes none.
-import { authDb, commitChange, getTenantDb, type JsonObject, type TenantDb } from '@erp/db';
+import {
+  authDb,
+  commitChange,
+  currentDbRole,
+  getTenantDb,
+  type JsonObject,
+  type TenantDb,
+} from '@erp/db';
 import { staffDisplayName } from './auth/names.ts';
 import type { AdminContext } from './procedures/base.ts';
 
@@ -29,6 +36,20 @@ export type StaffTenantAccess = (typeof STAFF_TENANT_ACCESS)[number];
  * the staff API) or `admin`.
  */
 export type StaffTenantRole = 'client' | 'admin';
+
+/**
+ * The role of the staff process (`setDbRole`): the role of the sites that opened the tenant with a
+ * bare `getTenantDb(id)` before the log (`tenantConfig.*`, `upgrades.*`). The staff server sets
+ * `admin` when it starts (`apps/admin/server/index.ts`, `hosted.ts`); a process that set nothing
+ * (the tests) is `client`. Any other role is refused: no staff request runs as it.
+ */
+export function staffProcessRole(): StaffTenantRole {
+  const role = currentDbRole();
+  if (role !== 'client' && role !== 'admin') {
+    throw new TypeError(`staffTenantDb: the staff process runs as ${role}, not client or admin`);
+  }
+  return role;
+}
 
 /** The topic of the event each row writes; no outbox handler takes it. */
 export const STAFF_ACCESS_TOPIC = 'staff_access.logged';

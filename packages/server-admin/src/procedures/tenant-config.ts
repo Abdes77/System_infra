@@ -2,8 +2,9 @@
 // `@erp/server`, mounted for one chosen tenant with a staff actor (`actor.staffId` set, `userId`
 // null) and the permission `config.edit`. The handlers are the tenant's own, called with a context of
 // the `TenantContext` shape for the chosen tenant: its `db` is the one `staffTenantDb` hands out
-// (process role `client`, after the tenant's own `staff_access.config_read` or `config_write` log
-// row) and its `actor` the staff actor, which is all the builder handlers read. The access parts (`config`,
+// (on the process role, `staffProcessRole`, as before the log; after the tenant's own
+// `staff_access.config_read` or `config_write` log row) and its `actor` the staff actor, which is
+// all the builder handlers read. The access parts (`config`,
 // `schema`, `policy`, `store`) are those of nobody: no record type and no right, so the context
 // cannot read a record of the tenant. Every change leaves the tenant's `audit_log` row with the staff
 // id, and (written by the app) the `platform.staff_audit` row. Its `grants` are every key `true`:
@@ -15,7 +16,7 @@ import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';
 import { createRecordStore } from '@erp/records';
 import { procedures, type TenantContext } from '@erp/server';
 import { call } from '@orpc/server';
-import { type StaffTenantAccess, staffTenantDb } from '../tenant-access.ts';
+import { type StaffTenantAccess, staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,7 +66,7 @@ export async function staffTenantContext(
     staffId: context.staff.staffId,
     requestId: context.requestId,
   };
-  const db = await staffTenantDb(context, tenantId, access, 'client');
+  const db = await staffTenantDb(context, tenantId, access, staffProcessRole());
   // Nobody's access: no role, so no record type, no right and no grant.
   const user = { id: context.staff.staffId };
   const input = {

@@ -18,6 +18,7 @@ import {
   getTenantDb,
   OUTBOX_SOURCE,
   type Row,
+  setDbRole,
   writeEvent,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -473,6 +474,7 @@ beforeAll(async () => {
 }, HOOK_MS);
 
 afterAll(async () => {
+  setDbRole('client');
   setStaffTenantAccessForTests(null);
   setJobsQueueOpener(null);
   for (const t of tenants) {
@@ -642,6 +644,28 @@ describe('each moved procedure logs in its tenant first', () => {
     expect(events.map((e) => e.payload.access).sort()).toEqual(
       rows.map((row) => row.action.replace('staff_access.', '')).sort(),
     );
+  });
+});
+
+describe('the sites without a role of their own keep the process role', () => {
+  // `tenantConfig.*` and `upgrades.*` opened the tenant with a bare `getTenantDb(id)`, the
+  // process role: the staff server sets `admin` when it starts (`apps/admin/server/index.ts`,
+  // `hosted.ts`), the tests leave `client`. They still open with whichever it is.
+  it.each([
+    ['tenantConfig.draftGet', () => ({ tenantId: a.tenantId })],
+    ['upgrades.rollback', () => ({ tenantId: a.tenantId })],
+    ['upgrades.plan', () => ({ tenantIds: [a.tenantId], target: target() })],
+    ['upgrades.apply', () => ({ tenantIds: [a.tenantId], target: target() })],
+  ] as const)('%s opens on admin when the process runs as admin', async (procedure, input) => {
+    const from = opened.length;
+    setDbRole('admin');
+    try {
+      expect(await call(procedure, input()), procedure).toBeLessThan(500);
+    } finally {
+      setDbRole('client');
+    }
+    const handed = opened.slice(from);
+    expect(handed.map((e) => [e.tenantId, e.role])).toEqual([[a.tenantId, 'admin']]);
   });
 });
 
