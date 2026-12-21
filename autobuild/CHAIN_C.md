@@ -415,5 +415,15 @@ check-in it created itself).
   and reviewed by an agent that saw only the diff. Read by the chain session; pull request 96
   is open, alone in line. Its whole test phase had one failure, the known
   `tools/db/prune-test-tenants.test.ts` (120 s on a full local database).
+- 21 December 2026, 18:30 UTC (check-in): main's run on c05e9732 (T17P) is green in all four
+  jobs, `deploy` included. Pull request 96: `verify` green, `e2e` running. T14E's acceptance
+  step (T14ES13b) passed every suite of the track (verify exit 0 in 1,226 s, e2e 190, a11y 29,
+  K1 to K7) and was blocked by the build tool on one item: `node tools/accept/run.mjs --check`
+  wants entries in `docs/acceptance/suites.json` for five suites of other tracks
+  (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`,
+  `kpi:ai`) that main's own file does not hold either (checked by the chain session on main
+  c05e9732). The track goes on with its documents step (T14ES14a) and its closing, and will
+  report that item and K6's shell reading (11.04 kB over main's reading of 18 December) as not
+  met. No message was needed.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
