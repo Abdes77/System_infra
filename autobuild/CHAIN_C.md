@@ -452,5 +452,13 @@ check-in it created itself).
   more often, so "main moved, merge again" and the `MERGE_LOCK` reading before each merge
   matter again. Main's run on 94e5a6a5 (T14U) is in progress. T14E finished its build (run
   archived 21:03) and is in its closing merge of main; T14S is in its acceptance step.
+- 21 December 2026, 22:35 UTC: main's run on 94e5a6a5 (T14U) is green in all four jobs,
+  `deploy` included. T14S reported "ready" on head 8873bfe2 (9 of 9 steps, `pnpm verify` exit 0
+  in 1,367 s with 50,743 passed, e2e 190, KC2 510 of 510): it holds main 94e5a6a5, keeps `eu`,
+  `se` and `us` in `PACKS` and T14U's tests unchanged, deletes nothing, has no migration, and
+  changes outside `packages/country-packs` only documents; typecheck, lint, check, the two
+  `--reviewed` checks and the package's 2,196 tests exit 0 here. `Deploy: nothing`. Pull
+  request 100 is open. Its facts from memory wait for a Swedish accountant (`docs/HUMAN_TODO.md`
+  9.T14S-1 to 8). Running: T14E (closing merge of main).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
