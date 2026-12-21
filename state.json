@@ -1,0 +1,79 @@
+{
+ "version": 1,
+ "chains": {
+  "a": {
+   "joined": "2026-12-21T21:34:03.559Z",
+   "beat": "2026-12-21T21:34:03.559Z"
+  }
+ },
+ "homes": {
+  "tracks": {
+   "T05": "b",
+   "T06A": "b",
+   "T06B": "b",
+   "T06C": "b",
+   "T06D": "b",
+   "T08D": "b",
+   "T09D": "b",
+   "T09A": "b",
+   "T09E": "b",
+   "T09B": "b",
+   "T09F": "b",
+   "T10D": "b",
+   "T11A": "b",
+   "T11D": "b",
+   "T11E": "b",
+   "T11F": "b",
+   "T12D": "b",
+   "T12E": "b",
+   "T12F": "b",
+   "T12G": "b",
+   "T12H": "b",
+   "T12I": "b",
+   "T13B": "b",
+   "T13C": "b",
+   "T13D": "b",
+   "T13E": "b",
+   "T13F": "b",
+   "T19A": "b",
+   "T19B": "b",
+   "T19C": "b",
+   "T19S": "b",
+   "T19W": "b",
+   "T20A": "b",
+   "T20B": "b",
+   "T20C": "b",
+   "T20D": "b",
+   "T20E": "b",
+   "T21A": "b",
+   "T21B": "b",
+   "T21C": "b",
+   "TF14": "b"
+  },
+  "parts": {
+   "14": "c",
+   "15": "c",
+   "16": "c",
+   "17": "c",
+   "18": "c"
+  },
+  "default": "a"
+ },
+ "claims": {},
+ "holds": {},
+ "lane": [],
+ "laneHeadSince": null,
+ "orders": [],
+ "parts": {
+  "39": {
+   "name": "Lead finding (design in pull request 50)",
+   "by": "a",
+   "at": "2026-12-16T11:38:40.000Z"
+  },
+  "40": {
+   "name": "Switching in: imports from platforms, files and documents (design on claude/youthful-faraday-hk8jed)",
+   "by": "a",
+   "at": "2026-12-21T15:59:49.000Z"
+  }
+ }
+}
