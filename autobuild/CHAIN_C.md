@@ -52,7 +52,8 @@ don't ask me for anything and make sure the work is uninterrupted and resumes wh
 limit resets if reached." So nobody is asked anything; each decision gets one line under
 "Decisions" below.
 
-- **Check-in.** A scheduled task fires into the chain session every two hours. On a check-in:
+- **Check-in.** A scheduled task fires into the chain session every hour, at minute 25
+  (`trig_01DczM2QaYRAv4Mcvy4o1aCU`). On a check-in:
   `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
   session with `list_sessions` and `get_session`). A track with no commit for three hours, or
   idle with a failed last turn, gets one message asking it to continue from `autobuild/CHAIN.md`
@@ -96,3 +97,33 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
   track and never pushed back to it; `plan.json`'s `branch` is set to the copy. Chain A's three
   branches stay as they are. This replaces "do not touch or copy them" in difference 2 for these
   three sessions only.
+- 21 December 2026: the 5-hour usage limit stopped all eight tracks at about 23:45 UTC on 20
+  December; it reset at 00:50 UTC, seven minutes after the tracks' own check-ins of minute 43
+  had fired and failed. The chain session restarted all eight by message at 00:53 UTC. So that a
+  reset is picked up sooner, the chain session's check-in is now hourly at minute 25, and four
+  tracks have extra hourly check-ins (list below). On a check-in that finds tracks idle after a
+  failed turn, the chain session messages every one of them at once.
+- 21 December 2026 (verify time): every first gate of 20 December ran out of the 1,000 s on time
+  alone. The tracks were told not to spend a step's attempts on that, and to do what T12G did
+  under the owner's rule of 18 December 2026 (`docs/DECISIONS.md` on
+  `origin/claude/final-build-t12g`, "T12G orchestrator"): by a replan, the gates of the build
+  steps run the step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`
+  and `--only check`, and require the builder's report line `Verify: exit 0` from a full
+  `pnpm verify` run to its end; the full `pnpm verify` stays in the acceptance step and at
+  closing. No limit raised, no test removed or loosened.
+
+## Check-ins the chain session created
+
+The chain session deletes these when it answers a track "done" (a track deletes only the
+check-in it created itself).
+
+| Track | Session | Check-ins of the chain session |
+| --- | --- | --- |
+| T18P | session_01Mqro96ybBgnXV7xn7Xji7U | trig_011N2b7UomFhGSf7SnworQ38 (:03), trig_019ScsGutH4PCchPJeqoeij1 (:23) |
+| T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | trig_01QRYu7BAVvU4pFadTMGeoQW (:03), trig_018TcZwYt9kpqubQVnicQnQz (:23) |
+| T16V | session_01Mqro95WG6mK6Q29cgAFhbb | trig_01EM9oC9wzeXnwijuj6yaJfX (:03) |
+| T15J | session_01Mqro971MqhCLrdtRk62Cnb | trig_01NznuAhWbL1XpNktLuW31Ri (:03), trig_01HMHtCPEhunpoMbNBeqgRK7 (:23) |
+| T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
+| T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
+| T14C | session_01Mqro95bMwMqaJbJQehBHb5 | trig_01CfdgafYbUA8FXHX8U1C4dD (:08) |
+| T15V | session_01Mqro967382VoTuHUdQwP4f | trig_01UoAJp5fHWcpAzwWCuLzKPE (:08) |
