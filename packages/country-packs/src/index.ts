@@ -46,6 +46,8 @@ export {
   packFor,
   resolvePack,
 } from './registry.ts';
+export type { TaxFigure, TaxReportLine } from './report.ts';
+export { evaluateTaxReport } from './report.ts';
 export type { PackIssue, PackIssueCode } from './validate.ts';
 export { PACK_ISSUE_CODES, validatePack } from './validate.ts';
 export type {
