@@ -15,7 +15,8 @@
 //   so the new one starts with the old one's bytes: the cursor before (its length and SHA-256)
 //   still reads true from it, and a writer that dies after a checkpoint the operation did not
 //   keep yet costs nothing. `finish` uploads the last part and completes the upload (a file that
-//   never reached 5 MiB is one `put`).
+//   never reached 5 MiB is one `put`); `finish` and `abort` then abort every other unfinished
+//   upload of the key, which a writer that died may have started without any cursor knowing it.
 // - Local: `<key>.pending` grows by every write; a resume first cuts it to the checkpoint's
 //   length, and `finish` renames it to the key.
 //
@@ -85,7 +86,10 @@ export interface OpsWriter {
   checkpoint(): Promise<WriterCursor>;
   /** Closes the last member, completes the file and answers its size and SHA-256. */
   finish(): Promise<FinishedFile>;
-  /** Removes the pending object and aborts the upload. */
+  /**
+   * Removes the pending object and aborts the upload (S3: and every other unfinished upload of
+   * the key). Also allowed after a failed call; refused after `finish` or `abort`.
+   */
   abort(): Promise<void>;
 }
 
@@ -270,6 +274,8 @@ export async function openWriter(
   let member: Member | null = null;
   let rawSince = 0;
   let closed = false;
+  // Set by `finish` and `abort`: after them not even `abort` runs.
+  let ended = false;
   let busy = false;
 
   if (store.kind === 'local') {
@@ -293,8 +299,10 @@ export async function openWriter(
   // S3: parts sent since the checkpoint (not in `state.parts` until the next checkpoint).
   let partsSince: WriterPart[] = [];
 
-  const run = async <T>(work: () => Promise<T>): Promise<T> => {
-    if (closed) throw new OpsStoreError('closed', 'the writer is finished or aborted');
+  const run = async <T>(work: () => Promise<T>, afterFailure = false): Promise<T> => {
+    if (ended || (closed && !afterFailure)) {
+      throw new OpsStoreError('closed', 'the writer is finished or aborted');
+    }
     if (busy) throw new OpsStoreError('closed', 'the writer is busy with another call');
     busy = true;
     try {
@@ -405,19 +413,26 @@ export async function openWriter(
             );
           }
           await store.remove(pendingKey);
+          // Uploads a writer that died (or whose checkpoint was not kept) started: no cursor
+          // knows them, so they are aborted here rather than left to grow the bucket.
+          await store.abortOtherUploads(key, parts.length === 0 ? null : state.uploadId);
         }
         closed = true;
+        ended = true;
         return hashBack(store, key);
       });
     },
     abort() {
+      // Also after a failed call, so a writer whose append failed can still clean up.
       return run(async () => {
         closed = true;
-        if (store.kind === 's3' && state.uploadId) {
-          await store.abortMultipart(key, state.uploadId);
+        ended = true;
+        if (store.kind === 's3') {
+          if (state.uploadId) await store.abortMultipart(key, state.uploadId);
+          await store.abortOtherUploads(key, null);
         }
         await store.remove(pendingKey);
-      });
+      }, true);
     },
   };
 }

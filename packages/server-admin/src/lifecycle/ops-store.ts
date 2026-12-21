@@ -156,6 +156,12 @@ export interface S3OpsStore extends OpsStoreBase {
   uploadPart(key: string, uploadId: string, partNumber: number, bytes: Uint8Array): Promise<string>;
   completeMultipart(key: string, uploadId: string, parts: readonly OpsPart[]): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
+  /**
+   * Aborts every unfinished upload of exactly `key` but `keep` (null: all of them): the uploads a
+   * writer that died, or whose checkpoint was not kept, started and no cursor knows. Answers how
+   * many it aborted.
+   */
+  abortOtherUploads(key: string, keep: string | null): Promise<number>;
 }
 
 export interface LocalOpsStore extends OpsStoreBase {
@@ -266,6 +272,47 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
       throw s3Failure('read', e);
     }
   };
+  /** Aborts the unfinished uploads under `prefix` whose key passes `wanted`; answers how many. */
+  const abortUploads = async (
+    prefix: string,
+    wanted: (key: string, uploadId: string) => boolean,
+  ): Promise<number> => {
+    let aborted = 0;
+    let keyMarker: string | undefined;
+    let uploadMarker: string | undefined;
+    do {
+      const page = await send<{
+        Uploads?: { Key?: string; UploadId?: string }[];
+        IsTruncated?: boolean;
+        NextKeyMarker?: string;
+        NextUploadIdMarker?: string;
+      }>(
+        'list uploads',
+        new ListMultipartUploadsCommand({
+          Bucket: bucket,
+          Prefix: prefix,
+          KeyMarker: keyMarker,
+          UploadIdMarker: uploadMarker,
+        }),
+      );
+      for (const u of page.Uploads ?? []) {
+        const k = u.Key;
+        if (typeof k !== 'string' || !u.UploadId || !k.startsWith(prefix)) continue;
+        if (!checkedQuietly(k) || !wanted(k, u.UploadId)) continue;
+        try {
+          await client.send(
+            new AbortMultipartUploadCommand({ Bucket: bucket, Key: k, UploadId: u.UploadId }),
+          );
+          aborted += 1;
+        } catch (e) {
+          if (!(statusOf(e) === 404 || nameOf(e) === 'NoSuchUpload')) throw s3Failure('abort', e);
+        }
+      }
+      keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
+      uploadMarker = page.IsTruncated ? page.NextUploadIdMarker : undefined;
+    } while (keyMarker);
+    return aborted;
+  };
   const checkPart = (uploadId: unknown, partNumber?: unknown): string => {
     if (typeof uploadId !== 'string' || uploadId.length === 0 || uploadId.length > 1024) {
       throw new TypeError('ops-store: uploadId must be a non-empty string');
@@ -342,6 +389,11 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
         if (!(statusOf(e) === 404 || nameOf(e) === 'NoSuchUpload')) throw s3Failure('abort', e);
       }
     },
+    async abortOtherUploads(key, keep) {
+      checkOpsKey(key);
+      if (keep !== null) checkPart(keep);
+      return abortUploads(key, (k, id) => k === key && id !== keep);
+    },
     async put(key, bytes) {
       checkStoredKey(key);
       const body = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -403,29 +455,7 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
       const ours = (k: unknown): k is string =>
         typeof k === 'string' && k.startsWith(prefix) && checkedQuietly(k);
       // Unfinished uploads first, so no part outlives the deletion.
-      let keyMarker: string | undefined;
-      let uploadMarker: string | undefined;
-      do {
-        const page = await send<{
-          Uploads?: { Key?: string; UploadId?: string }[];
-          IsTruncated?: boolean;
-          NextKeyMarker?: string;
-          NextUploadIdMarker?: string;
-        }>(
-          'list uploads',
-          new ListMultipartUploadsCommand({
-            Bucket: bucket,
-            Prefix: prefix,
-            KeyMarker: keyMarker,
-            UploadIdMarker: uploadMarker,
-          }),
-        );
-        for (const u of page.Uploads ?? []) {
-          if (ours(u.Key) && u.UploadId) await this.abortMultipart(u.Key, u.UploadId);
-        }
-        keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
-        uploadMarker = page.IsTruncated ? page.NextUploadIdMarker : undefined;
-      } while (keyMarker);
+      await abortUploads(prefix, () => true);
       let token: string | undefined;
       do {
         const page = await send<{

@@ -98,6 +98,8 @@ describe.each([local, s3])('writer', (make) => {
     expect(Buffer.from(file).equals(Buffer.from(expected))).toBe(true);
     expect(gunzipSync(file).equals(Buffer.concat(slices))).toBe(true);
     expect(done).toEqual({ bytes: file.byteLength, sha256: sha256Hex(file) });
+    // The upload the dead writer started (its cursor had none) does not outlive the file.
+    if (name === 's3') expect(fake?.uploads.size).toBe(0);
   });
 
   it(`${make().name}: a checkpoint the operation did not keep costs nothing`, async () => {
@@ -190,5 +192,54 @@ describe('writer on S3', () => {
     expect(cursor.pendingBytes).toBeGreaterThan(0);
     fake?.objects.set(`${key}.pending`, Buffer.alloc(cursor.pendingBytes));
     await expect(openWriter(store, key, cursor)).rejects.toThrow(/does not match/);
+  });
+});
+
+describe('writer on S3, after a failure', () => {
+  it('a writer whose part upload failed can still abort, and leaves nothing behind', async () => {
+    const fake = fakeS3();
+    let failParts = false;
+    const client = {
+      send: (command: unknown) =>
+        failParts && (command as object).constructor.name === 'UploadPartCommand'
+          ? Promise.reject(Object.assign(new Error('x'), { name: 'SlowDown' }))
+          : fake.send(command),
+    };
+    const store = createS3OpsStore({ bucket: 'erp-ops-test', client });
+    const key = exportKey(A, newId());
+    const w1 = await openWriter(store, key);
+    await w1.append(noise(6 * MiB));
+    const cursor = kept(await w1.checkpoint());
+    expect(cursor.uploadId).toBeTruthy();
+    const w2 = await openWriter(store, key, cursor);
+    await w2.append(noise(MiB));
+    await w2.checkpoint();
+    failParts = true;
+    await expect(w2.append(noise(13 * MiB))).rejects.toThrow(/upload part failed/);
+    await expect(w2.append(noise(1))).rejects.toThrow(/finished or aborted/);
+    await w2.abort();
+    expect(fake.uploads.size).toBe(0);
+    expect([...fake.objects.keys()]).toEqual([]);
+    await expect(w2.abort()).rejects.toThrow(/finished or aborted/);
+  });
+
+  it('a stray upload of the key from a lost checkpoint is aborted at finish, others are kept', async () => {
+    const { store, fake } = s3();
+    const key = exportKey(A, newId());
+    const other = exportKey(A, newId());
+    const w1 = await openWriter(store, key);
+    await w1.append(noise(MiB));
+    const cursor = kept(await w1.checkpoint());
+    // A lost checkpoint that sent the first part: its upload is known to no kept cursor.
+    const lost = await openWriter(store, key, cursor);
+    await lost.append(noise(6 * MiB));
+    expect((await lost.checkpoint()).uploadId).toBeTruthy();
+    const unrelated = await (
+      store as { createMultipart(k: string): Promise<string> }
+    ).createMultipart(other);
+    const next = await openWriter(store, key, cursor);
+    await next.append(noise(MiB));
+    await next.finish();
+    expect([...(fake?.uploads.keys() ?? [])]).toEqual([unrelated]);
   });
 });
