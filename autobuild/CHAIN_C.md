@@ -155,7 +155,7 @@ check-in it created itself).
 | Track | Session | Check-ins of the chain session |
 | --- | --- | --- |
 | T18P | session_01Mqro96ybBgnXV7xn7Xji7U | none: merged (trig_011N2b7UomFhGSf7SnworQ38 and trig_019ScsGutH4PCchPJeqoeij1 are switched off) |
-| T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | trig_01QRYu7BAVvU4pFadTMGeoQW (:03), trig_018TcZwYt9kpqubQVnicQnQz (:23) |
+| T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | none: merged (trig_01QRYu7BAVvU4pFadTMGeoQW and trig_018TcZwYt9kpqubQVnicQnQz are switched off) |
 | T16V | session_01Mqro95WG6mK6Q29cgAFhbb | none: merged 21 December 2026, check-in deleted |
 | T15J | session_01Mqro971MqhCLrdtRk62Cnb | none: merged 21 December 2026, check-ins deleted |
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
@@ -400,5 +400,11 @@ check-in it created itself).
 - 21 December 2026, 16:52 UTC: T17P merged main 0fac0569 (head 213bee63, quick checks exit
   0, 614 tests of the package, "Deploy: nothing"): pull request 95 is open, alone in line. The
   third repair session's branch, when it is ready, merges 95's head if 95 is still open.
+- 21 December 2026, 17:27 UTC: main's run on 0fac0569 (T18P) is green in all four jobs,
+  `deploy` included. Pull request 95 (T17P, head 213bee63) was green in `verify` and `e2e` on
+  its first run and held main: T17P is merged into main as c05e9732 and answered "done"; its
+  two extra check-ins are switched off. In main from chain C: T16V, T15J, T15V, T14C, T18P,
+  T17P and the four test repairs. Running: T14E (acceptance step), T14S, T14U and the third
+  repair session. Held: T15P (draft pull request 90). T17O still needs T15I (chain B's T12D).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
