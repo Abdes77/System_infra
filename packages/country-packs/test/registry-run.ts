@@ -171,14 +171,17 @@ function isDeepFrozen(value: unknown): boolean {
 /** `typeof window` is `'object'` under happy-dom and `'undefined'` under node. */
 export function registerRegistryTests(windowType: 'object' | 'undefined'): void {
   describe('the shipped registry', () => {
-    it('ships no pack yet: PACKS is [], SE has no pack, se does not resolve', () => {
+    it('ships the EU layer: PACKS is [eu], SE has no pack, eu resolves as a layer', () => {
       expect(typeof window).toBe(windowType);
-      expect(PACKS).toEqual([]);
+      expect(PACKS.map((p) => (p as { id: unknown }).id)).toEqual(['eu']);
       expect(Object.isFrozen(PACKS)).toBe(true);
+      expect(PACKS.every(isDeepFrozen)).toBe(true);
       expect(packFor('SE')).toEqual({ ok: false, reason: 'no_pack' });
       expect(packFor('se')).toEqual({ ok: false, reason: 'no_country' });
       expect(packFor(null)).toEqual({ ok: false, reason: 'no_country' });
+      expect(resolvePack('eu')?.kind).toBe('layer');
       expect(resolvePack('se')).toBeNull();
+      // A layer is never a country pack: listPacks() holds country packs only.
       expect(listPacks()).toEqual([]);
       expect(() => createRegistry([{}])).toThrow(PackRegistryError);
     });

@@ -2,6 +2,8 @@
 // registry is created, each country pack resolved with its layers. There is no fallback pack: an
 // unknown country answers `no_pack`, a missing or malformed one `no_country` (T14K maps them to
 // `no_country_pack` and `entity_country_missing`).
+import euPack from '../packs/eu/pack.json' with { type: 'json' };
+import euTax from '../packs/eu/tax.json' with { type: 'json' };
 import type { CountryPack, LayerPack } from './format.ts';
 import { type PackData, resolveLayers } from './resolve.ts';
 import { type PackIssue, validatePack } from './validate.ts';
@@ -11,7 +13,7 @@ import { type PackIssue, validatePack } from './validate.ts';
  * under `packs/<id>/` (the form T14CS01 settled, see docs/DECISIONS.md), layers listed like
  * countries. T14S adds `eu` and `se`, T14U adds `us`.
  */
-export const PACKS: readonly unknown[] = Object.freeze([]);
+export const PACKS: readonly unknown[] = Object.freeze([deepFreeze({ ...euPack, tax: euTax })]);
 
 /** An issue of one input pack; `packId` is its `id` when that is a string, else `null`. */
 export type RegistryIssue = PackIssue & { packId: string | null };
