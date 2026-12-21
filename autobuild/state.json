@@ -3,15 +3,8 @@
   "status": "running",
   "started_at": "2026-12-18T16:44:22Z",
   "runner": "01LiNex2vcemNeQgbWdXfpik",
-  "lean": false,
-  "current": {
-    "id": "T11ES08",
-    "phase": "build",
-    "attempt": 1,
-    "base": "e03057483d197491b886887b6ad60bada713fffa",
-    "issued": false,
-    "issued_at": "2026-12-19T08:48:49Z"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "T11ES01": {
       "status": "done",
@@ -117,8 +110,12 @@
       "review": "none"
     },
     "T11ES08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T21:48:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
@@ -135,7 +132,7 @@
     "T11ES07",
     "T11ES08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01TGZhGW53gqAbR6amYqioy1",
   "runner_started_at": "2026-12-18T16:44:26Z",
   "taken_over_at": "2026-12-21T21:21:00Z"
 }

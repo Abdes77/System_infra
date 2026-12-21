@@ -4073,3 +4073,74 @@ unit per line for a stated VAT). The GRNI residue after a receipt reversal is fo
 when `grniClearing` runs, so every reversal of a stock line must call it with `qty: 0n, netBase: 0n` and
 book the result, and a credit on a stock line invoiced beyond what was received (a two-way invoice
 before the goods) is refused by `grniClearing`, a gap for T17I.
+
+## Final build, track T11E
+
+Track T11E built rollouts in waves and change sets (part 11, Q11.57 to Q11.67): a change set writes
+one list of draft operations once and publishes a new version of several templates; a rollout plans
+the tenants pinned to a template (nothing written to them), upgrades tenant number one first and
+then waves by tenant id, checks each wave (failed upgrades, failed jobs, server errors), pauses with
+the alert `rollout_paused` when a check fails, and can be paused, resumed, cancelled and rolled
+back. It adds the platform migration `1115_rollouts.sql` (four tables), the fourteen staff
+procedures `rollouts.*` and `changeSets.*` (permissions `upgrades.run`, `templates.read`,
+`templates.write`; no new permission or feature key) and `pnpm kpi:rollout`. The admin cron route
+now answers `{ drain, fleet, rollouts }`, and the staff worker runs a second loop
+(`docs/ARCHITECTURE.md`, "Rollouts in waves and change sets"; how to run one in
+`docs/RUNBOOK.md`). Nothing changes for people using the app until staff start a rollout; the
+staff screens are not built.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T11ES01 | Tables, creation, planning functions | done | applied |
+| T11ES01b | The rollout tick: frame, lease, planning, cron route and staff worker | done | applied |
+| T11ES02a | The gate and the alert `rollout_paused` | done | applied |
+| T11ES02 | Applying waves and control | done | applied |
+| T11ES02b | Rollback of a rollout | done | applied |
+| T11ES03 | Change sets | done | applied |
+| T11ES04 | Staff procedures and permissions | done | applied |
+| T11ES05 | Isolation cases of rollouts and change sets (K1) | done | applied |
+| T11ES05b | KF3: a rollout over 1,000 tenants (`pnpm kpi:rollout`) | done | applied |
+| T11ES06 | Integration: a change set, two rollouts, a pause, a resume | done (2 attempts) | applied |
+| T11ES07 | Acceptance: run and record | done | none |
+| T11ES08 | Documents | this step | none |
+
+Readings of T11ES07 (`autobuild/reports/T11ES07.md`, 19 December 2026, before `main` was merged
+into the track; "start" is the plan commit `f6d7f9f4`):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (track T11E) | pass | 0 leaks over 1841 cases (start 1728); tables 77 of 77, procedures 162 of 162, jobs 38 of 38 |
+| K2 (track T11E) | pass | 100 % (12567 of 12567 matrix cases; start 12524) |
+| K2 staff rows (track T11E) | pass | `packages/server-admin/test/rollouts/permissions.test.ts` 9 of 9 |
+| K4 (track T11E) | pass | 0 failed of 5105 requests, 0 jobs lost or run twice (1531 events), the old session kept working (start 0 of 5113) |
+| K7 (track T11E) | pass | 100 % (69 of 69 fixtures; start 69) |
+| KF3 (track T11E) | pass | 0 conditions broken at 1,000 tenants; paused at wave 2; final 999 applied and 1 failed (the planted one), 0 lost, 0 applied twice; rollout total 11.1 s, command 22.3 s; new in this track, no start reading |
+| K3 (track T11E) | pass | list p95 37.6 ms, grouped total 545.8 ms (start 36.4 / 512.7 ms); same machine against `f6d7f9f4`: branch median total 523.3 ms, base 519.2 ms, ratio 1.008, not worse |
+| K5 (track T11E) | pass | signup 5.39 s, provisioning 1.04 s (start 5.87 / 3.23 s) |
+| K6 (track T11E) | pass | navigation p95 59 ms, shell 303.77 kB gzip (start 58.8 ms / 303.71 kB: target met, 0.2 ms and 0.06 kB above the start) |
+| browser suite (track T11E) | pass | `pnpm test:e2e` 184 passed (floor 184, no browser test added); accessibility 29 passed |
+| kpi:rollout | pass | `pnpm kpi:rollout --gate`, KF3, 22.7 s (the new suite of this track, timeout 180 s; room made by lowering `test:pwa` from 240 s to 60 s) |
+
+- Not verified: after `main` was merged on 21 December 2026 the track did not run the whole
+  `pnpm verify` or `pnpm test:e2e` again (the track session runs them at closing). The repair after
+  the merge ran the narrow commands and `pnpm kpi:rollout --gate` (0 conditions broken;
+  rollout total 15.0 s and command 37.4 s, against 11.1 s and 22.3 s on another container). In the
+  full isolation folder 2 tests of `packages/server/test/isolation/print.test.ts` failed (not this
+  track; 17 of 17 passed alone). No real email of `rollout_paused` was sent (no email account in
+  the build). `rehearse:restore` failed twice during T11ES05b on "manifest matches the live
+  counts"; it is not a suite of this track, its entry was put back to `main`'s and it should be
+  looked at.
+- Left as noted by the reviews: a failed target is never tried again by a resume; a staff pause
+  reason that is exactly a gate code raises the alert; a tenant publish in the instant before a
+  rollback takes its lock can be rolled over (as `upgrades.rollback` could before); applying a
+  change set to a template without a published version can publish version 1 although the preview
+  says `no_published_version`. Flaky runs of tests outside the track were seen at several gates,
+  most often `packages/server-admin/test/fleet/alert-rules.test.ts` (a race with the credits
+  tests).
+- Reviews owed to Fable (run on Opus at high): the independent reviews of T11ES04 (permissions)
+  and T11ES05 (tenant isolation). The plan critics and the other reviews of the track ran on Opus
+  as the plan chose and are not owed.
+- Screens deferred to `autobuild/UI_DEFERRED.md` (the T11E line is there): the rollouts pages (list,
+  create, preview report, start, pause, resume, cancel, rollback) and the change sets pages (create,
+  preview, apply, then start a rollout). They call `rollouts.*`, `changeSets.*`, `templates.list`
+  and `templates.versions`.

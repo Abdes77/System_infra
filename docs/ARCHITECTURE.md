@@ -258,6 +258,19 @@ Track T19A (part 19): six platform tables (migration `1900_scripts.sql`): `platf
 "Staff scripts" says what each holds. Migrations `1901_script_api.sql` (two functions of `platform_api`) and
 `tenant/1910_script_invocations.sql` (`tenant.script_invocations`) go with them.
 
+Rollouts and change sets (track T11E): four platform tables (migration `1115_rollouts.sql`), all
+written by the staff side as `erp_admin`, none a tenant table. `platform.rollouts` (one row per
+rollout of a published template version: `template_id`, `target_version`, `state`, `selector`,
+`wave_sizes`, `observe_minutes`, `max_failures`, `error_threshold`, `current_wave`,
+`wave_done_at`, `pause_reason`, `note`, `cursor`, `created_by`, the times and `lease_until`; a
+partial unique index `rollouts_open_template_idx` allows one open rollout per template),
+`platform.rollout_targets` (key (`rollout_id`, `tenant_id`): `wave`, `state`, `from_version`,
+`summary`, `issues`, `error_code`, `error_message`, `config_version`, `errors_at_apply`,
+`planned_at`, `applied_at`; no foreign key to the tenant, so a deleted tenant's row stays as
+history, and `RESTORE_OUTSIDE` marks the table `keep`), `platform.change_sets` (`name`, `ops`) and
+`platform.change_set_runs` (key (`change_set_id`, `template_id`): `state`, `version`, `code`,
+`issues`, `applied_by`, `applied_at`).
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
 The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
@@ -1877,6 +1890,13 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   one tenant's failure does not stop the others; rolling it back is an ordinary rollback.
   (Part 4: `planUpgrade(current, target, choices?)` merges a patch inside an object, with units
   and staff choices: section "Part 4 (track T04): one app per role".)
+- **How a template change reaches tenants** (track T11E): a change is made as a new published
+  template version, either with the template editor or with a change set, which applies one list
+  of draft operations to several templates and publishes a version of each. A rollout then moves
+  the tenants pinned to the template to that version in waves, calling `applyUpgrade` for one
+  tenant at a time, and stops itself when a wave goes wrong. The procedures `upgrades.*` stay for
+  one-off upgrades of up to 100 tenants. Both are described in "Rollouts in waves and change sets
+  (track T11E)" at the end of this file.
 - **Formats.** `migrateConfigDoc` runs on every read. Every published `schemaVersion` keeps
   fixtures under `packages/config/fixtures/v<n>/`, and the fixture suite opens all of them.
   (Format 2 since part 4, `fixtures/v2/`: section "Part 4 (track T04): one app per role".)
@@ -2494,6 +2514,9 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
+| `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
+| `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
+| `changeSets.create`, `apply` (track T11E) | `templates.write` |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -2565,6 +2588,14 @@ by `owner` and `support`) and `jobs.manage` (held by `owner` only) join the thir
 - **Templates and upgrades**: the template store of `server-admin/src/config/`; `upgrades.plan`
   writes nothing, `apply` runs `applyUpgrade` per tenant, `rollback` undoes only the newest
   upgrade of one tenant.
+- **Rollouts and change sets** (track T11E): fourteen procedures (`rollouts.*`, nine;
+  `changeSets.*`, five), all with the feature `admin.core`; no feature key and no staff permission
+  was added, so `owner` holds all fourteen and `support` only the three change set reads. The six
+  reads (`rollouts.list`, `rollouts.get`, `rollouts.targets`, `changeSets.list`,
+  `changeSets.get`, `changeSets.preview`) are in `READ_ONLY_PROCEDURES`; each of the eight writes
+  leaves one staff audit row with target `rollout:<id>` or `changeSet:<id>` (the two creates name
+  the new row, and `targetOf` looks at `rolloutId` and `changeSetId` first, so a rollback naming
+  `tenantIds` is still `rollout:<id>`).
 - **Tenant configuration**: the tenant `builder` handlers of `@erp/server`, called for the chosen
   tenant with a staff actor and nobody's access (no role, so no record type and no right).
 - **Overrides**: plan, single feature (never `admin.core`) and limit overrides and the grace
@@ -3110,6 +3141,7 @@ built", and `pnpm accept:run` uses the same rule.
 | KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
 | KJ1 to KJ3 | `pnpm kpi:jobs` (`tools/kpi/jobs.mjs`, T02AS18) | on database `erp_jobs_kpi` (target `jobs`) with real worker processes (`tools/kpi/jobs-worker.ts`): KJ1 `{ lost, twice }` over 2,000 events of 20 tenants with two probe jobs each and five SIGKILLs of the working worker; KJ2 p95 seconds from commit to handler start over 500 events; KJ3 p95 seconds of another tenant's 100 `automation` jobs while one tenant has 2,000 queued. Explicit targets, not in `targets` of `tools/kpi/lib.mjs`; `--gate` exits 1 on a miss |
 | KI1, KI2 | `pnpm kpi:device` (`--gate` exits 1 on a miss) | track T13A: KI1 is the warm p95 of a start from the copy and the ratio of warm to cold median (`e2e/perf/warm-start.spec.ts`, production build); KI2 is the p95 of `device.open` for 1,000 ids over 10 types (`packages/server/test/device/open-timing.ts`); KI3 is the count of device browser tests that pass, written to the log by the acceptance step |
+| KF3 (track T11E) | `pnpm kpi:rollout` (`--gate` exits 1 on a miss) | a rollout over 1,000 tenants on `erp_perf` (`tools/kpi/rollout.mjs`, `tools/perf/rollout-run.ts`; the fleet is `pnpm perf:fleet-seed --template kf3_rollout@<n>`, pinned to the KPI's own template) through `runRolloutTick` with `observeMinutes` 0 and a real failure planted in wave 2: the value is the number of broken conditions (target 0: no target lost, none applied twice as read from the tenants' configuration versions, paused before wave 3, `done` after the resume); the durations are recorded; the rollout and the fleet are removed afterwards, the template stays. `KF3_STEP` labels the KPI_LOG row; like KF1 it has its own target and is not in `targets` of `tools/kpi/lib.mjs` |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
@@ -6887,3 +6919,133 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
 
 **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
+
+## Rollouts in waves and change sets (track T11E)
+
+Track T11E (`docs/design/part-11.md` 2.9, 2.23 and 2.24, decision 009, "Bulk rollout") adds two
+staff tools: a change set writes one change once for several templates, and a rollout moves the
+tenants pinned to a template to a new version in waves. The code is staff only:
+`packages/server-admin/src/fleet/rollouts/`, `config/change-sets.ts`, `procedures/rollouts.ts` and
+`procedures/change-sets.ts`. Tenants get the change through the same `applyUpgrade` as before
+(configuration §10.7, unchanged, one tenant per call). The tables are in section 3, the
+procedures and permissions in section 13.
+
+**The tick.** A rollout moves only when `runRolloutTick(options)` (`fleet/rollouts/tick.ts`) runs.
+Two callers:
+
+- The admin cron route (`GET` or `POST /api/internal/cron`), after the drain and the fleet tick,
+  with `rolloutCronBudgetMs`: what is left of its 20 s, at most `ROLLOUT_CRON_BUDGET_MS` (8 s).
+  The route now answers `{ drain, fleet, rollouts }` (`rollouts` is null when the tick is switched
+  off through the seam `AdminDeps.rolloutTick` or threw), which replaces the answers written in
+  sections 13 and "The fleet tick, health and alerts". It does not read `FLEET_TICKS`.
+- The staff worker, a second loop of `startFleetTicks`: every 30 s
+  (`ROLLOUT_WORKER_EVERY_MS`) with 20 s (`ROLLOUT_WORKER_BUDGET_MS`). `FLEET_TICKS=off` keeps both
+  loops off, and `withFleetTicks` stops the worker and both loops with one handle.
+
+A tick first claims the rule slot of the alert `rollout_paused` (once a minute), then takes each
+rollout with work, oldest first: `planning` and `running` ones, and `paused` or `cancelled` ones
+that still hold an `applying` target. No rollout is leased and no planning page or apply batch
+starts with less than `ROLLOUT_MIN_LEFT_MS` (5 s) left, so a cron call whose drain and fleet tick
+used most of the time does no rollout work and the next call or the worker goes on. A unit that
+throws is reported by a code, and the tick goes on. The tick never throws and uses no session
+advisory lock.
+
+**Applied at most once.** Two guards. The lease: one `update … returning` sets
+`lease_until = now + budget + 60 s` and the holder in `cursor.holder`; a held lease is skipped,
+never waited for; a lapsed one is taken over, and every write of a unit checks the holder, so the
+old holder then writes nothing. The recheck: every `applying` target left by a cut-off tick, and
+every apply that did not answer `ok`, is compared with the tenant's own configuration
+(`upgradeWrittenOf`: a version of source `upgrade` that pins the template at the target version
+and was created after the target was planned, or published pins at the target or later). An
+upgrade already written makes the target `applied`; otherwise it goes back to `planned`, or to
+`failed` after a refused apply. `commitVersion` refuses a stale expected version, so two writers
+never both upgrade a tenant.
+
+**Creating and planning.** `createRollout` checks the input ranges and that the version is a
+published version of the template, and inserts a rollout in state `planning`; a second open one
+for the same template is refused (`rollout_open`). The defaults are waves of 10, 50 and 250 then
+the rest, 30 minutes of watching, 0 failures allowed and an error threshold of 5.
+`planRolloutPage` then plans up to 50 tenants a page, four at a time. Candidates are active
+tenants that match the selector (`planKeys`, `regions`, `tenantIds`, `excludeTenantIds`) and whose
+`tenant_health.pins` name the template below the target version (a tenant without a snapshot is
+read directly; a snapshot is up to 15 minutes old, so a tenant whose pins changed just before can
+be left out). Each candidate is read and planned with `planTenantUpgrade`
+(`config/upgrade.ts`, the read half shared with `applyUpgrade` and `upgrades.plan`). Nothing is
+written to a tenant. The outcomes:
+
+- `planned`: the pinned version and the counts `{ added, changed, removed, kept, merged }`;
+- `blocked`: the plan or workflow issues `applyUpgrade` would refuse the tenant with, or an error
+  code; it is never applied;
+- `skipped`: `at_target`, or `not_active` (closed meanwhile);
+- no row at all for a tenant that does not pin the template.
+
+When no candidate is left the waves are assigned by tenant id: tenant number one (the tenant with
+the feature `staff`) is wave 0 alone, then the wave sizes in order, and the rest in one last wave.
+The rollout becomes `ready`, or `empty` when nothing was planned.
+
+**States.** `planning` → `ready` or `empty`; `ready` → `running` (`rollouts.start`); `running` ⇄
+`paused` (`rollouts.pause` or the gate; `rollouts.resume`); `running` → `done` after the last
+wave's gate; any open state (`planning`, `ready`, `running`, `paused`) → `cancelled`. Each change
+is one conditional update, so of two calls at once one wins and the other answers `CONFLICT`
+(`not_ready`, `not_running`, `not_paused`, `not_open`). The target states are `pending`,
+`planned`, `blocked`, `skipped`, `applying`, `applied`, `failed` and `rolled_back`. A rollout
+cannot be edited: cancel it and make another.
+
+**Applying a wave.** A `running` rollout takes up to four `planned` targets of its current wave at
+a time, marks them `applying` and applies each as the staff member who started or last resumed it.
+Before each batch the rollout is read again, so a pause or a cancel takes effect before the next
+batch and a batch in flight finishes.
+
+**The gate.** When a wave has no `planned` or `applying` target left, its end is recorded, and
+`observeMinutes` later `gateOf` (`fleet/rollouts/gate.ts`, reads only) judges it. It has three
+reasons:
+
+- `wave_failures`: more targets of the wave `failed` than `maxFailures`;
+- `job_failures`: an upgraded tenant of the wave has an open job failure newer than its upgrade
+  (`failures.openCountsSince` of `@erp/db/queue`, one query per tenant database); without the
+  dispatch URL this reason is not checked, and the stored gate says so in `unchecked`;
+- `errors`: an upgraded tenant's `api_errors` (`platform.usage_daily`) from its upgrade day on,
+  less those it had at the upgrade, reach `errorThreshold`.
+
+No reason: the rollout goes on to the next wave, or is `done`. Any reason: it is `paused` with the
+first one in the order above, and the alert `rollout_paused` is raised (warning, subject
+`rollout`, emailed to `ALERT_EMAILS` like the other warnings, by the next evaluation of the rule).
+The rule is evaluated by the rollout tick and not by the fleet tick's `FLEET_RULES`; it resolves
+the alert once the rollout is resumed or cancelled. It matches on `pause_reason`, so a staff pause
+whose free text is exactly one of the three codes also raises it. A resume after a gate pause
+records who overrode the gate and goes on to the next wave; failed targets are not tried again.
+
+**Rollback.** `rollouts.rollback` (`rollbackRollout`, `fleet/rollouts/control.ts`) takes the
+rollout's lease and then up to 100 `applied` targets (all, one wave from 1 on, or named tenants),
+four at a time, each through `rollbackUpgrade(tenantId, actor, { expectVersion })`
+(`config/upgrade.ts`, the rule that `upgrades.rollback` uses too): the newest configuration version
+must still be the one the rollout wrote, the tenant's workflow checks must pass, and a new version
+copies the one before. A success is `rolled_back`; a refusal is listed with its code and changes
+nothing; `left` counts the applied targets not taken. It is refused while the rollout is `running`
+(`rollout_running`) or held by another call or tick (`rollout_busy`), and it does not change the
+rollout's state.
+
+**Change sets** (`config/change-sets.ts`). `createChangeSet` checks every operation against
+`draftOpSchema` before anything is stored (1 to 200 operations; an operation with a field the
+schema does not know is refused, not stored without it; through the staff API the contract's input
+schema has already dropped such a field). `previewChangeSet` (1 to 50 templates) applies the
+operations to a copy of each newest published document and answers the template store's issues,
+`draftOpen` and the counts, writing nothing. `applyChangeSet` runs per template in one transaction
+`saveTemplateDraft` then `publishTemplateVersion`, so a failing template keeps no partial draft.
+A template with an open draft is `skipped` (`draft_open`), one already applied `skipped`
+(`already_applied`); a refused one is `failed` with its issues and can be applied again. An
+`applied` run is never overwritten. Applying publishes versions; no tenant changes until a rollout
+or an upgrade.
+
+**What the screens will call (deferred).** `rollouts.create`, `list`, `get` (counts by state and
+waves with their gate results), `targets` (by state and wave, keyset by tenant id, with the
+tenant's `name` and `subdomain`, null for a deleted tenant), `start`, `pause`, `resume`, `cancel`,
+`rollback`, and `changeSets.create`, `list`, `get` (with its runs), `preview`, `apply`, beside
+`templates.list` and `templates.versions`. Lists take `limit` 1 to 100 (default 50) and a cursor.
+The screens are listed in `autobuild/UI_DEFERRED.md`.
+
+**Tests and numbers.** K1 has eight `rollouts:` cases
+(`packages/server/test/isolation/rollouts.test.ts`), K2 the staff rows of the fourteen procedures;
+`packages/server-admin/test/rollouts/stack.slow.test.ts` runs a change set, two rollouts, a pause,
+a resume and a rollback through the cron route; KF3 (section 17) read 0 broken conditions at 1,000
+tenants; see `docs/BUILD_REPORT.md`, "Final build, track T11E".
