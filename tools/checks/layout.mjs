@@ -36,6 +36,7 @@ const expected = {
     'regions',
     'scheduling',
     'knowledge',
+    'ledger',
   ],
 };
 

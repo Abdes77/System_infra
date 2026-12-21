@@ -21,6 +21,7 @@ const folders = [
   'packages/i18n',
   'packages/jobs',
   'packages/knowledge',
+  'packages/ledger',
   'packages/money',
   'packages/permissions',
   'packages/print',
@@ -69,6 +70,7 @@ const allowed = {
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],
   'packages/tax': [],
+  'packages/ledger': [],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -108,6 +110,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('ledger'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -121,6 +124,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('ledger'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -136,6 +140,7 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('tax'),
+    T('ledger'),
   ],
   'packages/server': [
     T('db'),
@@ -156,6 +161,7 @@ const allowed = {
     T('regions'),
     T('scheduling'),
     T('knowledge'),
+    T('ledger'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
