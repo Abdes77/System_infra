@@ -4,20 +4,15 @@
   "started_at": "2026-12-21T14:34:29Z",
   "runner": "01Mqro98R6t2eCzGyTmAwkbH",
   "lean": true,
-  "current": {
-    "id": "T14US02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "bc459ca44cfaa8d8381b773f952cb7e5a2a4520a",
-    "issued": false,
-    "issued_at": "2026-12-21T15:01:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T14US02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T15:06:01Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T14US01": {
       "status": "todo",
@@ -64,13 +59,5 @@
     "T14US09"
   ],
   "watchdog": "trig_0161kUepBpShwGVyRMF91HcY",
-  "runner_started_at": "2026-12-21T14:34:37Z",
-  "last_failure": {
-    "id": "T14US02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14US02.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T14US02.build.1.log",
-    "at": "2026-12-21T15:01:55Z"
-  }
+  "runner_started_at": "2026-12-21T14:34:37Z"
 }
