@@ -15,14 +15,17 @@
 // nothing (`deploy-mode-invalid`), and while `DEPLOY_MODE` is set at all the platform's own hosts
 // never resolve to a workspace (`resolveWorkspace`). With `DEPLOY_MODE` unset nothing changes.
 import {
+  hostChanges,
   platformApi,
   RESERVED_SUBDOMAINS,
   type ResolveTenantOptions,
+  resolvableHost,
   resolveTenant,
   type TenantRef,
 } from '@erp/db';
 import { HOSTING_CNAME_MISSING, hostingSettingsProblem } from './adapters/hosting.ts';
 import { aiTaskOverridesProblem } from './ai/tasks.ts';
+import { ttlCache } from './middleware/cache.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -263,6 +266,62 @@ export async function resolveWorkspace(
     if (isPlatformHost(preview ?? hostname)) return null;
   }
   return resolveTenant(hostname, opts);
+}
+
+/**
+ * How long the request path keeps a hostname's tenant (`workspaceResolver`): a few seconds, far
+ * below the 30 s of the tenant-state cache (`RUNTIME_TTL_MS`), so a host that moved in another
+ * process answers its new tenant within this time at most.
+ */
+export const HOST_CACHE_MS = 2_000;
+
+/** `resolveWorkspace` with a short cache of found tenants; one per app (`createApp`). */
+export interface WorkspaceResolver {
+  resolve(hostname: string, opts?: ResolveTenantOptions): Promise<TenantRef | null>;
+}
+
+/**
+ * `resolveWorkspace` for the request path, which asks it on every request: a found tenant is kept
+ * for `HOST_CACHE_MS` (KL1, docs/DECISIONS.md T06CS11a), so a flood of one tenant does not queue
+ * every other tenant's lookup behind its own on the platform pool. The rules of isolation:
+ * - the key is the hostname `resolveTenant` would look up (normalised, after the preview
+ *   substitution: `resolvableHost`), nothing else of the request; the platform-host rule of
+ *   `resolveWorkspace` is applied before the cache, on every request;
+ * - no tenant (null) is never kept, so a new tenant or domain resolves at once;
+ * - the whole cache is dropped when this process changed a hostname's tenant (`hostChanges` of
+ *   `@erp/db`: a tenant provisioned, a custom domain requested, activated, checked or ended), and
+ *   a lookup that started before such a change is not kept;
+ * - a closed tenant is kept with its status, so the host stage refuses it; the tenant-state stage
+ *   still reads the state of every admitted request.
+ */
+export function workspaceResolver(now: () => number = Date.now): WorkspaceResolver {
+  let cache = ttlCache<TenantRef>(HOST_CACHE_MS, now);
+  let seen = hostChanges();
+  return {
+    async resolve(hostname, opts = {}) {
+      if (platformHosts().length > 0) {
+        const preview =
+          opts.previewTenant && previewHonoured()
+            ? `${opts.previewTenant.trim().toLowerCase()}.${tenantDomain()}`
+            : null;
+        if (isPlatformHost(preview ?? hostname)) return null;
+      }
+      const host = resolvableHost(hostname, opts);
+      if (host === null) return null;
+      const changes = hostChanges();
+      if (changes !== seen) {
+        cache = ttlCache<TenantRef>(HOST_CACHE_MS, now);
+        seen = changes;
+      }
+      const cached = cache.get(host);
+      if (cached) return cached;
+      const ref = await platformApi().resolve_host(host);
+      // Kept only when no hostname changed in this process since the read began (a later lookup
+      // may have started a fresh cache meanwhile: this answer must not land in it).
+      if (ref && hostChanges() === changes) cache.set(host, ref);
+      return ref;
+    },
+  };
 }
 
 /** Why the client API refuses to serve: the reason `/api/health` gives, and a line for the log. */

@@ -3048,6 +3048,23 @@
       "too_long": "The address is too long (300 characters at most)."
     }
   },
+  "limits": {
+    "rate": {
+      "write": "Too many requests: try again in a few seconds."
+    },
+    "quota": {
+      "records": {
+        "count": "This workspace has reached its record limit."
+      },
+      "storage": {
+        "bytes": "This workspace has reached its storage limit."
+      },
+      "ai": {
+        "tokens_month": "This workspace has used its AI allowance for this month."
+      },
+      "other": "This workspace has reached a usage limit."
+    }
+  },
   "offlineQueue": {
     "errors": {
       "full_one": "{{count}} change is waiting to be sent and there is no room for more. Connect to send it first.",
