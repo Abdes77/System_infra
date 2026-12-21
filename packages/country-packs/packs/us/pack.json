@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "id": "us",
+  "kind": "country",
+  "countries": ["US"],
+  "version": "2026-12-21.5",
+  "checkedOn": "2026-12-21",
+  "name": {
+    "en": "United States"
+  },
+  "locale": {
+    "language": "en",
+    "numberLocale": "en-US",
+    "dateFormat": "MM/DD/YYYY",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "weekStart": 7
+  },
+  "fiscalYear": {
+    "defaultStartMonth": 1,
+    "allowedStartMonths": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  },
+  "invoice": {
+    "numbering": {
+      "gapFree": true,
+      "perEntity": true,
+      "perFiscalYear": true,
+      "suggestedPattern": "INV-{ENTITY}-{FY}-{seq:6}",
+      "creditNotes": "same_series"
+    },
+    "legalMentions": [
+      {
+        "id": "us-sales-tax",
+        "when": {
+          "fact": "categories",
+          "has": "S"
+        },
+        "text": {
+          "en": "Sales tax"
+        }
+      },
+      {
+        "id": "us-exempt-sale",
+        "when": {
+          "fact": "categories",
+          "has": "E"
+        },
+        "text": {
+          "en": "Exempt from sales tax"
+        }
+      }
+    ],
+    "requiredSellerFields": [],
+    "requiredBuyerFields": [
+      {
+        "when": {
+          "any": [
+            {
+              "fact": "categories",
+              "has": "S"
+            },
+            {
+              "fact": "categories",
+              "has": "E"
+            }
+          ]
+        },
+        "fields": ["region", "postalCode", "address"]
+      }
+    ]
+  },
+  "einvoice": {
+    "formats": [],
+    "default": null
+  },
+  "exports": [],
+  "sources": [
+    {
+      "topic": "Stripe product tax codes",
+      "source": "Stripe Tax, product tax codes list (docs.stripe.com/tax/tax-codes), read as the npm package @arraypress/stripe-tax-codes 2.0.0 (MIT), which copies Stripe's list",
+      "url": "https://www.npmjs.com/package/@arraypress/stripe-tax-codes",
+      "readOn": "2026-12-21",
+      "note": "docs.stripe.com was not reachable; the five codes were read in the package copy of the list"
+    },
+    {
+      "topic": "US sales tax regime, codes and exemption text",
+      "source": "Design part 14, P7 (the platform's own wording; no rate is kept, Stripe Tax rates every sale)",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    },
+    {
+      "topic": "States without a state sales tax (AK, DE, MT, NH, OR)",
+      "source": "State revenue departments",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    },
+    {
+      "topic": "chart of accounts",
+      "source": "The usual US small-business chart layout with four-digit classes (1000 assets to 9000 income tax); account names written for this platform",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    },
+    {
+      "topic": "economic nexus: 45 states and DC, thresholds in force in 2026 (cross-check)",
+      "source": "The economic-nexus table and its research notes (docs/research-2026-07.md, compiled from state revenue departments, the Sales Tax Institute guide of May 2026 and Avalara's tracker of April 2026) in the npm package @classytic/us-tax 0.1.1 (MIT), read as data; nothing copied",
+      "url": "https://www.npmjs.com/package/@classytic/us-tax",
+      "readOn": "2026-12-21",
+      "note": "state revenue department pages were not reachable; the amounts, counts and the count tests dropped by SD, LA, IN, NC, WY, UT, IL and KY were compared with this table; Puerto Rico is not in it"
+    },
+    {
+      "topic": "economic nexus: all states, DC and PR, start days, earlier versions, periods and measures",
+      "source": "State revenue departments (economic nexus notices and remote seller pages)",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    },
+    {
+      "topic": "Form 1099-NEC threshold",
+      "source": "IRS instructions for Forms 1099-MISC and 1099-NEC: $600 of nonemployee compensation for payments made in 2020 to 2025, $2,000 for payments made from 2026 (Pub. L. 119-21); 2020 is the first tax year of the revived Form 1099-NEC; payments by card are left out because the card processor reports them on Form 1099-K. Cross-checked with the data of the npm package @earndrift/ten99 0.1.0 (MIT), read as data; nothing copied",
+      "url": "https://www.npmjs.com/package/@earndrift/ten99",
+      "readOn": "2026-12-21",
+      "note": "irs.gov (https://www.irs.gov/instructions/i1099mec) was not reachable; the two amounts were compared with the package data; the 2020 start of the revived form is from memory"
+    },
+    {
+      "topic": "US invoice rules: no federal or state law requires a mention, seller field or e-invoice format on a sales invoice",
+      "source": "The platform's own choices (design part 14, P7); numbering is the platform's gap-free practice; the buyer ship-to fields are what the provider (Stripe Tax) needs to find the jurisdiction; locale and fiscal-year defaults are the usual US ones (January start, week from Sunday)",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    }
+  ]
+}

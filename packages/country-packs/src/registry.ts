@@ -3,15 +3,16 @@
 // unknown country answers `no_pack`, a missing or malformed one `no_country` (T14K maps them to
 // `no_country_pack` and `entity_country_missing`).
 import type { CountryPack, LayerPack } from './format.ts';
+import { US_PACK } from './packs/us.ts';
 import { type PackData, resolveLayers } from './resolve.ts';
 import { type PackIssue, validatePack } from './validate.ts';
 
 /**
  * The packs the platform ships, one line per pack: the pack object assembled from its JSON files
  * under `packs/<id>/` (the form T14CS01 settled, see docs/DECISIONS.md), layers listed like
- * countries. T14S adds `eu` and `se`, T14U adds `us`.
+ * countries. T14U ships `us`; T14S adds `eu` and `se` beside it.
  */
-export const PACKS: readonly unknown[] = Object.freeze([]);
+export const PACKS: readonly unknown[] = Object.freeze([US_PACK]);
 
 /** An issue of one input pack; `packId` is its `id` when that is a string, else `null`. */
 export type RegistryIssue = PackIssue & { packId: string | null };

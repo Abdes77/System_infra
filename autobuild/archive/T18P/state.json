@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-20T22:28:35Z",
+  "runner": "01Mqro96ybBgnXV7xn7Xji7U",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T18PS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T18PS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T02:19:41Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T03:01:55Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T03:50:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS05": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node tools/db/ensure.mjs && pnpm test --shard=1/2"
+      ],
+      "done_at": "2026-12-21T05:29:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T06:17:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T06:59:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS08": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T18PS09": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node tools/db/ensure.mjs && pnpm test --shard=2/2"
+      ],
+      "done_at": "2026-12-21T09:13:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS10": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T18PS11": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T18PS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T13:18:05Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T18PS01a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T01:38:32Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T18PS08a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "node tools/db/ensure.mjs && pnpm test --shard=2/2"
+      ],
+      "done_at": "2026-12-21T08:16:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T18PS10a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-21T10:26:10Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T18PS11a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T13:12:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T18PS01a",
+    "T18PS02",
+    "T18PS03",
+    "T18PS04",
+    "T18PS05",
+    "T18PS06",
+    "T18PS07",
+    "T18PS08a",
+    "T18PS09",
+    "T18PS10a",
+    "T18PS11a",
+    "T18PS12"
+  ],
+  "watchdog": "trig_01LFx2ZgDpbGTdr6y9Fwy9ie",
+  "runner_started_at": "2026-12-20T22:28:45Z",
+  "last_failure": {
+    "id": "T18PS11",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm accept:run --only verify --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only verify --strict\n\nfail       1001.1 s  verify\naccept: not passed: verify\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T18PS11.build.4.log",
+    "at": "2026-12-21T12:49:44Z"
+  },
+  "finished_at": "2026-12-21T13:18:21Z"
+}
