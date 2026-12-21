@@ -566,6 +566,20 @@ describe('evaluateCondition', () => {
     }
   });
 
+  it('throws TypeError for a hole in a sparse all or any list (review of T14CS08)', () => {
+    const fact = { fact: 'buyerEu', eq: true };
+    const holes = new Array(2) as Condition[];
+    holes[1] = fact;
+    expect(() => evaluateCondition({ all: holes }, FACTS)).toThrow(TypeError);
+    expect(() => evaluateCondition({ any: holes }, FACTS)).toThrow(TypeError);
+    expect(() => evaluateCondition({ all: new Array(1) } as Condition, FACTS)).toThrow(TypeError);
+    // short-circuit as before: the first deciding operand ends the walk
+    expect(evaluateCondition({ any: [fact, 7] } as unknown as Condition, FACTS)).toBe(true);
+    expect(evaluateCondition({ all: [{ not: fact }, 7] } as unknown as Condition, FACTS)).toBe(
+      false,
+    );
+  });
+
   it('reads only the named fact', () => {
     const extra = { ...FACTS, colour: 'red' } as PackFacts;
     expect(evaluateCondition({ fact: 'buyerEu', eq: true }, extra)).toBe(true);
@@ -703,6 +717,27 @@ describe('evaluateTaxReport', () => {
     ]) {
       const def = { ...DEF, boxes: [box] } as unknown as ReportDef;
       expect(() => amounts(def, [])).toThrow(TypeError);
+    }
+  });
+
+  it('throws TypeError for a hole in boxes, a formula list or a selector list (review of T14CS08)', () => {
+    const sum = (DEF as Extract<ReportDef, { kind: 'tax_return' }>).boxes[0];
+    const holed = new Array(2);
+    holed[1] = sum;
+    for (const boxes of [
+      holed,
+      [{ box: 'C', label: L, formula: { add: new Array(1), subtract: [] } }],
+      [
+        {
+          box: 'A',
+          label: L,
+          sign: 'debit',
+          sum: [{ role: 'sales_tax', categories: new Array(1) }],
+        },
+      ],
+    ]) {
+      const def = { ...DEF, boxes } as unknown as ReportDef;
+      expect(() => amounts(def, [fig('sales_tax', 100)])).toThrow(/^boxes\[\d\]: /);
     }
   });
 });

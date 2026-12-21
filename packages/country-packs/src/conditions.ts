@@ -146,9 +146,13 @@ function holds(c: unknown, facts: PackFacts, depth: number): boolean {
   if (only('all') || only('any')) {
     const list = member(c, keys[0] as string);
     if (!Array.isArray(list)) throw new TypeError(`${String(keys[0])} needs a list of conditions`);
-    return keys[0] === 'all'
-      ? list.every((x) => holds(x, facts, depth + 1))
-      : list.some((x) => holds(x, facts, depth + 1));
+    // By index, so that a hole of a sparse list is a condition that is not an object (`every` and
+    // `some` would skip it and answer `true` / `false`).
+    const all = keys[0] === 'all';
+    for (let i = 0; i < list.length; i++) {
+      if (holds(list[i], facts, depth + 1) !== all) return !all;
+    }
+    return all;
   }
   if (only('not')) return !holds(member(c, 'not'), facts, depth + 1);
   if (!only('fact', 'has') && !only('fact', 'eq')) {

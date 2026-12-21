@@ -50,8 +50,11 @@ function matches(selector: FigureSelector, figure: TaxFigure): boolean {
   return true;
 }
 
+/** A list of texts; by index, so that a hole of a sparse list fails (`every` would skip it). */
 function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((v) => typeof v === 'string');
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) if (typeof value[i] !== 'string') return false;
+  return true;
 }
 
 /**
@@ -130,9 +133,8 @@ export function evaluateTaxReport(
   if (def.rounding !== 'whole_units_toward_zero' && def.rounding !== 'minor_units') {
     throw new TypeError(`unknown rounding of a tax return: ${String(def.rounding)}`);
   }
-  def.boxes.forEach((box: unknown, i: number) => {
-    checkBox(box, i);
-  });
+  // By index, so that a hole of a sparse list is checked too (`forEach` would skip it).
+  for (let i = 0; i < def.boxes.length; i++) checkBox(def.boxes[i], i);
   if (!Array.isArray(figures)) throw new TypeError('evaluateTaxReport needs an array of figures');
   if (typeof currency !== 'string' || !isCurrency(currency)) {
     throw new RangeError(`not a currency code: ${String(currency)}`);
