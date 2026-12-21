@@ -1421,3 +1421,13 @@ A notice is a reminder mail the sweep claims once per tenant and key (track T06B
 2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
 3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
 4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
+
+## Read an exchange rate or a legal entity
+
+Track T14E (design `docs/design/part-14.md` section 10).
+
+- **A rate for a day.** `rateSourceFor(tenantId).rateOn({ from, to, day, rateType? })` from `@erp/server` (`packages/server/src/money/rates.ts`). It answers `{ rate, day, source, stale }` or `null`. `null` means there is no rate: ask the user for one; never invent a rate or fall back to 1. A rate is a string; convert with `convertAmount` of `@erp/money`, never with a JS number. The answer may be read outside the posting transaction; the document stores the rate it used. A caller that already holds a tenant handle passes `{ db }` as `deps`; the handle must belong to the same tenant.
+- **Totals in one currency.** `records.totals` with `convert`, or `convertEntries` of `@erp/money` over a store result taken with `moneyCounts: true`. For dashboards and mixed views, not for a ledger figure.
+- **A legal entity.** Import from `@erp/records/entities`: `listEntities`, `getEntity`, `defaultEntity`, `entitiesIn` (many ids in one transaction), `ensureDefaultEntity` and `lockEntityCurrency`. A workspace may have no default entity for a while; handle `null`.
+- **In a posting transaction** call `lockEntityCurrency(tx, entityId)` for the entity's first posting; from then on its base currency cannot change. Entities are never deleted; do not set an archived entity on a new record.
+- **Digits.** `currencyDigits(code)` of `@erp/money`; nothing else decides them.
