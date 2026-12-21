@@ -34,11 +34,11 @@
     "Q21.49": "The device page: deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026); nothing of it is built; the acceptance checks it",
     "Q21.50": "docs/contracts/permissions.md gains §5.5 (the next free number of §5) with the wording of design section 6, its - CONTRACT line in docs/DECISIONS.md and the review report of T21CS09",
     "Q21.51": "Isolation: server cases T21C 1 to 4 in packages/server/test/offline/check.test.ts and the isolation input of offline.check (K1 one more tenant procedure); cases 5 to 13 and the work flow as unit and API-level tests (no browser, chain B)",
-    "Q21.52": "KV1 offline start (p95 at most 1,500 ms, production build): browser-only, recorded not measured (no new browser tests, chain B rule)",
-    "Q21.53": "KV2 exactly once at API level against the real server: 300 offline changes against 30 concurrent changes of a colleague (10 same-field): 0 lost, 0 applied twice, exactly 10 conflicts, all sent within 60 s",
-    "Q21.54": "KV3 at rest, wipes, window, identity: 0 marker strings in any store and every case passing, as unit and API-level tests (no browser, chain B)",
-    "Q21.55": "KV4 offline.check p95 at most 300 ms for 500 items over 10 types (50 calls), packages/server/test/offline/check-timing.ts",
-    "Q21.56": "KV5: 2,000 rows of one type downloaded and sealed in at most 15 s; a colleague's change of a working-set row stored within 20 s with the feed on (poll period plus measured processing)",
+    "Q21.52": "KOF1 offline start (p95 at most 1,500 ms, production build): browser-only, recorded not measured (no new browser tests, chain B rule)",
+    "Q21.53": "KOF2 exactly once at API level against the real server: 300 offline changes against 30 concurrent changes of a colleague (10 same-field): 0 lost, 0 applied twice, exactly 10 conflicts, all sent within 60 s",
+    "Q21.54": "KOF3 at rest, wipes, window, identity: 0 marker strings in any store and every case passing, as unit and API-level tests (no browser, chain B)",
+    "Q21.55": "KOF4 offline.check p95 at most 300 ms for 500 items over 10 types (50 calls), packages/server/test/offline/check-timing.ts",
+    "Q21.56": "KOF5: 2,000 rows of one type downloaded and sealed in at most 15 s; a colleague's change of a working-set row stored within 20 s with the feed on (poll period plus measured processing)",
     "Q21.57": "tools/kpi/offline.mjs (pnpm kpi:offline, suite kpi:offline within the acceptance time budget) runs the non-browser harnesses, writes autobuild/kpi.json and docs/KPI_LOG.md, --gate exits 1 on a measured miss; K6 shell growth at most 10 kB",
     "Q21.58": "Accessibility of the three pages: deferred with the screens (autobuild/UI_DEFERRED.md); pnpm test:a11y passes unchanged",
     "Q21.59": "docs/HUMAN_TODO.md gets the two lines of design section 8; the browser facts are checked in vendor documentation when reachable, else kept and noted on the first line",
@@ -50,84 +50,84 @@
       "name": "Tenant isolation leaks",
       "target": "0 leaks; one more tenant procedure than at the plan commit (offline.check), all covered; cases T21C 1 to 13 present and passing",
       "how": "pnpm kpi:k1 --gate in the strict acceptance run, the coverage comparison with autobuild/kpi.json at the plan commit, the case-title check",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate (no matrix of procedure grants exists on main; the grant row of offline.check is the case 'T21C grants:' of check.test.ts, as T21B did)",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     },
     {
-      "id": "KV1",
+      "id": "KOF1",
       "name": "Offline start",
       "target": "p95 at most 1,500 ms (15 runs, a list of 50 rows, production build, network off)",
       "how": "not measured: browser-only and no new browser tests (chain B rule); kpi:offline records it as not measured and does not judge it",
-      "step": "T21CS14"
+      "step": "T21CS14a"
     },
     {
-      "id": "KV2",
+      "id": "KOF2",
       "name": "Exactly once",
       "target": "0 lost, 0 applied twice, exactly the 10 same-field conflicts, all sent within 60 s",
       "how": "pnpm kpi:offline --gate (API-level harness packages/server/test/offline/replay-kv2.ts against the real server)",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     },
     {
-      "id": "KV3",
+      "id": "KOF3",
       "name": "At rest, wipes, window, identity",
       "target": "0 marker strings; 100 % of the cases",
-      "how": "unit and API-level tests T21C 5 to 13 and work inside pnpm verify (no browser, chain B), read from the gate verify report; T21CS15 records the reading",
-      "step": "T21CS15"
+      "how": "unit and API-level tests T21C 5 to 13 and work inside pnpm verify (no browser, chain B), read from the gate verify report; T21CS15a records the reading",
+      "step": "T21CS15a"
     },
     {
-      "id": "KV4",
+      "id": "KOF4",
       "name": "offline.check speed",
       "target": "p95 at most 300 ms, 500 items over 10 types (50 calls)",
       "how": "pnpm kpi:offline --gate (packages/server/test/offline/check-timing.ts)",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     },
     {
-      "id": "KV5",
+      "id": "KOF5",
       "name": "Working sets",
       "target": "2,000 rows downloaded and sealed in at most 15 s; a colleague's change stored within 20 s with the feed on",
       "how": "pnpm kpi:offline --gate (packages/server/test/offline/workset-kv5.ts)",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target; shell growth at most 10 kB compressed against the plan commit",
-      "how": "pnpm kpi:k6 and the comparison checks of T21CS09b and T21CS15 (against the larger reading at the plan commit and at the merge base)",
-      "step": "T21CS15"
+      "how": "pnpm kpi:k6 and the comparison checks of T21CS09e and T21CS15a (against the larger reading at the plan commit and at the merge base)",
+      "step": "T21CS15a"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, unchanged (no browser test added)",
       "how": "suite test:e2e of the strict acceptance run; test:pwa likewise",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical (existing screens; the new pages are deferred)",
       "how": "suite test:a11y of the strict acceptance run",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     },
     {
       "id": "K3K5K7",
       "name": "List speed, signup time, fixtures open",
       "target": "not worse than autobuild/kpi.json at the plan commit",
-      "how": "pnpm kpi:k3, kpi:k5, kpi:k7 and the comparison check of T21CS15",
-      "step": "T21CS15"
+      "how": "pnpm kpi:k3, kpi:k5, kpi:k7 and the comparison check of T21CS15a",
+      "step": "T21CS15a"
     },
     {
       "id": "K4",
       "name": "Failed requests during an upgrade",
       "target": "not run: the track adds no migration and no online step",
       "how": "the step checks that no migration was added (merge-base comparison); docs/DECISIONS.md",
-      "step": "T21CS15"
+      "step": "T21CS15a"
     }
   ],
   "milestones": [
@@ -284,13 +284,13 @@
       ]
     },
     {
-      "id": "T21CS02a",
+      "id": "T21CS02b",
       "title": "erp-device version 2, the offline key, wrap, the stamp and the window",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The key that opens a copy without the server and the upgrade of a database holding real users' copies: judgment on Web Crypto, IndexedDB upgrades and the clock guard, so opus at high, independently reviewed on opus in place of fable. Re-run of T21CS02 unchanged: its four gates failed only because pnpm verify passed the 1,000 s limit on this machine (owner rule of 18 December 2026).",
+      "why": "The key that opens a copy without the server and the upgrade of a database holding real users' copies: judgment on Web Crypto, IndexedDB upgrades and the clock guard, so opus at high, independently reviewed on opus in place of fable. Re-run of T21CS02b unchanged: its four gates failed only because pnpm verify passed the 1,000 s limit on this machine (owner rule of 18 December 2026). Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
         "T21CS01"
       ],
@@ -300,8 +300,13 @@
         "Q21.35"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS02b.md && f=autobuild/reports/T21CS02b.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 600
         },
         "grep -qE \"DEVICE_DB_VERSION = 2\\b\" packages/runtime/src/device/format.ts && grep -qE \"QUEUE_FORMAT = 1\\b\" packages/runtime/src/device/format.ts && grep -q \"OFFLINE_ROWS_CAP_BYTES\" packages/runtime/src/device/format.ts && for f in enrollDevice loadGrant saveStamp noteSeen wrapDeviceKey unwrapDeviceKey windowOpen forgetGrant; do grep -qE \"export (async )?function $f\" packages/runtime/src/offline-app/grant.ts || { echo \"grant.ts lacks $f\"; exit 1; }; done && grep -qE \"generateKey\\(\" packages/runtime/src/offline-app/grant.ts && grep -q \"offline-app/index.ts\" packages/runtime/src/index.ts",
@@ -415,25 +420,31 @@
         "packages/server/test/offline/computed-filters.test.ts",
         "packages/server/test/isolation/offline.test.ts",
         "packages/server/test/offline/check.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS03",
+      "id": "T21CS03a",
       "title": "The queue on IndexedDB (idb-queue.ts)",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "An adapter of a fixed interface (T21A's QueueStorage, whose memory implementation and tests are the reference) with sealing helpers T21CS02 made; the brief fixes every decision and the test list, and an opus reviewer checks atomicity and sealing.",
+      "why": "An adapter of a fixed interface (T21A's QueueStorage, whose memory implementation and tests are the reference) with sealing helpers T21CS02b made; the brief fixes every decision and the test list, and an opus reviewer checks atomicity and sealing. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS02a"
+        "T21CS02b"
       ],
       "covers": [
         "Q21.36"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS03a.md && f=autobuild/reports/T21CS03a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 600
         },
         "grep -qE \"export function idbQueueStorage\" packages/runtime/src/offline-app/idb-queue.ts && grep -q \"QUEUE_READERS\" packages/runtime/src/offline-app/idb-queue.ts && grep -q \"idbQueueStorage\" packages/runtime/src/offline-app/index.ts",
@@ -541,18 +552,19 @@
         "packages/server/test/offline/check.test.ts",
         "packages/runtime/test/offline-app/grant.test.ts",
         "packages/runtime/test/offline-app/upgrade.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS04",
+      "id": "T21CS04a",
       "title": "Reads without a connection, the overlay, and the connection in the runtime",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Changes the four reads every block uses, with an order of fall-backs, TanStack Query network modes and a select that must keep the cache to server answers; judgment across the data layer, so opus at high with an opus review.",
+      "why": "Changes the four reads every block uses, with an order of fall-backs, TanStack Query network modes and a select that must keep the cache to server answers; judgment across the data layer, so opus at high with an opus review. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS02a"
+        "T21CS02b"
       ],
       "covers": [
         "Q21.39",
@@ -560,8 +572,13 @@
         "Q21.41"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS04a.md && f=autobuild/reports/T21CS04a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/data packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device packages/i18n",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/data packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device packages/i18n --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
         "test -f packages/runtime/src/offline-app/runtime.ts && grep -q \"OfflineReadSource\" packages/runtime/src/offline-app/runtime.ts && grep -rqF \"'OFFLINE'\" packages/runtime/src/data packages/runtime/src/offline-app && grep -q \"offline\" packages/runtime/src/data/queries.ts && grep -q \"followConnection\" packages/runtime/src/data/cache.ts && grep -q \"networkMode\" packages/runtime/src/data/cache.ts packages/runtime/src/data/queries.ts packages/runtime/src/data/RuntimeDataProvider.tsx && grep -q \"overlayList\" packages/runtime/src/data/RuntimeDataProvider.tsx",
@@ -672,26 +689,32 @@
         "packages/runtime/test/offline-app/grant.test.ts",
         "packages/runtime/test/offline-app/upgrade.test.ts",
         "packages/runtime/test/offline-app/idb-queue.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS05",
+      "id": "T21CS05a",
       "title": "Write first: every save of an enrolled device goes through the queue",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The provider side of a contract the brief fixes in full (answers, rejections, merged items) against a fake submit, with an explicit test list and the unchanged T03 tests as the proof; an opus reviewer at high checks the no-grant path and the cache.",
+      "why": "The provider side of a contract the brief fixes in full (answers, rejections, merged items) against a fake submit, with an explicit test list and the unchanged T03 tests as the proof; an opus reviewer at high checks the no-grant path and the cache. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS03",
-        "T21CS04"
+        "T21CS03a",
+        "T21CS04a"
       ],
       "covers": [
         "Q21.37"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS05a.md && f=autobuild/reports/T21CS05a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/data packages/runtime/test/offline packages/runtime/test/offline-app",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/data packages/runtime/test/offline packages/runtime/test/offline-app --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
         "grep -q \"submit\" packages/runtime/src/offline-app/runtime.ts && grep -q \"SubmitAnswer\" packages/runtime/src/offline-app/runtime.ts && grep -qE \"writes(\\?)?\\.(submit|active)\" packages/runtime/src/data/RuntimeDataProvider.tsx",
@@ -804,25 +827,31 @@
         "packages/runtime/test/offline-app/upgrade.test.ts",
         "packages/runtime/test/offline-app/idb-queue.test.ts",
         "packages/runtime/test/data/offline-reads.test.tsx"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS06",
+      "id": "T21CS06a",
       "title": "Replay in the app: the binding of the queue (binding.ts)",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Concurrency across tabs (one writer under a Web Lock, a channel), the server-confirmed profile before every replay and the only sender of queued writes: a mistake sends another user's changes, loses one or sends twice, so opus at high with an independent opus review in place of fable.",
+      "why": "Concurrency across tabs (one writer under a Web Lock, a channel), the server-confirmed profile before every replay and the only sender of queued writes: a mistake sends another user's changes, loses one or sends twice, so opus at high with an independent opus review in place of fable. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS05"
+        "T21CS05a"
       ],
       "covers": [
         "Q21.38"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS06a.md && f=autobuild/reports/T21CS06a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/offline packages/runtime/test/feed-tabs.test.ts packages/runtime/test/feed.test.ts packages/runtime/test/data",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/offline packages/runtime/test/feed-tabs.test.ts packages/runtime/test/feed.test.ts packages/runtime/test/data --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
         "grep -qE \"export (async )?function startOffline\" packages/runtime/src/offline-app/binding.ts && grep -q \"erp.offline.\" packages/runtime/src/offline-app/binding.ts && grep -q \"createReplayer\" packages/runtime/src/offline-app/binding.ts && grep -q \"idbQueueStorage\" packages/runtime/src/offline-app/binding.ts && grep -qE \"me\\.get\\(\" packages/runtime/src/offline-app/binding.ts && grep -qE \"export function pageLocks\" packages/runtime/src/data/feed.ts && grep -qE \"export function pageChannel\" packages/runtime/src/data/feed.ts && test -f packages/runtime/test/tabs-fakes.ts && ! grep -qE \"^class Fake(Locks|Channel)\" packages/runtime/test/feed-tabs.test.ts && ! grep -qE \"function (createReplayer|classify)\\b\" packages/runtime/src/offline-app/binding.ts",
@@ -935,26 +964,32 @@
         "packages/runtime/test/offline-app/idb-queue.test.ts",
         "packages/runtime/test/data/offline-reads.test.tsx",
         "packages/runtime/test/data/write-first.test.tsx"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS07",
+      "id": "T21CS07a",
       "title": "Working sets: download and sealed storage (workset.ts)",
       "milestone": "M4",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Paging, chunking and sealing against interfaces T21CS02 fixed and a brief that names every rule (digests, cap, deletion); the test list is explicit and an opus reviewer checks sealing, stripping and atomic replacement, so sonnet at high.",
+      "why": "Paging, chunking and sealing against interfaces T21CS02b fixed and a brief that names every rule (digests, cap, deletion); the test list is explicit and an opus reviewer checks sealing, stripping and atomic replacement, so sonnet at high. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS02a",
-        "T21CS04"
+        "T21CS02b",
+        "T21CS04a"
       ],
       "covers": [
         "Q21.42"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS07a.md && f=autobuild/reports/T21CS07a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/device",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/device --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 600
         },
         "grep -qE \"export function createWorkingSets\" packages/runtime/src/offline-app/workset.ts && grep -q \"replaceRows\" packages/runtime/src/offline-app/workset.ts && grep -q \"OFFLINE_ROWS_CAP_BYTES\" packages/runtime/src/offline-app/workset.ts && grep -q \"stripRow\" packages/runtime/src/offline-app/workset.ts && test \"$(grep -rn \"function stripRow\" packages/runtime/src | wc -l)\" = 1",
@@ -1065,26 +1100,32 @@
         "packages/runtime/test/data/offline-reads.test.tsx",
         "packages/runtime/test/data/write-first.test.tsx",
         "packages/runtime/test/offline-app/binding.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS08",
+      "id": "T21CS08a",
       "title": "Working sets: freshness, the window renewal and their binding",
       "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Timers, the change feed, the one path that renews the window and re-checks that decide which stored rows stay visible, and the hand-off of grant states to the wipe rules: judgment in scheduling and correctness, so opus at high with an opus review.",
+      "why": "Timers, the change feed, the one path that renews the window and re-checks that decide which stored rows stay visible, and the hand-off of grant states to the wipe rules: judgment in scheduling and correctness, so opus at high with an opus review. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS06",
-        "T21CS07"
+        "T21CS06a",
+        "T21CS07a"
       ],
       "covers": [
         "Q21.43"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS08a.md && f=autobuild/reports/T21CS08a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/device packages/runtime/test/data",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/device packages/runtime/test/data --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
         "grep -q \"recheckAll\" packages/runtime/src/offline-app/workset.ts && grep -q \"onFeedAnswer\" packages/runtime/src/offline-app/workset.ts && grep -rq \"WORKSET_RESYNC_MIN_MS\" packages/runtime/src/offline-app && grep -rq \"WORKSET_RECHECK_MS\" packages/runtime/src/offline-app && grep -rq \"WORKSET_DOWNLOAD_MS\" packages/runtime/src/offline-app && grep -q \"onFeed\" packages/runtime/src/offline-app/binding.ts && grep -q \"syncNow\" packages/runtime/src/offline-app/binding.ts && ! grep -rn \"createFeedPoller\" packages/runtime/src/offline-app",
@@ -1196,25 +1237,31 @@
         "packages/runtime/test/data/write-first.test.tsx",
         "packages/runtime/test/offline-app/binding.test.ts",
         "packages/runtime/test/offline-app/workset.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS09a",
+      "id": "T21CS09d",
       "title": "The start without a connection in the runtime (bootOffline)",
       "milestone": "M5",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Extends T13A's boot so a copy shows without the server, within the window and the clock guard: a sign-in-like decision, so opus at high with an independent opus review in place of fable.",
+      "why": "Extends T13A's boot so a copy shows without the server, within the window and the clock guard: a sign-in-like decision, so opus at high with an independent opus review in place of fable. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS02a"
+        "T21CS02b"
       ],
       "covers": [
         "Q21.44"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS09d.md && f=autobuild/reports/T21CS09d.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/device packages/runtime/test/offline-app",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/device packages/runtime/test/offline-app --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 600
         },
         "grep -qE \"export (async )?function bootOffline\" packages/runtime/src/device/boot-offline.ts && grep -q \"noteSeen\" packages/runtime/src/device/boot-offline.ts && grep -q \"windowOpen\" packages/runtime/src/device/boot-offline.ts && grep -qE \"offline\\??:\" packages/runtime/src/device/boot.ts",
@@ -1336,28 +1383,34 @@
         "packages/runtime/test/offline-app/binding.test.ts",
         "packages/runtime/test/offline-app/workset.test.ts",
         "packages/runtime/test/offline-app/workset-fresh.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS09b",
+      "id": "T21CS09e",
       "title": "The app: offline start, one connection, the policy, and the binding",
       "milestone": "M5",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Wires the start, the router, the API client, two query clients and a lazily loaded binding in the app; judgment on the session without the server and on the shell size, so opus at high with an independent opus review in place of fable.",
+      "why": "Wires the start, the router, the API client, two query clients and a lazily loaded binding in the app; judgment on the session without the server and on the shell size, so opus at high with an independent opus review in place of fable. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS06",
-        "T21CS08",
-        "T21CS09a"
+        "T21CS06a",
+        "T21CS08a",
+        "T21CS09d"
       ],
       "covers": [
         "Q21.39",
         "Q21.44"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS09e.md && f=autobuild/reports/T21CS09e.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test apps/client/test packages/runtime/test/device packages/runtime/test/offline-app",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test apps/client/test packages/runtime/test/device packages/runtime/test/offline-app --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
         "grep -qE \"export (async )?function startOfflineApp\" apps/client/src/offline.ts && grep -q \"/api/health\" apps/client/src/offline.ts && grep -q \"policy\" apps/client/src/offline.ts && grep -q \"recheckAll\" apps/client/src/offline.ts && grep -q \"wrapDeviceKey\" apps/client/src/offline.ts && grep -rq \"noteSeen\" apps/client/src/offline.ts packages/runtime/src/offline-app/runtime.ts && grep -q \"bootOffline\" apps/client/src/device.ts && grep -q \"ensureQueryData\" apps/client/src/router.tsx && grep -rqE \"import\\(['\\\"]\\./binding\" packages/runtime/src/offline-app && ! grep -rqE \"import\\(['\\\"]@erp/runtime\" apps/client/src",
@@ -1487,28 +1540,34 @@
         "packages/runtime/test/offline-app/workset.test.ts",
         "packages/runtime/test/offline-app/workset-fresh.test.ts",
         "packages/runtime/test/device/boot-offline.test.tsx"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS09c",
+      "id": "T21CS09f",
       "title": "The frozen clause permissions 5.5 and its record line",
       "milestone": "M5",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The wording is given in the brief and the record line comes from pnpm contract:record, so sonnet at medium; the frozen-contract change is independently reviewed on opus at high in place of fable.",
+      "why": "The wording is given in the brief and the record line comes from pnpm contract:record, so sonnet at medium; the frozen-contract change is independently reviewed on opus at high in place of fable. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS09b"
+        "T21CS09e"
       ],
       "covers": [
         "Q21.50"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS09f.md && f=autobuild/reports/T21CS09f.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
         {
           "cmd": "node tools/checks/frozen.mjs",
           "timeout_s": 120
         },
-        "grep -qE \"^- \\*\\*5\\.[0-9]+\\*\\* Showing a device copy without a connection\" docs/contracts/permissions.md && grep -q \"it offers no way to\" docs/contracts/permissions.md && grep -qE \"^- CONTRACT .*docs/contracts/permissions.md.*5\\.[0-9]+.*autobuild/reports/T21CS09c.review.md\" docs/DECISIONS.md && b=$(git merge-base HEAD origin/main) && test \"$(git diff --numstat $b -- docs/contracts | awk '{print $3}')\" = \"docs/contracts/permissions.md\" && git diff --numstat $b -- docs/contracts/permissions.md | awk '$2 != 0 { print \"lines removed from permissions.md\"; exit 1 }'",
+        "grep -qE \"^- \\*\\*5\\.[0-9]+\\*\\* Showing a device copy without a connection\" docs/contracts/permissions.md && grep -q \"it offers no way to\" docs/contracts/permissions.md && grep -qE \"^- CONTRACT .*docs/contracts/permissions.md.*5\\.[0-9]+.*autobuild/reports/T21CS09f.review.md\" docs/DECISIONS.md && b=$(git merge-base HEAD origin/main) && test \"$(git diff --numstat $b -- docs/contracts | awk '{print $3}')\" = \"docs/contracts/permissions.md\" && git diff --numstat $b -- docs/contracts/permissions.md | awk '$2 != 0 { print \"lines removed from permissions.md\"; exit 1 }'",
         "! grep -rn \"enrollDevice\" apps/client/src || { echo \"enrollDevice has a caller in the app: no enrolment until the offline notice exists (permissions 5.5)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$(git diff --name-only $b -- e2e playwright.config.ts playwright.pwa.config.ts playwright.perf.config.ts; git ls-files --others --exclude-standard -- e2e)\" || { echo \"a browser test or a Playwright configuration changed against the merge base (chain B: no new browser tests)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$( (git diff --name-only --diff-filter=A $b -- apps packages; git ls-files --others --exclude-standard -- apps packages) | grep -E '\\.tsx$' | grep -vE '/test/')\" || { echo \"a new .tsx file outside the tests (no new screen until the owner mockups)\"; exit 1; }",
@@ -1588,26 +1647,32 @@
         "apps",
         "packages",
         "package.json"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS10",
+      "id": "T21CS10a",
       "title": "The wipe rules of design 2.16 and signing out",
       "milestone": "M6",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Sign-out, refused sessions and revocations decide what stays readable on a shared or lost device and whether user work is lost: security judgment per trigger and per caller, so opus at high with an independent opus review in place of fable.",
+      "why": "Sign-out, refused sessions and revocations decide what stays readable on a shared or lost device and whether user work is lost: security judgment per trigger and per caller, so opus at high with an independent opus review in place of fable. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS09b"
+        "T21CS09e"
       ],
       "covers": [
         "Q21.45",
         "Q21.46"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS10a.md && f=autobuild/reports/T21CS10a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/device apps/client/test packages/i18n",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/device apps/client/test packages/i18n --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
         "test -f packages/runtime/src/offline-app/wipe.ts && for f in wipeOnSignOut wipeOnUnauthenticated applyGrant wipeOnPermissions wipeOtherProfiles wipeOnFormat; do grep -qE \"export (async )?function $f\" packages/runtime/src/offline-app/wipe.ts || { echo \"wipe.ts lacks $f\"; exit 1; }; done && grep -q \"deviceRevoke\" apps/client/src/api.ts && grep -qE \"Promise<boolean>\" apps/client/src/api.ts && grep -q \"NOT_FOUND\" packages/runtime/src/offline-app/binding.ts packages/runtime/src/offline-app/wipe.ts && grep -rq \"wipeOnPermissions\" packages/runtime/src/offline-app/binding.ts && node -e 'const en=require(\"./packages/i18n/locales/en.json\");const s=en.offline&&en.offline.signOut;if(!s||typeof s.question_one!==\"string\"||typeof s.question_other!==\"string\")throw new Error(\"en.json lacks offline.signOut.question_one/_other\")'",
@@ -1729,7 +1794,8 @@
         "packages/runtime/test/offline-app/workset-fresh.test.ts",
         "packages/runtime/test/device/boot-offline.test.tsx",
         "apps/client/test/offline-start.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T21CS11",
@@ -1865,30 +1931,35 @@
       "skip_verify": true
     },
     {
-      "id": "T21CS12",
+      "id": "T21CS12a",
       "title": "The offline cases of design 5.2 at unit and API level (no browser)",
       "milestone": "M7",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Turns the spec's browser cases into tests that must really attack the at-rest, identity, window and replay rules against the real server; choosing what to assert is judgment, and repairs may follow, so opus at high with an opus review.",
+      "why": "Turns the spec's browser cases into tests that must really attack the at-rest, identity, window and replay rules against the real server; choosing what to assert is judgment, and repairs may follow, so opus at high with an opus review. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS10"
+        "T21CS10a"
       ],
       "covers": [
         "Q21.51",
         "Q21.54"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS12a.md && f=autobuild/reports/T21CS12a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline-app packages/server/test/offline",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/data packages/runtime/test/device packages/server/test/offline apps/client/test --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
         "for f in packages/runtime/test/offline-app/at-rest.test.ts packages/runtime/test/offline-app/identity.test.ts packages/runtime/test/offline-app/window.test.ts packages/server/test/offline/replay.test.ts packages/server/test/offline/runtime-api.ts; do test -f $f || { echo \"missing $f\"; exit 1; }; done",
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const all=(r.testResults||[]).flatMap(t=>t.assertionResults||[]);const need=process.argv.slice(1);const bad=need.filter(n=>!all.some(a=>a.status===\"passed\"&&String(a.title).startsWith(\"T21C \"+n+\":\")));if(bad.length){console.error(\"no passed test in the gate verify report titled: \"+bad.map(n=>\"T21C \"+n+\":\").join(\", \"));process.exit(1)}console.log(\"passed: \"+need.map(n=>\"T21C \"+n+\":\").join(\" \"))' 1 2 3 4 5 6 7 8 9 10 11 12 13 work",
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const want=JSON.parse(process.argv[1]);const bad=[];for(const [f,ms] of Object.entries(want)){const t=(r.testResults||[]).find(x=>String(x.name).endsWith(f));if(!t){bad.push(f+\": not in the gate verify report\");continue}const d=Math.round(t.endTime-t.startTime);console.log(f+\": \"+d+\" ms (budget \"+ms+\" ms)\");if(d>ms)bad.push(f+\" took \"+d+\" ms, over its \"+ms+\" ms\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}' '{\"packages/runtime/test/offline-app/at-rest.test.ts\": 20000, \"packages/runtime/test/offline-app/identity.test.ts\": 20000, \"packages/runtime/test/offline-app/window.test.ts\": 20000, \"packages/server/test/offline/replay.test.ts\": 30000}'",
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const files=JSON.parse(process.argv[1]);let sum=0;const missing=[];for(const f of files){const t=(r.testResults||[]).find(x=>String(x.name).endsWith(f));if(!t){missing.push(f);continue}sum+=t.endTime-t.startTime}if(missing.length){console.error(\"not in the gate verify report: \"+missing.join(\", \"));process.exit(1)}console.log(\"T21C new test files: \"+Math.round(sum/1000)+\" s of 90 s\");if(sum>90000)process.exit(1)' '[\"packages/server/test/offline/check.test.ts\", \"packages/runtime/test/offline-app/grant.test.ts\", \"packages/runtime/test/offline-app/upgrade.test.ts\", \"packages/runtime/test/offline-app/idb-queue.test.ts\", \"packages/runtime/test/data/offline-reads.test.tsx\", \"packages/runtime/test/data/write-first.test.tsx\", \"packages/runtime/test/offline-app/binding.test.ts\", \"packages/runtime/test/offline-app/workset.test.ts\", \"packages/runtime/test/offline-app/workset-fresh.test.ts\", \"packages/runtime/test/device/boot-offline.test.tsx\", \"apps/client/test/offline-start.test.ts\", \"packages/runtime/test/offline-app/wipe.test.ts\", \"apps/client/test/sign-out.test.ts\", \"apps/client/test/sw-navigate.test.ts\", \"packages/runtime/test/offline-app/at-rest.test.ts\", \"packages/runtime/test/offline-app/identity.test.ts\", \"packages/runtime/test/offline-app/window.test.ts\", \"packages/server/test/offline/replay.test.ts\"]'",
-        "grep -qE \"^Repairs:\" autobuild/reports/T21CS12.md",
+        "grep -qE \"^Repairs:\" autobuild/reports/T21CS12a.md",
         "b=$(git merge-base HEAD origin/main) && test -z \"$(git diff --name-only $b -- e2e playwright.config.ts playwright.pwa.config.ts playwright.perf.config.ts; git ls-files --others --exclude-standard -- e2e)\" || { echo \"a browser test or a Playwright configuration changed against the merge base (chain B: no new browser tests)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$( (git diff --name-only --diff-filter=A $b -- apps packages; git ls-files --others --exclude-standard -- apps packages) | grep -E '\\.tsx$' | grep -vE '/test/')\" || { echo \"a new .tsx file outside the tests (no new screen until the owner mockups)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$(git diff --name-only --diff-filter=A $b -- packages/db/migrations; git ls-files --others --exclude-standard -- packages/db/migrations)\" || { echo \"a migration was added (the track adds none)\"; exit 1; }",
@@ -2004,19 +2075,20 @@
         "packages/runtime/test/offline-app/wipe.test.ts",
         "apps/client/test/sign-out.test.ts",
         "apps/client/test/sw-navigate.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS13",
+      "id": "T21CS13a",
       "title": "Harden the whole offline flow against design 5.4, and the threat model rows",
       "milestone": "M7",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "The end-to-end security pass of enrolment, the offline start, replay and the wipes; finding what is missing is judgment, so opus at high, with an independent opus review of the whole flow in place of fable.",
+      "why": "The end-to-end security pass of enrolment, the offline start, replay and the wipes; finding what is missing is judgment, so opus at high, with an independent opus review of the whole flow in place of fable. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS12",
-        "T21CS09c",
+        "T21CS12a",
+        "T21CS09f",
         "T21CS11"
       ],
       "covers": [
@@ -2025,8 +2097,13 @@
         "Q21.60"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS13a.md && f=autobuild/reports/T21CS13a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device packages/server/test/offline packages/server/test/device apps/client/test",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device packages/runtime/test/data packages/server/test/offline packages/server/test/device apps/client/test --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 1200
         },
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const all=(r.testResults||[]).flatMap(t=>t.assertionResults||[]);const need=process.argv.slice(1);const bad=need.filter(n=>!all.some(a=>a.status===\"passed\"&&String(a.title).startsWith(\"T21C \"+n+\":\")));if(bad.length){console.error(\"no passed test in the gate verify report titled: \"+bad.map(n=>\"T21C \"+n+\":\").join(\", \"));process.exit(1)}console.log(\"passed: \"+need.map(n=>\"T21C \"+n+\":\").join(\" \"))' 1 2 3 4 5 6 7 8 9 10 11 12 13 work",
@@ -2049,7 +2126,7 @@
           "timeout_s": 900
         },
         "for w in \"stolen enrolled device\" \"clock set back\" \"shared browser\" \"XSS\"; do grep -qi \"Offline.*$w\" docs/THREAT_MODEL.md || { echo \"THREAT_MODEL lacks the offline row on $w\"; exit 1; }; done",
-        "for l in \"Repairs:\" \"Open findings closed:\" \"Later briefs:\"; do grep -qF \"$l\" autobuild/reports/T21CS13.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "for l in \"Repairs:\" \"Open findings closed:\" \"Later briefs:\"; do grep -qF \"$l\" autobuild/reports/T21CS13a.md || { echo \"report lacks $l\"; exit 1; }; done",
         "! grep -rnE \"exportKey|extractable: *true|console\\.\" packages/runtime/src/offline-app 2>/dev/null",
         "! grep -rn \"enrollDevice\" apps/client/src || { echo \"enrollDevice has a caller in the app: no enrolment until the offline notice exists (permissions 5.5)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$(git diff --name-only $b -- e2e playwright.config.ts playwright.pwa.config.ts playwright.perf.config.ts; git ls-files --others --exclude-standard -- e2e)\" || { echo \"a browser test or a Playwright configuration changed against the merge base (chain B: no new browser tests)\"; exit 1; }",
@@ -2146,19 +2223,20 @@
         "packages/server/test/offline/harden.test.ts",
         "packages/server/test/offline/computed-filters.test.ts",
         "packages/server/test/isolation/offline.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS14",
-      "title": "Measurements: pnpm kpi:offline without a browser (KV2, KV4, KV5; KV1 not measured)",
+      "id": "T21CS14a",
+      "title": "Measurements: pnpm kpi:offline without a browser (KOF2, KOF4, KOF5; KOF1 not measured)",
       "milestone": "M7",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Timing harnesses and a KPI command after a written exemplar (tools/kpi/device.mjs) with fixed targets; medium effort is enough, and an opus review at medium checks that the harnesses measure what the KPIs say.",
+      "why": "Timing harnesses and a KPI command after a written exemplar (tools/kpi/device.mjs) with fixed targets; medium effort is enough, and an opus review at medium checks that the harnesses measure what the KPIs say. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS09b",
-        "T21CS12"
+        "T21CS09e",
+        "T21CS12a"
       ],
       "covers": [
         "Q21.52",
@@ -2168,18 +2246,23 @@
         "Q21.57"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS14a.md && f=autobuild/reports/T21CS14a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "pnpm test tools/kpi/test/offline.test.ts",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/offline.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 300
         },
         {
           "cmd": "pnpm kpi:offline --gate",
           "timeout_s": 900
         },
-        "node -e 'const k=require(\"./autobuild/kpi.json\");for(const id of [\"KV2\",\"KV4\",\"KV5\"]){if(!k[id]||k[id].pass!==true)throw new Error(id+\" does not pass\")}if(!k.KV1||k.KV1.value!==null||!/not measured/.test(String(k.KV1.detail)))throw new Error(\"KV1 is not recorded as not measured\");console.log(\"KV2, KV4, KV5 pass; KV1 not measured\")' && grep -q '\"kpi:offline\"' package.json && node -e 'const s=require(\"./tools/accept/suites.json\");const e=s.suites.find(x=>x.id===\"kpi:offline\");if(!e||e.command!==\"pnpm kpi:offline --gate\"||!(e.timeout>0))throw new Error(\"suite kpi:offline missing or wrong\")'",
+        "node -e 'const k=require(\"./autobuild/kpi.json\");for(const id of [\"KOF2\",\"KOF4\",\"KOF5\"]){if(!k[id]||k[id].pass!==true)throw new Error(id+\" does not pass\")}if(!k.KOF1||k.KOF1.value!==null||!/not measured/.test(String(k.KOF1.detail)))throw new Error(\"KOF1 is not recorded as not measured\");console.log(\"KOF2, KOF4, KOF5 pass; KOF1 not measured\")' && grep -q '\"kpi:offline\"' package.json && node -e 'const s=require(\"./tools/accept/suites.json\");const e=s.suites.find(x=>x.id===\"kpi:offline\");if(!e||e.command!==\"pnpm kpi:offline --gate\"||!(e.timeout>0))throw new Error(\"suite kpi:offline missing or wrong\")'",
         "node --input-type=module -e \"import {loadList,totalSeconds,MAX_TOTAL_SECONDS,MAX_EXTRAS_TOTAL_SECONDS} from './tools/accept/run.mjs'; const l=loadList(); const c=totalSeconds(l,false), a=totalSeconds(l,true); if (c>MAX_TOTAL_SECONDS||a>MAX_EXTRAS_TOTAL_SECONDS) { console.error('time budget: core '+c+' of '+MAX_TOTAL_SECONDS+', all '+a+' of '+MAX_EXTRAS_TOTAL_SECONDS); process.exit(1) } console.log('time budget ok: core '+c+', all '+a)\"",
         "b=$(git merge-base HEAD origin/main) && node -e 'const cp=require(\"child_process\");const old=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":tools/accept/suites.json\",{encoding:\"utf8\"}));const now=require(\"./tools/accept/suites.json\");const bad=[];for(const o of old.suites){const n=now.suites.find(x=>x.id===o.id);if(!n){bad.push(o.id+\" dropped\");continue}if(n.minPassed!==o.minPassed)bad.push(o.id+\" minPassed changed\");if(n.timeout>o.timeout)bad.push(o.id+\" timeout raised\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(\"no suite dropped, no timeout raised, no minPassed changed\")' \"$b\"",
-        "grep -qE \"^- T21CS14: suite kpi:offline, wall time [0-9.]+ s, timeout [0-9]+ s, totals core [0-9]+ s and all [0-9]+ s\" docs/DECISIONS.md && for k in KV1 KV2 KV4 KV5; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+        "grep -qE \"^- T21CS14a: suite kpi:offline, wall time [0-9.]+ s, timeout [0-9]+ s, totals core [0-9]+ s and all [0-9]+ s\" docs/DECISIONS.md && for k in KOF1 KOF2 KOF4 KOF5; do node tools/checks/kpi-log.mjs $k || exit 1; done",
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const want=JSON.parse(process.argv[1]);const bad=[];for(const [f,ms] of Object.entries(want)){const t=(r.testResults||[]).find(x=>String(x.name).endsWith(f));if(!t){bad.push(f+\": not in the gate verify report\");continue}const d=Math.round(t.endTime-t.startTime);console.log(f+\": \"+d+\" ms (budget \"+ms+\" ms)\");if(d>ms)bad.push(f+\" took \"+d+\" ms, over its \"+ms+\" ms\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}' '{\"tools/kpi/test/offline.test.ts\": 5000}'",
         "b=$(git merge-base HEAD origin/main) && test -z \"$(git diff --name-only $b -- e2e playwright.config.ts playwright.pwa.config.ts playwright.perf.config.ts; git ls-files --others --exclude-standard -- e2e)\" || { echo \"a browser test or a Playwright configuration changed against the merge base (chain B: no new browser tests)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$( (git diff --name-only --diff-filter=A $b -- apps packages; git ls-files --others --exclude-standard -- apps packages) | grep -E '\\.tsx$' | grep -vE '/test/')\" || { echo \"a new .tsx file outside the tests (no new screen until the owner mockups)\"; exit 1; }",
@@ -2299,19 +2382,20 @@
         "packages/runtime/test/offline-app/identity.test.ts",
         "packages/runtime/test/offline-app/window.test.ts",
         "packages/server/test/offline/replay.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
-      "id": "T21CS15",
+      "id": "T21CS15a",
       "title": "Acceptance run of track T21C",
       "milestone": "M7",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writes a report with fixed headings and one reading from earlier reports while the gate runs the strict acceptance and the comparisons; nothing to decide, so sonnet at medium without a review.",
+      "why": "Writes a report with fixed headings and one reading from earlier reports while the gate runs the strict acceptance and the comparisons; nothing to decide, so sonnet at medium without a review. Gate: the T12G arrangement under the owner rule of 18 December 2026 (verify over 1,000 s on time alone).",
       "depends_on": [
-        "T21CS13",
-        "T21CS14",
+        "T21CS13a",
+        "T21CS14a",
         "T21CS11"
       ],
       "covers": [
@@ -2320,11 +2404,16 @@
         "Q21.58"
       ],
       "checks": [
-        "for l in \"Before (main):\" \"Attack cases:\" \"KV readings:\" \"Settled details:\" \"Deferred screens:\" \"Not verified:\"; do grep -qF \"$l\" autobuild/reports/T21CS15.md || { echo \"report lacks $l\"; exit 1; }; done && for s in T21CS01 T21CS02 T21CS06 T21CS09a T21CS09b T21CS09c T21CS10 T21CS13; do awk '/^Not verified:/{s=1} s' autobuild/reports/T21CS15.md | grep -q \"$s\" || { echo \"Not verified: does not name the owed Fable look of $s\"; exit 1; }; done",
-        "node -e 'const k=require(\"./autobuild/kpi.json\");if(!k.KV3||k.KV3.pass!==true)throw new Error(\"KV3 is not recorded as passing\")'",
-        "grep -qE \"^\\| T21C \\| T21CS09\" autobuild/UI_DEFERRED.md && grep -qE \"^\\| T21C \\| T21CS12\" autobuild/UI_DEFERRED.md && test ! -e apps/client/src/views/offline && test ! -e apps/client/src/views/settings/offline-device.tsx",
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/T21CS15a.md && f=autobuild/reports/T21CS15a.review.md && { test ! -f $f || grep -qE '^Verify: exit 0 in [0-9]+ s' $f || { grep -q '^Verify: not re-run' $f && git diff --quiet HEAD -- . ':(exclude)autobuild' ':(exclude)docs' && test -z \"$(git ls-files --others --exclude-standard -- . ':(exclude)autobuild' ':(exclude)docs')\"; } || { echo \"the review changed code or tests and has no line: Verify: exit 0 in <n> s\"; exit 1; }; }",
         {
-          "cmd": "(test \"$(git rev-parse --is-shallow-repository)\" = false || git fetch --unshallow --quiet origin) && pnpm accept:run --only verify,test:e2e,test:a11y,test:pwa,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:offline --strict",
+          "cmd": "node tools/db/ensure.mjs && bash -c 'mkdir -p .tmp; pids=(); for p in typecheck lint check; do pnpm $p > .tmp/gate-$p.log 2>&1 & pids+=($!); done; r=0; i=0; for p in typecheck lint check; do if wait ${pids[$i]}; then echo \"$p ok\"; else r=1; echo \"$p FAILED\"; tail -40 .tmp/gate-$p.log; fi; i=$((i+1)); done; exit $r'",
+          "timeout_s": 1200
+        },
+        "for l in \"Before (main):\" \"Attack cases:\" \"KV readings:\" \"Settled details:\" \"Deferred screens:\" \"Not verified:\"; do grep -qF \"$l\" autobuild/reports/T21CS15a.md || { echo \"report lacks $l\"; exit 1; }; done && for s in T21CS01 T21CS02b T21CS06a T21CS09d T21CS09e T21CS09f T21CS10a T21CS13a; do awk '/^Not verified:/{s=1} s' autobuild/reports/T21CS15a.md | grep -q \"$s\" || { echo \"Not verified: does not name the owed Fable look of $s\"; exit 1; }; done",
+        "node -e 'const k=require(\"./autobuild/kpi.json\");if(!k.KOF3||k.KOF3.pass!==true)throw new Error(\"KOF3 is not recorded as passing\")'",
+        "grep -qE \"^\\| T21C \\| T21CS09\" autobuild/UI_DEFERRED.md && grep -qE \"^\\| T21C \\| T21CS12a\" autobuild/UI_DEFERRED.md && test ! -e apps/client/src/views/offline && test ! -e apps/client/src/views/settings/offline-device.tsx",
+        {
+          "cmd": "(test \"$(git rev-parse --is-shallow-repository)\" = false || git fetch --unshallow --quiet origin) && pnpm accept:run --only test:e2e,test:a11y,test:pwa,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:offline --strict",
           "timeout_s": 9000
         },
         {
@@ -2347,9 +2436,13 @@
           "cmd": "pnpm kpi:k7",
           "timeout_s": 600
         },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21C\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"}));const b=require(\"./autobuild/kpi.json\");const bad=[];for(const id of [\"K3\",\"K5\",\"K6\",\"K7\"]){if(a[id]&&a[id].pass===true&&!(b[id]&&b[id].pass===true))bad.push(id+\" passed at the plan commit and does not now\")}for(const id of [\"K1\",\"K2\",\"KV2\",\"KV3\",\"KV4\",\"KV5\"]){if(!(b[id]&&b[id].pass===true))bad.push(id+\" does not pass\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(\"K1 to K7 and the KV readings: as required\")' \"${base:-HEAD}\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21C\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"}));const b=require(\"./autobuild/kpi.json\");const bad=[];for(const id of [\"K3\",\"K5\",\"K6\",\"K7\"]){if(a[id]&&a[id].pass===true&&!(b[id]&&b[id].pass===true))bad.push(id+\" passed at the plan commit and does not now\")}for(const id of [\"K1\",\"K2\",\"KOF2\",\"KOF3\",\"KOF4\",\"KOF5\"]){if(!(b[id]&&b[id].pass===true))bad.push(id+\" does not pass\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(\"K1 to K7 and the KV readings: as required\")' \"${base:-HEAD}\"",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21C\" | head -1); b=$(git merge-base HEAD origin/main); node -e 'const cp=require(\"child_process\");const read=(c)=>{try{const k=JSON.parse(cp.execSync(\"git show \"+c+\":autobuild/kpi.json\",{encoding:\"utf8\"}));return k.K6&&k.K6.value&&k.K6.value.shellKb}catch{return undefined}};const s0=Math.max(...[read(process.argv[1]),read(process.argv[2])].filter(x=>typeof x===\"number\"));const b=require(\"./autobuild/kpi.json\");const s1=b.K6&&b.K6.value&&b.K6.value.shellKb;if(!(b.K6&&b.K6.pass===true))throw new Error(\"K6 does not pass\");if(!(Number.isFinite(s0)&&typeof s1===\"number\"&&s1<=s0+10))throw new Error(\"shell \"+s0+\" -> \"+s1+\" kB: more than 10 kB growth over the larger reading at the plan commit and the merge base\");console.log(\"shell \"+s0+\" -> \"+s1+\" kB\")' \"${base:-HEAD}\" \"$b\"",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21C\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",0],[\"tenant procedures\",1]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]<x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected at least \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
+        {
+          "cmd": "pnpm test packages/runtime/test/offline packages/runtime/test/offline-app packages/runtime/test/device packages/runtime/test/data packages/server/test/offline packages/server/test/device apps/client/test --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
+          "timeout_s": 1200
+        },
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const all=(r.testResults||[]).flatMap(t=>t.assertionResults||[]);const need=process.argv.slice(1);const bad=need.filter(n=>!all.some(a=>a.status===\"passed\"&&String(a.title).startsWith(\"T21C \"+n+\":\")));if(bad.length){console.error(\"no passed test in the gate verify report titled: \"+bad.map(n=>\"T21C \"+n+\":\").join(\", \"));process.exit(1)}console.log(\"passed: \"+need.map(n=>\"T21C \"+n+\":\").join(\" \"))' 1 2 3 4 5 6 7 8 9 10 11 12 13 work",
         "node --input-type=module -e \"import {loadList,totalSeconds,MAX_TOTAL_SECONDS,MAX_EXTRAS_TOTAL_SECONDS} from './tools/accept/run.mjs'; const l=loadList(); const c=totalSeconds(l,false), a=totalSeconds(l,true); if (c>MAX_TOTAL_SECONDS||a>MAX_EXTRAS_TOTAL_SECONDS) { console.error('time budget: core '+c+' of '+MAX_TOTAL_SECONDS+', all '+a+' of '+MAX_EXTRAS_TOTAL_SECONDS); process.exit(1) } console.log('time budget ok: core '+c+', all '+a)\"",
         "! grep -rn \"enrollDevice\" apps/client/src || { echo \"enrollDevice has a caller in the app: no enrolment until the offline notice exists (permissions 5.5)\"; exit 1; }",
@@ -2434,7 +2527,7 @@
       "skip_verify": true
     },
     {
-      "id": "T21CS16",
+      "id": "T21CS16a",
       "title": "Documents: offline use in the app as built (added lines only)",
       "milestone": "M7",
       "kind": "docs",
@@ -2442,7 +2535,7 @@
       "effort": "medium",
       "why": "Added lines that describe what the reports and the code say, with checks for every named section and term; sonnet at medium, with an opus review at medium that compares the text with the code and the reports.",
       "depends_on": [
-        "T21CS15"
+        "T21CS15a"
       ],
       "covers": [
         "Q21.59",
@@ -2456,8 +2549,8 @@
         "b=$(git merge-base HEAD origin/main) && node -e 'const cp=require(\"child_process\");const list=require(\"./tools/accept/suites.json\").suites;const suite=new Set(list.map(s=>s.id));const out=cp.execSync(\"git diff -U0 \"+process.argv[1]+\" -- docs THIRD_PARTY.md \\\":(exclude)docs/acceptance\\\"\",{encoding:\"utf8\"});let file=\"\";const bad=[];for(const l of out.split(\"\\n\")){if(l.startsWith(\"--- \")){file=l.slice(6);continue}if(l.startsWith(\"+++ \"))continue;if(!l.startsWith(\"-\"))continue;const m=/^-\\| ([^ |]+) \\|/.exec(l);const ok=file===\"docs/BUILD_REPORT.md\"&&m&&(/^K[A-Z0-9]+$/.test(m[1])||suite.has(m[1]));if(!ok)bad.push(file+\": \"+l.slice(0,120))}if(bad.length){console.error(\"lines removed:\\n\"+bad.join(\"\\n\"));process.exit(1)}console.log(\"no line removed but verdict rows of BUILD_REPORT\")' \"$b\"",
         "grep -q \"^### Offline use in the app (track T21C)$\" docs/ARCHITECTURE.md && sec=$(awk '/^### Offline use in the app \\(track T21C\\)$/{s=1;next} /^##+ /{s=0} s' docs/ARCHITECTURE.md) && for w in erp-device offline queue worksets rows wrap windowOpen idbQueueStorage startOffline submit overlay bootOffline wipe.ts offline.check checkItems offline-app; do printf '%s' \"$sec\" | grep -qF -- \"$w\" || { echo \"ARCHITECTURE section lacks $w\"; exit 1; }; done && test \"$(awk '/^## 9\\. /{s=1} /^## 10\\. /{s=0} s' docs/ARCHITECTURE.md | grep -c '^### Offline use in the app (track T21C)$')\" = 1 && awk '/^## 14\\. /{s=1} /^## 15\\. /{s=0} s' docs/ARCHITECTURE.md | grep -q \"sw-navigate.ts\"",
         "grep -q \"^## What works offline, and how to keep a new write online only$\" docs/HOWTO.md && grep -qiE \"^## .*(lost|offline)\" docs/RUNBOOK.md && grep -q \"offline.deviceRevoke\" docs/RUNBOOK.md && grep -qi \"airplane mode\" docs/HUMAN_TODO.md && grep -q \"navigator.storage.persisted()\" docs/HUMAN_TODO.md",
-        "sec=$(awk '/^## Final build, track T21C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md) && test \"$(printf '%s\\n' \"$sec\" | grep -c '^- T21CS16:')\" -ge 10",
-        "grep -q \"^## Final build, track T21C$\" docs/BUILD_REPORT.md && for w in K1 K2 K3 K5 K6 K7 KV1 KV2 KV3 KV4 KV5 \"Not verified\" \"kpi:offline\"; do awk '/^## Final build, track T21C$/{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT section lacks $w\"; exit 1; }; done && grep -qE \"^\\| kpi:offline \\|\" docs/BUILD_REPORT.md",
+        "sec=$(awk '/^## Final build, track T21C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md) && test \"$(printf '%s\\n' \"$sec\" | grep -c '^- T21CS16a:')\" -ge 10",
+        "grep -q \"^## Final build, track T21C$\" docs/BUILD_REPORT.md && for w in K1 K2 K3 K5 K6 K7 KOF1 KOF2 KOF3 KOF4 KOF5 \"Not verified\" \"kpi:offline\"; do awk '/^## Final build, track T21C$/{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT section lacks $w\"; exit 1; }; done && grep -qE \"^\\| kpi:offline \\|\" docs/BUILD_REPORT.md",
         "b=$(git merge-base HEAD origin/main) && test -z \"$(git diff --name-only $b -- e2e playwright.config.ts playwright.pwa.config.ts playwright.perf.config.ts; git ls-files --others --exclude-standard -- e2e)\" || { echo \"a browser test or a Playwright configuration changed against the merge base (chain B: no new browser tests)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$( (git diff --name-only --diff-filter=A $b -- apps packages; git ls-files --others --exclude-standard -- apps packages) | grep -E '\\.tsx$' | grep -vE '/test/')\" || { echo \"a new .tsx file outside the tests (no new screen until the owner mockups)\"; exit 1; }",
         "b=$(git merge-base HEAD origin/main) && test -z \"$(git diff --name-only --diff-filter=A $b -- packages/db/migrations; git ls-files --others --exclude-standard -- packages/db/migrations)\" || { echo \"a migration was added (the track adds none)\"; exit 1; }",
