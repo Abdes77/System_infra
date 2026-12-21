@@ -1,0 +1,110 @@
+# Chain E
+
+Chain E builds part 41, advertising (`docs/design/part-41.md`; `docs/REQUIREMENTS.md` section
+16): an automation that manages a tenant's paid advertising on the platforms small and medium
+businesses in the United States mainly use. The owner ordered it in a conversation on 21 December
+2026 ("add to the plan an automation that can automatiquely manage advertising on all platforms
+that are mainly used by us smbs and start working on it whith as many sessions as you can";
+`docs/DECISIONS.md`). It runs on the same account as chain B, beside chains A, B, C and D.
+
+Chain E's tracks are the `TAD*` tracks of design section 5. Each runs in a session of its own on
+the branch `claude/final-build-<track id in lower case>`, started from the commit its first
+message names. Their specs are `autobuild/specs/TAD*/SPEC.md`. They are not in
+`autobuild/tracks.json` (that file is chain A's); the list is under "Where chain E is" below.
+
+A chain E track session follows `autobuild/CHAIN.md`, "A track session, step by step", with
+differences 2 and 4 to 9 of `autobuild/CHAIN_C.md` and the lines below. Where they disagree,
+this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
+
+## Differences
+
+1. **The chain session** is `session_01LiNex1M42LrVkP4TRdz6q8`. Wherever `autobuild/CHAIN_C.md`
+   says "the chain session", read this one. Send nothing to chain B's or chain C's session, to
+   the `chain_session` of `autobuild/tracks.json`, or to any other session.
+2. **Your branch.** It is `claude/final-build-<track id in lower case>`. If the checkout is on
+   another branch or on no branch, create it from the commit you were started on
+   (`git checkout -B <branch>`) and push it (`git push -u origin <branch>`) before anything else.
+   Push to no other branch.
+3. **Only part 41's ground.** Change no file another chain's unmerged work changes, beyond adding
+   one line to a shared list (the layout check, the dependency rules, the catalog of
+   `pnpm-workspace.yaml`, a feature-key or job list): design section 13.3 names those files and
+   whose they are. Two tracks of part 41 never write the same package. A step that would need
+   more than that stops and says so in its report; the chain session decides.
+4. **Check-in.** As step 1 of `autobuild/CHAIN.md` says, with "and autobuild/CHAIN_E.md" added
+   after "read autobuild/CHAIN.md" in its prompt.
+5. **Use what exists** (the owner, 8 and 21 December 2026; builder rules 14 and 15). The plan's
+   first step names, for each thing the track needs, the code of this repository or the package
+   it uses (`autobuild/specs/part-41/platform-reuse.md`, design section 13), and a builder who
+   finds a fitting piece later uses it and says so in its report.
+6. **No screen** (builder rule 16): a screen a track would need goes to
+   `autobuild/UI_DEFERRED.md`.
+7. **No call to an advertising platform, and nothing that spends money.** No test, tool or step
+   calls a platform's API, creates an account or an app with a platform, or uses a real
+   credential. A builder reads the vendor's documentation (WebFetch, WebSearch) before writing a
+   request shape; `docs/research/advertising-apis-*.md` is a start, not the truth (it was
+   written while the vendors' sites were blocked; they are reachable from chain E's sessions). A fixture
+   names the documentation page it was written from and the date read. What could not be
+   confirmed is said in the step report and gets a line in `docs/HUMAN_TODO.md` with the command
+   of the live check.
+8. **Usage.** The account's 5-hour limit is shared with chain B's tracks. A track runs one
+   builder or reviewer at a time unless its plan's steps are independent, and never more than
+   two.
+
+## The chain session
+
+- **Start.** A track starts when everything it needs is in `main` (design section 5), each in
+  a session of its own: model Opus, the session's default effort (chain C's decision of
+  20 December 2026 holds: cost), tags `["autobuild", "final-build", "chain-e"]`, started from
+  the head of the chain session's branch (`claude/friendly-knuth-ssi1kl`), which holds `main`
+  plus the design and the specs, in the cloud environment `system-infra-advertising`
+  (`env_01WkVHm3n45BV1QaoNCaiyad`: the usual network plus read access to the advertising
+  platforms' documentation sites and Stripe's; it holds no key). No limit on the number of
+  tracks running (the owner: "as many sessions as you can").
+- **Check-in.** A scheduled task fires into the chain session every hour, at minute 34
+  (`trig_01HxSGMczmViWjpL1Cracf84`). On a check-in:
+  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  session). A track with no commit for three hours, or idle with a failed last turn, gets one
+  message asking it to continue; a dead one is replaced by a new session on the same branch
+  with the takeover line of `autobuild/CHAIN.md`. Then "Ready" and "Start".
+- **Ready.** The checks of `autobuild/CHAIN_C.md`, "Ready". The pull request into `main`,
+  titled `Final build, <track id>: <name>`, is the chain session's work, done as the owner told
+  it in its conversation on 21 December 2026; a track session opens and merges none.
+- **Merge.** Never red, never while `origin/claude/final-build-b` holds an unexpired
+  `MERGE_LOCK`, never between two pull requests chain C has lined up (`autobuild/CHAIN_C.md`),
+  and by the lane of `autobuild/COORDINATION.md` once that file is in `main` and switched on.
+- **The board.** `autobuild/coord.mjs` and `autobuild/COORDINATION.md` are not in `main` on
+  21 December 2026 (pull request 101). When they are, the chain session registers part 41 and
+  claims chain E's tracks with the tool. The board is never edited by hand.
+
+## Decisions
+
+- 21 December 2026: the part number 41 was taken by hand (39 and 40 are pull requests 50 and
+  98; the board is not switched on).
+- 21 December 2026: tracks run on Opus, never on Fable (`autobuild/CHAIN.md`, "Fable reviews
+  wait for the owner"); the chain session itself runs on the model of the owner's conversation.
+- 21 December 2026: each platform's API client is a "wire" package that builds requests and
+  reads answers without opening a connection, so that it needs nothing unmerged and every
+  outgoing call still passes the gate for outgoing calls when the server sends it (design
+  section 14). This is what lets one session per platform start on the first day.
+
+## Where chain E is
+
+| Track | Name | Needs | State |
+| --- | --- | --- | --- |
+| TADK | Kernel and spending guard (`@erp/ads`) | merged only | prepared |
+| TADN | Signals (`@erp/ads-signals`) | merged only | prepared |
+| TADW | Ad text: rules, checker, AI task `ads.text` | merged only | prepared |
+| TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | prepared |
+| TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | prepared |
+| TADG | Wire: Google Ads | merged only | prepared |
+| TADF | Wire: Meta | merged only | prepared |
+| TADB | Wire: Microsoft Advertising | merged only | prepared |
+| TADT | Wire: TikTok | merged only | prepared |
+| TADL | Wire: LinkedIn | merged only | prepared |
+| TADS | Server core | TADK, TADH | designed |
+| TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
+| TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
+| TADC, TADX | design section 5 | TADI and more | designed |
+| TADZ | Wire: Amazon Ads | question C14 | designed, held |
+
+TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
