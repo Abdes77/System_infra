@@ -1,6 +1,8 @@
 // The Stripe Tax driver's calculation (design part 15, R4 and R5): the form body byte for byte, the
 // call through the gate (headers, policy, the key only as a secret), every mapping of Stripe's
-// answers to `TaxCalcAnswer`, the paging read and its cap, and what never leaks. Stripe is never
+// answers to `TaxCalcAnswer`, the paging read and its cap, and what never leaks. Then its
+// transactions (T15PS04): the record and reversal bodies, the line-item read and its cap, the two
+// Idempotency-Key values, the partial tax and the mapping of both posts. Stripe is never
 // called: the recorded answers of fixtures/stripe-tax are served by the file fake of the gate
 // (FAKE_EGRESS_DIR, a folder of this file's own per test); only thrown gate errors use a stub gate.
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
@@ -11,13 +13,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   encodeTaxCalculation,
+  encodeTaxRecord,
+  encodeTaxReversal,
   readFakeEgress,
+  reversedLineTax,
   STRIPE_TAX_API_VERSION,
   STRIPE_TAX_HOST,
+  STRIPE_TAX_RECORD_KEY_PREFIX,
+  STRIPE_TAX_REVERSE_KEY_PREFIX,
   STRIPE_TAX_TIMEOUT_MS,
   stripeTaxCalculator,
+  stripeTaxProvider,
   type TaxCalcAnswer,
   type TaxCalcRequest,
+  type TaxTransactionAnswer,
 } from '../../src/adapters/index.ts';
 import {
   NONTAXABLE_CODE,
@@ -27,20 +36,44 @@ import {
 } from './fixtures/stripe-tax/calculations.ts';
 import {
   ADDRESS_INVALID,
+  ALREADY_REVERSED,
   AUTHENTICATION_FAILED,
+  CALCULATION_MISSING,
+  IDEMPOTENCY_IN_FLIGHT,
+  IDEMPOTENCY_REUSED,
   NOT_FOUND,
   RATE_LIMITED,
   SERVICE_UNAVAILABLE,
   TAX_DATE_OUT_OF_RANGE,
   TAX_INACTIVE,
+  TRANSACTION_MISSING,
 } from './fixtures/stripe-tax/errors.ts';
-import { CALCULATIONS_KEY, lineItemsKey, serveStripe } from './fixtures/stripe-tax/index.ts';
+import {
+  CALCULATIONS_KEY,
+  lineItemsKey,
+  RECORD_KEY,
+  REVERSAL_KEY,
+  serveStripe,
+  transactionLinesKey,
+} from './fixtures/stripe-tax/index.ts';
 import {
   PAGED_CALCULATION,
   PAGED_ENDLESS,
   PAGED_ID,
   PAGED_REST,
 } from './fixtures/stripe-tax/line-items.ts';
+import {
+  RECORD_REPEAT,
+  REVERSE_FULL,
+  REVERSE_FULL_ORIGINAL,
+  REVERSE_PARTIAL_ENDLESS,
+  REVERSE_PARTIAL_FIRST,
+  REVERSE_PARTIAL_FIRST_LINES,
+  REVERSE_PARTIAL_LINES,
+  REVERSE_PARTIAL_ORIGINAL,
+  REVERSE_PARTIAL_PAGE_1,
+  REVERSE_PARTIAL_PAGE_2,
+} from './fixtures/stripe-tax/transactions.ts';
 
 const KEY = 'sk_test_PlantedKey0a1b2c3d4e5f';
 const ACCOUNT = 'acct_PlantedAcct7788';
@@ -522,6 +555,398 @@ describe('the paging read', () => {
   });
 });
 
+// ---------- the transactions ----------
+
+const TX_URL = 'https://api.stripe.com/v1/tax/transactions';
+const TX_ID = REVERSE_PARTIAL_ORIGINAL.id;
+const GET_HEADERS = {
+  authorization: 'Bearer {{secret:stripe_tax_key}}',
+  'stripe-account': ACCOUNT,
+  'stripe-version': '2026-11-18.endive',
+};
+const postHeaders = (idempotencyKey: string) => ({
+  ...GET_HEADERS,
+  'content-type': 'application/x-www-form-urlencoded',
+  'idempotency-key': idempotencyKey,
+});
+const provider = (apiKey = KEY) => stripeTaxProvider({ apiKey });
+const ok = (body: unknown) => ({ status: 200, body });
+const servedLines = (body: unknown = REVERSE_PARTIAL_LINES) => ({
+  [transactionLinesKey(TX_ID)]: { status: 200, body },
+});
+const recordOne = (apiKey = KEY) =>
+  provider(apiKey).recordTransaction(ACCOUNT, {
+    calculationId: 'taxcalc_1RecCaOneLine0001',
+    reference: 'inv-1001',
+  });
+const reverseFull = (apiKey = KEY) =>
+  provider(apiKey).reverseTransaction(ACCOUNT, {
+    transactionId: REVERSE_FULL_ORIGINAL.id,
+    reference: 'cn-2001',
+  });
+const reversePart = (lines: { reference: string; amount: number }[], apiKey = KEY) =>
+  provider(apiKey).reverseTransaction(ACCOUNT, {
+    transactionId: TX_ID,
+    reference: 'cn-2002',
+    lines,
+  });
+
+describe('the transaction requests', () => {
+  it('is the calculator plus the two transaction calls', () => {
+    const p = provider();
+    expect(p.provider).toBe('stripe_tax');
+    expect(Object.keys(p).sort()).toEqual([
+      'calculate',
+      'provider',
+      'recordTransaction',
+      'reverseTransaction',
+    ]);
+  });
+
+  it('records with POST create_from_calculation: body and idempotency-key byte for byte', async () => {
+    await serveStripe(dir, { [RECORD_KEY]: ok(RECORD_REPEAT) });
+    expect(await recordOne()).toEqual({ ok: true, transactionId: 'tax_1RecRecordRepeat01' });
+    const calls = await readFakeEgress(dir);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.request).toEqual({
+      method: 'POST',
+      url: `${TX_URL}/create_from_calculation`,
+      headers: postHeaders('erp-tax-record-inv-1001'),
+      body: 'calculation=taxcalc_1RecCaOneLine0001&reference=inv-1001',
+      secretNames: ['stripe_tax_key'],
+    });
+    expect(calls[0]?.policy).toEqual(POLICY);
+    expect(STRIPE_TAX_RECORD_KEY_PREFIX).toBe('erp-tax-record-');
+    expect(encodeTaxRecord({ calculationId: 'taxcalc_x', reference: 'inv-1.a:b' })).toBe(
+      'calculation=taxcalc_x&reference=inv-1.a%3Ab',
+    );
+  });
+
+  it('reverses in full with POST create_reversal and no line read: body and idempotency-key byte for byte', async () => {
+    await serveStripe(dir, { [REVERSAL_KEY]: ok(REVERSE_FULL) });
+    expect(await reverseFull()).toEqual({ ok: true, transactionId: 'tax_1RecReverseFull002' });
+    const calls = await readFakeEgress(dir);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.request).toEqual({
+      method: 'POST',
+      url: `${TX_URL}/create_reversal`,
+      headers: postHeaders('erp-tax-reverse-cn-2001'),
+      body: 'mode=full&original_transaction=tax_1RecReverseFull001&reference=cn-2001',
+      secretNames: ['stripe_tax_key'],
+    });
+    expect(calls[0]?.policy).toEqual(POLICY);
+    expect(STRIPE_TAX_REVERSE_KEY_PREFIX).toBe('erp-tax-reverse-');
+  });
+
+  it('reverses in part: GET .../line_items?limit=100, then each line negated with its original line, byte for byte', async () => {
+    await serveStripe(dir, { ...servedLines(), [REVERSAL_KEY]: ok(REVERSE_PARTIAL_FIRST) });
+    const answer = await reversePart([
+      { reference: 'rp-line-2', amount: 1275 },
+      { reference: 'rp-line-1', amount: 4000 },
+    ]);
+    expect(answer).toEqual({ ok: true, transactionId: 'tax_1RecRevPartialTx02' });
+    const calls = await readFakeEgress(dir);
+    expect(calls.map((c) => c.request.method)).toEqual(['GET', 'POST']);
+    expect(calls[0]?.request).toEqual({
+      method: 'GET',
+      url: `${TX_URL}/tax_1RecRevPartialTx01/line_items?limit=100`,
+      headers: GET_HEADERS,
+      secretNames: ['stripe_tax_key'],
+    });
+    expect(calls[0]?.policy).toEqual(POLICY);
+    expect(calls[1]?.request).toEqual({
+      method: 'POST',
+      url: `${TX_URL}/create_reversal`,
+      headers: postHeaders('erp-tax-reverse-cn-2002'),
+      body:
+        'mode=partial&original_transaction=tax_1RecRevPartialTx01&reference=cn-2002' +
+        '&line_items%5B0%5D%5Bamount%5D=-1275&line_items%5B0%5D%5Bamount_tax%5D=-106' +
+        '&line_items%5B0%5D%5Boriginal_line_item%5D=tax_li_RecRevPartialT02' +
+        '&line_items%5B0%5D%5Breference%5D=rp-line-2' +
+        '&line_items%5B1%5D%5Bamount%5D=-4000&line_items%5B1%5D%5Bamount_tax%5D=-330' +
+        '&line_items%5B1%5D%5Boriginal_line_item%5D=tax_li_RecRevPartialT01' +
+        '&line_items%5B1%5D%5Breference%5D=rp-line-1',
+      secretNames: ['stripe_tax_key'],
+    });
+    expect(calls[1]?.policy).toEqual(POLICY);
+  });
+
+  it('the partial tax is reversedLineTax of the original line: a half minor unit rounds away from zero', () => {
+    const line = (id: string, reference: string, amount: number, tax: number) =>
+      [reference, { id, reference, amount, tax }] as const;
+    const original = new Map([
+      line('tax_li_a', 'a', 2550, 211),
+      line('tax_li_b', 'b', 2, 1),
+      line('tax_li_c', 'c', 4, -2),
+      line('tax_li_d', 'd', 100, 0),
+    ]);
+    const taxes = (lines: { reference: string; amount: number }[]) =>
+      new URLSearchParams(
+        encodeTaxReversal({ transactionId: 'tax_x', reference: 'cn', lines }, original),
+      ).getAll('line_items[0][amount_tax]');
+    // 211 × 1275 ÷ 2550 = 105.5 → 106; 1 × 1 ÷ 2 = 0.5 → 1; −2 × 1 ÷ 4 = −0.5 → −1; 0 → 0.
+    expect(taxes([{ reference: 'a', amount: 1275 }])).toEqual(['-106']);
+    expect(reversedLineTax(211, 1275, 2550)).toBe(106);
+    expect(taxes([{ reference: 'b', amount: 1 }])).toEqual(['-1']);
+    expect(taxes([{ reference: 'c', amount: 1 }])).toEqual(['1']);
+    expect(taxes([{ reference: 'd', amount: 50 }])).toEqual(['0']);
+    expect(taxes([{ reference: 'a', amount: 2550 }])).toEqual(['-211']);
+  });
+
+  it('reads more line-item pages with starting_after while has_more', async () => {
+    await serveStripe(dir, { [REVERSAL_KEY]: ok(REVERSE_PARTIAL_FIRST) });
+    const pages = [REVERSE_PARTIAL_PAGE_1, REVERSE_PARTIAL_PAGE_2];
+    // The file fake answers a path, not a query: a stub gate gives the two pages in turn.
+    const sent: { method: string; url: string; headers: Record<string, string> }[] = [];
+    setEgressForTests({
+      check: () => ({ ok: true, host: STRIPE_TAX_HOST }),
+      request: async (req) => {
+        sent.push({ method: req.method, url: req.url, headers: { ...(req.headers ?? {}) } });
+        const body = req.method === 'GET' ? pages.shift() : REVERSE_PARTIAL_FIRST;
+        return {
+          status: 200,
+          headers: {},
+          body: new TextEncoder().encode(JSON.stringify(body)),
+          address: '0.0.0.0',
+          ms: 0,
+          call: { host: STRIPE_TAX_HOST, path: '/', method: req.method },
+        };
+      },
+    } as Egress);
+    const answer = await reversePart([{ reference: 'rp-line-2', amount: 2550 }]);
+    expect(answer).toEqual({ ok: true, transactionId: 'tax_1RecRevPartialTx02' });
+    expect(sent.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `GET ${TX_URL}/tax_1RecRevPartialTx01/line_items?limit=100`,
+      `GET ${TX_URL}/tax_1RecRevPartialTx01/line_items?limit=100&starting_after=tax_li_RecRevPartialT01`,
+      `POST ${TX_URL}/create_reversal`,
+    ]);
+    expect(sent.map((c) => c.headers['idempotency-key'])).toEqual([
+      undefined,
+      undefined,
+      'erp-tax-reverse-cn-2002',
+    ]);
+  });
+
+  it('stops after 10 line-item pages with unavailable (too_many_pages) and posts nothing', async () => {
+    await serveStripe(dir, servedLines(REVERSE_PARTIAL_ENDLESS));
+    expect(await reversePart([{ reference: 'rp-line-1', amount: 1 }])).toEqual(
+      failed('unavailable', 'too_many_pages'),
+    );
+    const calls = await readFakeEgress(dir);
+    expect(calls.map((c) => c.request.method)).toEqual(Array(10).fill('GET'));
+  });
+
+  it('maps a failing line-item page like a post, and a page that does not read to unreadable_answer', async () => {
+    const lines = [{ reference: 'rp-line-1', amount: 1 }];
+    await serveStripe(dir, {
+      [transactionLinesKey(TX_ID)]: { status: 503, body: SERVICE_UNAVAILABLE },
+    });
+    expect(await reversePart(lines)).toEqual(failed('unavailable', 'http_503'));
+    await serveStripe(dir, {
+      [transactionLinesKey(TX_ID)]: { status: 404, body: TRANSACTION_MISSING },
+    });
+    expect(await reversePart(lines)).toEqual(
+      failed('rejected', 'http_404 (invalid_request_error/resource_missing)'),
+    );
+    const broken = copy(REVERSE_PARTIAL_LINES) as unknown as { data: Record<string, unknown>[] };
+    for (const [field, value] of [
+      ['amount', '10000'],
+      ['amount_tax', 8.25],
+      ['id', 'tax li 1'],
+      ['reference', null],
+    ] as const) {
+      const page = copy(broken);
+      (page.data[0] as Record<string, unknown>)[field] = value;
+      await serveStripe(dir, servedLines(page));
+      expect(await reversePart(lines), field).toEqual(failed('rejected', 'unreadable_answer'));
+    }
+    const twice = copy(broken);
+    twice.data.push({ ...(twice.data[0] as object), id: 'tax_li_other' });
+    for (const page of [{ object: 'list' }, twice, '<html>proxy</html>']) {
+      await serveStripe(dir, servedLines(page));
+      expect((await reversePart(lines)).ok).toBe(false);
+    }
+    // No post was made after any of them.
+    const calls = await readFakeEgress(dir);
+    expect(calls.every((c) => c.request.method === 'GET')).toBe(true);
+  });
+
+  it('rejects a line not in the transaction or above its line amount (bad_input) after the read, without the post', async () => {
+    for (const lines of [
+      [{ reference: 'rp-line-3', amount: 1 }],
+      [{ reference: 'rp-line-1', amount: 10001 }],
+      [
+        { reference: 'rp-line-1', amount: 10000 },
+        { reference: 'rp-line-2', amount: 2551 },
+      ],
+    ]) {
+      await serveStripe(dir, servedLines());
+      const answer = await reversePart(lines);
+      expect(answer).toMatchObject({
+        ok: false,
+        kind: 'rejected',
+        detail: expect.stringMatching(/^bad_input/),
+      });
+      for (const l of lines) expect(answer.ok || answer.detail.includes(l.reference)).toBe(false);
+    }
+    // A reversal's own lines are negative: no amount of them can be reversed.
+    await serveStripe(dir, servedLines(REVERSE_PARTIAL_FIRST_LINES));
+    expect(await reversePart([{ reference: 'rp-line-1', amount: 1 }])).toMatchObject({
+      kind: 'rejected',
+      detail: expect.stringMatching(/^bad_input/),
+    });
+    const calls = await readFakeEgress(dir);
+    expect(calls).toHaveLength(4);
+    expect(calls.every((c) => c.request.method === 'GET')).toBe(true);
+  });
+
+  it('refuses bad input before anything else and calls nothing', async () => {
+    const p = provider();
+    const refused = [
+      await p.recordTransaction('acct_bad!', { calculationId: 'taxcalc_x', reference: 'inv-1' }),
+      await p.recordTransaction(ACCOUNT, { calculationId: 'taxcalc/../x', reference: 'inv-1' }),
+      await p.recordTransaction(ACCOUNT, { calculationId: 'taxcalc_x', reference: 'inv 1' }),
+      await p.reverseTransaction('acct_bad!', { transactionId: 'tax_x', reference: 'cn-1' }),
+      await p.reverseTransaction(ACCOUNT, { transactionId: 'tax_../x', reference: 'cn-1' }),
+      await p.reverseTransaction(ACCOUNT, { transactionId: 'tax_x', reference: '' }),
+      await p.reverseTransaction(ACCOUNT, { transactionId: 'tax_x', reference: 'cn-1', lines: [] }),
+      await p.reverseTransaction(ACCOUNT, {
+        transactionId: 'tax_x',
+        reference: 'cn-1',
+        lines: [{ reference: 'l-1', amount: 0 }],
+      }),
+      await provider('').reverseTransaction(ACCOUNT, {
+        transactionId: 'tax_x',
+        reference: 'cn-1',
+        lines: [
+          { reference: 'l-1', amount: 5 },
+          { reference: 'l-1', amount: 5 },
+        ],
+      }),
+    ];
+    for (const answer of refused) {
+      expect(answer).toMatchObject({
+        ok: false,
+        kind: 'rejected',
+        detail: expect.stringMatching(/^bad_input/),
+      });
+    }
+    expect(await readFakeEgress(dir)).toEqual([]);
+  });
+
+  it('answers unavailable (key_missing) without a key and calls nothing', async () => {
+    for (const key of ['', '   ']) {
+      expect(await recordOne(key)).toEqual(failed('unavailable', 'key_missing'));
+      expect(await reverseFull(key)).toEqual(failed('unavailable', 'key_missing'));
+      expect(await reversePart([{ reference: 'rp-line-1', amount: 1 }], key)).toEqual(
+        failed('unavailable', 'key_missing'),
+      );
+    }
+    expect(await readFakeEgress(dir)).toEqual([]);
+  });
+});
+
+describe('the transaction answers', () => {
+  const posts = [
+    ['record', RECORD_KEY, () => recordOne()],
+    ['full reversal', REVERSAL_KEY, () => reverseFull()],
+  ] as const;
+
+  for (const [name, path, call] of posts) {
+    describe(name, () => {
+      it('maps a 200 transaction to its id', async () => {
+        await serveStripe(dir, { [path]: ok(REVERSE_PARTIAL_ORIGINAL) });
+        expect(await call()).toEqual({ ok: true, transactionId: 'tax_1RecRevPartialTx01' });
+      });
+
+      it.each([
+        ['an id that is not tax_', { ...REVERSE_PARTIAL_ORIGINAL, id: 'txn_1Rec0001' }],
+        ['an empty tax_ id', { ...REVERSE_PARTIAL_ORIGINAL, id: 'tax_' }],
+        ['an id with other characters', { ...REVERSE_PARTIAL_ORIGINAL, id: 'tax_1/../x' }],
+        ['no id', { object: 'tax.transaction' }],
+        ['a list', [REVERSE_PARTIAL_ORIGINAL]],
+        ['null', null],
+      ])('maps a 200 with %s to rejected (unreadable_answer)', async (_what, body) => {
+        await serveStripe(dir, { [path]: ok(body) });
+        expect(await call()).toEqual(failed('rejected', 'unreadable_answer'));
+      });
+
+      it('maps a 200 body that is not JSON to unavailable (bad_json)', async () => {
+        await serveStripe(dir, { [path]: ok('<html>maintenance</html>') });
+        expect(await call()).toEqual(failed('unavailable', 'bad_json'));
+      });
+
+      it('maps 400 idempotency_error (the reference used with other parameters) to rejected (reference_reused)', async () => {
+        await serveStripe(dir, { [path]: { status: 400, body: IDEMPOTENCY_REUSED } });
+        expect(await call()).toEqual(failed('rejected', 'reference_reused'));
+      });
+
+      it.each([
+        [409, IDEMPOTENCY_IN_FLIGHT, 'http_409'],
+        [401, AUTHENTICATION_FAILED, 'http_401'],
+        [429, RATE_LIMITED, 'http_429 (invalid_request_error/rate_limit)'],
+        [503, SERVICE_UNAVAILABLE, 'http_503'],
+        [302, '', 'http_302'],
+      ])('maps %i to unavailable', async (status, body, detail) => {
+        await serveStripe(dir, { [path]: { status, body } });
+        expect(await call()).toEqual(failed('unavailable', detail));
+      });
+
+      it.each([
+        [404, CALCULATION_MISSING, 'http_404 (invalid_request_error/resource_missing)'],
+        [400, ALREADY_REVERSED, 'http_400'],
+        [400, IDEMPOTENCY_IN_FLIGHT, 'reference_reused'],
+      ])('maps a 4xx (%i) to rejected', async (status, body, detail) => {
+        await serveStripe(dir, { [path]: { status, body } });
+        expect(await call()).toEqual(failed('rejected', detail));
+      });
+
+      it('maps stripe_tax_inactive to not_registered', async () => {
+        await serveStripe(dir, { [path]: { status: 400, body: TAX_INACTIVE } });
+        expect(await call()).toEqual(
+          failed(
+            'not_registered',
+            'stripe_tax_inactive (invalid_request_error/stripe_tax_inactive)',
+          ),
+        );
+      });
+
+      it('maps a thrown gate error to unavailable', async () => {
+        setEgressForTests(throwingGate(new EgressError('timeout')));
+        expect(await call()).toEqual(failed('unavailable', 'egress_timeout'));
+        setEgressForTests(throwingGate(new Error('reset near 100 Invented Way')));
+        expect(await call()).toEqual(failed('unavailable', 'egress_failed'));
+      });
+    });
+  }
+
+  it('maps the partial reversal post the same way', async () => {
+    const lines = [{ reference: 'rp-line-1', amount: 4000 }];
+    await serveStripe(dir, {
+      ...servedLines(),
+      [REVERSAL_KEY]: { status: 400, body: IDEMPOTENCY_REUSED },
+    });
+    expect(await reversePart(lines)).toEqual(failed('rejected', 'reference_reused'));
+    await serveStripe(dir, { ...servedLines(), [REVERSAL_KEY]: ok({ id: 'taxcalc_1' }) });
+    expect(await reversePart(lines)).toEqual(failed('rejected', 'unreadable_answer'));
+    await serveStripe(dir, {
+      ...servedLines(),
+      [REVERSAL_KEY]: { status: 503, body: SERVICE_UNAVAILABLE },
+    });
+    expect(await reversePart(lines)).toEqual(failed('unavailable', 'http_503'));
+  });
+
+  it('a repeat with the same reference sends the same body under the same key', async () => {
+    await serveStripe(dir, { [RECORD_KEY]: ok(RECORD_REPEAT) });
+    const first = await recordOne();
+    const again = await recordOne();
+    expect(again).toEqual(first);
+    const [a, b] = await readFakeEgress(dir);
+    expect(b?.request.headers['idempotency-key']).toBe(a?.request.headers['idempotency-key']);
+    expect(b?.request.body).toBe(a?.request.body);
+  });
+});
+
 describe('what never leaks', () => {
   it('leak: the key nowhere, the address only in the request body, the account only in its header', async () => {
     const key = 'sk_live_PLANTEDkey9z8y7x6w5v4u';
@@ -538,7 +963,7 @@ describe('what never leaks', () => {
       ...req,
       customer: { ...req.customer, ...address },
     });
-    const answers: TaxCalcAnswer[] = [];
+    const answers: (TaxCalcAnswer | TaxTransactionAnswer)[] = [];
     const thrown: unknown[] = [];
     const run = async (req: TaxCalcRequest) => {
       try {
@@ -568,19 +993,76 @@ describe('what never leaks', () => {
     }
     await serve({ status: 200, body: NOT_COLLECTING_STATE });
     await run(withLines(caRequest(), ['nr-line-1']));
+
+    // The transactions: a record, a reused reference, a full and a partial reversal, a line that is
+    // not in the transaction and an unknown one; Stripe's answers repeat the planted address.
+    const tx = provider(key);
+    const runTx = async (call: () => Promise<TaxTransactionAnswer>) => {
+      try {
+        answers.push(await call());
+      } catch (error) {
+        thrown.push(error);
+      }
+    };
+    const echoing = <T extends { customer_details: object }>(t: T): T => ({
+      ...t,
+      customer_details: {
+        ...t.customer_details,
+        address: { ...address, postal_code: address.postalCode, state: 'WA', country: 'US' },
+      },
+    });
+    const record = () =>
+      tx.recordTransaction(account, { calculationId: STATE_CA.id, reference: 'inv-leak-1' });
+    const partial = (reference = 'rp-line-2') =>
+      tx.reverseTransaction(account, {
+        transactionId: REVERSE_PARTIAL_ORIGINAL.id,
+        reference: 'cn-leak-2',
+        lines: [{ reference, amount: 1275 }],
+      });
+    await serveStripe(dir, { [RECORD_KEY]: { status: 200, body: echoing(RECORD_REPEAT) } });
+    await runTx(record);
+    await serveStripe(dir, { [RECORD_KEY]: { status: 400, body: IDEMPOTENCY_REUSED } });
+    await runTx(record);
+    await serveStripe(dir, { [REVERSAL_KEY]: { status: 200, body: echoing(REVERSE_FULL) } });
+    await runTx(() =>
+      tx.reverseTransaction(account, {
+        transactionId: REVERSE_FULL_ORIGINAL.id,
+        reference: 'cn-leak-1',
+      }),
+    );
+    await serveStripe(dir, {
+      [transactionLinesKey(REVERSE_PARTIAL_ORIGINAL.id)]: {
+        status: 200,
+        body: REVERSE_PARTIAL_LINES,
+      },
+      [REVERSAL_KEY]: { status: 200, body: echoing(REVERSE_PARTIAL_FIRST) },
+    });
+    await runTx(() => partial());
+    await runTx(() => partial('rp-line-9'));
+    await serveStripe(dir, { [REVERSAL_KEY]: { status: 404, body: TRANSACTION_MISSING } });
+    await runTx(() =>
+      tx.reverseTransaction(account, {
+        transactionId: 'tax_1RecUnknown000001',
+        reference: 'cn-leak-3',
+      }),
+    );
     const calls = await readFakeEgress(dir);
     setEgressForTests(throwingGate(new EgressError('timeout')));
     await run(caRequest());
+    await runTx(record);
 
     expect(thrown).toEqual([]);
-    expect(answers.filter((a) => a.ok)).toHaveLength(2);
-    expect(answers.filter((a) => !a.ok)).toHaveLength(7);
+    expect(answers.filter((a) => a.ok)).toHaveLength(5);
+    expect(answers.filter((a) => !a.ok)).toHaveLength(11);
 
     const forms = (text: string) => [text, encodeURIComponent(text), text.replaceAll(' ', '+')];
     const addressForms = Object.values(address).flatMap(forms);
 
     // The key is in no file of the fake's folder: there it stays a placeholder.
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(16);
+    expect(
+      calls.filter((c) => c.request.url !== CALC_URL && !c.request.url.startsWith(`${CALC_URL}/`)),
+    ).toHaveLength(7);
     for (const name of await readdir(dir)) {
       expect(await readFile(join(dir, name), 'utf8'), name).not.toContain(key);
     }
@@ -597,13 +1079,16 @@ describe('what never leaks', () => {
         if (name === 'stripe-account') expect(value).toBe(account);
         else expect(value, name).not.toContain(account);
       }
-      if (call.request.method === 'POST') {
+      if (call.request.url === CALC_URL) {
         const form = new URLSearchParams(body ?? '');
         expect(form.get('customer_details[address][line1]')).toBe(address.line1);
         expect(form.get('customer_details[address][city]')).toBe(address.city);
         expect(form.get('customer_details[address][postal_code]')).toBe(address.postalCode);
         expect(body).not.toContain(account);
         expect(body).not.toContain(key);
+      } else if (call.request.method === 'POST') {
+        // A transaction post names a calculation or a transaction, never the address.
+        for (const value of [...addressForms, account, key]) expect(body).not.toContain(value);
       } else {
         expect(body).toBeUndefined();
       }

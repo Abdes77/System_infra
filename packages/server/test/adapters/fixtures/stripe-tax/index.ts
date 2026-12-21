@@ -1,24 +1,44 @@
-// The recorded answers of Stripe Tax for the shared calc cases (`../../tax-provider-cases.ts`), keyed
-// by the request that gets them, and the writer of the file fake's `responses.json`. Written from the
-// installed SDK's types, not recorded live (see `calculations.ts`).
+// The recorded answers of Stripe Tax for the shared cases (`../../tax-provider-cases.ts`), keyed by the
+// request that gets them, and the writer of the file fake's `responses.json`. Written from the
+// installed SDK's types, not recorded live (see `calculations.ts` and `transactions.ts`).
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FakeEgressResponse } from '../../../../src/adapters/egress.ts';
 import type { TaxCalcRequest } from '../../../../src/adapters/tax-provider.ts';
 import {
   CA_ONE_LINE,
+  CA_ONE_LINE_AGAIN,
   EXEMPT_CUSTOMER,
   EXEMPT_TAX_CODE,
   NONTAXABLE_CODE,
   NOT_COLLECTING_ABROAD,
   NOT_COLLECTING_NY,
   NOT_COLLECTING_STATE,
+  REVERSE_PARTIAL,
   ROUNDING,
   STATE_CA,
   STATE_NY,
   STATE_WA,
 } from './calculations.ts';
-import { ADDRESS_INVALID, SERVICE_UNAVAILABLE, TAX_DATE_OUT_OF_RANGE } from './errors.ts';
+import {
+  ADDRESS_INVALID,
+  ALREADY_REVERSED,
+  CALCULATION_MISSING,
+  IDEMPOTENCY_REUSED,
+  REVERSAL_EXCEEDS_LINE,
+  SERVICE_UNAVAILABLE,
+  TAX_DATE_OUT_OF_RANGE,
+} from './errors.ts';
+import {
+  RECORD_OTHER_ACCOUNT,
+  RECORD_REPEAT,
+  REVERSE_FULL,
+  REVERSE_FULL_ORIGINAL,
+  REVERSE_PARTIAL_FIRST,
+  REVERSE_PARTIAL_LINES,
+  REVERSE_PARTIAL_ORIGINAL,
+  REVERSE_PARTIAL_REST,
+} from './transactions.ts';
 
 /** The key of `responses.json` that answers `POST /v1/tax/calculations`. */
 export const CALCULATIONS_KEY = 'api.stripe.com/v1/tax/calculations';
@@ -77,4 +97,122 @@ export function recordedStripeAnswer(
   req: TaxCalcRequest,
 ): FakeEgressResponse | undefined {
   return RECORDED.get(recordedKey(account, req));
+}
+
+// ---------- the transaction cases ----------
+
+/** The key of `responses.json` that answers `POST /v1/tax/transactions/create_from_calculation`. */
+export const RECORD_KEY = 'api.stripe.com/v1/tax/transactions/create_from_calculation';
+/** The key that answers `POST /v1/tax/transactions/create_reversal`. */
+export const REVERSAL_KEY = 'api.stripe.com/v1/tax/transactions/create_reversal';
+/** The key that answers the line-item pages of transaction `id`. */
+export const transactionLinesKey = (id: string) =>
+  `api.stripe.com/v1/tax/transactions/${id}/line_items`;
+
+/** The recorded answers of the calculations the transaction cases make again: one per repeat. */
+const RECALCULATED: ReadonlyMap<string, readonly FakeEgressResponse[]> = new Map([
+  [key(WEST, 'US', '94105', DAY, ['ca-line-1']), [ok(CA_ONE_LINE_AGAIN)]],
+]);
+const CALCULATED: ReadonlyMap<string, FakeEgressResponse> = new Map([
+  [key(WEST, 'US', '94105', DAY, ['rp-line-1', 'rp-line-2']), ok(REVERSE_PARTIAL)],
+]);
+
+/**
+ * Stripe's recorded answer to the `nth` (from 0) calculation of the same request in one case: the
+ * first is `recordedStripeAnswer`'s, a later one a recording of its own (Stripe gives every
+ * calculation a new id).
+ */
+export function recordedStripeCalculation(
+  account: string,
+  req: TaxCalcRequest,
+  nth: number,
+): FakeEgressResponse | undefined {
+  const k = recordedKey(account, req);
+  if (nth === 0) return RECORDED.get(k) ?? CALCULATED.get(k);
+  return RECALCULATED.get(k)?.[nth - 1];
+}
+
+/** What the gate answers to one transaction call: `responses.json` entries, one per call made. */
+export type RecordedCalls = Readonly<Record<string, FakeEgressResponse>>;
+
+const recordKey = (account: string, calculationId: string, reference: string) =>
+  ['record', account, calculationId, reference].join('|');
+const reverseKey = (
+  account: string,
+  transactionId: string,
+  reference: string,
+  lines?: readonly { reference: string; amount: number }[],
+) =>
+  [
+    'reverse',
+    account,
+    transactionId,
+    reference,
+    ...(lines ?? []).map((l) => `${l.reference}=${l.amount}`),
+  ].join('|');
+
+// A repeat with the same parameters gets the recording of the first answer (Stripe answers it from
+// the Idempotency-Key), the same key with other parameters the recorded `idempotency_error`.
+const RECORDS: ReadonlyMap<string, RecordedCalls> = new Map([
+  [recordKey(WEST, CA_ONE_LINE.id, 'inv-rr-1001'), { [RECORD_KEY]: ok(RECORD_REPEAT) }],
+  [
+    recordKey(WEST, CA_ONE_LINE_AGAIN.id, 'inv-rr-1001'),
+    { [RECORD_KEY]: status(400, IDEMPOTENCY_REUSED) },
+  ],
+  [
+    recordKey(EAST, CA_ONE_LINE.id, 'inv-ro-1001'),
+    { [RECORD_KEY]: status(404, CALCULATION_MISSING) },
+  ],
+  [recordKey(WEST, CA_ONE_LINE.id, 'inv-ro-1001'), { [RECORD_KEY]: ok(RECORD_OTHER_ACCOUNT) }],
+  [recordKey(WEST, CA_ONE_LINE.id, 'inv-rf-1001'), { [RECORD_KEY]: ok(REVERSE_FULL_ORIGINAL) }],
+  [
+    recordKey(WEST, REVERSE_PARTIAL.id, 'inv-rp-1001'),
+    { [RECORD_KEY]: ok(REVERSE_PARTIAL_ORIGINAL) },
+  ],
+]);
+
+const PARTIAL_LINES = {
+  [transactionLinesKey(REVERSE_PARTIAL_ORIGINAL.id)]: ok(REVERSE_PARTIAL_LINES),
+};
+const REVERSALS: ReadonlyMap<string, RecordedCalls> = new Map([
+  [reverseKey(WEST, REVERSE_FULL_ORIGINAL.id, 'cn-rf-2001'), { [REVERSAL_KEY]: ok(REVERSE_FULL) }],
+  [
+    reverseKey(WEST, REVERSE_PARTIAL_ORIGINAL.id, 'cn-rp-2001', [
+      { reference: 'rp-line-1', amount: 4000 },
+    ]),
+    { ...PARTIAL_LINES, [REVERSAL_KEY]: ok(REVERSE_PARTIAL_FIRST) },
+  ],
+  [
+    reverseKey(WEST, REVERSE_PARTIAL_ORIGINAL.id, 'cn-rp-2002', [
+      { reference: 'rp-line-1', amount: 6001 },
+    ]),
+    { ...PARTIAL_LINES, [REVERSAL_KEY]: status(400, REVERSAL_EXCEEDS_LINE) },
+  ],
+  [
+    reverseKey(WEST, REVERSE_PARTIAL_ORIGINAL.id, 'cn-rp-2003'),
+    { [REVERSAL_KEY]: status(400, ALREADY_REVERSED) },
+  ],
+  [
+    reverseKey(WEST, REVERSE_PARTIAL_ORIGINAL.id, 'cn-rp-2004', [
+      { reference: 'rp-line-1', amount: 6000 },
+      { reference: 'rp-line-2', amount: 2550 },
+    ]),
+    { ...PARTIAL_LINES, [REVERSAL_KEY]: ok(REVERSE_PARTIAL_REST) },
+  ],
+]);
+
+/** The recorded answers to a shared case's record, or `undefined` when none was recorded. */
+export function recordedStripeRecord(
+  account: string,
+  r: { calculationId: string; reference: string },
+): RecordedCalls | undefined {
+  return RECORDS.get(recordKey(account, r.calculationId, r.reference));
+}
+
+/** The recorded answers to a shared case's reversal, or `undefined` when none was recorded. */
+export function recordedStripeReversal(
+  account: string,
+  r: { transactionId: string; reference: string; lines?: { reference: string; amount: number }[] },
+): RecordedCalls | undefined {
+  return REVERSALS.get(reverseKey(account, r.transactionId, r.reference, r.lines));
 }

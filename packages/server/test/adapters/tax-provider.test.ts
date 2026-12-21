@@ -15,7 +15,8 @@ import {
   normalizeTaxRate,
   readFakeEgress,
   reversedLineTax,
-  stripeTaxCalculator,
+  STRIPE_TAX_HOST,
+  stripeTaxProvider,
   TAX_MAX_LINES,
   type TaxCalcRequest,
   type TaxProvider,
@@ -28,7 +29,11 @@ import {
 import {
   CALCULATIONS_KEY,
   DOWN,
-  recordedStripeAnswer,
+  type RecordedCalls,
+  recordedKey,
+  recordedStripeCalculation,
+  recordedStripeRecord,
+  recordedStripeReversal,
   serveStripe,
 } from './fixtures/stripe-tax/index.ts';
 import {
@@ -858,12 +863,14 @@ describe('fake driver', () => {
   });
 });
 
-// ---------- the Stripe Tax driver on the shared calc cases ----------
+// ---------- the Stripe Tax driver on the shared cases ----------
 
 // Stripe's recorded answers (fixtures/stripe-tax) served by the file fake of the gate from a folder
 // of their own inside this file's FAKE_EGRESS_DIR: `responses.json` is rewritten before each call
 // with the answer recorded for its request, or with a recorded 503 after `down()`. A request the
-// driver must refuse itself (no recorded answer) may make no call.
+// driver must refuse itself (no recorded answer) may make no call. A transaction call makes one call
+// per recorded answer (a partial reversal reads the line items first); a repeat is served the
+// recording of the first answer, a reused reference Stripe's recorded `idempotency_error`.
 describe('stripe_tax', () => {
   let stripeDir = '';
   let downNext = false;
@@ -878,17 +885,29 @@ describe('stripe_tax', () => {
     process.env.FAKE_EGRESS_DIR = egressDir;
   });
 
-  const noTransactions = async (): Promise<never> => {
-    throw new Error('stripe_tax harness: transactions are not among the calc cases');
-  };
+  /** Serves `served` (Stripe down after `down()`), runs `call` and counts its calls through the gate. */
+  async function overGate<T>(served: RecordedCalls | undefined, call: () => Promise<T>) {
+    const answers = downNext ? { [STRIPE_TAX_HOST]: DOWN } : served;
+    downNext = false;
+    await serveStripe(stripeDir, answers ?? {});
+    const before = (await readFakeEgress(stripeDir)).length;
+    const answer = await call();
+    const calls = (await readFakeEgress(stripeDir)).length - before;
+    expect(calls, 'calls through the gate').toBe(answers ? Object.keys(answers).length : 0);
+    return answer;
+  }
 
   const stripeHarness: TaxCaseHarness = {
     make(): TaxProvider {
-      const driver = stripeTaxCalculator({ apiKey: 'sk_test_sharedCasesPlanted01' });
+      const driver = stripeTaxProvider({ apiKey: 'sk_test_sharedCasesPlanted01' });
+      // Calculations of the same request so far in this case: each later one has a recording of its own.
+      const calculated = new Map<string, number>();
       return {
         provider: driver.provider,
         async calculate(account, req) {
-          const served = downNext ? DOWN : recordedStripeAnswer(account, req);
+          const nth = calculated.get(recordedKey(account, req)) ?? 0;
+          if (!downNext) calculated.set(recordedKey(account, req), nth + 1);
+          const served = downNext ? DOWN : recordedStripeCalculation(account, req, nth);
           if (!downNext) {
             await serveStripe(stripeDir, served ? { [CALCULATIONS_KEY]: served } : {});
           }
@@ -899,8 +918,10 @@ describe('stripe_tax', () => {
           expect(calls, 'calls through the gate').toBe(served ? 1 : 0);
           return answer;
         },
-        recordTransaction: noTransactions,
-        reverseTransaction: noTransactions,
+        recordTransaction: (account, r) =>
+          overGate(recordedStripeRecord(account, r), () => driver.recordTransaction(account, r)),
+        reverseTransaction: (account, r) =>
+          overGate(recordedStripeReversal(account, r), () => driver.reverseTransaction(account, r)),
       };
     },
     async down() {
@@ -909,7 +930,7 @@ describe('stripe_tax', () => {
     },
   };
 
-  for (const c of TAX_PROVIDER_CASES.filter((x) => x.kind === 'calc')) {
+  for (const c of TAX_PROVIDER_CASES) {
     it(c.id, () => runSharedCase(stripeHarness, c));
   }
 });

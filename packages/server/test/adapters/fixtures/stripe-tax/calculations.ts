@@ -211,6 +211,20 @@ export const CA_ONE_LINE = calculationFields('taxcalc_1RecCaOneLine0001', CA_BAY
   lineItem('tax_li_RecCaOneLine0001', 'ca-line-1', 10000, caEntries(10000, 600, 125, 100)),
 ]) satisfies Stripe.Tax.Calculation;
 
+/** The same request calculated again (`record-repeat`, its second calculation): a new id. */
+export const CA_ONE_LINE_AGAIN = calculationFields('taxcalc_1RecCaOneLine0002', CA_BAYSIDE, [
+  lineItem('tax_li_RecCaOneLine0002', 'ca-line-1', 10000, caEntries(10000, 600, 125, 100)),
+]) satisfies Stripe.Tax.Calculation;
+
+/** `reverse-partial`: two lines in Bayside Harbor, CA, recorded and then reversed in parts. */
+export const REVERSE_PARTIAL = calculationFields('taxcalc_1RecRevPartial001', CA_BAYSIDE, [
+  lineItem('tax_li_RecRevPartial001', 'rp-line-1', 10000, caEntries(10000, 600, 125, 100)),
+  lineItem('tax_li_RecRevPartial002', 'rp-line-2', 2550, caEntries(2550, 153, 32, 26)),
+]) satisfies Stripe.Tax.Calculation;
+
+/** The buyer's address of the Bayside Harbor calculations, as a transaction repeats it. */
+export const BAYSIDE_ADDRESS = CA_BAYSIDE;
+
 /** `state-ny` and the collecting account of `account-registrations`. */
 export const STATE_NY = calculationFields('taxcalc_1RecStateNy000001', NY_METRO, [
   lineItem('tax_li_RecStateNy000001', 'ny-line-1', 12345, [

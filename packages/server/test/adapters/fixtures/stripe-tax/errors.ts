@@ -64,3 +64,61 @@ export const NOT_FOUND = {
     message: 'Unrecognized request URL (POST: /v1/tax/calculations).',
   },
 } satisfies StripeErrorBody;
+
+/** 400: the Idempotency-Key was used before with other parameters (our reference reused). */
+export const IDEMPOTENCY_REUSED = {
+  error: {
+    type: 'idempotency_error',
+    message:
+      'Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than erp-tax-record-inv-rr-1001 if you meant to execute a different request.',
+  },
+} satisfies StripeErrorBody;
+
+/** 404: the calculation is not one of the connected account's. */
+export const CALCULATION_MISSING = {
+  error: {
+    type: 'invalid_request_error',
+    code: 'resource_missing',
+    param: 'calculation',
+    message: "No such tax calculation: 'taxcalc_1RecCaOneLine0001'",
+  },
+} satisfies StripeErrorBody;
+
+/** 404: the transaction is not one of the connected account's. */
+export const TRANSACTION_MISSING = {
+  error: {
+    type: 'invalid_request_error',
+    code: 'resource_missing',
+    param: 'original_transaction',
+    message: "No such tax transaction: 'tax_1RecUnknown000001'",
+  },
+} satisfies StripeErrorBody;
+
+/** 400: a partial reversal of more than what is left of a line. */
+export const REVERSAL_EXCEEDS_LINE = {
+  error: {
+    type: 'invalid_request_error',
+    param: 'line_items[0][amount]',
+    message:
+      'The amount to reverse for line item tax_li_RecRevPartialT01 (rp-line-1) exceeds the amount remaining on it.',
+  },
+} satisfies StripeErrorBody;
+
+/** 400: a full reversal of a transaction that was partly reversed already. */
+export const ALREADY_REVERSED = {
+  error: {
+    type: 'invalid_request_error',
+    param: 'mode',
+    message:
+      'Transaction tax_1RecRevPartialTx01 has already been partially reversed and cannot be fully reversed.',
+  },
+} satisfies StripeErrorBody;
+
+/** 409: a request with the same Idempotency-Key is still being processed. */
+export const IDEMPOTENCY_IN_FLIGHT = {
+  error: {
+    type: 'idempotency_error',
+    message:
+      'There is currently another in-progress request using this Stripe-Idempotency-Key. Please try again later.',
+  },
+} satisfies StripeErrorBody;

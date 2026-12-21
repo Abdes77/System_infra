@@ -1,9 +1,15 @@
 // The Stripe Tax driver of the tax-provider adapter (design part 15, "Country packs re-cut", R4 and
-// R5): a calculation for the tenant's connected account, through the outgoing-call gate only.
+// R5): a calculation for the tenant's connected account, and the transaction that records a posted
+// invoice's calculation or reverses it for a credit note, through the outgoing-call gate only.
 //
 // The installed `stripe` package is not used here: its HTTP client would bypass the gate (R4). Its
-// types (`stripe/esm/resources/Tax/Calculations.d.ts`, API version 2026-11-18.endive) are the
-// reference of the form body and of the answer read below, and type the recorded answers of the tests.
+// types (`stripe/esm/resources/Tax/Calculations.d.ts`, `Transactions.d.ts` and
+// `TransactionLineItems.d.ts`, API version 2026-11-18.endive) are the reference of the form bodies
+// and of the answers read below, and type the recorded answers of the tests.
+//
+// A transaction call carries `Idempotency-Key: erp-tax-record-<reference>` or
+// `erp-tax-reverse-<reference>`, so a retry after a crash gets Stripe's first answer again and never
+// records twice; the same key with other parameters is `rejected` (`reference_reused`), as on the fake.
 //
 // The platform's secret key reaches the gate only as the secret `stripe_tax_key` (the request names
 // `{{secret:stripe_tax_key}}`), the connected account goes only into the `Stripe-Account` header and
@@ -20,14 +26,18 @@ import { EgressError, type EgressPolicy } from '@erp/egress';
 import { egress } from './egress.ts';
 import {
   normalizeTaxRate,
+  reversedLineTax,
   type TaxBreakdownEntry,
   type TaxCalcAnswer,
   type TaxCalcLine,
   type TaxCalcRequest,
   type TaxProvider,
   type TaxProviderFailure,
+  type TaxTransactionAnswer,
   taxAccountProblem,
+  taxRecordProblem,
   taxRequestProblem,
+  taxReverseProblem,
 } from './tax-provider.ts';
 
 export interface StripeTaxOptions {
@@ -41,6 +51,10 @@ export const STRIPE_TAX_API_VERSION = '2026-11-18.endive';
 export const STRIPE_TAX_TIMEOUT_MS = 10_000;
 
 const BASE = `https://${STRIPE_TAX_HOST}/v1/tax/calculations`;
+const TRANSACTIONS = `https://${STRIPE_TAX_HOST}/v1/tax/transactions`;
+/** The prefixes of the `Idempotency-Key` of a record and of a reversal, before our reference. */
+export const STRIPE_TAX_RECORD_KEY_PREFIX = 'erp-tax-record-';
+export const STRIPE_TAX_REVERSE_KEY_PREFIX = 'erp-tax-reverse-';
 const POLICY: EgressPolicy = {
   hosts: [STRIPE_TAX_HOST],
   ports: [443],
@@ -50,12 +64,13 @@ const POLICY: EgressPolicy = {
 const KEY_SECRET = 'stripe_tax_key';
 /** Stripe's product tax code of nontaxable goods: such a line never makes `not_registered`. */
 const NONTAXABLE = 'txcd_00000000';
-/** Lists read per calculation, the first one in the calculation included. */
+/** Lists read per calculation, the first one in the calculation included; pages per transaction. */
 const MAX_PAGES = 10;
 const PAGE_LIMIT = 100;
 const WHOLE_QUANTITY = /^[1-9][0-9]*$/;
 const WORD = /^[a-z_]{1,64}$/;
 const STRIPE_ID = /^[A-Za-z0-9_]{1,255}$/;
+const TRANSACTION_ID = /^tax_[A-Za-z0-9_]+$/;
 const LEVELS: ReadonlySet<string> = new Set(['country', 'state', 'county', 'city', 'district']);
 
 function failure(kind: TaxProviderFailure['kind'], detail: string): TaxProviderFailure {
@@ -117,10 +132,15 @@ function errorSuffix(error: Record<string, unknown>): string {
 function statusFailure(status: number, json: unknown): TaxProviderFailure {
   const error = isRecord(json) && isRecord(json.error) ? json.error : {};
   const suffix = errorSuffix(error);
-  if (status === 401 || status === 429 || status >= 500) {
+  // 409: a request with the same Idempotency-Key is still running at Stripe; retry later.
+  if (status === 401 || status === 409 || status === 429 || status >= 500) {
     return failure('unavailable', `http_${status}${suffix}`);
   }
   if (status >= 400) {
+    // The Idempotency-Key (our reference) was used before with other parameters.
+    if (status === 400 && error.type === 'idempotency_error') {
+      return failure('rejected', `reference_reused${suffix}`);
+    }
     if (status === 400 && error.code === 'customer_tax_location_invalid') {
       return failure('invalid_address', `address_invalid${suffix}`);
     }
@@ -135,14 +155,24 @@ function statusFailure(status: number, json: unknown): TaxProviderFailure {
 
 type Sent = { ok: true; json: unknown } | TaxProviderFailure;
 
-/** One call through the gate; the key only as a secret, the account only in its header. */
-async function send(apiKey: string, account: string, url: string, body?: string): Promise<Sent> {
+/**
+ * One call through the gate; the key only as a secret, the account only in its header, and the
+ * `Idempotency-Key` only when given (the transaction posts).
+ */
+async function send(
+  apiKey: string,
+  account: string,
+  url: string,
+  body?: string,
+  idempotencyKey?: string,
+): Promise<Sent> {
   const headers: Record<string, string> = {
     authorization: `Bearer {{secret:${KEY_SECRET}}}`,
     'stripe-account': account,
     'stripe-version': STRIPE_TAX_API_VERSION,
   };
   if (body !== undefined) headers['content-type'] = 'application/x-www-form-urlencoded';
+  if (idempotencyKey !== undefined) headers['idempotency-key'] = idempotencyKey;
   let status: number;
   let text: string;
   try {
@@ -240,14 +270,14 @@ function lastId(items: readonly unknown[]): string | null {
   return isRecord(last) && typeof last.id === 'string' && STRIPE_ID.test(last.id) ? last.id : null;
 }
 
-/** Computes a calculation with Stripe Tax for a connected account (T15PS04 adds the transactions). */
+/** Computes a calculation with Stripe Tax for a connected account (`stripeTaxProvider` adds the transactions). */
 export function stripeTaxCalculator(
   options: StripeTaxOptions,
 ): Pick<TaxProvider, 'provider' | 'calculate'> {
   async function calculate(account: string, req: TaxCalcRequest): Promise<TaxCalcAnswer> {
     const problem = taxAccountProblem(account) ?? taxRequestProblem(req);
     if (problem) return problem;
-    const apiKey = typeof options.apiKey === 'string' ? options.apiKey.trim() : '';
+    const apiKey = keyOf(options);
     if (apiKey === '') return failure('unavailable', 'key_missing');
 
     const sent = await send(apiKey, account, BASE, encodeTaxCalculation(req));
@@ -308,4 +338,175 @@ export function stripeTaxCalculator(
   }
 
   return { provider: 'stripe_tax', calculate };
+}
+
+/** The trimmed key of the options; empty when none was given. */
+function keyOf(options: StripeTaxOptions): string {
+  return typeof options.apiKey === 'string' ? options.apiKey.trim() : '';
+}
+
+/** The form body of `POST /v1/tax/transactions/create_from_calculation`, in a fixed order. */
+export function encodeTaxRecord(r: { calculationId: string; reference: string }): string {
+  const form = new URLSearchParams();
+  form.append('calculation', r.calculationId);
+  form.append('reference', r.reference);
+  return form.toString();
+}
+
+/** A line of the transaction to reverse: Stripe's id, our reference, its amount and its tax. */
+export interface StripeTaxTransactionLine {
+  id: string;
+  reference: string;
+  amount: number;
+  tax: number;
+}
+
+/**
+ * The form body of `POST /v1/tax/transactions/create_reversal`, in a fixed order: `mode=full`
+ * without `lines`, else `mode=partial` and per line the negated amount, the negated tax
+ * (`reversedLineTax` of the original line, as the fake reverses it), the original line's id and its
+ * reference. Every requested reference must be one of `original` with at most its amount (the
+ * driver checks it before; this throws otherwise).
+ */
+export function encodeTaxReversal(
+  r: { transactionId: string; reference: string; lines?: { reference: string; amount: number }[] },
+  original: ReadonlyMap<string, StripeTaxTransactionLine> = new Map(),
+): string {
+  const form = new URLSearchParams();
+  form.append('mode', r.lines === undefined ? 'full' : 'partial');
+  form.append('original_transaction', r.transactionId);
+  form.append('reference', r.reference);
+  for (const [i, want] of (r.lines ?? []).entries()) {
+    const line = original.get(want.reference);
+    if (line === undefined) throw new RangeError('tax: a reversed line is not in the transaction');
+    const item = `line_items[${i}]`;
+    form.append(`${item}[amount]`, String(-want.amount));
+    form.append(
+      `${item}[amount_tax]`,
+      String(-reversedLineTax(line.tax, want.amount, line.amount)),
+    );
+    form.append(`${item}[original_line_item]`, line.id);
+    form.append(`${item}[reference]`, line.reference);
+  }
+  return form.toString();
+}
+
+/** The answer of a transaction post: the transaction's `id`, or `unreadable_answer`. */
+function transactionAnswer(json: unknown): TaxTransactionAnswer {
+  if (!isRecord(json) || typeof json.id !== 'string' || !TRANSACTION_ID.test(json.id)) {
+    return unreadable();
+  }
+  return { ok: true, transactionId: json.id };
+}
+
+/** One transaction line item, or `null` when it does not read. */
+function readTransactionLine(value: unknown): StripeTaxTransactionLine | null {
+  if (!isRecord(value)) return null;
+  const { id, reference, amount, amount_tax: tax } = value;
+  if (typeof id !== 'string' || !STRIPE_ID.test(id) || typeof reference !== 'string') return null;
+  if (!isAmount(amount) || !isAmount(tax)) return null;
+  return { id, reference, amount, tax };
+}
+
+type OriginalLines =
+  | { ok: true; lines: Map<string, StripeTaxTransactionLine> }
+  | TaxProviderFailure;
+
+/**
+ * The lines of transaction `id` by reference: `GET /v1/tax/transactions/<id>/line_items?limit=100`,
+ * then more pages with `starting_after` while `has_more`; after 10 pages `unavailable`
+ * (`too_many_pages`).
+ */
+async function originalLines(apiKey: string, account: string, id: string): Promise<OriginalLines> {
+  const url = `${TRANSACTIONS}/${encodeURIComponent(id)}/line_items`;
+  const items: unknown[] = [];
+  let after: string | null = null;
+  for (let pages = 0; ; pages += 1) {
+    if (pages >= MAX_PAGES) return failure('unavailable', 'too_many_pages');
+    const query = new URLSearchParams();
+    query.append('limit', String(PAGE_LIMIT));
+    if (after !== null) query.append('starting_after', after);
+    const sent = await send(apiKey, account, `${url}?${query.toString()}`);
+    if (!sent.ok) return sent;
+    const page = readList(sent.json);
+    if (page === null) return unreadable();
+    items.push(...page.data);
+    if (!page.hasMore) break;
+    after = lastId(page.data);
+    if (after === null) return unreadable();
+  }
+  // Every line once: a reference listed twice does not say which line to reverse.
+  const lines = new Map<string, StripeTaxTransactionLine>();
+  for (const raw of items) {
+    const line = readTransactionLine(raw);
+    if (line === null || lines.has(line.reference)) return unreadable();
+    lines.set(line.reference, line);
+  }
+  return { ok: true, lines };
+}
+
+/**
+ * The Stripe Tax driver: calculations (`stripeTaxCalculator`), and the transaction that records a
+ * calculation or reverses a recorded transaction, fully or in part, each under its idempotency key.
+ */
+export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
+  async function recordTransaction(
+    account: string,
+    r: { calculationId: string; reference: string },
+  ): Promise<TaxTransactionAnswer> {
+    const problem = taxAccountProblem(account) ?? taxRecordProblem(r);
+    if (problem) return problem;
+    const apiKey = keyOf(options);
+    if (apiKey === '') return failure('unavailable', 'key_missing');
+    const sent = await send(
+      apiKey,
+      account,
+      `${TRANSACTIONS}/create_from_calculation`,
+      encodeTaxRecord(r),
+      `${STRIPE_TAX_RECORD_KEY_PREFIX}${r.reference}`,
+    );
+    return sent.ok ? transactionAnswer(sent.json) : sent;
+  }
+
+  async function reverseTransaction(
+    account: string,
+    r: {
+      transactionId: string;
+      reference: string;
+      lines?: { reference: string; amount: number }[];
+    },
+  ): Promise<TaxTransactionAnswer> {
+    const problem = taxAccountProblem(account) ?? taxReverseProblem(r);
+    if (problem) return problem;
+    const apiKey = keyOf(options);
+    if (apiKey === '') return failure('unavailable', 'key_missing');
+    let original = new Map<string, StripeTaxTransactionLine>();
+    if (r.lines !== undefined) {
+      const read = await originalLines(apiKey, account, r.transactionId);
+      if (!read.ok) return read;
+      original = read.lines;
+      for (const want of r.lines) {
+        const line = original.get(want.reference);
+        if (line === undefined) {
+          return failure(
+            'rejected',
+            'bad_input: a line reference is not a line of the transaction',
+          );
+        }
+        if (want.amount > line.amount) {
+          return failure('rejected', 'bad_input: a line amount is above the amount of its line');
+        }
+      }
+    }
+    const sent = await send(
+      apiKey,
+      account,
+      `${TRANSACTIONS}/create_reversal`,
+      encodeTaxReversal(r, original),
+      `${STRIPE_TAX_REVERSE_KEY_PREFIX}${r.reference}`,
+    );
+    return sent.ok ? transactionAnswer(sent.json) : sent;
+  }
+
+  return { ...stripeTaxCalculator(options), recordTransaction, reverseTransaction };
 }

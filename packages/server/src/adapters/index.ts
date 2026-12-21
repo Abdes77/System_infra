@@ -150,9 +150,15 @@ export {
 } from './tax-provider-fake.ts';
 export {
   encodeTaxCalculation,
+  encodeTaxRecord,
+  encodeTaxReversal,
   STRIPE_TAX_API_VERSION,
   STRIPE_TAX_HOST,
+  STRIPE_TAX_RECORD_KEY_PREFIX,
+  STRIPE_TAX_REVERSE_KEY_PREFIX,
   STRIPE_TAX_TIMEOUT_MS,
   type StripeTaxOptions,
+  type StripeTaxTransactionLine,
   stripeTaxCalculator,
+  stripeTaxProvider,
 } from './tax-provider-stripe.ts';
