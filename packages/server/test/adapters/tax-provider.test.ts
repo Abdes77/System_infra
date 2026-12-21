@@ -1,11 +1,19 @@
 // Contract of the tax-provider adapter (design part 15, R4): input checks, partial-reversal tax,
-// rate text and the provider choice rule. Later steps add `describe('fake')` and `describe('stripe_tax')`.
+// rate text and the provider choice rule; then the shared cases on each driver (`describe('fake')`
+// here, `describe('stripe_tax')` from T15PS03) and the fake's own tests (`describe('fake driver')`).
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import fixture from '../../src/adapters/fixtures/tax-provider-fake.json' with { type: 'json' };
 import {
+  type FakeTaxProvider,
+  fakeTaxProvider,
   normalizeTaxRate,
+  readFakeEgress,
   reversedLineTax,
   TAX_MAX_LINES,
   type TaxCalcRequest,
@@ -15,6 +23,12 @@ import {
   taxRequestProblem,
   taxReverseProblem,
 } from '../../src/adapters/index.ts';
+import {
+  runSharedCase,
+  TAX_CASES_NOW,
+  TAX_PROVIDER_CASES,
+  type TaxCaseHarness,
+} from './tax-provider-cases.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -382,5 +396,426 @@ describe('contract', () => {
       expect(text).not.toMatch(/@erp\/(db|records)/);
       expect(text).not.toMatch(/getTenantDb|tenantId/);
     });
+  });
+});
+
+// ---------- the fake driver ----------
+
+// This file's own store and egress folders (FAKE_TAX_DIR, FAKE_EGRESS_DIR), removed afterwards.
+let taxDir = '';
+let egressDir = '';
+const savedDirs = {
+  FAKE_TAX_DIR: process.env.FAKE_TAX_DIR,
+  FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR,
+};
+
+beforeAll(async () => {
+  taxDir = await mkdtemp(join(tmpdir(), 'tax-fake-'));
+  egressDir = await mkdtemp(join(tmpdir(), 'tax-fake-egress-'));
+  process.env.FAKE_TAX_DIR = taxDir;
+  process.env.FAKE_EGRESS_DIR = egressDir;
+});
+
+afterAll(async () => {
+  for (const [key, value] of Object.entries(savedDirs)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  await rm(taxDir, { recursive: true, force: true });
+  await rm(egressDir, { recursive: true, force: true });
+});
+
+const fixedNow = () => new Date(TAX_CASES_NOW);
+
+/** A fresh store folder under this file's FAKE_TAX_DIR. */
+const freshDir = () => join(taxDir, `run-${randomUUID()}`);
+
+let current: FakeTaxProvider | null = null;
+const fakeHarness: TaxCaseHarness = {
+  make() {
+    current = fakeTaxProvider({ dir: freshDir(), now: fixedNow });
+    return current;
+  },
+  down() {
+    if (!current) throw new Error('fake harness: no driver yet');
+    current.switches.unavailable_n = 1;
+  },
+};
+
+describe('fake', () => {
+  for (const c of TAX_PROVIDER_CASES) {
+    it(c.id, () => runSharedCase(fakeHarness, c));
+  }
+});
+
+const WEST = 'acct_fakeWestCoast01';
+const EAST = 'acct_fakeEastCoast01';
+/** Not listed in the fixture: collects in its default states, CA among them. */
+const OTHER = 'acct_fakeUnlisted01';
+
+function caRequest(): TaxCalcRequest {
+  return {
+    currency: 'USD',
+    taxDate: '2026-12-20',
+    customer: {
+      line1: '100 Invented Way',
+      city: 'Bayside Harbor',
+      region: 'CA',
+      postalCode: '94105',
+      country: 'US',
+      exempt: false,
+    },
+    lines: [
+      { reference: 'l-1', amount: 10000, quantity: '1', taxCode: 'txcd_99999999' },
+      { reference: 'l-2', amount: 2550, quantity: '1', taxCode: 'txcd_99999999' },
+    ],
+  };
+}
+
+async function calcId(driver: FakeTaxProvider, account = WEST): Promise<string> {
+  const a = await driver.calculate(account, caRequest());
+  if (!a.ok) throw new Error(`calculate failed: ${a.kind} ${a.detail}`);
+  return a.calculationId;
+}
+
+async function recorded(driver: FakeTaxProvider, reference: string, account = WEST) {
+  const a = await driver.recordTransaction(account, {
+    calculationId: await calcId(driver, account),
+    reference,
+  });
+  if (!a.ok) throw new Error(`record failed: ${a.kind} ${a.detail}`);
+  return a.transactionId;
+}
+
+/** Every file under `dir`, names relative to it. */
+async function filesUnder(dir: string): Promise<string[]> {
+  try {
+    return (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((d) => d.isFile())
+      .map((d) => join(d.parentPath, d.name).slice(dir.length + 1));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+const unavailable = {
+  ok: false,
+  kind: 'unavailable',
+  detail: expect.stringMatching(/^fake_unavailable/),
+};
+
+describe('fake driver', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('gives ids of the fake shape from randomUUID and an expiry 90 days after now', async () => {
+    const driver = fakeTaxProvider({ dir: freshDir(), now: fixedNow });
+    const calc = await driver.calculate(WEST, caRequest());
+    expect(calc).toMatchObject({ ok: true, totalTax: 1036 });
+    if (!calc.ok) return;
+    expect(calc.calculationId).toMatch(/^taxcalc_fake_[0-9a-f]{32}$/);
+    expect(calc.expiresAt).toBe('2027-03-20T12:00:00.000Z');
+    const tx = await driver.recordTransaction(WEST, {
+      calculationId: calc.calculationId,
+      reference: 'inv-1',
+    });
+    expect(tx.ok && tx.transactionId).toMatch(/^tax_fake_[0-9a-f]{32}$/);
+    expect(driver.provider).toBe('fake');
+  });
+
+  it('answers every call unavailable while the instance switch is on, after the input checks', async () => {
+    const dir = freshDir();
+    const driver = fakeTaxProvider({ dir, now: fixedNow, switches: { unavailable: true } });
+    expect(await driver.calculate(WEST, caRequest())).toEqual(unavailable);
+    expect(
+      await driver.recordTransaction(WEST, { calculationId: 'taxcalc_x', reference: 'r' }),
+    ).toEqual(unavailable);
+    expect(
+      await driver.reverseTransaction(WEST, { transactionId: 'tax_x', reference: 'r' }),
+    ).toEqual(unavailable);
+    // A bad input is rejected before the switches.
+    expect(await driver.calculate('acct_x', caRequest())).toMatchObject({
+      ok: false,
+      kind: 'rejected',
+      detail: expect.stringMatching(/^bad_input/),
+    });
+    expect(await filesUnder(dir)).toEqual([]);
+    driver.switches.unavailable = false;
+    expect((await driver.calculate(WEST, caRequest())).ok).toBe(true);
+  });
+
+  it('fails each of the next unavailable_n calls once; a bad input does not consume one', async () => {
+    const driver = fakeTaxProvider({
+      dir: freshDir(),
+      now: fixedNow,
+      switches: { unavailable_n: 2 },
+    });
+    expect(await driver.calculate(WEST, { ...caRequest(), currency: 'usd' })).toMatchObject({
+      kind: 'rejected',
+    });
+    expect(driver.switches.unavailable_n).toBe(2);
+    expect(await driver.calculate(WEST, caRequest())).toEqual(unavailable);
+    expect(await driver.calculate(WEST, caRequest())).toEqual(unavailable);
+    expect(driver.switches.unavailable_n).toBe(0);
+    expect((await driver.calculate(WEST, caRequest())).ok).toBe(true);
+  });
+
+  it('reads the switches of the folder file, so another process can turn them on', async () => {
+    const dir = freshDir();
+    await mkdir(dir, { recursive: true });
+    const a = fakeTaxProvider({ dir, now: fixedNow });
+    const b = fakeTaxProvider({ dir, now: fixedNow });
+    await writeFile(join(dir, 'switches.json'), JSON.stringify({ unavailable: true }));
+    expect(await a.calculate(WEST, caRequest())).toEqual(unavailable);
+    expect(await b.calculate(WEST, caRequest())).toEqual(unavailable);
+    await rm(join(dir, 'switches.json'));
+    expect((await a.calculate(WEST, caRequest())).ok).toBe(true);
+
+    // A count is shared by every instance on the folder and consumed once per failure.
+    await writeFile(join(dir, 'switches.json'), JSON.stringify({ unavailable_n: 2 }));
+    expect(await a.calculate(WEST, caRequest())).toEqual(unavailable);
+    expect(await b.calculate(WEST, caRequest())).toEqual(unavailable);
+    expect((await a.calculate(WEST, caRequest())).ok).toBe(true);
+    expect((await b.calculate(WEST, caRequest())).ok).toBe(true);
+
+    // Concurrent calls consume the count exactly: one failure per unit.
+    await rm(join(dir, 'switches.json'));
+    await writeFile(join(dir, 'switches.json'), JSON.stringify({ unavailable_n: 3 }));
+    const drivers = Array.from({ length: 8 }, () => fakeTaxProvider({ dir, now: fixedNow }));
+    const answers = await Promise.all(drivers.map((d) => d.calculate(WEST, caRequest())));
+    expect(answers.filter((x) => !x.ok && x.kind === 'unavailable')).toHaveLength(3);
+    expect(answers.filter((x) => x.ok)).toHaveLength(5);
+  });
+
+  it('lets a second instance see the first one data, on FAKE_TAX_DIR by default', async () => {
+    const first = fakeTaxProvider({ now: fixedNow });
+    const id = await calcId(first);
+    const second = fakeTaxProvider({ now: fixedNow });
+    const tx = await second.recordTransaction(WEST, { calculationId: id, reference: 'inv-shared' });
+    expect(tx.ok).toBe(true);
+    const third = fakeTaxProvider({ now: fixedNow });
+    expect(
+      await third.recordTransaction(WEST, { calculationId: id, reference: 'inv-shared' }),
+    ).toEqual(tx);
+    expect((await filesUnder(taxDir)).some((f) => f.startsWith(`${WEST}/calc/`))).toBe(true);
+  });
+
+  it('records one reference once when many instances race', async () => {
+    const dir = freshDir();
+    const id = await calcId(fakeTaxProvider({ dir, now: fixedNow }));
+    const drivers = Array.from({ length: 10 }, () => fakeTaxProvider({ dir, now: fixedNow }));
+    const answers = await Promise.all(
+      drivers.map((d) => d.recordTransaction(WEST, { calculationId: id, reference: 'inv-race' })),
+    );
+    const ids = new Set(answers.map((a) => (a.ok ? a.transactionId : `${a.kind}`)));
+    expect(ids.size).toBe(1);
+    expect([...ids][0]).toMatch(/^tax_fake_/);
+    const files = await filesUnder(dir);
+    expect(files.filter((f) => f.startsWith(`${WEST}/tx/`) && f.endsWith('.json'))).toHaveLength(1);
+    expect(files.filter((f) => f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('answers unavailable (fake_store_failed) when the store cannot be written', async () => {
+    const blocker = join(taxDir, `file-${randomUUID()}`);
+    await writeFile(blocker, 'not a folder');
+    const driver = fakeTaxProvider({ dir: join(blocker, 'store'), now: fixedNow });
+    const failed = {
+      ok: false,
+      kind: 'unavailable',
+      detail: expect.stringMatching(/^fake_store_failed/),
+    };
+    expect(await driver.calculate(WEST, caRequest())).toEqual(failed);
+    expect(
+      await driver.recordTransaction(WEST, { calculationId: 'taxcalc_fake_x', reference: 'r' }),
+    ).toEqual(failed);
+    expect(
+      await driver.reverseTransaction(WEST, { transactionId: 'tax_fake_x', reference: 'r' }),
+    ).toEqual(failed);
+    // A switch file that is no JSON is a store failure too.
+    const dir = freshDir();
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'switches.json'), '{ not json');
+    expect(await fakeTaxProvider({ dir, now: fixedNow }).calculate(WEST, caRequest())).toEqual(
+      failed,
+    );
+  });
+
+  it('calls no network and logs nothing', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => {}),
+    );
+    const driver = fakeTaxProvider({ dir: freshDir(), now: fixedNow });
+    const tx = await recorded(driver, 'inv-quiet');
+    expect(
+      (await driver.reverseTransaction(WEST, { transactionId: tx, reference: 'cn-quiet' })).ok,
+    ).toBe(true);
+    await driver.calculate(WEST, {
+      ...caRequest(),
+      customer: { ...caRequest().customer, postalCode: '00000' },
+    });
+    await driver.calculate('acct_bad', caRequest());
+    expect(fetchSpy).not.toHaveBeenCalled();
+    for (const spy of logs) expect(spy).not.toHaveBeenCalled();
+    expect(await readFakeEgress(egressDir)).toEqual([]);
+    const source = readFileSync(join(here, '../../src/adapters/tax-provider-fake.ts'), 'utf8');
+    expect(source).not.toMatch(/node:(http|https|net|tls|dgram)|\bfetch\(|console\.|egress/);
+  });
+
+  it('refuses a tax date beyond 31 days of now on either side', async () => {
+    const driver = fakeTaxProvider({ dir: freshDir(), now: fixedNow });
+    const at = (taxDate: string) => driver.calculate(WEST, { ...caRequest(), taxDate });
+    for (const taxDate of ['2026-11-19', '2027-01-20']) expect((await at(taxDate)).ok).toBe(true);
+    for (const taxDate of ['2026-11-18', '2027-01-21']) {
+      expect(await at(taxDate)).toMatchObject({
+        ok: false,
+        kind: 'rejected',
+        detail: expect.stringMatching(/^tax_date_window/),
+      });
+    }
+  });
+
+  it('refuses an unknown, foreign or expired calculation', async () => {
+    let now = new Date(TAX_CASES_NOW);
+    const dir = freshDir();
+    const driver = fakeTaxProvider({ dir, now: () => now });
+    const rejected = (word: string) => ({
+      ok: false,
+      kind: 'rejected',
+      detail: expect.stringMatching(new RegExp(`^${word}`)),
+    });
+    for (const calculationId of ['taxcalc_fake_00000000000000000000000000000000', 'taxcalc_1Abc']) {
+      expect(await driver.recordTransaction(WEST, { calculationId, reference: 'r-1' })).toEqual(
+        rejected('calculation_unknown'),
+      );
+    }
+    const id = await calcId(driver, OTHER);
+    expect(await driver.recordTransaction(WEST, { calculationId: id, reference: 'r-1' })).toEqual(
+      rejected('calculation_unknown'),
+    );
+    now = new Date(Date.parse(TAX_CASES_NOW) + 90 * 86_400_000);
+    expect(
+      (await driver.recordTransaction(OTHER, { calculationId: id, reference: 'r-2' })).ok,
+    ).toBe(true);
+    const late = await calcId(fakeTaxProvider({ dir, now: () => new Date(TAX_CASES_NOW) }), OTHER);
+    now = new Date(Date.parse(TAX_CASES_NOW) + 90 * 86_400_000 + 1);
+    expect(
+      await driver.recordTransaction(OTHER, { calculationId: late, reference: 'r-3' }),
+    ).toEqual(rejected('calculation_expired'));
+  });
+
+  it('refuses reversing a reversal, an unknown transaction, a foreign line and a reused reference', async () => {
+    const driver = fakeTaxProvider({ dir: freshDir(), now: fixedNow });
+    const tx = await recorded(driver, 'inv-r1');
+    const rev = await driver.reverseTransaction(WEST, {
+      transactionId: tx,
+      reference: 'cn-r1',
+      lines: [{ reference: 'l-1', amount: 1 }],
+    });
+    if (!rev.ok) throw new Error('reverse failed');
+    const reject = (word: string) =>
+      expect.objectContaining({
+        ok: false,
+        kind: 'rejected',
+        detail: expect.stringMatching(new RegExp(`^${word}`)),
+      });
+    expect(
+      await driver.reverseTransaction(WEST, {
+        transactionId: rev.transactionId,
+        reference: 'cn-r2',
+      }),
+    ).toEqual(reject('transaction_is_reversal'));
+    expect(
+      await driver.reverseTransaction(WEST, {
+        transactionId: 'tax_fake_00000000000000000000000000000000',
+        reference: 'cn-r3',
+      }),
+    ).toEqual(reject('transaction_unknown'));
+    expect(
+      await driver.reverseTransaction(EAST, { transactionId: tx, reference: 'cn-r4' }),
+    ).toEqual(reject('transaction_unknown'));
+    expect(
+      await driver.reverseTransaction(WEST, {
+        transactionId: tx,
+        reference: 'cn-r5',
+        lines: [{ reference: 'l-9', amount: 1 }],
+      }),
+    ).toEqual(reject('line_unknown'));
+    // A reference of a record, and a reversal's reference with other lines.
+    expect(
+      await driver.reverseTransaction(WEST, { transactionId: tx, reference: 'inv-r1' }),
+    ).toEqual(reject('reference_reused'));
+    expect(
+      await driver.reverseTransaction(WEST, {
+        transactionId: tx,
+        reference: 'cn-r1',
+        lines: [{ reference: 'l-1', amount: 2 }],
+      }),
+    ).toEqual(reject('reference_reused'));
+    expect(
+      await driver.reverseTransaction(WEST, {
+        transactionId: tx,
+        reference: 'cn-r1',
+        lines: [{ reference: 'l-1', amount: 1 }],
+      }),
+    ).toEqual(rev);
+  });
+
+  it('reverses the tax of reversedLineTax on a partial reversal and every line on a full one', async () => {
+    const dir = freshDir();
+    const driver = fakeTaxProvider({ dir, now: fixedNow });
+    const partialOf = await recorded(driver, 'inv-p1');
+    const partial = await driver.reverseTransaction(WEST, {
+      transactionId: partialOf,
+      reference: 'cn-p1',
+      lines: [{ reference: 'l-2', amount: 1275 }],
+    });
+    const fullOf = await recorded(driver, 'inv-p2');
+    const full = await driver.reverseTransaction(WEST, {
+      transactionId: fullOf,
+      reference: 'cn-p2',
+    });
+    if (!partial.ok || !full.ok) throw new Error('reverse failed');
+    const stored = async (id: string) =>
+      JSON.parse(await readFile(join(dir, WEST, 'tx', `${id}.json`), 'utf8')) as {
+        lines: { reference: string; amount: number; tax: number }[];
+      };
+    // Line l-2: 2550 carrying 211; half of it reverses 105.5 → 106.
+    expect((await stored(partial.transactionId)).lines).toEqual([
+      { reference: 'l-2', amount: 1275, tax: reversedLineTax(211, 1275, 2550) },
+    ]);
+    expect(reversedLineTax(211, 1275, 2550)).toBe(106);
+    expect((await stored(full.transactionId)).lines).toEqual([
+      { reference: 'l-1', amount: 10000, tax: 825 },
+      { reference: 'l-2', amount: 2550, tax: 211 },
+    ]);
+  });
+
+  it('changes nothing on a rejected input', async () => {
+    const dir = freshDir();
+    const driver = fakeTaxProvider({ dir, now: fixedNow });
+    await driver.calculate(WEST, { ...caRequest(), lines: [] });
+    await driver.recordTransaction(WEST, { calculationId: 'bad id', reference: 'r' });
+    await driver.reverseTransaction(WEST, { transactionId: 'tax_x', reference: 'r', lines: [] });
+    await driver.reverseTransaction('acct_?', { transactionId: 'tax_x', reference: 'r' });
+    expect(await filesUnder(dir)).toEqual([]);
+  });
+
+  it('uses an invented fixture with accounts that never lists txcd_00000000 as exempt', () => {
+    expect(fixture.invented).toBe(true);
+    expect(fixture.note).toMatch(/invented/);
+    expect(fixture.note).toMatch(/no tax data/);
+    expect(Object.keys(fixture.accounts).length).toBeGreaterThanOrEqual(2);
+    const lists = Object.values(fixture.accounts).map((s) => [...s].sort().join(','));
+    expect(new Set(lists).size).toBe(lists.length);
+    expect(fixture.default.length).toBeGreaterThan(0);
+    expect(fixture.exemptTaxCodes.length).toBeGreaterThan(0);
+    for (const code of fixture.exemptTaxCodes) expect(code).toMatch(/^txcd_[0-9]{8}$/);
+    expect(fixture.exemptTaxCodes).not.toContain('txcd_00000000');
+    for (const state of ['CA', 'NY', 'WA']) expect(Object.keys(fixture.states)).toContain(state);
+    expect(Object.keys(fixture.states).length).toBeGreaterThan(3);
+    expect(Object.values(fixture.states.WA.prefixes).some((p) => 'district' in p)).toBe(true);
   });
 });

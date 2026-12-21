@@ -1,0 +1,63 @@
+{
+  "invented": true,
+  "note": "Every rate, county, city and district below is invented for tests and local work; this is no tax data and no figure here may be used to charge tax. The fake tax provider (tax-provider-fake.ts) reads it; real US sales tax comes from Stripe Tax.",
+  "states": {
+    "CA": {
+      "name": "California",
+      "rate": "6",
+      "prefixes": {
+        "941": {
+          "county": { "name": "Bayside County", "rate": "1.25" },
+          "city": { "name": "Bayside", "rate": "0.5" }
+        },
+        "9410": {
+          "county": { "name": "Bayside County", "rate": "1.25" },
+          "city": { "name": "Bayside Harbor", "rate": "1" }
+        },
+        "900": {
+          "county": { "name": "Southfield County", "rate": "2" }
+        }
+      }
+    },
+    "NY": {
+      "name": "New York",
+      "rate": "4",
+      "prefixes": {
+        "100": {
+          "county": { "name": "Hudson Fake County", "rate": "4.5" },
+          "city": { "name": "Fake Metro", "rate": "0.375" }
+        }
+      }
+    },
+    "WA": {
+      "name": "Washington",
+      "rate": "6.5",
+      "prefixes": {
+        "98": {
+          "county": { "name": "Evergreen County", "rate": "0.2" }
+        },
+        "981": {
+          "county": { "name": "Sound County", "rate": "0.3" },
+          "city": { "name": "Rainport", "rate": "2.9" },
+          "district": { "name": "Rainport Transit District", "rate": "1.4" }
+        }
+      }
+    },
+    "TX": {
+      "name": "Texas",
+      "rate": "5",
+      "prefixes": {
+        "787": {
+          "county": { "name": "Hill Fake County", "rate": "4.9999" },
+          "city": { "name": "Capitol Fake City", "rate": "0.25" }
+        }
+      }
+    }
+  },
+  "accounts": {
+    "acct_fakeWestCoast01": ["CA", "WA"],
+    "acct_fakeEastCoast01": ["NY"]
+  },
+  "default": ["CA", "NY", "WA", "TX"],
+  "exemptTaxCodes": ["txcd_90000001", "txcd_90000002"]
+}

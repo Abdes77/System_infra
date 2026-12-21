@@ -143,3 +143,8 @@ export {
   taxRequestProblem,
   taxReverseProblem,
 } from './tax-provider.ts';
+export {
+  type FakeTaxProvider,
+  type FakeTaxSwitches,
+  fakeTaxProvider,
+} from './tax-provider-fake.ts';
