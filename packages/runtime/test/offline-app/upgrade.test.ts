@@ -208,6 +208,18 @@ describe('erp-device version 2', () => {
     expect(loadedRows.entries).toEqual(before.entries);
   });
 
+  it('an upgrade another tab held up leaves no connection behind', async () => {
+    // A tab at version 1 that does not let go in time (it is in the middle of a transaction).
+    const old = await createVersion1();
+    await expect(listDeviceProfiles()).rejects.toThrow('held open');
+    old.close();
+    // The next use opens version 2.
+    expect(await listDeviceProfiles()).toEqual([]);
+    // Only the page's one connection is open, and it lets go: the delete is not held up.
+    await deleteAll();
+    expect(await rawStores()).toEqual({});
+  });
+
   it('has the six stores with their key paths, upgraded or new', async () => {
     const check = async () => {
       const db = await openRaw();

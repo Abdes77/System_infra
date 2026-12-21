@@ -66,6 +66,8 @@ export interface OfflineGrant {
 const chains = new Map<string, Promise<void>>();
 /** The largest `seenAt` this page knows per profile (ms): spares a read when no write is due. */
 const seenKnown = new Map<string, number>();
+/** How often this page forgot a profile's grant: an enrolment running at that moment stops. */
+const forgotten = new Map<string, number>();
 
 /** Runs `work` after every earlier change of `profile` in this page. */
 function serial<T>(profile: string, work: () => Promise<T>): Promise<T> {
@@ -210,7 +212,9 @@ async function askPersist(): Promise<void> {
  * Enrols this device for `me`'s profile: `offline.enroll` with `label` (nothing else is sent),
  * then the offline key (not extractable), the device key `rawDeviceKey` (the base64url text of
  * the `device.open` answer) sealed under it into `wrap`, and the stamp of the answer's window,
- * written in one `put`. Then asks the browser to persist the storage.
+ * written in one `put`. Then asks the browser to persist the storage, without waiting for it: a
+ * browser may ask the user first. Other changes of the profile never wait for the server's answer;
+ * when `forgetGrant` ran before it came, nothing is written and this rejects.
  */
 export async function enrollDevice(
   api: OfflineEnrollApi,
@@ -220,8 +224,12 @@ export async function enrollDevice(
 ): Promise<OfflineGrant> {
   const profile = `${me.tenant.id}:${me.user.id}`;
   checkDeviceKey(rawDeviceKey, 'enrollDevice');
+  const before = forgotten.get(profile);
+  const answer = await api.offline.enroll({ label });
   const grant = await serial(profile, async () => {
-    const answer = await api.offline.enroll({ label });
+    if (forgotten.get(profile) !== before) {
+      throw new Error('enrollDevice: the grant was forgotten while the device enrolled.');
+    }
     const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
       'encrypt',
       'decrypt',
@@ -250,7 +258,7 @@ export async function enrollDevice(
     seenKnown.set(profile, Date.parse(now));
     return { deviceId: row.deviceId, key, wrap: row.wrap, stamp };
   });
-  await askPersist();
+  void askPersist();
   return grant;
 }
 
@@ -370,9 +378,13 @@ export function windowOpen(stamp: OfflineStamp, now: number): boolean {
   return now < until && now >= seenAt - OFFLINE_CLOCK_BACK_MS;
 }
 
-/** Deletes the grant of `profile`: its offline key, `wrap` and stamp. */
+/**
+ * Deletes the grant of `profile`: its offline key, `wrap` and stamp. An enrolment of the profile
+ * still running in this page writes nothing afterwards.
+ */
 export function forgetGrant(profile: string): Promise<void> {
   checkProfile(profile, 'forgetGrant');
+  forgotten.set(profile, (forgotten.get(profile) ?? 0) + 1);
   return serial(profile, async () => {
     const db = await deviceDatabase();
     await transact(db, [OFFLINE_STORE], 'readwrite', (tx) =>

@@ -231,6 +231,42 @@ describe('enrolment', () => {
     expect(await loadGrant(PROFILE)).not.toBeNull();
   });
 
+  it('does not wait for the answer to persist(): a browser may ask the user first', async () => {
+    const never = vi.fn(() => new Promise<boolean>(() => undefined));
+    setStorage({ persist: never });
+    const { grant } = await enrol(rawKey().raw);
+    expect(never).toHaveBeenCalledTimes(1);
+    expect((await loadGrant(PROFILE))?.stamp).toEqual(grant.stamp);
+  });
+
+  it('forgetGrant does not wait for a running enrolment, which then writes nothing', async () => {
+    await enrol(rawKey().raw);
+    let answer: (value: Awaited<ReturnType<OfflineEnrollApi['offline']['enroll']>>) => void = () =>
+      undefined;
+    const enroll = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<OfflineEnrollApi['offline']['enroll']>>>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { raw } = rawKey();
+    const running = enrollDevice({ offline: { enroll } }, 'x', ME, raw).catch((e: unknown) => e);
+    await vi.waitFor(() => expect(enroll).toHaveBeenCalledTimes(1));
+    // The server has not answered yet: the older grant still works, and a wipe goes through.
+    expect(await noteSeen(PROFILE, NOW + 2 * MINUTE)).toBe(true);
+    await forgetGrant(PROFILE);
+    expect(await rawOffline()).toBeUndefined();
+    // The late answer brings no key and no device key back.
+    answer({ deviceId: DEVICE_ID, until: UNTIL, maxDays: 3 });
+    const failure = await running;
+    expect(failure).toBeInstanceOf(Error);
+    expect(String((failure as Error).message)).not.toContain(raw);
+    expect(await rawOffline()).toBeUndefined();
+    // A new enrolment afterwards works.
+    await enrol(rawKey().raw);
+    expect(await loadGrant(PROFILE)).not.toBeNull();
+  });
+
   it('refuses a device key that is not 32 bytes before calling the server, without its text', async () => {
     const { api, calls } = fakeApi();
     const bad = 'not-a-key_but-secret';
@@ -421,6 +457,24 @@ describe('noteSeen', () => {
     expect((await storedStamp())?.seenAt).toBe(ahead.seenAt);
     expect(await noteSeen(PROFILE, NOW + DAY + MINUTE)).toBe(true);
     expect((await storedStamp())?.seenAt).toBe(new Date(NOW + DAY + MINUTE).toISOString());
+  });
+
+  it('keeps a wrap another tab writes while the stamp is being sealed', async () => {
+    await enrol(rawKey().raw);
+    const row = await rawOffline();
+    if (!row) throw new Error('no row');
+    const { raw } = rawKey();
+    const wrap = await seal(row.key, raw, offlineWrapAad(PROFILE));
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    const spy = vi.spyOn(crypto.subtle, 'encrypt').mockImplementationOnce(async (...args) => {
+      await putOffline({ ...row, wrap });
+      return encrypt(...args);
+    });
+    expect(await noteSeen(PROFILE, NOW + 2 * MINUTE)).toBe(true);
+    // Sealed twice: the first write found another row and read it again.
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect((await rawOffline())?.wrap).toEqual(wrap);
+    expect((await storedStamp())?.seenAt).toBe(new Date(NOW + 2 * MINUTE).toISOString());
   });
 
   it('keeps the other fields of the stamp', async () => {
