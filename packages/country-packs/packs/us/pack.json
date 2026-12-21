@@ -3,9 +3,77 @@
   "id": "us",
   "kind": "country",
   "countries": ["US"],
-  "version": "2026-12-21.3",
+  "version": "2026-12-21.4",
   "checkedOn": "2026-12-21",
-  "name": { "en": "United States" },
+  "name": {
+    "en": "United States"
+  },
+  "locale": {
+    "language": "en",
+    "numberLocale": "en-US",
+    "dateFormat": "MM/DD/YYYY",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "weekStart": 7
+  },
+  "fiscalYear": {
+    "defaultStartMonth": 1,
+    "allowedStartMonths": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  },
+  "invoice": {
+    "numbering": {
+      "gapFree": true,
+      "perEntity": true,
+      "perFiscalYear": true,
+      "suggestedPattern": "INV-{ENTITY}-{FY}-{seq:6}",
+      "creditNotes": "same_series"
+    },
+    "legalMentions": [
+      {
+        "id": "us-sales-tax",
+        "when": {
+          "fact": "categories",
+          "has": "S"
+        },
+        "text": {
+          "en": "Sales tax"
+        }
+      },
+      {
+        "id": "us-exempt-sale",
+        "when": {
+          "fact": "categories",
+          "has": "E"
+        },
+        "text": {
+          "en": "Exempt from sales tax"
+        }
+      }
+    ],
+    "requiredSellerFields": [],
+    "requiredBuyerFields": [
+      {
+        "when": {
+          "any": [
+            {
+              "fact": "categories",
+              "has": "S"
+            },
+            {
+              "fact": "categories",
+              "has": "E"
+            }
+          ]
+        },
+        "fields": ["region", "postalCode", "address"]
+      }
+    ]
+  },
+  "einvoice": {
+    "formats": [],
+    "default": null
+  },
+  "exports": [],
   "sources": [
     {
       "topic": "Stripe product tax codes",
@@ -51,6 +119,12 @@
       "url": "https://www.npmjs.com/package/@earndrift/ten99",
       "readOn": "2026-12-21",
       "note": "irs.gov (https://www.irs.gov/instructions/i1099mec) was not reachable; the two amounts were compared with the package data; the 2020 start of the revived form is from memory"
+    },
+    {
+      "topic": "US invoice rules: no federal or state law requires a mention, seller field or e-invoice format on a sales invoice",
+      "source": "The platform's own choices (design part 14, P7); numbering is the platform's gap-free practice; the buyer ship-to fields are what the provider (Stripe Tax) needs to find the jurisdiction; locale and fiscal-year defaults are the usual US ones (January start, week from Sunday)",
+      "readOn": "2026-12-21",
+      "note": "from memory"
     }
   ]
 }

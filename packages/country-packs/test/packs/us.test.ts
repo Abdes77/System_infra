@@ -4,9 +4,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_ROLE_KEYS,
+  createRegistry,
+  defaultsOf,
+  evaluateCondition,
   findTaxCode,
   form1099Threshold,
+  legalMentions,
+  listPacks,
   nexusRule,
+  PACKS,
+  type PackFacts,
+  PackRegistryError,
+  packFor,
   REPORT_LINE_KEYS,
   REPORT_LINE_KINDS,
   reportOf,
@@ -571,5 +580,118 @@ describe('us pack: reports', () => {
     const entry = US_PACK.sources.find((s) => s.topic === 'Form 1099-NEC threshold');
     expect(entry).toBeDefined();
     expect(entry?.readOn).toBe(US_PACK.checkedOn);
+  });
+});
+
+describe('us pack: invoice and registry', () => {
+  const facts = (categories: string[]): PackFacts => ({
+    categories,
+    reasons: [],
+    kind: 'invoice',
+    sellerCountry: 'US',
+    buyerBusiness: false,
+    buyerEu: false,
+    foreignCurrency: false,
+    sellerFTax: false,
+  });
+  const invoice = US_PACK.invoice;
+  if (invoice === undefined) throw new Error('US_PACK has no invoice section');
+
+  it('is answered by packFor and is valid', () => {
+    const answer = packFor('US');
+    expect(answer.ok).toBe(true);
+    if (answer.ok) {
+      expect(answer.pack.id).toBe('us');
+      expect(validatePack(answer.pack)).toEqual([]);
+    }
+    expect(validatePack(US_PACK)).toEqual([]);
+  });
+
+  it('is in the shipped registry; other codes have no pack', () => {
+    expect(Object.isFrozen(PACKS)).toBe(true);
+    expect(PACKS).toContain(US_PACK);
+    const ids = listPacks().map((p) => p.id);
+    expect(ids).toContain('us');
+    expect(ids).toEqual([...ids].sort());
+    expect(packFor('XX')).toEqual({ ok: false, reason: 'no_pack' });
+    expect(packFor('us')).toEqual({ ok: false, reason: 'no_country' });
+    expect(packFor(null)).toEqual({ ok: false, reason: 'no_country' });
+    expect(() => createRegistry([{}])).toThrow(PackRegistryError);
+  });
+
+  it('has the locale of a US entity (week from Sunday)', () => {
+    expect(US_PACK.locale).toEqual({
+      language: 'en',
+      numberLocale: 'en-US',
+      dateFormat: 'MM/DD/YYYY',
+      currency: 'USD',
+      timeZone: 'America/New_York',
+      weekStart: 7,
+    });
+  });
+
+  it('allows all twelve fiscal-year start months, January by default', () => {
+    expect(US_PACK.fiscalYear).toEqual({
+      defaultStartMonth: 1,
+      allowedStartMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    });
+  });
+
+  it('answers the defaults of an entity', () => {
+    const d = defaultsOf(US_PACK);
+    expect(d.currency).toBe('USD');
+    expect(d.timeZone).toBe('America/New_York');
+    expect(d.fiscalYearStartMonth).toBe(1);
+    expect(d.locale).toEqual(US_PACK.locale);
+  });
+
+  it('numbers gap-free per entity and fiscal year, credit notes in the same series', () => {
+    expect(invoice.numbering).toEqual({
+      gapFree: true,
+      perEntity: true,
+      perFiscalYear: true,
+      suggestedPattern: 'INV-{ENTITY}-{FY}-{seq:6}',
+      creditNotes: 'same_series',
+    });
+  });
+
+  it('has the two mentions in order', () => {
+    expect(invoice.legalMentions.map((m) => [m.id, m.text])).toEqual([
+      ['us-sales-tax', { en: 'Sales tax' }],
+      ['us-exempt-sale', { en: 'Exempt from sales tax' }],
+    ]);
+  });
+
+  it('picks the mentions by category', () => {
+    const ids = (c: string[]) => legalMentions(US_PACK, facts(c)).map((m) => m.id);
+    expect(ids(['S'])).toEqual(['us-sales-tax']);
+    expect(ids(['E'])).toEqual(['us-exempt-sale']);
+    expect(ids(['O'])).toEqual([]);
+    expect(ids(['S', 'E'])).toEqual(['us-sales-tax', 'us-exempt-sale']);
+    expect(ids([])).toEqual([]);
+  });
+
+  it('requires no seller field', () => {
+    expect(invoice.requiredSellerFields).toEqual([]);
+  });
+
+  it('requires the ship-to address of every provider-rated sale', () => {
+    expect(invoice.requiredBuyerFields).toHaveLength(1);
+    const rule = invoice.requiredBuyerFields[0];
+    if (rule === undefined) throw new Error('no buyer rule');
+    expect(rule.fields).toEqual(['region', 'postalCode', 'address']);
+    expect(evaluateCondition(rule.when, facts(['S']))).toBe(true);
+    expect(evaluateCondition(rule.when, facts(['E']))).toBe(true);
+    expect(evaluateCondition(rule.when, facts(['O']))).toBe(false);
+  });
+
+  it('has no e-invoice format and no export, and no layer', () => {
+    expect(US_PACK.einvoice).toEqual({ formats: [], default: null });
+    expect(US_PACK.exports).toEqual([]);
+    expect(US_PACK.extends).toBeUndefined();
+  });
+
+  it('stays deeply frozen', () => {
+    expect(isDeepFrozen(US_PACK)).toBe(true);
   });
 });
