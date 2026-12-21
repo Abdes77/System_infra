@@ -89,19 +89,56 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - 21 December 2026 (documents pull request): every push to pull request 98 starts its checks
   again (about 35 minutes), so documents are pushed to it in few, whole commits. It is merged
   when its head is green; what is written later goes into the next documents pull request.
+- 21 December 2026 (vendor terms): the API terms of ServiceTitan, Salesforce, Zoho, Pipedrive,
+  Jobber, Airtable, Notion and monday.com reportedly limit use by a competing product or want a
+  partner programme. Their connections are built and tested against fakes only, their feature keys
+  stay off, no live check is run and no developer app is asked for until the owner has answered
+  12.TIMP-1 of `docs/HUMAN_TODO.md`. After TIMPV1 the order is Google and Outlook contacts first,
+  Salesforce and Zoho last; ServiceTitan is not started without the owner's written yes. Imports from
+  files never depend on this.
+- 21 December 2026 (reviews of designs): each design is read by an independent reviewer session
+  before the tracks after the first are planned from it.
+- 21 December 2026 (second documents pull request): finished designs, reviews and notes are collected
+  on `claude/part-40-docs-2`, from which the second documents pull request is opened.
 
 ## Where chain D is
 
-| Track | Name | Needs | State |
-| --- | --- | --- | --- |
-| TIMPK | Understanding tables (`@erp/intake`) | merged only | running since 21 December 2026, 22:18 UTC: `session_01Mqro95kbJptQ4J21buPhWv`, branch `claude/final-build-timpk`, from de325dfe |
-| TIMPR | Reading files (`@erp/intake-files`) | merged only | running since 21 December 2026, 22:18 UTC: `session_01Mqro96LU1pncyS8EdtS1j8`, branch `claude/final-build-timpr`, from de325dfe |
-| TIMPP | Profiles of known exports | TIMPK, TIMPR | prepared |
-| TIMPA | The AI's part in mapping | TIMPK | prepared |
-| TIMPS | Intake core on the server | TIMPK, TIMPR, T06C (chain B, pull request 71) | being designed |
-| TIMPC, TIMPF, TIMPV1 to TIMPV4, TIMPU, TIMPD, TIMPL | design section 5 | TIMPS and more | designed |
+| Track | Name | Needs in `main` | Steps | State |
+| --- | --- | --- | ---: | --- |
+| TIMPK | Understanding tables (`@erp/intake`) | merged only | 11 | running since 21 December 2026, 22:18 UTC: `session_01Mqro95kbJptQ4J21buPhWv`, branch `claude/final-build-timpk`, from de325dfe |
+| TIMPR | Reading files (`@erp/intake-files`) | merged only | 9 | running since 21 December 2026, 22:18 UTC: `session_01Mqro96LU1pncyS8EdtS1j8`, branch `claude/final-build-timpr`, from de325dfe |
+| TIMPV1 | The source interface, its test kit, Pipedrive | merged only | 9 | running since 21 December 2026, 23:12 UTC: `session_01Mqro95myf4sutiVSZQ11ai`, branch `claude/final-build-timpv1` |
+| TIMPU1 | Documents to text and tables (`@erp/intake-docs`) | merged only | 13 | running since 21 December 2026, 23:14 UTC: `session_01Mqro98HxWB2L7QsWZNLqQB`, branch `claude/final-build-timpu1` |
+| TIMPP | Profiles of known exports | TIMPK, TIMPR | 10 | prepared |
+| TIMPA | The AI's part in mapping | TIMPK | 9 | prepared |
+| TIMPS1 | Intake core 1: projects, staging, the plan, the import mark | TIMPK, TIMPR | 12 | prepared; design in review |
+| TIMPS2 | Intake core 2: undo | TIMPS1 | 7 | prepared; design in review |
+| TIMPS | Intake core 3: preview, load, report | TIMPS1; TIMPS2 before its step S11 | 13 | prepared; design in review |
+| TIMPC | Preferences and people | TIMPS | 10 (estimate) | being designed |
+| TIMPF | Files of imported records | TIMPS | 6 (estimate) | being designed |
+| TIMPVG | Google Sheets and Google Contacts | TIMPV1 | 6 | prepared |
+| TIMPVM | Outlook contacts | TIMPV1 | 5 | prepared |
+| TIMPVA | Airtable | TIMPV1 | 5 | prepared; key off until the terms are answered |
+| TIMPVJ | Jobber | TIMPV1 | 5 | prepared; key off until the terms are answered |
+| TIMPVN | Notion | TIMPV1 | 5 | prepared; key off until the terms are answered |
+| TIMPVD | monday.com | TIMPV1 | 5 | prepared; key off until the terms are answered |
+| TIMPVH | Hosts and clients that belong to a customer | TIMPV1, TINB2 | 8 | prepared |
+| TIMPVW | Connected platforms in the import | TIMPV1, TIMPS1, TIMPP; TIMPS before its step S06 | 8 | prepared |
+| TIMPVO | Sign-in for Pipedrive, Notion and monday.com | TIMPVH, TIMPVN, TIMPVD; the owner's answer on the terms | 6 | prepared |
+| TIMPVS | Salesforce | TIMPVH, TIMPP; the owner's answer on the terms | 6 | prepared |
+| TIMPVZ | Zoho CRM | TIMPVH, TIMPP; the owner's answer on the terms | 6 | prepared |
+| TIMPVT | ServiceTitan | TIMPVH; a written yes | 5 | prepared; not started without the yes |
+| TIMPU2 | Reading text with the AI (`intake.extract`) | TIMPU1, TIMPA | 9 | prepared; design in review |
+| TIMPU3 | Reading pictures with the AI | TIMPU2, T13D, T13E, T13F | 7 | prepared; design in review |
+| TIMPU | Documents on the server | TIMPU2, TIMPS, T13F (picture pages: TIMPU3) | 10 | prepared; design in review |
+| TIMPD | Matching, changes, cut-over | TIMPVW, T09F | 9 (estimate) | being designed |
+| TIMPL | Learned profiles | TIMPP, TIMPS | 6 (estimate) | being designed |
 
-Designs and research (sessions started 21 December 2026, 23:00 UTC, from f9f71a50):
+"Prepared" means that the spec is written. T06C, which TIMPS uses, is in `main` (25c73fd5). The order
+of starting is in design section 5.
+
+Designs and research (the first eight sessions started 21 December 2026, 23:00 UTC, from f9f71a50;
+they have finished and their branches are merged on `claude/part-40-docs-2`):
 
 | What | Session | Branch |
 | --- | --- | --- |
@@ -113,6 +150,11 @@ Designs and research (sessions started 21 December 2026, 23:00 UTC, from f9f71a5
 | Notes: Jobber, ServiceTitan, Housecall Pro | session_01Mqro96UyUpCmF4cPR8g3ie | `claude/part-40-vendors-field` |
 | Notes: monday.com, Airtable, Notion | session_01Mqro99a7tEuAxivVqPrSCT | `claude/part-40-vendors-work` |
 | Notes: Google, Microsoft 365, iCloud contacts | session_01Mqro94w5KRQjDXtxLvok56 | `claude/part-40-vendors-suites` |
+| Review: intake core | session_01Mqro98rT7hQZBNKfR8voao | `claude/part-40-review-core`, running |
+| Review: connected platforms | session_01Mqro95pyEpp3jAxXyg7qNE | `claude/part-40-review-sources`, finished, merged on `claude/part-40-docs-2`; section 1 of `docs/design/part-40-sources-review.md` is for TIMPV1 |
+| Review: documents | session_01Mqro95GNfysQdnRYo6TogA | `claude/part-40-review-documents`, running |
+| Design: preferences, people, files (TIMPC, TIMPF) | session_01Mqro962byh5E1xK3U8zpiB | `claude/part-40-design-settings`, running |
+| Design: matching, changes, cut-over, learned profiles (TIMPD, TIMPL) | session_01Mqro95JpWe8NBsY4v51x1H | `claude/part-40-design-changes`, running |
 
 - 21 December 2026, 22:15 UTC: pull request 98 holds the design, this file and the specs
   (documents only). The local `pnpm verify` on its merge of `main` 94e5a6a5 ended with 50,164
