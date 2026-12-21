@@ -44,6 +44,7 @@ export const procedures: ProcedureInputs = {
   'money.currencies.list': { input: () => undefined, swap: {} },
   'money.currencies.set': { input: () => ({ codes: ['EUR', 'SEK'] }), swap: {} },
   'money.rates.list': { input: () => undefined, swap: {} },
+  'money.rates.table': { input: () => undefined, swap: {} },
   'money.rates.set': {
     input: (t) => ({ base: 'USD', quote: 'SEK', day: t.manualRateDay, rate: '10.5', note: 'k1' }),
     swap: {},

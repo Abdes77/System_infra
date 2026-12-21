@@ -89,6 +89,7 @@ const ADMIN_ROWS: Row[] = [
 const MEMBER_ROWS: Row[] = [
   { path: 'money.context', feature: 'core' },
   { path: 'money.currencies.list', feature: 'money.currencies' },
+  { path: 'money.rates.table', feature: 'money.currencies' },
 ];
 
 const app = testApp();

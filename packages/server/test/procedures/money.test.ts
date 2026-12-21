@@ -433,6 +433,61 @@ describe('money.currencies.* and money.rates.*', () => {
     expect((again.data as Refusal).code).toBe('NOT_FOUND');
   });
 
+  // `money.rates.table` (step T14ES08): the day is explicit and the rates are manual rates of that
+  // day only, so no reference rate another run left in `erp_test` changes the answer (a manual
+  // rate of the day wins over the reference rate of the same day).
+  it('rates.table answers every member: the shape and the manual rows of the day', async () => {
+    const day = '2020-01-06';
+    expect((await asAdmin('money.currencies.set', { codes: ['USD', 'SEK', 'NOK'] })).status).toBe(
+      200,
+    );
+    for (const quote of ['SEK', 'NOK']) {
+      const set = await asAdmin('money.rates.set', { base: 'USD', quote, day, rate: '10' });
+      expect(set.status, JSON.stringify(set.data)).toBe(200);
+    }
+    interface Table {
+      base: string;
+      day: string;
+      rateType: string;
+      rates: Record<string, { rate: string; day: string; source: string; stale: boolean }>;
+      missing: string[];
+    }
+    for (const m of Object.values(cur.members)) {
+      const res = await call<Table>(cur, m, 'money.rates.table', { base: 'USD', day });
+      expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(200);
+      expect(res.data.base).toBe('USD');
+      expect(res.data.day).toBe(day);
+      expect(res.data.rateType).toBe('spot');
+      expect(Object.keys(res.data.rates).sort()).toEqual(['NOK', 'SEK']);
+      for (const code of ['SEK', 'NOK']) {
+        expect(res.data.rates[code], code).toEqual({
+          rate: '0.1',
+          day,
+          source: 'manual',
+          stale: false,
+        });
+      }
+      expect(res.data.missing).toEqual([]);
+    }
+  });
+
+  it('rates.table refuses an unknown base, a bad day and a bad rate type (VALIDATION)', async () => {
+    const res = await asAdmin('money.rates.table', {
+      base: 'QQQ',
+      day: '2026-02-30',
+      rateType: 'Spot!',
+    });
+    expect(res.status).toBe(422);
+    expect(issuesOf(res)).toEqual([
+      { path: 'base', code: 'unknown_currency' },
+      { path: 'day', code: 'invalid_value' },
+      { path: 'rateType', code: 'invalid_rate_type' },
+    ]);
+    // A client cannot set anything but the three members (no `deps`).
+    const extra = await asAdmin('money.rates.table', { base: 'USD', deps: {} });
+    expect(extra.status).toBe(400);
+  });
+
   const adminPaths: [string, unknown][] = [
     ['money.currencies.set', { codes: ['EUR'] }],
     ['money.rates.list', undefined],
@@ -447,13 +502,14 @@ describe('money.currencies.* and money.rates.*', () => {
     }
   });
 
-  it.each([...adminPaths, ['money.currencies.list', undefined] as [string, unknown]])(
-    '%s with money.currencies off is NOT_FOUND, for an admin too',
-    async (path, input) => {
-      for (const m of [off.members.admin, off.members.sales]) {
-        const res = await call(off, m, path, input);
-        expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(404);
-      }
-    },
-  );
+  it.each([
+    ...adminPaths,
+    ['money.currencies.list', undefined] as [string, unknown],
+    ['money.rates.table', undefined] as [string, unknown],
+  ])('%s with money.currencies off is NOT_FOUND, for an admin too', async (path, input) => {
+    for (const m of [off.members.admin, off.members.sales]) {
+      const res = await call(off, m, path, input);
+      expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(404);
+    }
+  });
 });

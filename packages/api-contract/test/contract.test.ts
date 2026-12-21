@@ -100,6 +100,7 @@ const AWAITING_SECTION_10: readonly string[] = [
   'money.currencies.list',
   'money.currencies.set',
   'money.rates.list',
+  'money.rates.table',
   'money.rates.set',
   'money.rates.remove',
 ];

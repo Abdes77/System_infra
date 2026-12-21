@@ -144,6 +144,29 @@ export const ratesListSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+/** `money.rates.table`: all three optional; the server's defaults and checks apply. */
+export const ratesTableInputSchema = z
+  .strictObject({
+    base: z.string().optional(),
+    day: z.string().optional(),
+    rateType: z.string().optional(),
+  })
+  .optional();
+/** One currency's rate against `base`: 1 unit of the currency is `rate` units of `base`. */
+export const tableRateSchema = z.object({
+  rate: z.string(),
+  day: z.string(),
+  source: z.enum(['manual', 'ecb']),
+  stale: z.boolean(),
+});
+export const ratesTableSchema = z.object({
+  base: z.string(),
+  day: z.string(),
+  rateType: z.string(),
+  rates: z.record(z.string(), tableRateSchema),
+  missing: z.array(z.string()),
+});
+
 /** The key of one manual rate; `rateType` defaults to `spot`. */
 const rateKey = {
   rateType: z.string().optional(),
@@ -170,3 +193,4 @@ export type LegalEntityJson = z.infer<typeof legalEntitySchema>;
 export type MoneyContext = z.infer<typeof moneyContextSchema>;
 export type ManualRate = z.infer<typeof manualRateSchema>;
 export type CurrencyList = z.infer<typeof currencyListSchema>;
+export type RatesTable = z.infer<typeof ratesTableSchema>;

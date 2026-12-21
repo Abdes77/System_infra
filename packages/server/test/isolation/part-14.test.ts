@@ -364,6 +364,59 @@ describe('part 14: the manual rates with keys of another tenant', () => {
     );
     expect((asB.data as { rates: { rate: string }[] }).rates.map((r) => r.rate)).toEqual(['99']);
   });
+
+  it("part 14 case 6 (table): B's manual USD to SEK rate of 99 never appears in A's money.rates.table", async () => {
+    // A day before A's own rate (2026-01-05), so A has no manual USD/SEK rate on or before it.
+    const day = '2025-11-03';
+    expect(day < w.a.ids.manualRateDay).toBe(true);
+    const asB = (path: string, input?: unknown) =>
+      callAs(app, { host: w.b.ids.host, cookie: w.b.owner.cookie }, path, input);
+    const key = { base: 'USD', quote: 'SEK', day };
+    // The world's tenants have no currency list (USD only): SEK becomes usable in both, and the
+    // lists are emptied again at the end.
+    const asBoth = [asA, asB];
+    for (const as of asBoth) {
+      const usable = await as('money.currencies.set', { codes: ['USD', 'SEK'] });
+      expect(usable.status, JSON.stringify(usable.data)).toBe(200);
+    }
+    const set = await asB('money.rates.set', { ...key, rate: '99' });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    type Table = {
+      rates: Record<string, { rate: string; day: string; source: string }>;
+      missing: string[];
+    };
+    try {
+      const mine = await asA('money.rates.table', { base: 'USD', day });
+      expect(mine.status, JSON.stringify(mine.data)).toBe(200);
+      const table = mine.data as Table;
+      expect(leaksOf(mine.data, w.b), 'B in the answer').toEqual([]);
+      for (const row of Object.values(table.rates)) {
+        expect(row.rate).not.toBe('99');
+      }
+      // SEK is usable in A; its rate is the reference rate or none, never B's manual one.
+      expect(table.rates.SEK?.source).not.toBe('manual');
+      expect(table.rates.SEK?.rate).not.toBe('99');
+      // The control: B's own table holds its manual rate (1 SEK = 1/99 USD) for that day.
+      const own = await asB('money.rates.table', { base: 'USD', day });
+      expect(own.status, JSON.stringify(own.data)).toBe(200);
+      expect((own.data as Table).rates.SEK).toMatchObject({ source: 'manual', day });
+      expect(table.rates.SEK?.rate).not.toBe((own.data as Table).rates.SEK?.rate);
+      // And A's table on its own day shows A's rate (1 SEK = 1/10.5 USD), not B's.
+      const later = await asA('money.rates.table', { base: 'USD', day: w.b.ids.manualRateDay });
+      expect((later.data as Table).rates.SEK).toMatchObject({
+        source: 'manual',
+        day: w.a.ids.manualRateDay,
+      });
+      expect((later.data as Table).rates.SEK?.rate).not.toBe((own.data as Table).rates.SEK?.rate);
+    } finally {
+      const removed = await asB('money.rates.remove', key);
+      expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+      for (const as of asBoth) {
+        const emptied = await as('money.currencies.set', { codes: [] });
+        expect(emptied.status, JSON.stringify(emptied.data)).toBe(200);
+      }
+    }
+  });
 });
 
 describe('part 14: the rate source of two tenants in one process', () => {

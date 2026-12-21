@@ -32,6 +32,7 @@ import {
   removeRate,
   setRate,
 } from '../money/manual-rates.ts';
+import { ratesTable } from '../money/rates-table.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -160,6 +161,10 @@ export const money = {
         const page = await listRates(callContext(context), input ?? {});
         return { rates: page.rates.map(rateJson), nextCursor: page.nextCursor };
       }),
+    ),
+
+    table: impl.money.rates.table.handler(({ input, context, errors }) =>
+      mapped(errors, () => ratesTable(callContext(context), input ?? {})),
     ),
 
     set: impl.money.rates.set.handler(({ input, context, errors }) =>

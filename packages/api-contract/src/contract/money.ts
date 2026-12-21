@@ -22,6 +22,8 @@ import {
   rateSetInputSchema,
   ratesListInputSchema,
   ratesListSchema,
+  ratesTableInputSchema,
+  ratesTableSchema,
 } from '../schemas/money.ts';
 
 const entitiesAdmin = {
@@ -69,6 +71,10 @@ export const money = {
     list: procedure({ ...currenciesAdmin, effect: 'read' })
       .input(ratesListInputSchema)
       .output(ratesListSchema),
+    /** Every member: a day's rates of the usable currencies against one base. */
+    table: procedure({ feature: 'money.currencies', scope: 'tenant', effect: 'read' })
+      .input(ratesTableInputSchema)
+      .output(ratesTableSchema),
     set: procedure({ ...currenciesAdmin, effect: 'change' })
       .input(rateSetInputSchema)
       .output(manualRateSchema),
