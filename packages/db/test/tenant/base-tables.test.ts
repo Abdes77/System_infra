@@ -55,13 +55,14 @@ describe('the database role erp_admin in a tenant database', () => {
   // The tables of the record index are derived: staff may read them, never write them
   // (docs/design/part-01.md §3.2, migration 0111). The tenant's device setting is the tenant's
   // own choice: staff only read it (docs/design/part-13.md §3, migration 1300); so are the three
-  // tables of offline use (docs/design/part-21.md §3.1, migration 2100) and its design pack
-  // (QDSN.3, migration 0060).
+  // tables of offline use (docs/design/part-21.md §3.1, migration 2100), its design pack (QDSN.3,
+  // migration 0060) and its sign-in policy (docs/design/part-05.md §3.4, tenant migration 0500).
   const ADMIN_READ_ONLY = [
     'record_index',
     'record_index_v2',
     'record_index_fields',
     'device_settings',
+    'signin_policy',
     'design_settings',
     'offline_settings',
     'offline_working_sets',
@@ -80,7 +81,11 @@ describe('the database role erp_admin in a tenant database', () => {
       expect(client, db.id).toContain('INSERT on tenant.audit_log');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
       expect(of('erp_admin').sort(), db.id).toEqual(
-        [...client.filter((p) => !readOnlyForAdmin(p)), 'SELECT on tenant.audit_log'].sort(),
+        [
+          ...client.filter((p) => !readOnlyForAdmin(p)),
+          'SELECT on tenant.audit_log',
+          'SELECT on tenant.audit_log_v2',
+        ].sort(),
       );
       expect(
         of('erp_admin')
@@ -96,6 +101,7 @@ describe('the database role erp_admin in a tenant database', () => {
         'SELECT on tenant.record_index',
         'SELECT on tenant.record_index_fields',
         'SELECT on tenant.record_index_v2',
+        'SELECT on tenant.signin_policy',
       ]);
       expect(
         of('erp_admin')
@@ -103,6 +109,17 @@ describe('the database role erp_admin in a tenant database', () => {
           .sort(),
         db.id,
       ).toEqual(['INSERT on tenant.audit_log', 'SELECT on tenant.audit_log']);
+      // T11A: the dated twin is append-only in the same way (§1.4, §1.7).
+      expect(
+        of('erp_admin')
+          .filter((p) => p.endsWith(' on tenant.audit_log_v2'))
+          .sort(),
+        db.id,
+      ).toEqual(['INSERT on tenant.audit_log_v2', 'SELECT on tenant.audit_log_v2']);
+      expect(
+        client.filter((p) => p.endsWith(' on tenant.audit_log_v2')),
+        db.id,
+      ).toEqual(['INSERT on tenant.audit_log_v2']);
     }
   });
 

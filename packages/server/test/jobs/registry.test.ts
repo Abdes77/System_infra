@@ -69,7 +69,7 @@ describe('the every-minute sweep', () => {
     expect(jobs.map((j) => j.name)).not.toContain('outbox');
     // The other entries stay in the sweep as they are.
     expect(jobs.map((j) => j.name)).toEqual(
-      expect.arrayContaining(['usage-sweep', 'domain-recheck']),
+      expect.arrayContaining(['usage-sweep', 'domain-recheck', 'billing-advance']),
     );
   });
 });

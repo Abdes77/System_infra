@@ -1,0 +1,357 @@
+// The reach of the CRM template's quote, quote line and interaction (step T10DS05): every API
+// place a person reaches them without a new screen keeps the role rules of `templates/crm` and
+// the viewer's hidden money fields (`quote.total`, `quote_line.unit_price` and `amount`).
+// `records.list`, `records.get`, `records.totals`, `records.search` across types,
+// `records.exportCsv`, `print.preview` of the quote template and the AI chat's tools are each
+// asked as `viewer` (and `limited`, which has no rule on the new types), with `admin` as the
+// control that the money is really there to leak. One CRM workspace, made once.
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { createRoleCache } from '@erp/permissions/server';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type AskModelInput, setMockFixtures } from '../src/adapters/model.ts';
+import { registerServerJobs } from '../src/index.ts';
+import { testApp } from '../src/testing.ts';
+import { grantFeatures } from './print/support.ts';
+import {
+  answer,
+  COMPANY,
+  crmWorkspace,
+  type Member,
+  objectOf,
+  type Workspace,
+} from './procedures/support.ts';
+
+// Every model turn goes through this spy, so the test reads the tool results the model was given.
+const seen = vi.hoisted((): AskModelInput[] => []);
+vi.mock('../src/adapters/model.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/adapters/model.ts')>();
+  return {
+    ...real,
+    askModel: vi.fn((input: AskModelInput) => {
+      seen.push({ ...input, messages: structuredClone(input.messages) });
+      return real.askModel(input);
+    }),
+  };
+});
+
+const QUOTE = objectOf('record_type', 'quote').id;
+const QUOTE_LINE = objectOf('record_type', 'quote_line').id;
+const INTERACTION = objectOf('record_type', 'interaction').id;
+const PAGE = objectOf('page', 'quote_print').id;
+const F = {
+  companyName: objectOf('field', 'name', COMPANY).id,
+  number: objectOf('field', 'number', QUOTE).id,
+  company: objectOf('field', 'company', QUOTE).id,
+  status: objectOf('field', 'status', QUOTE).id,
+  total: objectOf('field', 'total', QUOTE).id,
+  quote: objectOf('field', 'quote', QUOTE_LINE).id,
+  position: objectOf('field', 'position', QUOTE_LINE).id,
+  product: objectOf('field', 'product', QUOTE_LINE).id,
+  quantity: objectOf('field', 'quantity', QUOTE_LINE).id,
+  unitPrice: objectOf('field', 'unit_price', QUOTE_LINE).id,
+  amount: objectOf('field', 'amount', QUOTE_LINE).id,
+  subject: objectOf('field', 'subject', INTERACTION).id,
+  happenedAt: objectOf('field', 'happened_at', INTERACTION).id,
+} as const;
+const HIDDEN: Record<string, string[]> = {
+  [QUOTE]: [F.total],
+  [QUOTE_LINE]: [F.unitPrice, F.amount],
+  [INTERACTION]: [],
+};
+
+/** One line: 3 × 4,321.09 EUR = 12,963.27 EUR, which is also the quote's stored total. */
+const PRICE = 432109;
+const SUM = 3 * PRICE;
+/** Every way the money could appear in an answer: minor units and the printed amounts. */
+const MONEY_TEXTS = ['432109', '4321.09', '4,321.09', '1296327', '12963.27', '12,963.27'];
+const PRODUCT = 'Zirconreach widget';
+const SUBJECT = 'Zirconreach call';
+/** The CSV columns of the hidden money fields (short key, and the currency beside it). */
+const MONEY_COLUMNS = [
+  'total',
+  'total_currency',
+  'unit_price',
+  'unit_price_currency',
+  'amount',
+  'amount_currency',
+];
+
+interface Row {
+  id: string;
+  typeId: string;
+  values: Record<string, unknown>;
+}
+
+const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+let ws: Workspace;
+let quote: Row;
+let line: Row;
+let interaction: Row;
+const as = (m: Member) => app.as(m.session, ws.host);
+const ok = async <T>(m: Member, procedure: string, input: unknown): Promise<T> => {
+  const res = await answer<T>(as(m).call(procedure, input));
+  expect(res.status, `${m.role} ${procedure} ${JSON.stringify(res.data)}`).toBe(200);
+  return res.data;
+};
+const leaks = (text: string) => MONEY_TEXTS.filter((t) => text.includes(t));
+/** The tool results the model was given over all the turns of the last question. */
+const lastResults = () =>
+  (seen.at(-1)?.messages ?? []).flatMap((m) => (m.role === 'tool' ? m.results : []));
+
+beforeAll(async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  resetJobs();
+  registerServerJobs();
+  ws = await crmWorkspace();
+  await grantFeatures(ws.tenantId, ['print.templates', 'records.csv', 'records.search', 'ai.chat']);
+  const admin = ws.members.admin;
+  const company = await ok<Row>(admin, 'records.create', {
+    typeId: COMPANY,
+    values: { [F.companyName]: 'Harbour Trading Ltd' },
+  });
+  quote = await ok<Row>(admin, 'records.create', {
+    typeId: QUOTE,
+    values: { [F.company]: company.id, [F.status]: 'draft' },
+  });
+  line = await ok<Row>(admin, 'records.create', {
+    typeId: QUOTE_LINE,
+    values: {
+      [F.quote]: quote.id,
+      [F.position]: 1,
+      [F.product]: PRODUCT,
+      [F.quantity]: 3,
+      [F.unitPrice]: { amount: PRICE, currency: 'EUR' },
+    },
+  });
+  interaction = await ok<Row>(admin, 'records.create', {
+    typeId: INTERACTION,
+    values: { [F.subject]: SUBJECT, [F.happenedAt]: '2026-12-01T09:30:00.000Z' },
+  });
+  // The formula job stores the quote's total.
+  await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+  setMockFixtures([
+    {
+      match: 'quote money',
+      steps: [
+        { toolCalls: [{ name: 'describe_schema', input: {} }] },
+        {
+          toolCalls: [
+            { name: 'list_records', input: { typeId: QUOTE } },
+            { name: 'list_records', input: { typeId: QUOTE_LINE } },
+            { name: 'totals', input: { typeId: QUOTE, measures: [{ fn: 'sum', field: F.total }] } },
+            {
+              name: 'totals',
+              input: { typeId: QUOTE_LINE, measures: [{ fn: 'sum', field: F.amount }] },
+            },
+          ],
+        },
+        { text: 'Quotes: {{last}}' },
+      ],
+    },
+  ]);
+}, 120_000);
+
+afterAll(async () => {
+  setMockFixtures([]);
+  await closeJobsHarness();
+  resetJobs();
+});
+
+describe('the quote, quote line and interaction as each role reaches them', () => {
+  it('admin reaches the money the viewer must not (control)', async () => {
+    const got = await ok<Row>(ws.members.admin, 'records.get', { typeId: QUOTE, id: quote.id });
+    expect(got.values[F.total]).toEqual({ amount: SUM, currency: 'EUR' });
+    const gotLine = await ok<Row>(ws.members.admin, 'records.get', {
+      typeId: QUOTE_LINE,
+      id: line.id,
+    });
+    expect(gotLine.values[F.unitPrice]).toEqual({ amount: PRICE, currency: 'EUR' });
+    expect(gotLine.values[F.amount]).toEqual({ amount: SUM, currency: 'EUR' });
+    const found = await ok<{ rows: Row[] }>(ws.members.admin, 'records.search', {
+      query: 'zirconreach',
+    });
+    expect(found.rows.map((r) => r.id).sort()).toEqual([line.id, interaction.id].sort());
+    const csv = await ok<{ csv: string }>(ws.members.admin, 'records.exportCsv', {
+      typeId: QUOTE_LINE,
+    });
+    expect(csv.csv.split('\r\n')[0]?.split(',')).toEqual(
+      expect.arrayContaining(['unit_price', 'amount']),
+    );
+    expect(leaks(csv.csv).length).toBeGreaterThan(0);
+    const sum = await ok<{ groups: { values: unknown[] }[] }>(ws.members.admin, 'records.totals', {
+      typeId: QUOTE_LINE,
+      measures: [{ fn: 'sum', field: F.amount }],
+    });
+    expect(JSON.stringify(sum)).toContain(String(SUM));
+  });
+
+  it('records.get, list, totals and search give the viewer no money field of quote or quote_line', async () => {
+    const viewer = ws.members.viewer;
+    for (const [typeId, row] of [
+      [QUOTE, quote],
+      [QUOTE_LINE, line],
+      [INTERACTION, interaction],
+    ] as const) {
+      const hidden = HIDDEN[typeId] ?? [];
+      const got = await ok<Row>(viewer, 'records.get', { typeId, id: row.id });
+      expect(got.id).toBe(row.id);
+      for (const f of hidden) expect(got.values, `get ${typeId}`).not.toHaveProperty(f);
+      expect(leaks(JSON.stringify(got))).toEqual([]);
+
+      const list = await ok<{ rows: Row[] }>(viewer, 'records.list', { typeId });
+      expect(list.rows.map((r) => r.id)).toContain(row.id);
+      for (const r of list.rows) {
+        for (const f of hidden) expect(r.values, `list ${typeId}`).not.toHaveProperty(f);
+      }
+      expect(leaks(JSON.stringify(list))).toEqual([]);
+
+      const count = await ok<{ groups: { values: number[] }[] }>(viewer, 'records.totals', {
+        typeId,
+        measures: [{ fn: 'count' }],
+      });
+      expect(count.groups[0]?.values[0]).toBe(1);
+
+      // A hidden field may not be summed, grouped by, filtered on or sorted by.
+      for (const f of hidden) {
+        const refused = [
+          ['records.totals', { typeId, measures: [{ fn: 'sum', field: f }] }],
+          ['records.totals', { typeId, groupBy: { field: f }, measures: [{ fn: 'count' }] }],
+          [
+            'records.list',
+            {
+              typeId,
+              filter: {
+                v: 1,
+                root: {
+                  op: 'gt',
+                  left: { field: f },
+                  right: { value: { amount: 1, currency: 'EUR' } },
+                },
+              },
+            },
+          ],
+          ['records.list', { typeId, sort: [{ field: f, dir: 'desc' }] }],
+        ] as const;
+        for (const [procedure, input] of refused) {
+          const res = await answer(as(viewer).call(procedure, input));
+          expect(res.status, `${procedure} ${JSON.stringify(input)}`).toBe(422);
+          expect(leaks(JSON.stringify(res.data))).toEqual([]);
+        }
+      }
+    }
+
+    // Search across every type: the line is found by its product, without its money; its money
+    // finds nothing.
+    const found = await ok<{ rows: Row[] }>(viewer, 'records.search', { query: 'zirconreach' });
+    expect(found.rows.map((r) => r.id).sort()).toEqual([line.id, interaction.id].sort());
+    const foundLine = found.rows.find((r) => r.id === line.id);
+    expect(foundLine?.values).not.toHaveProperty(F.unitPrice);
+    expect(foundLine?.values).not.toHaveProperty(F.amount);
+    expect(leaks(JSON.stringify(found))).toEqual([]);
+    for (const text of ['432109', '1296327', '4321.09']) {
+      const none = await ok<{ rows: Row[] }>(viewer, 'records.search', { query: text });
+      expect(none.rows, `search ${text}`).toEqual([]);
+    }
+
+    // limited has no rule on the new types: it reads none of them.
+    for (const typeId of [QUOTE, QUOTE_LINE, INTERACTION]) {
+      const res = await answer<{ rows?: Row[] }>(
+        as(ws.members.limited).call('records.list', { typeId }),
+      );
+      expect(res.status, `limited list ${typeId}`).toBe(403);
+      expect(leaks(JSON.stringify(res.data))).toEqual([]);
+    }
+    const limitedFound = await ok<{ rows: Row[] }>(ws.members.limited, 'records.search', {
+      query: 'zirconreach',
+    });
+    expect(limitedFound.rows).toEqual([]);
+  });
+
+  it('records.exportCsv writes the viewer no money column of quote or quote_line', async () => {
+    for (const typeId of [QUOTE, QUOTE_LINE, INTERACTION]) {
+      const out = await ok<{ csv: string; rows: number }>(ws.members.viewer, 'records.exportCsv', {
+        typeId,
+      });
+      expect(out.rows).toBe(1);
+      const header = out.csv.split('\r\n')[0]?.split(',') ?? [];
+      expect(header).toContain('id');
+      for (const column of MONEY_COLUMNS) expect(header, `${typeId}`).not.toContain(column);
+      expect(leaks(out.csv)).toEqual([]);
+    }
+    const lines = await ok<{ csv: string }>(ws.members.viewer, 'records.exportCsv', {
+      typeId: QUOTE_LINE,
+    });
+    expect(lines.csv).toContain(PRODUCT);
+  });
+
+  it('print.preview of the quote template prints the viewer no money and refuses limited', async () => {
+    const preview = (m: Member) =>
+      answer<{ html: string }>(as(m).call('print.preview', { pageId: PAGE, recordId: quote.id }));
+    const shown = await preview(ws.members.admin);
+    expect(shown.status, JSON.stringify(shown.data)).toBe(200);
+    expect(shown.data.html).toContain('12,963.27');
+    const number = String(
+      (
+        await ok<Row>(ws.members.admin, 'records.get', {
+          typeId: QUOTE,
+          id: quote.id,
+        })
+      ).values[F.number],
+    );
+    expect(shown.data.html).toContain(number);
+
+    const seenByViewer = await preview(ws.members.viewer);
+    expect(seenByViewer.status, JSON.stringify(seenByViewer.data)).toBe(200);
+    expect(seenByViewer.data.html).toContain(number);
+    expect(seenByViewer.data.html).toContain(PRODUCT);
+    expect(leaks(seenByViewer.data.html)).toEqual([]);
+
+    const refused = await preview(ws.members.limited);
+    expect(refused.status).toBe(404);
+    expect(JSON.stringify(refused.data)).toContain('NOT_FOUND');
+  });
+
+  it("the AI chat's tools give the viewer no money field of quote or quote_line", async () => {
+    const ask = (m: Member) =>
+      ok<{ answer: string }>(m, 'ai.ask', {
+        messages: [{ role: 'user', content: 'quote money please' }],
+      });
+    type Schema = { recordTypes: { id: string; fields: { id: string }[] }[] };
+    const fieldsOf = (schema: Schema, typeId: string) =>
+      schema.recordTypes.find((t) => t.id === typeId)?.fields.map((f) => f.id) ?? [];
+
+    const adminAnswer = await ask(ws.members.admin);
+    const adminResults = lastResults();
+    const adminSchema = adminResults.find((r) => r.name === 'describe_schema')?.output as Schema;
+    expect(fieldsOf(adminSchema, QUOTE)).toContain(F.total);
+    expect(fieldsOf(adminSchema, QUOTE_LINE)).toEqual(
+      expect.arrayContaining([F.unitPrice, F.amount]),
+    );
+    expect(adminResults.every((r) => !r.isError)).toBe(true);
+    expect(leaks(JSON.stringify(adminResults) + adminAnswer.answer).length).toBeGreaterThan(0);
+
+    const viewerAnswer = await ask(ws.members.viewer);
+    const results = lastResults();
+    expect(results.map((r) => r.name)).toEqual([
+      'describe_schema',
+      'list_records',
+      'list_records',
+      'totals',
+      'totals',
+    ]);
+    const schema = results[0]?.output as Schema;
+    expect(fieldsOf(schema, QUOTE)).toContain(F.number);
+    expect(fieldsOf(schema, QUOTE)).not.toContain(F.total);
+    expect(fieldsOf(schema, QUOTE_LINE)).toContain(F.product);
+    expect(fieldsOf(schema, QUOTE_LINE)).not.toContain(F.unitPrice);
+    expect(fieldsOf(schema, QUOTE_LINE)).not.toContain(F.amount);
+    expect(fieldsOf(schema, INTERACTION)).toContain(F.subject);
+    // The lists answer without the money; the sums over a hidden field are tool errors.
+    expect(results.slice(1, 3).every((r) => !r.isError)).toBe(true);
+    expect(JSON.stringify(results[2]?.output)).toContain(PRODUCT);
+    expect(results.slice(3).every((r) => r.isError)).toBe(true);
+    const all = JSON.stringify(results) + viewerAnswer.answer;
+    expect(leaks(all)).toEqual([]);
+    for (const f of [F.total, F.unitPrice, F.amount]) expect(all).not.toContain(`"${f}":`);
+  });
+});

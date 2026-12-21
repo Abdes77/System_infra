@@ -276,16 +276,28 @@ describe('the default app mounts OPEN_ROUTE_LIMITS', () => {
   it('600 POST /api/inbox/hooks/test with an empty body from one address answer 401; call 601 is 429', {
     timeout: 30_000,
   }, async () => {
-    const app = testApp();
-    const statuses = new Map<number, number>();
-    for (let i = 0; i < 600; i += 1) {
-      const res = await send(app, '/api/inbox/hooks/test', { address: '203.0.113.50', body: '' });
-      statuses.set(res.status, (statuses.get(res.status) ?? 0) + 1);
+    // The limiter counts in windows that start on the clock minute: 601 calls that cross one
+    // (a slow runner) start a new count. The clock stands at the start of a window meanwhile;
+    // only `Date` is faked, the timers run.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    try {
+      const app = testApp();
+      const statuses = new Map<number, number>();
+      for (let i = 0; i < 600; i += 1) {
+        const res = await send(app, '/api/inbox/hooks/test', {
+          address: '203.0.113.50',
+          body: '',
+        });
+        statuses.set(res.status, (statuses.get(res.status) ?? 0) + 1);
+      }
+      expect([...statuses]).toEqual([[401, 600]]);
+      const over = await send(app, '/api/inbox/hooks/test', { address: '203.0.113.50', body: '' });
+      expect(over.status).toBe(429);
+      expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
     }
-    expect([...statuses]).toEqual([[401, 600]]);
-    const over = await send(app, '/api/inbox/hooks/test', { address: '203.0.113.50', body: '' });
-    expect(over.status).toBe(429);
-    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
   });
 
   it('limits /api/inbox/widget/session at call 21; /api/health and the widget messages never', async () => {

@@ -78,6 +78,22 @@ describe('runAll', () => {
     expect(res[2]).toMatchObject({ result: 'not built', notBuilt: 'S3' });
   });
 
+  it('runs the suites of the step in progress at its gate, and only of that step', async () => {
+    writeFileSync(
+      join(root, 'autobuild', 'state.json'),
+      JSON.stringify({
+        current: { id: 'S4', phase: 'build' },
+        steps: { S4: { status: 'todo' }, S5: { status: 'todo' } },
+      }),
+    );
+    const res = await run([
+      { id: 'own', command: 'node -e "0"', step: 'S4', timeout: 20 },
+      { id: 'later', command: 'node -e "0"', step: 'S5', timeout: 20 },
+    ]);
+    expect(res[0].result).toBe('pass');
+    expect(res[1]).toMatchObject({ result: 'not built', notBuilt: 'S5' });
+  });
+
   it('skips a live check whose variable is unset', async () => {
     state({ S1: 'done' });
     const res = await run([

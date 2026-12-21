@@ -10,7 +10,7 @@ import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import type { ClientAuth } from '../auth/index.ts';
+import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
@@ -177,15 +177,27 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       usage: usageOf(c.req.raw),
     };
 
+    let session: AuthSession | null = null;
     if (meta.scope !== 'public') {
       const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
-      if (!outcome.ok) return fail(c, outcome.status);
+      if (!outcome.ok) {
+        return fail(c, outcome.status, 'data' in outcome ? outcome.data : undefined);
+      }
+      session = outcome.session;
       ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
+      // A session whose methods were switched off is absent (T05S14a F1): on the platform address
+      // here, on a workspace host once its features are read below.
+      if (!host.tenant && (await signinSwitchedOff(session, null, deps.auth))) {
+        return fail(c, 'UNAUTHENTICATED');
+      }
     }
 
     if (host.tenant) {
       const runtime: TenantState | null = await deps.runtime.get(host.tenant.id);
       if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
+      if (session && (await signinSwitchedOff(session, runtime.features, deps.auth))) {
+        return fail(c, 'UNAUTHENTICATED');
+      }
       // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
       const refused = stageRefusal(meta, runtime.billing.stage);
       if (refused) return fail(c, refused);

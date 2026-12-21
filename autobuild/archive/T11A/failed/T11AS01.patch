@@ -1,0 +1,1137 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 2dfe24e..4e93d26 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -117,3 +117,5 @@ pass over this list runs only when the owner says so. Each track adds its lines
+ | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
+ | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
+ | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
++| T11A | T11AS01 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md` |
++| T11A | T11AS01 attempt 4 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md` |
+diff --git a/docs/contracts/tenancy.md b/docs/contracts/tenancy.md
+index 54524e4..73101f8 100644
+--- a/docs/contracts/tenancy.md
++++ b/docs/contracts/tenancy.md
+@@ -29,10 +29,10 @@ Four login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema,
+   - change or remove the rows those keys reach, in any tenant: with a member id from the chain, give that member another role (`platform_api.auth_member_update`) or remove the membership (`platform_api.auth_member_delete`); with an invitation id, change its status (`platform_api.auth_invitation_update`), or create an invitation in any organization (`platform_api.auth_invitation_insert`); with an organization id, change its name, logo and metadata (`platform_api.auth_organization_update`); with a user id, change that user's name, image and `email_verified` (`platform_api.auth_user_update`); and insert a subscription row for any tenant with the status and seat count it names (`platform_api.auth_subscription_save`; a row that exists changes only in a call that names both its Stripe subscription id and its organization).
+ 
+   What it can no longer do: read, insert, change or delete a row of any `auth` table directly; learn a session token it does not already hold; change a column outside a writable list (no key, tenant, owner or email column); extend a support session; delete a user, organization or subscription; take more than 200 rows or keys in one call. Limits on what remains: hashed codes, the allow-list of sign-in routes (§7) and the session-tenant rule (§6); tenant data still needs `app.tenant_id` set by that same code. The harden step T01AS23 reviewed the chain: `docs/THREAT_MODEL.md` rows CF-1 to CF-9 give each link its verdict (narrowed, admitted, or recommended for later) and `packages/server/test/isolation/client-functions.test.ts` pins what it reaches.
+-- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions` and `record_versions`; `SELECT` only on `storage_state` and `INSERT` only on `records_copy_dirty` (the storage state of §4.1 is written by `erp_migrator` alone, and the ids its guard notes are read by `erp_migrator` alone); no `DELETE` on `file_objects`; no privilege on `restore_stage` (its rows are copies of record data with hidden fields; only the owner functions reach them). `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff` and `branding_set`; `branding_set` is granted to `erp_admin` only. Schema `USAGE` on `jobs`, `platform_api`, `storage` and `tenant` (and the default on `public`); none on `auth` (§1.3). `jobs`: `INSERT` only on `jobs.due`, never for a topic `job.staff.*`. `storage`: `SELECT` only on `storage.defaults`.
+-- **1.5** Never, whatever the extras say: `TRUNCATE`, `REFERENCES`, `TRIGGER` or `CREATE` on anything; anything in `platform`, `staff`, `tenant_fn` or `meta`; `DELETE` on `auth.user`, `auth.organization`, `auth.subscription`; `UPDATE` or `DELETE` on `tenant.config_versions`; more than `INSERT` on `tenant.audit_log`; a column-level grant.
++- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions` and `record_versions`; `SELECT` only on `storage_state` and `INSERT` only on `records_copy_dirty` (the storage state of §4.1 is written by `erp_migrator` alone, and the ids its guard notes are read by `erp_migrator` alone); no `DELETE` on `file_objects`; no privilege on `restore_stage` (its rows are copies of record data with hidden fields; only the owner functions reach them). `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff` and `branding_set`; `branding_set` is granted to `erp_admin` only. Schema `USAGE` on `jobs`, `platform_api`, `storage` and `tenant` (and the default on `public`); none on `auth` (§1.3). `jobs`: `INSERT` only on `jobs.due`, never for a topic `job.staff.*`. `storage`: `SELECT` only on `storage.defaults`. From part 11 on (T11A): `INSERT` only on `audit_log_v2`; schema `USAGE` on `lifecycle` and `SELECT` on `lifecycle.settings`.
++- **1.5** Never, whatever the extras say: `TRUNCATE`, `REFERENCES`, `TRIGGER` or `CREATE` on anything; anything in `platform`, `staff`, `tenant_fn` or `meta`; `DELETE` on `auth.user`, `auth.organization`, `auth.subscription`; `UPDATE` or `DELETE` on `tenant.config_versions`; more than `INSERT` on `tenant.audit_log`; more than `INSERT` on `tenant.audit_log_v2`; anything in schema `tenant_time`; anything but `SELECT` on `lifecycle.settings`; a column-level grant.
+ - **1.6** `erp_client` is refused with SQLSTATE `42501` when it creates a table, schema, function or policy, disables or un-forces row-level security, drops the policy, truncates, runs `set role erp_migrator`, calls `tenant_fn.purge_tenant`, or reads a tenant table after `set row_security = off`.
+-- **1.7** `erp_admin`: table privileges on `staff`, `platform` and `auth`; `EXECUTE` on every `platform_api` function and on `tenant_fn.purge_tenant`, `tenant_fn.restore_stage_put`, `tenant_fn.restore_stage_clear` and `tenant_fn.restore_swap`; `tenant` as `erp_client` plus `SELECT` on `audit_log`; `USAGE` on schema `meta` and `SELECT` only on `meta.schema_migrations` and `meta.online_steps` of every database (granted by the migrator's `ensureMetaTables`; the tenant restore reads which migrations and online steps a database and its snapshot have, part 38 §2.11). No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log` and `platform.staff_audit`. It reaches tenant data one tenant at a time through §4, like the client.
++- **1.7** `erp_admin`: table privileges on `staff`, `platform` and `auth`; `EXECUTE` on every `platform_api` function and on `tenant_fn.purge_tenant`, `tenant_fn.restore_stage_put`, `tenant_fn.restore_stage_clear` and `tenant_fn.restore_swap`; `tenant` as `erp_client` plus `SELECT` on `audit_log`; `USAGE` on schema `meta` and `SELECT` only on `meta.schema_migrations` and `meta.online_steps` of every database (granted by the migrator's `ensureMetaTables`; the tenant restore reads which migrations and online steps a database and its snapshot have, part 38 §2.11). No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log` and `platform.staff_audit`. From part 11 on (T11A): `SELECT, INSERT` on `audit_log_v2`; `EXECUTE` on `tenant_fn.uuid7_floor` and `tenant_fn.uuid7_time`; schema `USAGE` on `lifecycle`, `SELECT` on `lifecycle.settings` and `lifecycle.dated_tables`, nothing in schema `tenant_time`. No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log_v2`. It reaches tenant data one tenant at a time through §4, like the client.
+ - **1.8** `erp_dispatch` moves work into the job queue. It holds `USAGE` on schemas `jobs` and `pgboss`, table privileges there, and nothing else: no privilege on `tenant`, `tenant_part`, `platform`, `staff`, `auth`, `tenant_fn`, `platform_api`. It is not superuser, has no `BYPASSRLS`, owns nothing.
+ 
+ ## 2. Tenant tables (schema `tenant`)
+@@ -47,6 +47,7 @@ Four login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema,
+   - `files` (`tenant_id`, `id uuid`): `kind text`, `content_type text`, `size int`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` default `now()`.
+   - `user_roles` (`tenant_id`, `user_id uuid`, `role_id uuid`).
+   Later tables are those of ARCHITECTURE §3. Every table has a row factory in `packages/db/test/tenant-rows.ts`.
++  From part 11 on, `audit_log_v2` and `outbox_v2` have the columns and keys of `audit_log` and `outbox`, are partitioned by range of `id` into parts in schema `tenant_time` (protected like their parent), and receive the writes of §5 when `lifecycle.settings` `logs` is `v2`. `audit_log` and `outbox` stay; readers read both.
+ - **2.4** By plain SQL, for `erp_client` and for the owner alike: with no tenant set no row is reached; this holds on a fresh connection (the setting is null) and on a pooled connection that served a tenant before (the setting is an empty string, which must give no rows and no error: that is the `nullif`). With a tenant set, only its rows are read, updated or deleted, even when another tenant's ids are known. Inserting a row of another tenant and moving a row to another tenant fail with SQLSTATE `42501`.
+ - **2.5** `tenant_fn.purge_tenant(tenant_id uuid) returns void` deletes every row of one tenant in that database; `EXECUTE` for `erp_admin` only. `tenant_fn.restore_stage_put`, `restore_stage_clear` and `restore_swap` (part 38) stage and replace the rows of one tenant from a snapshot; they refuse a table outside schema `tenant`, the tables `audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`, and a row of another tenant; `EXECUTE` for `erp_admin` only.
+ 
+diff --git a/packages/db/migrations/tenant/1120_lifecycle_schema.sql b/packages/db/migrations/tenant/1120_lifecycle_schema.sql
+new file mode 100644
+index 0000000..b961967
+--- /dev/null
++++ b/packages/db/migrations/tenant/1120_lifecycle_schema.sql
+@@ -0,0 +1,88 @@
++-- The lifecycle of dated tables (docs/design/part-11.md 2.1 to 2.3, 2.7 and section 3.1, track
++-- T11A): the flag `logs` that names the tables `commitChange` writes the audit row and the outbox
++-- rows to, the registry of tables split into parts by time, the schema `tenant_time` that holds
++-- those parts, and the two functions that turn a time into a UUID version 7 bound and back.
++-- Nothing reads or writes the new tables until the write path routes to them (T11AS03).
++
++create schema lifecycle;
++revoke all on schema lifecycle from public;
++grant usage on schema lifecycle to erp_client, erp_admin;
++
++-- One flag per tenant database. `logs` is `v2` on a database whose `tenant.audit_log` never held
++-- a row (a fresh install, a new tenant database), `legacy` otherwise: a table whose rows were
++-- deleted keeps its pages and stays `legacy`. The online step `1150_logs_switch` moves it (T11AS07).
++-- Only the migrator writes it; both app roles read it.
++create table lifecycle.settings (
++  key text primary key,
++  value text not null,
++  updated_at timestamptz not null default now()
++);
++revoke all on lifecycle.settings from public, erp_client, erp_admin;
++grant select on lifecycle.settings to erp_client, erp_admin;
++
++insert into lifecycle.settings (key, value)
++values ('logs', case when pg_relation_size('tenant.audit_log') = 0 then 'v2' else 'legacy' end);
++
++-- The registry of dated tables (2.7). The owner function of T11AS02 reads it to create parts
++-- ahead and to drop old ones; only the migrator writes it, `erp_admin` reads it.
++create table lifecycle.dated_tables (
++  parent text primary key,
++  unit text not null check (unit in ('day', 'month')),
++  ahead int not null check (ahead between 1 and 60),
++  retention text not null check (retention in ('outbox', 'archive', 'drop')),
++  keep_days int check (keep_days >= 1)
++);
++revoke all on lifecycle.dated_tables from public, erp_client, erp_admin;
++grant select on lifecycle.dated_tables to erp_admin;
++
++insert into lifecycle.dated_tables (parent, unit, ahead, retention, keep_days) values
++  ('tenant.audit_log_v2', 'month', 3, 'archive', null),
++  ('tenant.outbox_v2', 'day', 7, 'outbox', 14);
++
++-- The parts of the dated tables live here, as T02B's parts live in `tenant_part`: no app role
++-- holds anything on the schema or its tables; reads and writes go through the parent.
++create schema tenant_time;
++revoke all on schema tenant_time from public;
++
++-- The lower bound of a millisecond among UUID version 7 ids (RFC 9562): the milliseconds since
++-- 1970 of `t` in the first 48 bits, zeros after. Every id `newId()` makes in the millisecond of
++-- `t` lies in [uuid7_floor(t), uuid7_floor(t + 1 ms)). Times before 1970 give the zero id, times
++-- after the 48-bit range give its last millisecond.
++create function tenant_fn.uuid7_floor(t pg_catalog.timestamptz) returns pg_catalog.uuid
++language sql
++immutable
++strict
++parallel safe
++set search_path = pg_catalog, pg_temp
++as $fn$
++  select (pg_catalog.lpad(pg_catalog.to_hex(
++            least(greatest(
++              pg_catalog.floor(extract(epoch from t) * 1000), 0), 281474976710655)
++            ::pg_catalog.int8), 12, '0')
++          || '00000000000000000000')::pg_catalog.uuid
++$fn$;
++
++-- The millisecond an id of UUID version 7 was made in: its first 48 bits as a time. Whole
++-- seconds and the milliseconds are added apart, so no rounding of a float reaches the result.
++create function tenant_fn.uuid7_time(id pg_catalog.uuid) returns pg_catalog.timestamptz
++language sql
++immutable
++strict
++parallel safe
++set search_path = pg_catalog, pg_temp
++as $fn$
++  select pg_catalog.to_timestamp((x.ms / 1000)::pg_catalog.float8)
++         + (x.ms % 1000)::pg_catalog.float8 * '1 millisecond'::pg_catalog.interval
++    from (select (pg_catalog.get_byte(b.v, 0)::pg_catalog.int8 << 40)
++                 | (pg_catalog.get_byte(b.v, 1)::pg_catalog.int8 << 32)
++                 | (pg_catalog.get_byte(b.v, 2)::pg_catalog.int8 << 24)
++                 | (pg_catalog.get_byte(b.v, 3)::pg_catalog.int8 << 16)
++                 | (pg_catalog.get_byte(b.v, 4)::pg_catalog.int8 << 8)
++                 | pg_catalog.get_byte(b.v, 5)::pg_catalog.int8 as ms
++            from (select pg_catalog.uuid_send(id) as v) as b) as x
++$fn$;
++
++revoke all on function tenant_fn.uuid7_floor(pg_catalog.timestamptz) from public;
++revoke all on function tenant_fn.uuid7_time(pg_catalog.uuid) from public;
++grant execute on function tenant_fn.uuid7_floor(pg_catalog.timestamptz) to erp_admin;
++grant execute on function tenant_fn.uuid7_time(pg_catalog.uuid) to erp_admin;
+diff --git a/packages/db/migrations/tenant/1121_audit_log_v2.sql b/packages/db/migrations/tenant/1121_audit_log_v2.sql
+new file mode 100644
+index 0000000..9edbab3
+--- /dev/null
++++ b/packages/db/migrations/tenant/1121_audit_log_v2.sql
+@@ -0,0 +1,31 @@
++-- The audit log split into parts by id (docs/design/part-11.md 2.1, 2.2 and section 3.1, track
++-- T11A): the columns of `tenant.audit_log` (0002) in the same order, with the same types,
++-- defaults and key, partitioned by range of `id` (UUID version 7, bounds from
++-- `tenant_fn.uuid7_floor`). Month parts are made in `tenant_time` by T11AS02; a row whose id
++-- falls in no part lands in the default part and is never lost. The old table stays.
++create table tenant.audit_log_v2 (
++  tenant_id uuid not null,
++  id uuid not null,
++  at timestamptz not null default now(),
++  actor_user_id uuid,
++  actor_staff_id uuid,
++  action text not null,
++  object_kind text not null,
++  object_id text not null,
++  detail jsonb,
++  request_id text,
++  primary key (tenant_id, id)
++) partition by range (id);
++
++create index audit_log_v2_at_idx on tenant.audit_log_v2 (tenant_id, at, id);
++
++create table tenant_time.audit_log_v2_default partition of tenant.audit_log_v2 default;
++
++select tenant_fn.protect('tenant.audit_log_v2');
++select tenant_fn.protect('tenant_time.audit_log_v2_default');
++
++-- Append-only, as `audit_log` (tenancy §1.4, §1.7, §5.3): erp_client inserts only; erp_admin
++-- also reads. The default part, in `tenant_time`, gets no grant.
++revoke all on tenant.audit_log_v2 from erp_client, erp_admin;
++grant insert on tenant.audit_log_v2 to erp_client;
++grant select, insert on tenant.audit_log_v2 to erp_admin;
+diff --git a/packages/db/migrations/tenant/1122_outbox_v2.sql b/packages/db/migrations/tenant/1122_outbox_v2.sql
+new file mode 100644
+index 0000000..dfe9823
+--- /dev/null
++++ b/packages/db/migrations/tenant/1122_outbox_v2.sql
+@@ -0,0 +1,26 @@
++-- The outbox split into parts by id (docs/design/part-11.md 2.1, 2.2 and section 3.1, track
++-- T11A): the columns of `tenant.outbox` (0002) in the same order, with the same types, defaults
++-- and key, partitioned by range of `id`. Day parts are made in `tenant_time` by T11AS02; a row
++-- whose id falls in no part lands in the default part. The old table stays.
++create table tenant.outbox_v2 (
++  tenant_id uuid not null,
++  id uuid not null,
++  topic text not null,
++  payload jsonb not null,
++  created_at timestamptz not null default now(),
++  available_at timestamptz not null default now(),
++  attempts int not null default 0,
++  processed_at timestamptz,
++  primary key (tenant_id, id)
++) partition by range (id);
++
++-- The rows still to deliver, by when they are due.
++create index outbox_v2_pending_idx on tenant.outbox_v2 (tenant_id, available_at)
++  where processed_at is null;
++
++create table tenant_time.outbox_v2_default partition of tenant.outbox_v2 default;
++
++-- The parent keeps the default grants of schema `tenant` (0001: the four verbs for both app
++-- roles); the default part, in `tenant_time`, gets none.
++select tenant_fn.protect('tenant.outbox_v2');
++select tenant_fn.protect('tenant_time.outbox_v2_default');
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index d5a1441..d91eacb 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -73,6 +73,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   // security settings.
+   audit_log: { restore: 'keep' },
+   outbox: { restore: 'keep' },
++  // T11A: the dated twins of the audit log and the outbox (docs/design/part-11.md 2.2).
++  audit_log_v2: { restore: 'keep' },
++  outbox_v2: { restore: 'keep' },
+   jobs_done: { restore: 'keep' },
+   command_log: { restore: 'keep' },
+   staff_access: { restore: 'keep' },
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index ff3160f..09ed3eb 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -82,5 +82,9 @@
+   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
+   "SELECT, INSERT on tenant.activity",
+-  "SELECT, INSERT, UPDATE on tenant.print_outputs"
++  "SELECT, INSERT, UPDATE on tenant.print_outputs",
++  "INSERT on tenant.audit_log_v2",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.outbox_v2",
++  "USAGE on schema lifecycle",
++  "SELECT on lifecycle.settings"
+ ]
+diff --git a/packages/db/test/dated/flag.slow.test.ts b/packages/db/test/dated/flag.slow.test.ts
+new file mode 100644
+index 0000000..25a16cd
+--- /dev/null
++++ b/packages/db/test/dated/flag.slow.test.ts
+@@ -0,0 +1,76 @@
++// T11AS01: the flag `logs` of `lifecycle.settings` (docs/design/part-11.md 2.3, section 3.1,
++// `1120_lifecycle_schema.sql`). A database migrated from empty starts on the dated tables (`v2`);
++// one whose `tenant.audit_log` held a row before `1120` stays `legacy`, even when the row was
++// deleted again (the table keeps its pages), and waits for the switch (T11AS07). Every case runs
++// on scratch databases of `./scratch.ts`; the shared test database is never touched.
++import { describe, expect, it } from 'vitest';
++import { SCRATCH_TIMEOUT_MS, scratchDatabases } from './scratch.ts';
++
++const NEXT = '1120_lifecycle_schema.sql';
++const dbs = scratchDatabases('erp_t11a_flag_');
++const AUDIT_ROW = `insert into tenant.audit_log (tenant_id, id, action, object_kind, object_id)
++  values (gen_random_uuid(), gen_random_uuid(), 'test.create', 'test', 'x')`;
++const FLAG = `select value from lifecycle.settings where key = 'logs'`;
++
++describe('1120: the flag logs of a tenant database', () => {
++  it(
++    'is v2 on a database migrated from empty, and another run changes nothing',
++    async () => {
++      const db = dbs.create();
++      const first = await db.migrate();
++      expect(first.applied.map((a) => a.name)).toContain(NEXT);
++      expect(db.psql(FLAG)).toBe('v2');
++      expect(db.psql(`select count(*) from lifecycle.settings`)).toBe('1');
++      const again = await db.migrate();
++      expect(again.applied).toEqual([]);
++      expect(db.psql(FLAG)).toBe('v2');
++    },
++    SCRATCH_TIMEOUT_MS,
++  );
++
++  it(
++    'is legacy when tenant.audit_log held a row before 1120',
++    async () => {
++      const db = dbs.create();
++      await db.migrate({ before: NEXT });
++      expect(db.psql(`select to_regclass('lifecycle.settings') is null`)).toBe('t');
++      db.psql(AUDIT_ROW);
++      const rest = await db.migrate();
++      expect(rest.applied.map((a) => a.name)).toEqual(
++        expect.arrayContaining([NEXT, '1121_audit_log_v2.sql', '1122_outbox_v2.sql']),
++      );
++      expect(db.psql(FLAG)).toBe('legacy');
++      // The old row stays where it was; the new tables start empty.
++      expect(db.psql(`select count(*) from tenant.audit_log`)).toBe('1');
++      expect(db.psql(`select count(*) from tenant.audit_log_v2`)).toBe('0');
++    },
++    SCRATCH_TIMEOUT_MS,
++  );
++
++  it(
++    'is legacy when the only row of tenant.audit_log was deleted before 1120',
++    async () => {
++      const db = dbs.create();
++      await db.migrate({ before: NEXT });
++      db.psql(AUDIT_ROW);
++      db.psql('delete from tenant.audit_log');
++      expect(Number(db.psql(`select pg_relation_size('tenant.audit_log')`))).toBeGreaterThan(0);
++      await db.migrate();
++      expect(db.psql(FLAG)).toBe('legacy');
++    },
++    SCRATCH_TIMEOUT_MS,
++  );
++
++  it(
++    'is v2 when only other tables held rows before 1120',
++    async () => {
++      const db = dbs.create();
++      await db.migrate({ before: NEXT });
++      db.psql(`insert into tenant.outbox (tenant_id, id, topic, payload)
++               values (gen_random_uuid(), gen_random_uuid(), 'test.created', '{}')`);
++      await db.migrate();
++      expect(db.psql(FLAG)).toBe('v2');
++    },
++    SCRATCH_TIMEOUT_MS,
++  );
++});
+diff --git a/packages/db/test/dated/scratch.ts b/packages/db/test/dated/scratch.ts
+new file mode 100644
+index 0000000..3363b49
+--- /dev/null
++++ b/packages/db/test/dated/scratch.ts
+@@ -0,0 +1,155 @@
++// Scratch databases for the tests of the dated tables (track T11A): one helper, shared by
++// T11AS01, T11AS02, T11AS07 and T11AS09, as `packages/db/test/storage-default.test.ts` makes its
++// own. `scratchDatabases(prefix)` registers an `afterAll` that drops every database and closes
++// every connection it made, so call it once at the top level of a test file. Each database is
++// owned by `erp_migrator` and is reached only through the variables of `env`, whose URLs name it
++// for the client, the admin and the migrator (the databases of tenant `b` are left out). Every
++// file that migrates a scratch database is a `*.slow.test.ts` file (outside `pnpm verify`).
++import { spawnSync } from 'node:child_process';
++import { randomBytes } from 'node:crypto';
++import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import postgres from 'postgres';
++import { afterAll } from 'vitest';
++import { localDbEnv } from '../../src/env.ts';
++import { defaultMigrationsDir, type MigrateResult, migrate } from '../../src/migrate.ts';
++import { createFromScratchTemplate } from '../../src/testing.ts';
++
++/** A Vitest timeout for a case that creates and migrates a scratch database. */
++export const SCRATCH_TIMEOUT_MS = 180_000;
++
++/** Runs one statement with psql as the local superuser (as `tools/db/lib.mjs` does). */
++export function psql(sql: string, db = 'postgres'): string {
++  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, '-c', sql];
++  const asRoot = process.getuid?.() === 0;
++  const hasRunuser =
++    spawnSync('sh', ['-c', 'command -v runuser'], { stdio: 'ignore' }).status === 0;
++  const [cmd, cmdArgs] =
++    asRoot && hasRunuser ? ['runuser', ['-u', 'postgres', '--', 'psql', ...args]] : ['psql', args];
++  const r = spawnSync(cmd, cmdArgs, { cwd: '/', encoding: 'utf8' });
++  if (r.error || r.status !== 0) {
++    throw new Error(`psql failed: ${r.error ? r.error.message : r.stderr.trim()}`);
++  }
++  return r.stdout.trim();
++}
++
++export type ScratchRole = 'client' | 'admin' | 'migrator';
++
++export interface ScratchMigrateOptions {
++  /**
++   * Apply only the tenant files whose names sort before this one (`'1120_lifecycle_schema.sql'`
++   * stops before `1120`); every platform file is applied. Default: every file.
++   */
++  before?: string;
++}
++
++export interface ScratchDb {
++  /** The database's name: the prefix and 8 hex. */
++  name: string;
++  /** The URL variables of the client, the admin and the migrator, each naming this database. */
++  env: Record<string, string>;
++  /** Migrates it with the files of the checkout (`before` stops early); apply again to finish. */
++  migrate(options?: ScratchMigrateOptions): Promise<MigrateResult>;
++  /** One statement as the local superuser in this database (it sees past row security). */
++  psql(sql: string): string;
++  /** A connection of one role to this database, closed in `afterAll`. */
++  connect(role?: ScratchRole): postgres.Sql;
++}
++
++export interface ScratchDatabases {
++  /** A new empty database (no migration applied). */
++  create(): ScratchDb;
++  /**
++   * A new database copied from the scratch template of the global setup, fully migrated; when
++   * the template is missing (a run without the global setup), created and migrated from empty.
++   */
++  createMigrated(): Promise<ScratchDb>;
++}
++
++const PREFIX_RULE = /^erp_[a-z0-9_]{1,40}_$/;
++const ROLE_PREFIX: Record<ScratchRole, string> = {
++  client: 'CLIENT_',
++  admin: 'ADMIN_',
++  migrator: 'MIGRATOR_',
++};
++
++/** Scratch databases named `<prefix><8 hex>`, dropped (with every connection) after the file. */
++export function scratchDatabases(prefix: string): ScratchDatabases {
++  if (!PREFIX_RULE.test(prefix)) {
++    throw new Error(`a scratch prefix is erp_, lower-case letters, digits and _, ending in _`);
++  }
++  const created: string[] = [];
++  const folders: string[] = [];
++  const conns: postgres.Sql[] = [];
++
++  const folderBefore = (next: string): string => {
++    const dir = mkdtempSync(join(tmpdir(), 'erp-dated-'));
++    folders.push(dir);
++    symlinkSync(join(defaultMigrationsDir, 'platform'), join(dir, 'platform'));
++    mkdirSync(join(dir, 'tenant'));
++    for (const f of readdirSync(join(defaultMigrationsDir, 'tenant'))) {
++      if (f.endsWith('.sql') && f < next) {
++        copyFileSync(join(defaultMigrationsDir, 'tenant', f), join(dir, 'tenant', f));
++      }
++    }
++    return dir;
++  };
++
++  const handle = (name: string): ScratchDb => {
++    const env: Record<string, string> = {};
++    for (const [key, value] of Object.entries(localDbEnv('test'))) {
++      if (!key.endsWith('URL') || key.startsWith('DISPATCH_')) continue;
++      const url = new URL(value as string);
++      url.pathname = `/${name}`;
++      env[key] = url.toString();
++    }
++    return {
++      name,
++      env,
++      migrate: (options = {}) =>
++        migrate({
++          env,
++          migrationsDir: options.before ? folderBefore(options.before) : defaultMigrationsDir,
++          log: () => {},
++          retryPauseMs: 50,
++        }),
++      psql: (sql) => psql(sql, name),
++      connect: (role = 'migrator') => {
++        const url = env[`${ROLE_PREFIX[role]}TENANT_DATABASE_URL`];
++        if (!url) throw new Error(`no URL of ${role} for ${name}`);
++        const sql = postgres(url, { max: 1, onnotice: () => {} });
++        conns.push(sql);
++        return sql;
++      },
++    };
++  };
++
++  const fresh = (): string => {
++    const name = `${prefix}${randomBytes(4).toString('hex')}`;
++    created.push(name);
++    return name;
++  };
++
++  afterAll(async () => {
++    for (const sql of conns.splice(0)) await sql.end({ timeout: 5 });
++    for (const name of created.splice(0)) psql(`drop database if exists "${name}" with (force)`);
++    for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
++  });
++
++  return {
++    create: () => {
++      const name = fresh();
++      psql(`create database "${name}" owner erp_migrator`);
++      return handle(name);
++    },
++    createMigrated: async () => {
++      const name = fresh();
++      if (createFromScratchTemplate(name, (sql) => psql(sql))) return handle(name);
++      psql(`create database "${name}" owner erp_migrator`);
++      const db = handle(name);
++      await db.migrate();
++      return db;
++    },
++  };
++}
+diff --git a/packages/db/test/dated/tables.test.ts b/packages/db/test/dated/tables.test.ts
+new file mode 100644
+index 0000000..50daf9b
+--- /dev/null
++++ b/packages/db/test/dated/tables.test.ts
+@@ -0,0 +1,397 @@
++// T11AS01: what `1120` to `1122` made in every tenant database of the run (docs/design/part-11.md
++// 2.1, 2.2, 2.7, section 3.1; tenancy.md §1.4, §1.5, §1.7, §2.3): the dated twins of the audit log
++// and the outbox with the columns and key of the old tables, their default parts in
++// `tenant_time`, their protection, the schema `lifecycle` with its two tables, and the grants of
++// every app role, read from the catalog. Runs once per tenant database (`pnpm test:split` has two).
++import { describe, expect, it } from 'vitest';
++import { newId } from '../../src/id.ts';
++import { tenantDatabases, withConn } from '../../src/testing.ts';
++import { countOrCode, DENIED, inTenant } from '../contract/support.ts';
++
++const DBS = tenantDatabases();
++const TWINS = [
++  { old: 'audit_log', v2: 'audit_log_v2' },
++  { old: 'outbox', v2: 'outbox_v2' },
++] as const;
++const ROLES = ['erp_client', 'erp_admin', 'erp_dispatch'] as const;
++const POLICY = `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`;
++const plain = (sql: unknown): string =>
++  String(sql)
++    .toLowerCase()
++    .replace(/::text|[\s()]/g, '');
++
++const COLUMNS = `
++  select a.attname::text as name,
++         row_number() over (order by a.attnum)::int as position,
++         format_type(a.atttypid, a.atttypmod) as type,
++         pg_get_expr(d.adbin, d.adrelid) as "default",
++         a.attnotnull as not_null
++    from pg_attribute a
++    left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
++   where a.attrelid = $1::regclass and a.attnum > 0 and not a.attisdropped
++   order by a.attnum`;
++const KEY = `
++  select string_agg(a.attname::text, ',' order by k.pos) as key
++    from pg_index i, unnest(i.indkey::int2[]) with ordinality k(attnum, pos)
++    join pg_attribute a on a.attrelid = $1::regclass and a.attnum = k.attnum
++   where i.indrelid = $1::regclass and i.indisprimary`;
++const PROTECTION = `
++  select c.oid::regclass::text as name, c.relkind::text as kind,
++         c.relrowsecurity and c.relforcerowsecurity as secured,
++         coalesce((select json_agg(json_build_object(
++                     'name', p.polname, 'cmd', p.polcmd, 'permissive', p.polpermissive,
++                     'roles', p.polroles::oid[]::text,
++                     'using', pg_get_expr(p.polqual, p.polrelid),
++                     'check', pg_get_expr(p.polwithcheck, p.polrelid)))
++                     from pg_policy p where p.polrelid = c.oid), '[]'::json)::text as policies
++    from pg_class c where c.oid = $1::regclass`;
++// Every privilege an app role holds in effect (grants to PUBLIC included) on the new objects.
++const HELD = `
++  select r.rolname::text as role, 'schema ' || s.nspname::text || ' ' || p as what
++    from pg_roles r, pg_namespace s, unnest(array['USAGE', 'CREATE']) p
++   where r.rolname = any ($1) and s.nspname in ('lifecycle', 'tenant_time')
++     and has_schema_privilege(r.oid, s.oid, p)
++  union all
++  select r.rolname::text, p || ' on ' || c.oid::regclass::text
++    from pg_roles r, pg_class c join pg_namespace n on n.oid = c.relnamespace,
++         unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES',
++                      'TRIGGER']) p
++   where r.rolname = any ($1) and c.relkind in ('r', 'p')
++     and (n.nspname in ('lifecycle', 'tenant_time')
++          or (n.nspname = 'tenant' and c.relname in ('audit_log_v2', 'outbox_v2')))
++     and has_table_privilege(r.oid, c.oid, p)
++  union all
++  select r.rolname::text, 'a column of ' || c.oid::regclass::text
++    from pg_roles r, pg_class c join pg_namespace n on n.oid = c.relnamespace
++   where r.rolname = any ($1) and c.relkind in ('r', 'p')
++     and (n.nspname in ('lifecycle', 'tenant_time')
++          or (n.nspname = 'tenant' and c.relname in ('audit_log_v2', 'outbox_v2')))
++     and exists (select 1 from pg_attribute t where t.attrelid = c.oid and t.attacl is not null)
++     and has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
++  union all
++  select r.rolname::text, 'EXECUTE on ' || f.oid::regprocedure::text
++    from pg_roles r, pg_proc f join pg_namespace n on n.oid = f.pronamespace
++   where r.rolname = any ($1) and n.nspname = 'tenant_fn'
++     and f.proname in ('uuid7_floor', 'uuid7_time')
++     and has_function_privilege(r.oid, f.oid, 'EXECUTE')
++  order by 1, 2`;
++
++describe.each(DBS)('the dated tables in tenant database $id', ({ target }) => {
++  const catalog = <T>(text: string, params: unknown[] = []) =>
++    withConn('migrator', target, (c) => c.query(text, params) as Promise<T[]>);
++
++  it.each(TWINS)(
++    'tenant.$v2 has every column of tenant.$old (name, position, type, default, not null) and its key',
++    async ({ old, v2 }) => {
++      const [was, now] = [
++        await catalog(COLUMNS, [`tenant.${old}`]),
++        await catalog(COLUMNS, [`tenant.${v2}`]),
++      ];
++      expect(was.length).toBeGreaterThan(0);
++      expect(now).toEqual(was);
++      const [keyWas, keyNow] = [
++        await catalog(KEY, [`tenant.${old}`]),
++        await catalog(KEY, [`tenant.${v2}`]),
++      ];
++      expect(keyWas).toEqual([{ key: 'tenant_id,id' }]);
++      expect(keyNow).toEqual(keyWas);
++      // The default part has the parent's columns too (a part always has).
++      expect(await catalog(COLUMNS, [`tenant_time.${v2}_default`])).toEqual(was);
++    },
++  );
++
++  it('splits both by range of id, each with only its default part in tenant_time and its index', async () => {
++    const strategy = await catalog(
++      `select c.relname::text as name, t.partstrat::text as strategy,
++              (select string_agg(a.attname::text, ',') from pg_attribute a
++                where a.attrelid = c.oid and a.attnum = any (t.partattrs::int2[])) as keys
++         from pg_partitioned_table t join pg_class c on c.oid = t.partrelid
++         join pg_namespace n on n.oid = c.relnamespace
++        where n.nspname = 'tenant' and c.relname in ('audit_log_v2', 'outbox_v2')
++        order by c.relname`,
++    );
++    expect(strategy).toEqual([
++      { name: 'audit_log_v2', strategy: 'r', keys: 'id' },
++      { name: 'outbox_v2', strategy: 'r', keys: 'id' },
++    ]);
++    // Parts made later (T11AS02) are of the same parents; the default part of each is there.
++    const defaults = await catalog(
++      `select c.oid::regclass::text as part, i.inhparent::regclass::text as parent,
++              pg_get_expr(c.relpartbound, c.oid) as bound
++         from pg_inherits i join pg_class c on c.oid = i.inhrelid
++        where i.inhparent in ('tenant.audit_log_v2'::regclass, 'tenant.outbox_v2'::regclass)
++          and pg_get_expr(c.relpartbound, c.oid) = 'DEFAULT'
++        order by 1`,
++    );
++    expect(defaults).toEqual([
++      { part: 'tenant_time.audit_log_v2_default', parent: 'tenant.audit_log_v2', bound: 'DEFAULT' },
++      { part: 'tenant_time.outbox_v2_default', parent: 'tenant.outbox_v2', bound: 'DEFAULT' },
++    ]);
++    const outside = await catalog(
++      `select c.oid::regclass::text as part
++         from pg_inherits i join pg_class c on c.oid = i.inhrelid
++         join pg_namespace n on n.oid = c.relnamespace
++        where i.inhparent in ('tenant.audit_log_v2'::regclass, 'tenant.outbox_v2'::regclass)
++          and n.nspname <> 'tenant_time'`,
++    );
++    expect(outside).toEqual([]);
++    const indexes = await catalog<{ name: string; def: string }>(
++      `select c.relname::text as name, pg_get_indexdef(c.oid) as def
++         from pg_index i join pg_class c on c.oid = i.indexrelid
++        where i.indrelid in ('tenant.audit_log_v2'::regclass, 'tenant.outbox_v2'::regclass)
++        order by 1`,
++    );
++    expect(indexes.map((i) => [i.name, plain(i.def)])).toEqual([
++      [
++        'audit_log_v2_at_idx',
++        plain(
++          'CREATE INDEX audit_log_v2_at_idx ON ONLY tenant.audit_log_v2 USING btree (tenant_id, at, id)',
++        ),
++      ],
++      [
++        'audit_log_v2_pkey',
++        plain(
++          'CREATE UNIQUE INDEX audit_log_v2_pkey ON ONLY tenant.audit_log_v2 USING btree (tenant_id, id)',
++        ),
++      ],
++      [
++        'outbox_v2_pending_idx',
++        plain(
++          'CREATE INDEX outbox_v2_pending_idx ON ONLY tenant.outbox_v2 USING btree (tenant_id, available_at) WHERE (processed_at IS NULL)',
++        ),
++      ],
++      [
++        'outbox_v2_pkey',
++        plain(
++          'CREATE UNIQUE INDEX outbox_v2_pkey ON ONLY tenant.outbox_v2 USING btree (tenant_id, id)',
++        ),
++      ],
++    ]);
++  });
++
++  it.each([
++    'tenant.audit_log_v2',
++    'tenant_time.audit_log_v2_default',
++    'tenant.outbox_v2',
++    'tenant_time.outbox_v2_default',
++  ])(
++    'protects %s: row-level security enabled and forced, the one policy of tenancy §2.2',
++    async (name) => {
++      const [rel] = await catalog<{ name: string; secured: boolean; policies: string }>(
++        PROTECTION,
++        [name],
++      );
++      expect(rel?.name).toBe(name);
++      expect(rel?.secured).toBe(true);
++      const policies = JSON.parse(String(rel?.policies)) as Record<string, unknown>[];
++      expect(policies).toHaveLength(1);
++      const [p] = policies;
++      expect([p?.name, p?.cmd, p?.permissive, p?.roles]).toEqual([
++        'tenant_isolation',
++        '*',
++        true,
++        '{0}',
++      ]);
++      expect(plain(p?.using)).toBe(plain(POLICY));
++      expect(plain(p?.check)).toBe(plain(POLICY));
++    },
++  );
++
++  it('gives the app roles exactly the grants of design 3.1, read from the catalog', async () => {
++    const held = await catalog<{ role: string; what: string }>(HELD, [[...ROLES]]);
++    const of = (role: string) =>
++      held
++        .filter((h) => h.role === role)
++        .map((h) => h.what)
++        .sort();
++    expect(of('erp_client')).toEqual(
++      [
++        'schema lifecycle USAGE',
++        'SELECT on lifecycle.settings',
++        'INSERT on tenant.audit_log_v2',
++        'SELECT on tenant.outbox_v2',
++        'INSERT on tenant.outbox_v2',
++        'UPDATE on tenant.outbox_v2',
++        'DELETE on tenant.outbox_v2',
++      ].sort(),
++    );
++    expect(of('erp_admin')).toEqual(
++      [
++        'schema lifecycle USAGE',
++        'SELECT on lifecycle.settings',
++        'SELECT on lifecycle.dated_tables',
++        'SELECT on tenant.audit_log_v2',
++        'INSERT on tenant.audit_log_v2',
++        'SELECT on tenant.outbox_v2',
++        'INSERT on tenant.outbox_v2',
++        'UPDATE on tenant.outbox_v2',
++        'DELETE on tenant.outbox_v2',
++        'EXECUTE on tenant_fn.uuid7_floor(timestamp with time zone)',
++        'EXECUTE on tenant_fn.uuid7_time(uuid)',
++      ].sort(),
++    );
++    expect(of('erp_dispatch')).toEqual([]);
++  });
++
++  it('grants nothing to PUBLIC on lifecycle and tenant_time, and sets no default privilege there', async () => {
++    const acls = await catalog<{ grantee: string; what: string }>(
++      `select coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC') as grantee,
++              n.nspname::text || ' ' || a.privilege_type as what
++         from pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
++        where n.nspname in ('lifecycle', 'tenant_time')
++       union all
++       select coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC'),
++              c.oid::regclass::text || ' ' || a.privilege_type
++         from pg_class c join pg_namespace n on n.oid = c.relnamespace,
++              aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
++        where n.nspname in ('lifecycle', 'tenant_time')
++           or c.oid in ('tenant.audit_log_v2'::regclass, 'tenant.outbox_v2'::regclass)
++       union all
++       select coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC'),
++              f.oid::regprocedure::text || ' ' || a.privilege_type
++         from pg_proc f join pg_namespace n on n.oid = f.pronamespace,
++              aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) a
++        where n.nspname = 'tenant_fn' and f.proname in ('uuid7_floor', 'uuid7_time')`,
++    );
++    expect(acls.filter((a) => a.grantee === 'PUBLIC')).toEqual([]);
++    // In tenant_time only the owner appears.
++    expect(
++      new Set(acls.filter((a) => a.what.startsWith('tenant_time')).map((a) => a.grantee)),
++    ).toEqual(new Set(['erp_migrator']));
++    const defaults = await catalog(
++      `select n.nspname::text as schema from pg_default_acl d
++         join pg_namespace n on n.oid = d.defaclnamespace
++        where n.nspname in ('lifecycle', 'tenant_time')`,
++    );
++    expect(defaults).toEqual([]);
++  });
++
++  it('makes both uuid7 functions immutable, not definer, with search_path pg_catalog, pg_temp', async () => {
++    const fns = await catalog(
++      `select f.oid::regprocedure::text as name, f.provolatile::text as volatility,
++              f.prosecdef as definer, f.proconfig::text[] as config,
++              pg_get_function_result(f.oid) as returns
++         from pg_proc f join pg_namespace n on n.oid = f.pronamespace
++        where n.nspname = 'tenant_fn' and f.proname in ('uuid7_floor', 'uuid7_time')
++        order by 1`,
++    );
++    expect(fns).toEqual([
++      {
++        name: 'tenant_fn.uuid7_floor(timestamp with time zone)',
++        volatility: 'i',
++        definer: false,
++        config: ['search_path=pg_catalog, pg_temp'],
++        returns: 'uuid',
++      },
++      {
++        name: 'tenant_fn.uuid7_time(uuid)',
++        volatility: 'i',
++        definer: false,
++        config: ['search_path=pg_catalog, pg_temp'],
++        returns: 'timestamp with time zone',
++      },
++    ]);
++  });
++
++  it('holds the flag logs and the registry of the two dated tables', async () => {
++    const settings = await catalog<{ key: string; value: string }>(
++      `select key, value from lifecycle.settings order by key`,
++    );
++    expect(settings.map((s) => s.key)).toEqual(['logs']);
++    expect(['legacy', 'v2']).toContain(settings[0]?.value);
++    expect(await catalog(COLUMNS, ['lifecycle.settings'])).toEqual([
++      { name: 'key', position: 1, type: 'text', default: null, not_null: true },
++      { name: 'value', position: 2, type: 'text', default: null, not_null: true },
++      {
++        name: 'updated_at',
++        position: 3,
++        type: 'timestamp with time zone',
++        default: 'now()',
++        not_null: true,
++      },
++    ]);
++    expect(
++      await catalog(
++        `select parent, unit, ahead, retention, keep_days from lifecycle.dated_tables order by parent`,
++      ),
++    ).toEqual([
++      {
++        parent: 'tenant.audit_log_v2',
++        unit: 'month',
++        ahead: 3,
++        retention: 'archive',
++        keep_days: null,
++      },
++      { parent: 'tenant.outbox_v2', unit: 'day', ahead: 7, retention: 'outbox', keep_days: 14 },
++    ]);
++    // The checks of the registry refuse what 2.7 does not allow (in a transaction rolled back).
++    for (const row of [
++      `('tenant.x', 'week', 1, 'drop', 1)`,
++      `('tenant.x', 'day', 0, 'drop', 1)`,
++      `('tenant.x', 'day', 61, 'drop', 1)`,
++      `('tenant.x', 'day', 1, 'keep', 1)`,
++      `('tenant.x', 'day', 1, 'drop', 0)`,
++    ]) {
++      const code = await inTenant('migrator', target, null, (c) =>
++        countOrCode(c, `insert into lifecycle.dated_tables values ${row}`),
++      );
++      expect(code, row).toBe('23514');
++    }
++  });
++
++  it.each(['client', 'admin'] as const)(
++    'refuses %s what design 3.1 does not grant: writing the flag, the default parts, and (client) the registry and the uuid7 functions',
++    async (role) => {
++      const tenantId = newId();
++      const tries: [string, string][] = [
++        [
++          `with x as (update lifecycle.settings set value = 'v2' returning 1) select count(*)::int as n from x`,
++          DENIED,
++        ],
++        [
++          `with x as (insert into lifecycle.settings (key, value) values ('x', 'y') returning 1) select count(*)::int as n from x`,
++          DENIED,
++        ],
++        [
++          `with x as (delete from lifecycle.settings returning 1) select count(*)::int as n from x`,
++          DENIED,
++        ],
++        [`select count(*)::int as n from tenant_time.audit_log_v2_default`, DENIED],
++        [`select count(*)::int as n from tenant_time.outbox_v2_default`, DENIED],
++        [
++          `with x as (delete from lifecycle.dated_tables returning 1) select count(*)::int as n from x`,
++          DENIED,
++        ],
++      ];
++      if (role === 'client') {
++        tries.push(
++          [`select count(*)::int as n from lifecycle.dated_tables`, DENIED],
++          [`select count(*)::int as n from tenant.audit_log_v2`, DENIED],
++          [
++            `with x as (delete from tenant.audit_log_v2 returning 1) select count(*)::int as n from x`,
++            DENIED,
++          ],
++          [`select count(*)::int as n from tenant_fn.uuid7_floor(now())`, DENIED],
++          [`select count(*)::int as n from tenant_fn.uuid7_time(gen_random_uuid())`, DENIED],
++        );
++      } else {
++        tries.push(
++          [
++            `with x as (update tenant.audit_log_v2 set action = action returning 1) select count(*)::int as n from x`,
++            DENIED,
++          ],
++          [
++            `with x as (delete from tenant.audit_log_v2 returning 1) select count(*)::int as n from x`,
++            DENIED,
++          ],
++        );
++      }
++      const got = await inTenant(role, target, tenantId, async (c) => {
++        const out: [string, string][] = [];
++        for (const [text] of tries) out.push([text, String(await countOrCode(c, text))]);
++        return out;
++      });
++      expect(got).toEqual(tries);
++    },
++  );
++});
+diff --git a/packages/db/test/dated/uuid7.test.ts b/packages/db/test/dated/uuid7.test.ts
+new file mode 100644
+index 0000000..641f747
+--- /dev/null
++++ b/packages/db/test/dated/uuid7.test.ts
+@@ -0,0 +1,131 @@
++// T11AS01: the two id/time functions of `1120_lifecycle_schema.sql` (docs/design/part-11.md 2.1,
++// section 3.1). The parts of the dated tables are ranges of `id` whose bounds come from
++// `tenant_fn.uuid7_floor`, so every id `newId()` makes at time t must fall in
++// [uuid7_floor(t), uuid7_floor(t + 1 ms)): many times, many ids in one millisecond, and the ids
++// on both sides of a millisecond edge. `uuid7_time` reads the time back to the millisecond.
++//
++// The clock of `newId()` is a spy on `Date.now` that only moves forward, so each id is made at a
++// known millisecond. The spy is never undone in this file: `newId()` keeps the last millisecond
++// it used, and the file therefore runs with its own modules (vitest.config.ts, "spies on shared
++// objects"), so no other file sees ids from this clock.
++import { describe, expect, it, vi } from 'vitest';
++import { newId } from '../../src/id.ts';
++import { tenantDatabases, withConn } from '../../src/testing.ts';
++
++const DBS = tenantDatabases();
++const BASE_MS = Date.UTC(2031, 0, 1); // after the real clock of any run, so `newId()` follows it
++const clock = { ms: BASE_MS };
++vi.spyOn(Date, 'now').mockImplementation(() => clock.ms);
++
++interface Made {
++  ms: number;
++  /** Microseconds after `ms` within the same millisecond, for the time handed to SQL. */
++  micros: number;
++  id: string;
++}
++
++/** Ids made by `newId()` at known milliseconds: `perMs` ids in each of the given milliseconds. */
++function makeIds(times: number[], perMs: number): Made[] {
++  const out: Made[] = [];
++  for (const ms of times) {
++    clock.ms = ms;
++    for (let i = 0; i < perMs; i++) out.push({ ms, micros: (i * 37) % 1000, id: newId() });
++  }
++  return out;
++}
++
++const iso = (ms: number, micros: number): string =>
++  `${new Date(ms).toISOString().slice(0, 23)}${String(micros % 1000).padStart(3, '0')}Z`;
++
++describe.each(DBS)('tenant_fn.uuid7_floor and uuid7_time in tenant database $id', ({ target }) => {
++  const admin = <T>(text: string, params: unknown[] = []) =>
++    withConn('admin', target, (c) => c.query(text, params) as Promise<T[]>);
++
++  it('puts every id of newId() made at t in [uuid7_floor(t), uuid7_floor(t + 1 ms)), across many times and millisecond edges', async () => {
++    // 400 milliseconds spread over more than a year, then 50 consecutive milliseconds (each edge between
++    // them crossed), each with several ids; the clock only moves forward.
++    // Each run starts after the last millisecond of the run before (one per tenant database).
++    const start = clock.ms + 1_000;
++    const spread = Array.from({ length: 400 }, (_, k) => start + k * 86_400_037 + (k % 7));
++    const last = spread[spread.length - 1] ?? start;
++    const consecutive = Array.from({ length: 50 }, (_, k) => last + 1_000 + k);
++    const made = [...makeIds(spread, 3), ...makeIds(consecutive, 40)];
++    // The ids carry the millisecond they were made in (no counter overflow moved one on).
++    for (const m of made) {
++      expect(Number.parseInt(m.id.replaceAll('-', '').slice(0, 12), 16), m.id).toBe(m.ms);
++    }
++    const rows = made.map((m) => ({ t: iso(m.ms, m.micros), id: m.id }));
++    const bad = await admin(
++      `select r.t, r.id,
++              tenant_fn.uuid7_floor(r.t::timestamptz) as lo,
++              tenant_fn.uuid7_floor(r.t::timestamptz + '1 millisecond'::interval) as hi,
++              tenant_fn.uuid7_time(r.id::uuid) as at
++         from jsonb_to_recordset($1::jsonb) as r(t text, id text)
++        where not (tenant_fn.uuid7_floor(r.t::timestamptz) <= r.id::uuid
++                   and r.id::uuid < tenant_fn.uuid7_floor(r.t::timestamptz + '1 millisecond'::interval)
++                   and tenant_fn.uuid7_time(r.id::uuid) = date_trunc('milliseconds', r.t::timestamptz))`,
++      [JSON.stringify(rows)],
++    );
++    expect(bad).toEqual([]);
++    // Across an edge: the last id of one millisecond is below the floor of the next, which is at
++    // most the first id of the next.
++    const edge = await admin<{ n: number }>(
++      `select count(*)::int as n
++         from jsonb_to_recordset($1::jsonb) as r(t text, last_id text, next_first text)
++        where not (r.last_id::uuid < tenant_fn.uuid7_floor(r.t::timestamptz + '1 millisecond'::interval)
++                   and tenant_fn.uuid7_floor(r.t::timestamptz + '1 millisecond'::interval) <= r.next_first::uuid)`,
++      [
++        JSON.stringify(
++          consecutive.slice(0, -1).map((ms, k) => {
++            const mine = made.filter((m) => m.ms === ms);
++            const next = made.filter((m) => m.ms === consecutive[k + 1]);
++            return { t: iso(ms, 999), last_id: mine[mine.length - 1]?.id, next_first: next[0]?.id };
++          }),
++        ),
++      ],
++    );
++    expect(edge[0]?.n).toBe(0);
++  });
++
++  it('reads back the millisecond: uuid7_time(uuid7_floor(t)) = date_trunc(milliseconds, t), and the floor has zeros after 48 bits', async () => {
++    const bad = await admin(
++      `select t, tenant_fn.uuid7_floor(t) as floor, tenant_fn.uuid7_time(tenant_fn.uuid7_floor(t)) as back
++         from (select '1970-01-01T00:00:00Z'::timestamptz
++                      + (n::float8 * 7919.123457) * '1 second'::interval as t
++                 from generate_series(0, 20000) as n
++               union all
++               select x::timestamptz from unnest(array[
++                 '1970-01-01T00:00:00Z', '1970-01-01T00:00:00.000999Z', '1999-12-31T23:59:59.999999Z',
++                 '2026-12-31T23:59:59.999500Z', '2027-01-01T00:00:00Z', '2038-01-19T03:14:07.999999Z',
++                 '10889-08-02T05:31:50.655999Z']) as x) as s
++        where tenant_fn.uuid7_time(tenant_fn.uuid7_floor(t)) <> date_trunc('milliseconds', t)
++           or right(replace(tenant_fn.uuid7_floor(t)::text, '-', ''), 20) <> repeat('0', 20)
++           or tenant_fn.uuid7_floor(t) <> tenant_fn.uuid7_floor(date_trunc('milliseconds', t))`,
++    );
++    expect(bad).toEqual([]);
++  });
++
++  it('gives known values, and clamps times outside the 48-bit range', async () => {
++    const [row] = await admin<Record<string, string>>(
++      `select tenant_fn.uuid7_floor('2026-12-17T10:11:12.345678Z')::text as known,
++              (tenant_fn.uuid7_time('01937a3b-1234-7abc-8def-0123456789ab') at time zone 'UTC')::text as back,
++              tenant_fn.uuid7_floor('1969-07-20T20:17:00Z')::text as before_1970,
++              tenant_fn.uuid7_floor('-infinity')::text as minus_infinity,
++              tenant_fn.uuid7_floor('infinity')::text as infinity,
++              (tenant_fn.uuid7_time('ffffffff-ffff-7fff-bfff-ffffffffffff') at time zone 'UTC')::text as top,
++              tenant_fn.uuid7_floor(null) is null and tenant_fn.uuid7_time(null) is null as nulls`,
++    );
++    expect(row).toEqual({
++      known: `${Date.UTC(2026, 11, 17, 10, 11, 12, 345)
++        .toString(16)
++        .padStart(12, '0')
++        .replace(/^(.{8})(.{4})$/, '$1-$2')}-0000-0000-000000000000`,
++      back: '2024-11-29 23:21:51.924',
++      before_1970: '00000000-0000-0000-0000-000000000000',
++      minus_infinity: '00000000-0000-0000-0000-000000000000',
++      infinity: 'ffffffff-ffff-0000-0000-000000000000',
++      top: '10889-08-02 05:31:50.655',
++      nulls: true,
++    });
++  });
++});
+diff --git a/packages/db/test/restore/functions.test.ts b/packages/db/test/restore/functions.test.ts
+index d90c15a..4a93727 100644
+--- a/packages/db/test/restore/functions.test.ts
++++ b/packages/db/test/restore/functions.test.ts
+@@ -31,7 +31,16 @@ const PUT = `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3::text, $4
+ const CLEAR = 'select tenant_fn.restore_stage_clear($1::uuid, $2::uuid) as n';
+ const SWAP = RESTORE_SWAP_SQL;
+ /** The tables no function may touch (design 2.5). */
+-const NEVER = ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'restore_stage'];
++// T11AS01 adds the dated twins of the audit log and the outbox (`audit_*`, `outbox_*`, §2.5).
++const NEVER = [
++  'audit_log',
++  'outbox',
++  'audit_log_v2',
++  'outbox_v2',
++  'jobs_done',
++  'staff_access',
++  'restore_stage',
++];
+ /** Names that are no table of schema tenant as the catalog spells it, or one never rewound. */
+ const BAD_TABLES = [
+   '"records"',
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index ed9d509..ef2c5d5 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -31,6 +31,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+   outbox: (tenantId) => ({
+     row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
+   }),
++  // T11A: the dated twins (packages/db/migrations/tenant/1121, 1122); an id of `newId()` lands
++  // in the part of its millisecond, or in the default part when no part holds it yet.
++  audit_log_v2: (tenantId) => ({
++    row: {
++      tenant_id: tenantId,
++      id: newId(),
++      action: 'test.create',
++      object_kind: 'test',
++      object_id: newId(),
++    },
++  }),
++  outbox_v2: (tenantId) => ({
++    row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
++  }),
+   files: (tenantId) => ({
+     row: {
+       tenant_id: tenantId,
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index 818a78b..a0c9853 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -76,18 +76,21 @@ describe('the kinds of design part 38, 2.4', () => {
+ 
+   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
+   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
+-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
+-  it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
++  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); T11A's two dated twins of
++  // the audit log and the outbox are `keep` like the old tables (T11AS01).
++  it('has 40 restore, 23 keep, one counter, two transient and one guard', () => {
+     expect(of('restore')).toHaveLength(40);
+-    expect(of('keep')).toHaveLength(21);
++    expect(of('keep')).toHaveLength(23);
+     expect(of('counter')).toEqual(['record_counters']);
+     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+     expect(of('guard')).toEqual(['storage_state']);
+     expect(TENANT_TABLES.files?.pageRows).toBe(20);
+     expect(
+-      ['audit_log', 'outbox', 'jobs_done', 'staff_access'].map((t) => TENANT_TABLES[t]?.restore),
+-    ).toEqual(['keep', 'keep', 'keep', 'keep']);
++      ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(
++        (t) => TENANT_TABLES[t]?.restore,
++      ),
++    ).toEqual(['keep', 'keep', 'keep', 'keep', 'keep', 'keep']);
+     // Both record tables and both index tables of the split layout go back together.
+     expect(
+       ['records', 'records_v2', 'record_index', 'record_index_v2'].map(
+diff --git a/packages/db/test/tenant/base-tables.test.ts b/packages/db/test/tenant/base-tables.test.ts
+index 965a586..6779722 100644
+--- a/packages/db/test/tenant/base-tables.test.ts
++++ b/packages/db/test/tenant/base-tables.test.ts
+@@ -74,7 +74,11 @@ describe('the database role erp_admin in a tenant database', () => {
+       expect(client, db.id).toContain('INSERT on tenant.audit_log');
+       expect(client, db.id).toContain('INSERT on tenant.record_index');
+       expect(of('erp_admin').sort(), db.id).toEqual(
+-        [...client.filter((p) => !readOnlyForAdmin(p)), 'SELECT on tenant.audit_log'].sort(),
++        [
++          ...client.filter((p) => !readOnlyForAdmin(p)),
++          'SELECT on tenant.audit_log',
++          'SELECT on tenant.audit_log_v2',
++        ].sort(),
+       );
+       expect(
+         of('erp_admin')
+@@ -93,6 +97,17 @@ describe('the database role erp_admin in a tenant database', () => {
+           .sort(),
+         db.id,
+       ).toEqual(['INSERT on tenant.audit_log', 'SELECT on tenant.audit_log']);
++      // T11A: the dated twin is append-only in the same way (§1.4, §1.7).
++      expect(
++        of('erp_admin')
++          .filter((p) => p.endsWith(' on tenant.audit_log_v2'))
++          .sort(),
++        db.id,
++      ).toEqual(['INSERT on tenant.audit_log_v2', 'SELECT on tenant.audit_log_v2']);
++      expect(
++        client.filter((p) => p.endsWith(' on tenant.audit_log_v2')),
++        db.id,
++      ).toEqual(['INSERT on tenant.audit_log_v2']);
+     }
+   });
+ 
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index bc9c180..3267de2 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -5,7 +5,7 @@
+     "docs/contracts/configuration.md": "1cb9ebddb0f2ff3619dd77886e64466b66e0a0086b7a3ac78f8575aba7b98fd3",
+     "docs/contracts/permissions.md": "36d0b25781a3a8bb950668e6cf1a616bff7d6bbffd43614c01a81f7e78f1f19c",
+     "docs/contracts/records.md": "842ebbf4f9a32b82a9ec4d250c52b8923238881703f48509557bd1455a421d4e",
+-    "docs/contracts/tenancy.md": "cbe8c46a03301c883f602790558650917f5a3fab9feb64598643937b165d78f9",
++    "docs/contracts/tenancy.md": "aa4c5215553c1fa45b22554265e589f2e0a3fdd050d1ddd8f7ed4c60fcf78687",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
+     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",
