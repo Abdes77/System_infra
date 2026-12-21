@@ -448,6 +448,31 @@ describe('KE1: the refusals', () => {
     expect(storeCalls).toEqual([]);
   });
 
+  it('a converted amount beyond a safe integer is out_of_range, not a failed call', async () => {
+    // A rate of its own type, so no other case sees it: 99,999,999,999 SEK per KWD turns the KWD
+    // sum of the rows into far more SEK minor units than a safe integer holds.
+    const ctx: MoneyCallContext = {
+      db,
+      actor,
+      tenant: { id: db.tenantId, name: 'KE1' },
+      limits: {},
+    };
+    await setRate(ctx, {
+      rateType: 'ke1_huge',
+      base: 'KWD',
+      quote: TARGET,
+      day: DAY,
+      rate: '99999999999',
+    });
+    for (const measures of [sum, [{ fn: 'avg', field: MONEY }] as TotalsQuery['measures']]) {
+      expect(
+        await refusal(() =>
+          convertAt({ measures, convert: { currency: TARGET, day: DAY, rateType: 'ke1_huge' } }),
+        ),
+      ).toEqual([{ path: 'convert', code: 'out_of_range' }]);
+    }
+  });
+
   it("the store's own refusal passes unchanged", async () => {
     const q = { typeId: type.id, measures: [{ fn: 'sum', field: CHOICE }] } as TotalsQuery;
     const plain = await refusal(() => store.totals(q));

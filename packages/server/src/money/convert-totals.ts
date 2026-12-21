@@ -118,11 +118,33 @@ const plain = (entry: MoneyEntry): { currency: string; amount: number } => ({
 });
 
 /**
+ * `convertEntries` with the entries as the API answers them. A converted amount that is not a safe
+ * integer (`@erp/money` throws `RangeError`) is refused as `VALIDATION`
+ * (`convert`, `out_of_range`) rather than failing the call.
+ */
+function convertedEntries(
+  fn: 'sum' | 'avg',
+  value: readonly MoneyEntry[],
+  currency: string,
+  rateOf: (code: string) => Rate | null,
+): { currency: string; amount: number }[] {
+  try {
+    return convertEntries(fn, value, currency, rateOf).entries.map(plain);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new ValidationError([{ path: 'convert', code: 'out_of_range' }]);
+    }
+    throw error;
+  }
+}
+
+/**
  * The total of `input` (without `convert`) as the caller's store answers it, with each money
  * measure converted into one currency. Refusals: the feature `money.currencies` off
  * (`convert`, `not_available`); an unknown currency (`convert.currency`, `unknown_currency`); a day
  * that is not a real day (`convert.day`, `invalid_value`); a rate type outside the column check
- * (`convert.rateType`, `invalid_rate_type`); otherwise whatever the store refuses, unchanged.
+ * (`convert.rateType`, `invalid_rate_type`); a converted amount beyond a safe integer (`convert`,
+ * `out_of_range`); otherwise whatever the store refuses, unchanged.
  */
 export async function convertedTotals(
   ctx: ConvertTotalsContext,
@@ -153,7 +175,7 @@ export async function convertedTotals(
       if (!Array.isArray(value)) return value;
       const fn = measures[i]?.fn;
       if (fn !== 'sum' && fn !== 'avg') return value.map(plain);
-      return convertEntries(fn, value, currency, rateOf).entries.map(plain);
+      return convertedEntries(fn, value, currency, rateOf);
     }),
   }));
 
