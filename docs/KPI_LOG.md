@@ -1505,6 +1505,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-21 | T14CS09 | KC1 | 1547 tests passed; 222 validator cases in happy-dom and node, 191 agreement fixtures, 48 report cases | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 64.3 ms; shell 317.25 kB gzip | target met; visited p95 64.3 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T15VS09 | KV1 | 84 of 84 adapter cases passed (VIES 37, access point 47) | target met; track T15V |
 | 2026-12-21 | T15JS07 | KT2 | 95 determination and 112 nexus cases (and 58 input cases), 597 tests in happy-dom and 597 in node, all passed; T15T's 100 determine tests pass | target met |
 | 2026-12-21 | T15JS07 | K6 | navigation p95 76.1 ms; shell 317.25 kB gzip | target met; visited p95 76.1 ms, hovered p95 44.6 ms; browser test e2e/perf/navigation.spec.ts |
@@ -1512,3 +1514,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S081 | K6 | navigation p95 63.8 ms; shell 317.25 kB gzip | target met; visited p95 63.8 ms, hovered p95 36.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 51.2 ms; shell 317.24 kB gzip | target met; visited p95 51.2 ms, hovered p95 38.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T15J-merge | K6 | navigation p95 58.5 ms; shell 317.24 kB gzip | target met; visited p95 58.5 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 72.4 ms; shell 317.25 kB gzip | target met; visited p95 72.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |

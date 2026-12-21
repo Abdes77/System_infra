@@ -37,6 +37,7 @@ catalog:
   # The Bedrock provider of `ai` 7 for the EU route of askModel (T13CS08; Apache-2.0).
   "@ai-sdk/amazon-bedrock": 5.0.154
   "ai": 7.1.1
+  ajv: 8.20.0
   "better-auth": 1.7.29
   "create-better-t-stack": 3.49.3
   "dependency-cruiser": 18.9.0
