@@ -357,5 +357,10 @@ check-in it created itself).
   `packages/server/test/signup/signup-code.test.ts` "refuses an expired code", 5 of 5 alone);
   both are in `autobuild/FINDINGS.md` on that branch and not repaired. T18P was sent the head
   to merge.
+- 21 December 2026, 15:02 UTC: T18P merged pull request 92's head (head 5adb1401; quick
+  checks exit 0, 821 tests of the package, nothing deleted): pull request 94 is open. Three
+  pull requests now run GitHub's checks side by side and merge in this order: 93 (T14C), 92
+  (repairs), 94 (T18P). Nothing can start from T18P alone (T18L also needs T15D, T12D, T14K
+  and T14S).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
