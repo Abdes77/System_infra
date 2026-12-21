@@ -5,7 +5,8 @@ document cuts into eight. It builds on `docs/design/part-40-core.md` ("core"; it
 C1 to C20) and `docs/design/part-40-sources.md` ("sources", on branch
 `claude/part-40-design-sources`). Decisions here are numbered P1 to P25. Code was read at
 `origin/main` 25c73fd50 of 21 December 2026, T12D at 374d145cd, core as its independent review left it (be69d02a0). Requirement ids are Q40.500 to
-Q40.583. Migrations: `4010` to `4012` (TIMPC, TIMPCP) and `4020` (TIMPF).
+Q40.583. Migrations: `4010` (TIMPC), `4011` (TIMPCP) and `4020` (TIMPF). Repaired after the independent
+review, `docs/design/part-40-settings-review.md`.
 
 Words used here:
 
@@ -112,8 +113,12 @@ may name them; the builder shows that, the intake cannot).
 **P10. A new record type gets the rule the builder gives today.** `addTypeOps` of
 `packages/builder/src/schema-editor/model.ts` adds the type and, to every role with `customize`, a
 rule that allows all on the new type only. Without it nobody could import into the type. So the
-operations contain role updates, which need `config.edit.roles`. Nothing else of a role changes. A
-person without that grant is told so and can leave the type out. This corrects "never a role" in
+operations contain role updates. Several new types give **one** update per role, with the rules of all of
+them, because an update replaces the whole body. A new type needs the grant `customize`, not only
+`config.edit.roles`: only roles with `customize` get the rule, so another person would make a type they
+cannot open, and with T12D the publishing would refuse a role wider than their own rights
+(`exceeds_own_rights`). Nothing else of a role changes. A person without that grant is told so and can
+leave the type out. This corrects "never a role" in
 section 10 of `part-40.md`. Rejected: publishing a type nobody can open.
 
 **P11. Without the builder nothing is changed.** If the workspace does not have the feature
@@ -126,21 +131,27 @@ published version is still the one the set-up made, and no load of the project s
 before is kept and put back.
 
 **P13. The owner of a record is changed by one function of the record store.**
-`setRecordOwner(deps, typeId, id, input)` in `@erp/records`. It is not a member of `RecordStore`, so
-no workflow, block, script or procedure that holds a store can call it. A test pins its callers. Its
-rights are exactly those of `update`, tested on the record as stored and on the record with the new
-owner. So a person who may change only their own records cannot give one away. Reason: the CRM's
+`setRecordOwner(deps, typeId, id, input)` in `@erp/records`. It hands over **a record the caller made
+and still owns**: `created_by` and `owner_id` are the actor, else it is refused. It is not a member of `RecordStore`, so
+no workflow, block, script or procedure that holds a store can call it. A test pins its callers. Besides,
+it asks the rights of `update`, on the record as stored and on the record with the new owner. So a
+person who may change only their own records cannot give one away. The rights of `update` alone would
+not do: `update` never changes an owner, and many rules hang on the owner. A person with a wide `update`
+could have made themselves the owner and gained what is for owners only, for example deleting, or could
+have taken a record from a colleague who sees only their own. P15 needs no more than the narrow form. Reason: the CRM's
 sales role changes only its own records, so records left with the importer would be locked for the
 people who work on them. Rejected: `ownerId` as an input of `create` through T06C's import header
 (changes T06C, the import procedure and every caller's rights at once); keeping the old owner only
-as text (the sales team could not work).
+as text (the sales team could not work); the wide form, any record with the rights of `update`. What
+remains: the new owner gets every right their role ties to the owner, on the record and, by link rules,
+on records linked to it. That is the purpose, and it is limited to records the giver made.
 
 **P14. Owners are set after the load, not with it.** One more write per record, only for records
 whose owner is not the importer. Reason: the person may join days later anyway, so the later path
 is needed in any case; one path is less than two. No line of T06C changes (C3).
 
 **P15. Only records the intake created change their owner,** and only while the owner is still the
-importer. Somebody who has given a record another owner wins.
+importer. The record store refuses anything else too (P13); this is not left to the caller. Somebody who has given a record another owner wins.
 
 **P16. The person's client invites, with `members.invite`.** The intake sends no invitation. The
 procedure checks the grant `manageMembers`, the seats, 50 invitations a day, and with T12D that
@@ -152,9 +163,9 @@ existing event `member.add`. The address must be equal under `normalizeEmailKey`
 an address alone never gives anybody a record. Members of before are matched in the list the
 importer confirms.
 
-**P18. People runs and file runs are runs.** `intake_runs.kind` gets the words `people` and `files`.
-So one run at a time per project, cancel, progress and the notices work as for a load. Migrations
-`4012` and `4020` both set the check to the same full list, so their order does not matter.
+**P18. People runs and file runs are runs.** `intake_runs.kind` has the words `people` and `files` from
+core's migration `4000` on. So one run at a time per project, cancel, progress and the notices work as
+for a load. Migration `4012` is not needed.
 
 **P19. A fetched file has a kind of its own until it is attached.** `intake_file`: never listed,
 downloaded or attachable by hand. In the moment of attaching it becomes `attachment` with
@@ -164,7 +175,8 @@ person could use an unscanned file); a store function that skips the claim.
 
 **P20. An address in a customer's data is never fetched.** Such a file is listed as `link_only`.
 A connected platform's file comes through the connector gate, or from a signed link on a host that
-is a constant of that platform's code. Reason: anything else lets a file make our server call any
+is a constant of that platform's code. A link in the answer of a platform is data of a customer too:
+only the constant decides, never the link. Reason: anything else lets a file make our server call any
 address.
 
 **P21. One update per record and field.** All files of a record and field are added in one
@@ -177,7 +189,8 @@ Without TIMPC, only an existing field can be chosen. TIMPF does not need TIMPC.
 
 **P23. Storage is asked for in every slice with the real sum,** not the daily figure:
 `quotaRefusal(ctx, 'storage.bytes', …)` with a cache of our own whose `usageNow` sums
-`tenant.file_objects`. At the start the whole need is known; if it does not fit, `start` refuses
+`tenant.file_objects`. Where the limits only observe (`limits/mode.ts`), nothing is refused and
+`storage_full` never comes; tests of it switch to `enforce`. At the start the whole need is known; if it does not fit, `start` refuses
 unless the person confirms `leaveOut`. The files that no longer fit end as `storage_full`.
 
 **P24. Workspace settings.** `main` has a place only for the look (`theme`: name shown, logo), and
@@ -236,10 +249,9 @@ target)`; index `(tenant_id, project_id, person_key)`: `source_object text`, `so
 null`, `record_id uuid not null`, `command_id uuid` (set before the write), `refused text` (a code).
 A row is deleted when its value is written.
 
-**`4012_intake_people_runs.sql` (TIMPCP)** and **the first lines of `4020`** (TIMPF): drop and add
-the check of `intake_runs.kind` with `('collect','preview','load','changes','undo',
-'document','extract','people','files')`. TIMPS1 is not built, so its constraint name is not known; the step reads it from the
-migration, and keeps every word the check has by then. If TIMPS1 can still put both words into `4000`, the two re-creations are left out.
+**The kinds of a run.** `4000` (TIMPS1) has all nine words in `intake_runs_kind_check`, `people` and
+`files` among them. So there is no `4012`, and `4020` does not touch the check. The first step of
+TIMPCP and of TIMPF looks whether the merged `4000` has them; if not, it stops and reports.
 
 **`4020_intake_files.sql` (TIMPF): `tenant.intake_files`**, key `(tenant_id, id)`; unique
 `(tenant_id, project_id, source_object, source_key, field_id, source_ref_hash)`; indexes
@@ -293,7 +305,7 @@ Each is one added call in `jobs/intake-sweep.ts`.
 | TIMPFV | `packages/server/src/intake/connected-files.ts`; one operation per platform beside its client |
 
 `setRecordOwner` needs the inner functions of `store/write.ts` (`locked`, the computed values, the
-rule check). They are exported from that file for `owner.ts`; `update` itself does not change. T12D
+rule check). They are exported from that file for `owner.ts`, not from the package; `update` itself does not change. T12D
 does not touch `store/write.ts`.
 
 ### 4.2 Shapes
@@ -335,16 +347,17 @@ export function setupOps(items: SetupItem[], w: Wishes, live: LiveObject[]):
 
 // packages/server/src/kept-files (TIMPFB)
 export const INTAKE_FILE_KIND = 'intake_file';
-export type KeepResult = { ok: true } | { ok: false; reason: 'file_type' | 'file_size' | 'empty' };
+export type KeepResult = { ok: true } | { ok: false; reason: 'file_type' | 'file_size' | 'empty' | 'taken' };
 export function keepBytes(db: TenantDb, actor: Actor,
   f: { fileId: string; name: string; bytes: Uint8Array }): Promise<KeepResult>;
 export function scanKept(db: TenantDb, actor: Actor, fileId: string):
-  Promise<'clean' | 'infected' | 'pending'>;
+  Promise<'clean' | 'infected' | 'failed' | 'pending'>;
 export function releaseForAttach(tx: TenantWriteTx, fileIds: string[], userId: string): Promise<number>;
 export function takeBack(db: TenantDb, actor: Actor, fileIds: string[]): Promise<void>;
 export function dropKept(db: TenantDb, actor: Actor, fileIds: string[]): Promise<void>;
 export function storageLeft(ctx: QuotaContext, db: TenantDb, add: number): Promise<QuotaRefusal | null>;
-export interface LinkHost { host: string; pathPrefix?: string }
+export interface LinkHost { host: string; pathPrefix?: string }   // no `*`; prefix `/…/`
+export type LinkRefusal = 'not_allowed' | 'refused' | 'too_large' | 'timeout' | 'unreachable';
 export function fetchLink(q: { url: string; hosts: readonly LinkHost[]; maxBytes: number;
   timeoutMs: number }): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: LinkRefusal }>;
 
@@ -358,9 +371,34 @@ export interface FilePlan {
 // IntakePlan.files?: FilePlan[]   at most 20
 ```
 
+**`keepBytes` never replaces bytes that were judged.** The place in the store follows from the file id, so
+a second call could put unscanned bytes under a file that is `clean`. Therefore: (1) insert the row as
+`uploading`, with kind, person, size and hash; (2) if the id exists, go on only when it is this person's
+own `intake_file`, `uploading`, with the same size and hash; one that is already `scanning` or `clean`
+with the same hash answers `ok` and writes nothing; everything else (another kind, person or content,
+`infected`, `failed`, deleted) is `taken`; (3) write the bytes; (4) set `scanning`. `scanKept` first
+compares size and hash of the stored object with the row, as `files.uploadComplete` does; a
+difference is `failed`. After 24 hours without a verdict (`SCAN_GIVE_UP_SECONDS` of
+`jobs/file-jobs.ts`) it is `failed` too. `infected` and `failed`: bytes removed, `deleted_at` set.
+`files.sweep` looks only at attachments and will not do this for us.
+
+**`fetchLink`, in this order.** (1) The address is text of at most 4,096 characters without `{`, `}`, a
+backslash, a control character or white space. (2) It is parsed once; the parsed form is what is
+compared **and** called. (3) `https`, no user name, port 443, host exactly equal to a `LinkHost`; one
+with `*` in it is an error of the program. (4) With a `pathPrefix` (it starts and ends with `/`): the
+path starts with it and holds no `%2f`, `%5c`, `%2e` in any case and no `//`. (5) `egress().request` with a policy
+of exactly that one host, port 443, no redirect, `timeoutMs` at most 15,000 (the gate throws above
+it) and `maxBytes` as `maxResponseBytes`; no header of the caller. (6) Only status 200 is a file; every
+other, 206 and 3xx among them, is `refused`: the gate does not judge a status, and a storage host answers an
+expired link with an error page. (7) An `EgressError` is turned into a `LinkRefusal` and never passed on
+or logged, since it carries host and path. A test pins the importers of `fetchLink`, `keepBytes` and
+`releaseForAttach`; all three lists are empty in TIMPFB.
+
 `setupOps` puts types first, then fields, then options, then the look; at most 200 operations a
 batch and at most `config.objects` in all. An existing field that gets options is one `update` with
-its whole published body and the options added.
+its whole published body and the options added. Every object has at most one update in all batches,
+because each replaces the whole body. The lines TIMPCB needs beyond this are in section 3 of the
+review.
 
 ### 4.3 Procedures
 
@@ -373,10 +411,10 @@ feature `intake.files`.
 | `intake.setup.propose` | change | `{ projectId, planVersion }` | `SetupView`; replaces a proposal that is not settled and keeps the ids and choices of equal items; `CONFLICT` `version`, `run_active`, `no_plan`, `already_settled` | TIMPC |
 | `intake.setup.get` | read | `{ projectId }` | `SetupView`: `{ version, state, items, problems, may: { create, roles }, undo: { possible, toVersion, reason? } }` or null; `reason` `later_version`, `records_stand` | TIMPC |
 | `intake.setup.save` | change | `{ projectId, expectedVersion, choices: { key, choice, mapTo?, label?, order? }[] }` | `SetupView`; `VALIDATION` `not_fitting`, `unknown_item`, `parent_left` | TIMPC |
-| `intake.setup.ops` | read | `{ projectId, expectedVersion }` | `{ state: 'ready', baseVersion, expectedRev, batches }`, or `{ state: 'nothing' \| 'draft_open' \| 'not_allowed', missing? }`; `not_allowed` without the feature `builder` or a needed grant, said before the draft is looked at | TIMPC |
+| `intake.setup.ops` | read | `{ projectId, expectedVersion }` | `{ state: 'ready', baseVersion, expectedRev, batches }`, or `{ state: 'nothing' \| 'draft_open' \| 'not_allowed', missing? }`; `not_allowed` without the feature `builder`, for a look also `builder.theme`, or without a needed grant, said before the draft is looked at | TIMPC |
 | `intake.setup.settle` | change | `{ projectId, expectedVersion }` | `{ planVersion }`; `CONFLICT` `not_published` with the item keys, `version`, `run_active`; clears `preview_run_id` | TIMPC |
 | `intake.setup.revert` | change | `{ projectId, expectedVersion }` | after `builder.rollback`: puts `plan_before` back; `CONFLICT` `still_published` | TIMPC |
-| `intake.people.list` | read | `{ projectId, cursor? }` | `{ people: { key, name, email, active, oldRole, state, userId, waiting }[], nextCursor }`, 100 a page; `waiting` is a number of values | TIMPCP |
+| `intake.people.list` | read | `{ projectId, cursor? }` | `{ mayHandOver: boolean, people: { key, name, email, active, oldRole, state, userId, waiting }[], nextCursor }`, 100 a page; `waiting` is a number of values | TIMPCP |
 | `intake.people.save` | change | `{ projectId, people: { key, state: 'open' \| 'asked' \| 'member' \| 'left_out', email?, userId? }[] }` (1 to 100) | the people; `VALIDATION` `not_a_member`, `no_email`, `unknown_person` | TIMPCP |
 | `intake.people.start` | change | `{ projectId }` | `{ runId }`; `CONFLICT` `run_active`, `nothing_waiting` | TIMPCP |
 | `intake.attachments.get` | read | `{ projectId }` | `{ found: number, bytes, matched, notMatched, storage: { used, limit }, fits: boolean }` | TIMPF |
@@ -400,7 +438,7 @@ core 4.5. No new event topic besides each job's own.
 | Job | Started by | Does |
 | --- | --- | --- |
 | `intake.people` | `people.start`; the end of a load with something to set; `intake.joined` | 5.2 |
-| `intake.joined` | the existing event `member.add` | reads the member by the payload's id in its own workspace, finds people in state `asked` with that `email_key`, sets `member`, starts `intake.people` per project; if a run is active, `again` in 300 s for an hour. A paused run can block for days, so `intake.sweep` starts what is still due once a day |
+| `intake.joined` | the existing event `member.add` | reads the member by the payload's `userId` in its own workspace (`id` is the membership; `tenantMember` takes the user), passes over projects that are being removed, finds people in state `asked` with that `email_key`, sets `member`, starts `intake.people` per project; if a run is active, `again` in 300 s for an hour. A paused run can block for days, so `intake.sweep` starts what is still due once a day |
 | `intake.attachments` | `attachments.start` | 5.3 |
 
 ## 5. How it works
@@ -417,7 +455,9 @@ core 4.5. No new event topic besides each job's own.
 4. **Apply** by the client: `builder.draftGet` is not needed, `setup.ops` gives `expectedRev`; then
    `builder.draftApply` per batch (each answer has the next revision), then `builder.publish` with
    `baseVersion`. If publishing is refused, the client shows the issues and offers
-   `builder.draftDiscard`; the intake has changed nothing.
+   `builder.draftDiscard`; the intake has changed nothing. It can be refused for a key that is taken by a
+   field the person does not see: `setupOps` therefore chooses keys from the whole published
+   configuration, without telling the person why the number was added.
 5. **Settle** reads the published configuration as the server sees it. Every item with `create` must
    be there with its id, kind and type, every option with its id. Then `savePlan` writes the plan
    with field keys and option ids. A plan item whose set-up item is `leave` stays as it was, and
@@ -432,6 +472,9 @@ published are left out of `ops`; `settle` can be called again.
    `user` field are gathered from staging, 1,000 rows at a time, into `intake_people`. A row that
    exists keeps its state. `users` of source info add name, address, activity and old role by the id.
    A person whose address is a member's gets state `member`; the importer sees and can change it.
+   An importer who may change only their own records can hand none over (P13): every waiting owner ends as
+   `owner_not_allowed`, and `people.list` says so before the load (`mayHandOver` is false when the importer's `update` rule for a type with a
+   mapped owner has a condition on `ownerId`).
 2. **During the load** `prepareRow` puts a member into a person field directly when one is known.
    Otherwise the cell stays empty with `unknown_person`, as in core.
 3. **At settling a batch** (one added call in the step that TIMPS's turn and `settleRun` share; a row
@@ -453,7 +496,10 @@ If the record had changed since the link's version, the value is still written (
 the fields), but the link keeps its old version, so an undo keeps the record.
 
 An undo of the load removes its created records; waiting rows of them are deleted by the run when it
-finds them gone. A people run has no undo of its own.
+finds them gone. A people run has no undo of its own. After a hand-over an importer who may delete or
+read only their own records can no longer undo the load for those records; they are kept as
+`forbidden`. The screen says it before the hand-over. The org unit of a record, if its type fills one from
+its creator, stays that of the importer: a rule on the org unit does not follow the new owner.
 
 ### 5.3 Files from a bundle
 
@@ -472,13 +518,14 @@ finds them gone. A people run has no undo of its own.
 4. **Each slice** then works on a few files: `listed` → read the entry, check the type from the
    bytes (`detectType`, `ATTACHMENT_TYPES`, `nameFitsType`), ask for room (P23), write the bytes
    under the `file_id` already stored → `stored`; `scanKept` → `clean`, or bytes removed and
-   `infected`; pending: the row waits, the job goes on with others or `again` after
-   `scanDelaySeconds`. The zip is read from the store once a slice.
+   `infected`; no verdict in 24 hours: `scan_failed`; pending: the row waits, the job goes on with others or `again` after
+   `scanDelaySeconds`. The zip is read from the store once a slice. `keepBytes` answering `taken` gives
+   the row a new `file_id` and counts a try.
 5. **Attach** the clean files of a record and field together: the link and `record_id` are compared;
    the importer's rights are of now; the ids in the field are read; free places are 20 minus those.
    Commit: ledger row (pass 4), `command_id` on the rows, `releaseForAttach`. Then `store.update`
    with old and new ids. Then a commit: `attached`, ledger, link version. A refusal calls
-   `takeBack` and ends the rows with its code.
+   `takeBack`, then `dropKept`, and ends the rows with its code: a file nobody may attach does not stay.
 6. **A cut** between those commits: `writtenBy` says what was written; the rest is sent again with the
    same command id. If
    the run stopped for longer than a day, `files.sweep` may have removed a released file: the row
@@ -495,7 +542,7 @@ files that were added; the report says how many.
 
 ### 5.4 Reasons of a skipped file
 
-`file_type`, `file_size`, `empty`, `infected`, `storage_full`, `record_not_imported`, `record_gone`,
+`file_type`, `file_size`, `empty`, `infected`, `scan_failed`, `storage_full`, `record_not_imported`, `record_gone`,
 `forbidden`, `field_full`, `not_in_bundle`, `ambiguous_name`, `link_only`, `source_refused`,
 `source_timeout`, `source_gone`, `too_many`, `internal`.
 
@@ -512,7 +559,12 @@ files that were added; the report says how many.
   shared by many customers needs a `pathPrefix`. The connection's secret is never sent to such a
   host. A platform whose links go to hosts that cannot be named so gets no `file`; its files are
   listed as `source_refused` and the report says it.
-- Links are asked for in the slice that uses them, and never stored.
+- Links are asked for in the slice that uses them, and never stored. A fetch starts only with at least
+  16 seconds left of the job's time. A file of 25 MB must come within the gate's 15 seconds, about
+  1.7 MB a second; a slower one ends as `source_timeout` after three tries.
+- `not_allowed` and `refused` of `fetchLink` become `source_refused`, `too_large` `file_size`, `timeout`
+  and `unreachable` `source_timeout`. `fetchLink` writes no call record of the connection as
+  `callConnector` does; the run's counts are the record.
 
 Which hosts the platforms use was not checked for this design. TIMPFV's first step does it.
 
@@ -525,7 +577,7 @@ and grants do not change, except through the builder as today.
 **K1.** Rows for the four tables; every procedure of 4.3 with the other workspace's project; the
 three jobs with foreign ids in the event.
 
-**Attack cases** (from 40 on, as core, section 6, uses 1 to 18; each its own test in
+**Attack cases** (from 40 on, as core, section 6, uses 1 to 18; 71 to 82 came with the review and stand where they belong; each its own test in
 `packages/server/test/isolation/`, in the file in brackets):
 
 Owner (`record-owner.test.ts`, TIMPCO)
@@ -533,6 +585,14 @@ Owner (`record-owner.test.ts`, TIMPCO)
 40. A record of another workspace, a deleted one, an unreadable one: all `NOT_FOUND`, alike.
 41. A person who may change only their own records hands one to a colleague: refused, nothing kept.
 42. A person who may read but not change, or not write at all (read-only preview): refused.
+71. A person who may change every record takes a colleague's: refused. They hand on a colleague's record,
+    or one they made that somebody else owns by now, or one they own but did not make: refused.
+72. A person whose role deletes only own records cannot gain that right on any record they did not
+    already own.
+73. A role in which every field is read-only or hidden: the answer is that of `update` for the record,
+    and nothing about a hidden field shows in answer, audit entry or error.
+74. After the hand-over the giver's list, totals, files, comments and linked records follow the rules for
+    the new owner at once, totals within 60 seconds.
 43. No procedure, block, workflow step, script or AI tool reaches `setRecordOwner`; the list of
     importing files is pinned. `ownerId` sent to `records.create` and `records.update` is refused as
     today.
@@ -570,14 +630,29 @@ Files (`kept-files.test.ts`, TIMPFB: 59 to 63; `intake-files.test.ts`, TIMPF: 64
 60. `releaseForAttach` with an id of another workspace, another person, not clean, or already
     attached: changes nothing.
 61. An infected file: bytes gone, never `attachment`.
+75. `keepBytes` with the id of an attachment, of a clean, infected, failed or deleted file, of another
+    person's file, or with other content under the same id: `taken` or nothing written; the stored bytes
+    are the same before and after.
+76. The bytes in the store differ from size or hash of the row: `failed`, never `clean`.
+77. `takeBack` and `dropKept` with the id of a file a record holds, of another person or another kind:
+    nothing changes.
 62. `fetchLink`: another host, a host that only ends in or contains the allowed one, another port,
     `http`, a user name in the address, an IP number, a private address behind an allowed name, a
     redirect, a wrong path prefix, more bytes than allowed, an endless answer: refused, no further
     request.
+78. `fetchLink`: `{{secret:…}}` in the address, `/allowed/../other`, `%2e%2e`, `%2f`, a backslash, `//`,
+    a trailing dot or capitals in the host, a `LinkHost` with `*`: refused before any name is looked up
+    (a trailing dot and capitals may also be read as the same host, by the parsed form alone).
+79. Status 206, 302, 403 or an error page with status 200: never a file. The last is caught by type and name, and
+    by the size the platform listed; an error page for a `.txt` without a listed size cannot be told apart.
+80. The refusal, the log and the run hold neither path nor query of a signed address.
 63. No secret, cookie or authorisation header leaves with `fetchLink`.
 64. A zip entry `../x`, an absolute path, a wrong extension, a zip bomb: never stored under that name
     and never read past the limit.
 65. A file for a record or field the importer may not change: not attached, bytes gone.
+81. One zip entry named by two rows, two entries with names that differ only in case or in Unicode form,
+    a name with a right-to-left mark or a line break: each file once on the right record, or
+    `ambiguous_name`; the name is shown cleaned.
 66. Two runs of two projects at the storage limit: together over it by at most one file each.
 67. An address in a cell: no request.
 68. The skipped list of another person's project: `NOT_FOUND`.
@@ -586,16 +661,18 @@ Connected (`intake-connected.test.ts`, TIMPFV)
 
 69. A file list of platform A names an address on another host, or one of platform B: refused.
 70. A connection of another workspace, or one that was removed between two slices: nothing read.
+82. The answer of a platform names a link on a host of our own, or an address behind the platform's
+    host that a customer can choose (a bucket of their own): refused by host and `pathPrefix`.
 
 **K2** (`packages/permissions/test/matrix/part-40-settings.test.ts` with its oracle): roles with every
-mix of read, change, "own records only", field hidden and field read-only. `setRecordOwner` gives
-what `records.update` gives when a rule on `ownerId` holds before and after. A person field and an
+mix of read, change, "own records only", field hidden and field read-only. `setRecordOwner` succeeds only
+if the actor made and owns the record **and** the `update` rule holds before and after. A person field and an
 attachment give what `records.update` of that field gives.
 
 **What the independent reviewer examines** (an agent that did not see the work, opus at high, with
 its line in `autobuild/FABLE_OWED.md`):
 
-- TIMPCO: whether anybody can reach more than with `update`; that the condition is tested on the new
+- TIMPCO: whether anybody can gain a right on a record they did not make and own (71, 72); that the condition is tested on the new
   row; the callers; that totals, rules, saved values, history and audit see the change.
 - TIMPC: the role updates (53); that nothing is published for somebody; cases 54 and 55.
 - TIMPCP: who becomes an owner and on whose word (44 to 50); that people's data stays with the
@@ -610,14 +687,16 @@ the ordinary review, since it only hands out calls of theirs.
 ## 6a. Frozen clauses changed (TIMPCO only)
 
 1. `docs/contracts/records.md` §6.8, after "The row gets … the time of the transaction.": "Only
-   `setRecordOwner` (§6.16) changes `owner_id` afterwards."
+   `setRecordOwner` (§6.16) changes `owner_id` afterwards, and only the owner who created the row can
+   call it."
 2. `docs/contracts/records.md` §6.12, a new row of the table: "`setRecordOwner` (§6.16) |
    `record.owner` | `{ typeId, version, changes, owner: [old, new] }` | `record.updated`".
 3. `docs/contracts/records.md`, new §6.16: "`setRecordOwner(deps, typeId, id, { expectedVersion,
    ownerId, commandId? }): RecordRow` gives a record another owner. It is a function of
    `@erp/records`, not a method of `RecordStore`; only the import of another system's data calls it.
    Permission: that of `update` (permissions.md §4.3), on the stored row and on the row with the new
-   owner. `ownerId` is a lower-case UUID (otherwise `{ path: 'ownerId', code: 'invalid_id' }`); the
+   owner; besides, `owner_id` and `created_by` of the stored row must be the actor's user, otherwise
+   `ForbiddenError`, also for an actor without a user (a system or staff actor). `ownerId` is a lower-case UUID (otherwise `{ path: 'ownerId', code: 'invalid_id' }`); the
    caller has checked that it is a member. `expectedVersion` must be the stored version, else
    `ConflictError`; there is no merge. The `save` fields and the rules of the type are evaluated on
    the new row as in `update`. The row gets the owner, `version` plus 1, `updated_at` and
@@ -626,7 +705,8 @@ the ordinary review, since it only hands out calls of theirs.
    repeat-safe with `commandId` (§6.14)."
 4. `docs/contracts/permissions.md` §4.3, last sentence added: "`setRecordOwner` (records.md §6.16)
    follows the order of `update`; its new row has the new owner, so a person whose `update` rule
-   names their own records cannot give one away."
+   names their own records cannot give one away. It also refuses a record the actor did not create or
+   no longer owns."
 
 Why: §6.8 fixes the owner at the creator, and imported records would stay locked for the people who
 work on them (P13). The change of a rule needs its record line in `docs/DECISIONS.md` and the
@@ -663,6 +743,8 @@ fake servers in TIMPFV's tests. Lines for `docs/HUMAN_TODO.md`:
 
 - [TIMPF] "Before `intake.files` is switched on for customers: check once with a real export bundle
   that files arrive on the right records, and that the scanner of the live system answers."
+- [TIMPF] "An uploaded bundle is at most 25 MB and a project takes 20, so at most about 500 MB of files
+  come from bundles. A customer with more needs the connected platform or several projects."
 - [TIMPFV] "For each connected platform: try the download of one file with a real account. The hosts
   were taken from the documentation only."
 
@@ -674,7 +756,7 @@ fake servers in TIMPFV's tests. Lines for `docs/HUMAN_TODO.md`:
 | KIMP30 set-up | on 200 generated set-ups: 0 changes of a role beyond P10, 0 doubled fields, a second apply gives 0 operations | `pnpm test packages/server/test/intake-setup` | TIMPCB |
 | KIMP31 owners | after a load and a join: 100 % of records with a known owner have that owner, or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` | TIMPCP |
 | KIMP32 files | 100 % of listed files attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` | TIMPF |
-| KIMP33 speed | 10,000 owners set within 20 minutes of job time; 1,000 files of 200 KB from a bundle within 20 minutes | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts`, `…/attachments.slow.test.ts` | TIMPCP, TIMPF |
+| KIMP33 speed | 10,000 owners set within 20 minutes of job time; 1,000 files of 200 KB from ten bundles within 20 minutes | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts`, `…/attachments.slow.test.ts` | TIMPCP, TIMPF |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` | TIMPCO, TIMPCP, TIMPF |
 
 The two speeds are targets, not measurements; the first run of each decides whether they are kept or
@@ -706,11 +788,10 @@ place for the one added call is missing, the step stops and reports.
    `source_owner` of the link stays the one lasting place of the
    source's owner (C13); `intake_waiting` is only the list of what is still to do. The text of the link
    is not read, since it is a cell and not the person's key.
-5. **Section 7**: `4010` is `intake_setup`; `intake_people` is `4011` with `intake_waiting`; `4012`
-   and `4020` extend `intake_runs.kind`. Core at be69d02a0 does not have the two words yet (7.).
+5. **Section 7**: `4010` is `intake_setup`; `intake_people` is `4011` with `intake_waiting`; `4012` is
+   free.
 6. **Company settings**: `main` has a place for the look only (P24). `needs` of TIMPCW: T14E, TF14.
-7. **TIMPS1**: if it has not written migration `4000` yet, the words `people` and `files` belong in
-   its check on `kind`.
+7. **TIMPS1**: `people` and `files` stand in the check on `kind` of `4000` (core as of 3da415846).
 8. **Section 14.3**: `IntakePlan` gets the optional `files`; `attachment` stays impossible for a
    mapped column.
 9. **The CRM template** has no attachment field (P22). Adding one to the template would help every

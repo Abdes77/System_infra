@@ -26,7 +26,9 @@ platform. The chain rules are `autobuild/CHAIN.md` with the differences of `auto
 - **Q40.518 Propose, get, save.** `intake.setup.propose`, `.get`, `.save` as 4.3. A new proposal keeps ids
   and choices of equal items. What the person cannot see is not named.
 - **Q40.519 Operations.** `intake.setup.ops` as 4.3; nothing while a draft is open (P3) or without the
-  feature `builder` and the grants. It changes nothing.
+  feature `builder` and the grants (`customize` for a new type; for a look also the feature
+  `builder.theme`). It changes nothing. Keys are chosen from the whole published configuration (5.1,
+  step 4).
 - **Q40.520 Settle.** `intake.setup.settle` as 5.1, step 5: every object checked by id, kind and type;
   then the plan names keys and option ids; repeating it is harmless.
 - **Q40.521 Leaving out.** Without the builder, items can be mapped or left out (P11); the load still

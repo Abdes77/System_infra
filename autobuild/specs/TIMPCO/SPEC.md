@@ -23,8 +23,9 @@ calls it. Step ids are `TIMPCOS01` to `TIMPCOS06`. No migration, no feature key.
 - **Q40.500 The function.** `setRecordOwner(deps, typeId, id, { expectedVersion, ownerId, commandId? })`
   as section 4.2, exported by `@erp/records`, in `store/owner.ts`. It is not a member of
   `RecordStore`; `RecordStoreDeps` and every existing literal of a store stay as they are.
-- **Q40.501 Rights.** Those of `update`, on the stored row and on the row with the new owner, link rules
-  included. The errors and their order are those of `update`. A person limited to own records cannot
+- **Q40.501 Rights.** The actor's user is `created_by` **and** `owner_id` of the stored row, else
+  `ForbiddenError`; besides, the rights of `update`, on the stored row and on the row with the new owner,
+  link rules included. Nobody can take a record or hand on another person's (P13). The errors and their order are those of `update`. A person limited to own records cannot
   give one away.
 - **Q40.502 The write.** One `commitChange`: owner, `version` plus 1, `updated_at`, `updated_by`; `save`
   values and rules evaluated with the new owner; a history row always, with the command id; audit action `record.owner` with
@@ -35,15 +36,15 @@ calls it. Step ids are `TIMPCOS01` to `TIMPCOS06`. No migration, no feature key.
 - **Q40.504 Callers.** A test reads the sources and fails when a file outside its list imports
   `setRecordOwner`. The list is empty in this track; TIMPCP adds one file.
 - **Q40.505 Contracts.** The four clauses of section 6a with their record lines in `docs/DECISIONS.md`.
-- **Q40.506 Isolation and permissions.** Attack cases 40 to 43 and the K2 cases of section 6 for the
+- **Q40.506 Isolation and permissions.** Attack cases 40 to 43 and 71 to 74 and the K2 cases of section 6 for the
   owner.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1, K2 | whole; cases 40 to 43 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
-| Same as `update` | over 1,000 generated roles and records the outcome equals the rule on both rows | `pnpm test packages/records/test/owner` |
+| K1, K2 | whole; cases 40 to 43, 71 to 74 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| Rights | over 1,000 generated roles and records it succeeds exactly when the actor made and owns the record and the `update` rule holds on both rows | `pnpm test packages/records/test/owner` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app
@@ -69,7 +70,7 @@ The four clauses of section 6a of the design: records.md §6.8, §6.12, new §6.
 ## Decisions taken by default
 
 P13, with its reasons in section 2. The function does not check that the owner is a member, because
-the record store knows no members; the clause says that the caller did. The same owner again is
+the record store knows no members; the clause says that the caller did. A caller who needs more than the hand-over of one's own records (the records of a person who leaves) needs its own clause and review. The same owner again is
 written like an update without values; callers compare first.
 
 ## Step outline

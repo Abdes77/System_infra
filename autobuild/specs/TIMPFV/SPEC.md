@@ -27,7 +27,8 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`. T
   scope it needs. A host that cannot be named exactly gives "no files".
 - **Q40.577 Getting a file.** `file(ctx, { id })` for each platform of Q40.573, through `callConnector`, or a
   link and `fetchLink` with that platform's `fileHosts`. A link is asked for in the slice that uses it
-  and never stored.
+  and never stored. Refusals, time and the call record as 5.5. A storage host where customers can have
+  their own place needs a `pathPrefix`, else "no files".
 - **Q40.578 Secrets.** The connection's secret goes only to the platform's own hosts.
 - **Q40.579 Limits of the platform.** "Too many requests" waits as the collecting of TIMPVW does; a file
   that fails three times is skipped with its code.
@@ -35,7 +36,7 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`. T
   stay, the rest is listed as `source_gone`.
 - **Q40.581 Scopes.** A platform whose files need a further scope asks for it only when the person chose
   files; without it the files are left out and the report says so.
-- **Q40.582 Isolation.** K1 rows for the new operations; attack cases 69 and 70; 62 and 63 again for each
+- **Q40.582 Isolation.** K1 rows for the new operations; attack cases 69, 70 and 82; 62, 63, 78 to 80 again for each
   platform's hosts.
 - **Q40.583 Documents and the whole way.** One platform with a fake server from source info to set-up,
   people, load and files, if TIMPC and TIMPCP are merged; else with files only. The lines of the
@@ -45,7 +46,7 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`. T
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1 | whole; cases 62, 63, 69, 70 refused | `pnpm kpi:k1 --gate` |
+| K1 | whole; cases 62, 63, 69, 70, 78 to 80, 82 refused | `pnpm kpi:k1 --gate` |
 | Per platform | against its fake server: 100 % of the listed files end as attached or skipped with a reason | `pnpm test packages/server/test/intake/connected` |
 
 ## What changes for people using the app

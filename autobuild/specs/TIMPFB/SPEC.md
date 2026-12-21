@@ -23,21 +23,25 @@ of `autobuild/CHAIN_D.md`.
 ## Requirements
 
 - **Q40.547 Keep.** `keepBytes` as 4.2: type from the bytes, name cleaned, size and hash stored; row and
-  bytes under the id the caller gives, kind `intake_file`; the same call twice leaves one file.
-- **Q40.548 Scan.** `scanKept` asks the scanner outside a transaction. Infected: bytes removed, row
-  `infected`, never usable again.
+  bytes under the id the caller gives, kind `intake_file`; the same call twice leaves one file. The order and the refusal `taken` as
+  in 4.2: bytes that were scanned, or of any other file, are never replaced.
+- **Q40.548 Scan.** `scanKept` asks the scanner outside a transaction. It compares
+  size and hash of the stored object first. `infected` and, after 24 hours without a verdict or with a
+  difference, `failed`: bytes removed, `deleted_at` set, never usable again.
 - **Q40.549 Attach.** `releaseForAttach` turns clean, unattached files of that person into kind
   `attachment` with `created_at = now()`; `takeBack` undoes it unless a record claimed the file.
 - **Q40.550 Never by hand.** An `intake_file` cannot be listed, downloaded or used as a value.
 - **Q40.551 Room.** `storageLeft` asks `quotaRefusal` with the real sum of `file_objects`, own unscanned
   files included.
-- **Q40.552 Fetch.** `fetchLink` as 4.2 and attack case 62: `https`, port 443, exact host, optional path
+- **Q40.552 Fetch.** `fetchLink` with the seven steps of 4.2 and attack cases 62, 78 and 79: `https`, port 443, exact host, optional path
   prefix compared after normalising, no redirect, no user name, no IP number, the gate's block of
-  private addresses, limits on bytes and time.
+  private addresses, limits on bytes and time, only status 200, the refusals of `LinkRefusal`.
 - **Q40.553 No secret leaves.** `fetchLink` takes and sends no header of the caller. The address, which
-  may hold a signature, is in no log line, error or audit entry.
+  may hold a signature, is in no log line, error or audit entry; an `EgressError` is never passed on
+  (case 80).
 - **Q40.554 Drop.** `dropKept` marks the row, then removes the bytes; repeating it is harmless.
-- **Q40.555 Isolation.** Attack cases 59 to 63; K1 inputs for the file kind.
+- **Q40.555 Isolation.** Attack cases 59 to 63 and 75 to 80; a test pins the importers of `fetchLink`,
+  `keepBytes` and `releaseForAttach`; K1 inputs for the file kind.
 - **Q40.556 A cut** between any two steps leaves nothing that `dropKept` cannot remove, and no file
   with bytes but without a row.
 
@@ -45,7 +49,7 @@ of `autobuild/CHAIN_D.md`.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1 | whole; cases 59 to 63 refused | `pnpm kpi:k1 --gate` |
+| K1 | whole; cases 59 to 63, 75 to 80 refused | `pnpm kpi:k1 --gate` |
 | Fetch | 0 requests to a host not allowed over 500 generated addresses | `pnpm test packages/server/test/kept-files/fetch-link.test.ts` |
 | Cuts | stopped at every step: Q40.556 holds | `pnpm test packages/server/test/kept-files` |
 
