@@ -24,7 +24,8 @@ has the exact tables, names and rules of its piece; this file only points to the
 - `docs/design/part-40-documents.md` ("the documents design"): PDFs, Word files, e-mails, photos. Its
   independent review is `docs/design/part-40-documents-review.md`; section 2 there is for TIMPU1.
 - `docs/design/part-40-settings.md` ("the settings design"): what the workspace lacks, people and
-  owners, files of imported records.
+  owners, files of imported records. Its independent review is
+  `docs/design/part-40-settings-review.md`; section 3 there is for TIMPCB.
 - `docs/design/part-40-changes.md` ("the changes design"): matching rows to records that are already
   here, fetching changes, the cut-over, learned profiles.
 
@@ -193,11 +194,11 @@ what to check live (section 11).
 | TIMPS2 | Intake core 2: undo | TIMPS1 | 7 |
 | TIMPS | Intake core 3: preview, load through T06C's import, report | TIMPS1; TIMPS2 before its step S11 | 13 |
 | TIMPCB | From a wished set-up to draft operations, pure functions | merged only | 6 |
-| TIMPCO | Handing a record to another owner, in the record store (changes frozen clauses) | merged only; the verdict of its design's review | 6 |
+| TIMPCO | Handing a record to another owner, in the record store (changes frozen clauses) | merged only | 6 |
 | TIMPC | Preferences: the set-up of a project (record types, fields, choices, stages): propose, show, apply, settle | TIMPS1, TIMPCB | 9 |
 | TIMPCP | People: list, match, invite, ownership and person fields | TIMPS, TIMPCO | 11 |
 | TIMPCW | Workspace settings, once they exist | TIMPC, T14E, TF14 | 5 |
-| TIMPFB | Keeping a file: store, scan, attach, drop, fetch from a fixed host | merged only; the verdict of its design's review | 8 |
+| TIMPFB | Keeping a file: store, scan, attach, drop, fetch from a fixed host | merged only | 8 |
 | TIMPF | Files of imported records from an export bundle | TIMPS, TIMPFB | 11 |
 | TIMPFV | The bytes of files of connected platforms | TIMPF, TIMPVW | 6 |
 | TIMPV1 | Reading from connected platforms: the source interface, its test kit, Pipedrive (exemplar) | merged only | 9 |
@@ -230,9 +231,9 @@ steps more, once their connector files are in `main` (section 9). Order of start
 - **Started on 21 December 2026, needing nothing unmerged:** TIMPK, TIMPR, TIMPV1, TIMPU1 and
   TIMPCB, beside each other; and TIMPS1, ahead of its needs, with the steps that use neither TIMPK
   nor TIMPR. They change nothing a customer sees.
-- **Started after them the same day:** TIMPD1. TIMPDW and TIMPL1 need nothing unmerged either and
+- **Started after them the same day:** TIMPD1, and, on the verdict of the review of their design,
+  TIMPCO and TIMPFB. TIMPDW and TIMPL1 need nothing unmerged either and
   can start at any time.
-- **After the review of the settings design:** TIMPCO and TIMPFB, if its verdict allows it.
 - **When TIMPK and TIMPR are in:** TIMPP and TIMPA beside each other. (T06C, which the core's load
   uses, is in `main`.)
 - **When TIMPS1 is in:** TIMPS2 and TIMPS beside each other. Together they give the smallest useful
@@ -356,7 +357,8 @@ the stage choices. People become a list of invitations the person confirms, beca
 seat. An imported record first belongs to the importer; the link keeps the source's owner. After the
 load, and again when that person joins, the record is handed over by a new function of the record
 store that only the intake calls (TIMPCO; it changes `docs/contracts/records.md` and
-`permissions.md`, settings design, P13 to P17 and 6a). Without the builder feature or its grants
+`permissions.md`, settings design, P13 to P17 and 6a). It hands over only a record the caller made and
+still owns. After it, an importer who may delete only their own records can no longer undo those. Without the builder feature or its grants
 nothing is changed: what has no place can only be mapped to a field that exists or left out, and the
 report counts it (P11).
 
@@ -404,8 +406,8 @@ to the package. A source never picks objects by name, so the exception TINT made
 | --- | --- | --- |
 | TIMPS1 | tenant `4000` to `4003` (`4004` to `4009` free for repairs) | nine: `tenant.intake_projects`, `tenant.intake_runs`, `tenant.intake_sources` (uploaded files), `tenant.intake_objects` (one per table of the source), `tenant.intake_source_info` (fields, pipelines, users and files a connected source tells of), `tenant.intake_rows` (staging), `tenant.intake_keys` (references by a column), `tenant.intake_links`, `tenant.intake_writes` (the ledger) |
 | TIMPC | tenant `4010` | `tenant.intake_setup` (what the workspace lacks, item by item, and the choice made for each) |
-| TIMPCP | tenant `4011`, `4012` | `tenant.intake_people` (people of the old system, and which member each one is), `tenant.intake_waiting` (values that wait until a person joins); `4012` adds the run kinds `people` and `files` |
-| TIMPF | tenant `4020` | `tenant.intake_files` (source file, state, reason, the stored file); the same run kinds as `4012`. If TIMPS1 puts both words into `4000`, neither re-creation is needed |
+| TIMPCP | tenant `4011` | `tenant.intake_people` (people of the old system, and which member each one is), `tenant.intake_waiting` (values that wait until a person joins) |
+| TIMPF | tenant `4020` | `tenant.intake_files` (source file, state, reason, the stored file). The run kinds of all tracks are in `4000` |
 | TIMPU | tenant `4050` | `tenant.intake_documents` (one reading: its lines, state, estimate and confirmation; `transient`). The places of values stand in `tenant.intake_rows.places`, which TIMPS1 makes, so `4050` does not add that column |
 | TIMPD2 | tenant `4040` | `tenant.intake_match_keys` (hashes only, `transient`), `tenant.intake_holds` (what waits for a person, `restore`); a column each on the links and the rows |
 | TIMPD | tenant `4041` | `tenant.intake_watches` (the schedule of a project, `restore`); columns on runs, links and projects |
@@ -442,6 +444,8 @@ after the last activity in the project (core design, C20).
   `intake.changes` (TIMPD), `intake.extract` (TIMPU; exact reading is part of `intake.collect`).
   Elsewhere: `intake.changes.fire` on `automation` (TIMPD), `intake.profiles.send` on `interactive`
   (TIMPL).
+- An import never holds up the workspace's other bulk work: every long job of the intake does one short
+  slice and queues itself again (core design, 4.5).
 - AI tasks: `intake.map`, `intake.extract`.
 - Feature keys, all off at first: `intake.core`, `intake.ai`, `intake.documents`, `intake.files`,
   `intake.matching`, `intake.changes`, `intake.profiles`, and one per source (`intake.pipedrive` and
@@ -452,13 +456,13 @@ after the last activity in the project (core design, C20).
   `intake.document_pages` (50), `intake.attachments` (50,000 files a project), `intake.people`
   (2,000 a project).
 - Settings: `ai.sends` of the module `intake` says what of a table goes to the AI provider (core
-  design, 4.4); `documents.sends` says it for documents (documents design, D16); `ai.sends: off` stops documents
-  too. `profiles.share`, off at first, allows offering a learned profile (changes design, L1).
+  design, 4.4); `documents.sends` says it for documents (documents design, D16) and counts only when `ai.sends` is
+  `examples` or `rows`; with `off` and `names` nothing of a document leaves. `profiles.share`, off at first, allows offering a learned profile (changes design, L1).
 - Rights: a project is seen by the person who made it and by nobody else. There is no new grant:
   each record type of a plan needs the right to create or update it, and the store checks every row
   (core design, C17 and C18). A plan with configuration changes needs `config.edit.data`,
-  and `config.edit.roles` too when it adds a record type; connecting
-  a platform needs `config.edit.workflows`, as connections do today.
+  and `customize` when it adds a record type; a look also needs the feature `builder.theme` (settings
+  design, P10 and 4.3). Connecting a platform needs `config.edit.workflows`, as connections do today.
 
 ## 9. The export part (TINT, TINT2)
 
@@ -495,7 +499,8 @@ written only as the person, a hidden or read-only field in a plan is refused, a 
 during a load stops it); undo (TIMPS2: only the person's rights, nothing deleted that the run did not
 create); draft operations from a source schema (TIMPC: only kinds the person may edit; of a role
 only the rule for a new record type that the builder itself adds, settings design, P10); the change
-of a record's owner (TIMPCO, TIMPCP: no more than `update` allows, and only the intake calls it);
+of a record's owner (TIMPCO, TIMPCP: only a record the caller made and still owns, with the rights of `update`, and only
+the intake calls it);
 kept and fetched files (TIMPFB, TIMPF, TIMPFV: fixed hosts, nothing usable before the scan); file
 readers (TIMPR, TIMPU1: zip and size caps, no formula or code run); the source adapters
 (TIMPV*: read scopes only, fixed hosts, no secret in an answer or a staged row); the gate rule of M9
@@ -532,8 +537,8 @@ screens, so the mockups are the owner's largest piece of work in this part.
 | KIMP17 silence | 1,000 imported and undone records with a matching workflow start 0 runs | core design, section 9 |
 | KIMP20 to KIMP22 connected platforms | complete reading, only reading, no secret in what is read | sources design, section 10 |
 | KIMP31 to KIMP36 documents | exact reading, hostile documents, text and pictures through the model, safety, a reading that resumes | documents design, section 9. TIMPU1's spec still calls the first two KIMP11 and KIMP12 |
-| KIMP40 to KIMP43 preferences, people, files | set-up without doubled fields, owners set, files attached once or listed with a reason, speed | settings design, section 9, which still calls them KIMP30 to KIMP33 |
-| KIMP50 to KIMP56 matching, changes, learned profiles | matching, nothing lost, once, comparison, no value in a profile, speed, learned | changes design, section 10, which still calls them KIMP30 to KIMP36 |
+| KIMP40 to KIMP43 preferences, people, files | set-up without doubled fields, owners set, files attached once or listed with a reason, speed | settings design, section 9. TIMPCB's spec still calls the first one KIMP30 |
+| KIMP50 to KIMP56 matching, changes, learned profiles | matching, nothing lost, once, comparison, no value in a profile, speed, learned | changes design, section 10. TIMPD1's spec still calls the first two KIMP30 and KIMP31 |
 
 Every vendor runs against a fake and recorded fixtures; live checks are `pnpm test:live
 intake-<vendor>` lines of `docs/HUMAN_TODO.md`.

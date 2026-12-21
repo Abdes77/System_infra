@@ -56,7 +56,7 @@ differences of `autobuild/CHAIN_D.md`.
   `main`; else its marked line) and sets their bases (D19).
 - **Q40.629 Isolation and permissions.** K1 rows for the two tables, three procedures and the changed
   jobs; attack cases 1 to 10 and 27 of section 9; the K2 cases for links by a field.
-- **Q40.630 Speed.** KIMP35, holders.
+- **Q40.630 Speed.** KIMP55, holders.
 - **Q40.631 No personal data beside staging and holds.** The search of TIMPS1's Q40.113 also covers
   match keys, link hashes, decisions, audit entries, events and logs.
 - **Q40.632 Documents.** The lines of the acceptance step.
@@ -65,9 +65,9 @@ differences of `autobuild/CHAIN_D.md`.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP30 matching | 5,000 rows against 5,000 records: 100 % of the certain pairs, 0 wrong links, 0 doubled | `pnpm test packages/server/test/intake/match.test.ts` |
+| KIMP50 matching | 5,000 rows against 5,000 records: 100 % of the certain pairs, 0 wrong links, 0 doubled | `pnpm test packages/server/test/intake/match.test.ts` |
 | KIMP1 | every row ends as created, updated, unchanged or skipped with a reason, also with matches | TIMPS's command |
-| KIMP35 speed, holders | 100,000 records within 3 minutes of job time | `pnpm kpi:intake --gate` |
+| KIMP55 speed, holders | 100,000 records within 3 minutes of job time | `pnpm kpi:intake --gate` |
 | K1, K2, K3, K6 | whole; not worse than at the start | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app
@@ -102,7 +102,7 @@ D1 to D10 and D15 of the design, with their reasons there.
 | TIMPD2S01 | What exists, plan members, key | build | A report comparing the merged TIMPS with the design's names; `match.also`, `wins` in `@erp/intake`; the feature key with its lists | sonnet, high | opus, high | Q40.616, Q40.626 |
 | TIMPD2S02 | Tables | build | Migration 4040, `tenant-tables.ts`, `schema/tenant.ts`, `test/tenant-rows.ts`, client-role extras, counts, the restore hook | opus, high | opus, high | Q40.615 |
 | TIMPD2S03 | Attack cases first | test | `test/isolation/intake-changes.test.ts` (1 to 10, 27), inputs, the K2 cases; `match.test.ts` with a world of records; they fail | opus, high | opus, high | Q40.629 |
-| TIMPD2S04 | Holders | build | `intake/holders.ts`, the phase in `preview.ts`, the reading of KIMP35 | opus, high | opus, high | Q40.617, Q40.630 |
+| TIMPD2S04 | Holders | build | `intake/holders.ts`, the phase in `preview.ts`, the reading of KIMP55 | opus, high | opus, high | Q40.617, Q40.630 |
 | TIMPD2S05 | The preview decides | build | `rows.ts`, `preview.ts`, `contract/intake/` answers, `checkPlan` | opus, high | opus, high | Q40.618 |
 | TIMPD2S06 | The load writes by field | build | `hand-over.ts` (`version`, columns left out, the last look), `settle.ts` (bases, refusals) | opus, high | opus, high | Q40.619 to Q40.622, Q40.625 |
 | TIMPD2S07 | Holds | build | `intake/holds.ts`, `procedures/intake/holds.ts` and contract; runs from decisions | opus, high | opus, high | Q40.623 to Q40.625 |

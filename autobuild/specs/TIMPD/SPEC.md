@@ -62,7 +62,7 @@ TIMPS2. **Not T09F.** The chain rules are `autobuild/CHAIN.md` with the differen
   the next slice and nothing is lost.
 - **Q40.652 Isolation and permissions.** K1 rows for the watch, the procedures and the two jobs;
   attack cases 9 to 17, 27 and 28 of section 9; the K2 file of section 9.
-- **Q40.653 Speed and share.** KIMP35 for a delta; a run lets other bulk work through between its
+- **Q40.653 Speed and share.** KIMP55 for a delta; a run lets other bulk work through between its
   slices.
 - **Q40.654 Documents.** The lines of the acceptance step.
 
@@ -70,10 +70,10 @@ TIMPS2. **Not T09F.** The chain rules are `autobuild/CHAIN.md` with the differen
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP31 nothing lost | 300 seeded histories over the real store and the fake vendor: 0 values typed here lost | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes.slow.test.ts` |
-| KIMP32 once | stopped at 100 seeded points: 0 doubled, 0 lost | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes-once.slow.test.ts` |
-| KIMP33 comparison | 200 projects: `unexplained` 0; a planted row makes it 1 | `pnpm test packages/server/test/intake/cutover.test.ts` |
-| KIMP35 speed, delta | 1,000 changed rows written within 3 minutes of job time | `pnpm kpi:intake --gate` |
+| KIMP51 nothing lost | 300 seeded histories over the real store and the fake vendor: 0 values typed here lost | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes.slow.test.ts` |
+| KIMP52 once | stopped at 100 seeded points: 0 doubled, 0 lost | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes-once.slow.test.ts` |
+| KIMP53 comparison | 200 projects: `unexplained` 0; a planted row makes it 1 | `pnpm test packages/server/test/intake/cutover.test.ts` |
+| KIMP55 speed, delta | 1,000 changed rows written within 3 minutes of job time | `pnpm kpi:intake --gate` |
 | K1, K2, K3, K6 | whole; not worse than at the start | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app
@@ -114,8 +114,8 @@ D11 to D20 of the design, with their reasons there.
 | TIMPDS06 | Unseen, and the gate | build | `gate` in `jobs/intake-changes.ts`; the tests of D13 | opus, high | opus, high | Q40.640, Q40.641 |
 | TIMPDS07 | Deletions there | build | `intake/gone.ts`, `markSeen`, `markGone`, removal by decision | opus, high | opus, high | Q40.642 |
 | TIMPDS08 | Pauses and undo | build | Every reason, `undo.start` for `changes` | opus, high | opus, high | Q40.644, Q40.646 |
-| TIMPDS09 | Histories and crash points | test | KIMP31, KIMP32, KIMP35; repairs | opus, high | opus, high | Q40.638 to Q40.643, Q40.653 |
-| TIMPDS10 | The last read and the comparison | build | `intake/cutover.ts`, `cutover.start`, `cutover.get`; files too; KIMP33 | opus, high | opus, high | Q40.647, Q40.648 |
+| TIMPDS09 | Histories and crash points | test | KIMP51, KIMP52, KIMP55; repairs | opus, high | opus, high | Q40.638 to Q40.643, Q40.653 |
+| TIMPDS10 | The last read and the comparison | build | `intake/cutover.ts`, `cutover.start`, `cutover.get`; files too; KIMP53 | opus, high | opus, high | Q40.647, Q40.648 |
 | TIMPDS11 | The end | build | `cutover.finish`, the intake's entry in `connectionUses`, the sweep, what stays | opus, high | opus, high | Q40.649, Q40.650 |
 | TIMPDS12 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.635 to Q40.653 |
 | TIMPDS13 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE (tables, jobs, intake), RUNBOOK (a watch that waits), HUMAN_TODO, DECISIONS, BUILD_REPORT, UI_DEFERRED; the "ready" message with its `Deploy:` line (one additive migration, no variable) and the deleted-files reading | sonnet, medium | opus, medium | all |
@@ -132,8 +132,8 @@ What proves each step, beside the gates below (`T` is `packages/server/test`):
 | S06 | `pnpm test T/intake/gate.test.ts`; case 14 |
 | S07 | `pnpm test T/intake/gone.test.ts`; case 9 |
 | S08 | `pnpm test T/intake/watch.test.ts T/intake/undo.test.ts` |
-| S09 | the commands of KIMP31, KIMP32 and KIMP35 |
-| S10 | the command of KIMP33 |
+| S09 | the commands of KIMP51, KIMP52 and KIMP55 |
+| S10 | the command of KIMP53 |
 | S11 | `pnpm test T/intake/cutover-finish.test.ts`; cases 15 and 16 |
 | S12 | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
 | S13 | the commands in its row |

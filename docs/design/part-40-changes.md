@@ -849,13 +849,13 @@ each of the grants of 4.3 and 7 every procedure.
 
 | KPI | Target | Command | Track |
 | --- | --- | --- | --- |
-| KIMP30 matching | 5,000 rows against 5,000 records with known pairs (addresses in other spellings, numbers with and without a country code, shared addresses): 100 % of the certain pairs found, 0 wrong links | `pnpm test packages/server/test/intake/match.test.ts` | TIMPD2; its pure half in TIMPD1 |
-| KIMP31 nothing lost | 10,000 seeded histories of changes on both sides and runs: 0 values typed here overwritten without `wins: 'source'` or a decision; with nothing asking, both sides equal at the end | `pnpm test packages/server/test/intake/decide` | TIMPD1; over the store in TIMPD: `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes.slow.test.ts` |
-| KIMP32 once | a run of changes stopped at 100 seeded points: 0 doubled, 0 lost, the mark never ahead of what was applied or held | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes-once.slow.test.ts` | TIMPD |
-| KIMP33 comparison | 200 seeded projects with skipped, held, deleted and kept rows: `unexplained` is 0 in all; with a row planted outside every group it is 1 | `pnpm test packages/server/test/intake/cutover.test.ts` | TIMPD |
-| KIMP34 no value | L6, points 1 to 3 | `pnpm test packages/server/test/intake/learned` | TIMPL1 (the shape), TIMPL |
-| KIMP35 speed | holders of 100,000 records read within 3 minutes of job time; a delta of 1,000 rows from fetched to written within 3 minutes | `pnpm kpi:intake --gate` (two new readings) | TIMPD2, TIMPD |
-| KIMP36 learned | the second workspace with the same file: at least 95 % of the first one's mapped columns, no question to the AI | `pnpm test packages/server/test/intake/learned-path.test.ts` | TIMPL |
+| KIMP50 matching | 5,000 rows against 5,000 records with known pairs (addresses in other spellings, numbers with and without a country code, shared addresses): 100 % of the certain pairs found, 0 wrong links | `pnpm test packages/server/test/intake/match.test.ts` | TIMPD2; its pure half in TIMPD1 |
+| KIMP51 nothing lost | 10,000 seeded histories of changes on both sides and runs: 0 values typed here overwritten without `wins: 'source'` or a decision; with nothing asking, both sides equal at the end | `pnpm test packages/server/test/intake/decide` | TIMPD1; over the store in TIMPD: `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes.slow.test.ts` |
+| KIMP52 once | a run of changes stopped at 100 seeded points: 0 doubled, 0 lost, the mark never ahead of what was applied or held | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes-once.slow.test.ts` | TIMPD |
+| KIMP53 comparison | 200 seeded projects with skipped, held, deleted and kept rows: `unexplained` is 0 in all; with a row planted outside every group it is 1 | `pnpm test packages/server/test/intake/cutover.test.ts` | TIMPD |
+| KIMP54 no value | L6, points 1 to 3 | `pnpm test packages/server/test/intake/learned` | TIMPL1 (the shape), TIMPL |
+| KIMP55 speed | holders of 100,000 records read within 3 minutes of job time; a delta of 1,000 rows from fetched to written within 3 minutes | `pnpm kpi:intake --gate` (two new readings) | TIMPD2, TIMPD |
+| KIMP56 learned | the second workspace with the same file: at least 95 % of the first one's mapped columns, no question to the AI | `pnpm test packages/server/test/intake/learned-path.test.ts` | TIMPL |
 | K1, K2, K3, K6 | whole; not worse than at the start | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` | all that touch them |
 
 ## 11. Tracks

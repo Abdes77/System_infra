@@ -110,10 +110,19 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   is chain B's pull request 103. When 103 is in `main`, the chain session merges `main` and
   `claude/part-40-docs-2` into pull request 98's branch and merges it when it is green. This replaces
   the line on a second documents pull request above.
-- 21 December 2026 (numbers of measurements): KIMP31 to KIMP36 are the documents'. The settings design
-  and its specs take KIMP40 to KIMP43 and the changes design and its specs KIMP50 to KIMP56, each in
-  place of its own KIMP30 and following, in the same order; the reviewers of the two designs write
-  them in. Design section 11 has the table.
+- 21 December 2026 (TIMPCO and TIMPFB started): the review of their design says "start with changes" for
+  both, and the changes are in the specs. TIMPCO's function hands over only a record the caller made
+  and still owns, with the rights of `update`.
+- 21 December 2026 (numbers of measurements): KIMP31 to KIMP36 are the documents', KIMP40 to KIMP43 the
+  settings design's, KIMP50 to KIMP56 the changes design's (design section 11). The specs of tracks
+  that were already being built keep their old numbers in the file, and the tracks use the new ones:
+  TIMPCB's KIMP30 is KIMP40, TIMPD1's KIMP30 and KIMP31 are KIMP50 and KIMP51, TIMPU1's KIMP11 and
+  KIMP12 are KIMP31 and KIMP32.
+- 21 December 2026 (documents, after two reviews that disagreed): the core's word stands. The places of
+  values are a column of `4002`, a reading by the model is a run of kind `extract`, and `ai.sends` is
+  the master of `documents.sends`.
+- 21 December 2026 (one turn of the AI a call): a hosted function ends after 30 s, so a model turn of
+  the mapping has at most 20 s and the caller asks again for the tables that are left (TIMPA, Q40.64).
 
 ## Where chain D is
 
@@ -129,13 +138,13 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TIMPS2 | Intake core 2: undo | TIMPS1 | 7 | prepared; design reviewed |
 | TIMPS | Intake core 3: preview, load, report | TIMPS1; TIMPS2 before its step S11 | 13 | prepared; design reviewed |
 | TIMPCB | From a wished set-up to draft operations | merged only | 6 | running since 21 December 2026, 23:27 UTC: `session_01Mqro96dedLaF48wnGLTUrT`, branch `claude/final-build-timpcb` |
-| TIMPCO | Handing a record to another owner | merged only; the review's verdict | 6 | prepared; design in review |
-| TIMPC | Preferences: the set-up of a project | TIMPS1, TIMPCB | 9 | prepared; design in review |
-| TIMPCP | People, owners, person fields | TIMPS, TIMPCO | 11 | prepared; design in review |
-| TIMPCW | Workspace settings | TIMPC, T14E, TF14 | 5 | prepared; design in review |
-| TIMPFB | Keeping a file | merged only; the review's verdict | 8 | prepared; design in review |
-| TIMPF | Files from an export bundle | TIMPS, TIMPFB | 11 | prepared; design in review |
-| TIMPFV | Files of connected platforms | TIMPF, TIMPVW | 6 | prepared; design in review |
+| TIMPCO | Handing a record to another owner | merged only | 6 | running since 21 December 2026, 23:36 UTC: `session_01Mqro96pEcNuxqzDFYQ7V5z`, branch `claude/final-build-timpco` |
+| TIMPC | Preferences: the set-up of a project | TIMPS1, TIMPCB | 9 | prepared; design reviewed |
+| TIMPCP | People, owners, person fields | TIMPS, TIMPCO | 11 | prepared; design reviewed |
+| TIMPCW | Workspace settings | TIMPC, T14E, TF14 | 5 | prepared; design reviewed |
+| TIMPFB | Keeping a file | merged only | 8 | running since 21 December 2026, 23:36 UTC: `session_01Mqro98gRrivHsx61FBEdZR`, branch `claude/final-build-timpfb` |
+| TIMPF | Files from an export bundle | TIMPS, TIMPFB | 11 | prepared; design reviewed |
+| TIMPFV | Files of connected platforms | TIMPF, TIMPVW | 6 | prepared; design reviewed |
 | TIMPVG | Google Sheets and Google Contacts | TIMPV1 | 6 | prepared |
 | TIMPVM | Outlook contacts | TIMPV1 | 5 | prepared |
 | TIMPVA | Airtable | TIMPV1 | 5 | prepared; key off until the terms are answered |
@@ -175,11 +184,11 @@ sessions, "Notes", are archived):
 | Notes: Jobber, ServiceTitan, Housecall Pro | session_01Mqro96UyUpCmF4cPR8g3ie | `claude/part-40-vendors-field` |
 | Notes: monday.com, Airtable, Notion | session_01Mqro99a7tEuAxivVqPrSCT | `claude/part-40-vendors-work` |
 | Notes: Google, Microsoft 365, iCloud contacts | session_01Mqro94w5KRQjDXtxLvok56 | `claude/part-40-vendors-suites` |
-| Review: intake core | session_01Mqro98rT7hQZBNKfR8voao | `claude/part-40-review-core`, its state at be69d02a is on `claude/part-40-docs-2`; a later one is merged on the chain session's word |
+| Review: intake core | session_01Mqro98rT7hQZBNKfR8voao | `claude/part-40-review-core`, finished, merged on `claude/part-40-docs-2` |
 | Review: connected platforms | session_01Mqro95pyEpp3jAxXyg7qNE | `claude/part-40-review-sources`, finished, merged on `claude/part-40-docs-2`; section 1 of `docs/design/part-40-sources-review.md` is for TIMPV1 |
 | Review: documents | session_01Mqro95GNfysQdnRYo6TogA | `claude/part-40-review-documents`, finished, merged on `claude/part-40-docs-2`; section 2 of `docs/design/part-40-documents-review.md` is for TIMPU1 |
 | Design: preferences, people, files (TIMPC, TIMPF) | session_01Mqro962byh5E1xK3U8zpiB | `claude/part-40-design-settings`, finished, merged on `claude/part-40-docs-2` |
-| Review: preferences, people, files | session_01Mqro97vo3DnUFnTJ4rb4UH | `claude/part-40-review-settings`, running |
+| Review: preferences, people, files | session_01Mqro97vo3DnUFnTJ4rb4UH | `claude/part-40-review-settings`, finished, merged on `claude/part-40-docs-2`; section 3 of `docs/design/part-40-settings-review.md` is for TIMPCB |
 | Design: matching, changes, cut-over, learned profiles (TIMPD, TIMPL) | session_01Mqro95JpWe8NBsY4v51x1H | `claude/part-40-design-changes`, finished, merged on `claude/part-40-docs-2` |
 | Review: matching, changes, cut-over, learned profiles | session_01Mqro97A4iXaF8bNQa1TQhx | `claude/part-40-review-changes`, running |
 

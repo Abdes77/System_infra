@@ -54,7 +54,7 @@ Platform migration `4030`; `4031` is free for a repair. No online step. Branch
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP34 no value, the shape | L6 point 1; 5,000 seeded wrong bodies all refused by the schema and by `publish` | `pnpm test packages/server/test/intake/learned/format.test.ts` |
+| KIMP54 no value, the shape | L6 point 1; 5,000 seeded wrong bodies all refused by the schema and by `publish` | `pnpm test packages/server/test/intake/learned/format.test.ts` |
 | K1, K2 | whole | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app

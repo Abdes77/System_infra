@@ -47,8 +47,8 @@ in `main`: TIMPL1, TIMPS (with TIMPS1), TIMPP (with TIMPK, TIMPR). Not TIMPD. Th
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP34 no value | 2,000 generated imports with planted words: 0 found in body, event, audit, call, platform tables; 40 files without headers: 0 offered | `pnpm test packages/server/test/intake/learned` |
-| KIMP36 learned | the second workspace: at least 95 % of the first one's mapped columns, 0 calls to the model | `pnpm test packages/server/test/intake/learned-path.test.ts` |
+| KIMP54 no value | 2,000 generated imports with planted words: 0 found in body, event, audit, call, platform tables; 40 files without headers: 0 offered | `pnpm test packages/server/test/intake/learned` |
+| KIMP56 learned | the second workspace: at least 95 % of the first one's mapped columns, 0 calls to the model | `pnpm test packages/server/test/intake/learned-path.test.ts` |
 | K1, K2 | whole | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -96,7 +96,7 @@ What proves each step, beside the gates below (`T` is `packages/server/test`):
 | S02 | `node tools/verify.mjs --only typecheck`; the cases run and fail, listed in the report |
 | S03 | `pnpm test T/intake/learned/make.test.ts`; case 21 |
 | S04 | `pnpm test T/intake/learned/offer.test.ts`; cases 19, 20, 25 and 27 |
-| S05 | the command of KIMP36; case 23 |
+| S05 | the command of KIMP56; case 23 |
 | S06 | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
 | S07 | the commands in its row |
 
