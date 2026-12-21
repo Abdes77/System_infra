@@ -4,7 +4,14 @@
   "started_at": "2026-12-19T01:29:12Z",
   "runner": "01LiNewzhKu1ueYmS9iZzi6F",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T13ES06",
+    "phase": "build",
+    "attempt": 1,
+    "base": "689f19ae64586781a06404c0db19e48689535c6b",
+    "issued": true,
+    "issued_at": "2026-12-21T22:13:42Z"
+  },
   "steps": {
     "T13ES01": {
       "status": "done",
@@ -50,7 +57,7 @@
     },
     "T13ES06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T13ES07": {
       "status": "todo",
