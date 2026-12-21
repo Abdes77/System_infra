@@ -339,6 +339,15 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
       }
     });
 
+    it('nexusPeriod throws a TypeError for a rule that is not an object, before the day', () => {
+      expect(typeof window).toBe(windowType);
+      for (const rule of [null, undefined, 'rolling_12_months', 12]) {
+        for (const day of ['2026-12-20', '1900-01-01', 'not a day']) {
+          expect(() => nexusPeriod(rule as never, day)).toThrow(TypeError);
+        }
+      }
+    });
+
     it.each(statusRows)('nexusStatus: $why', (c) => {
       expect(typeof window).toBe(windowType);
       const run = (rule: unknown, totals: unknown) => nexusStatus(rule as never, totals as never);
