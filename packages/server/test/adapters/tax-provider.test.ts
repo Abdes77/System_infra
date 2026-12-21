@@ -350,7 +350,9 @@ describe('contract', () => {
     });
 
     it('reads process.env by default', () => {
-      const saved = { ...process.env };
+      // Restore the two keys in place: replacing `process.env` with a plain object would change how
+      // the rest of this file (the later `fake` and `stripe_tax` blocks) sees the environment.
+      const saved = { TAX_PROVIDER: process.env.TAX_PROVIDER, APP_ENV: process.env.APP_ENV };
       try {
         process.env.TAX_PROVIDER = 'fake';
         expect(taxProviderChoice()).toBe('fake');
@@ -358,7 +360,10 @@ describe('contract', () => {
         process.env.APP_ENV = 'production';
         expect(taxProviderChoice()).toBe('stripe');
       } finally {
-        process.env = saved;
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
       }
     });
   });
