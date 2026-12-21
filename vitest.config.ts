@@ -569,7 +569,9 @@ export function globMatches(file: string, glob: string): boolean {
  * Node files that run alone, after every other file of the run (project `node-alone`: one worker,
  * a fresh module context, the same environment and setup; Vitest runs such a project as a group
  * of its own at the end). Only files measured near their 5 s limit even with nothing else
- * running, or pure CPU cases that the load of a full run on GitHub's 4-vCPU runner pushes over it.
+ * running, pure CPU cases that the load of a full run on GitHub's 4-vCPU runner pushes over it,
+ * or a measurement of the product's speed whose target it meets alone and misses only under that
+ * load.
  */
 export const ALONE_FILES: Record<string, string> = {
   // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
@@ -583,6 +585,14 @@ export const ALONE_FILES: Record<string, string> = {
   // 50808694272; docs/DECISIONS.md, "Chain C test repairs").
   'packages/records/test/scope-index-review/implies.test.ts':
     'pure CPU case pushed over its 5 s limit by a full run',
+  // A measurement of the job path's speed (TK4: the second tenant's p95 wait from commit to
+  // start at most 3 s; real commits, dispatcher and worker in one process): p95 1.26 to 1.29 s
+  // (phase 1) and 1.33 to 1.70 s (phase 2) alone; 3,527 ms in GitHub's verify on 21 December
+  // 2026 (run 50828318755). On two CPUs here 3,012 and 3,268 ms in 2 of 5 runs beside the whole
+  // suite, 1.35 to 1.60 s in 5 of 5 alone (docs/DECISIONS.md, "Chain C test repairs 2"). The
+  // file takes about 37 s alone.
+  'packages/jobs/test/tenant-drain.test.ts':
+    'a speed measurement pushed over its target by a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 
