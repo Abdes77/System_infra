@@ -43,7 +43,8 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - **Start.** A track starts when everything it needs is in `main` (design section 5), each in
   a session of its own: model Opus, the session's default effort (chain C's decision of
   20 December 2026 holds: cost), tags `["autobuild", "final-build", "chain-d"]`.
-- **Check-in.** A scheduled task fires into the chain session every two hours. On a check-in:
+- **Check-in.** A scheduled task fires into the chain session every two hours, at minute 17
+  (`trig_01CAPWsVxz7S9ezmAHGCC3Nn`). On a check-in:
   `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
   session). A track with no commit for three hours, or idle with a failed last turn, gets one
   message asking it to continue; a dead one is replaced by a new session on the same branch
@@ -75,9 +76,15 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
-| TIMPK | Understanding tables (`@erp/intake`) | merged only | prepared |
-| TIMPR | Reading files (`@erp/intake-files`) | merged only | prepared |
-| TIMPP | Profiles and export fingerprints | TIMPK, TIMPR | designed |
-| TIMPA | AI mapping | TIMPK | designed |
+| TIMPK | Understanding tables (`@erp/intake`) | merged only | running since 21 December 2026, 22:18 UTC: `session_01Mqro95kbJptQ4J21buPhWv`, branch `claude/final-build-timpk`, from de325dfe |
+| TIMPR | Reading files (`@erp/intake-files`) | merged only | running since 21 December 2026, 22:18 UTC: `session_01Mqro96LU1pncyS8EdtS1j8`, branch `claude/final-build-timpr`, from de325dfe |
+| TIMPP | Profiles of known exports | TIMPK, TIMPR | prepared |
+| TIMPA | The AI's part in mapping | TIMPK | prepared |
 | TIMPS | Intake core on the server | TIMPK, TIMPR, T06C (chain B, pull request 71) | designed |
 | TIMPC, TIMPF, TIMPV1 to TIMPV4, TIMPU, TIMPD, TIMPL | design section 5 | TIMPS and more | designed |
+
+- 21 December 2026, 22:15 UTC: pull request 98 holds the design, this file and the specs
+  (documents only). The local `pnpm verify` on its merge of `main` 94e5a6a5 ended with 50,164
+  tests passed and 1 failed: `packages/server/test/isolation/print.test.ts`, T10A case 8, at
+  its 5 s limit (5,010 ms), a test this work does not touch and that `autobuild/CHAIN_C.md`
+  records as failing now and then; alone it passes (17 of 17). `pnpm check` exits 0 on the head.
