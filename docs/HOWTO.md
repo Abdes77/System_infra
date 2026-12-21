@@ -1454,6 +1454,8 @@ none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixt
 countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
 goods) needs the real `se` pack (T14S) or a test registry of its own.
 
+Worked example: `packages/country-packs/packs/se/` (the Sweden pack over the `eu` layer) and `packages/country-packs/test/packs/se.test.ts`.
+
 ## Read an exchange rate or a legal entity
 
 Track T14E (design `docs/design/part-14.md` section 10).
