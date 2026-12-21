@@ -890,8 +890,8 @@
       }
     },
     {
-      "id": "T14CS06",
-      "title": "Lookups and condition evaluation",
+      "id": "T14CS06a",
+      "title": "Re-apply T14CS06 (lookups and condition evaluation; closed for verify time only)",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
@@ -908,7 +908,20 @@
         "pnpm test packages/country-packs/test/lookups.test.ts packages/country-packs/test/lookups.node.test.ts packages/country-packs/test/conditions.test.ts packages/country-packs/test/conditions.node.test.ts",
         "test \"$(head -n 1 packages/country-packs/test/lookups.node.test.ts)\" = '// @vitest-environment node'",
         "test \"$(head -n 1 packages/country-packs/test/conditions.node.test.ts)\" = '// @vitest-environment node'",
-        "node -e \"import('./packages/country-packs/src/index.ts').then((m)=>{const bad=[];const eq=(a,b,w)=>{if(JSON.stringify(a)!==JSON.stringify(b))bad.push(w+': '+JSON.stringify(a))};const S={code:'S25',name:{en:'Standard'},category:'S',rateClass:'standard',appliesTo:'both',rates:[{validFrom:'2020-01-01',rate:'25'},{validFrom:'2027-01-01',rate:'24'}]};const K={code:'K',name:{en:'Intra-EU goods'},category:'K',rateClass:'zero',appliesTo:'sales',exemptionCode:'VATEX-EU-IC',rates:[{validFrom:'2020-01-01',rate:'0'}]};const P={code:'P25',name:{en:'Purchases'},category:'S',rateClass:'standard',appliesTo:'purchases',rates:[{validFrom:'2028-01-01',rate:'25'}]};const p={format:1,id:'xa',kind:'country',countries:['XA'],version:'2026-01-01',checkedOn:'2026-01-01',name:{en:'XA'},sources:[],tax:{regime:'eu_vat',engine:'pack',codes:[S,K,P],foreign:[{country:'DE',rateClass:'standard',rates:[{validFrom:'2020-01-01',rate:'19'}]}],registrationSchemes:['vat','oss'],defaults:{sales:'S25'}}};eq(m.rateOn(S,'2026-12-31'),'25','rateOn before change');eq(m.rateOn(S,'2027-01-01'),'24','rateOn change day');eq(m.rateOn(S,'2019-12-31'),null,'rateOn before first');const on=m.taxCodesOn(p,'2026-06-01','sales');eq(on.map((c)=>[c.id,c.code,c.rate,c.country,c.packId,c.packVersion,c.providerRated]),[['xa:S25','S25','25','XA','xa','2026-01-01',false],['xa:K','K','0','XA','xa','2026-01-01',false]],'taxCodesOn sales');eq(m.taxCodesOn(p,'2026-06-01').map((c)=>c.code),['S25','K'],'taxCodesOn all before P25 starts');eq(m.taxCodesOn(p,'2028-01-01','purchases').map((c)=>c.code),['S25','P25'],'taxCodesOn purchases');const f=m.findTaxCode(p,'2027-01-01');eq(f('XA',{category:'K'})&&f('XA',{category:'K'}).id,'xa:K','find own category');eq(f('XA',{rateClass:'standard'})&&f('XA',{rateClass:'standard'}).rate,'24','find own rate class on change day');const o=f('DE',{rateClass:'standard'});eq(o&&[o.id,o.code,o.category,o.rateClass,o.country,o.rate],['xa:OSS_DE_STD','OSS_DE_STD','S','standard','DE','19'],'find OSS');eq(f('DE',{rateClass:'reduced'}),null,'find OSS missing class');eq(f('FR',{rateClass:'standard'}),null,'find unknown state');eq(f('XA',{category:'G'}),null,'find missing category');const q={format:1,id:'xu',kind:'country',countries:['XU'],version:'2026-01-01',checkedOn:'2026-01-01',name:{en:'XU'},sources:[],tax:{regime:'us_sales_tax',engine:'provider',provider:'stripe_tax',codes:[{code:'US_ST',name:{en:'Sales tax'},category:'S',rateClass:'standard',appliesTo:'sales'}],registrationSchemes:['us_sales_tax'],defaults:{sales:'US_ST'}}};const u=m.taxCodesOn(q,'2026-06-01');eq(u.map((c)=>[c.rate,c.providerRated]),[['0',true]],'provider-rated code');const bd=[['rateOn',()=>m.rateOn(S,'2025-02-29')],['taxCodesOn',()=>m.taxCodesOn(p,'2026-1-1')],['findTaxCode',()=>m.findTaxCode(p,'x')],['nexusRule',()=>m.nexusRule(q,'CA','')],['rateOn 13',()=>m.rateOn(S,'2026-13-01')]];for(const [w,fn] of bd){let e=null;try{fn()}catch(x){e=x}if(!(e instanceof RangeError))bad.push(w+': no RangeError for a malformed day')}if(bad.length){console.error(bad.join('; '));process.exit(1)}})\""
+        "node -e \"import('./packages/country-packs/src/index.ts').then((m)=>{const bad=[];const eq=(a,b,w)=>{if(JSON.stringify(a)!==JSON.stringify(b))bad.push(w+': '+JSON.stringify(a))};const S={code:'S25',name:{en:'Standard'},category:'S',rateClass:'standard',appliesTo:'both',rates:[{validFrom:'2020-01-01',rate:'25'},{validFrom:'2027-01-01',rate:'24'}]};const K={code:'K',name:{en:'Intra-EU goods'},category:'K',rateClass:'zero',appliesTo:'sales',exemptionCode:'VATEX-EU-IC',rates:[{validFrom:'2020-01-01',rate:'0'}]};const P={code:'P25',name:{en:'Purchases'},category:'S',rateClass:'standard',appliesTo:'purchases',rates:[{validFrom:'2028-01-01',rate:'25'}]};const p={format:1,id:'xa',kind:'country',countries:['XA'],version:'2026-01-01',checkedOn:'2026-01-01',name:{en:'XA'},sources:[],tax:{regime:'eu_vat',engine:'pack',codes:[S,K,P],foreign:[{country:'DE',rateClass:'standard',rates:[{validFrom:'2020-01-01',rate:'19'}]}],registrationSchemes:['vat','oss'],defaults:{sales:'S25'}}};eq(m.rateOn(S,'2026-12-31'),'25','rateOn before change');eq(m.rateOn(S,'2027-01-01'),'24','rateOn change day');eq(m.rateOn(S,'2019-12-31'),null,'rateOn before first');const on=m.taxCodesOn(p,'2026-06-01','sales');eq(on.map((c)=>[c.id,c.code,c.rate,c.country,c.packId,c.packVersion,c.providerRated]),[['xa:S25','S25','25','XA','xa','2026-01-01',false],['xa:K','K','0','XA','xa','2026-01-01',false]],'taxCodesOn sales');eq(m.taxCodesOn(p,'2026-06-01').map((c)=>c.code),['S25','K'],'taxCodesOn all before P25 starts');eq(m.taxCodesOn(p,'2028-01-01','purchases').map((c)=>c.code),['S25','P25'],'taxCodesOn purchases');const f=m.findTaxCode(p,'2027-01-01');eq(f('XA',{category:'K'})&&f('XA',{category:'K'}).id,'xa:K','find own category');eq(f('XA',{rateClass:'standard'})&&f('XA',{rateClass:'standard'}).rate,'24','find own rate class on change day');const o=f('DE',{rateClass:'standard'});eq(o&&[o.id,o.code,o.category,o.rateClass,o.country,o.rate],['xa:OSS_DE_STD','OSS_DE_STD','S','standard','DE','19'],'find OSS');eq(f('DE',{rateClass:'reduced'}),null,'find OSS missing class');eq(f('FR',{rateClass:'standard'}),null,'find unknown state');eq(f('XA',{category:'G'}),null,'find missing category');const q={format:1,id:'xu',kind:'country',countries:['XU'],version:'2026-01-01',checkedOn:'2026-01-01',name:{en:'XU'},sources:[],tax:{regime:'us_sales_tax',engine:'provider',provider:'stripe_tax',codes:[{code:'US_ST',name:{en:'Sales tax'},category:'S',rateClass:'standard',appliesTo:'sales'}],registrationSchemes:['us_sales_tax'],defaults:{sales:'US_ST'}}};const u=m.taxCodesOn(q,'2026-06-01');eq(u.map((c)=>[c.rate,c.providerRated]),[['0',true]],'provider-rated code');const bd=[['rateOn',()=>m.rateOn(S,'2025-02-29')],['taxCodesOn',()=>m.taxCodesOn(p,'2026-1-1')],['findTaxCode',()=>m.findTaxCode(p,'x')],['nexusRule',()=>m.nexusRule(q,'CA','')],['rateOn 13',()=>m.rateOn(S,'2026-13-01')]];for(const [w,fn] of bd){let e=null;try{fn()}catch(x){e=x}if(!(e instanceof RangeError))bad.push(w+': no RangeError for a malformed day')}if(bad.length){console.error(bad.join('; '));process.exit(1)}})\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14CS06a.md"
       ],
       "protect": [
         "apps",
@@ -1065,7 +1078,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14CS07",
@@ -1077,7 +1091,7 @@
       "why": "Box arithmetic is money (signs, truncation per currency, formula order) and the fixture packs become the test data of every later server track; the plan check replays all 40 cases and a hand-computed spot, and an opus review at high recomputes a sample of cases by hand.",
       "depends_on": [
         "T14CS04",
-        "T14CS06"
+        "T14CS06a"
       ],
       "covers": [
         "Q14.67",
@@ -1089,7 +1103,20 @@
         "test \"$(head -n 1 packages/country-packs/test/report.node.test.ts)\" = '// @vitest-environment node'",
         "node -e \"import('./packages/country-packs/src/index.ts').then((m)=>{const bad=[];const eq=(a,b,w)=>{if(JSON.stringify(a)!==JSON.stringify(b))bad.push(w+': '+JSON.stringify(a))};const L={en:'x'};const def={id:'xa-return',kind:'tax_return',name:L,periods:['month'],rounding:'whole_units_toward_zero',boxes:[{box:'A',label:L,sign:'credit',sum:[{role:'sales_base',categories:['S']}]},{box:'B',label:L,sign:'credit',sum:[{role:'sales_tax'}]},{box:'C',label:L,formula:{add:['B'],subtract:['D']}},{box:'D',label:L,sign:'debit',sum:[{role:'purchase_tax',purchaseKinds:['none']},{role:'purchase_tax'}]}]};const F=(role,amount,x)=>Object.assign({taxCode:'S25',category:'S',rateClass:'standard',purchaseKind:null,role,amount},x||{});const figs=[F('sales_base',-100050),F('sales_tax',-25013),F('purchase_tax',1299),F('purchase_tax',500,{purchaseKind:'eu_goods'}),F('sales_base',-999,{category:'Z'})];eq(m.evaluateTaxReport(def,figs,'SEK').map((b)=>[b.box,b.amount]),[['A',100000],['B',25000],['C',23300],['D',1700]],'SEK whole units');eq(m.evaluateTaxReport(def,figs,'JPY').map((b)=>b.amount),[100050,25013,23214,1799],'JPY');eq(m.evaluateTaxReport(def,[F('sales_tax',150)],'SEK').map((b)=>b.amount),[0,-100,-100,0],'negative toward zero');eq(m.evaluateTaxReport(Object.assign({},def,{rounding:'minor_units'}),figs,'SEK').map((b)=>b.amount),[100050,25013,23214,1799],'minor units');const r=m.evaluateTaxReport(def,[],'SEK');eq(r.map((b)=>[b.box,b.amount]),[['A',0],['B',0],['C',0],['D',0]],'no figures');if(r.some((b)=>Object.is(b.amount,-0)))bad.push('-0 answered');eq(Object.keys(r[0]).sort(),['amount','box','label'],'line members');if(bad.length){console.error(bad.join('; '));process.exit(1)}})\"",
         "cd packages/country-packs && node -e \"Promise.all([import('./src/index.ts'),import('./src/testing.ts'),import('./test/report-cases.ts'),import('ajv/dist/2020.js'),import('./schema/country-pack.schema.json',{with:{type:'json'}})]).then(([m,t,rc,A,s])=>{const bad=[];const Ajv=A.default.default||A.default;const sch=new Ajv({strict:true,allErrors:true}).compile(s.default);const eq=(a,b,w)=>{if(JSON.stringify(a)!==JSON.stringify(b))bad.push(w+': '+JSON.stringify(a))};const F=t.FIXTURE_PACKS;eq(Object.keys(F).sort(),['xa','xu'],'FIXTURE_PACKS keys');for(const k of ['xa','xu']){eq(m.validatePack(F[k]),[],'validatePack '+k);if(sch(F[k])!==true)bad.push('the schema refuses '+k)}const a=F.xa,u=F.xu;eq([a.kind,a.countries,a.tax.regime,a.tax.engine,a.chart.accounts.length,a.tax.codes.length],['country',['XA'],'eu_vat','pack',20,3],'xa');const ra=(a.reports||[]).filter((r)=>r.kind==='tax_return');eq([ra.length,ra[0]&&ra[0].boxes.length],[1,5],'xa return');eq([u.kind,u.countries,u.tax.regime,u.tax.engine,u.tax.provider,u.chart.accounts.length,(u.tax.regions||[]).length],['country',['XU'],'us_sales_tax','provider','stripe_tax',20,3],'xu');eq([...new Set((u.tax.nexus||[]).map((n)=>n.region))].sort(),(u.tax.regions||[]).map((r)=>r.code).sort(),'xu nexus regions');eq((u.reports||[]).map((r)=>r.kind).sort(),['jurisdiction_summary','vendor_1099'],'xu reports');const reg=t.fixtureRegistry();eq(reg.packFor('XA').ok&&reg.packFor('XA').pack.id,'xa','fixtureRegistry XA');eq(reg.packFor('XU').ok&&reg.packFor('XU').pack.id,'xu','fixtureRegistry XU');eq(reg.packFor('SE'),{ok:false,reason:'no_pack'},'fixtureRegistry SE');const c=rc.REPORT_CASES||[];if(c.length<40)bad.push('REPORT_CASES has '+c.length);const cur=new Set(c.map((x)=>x.currency));for(const x of ['SEK','JPY','KWD'])if(!cur.has(x))bad.push('no case in '+x);if(!c.some((x)=>x.def.rounding==='minor_units'))bad.push('no minor_units case');if(!c.some((x)=>x.expected.some((b)=>b.amount<0)))bad.push('no negative box');if(!c.some((x)=>x.def.boxes.some((b)=>b.formula)))bad.push('no formula box');for(const x of c){const got=m.evaluateTaxReport(x.def,x.figures,x.currency);if(JSON.stringify(got)!==JSON.stringify(x.expected))bad.push(x.name+': got '+JSON.stringify(got.map((b)=>b.amount)))}if(bad.length){console.error(bad.slice(0,30).join('; '));process.exit(1)}})\"",
-        "node -e \"const p=require('./packages/country-packs/package.json');const bad=[];if(p.name!=='@erp/country-packs')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts','./testing':'./src/testing.ts'}))bad.push('exports '+JSON.stringify(p.exports));if(JSON.stringify(Object.entries(p.dependencies||{}).sort())!==JSON.stringify([['@erp/money','workspace:*'],['@erp/tax','workspace:*']]))bad.push('dependencies '+JSON.stringify(p.dependencies));if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/country-packs/package.json: '+bad.join(', '));process.exit(1)}\""
+        "node -e \"const p=require('./packages/country-packs/package.json');const bad=[];if(p.name!=='@erp/country-packs')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts','./testing':'./src/testing.ts'}))bad.push('exports '+JSON.stringify(p.exports));if(JSON.stringify(Object.entries(p.dependencies||{}).sort())!==JSON.stringify([['@erp/money','workspace:*'],['@erp/tax','workspace:*']]))bad.push('dependencies '+JSON.stringify(p.dependencies));if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/country-packs/package.json: '+bad.join(', '));process.exit(1)}\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14CS07.md"
       ],
       "protect": [
         "apps",
@@ -1255,7 +1282,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14CS08",
@@ -1271,7 +1299,7 @@
         "T14CS03",
         "T14CS04",
         "T14CS05",
-        "T14CS06",
+        "T14CS06a",
         "T14CS07"
       ],
       "covers": [
@@ -1295,7 +1323,20 @@
         "node -e \"import('./packages/country-packs/src/index.ts').then((m)=>{const bad=[];const eq=(a,b,w)=>{if(JSON.stringify(a)!==JSON.stringify(b))bad.push(w+': '+JSON.stringify(a))};const S={code:'S25',name:{en:'Standard'},category:'S',rateClass:'standard',appliesTo:'both',rates:[{validFrom:'2020-01-01',rate:'25'},{validFrom:'2027-01-01',rate:'24'}]};const K={code:'K',name:{en:'Intra-EU goods'},category:'K',rateClass:'zero',appliesTo:'sales',exemptionCode:'VATEX-EU-IC',rates:[{validFrom:'2020-01-01',rate:'0'}]};const P={code:'P25',name:{en:'Purchases'},category:'S',rateClass:'standard',appliesTo:'purchases',rates:[{validFrom:'2028-01-01',rate:'25'}]};const p={format:1,id:'xa',kind:'country',countries:['XA'],version:'2026-01-01',checkedOn:'2026-01-01',name:{en:'XA'},sources:[],tax:{regime:'eu_vat',engine:'pack',codes:[S,K,P],foreign:[{country:'DE',rateClass:'standard',rates:[{validFrom:'2020-01-01',rate:'19'}]}],registrationSchemes:['vat','oss'],defaults:{sales:'S25'}}};eq(m.rateOn(S,'2026-12-31'),'25','rateOn before change');eq(m.rateOn(S,'2027-01-01'),'24','rateOn change day');eq(m.rateOn(S,'2019-12-31'),null,'rateOn before first');const on=m.taxCodesOn(p,'2026-06-01','sales');eq(on.map((c)=>[c.id,c.code,c.rate,c.country,c.packId,c.packVersion,c.providerRated]),[['xa:S25','S25','25','XA','xa','2026-01-01',false],['xa:K','K','0','XA','xa','2026-01-01',false]],'taxCodesOn sales');eq(m.taxCodesOn(p,'2026-06-01').map((c)=>c.code),['S25','K'],'taxCodesOn all before P25 starts');eq(m.taxCodesOn(p,'2028-01-01','purchases').map((c)=>c.code),['S25','P25'],'taxCodesOn purchases');const f=m.findTaxCode(p,'2027-01-01');eq(f('XA',{category:'K'})&&f('XA',{category:'K'}).id,'xa:K','find own category');eq(f('XA',{rateClass:'standard'})&&f('XA',{rateClass:'standard'}).rate,'24','find own rate class on change day');const o=f('DE',{rateClass:'standard'});eq(o&&[o.id,o.code,o.category,o.rateClass,o.country,o.rate],['xa:OSS_DE_STD','OSS_DE_STD','S','standard','DE','19'],'find OSS');eq(f('DE',{rateClass:'reduced'}),null,'find OSS missing class');eq(f('FR',{rateClass:'standard'}),null,'find unknown state');eq(f('XA',{category:'G'}),null,'find missing category');const q={format:1,id:'xu',kind:'country',countries:['XU'],version:'2026-01-01',checkedOn:'2026-01-01',name:{en:'XU'},sources:[],tax:{regime:'us_sales_tax',engine:'provider',provider:'stripe_tax',codes:[{code:'US_ST',name:{en:'Sales tax'},category:'S',rateClass:'standard',appliesTo:'sales'}],registrationSchemes:['us_sales_tax'],defaults:{sales:'US_ST'}}};const u=m.taxCodesOn(q,'2026-06-01');eq(u.map((c)=>[c.rate,c.providerRated]),[['0',true]],'provider-rated code');const bd=[['rateOn',()=>m.rateOn(S,'2025-02-29')],['taxCodesOn',()=>m.taxCodesOn(p,'2026-1-1')],['findTaxCode',()=>m.findTaxCode(p,'x')],['nexusRule',()=>m.nexusRule(q,'CA','')],['rateOn 13',()=>m.rateOn(S,'2026-13-01')]];for(const [w,fn] of bd){let e=null;try{fn()}catch(x){e=x}if(!(e instanceof RangeError))bad.push(w+': no RangeError for a malformed day')}if(bad.length){console.error(bad.join('; '));process.exit(1)}})\"",
         "node -e \"import('./packages/country-packs/src/index.ts').then((m)=>{const bad=[];const eq=(a,b,w)=>{if(JSON.stringify(a)!==JSON.stringify(b))bad.push(w+': '+JSON.stringify(a))};const L={en:'x'};const def={id:'xa-return',kind:'tax_return',name:L,periods:['month'],rounding:'whole_units_toward_zero',boxes:[{box:'A',label:L,sign:'credit',sum:[{role:'sales_base',categories:['S']}]},{box:'B',label:L,sign:'credit',sum:[{role:'sales_tax'}]},{box:'C',label:L,formula:{add:['B'],subtract:['D']}},{box:'D',label:L,sign:'debit',sum:[{role:'purchase_tax',purchaseKinds:['none']},{role:'purchase_tax'}]}]};const F=(role,amount,x)=>Object.assign({taxCode:'S25',category:'S',rateClass:'standard',purchaseKind:null,role,amount},x||{});const figs=[F('sales_base',-100050),F('sales_tax',-25013),F('purchase_tax',1299),F('purchase_tax',500,{purchaseKind:'eu_goods'}),F('sales_base',-999,{category:'Z'})];eq(m.evaluateTaxReport(def,figs,'SEK').map((b)=>[b.box,b.amount]),[['A',100000],['B',25000],['C',23300],['D',1700]],'SEK whole units');eq(m.evaluateTaxReport(def,figs,'JPY').map((b)=>b.amount),[100050,25013,23214,1799],'JPY');eq(m.evaluateTaxReport(def,[F('sales_tax',150)],'SEK').map((b)=>b.amount),[0,-100,-100,0],'negative toward zero');eq(m.evaluateTaxReport(Object.assign({},def,{rounding:'minor_units'}),figs,'SEK').map((b)=>b.amount),[100050,25013,23214,1799],'minor units');const r=m.evaluateTaxReport(def,[],'SEK');eq(r.map((b)=>[b.box,b.amount]),[['A',0],['B',0],['C',0],['D',0]],'no figures');if(r.some((b)=>Object.is(b.amount,-0)))bad.push('-0 answered');eq(Object.keys(r[0]).sort(),['amount','box','label'],'line members');if(bad.length){console.error(bad.join('; '));process.exit(1)}})\"",
         "cd packages/country-packs && node -e \"Promise.all([import('./src/index.ts'),import('./src/testing.ts'),import('./test/report-cases.ts'),import('ajv/dist/2020.js'),import('./schema/country-pack.schema.json',{with:{type:'json'}})]).then(([m,t,rc,A,s])=>{const bad=[];const Ajv=A.default.default||A.default;const sch=new Ajv({strict:true,allErrors:true}).compile(s.default);const eq=(a,b,w)=>{if(JSON.stringify(a)!==JSON.stringify(b))bad.push(w+': '+JSON.stringify(a))};const F=t.FIXTURE_PACKS;eq(Object.keys(F).sort(),['xa','xu'],'FIXTURE_PACKS keys');for(const k of ['xa','xu']){eq(m.validatePack(F[k]),[],'validatePack '+k);if(sch(F[k])!==true)bad.push('the schema refuses '+k)}const a=F.xa,u=F.xu;eq([a.kind,a.countries,a.tax.regime,a.tax.engine,a.chart.accounts.length,a.tax.codes.length],['country',['XA'],'eu_vat','pack',20,3],'xa');const ra=(a.reports||[]).filter((r)=>r.kind==='tax_return');eq([ra.length,ra[0]&&ra[0].boxes.length],[1,5],'xa return');eq([u.kind,u.countries,u.tax.regime,u.tax.engine,u.tax.provider,u.chart.accounts.length,(u.tax.regions||[]).length],['country',['XU'],'us_sales_tax','provider','stripe_tax',20,3],'xu');eq([...new Set((u.tax.nexus||[]).map((n)=>n.region))].sort(),(u.tax.regions||[]).map((r)=>r.code).sort(),'xu nexus regions');eq((u.reports||[]).map((r)=>r.kind).sort(),['jurisdiction_summary','vendor_1099'],'xu reports');const reg=t.fixtureRegistry();eq(reg.packFor('XA').ok&&reg.packFor('XA').pack.id,'xa','fixtureRegistry XA');eq(reg.packFor('XU').ok&&reg.packFor('XU').pack.id,'xu','fixtureRegistry XU');eq(reg.packFor('SE'),{ok:false,reason:'no_pack'},'fixtureRegistry SE');const c=rc.REPORT_CASES||[];if(c.length<40)bad.push('REPORT_CASES has '+c.length);const cur=new Set(c.map((x)=>x.currency));for(const x of ['SEK','JPY','KWD'])if(!cur.has(x))bad.push('no case in '+x);if(!c.some((x)=>x.def.rounding==='minor_units'))bad.push('no minor_units case');if(!c.some((x)=>x.expected.some((b)=>b.amount<0)))bad.push('no negative box');if(!c.some((x)=>x.def.boxes.some((b)=>b.formula)))bad.push('no formula box');for(const x of c){const got=m.evaluateTaxReport(x.def,x.figures,x.currency);if(JSON.stringify(got)!==JSON.stringify(x.expected))bad.push(x.name+': got '+JSON.stringify(got.map((b)=>b.amount)))}if(bad.length){console.error(bad.slice(0,30).join('; '));process.exit(1)}})\"",
-        "node -e \"Promise.all([import('./packages/country-packs/src/index.ts'),import('./packages/country-packs/src/testing.ts')]).then(([m,t])=>{const xa=t.FIXTURE_PACKS.xa;const big=structuredClone(xa);const c0=big.tax.codes[0];for(let i=0;i<2000;i++)big.tax.codes.push(Object.assign(structuredClone(c0),{code:'T'+i}));const a0=big.chart.accounts[0];for(let i=0;i<5000;i++)big.chart.accounts.push(Object.assign(structuredClone(a0),{number:'9'+String(i).padStart(5,'0')}));m.validatePack(big);let s=performance.now();m.validatePack(big);const v=performance.now()-s;const packs=[];for(let i=0;i<20;i++){const p=structuredClone(xa);p.id='q'+String.fromCharCode(97+i);p.countries=[p.id.toUpperCase()];packs.push(p)}m.createRegistry(packs);s=performance.now();m.createRegistry(packs);const g=performance.now()-s;console.log('validatePack of 2000 codes and 5000 accounts '+v.toFixed(1)+' ms; createRegistry of 20 packs '+g.toFixed(1)+' ms');if(v>=500||g>=1000){console.error('too slow (bounds 500 ms and 1000 ms)');process.exit(1)}})\""
+        "node -e \"Promise.all([import('./packages/country-packs/src/index.ts'),import('./packages/country-packs/src/testing.ts')]).then(([m,t])=>{const xa=t.FIXTURE_PACKS.xa;const big=structuredClone(xa);const c0=big.tax.codes[0];for(let i=0;i<2000;i++)big.tax.codes.push(Object.assign(structuredClone(c0),{code:'T'+i}));const a0=big.chart.accounts[0];for(let i=0;i<5000;i++)big.chart.accounts.push(Object.assign(structuredClone(a0),{number:'9'+String(i).padStart(5,'0')}));m.validatePack(big);let s=performance.now();m.validatePack(big);const v=performance.now()-s;const packs=[];for(let i=0;i<20;i++){const p=structuredClone(xa);p.id='q'+String.fromCharCode(97+i);p.countries=[p.id.toUpperCase()];packs.push(p)}m.createRegistry(packs);s=performance.now();m.createRegistry(packs);const g=performance.now()-s;console.log('validatePack of 2000 codes and 5000 accounts '+v.toFixed(1)+' ms; createRegistry of 20 packs '+g.toFixed(1)+' ms');if(v>=500||g>=1000){console.error('too slow (bounds 500 ms and 1000 ms)');process.exit(1)}})\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14CS08.md"
       ],
       "protect": [
         "apps",
@@ -1462,7 +1503,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T14CS09",
@@ -1478,7 +1520,7 @@
         "T14CS03",
         "T14CS04",
         "T14CS05",
-        "T14CS06",
+        "T14CS06a",
         "T14CS07",
         "T14CS08"
       ],
@@ -1504,7 +1546,7 @@
         "! git grep -n -I '@erp/country-packs' -- apps packages ':!packages/country-packs'",
         {
           "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
-          "timeout_s": 2400
+          "timeout_s": 7200
         },
         "node tools/accept/run.mjs --floor",
         {
@@ -1552,7 +1594,8 @@
         "docs/security",
         "docs/DECISIONS.md"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T14CS10",
@@ -1576,7 +1619,19 @@
         "h=$(grep -E '^## 6[a-z]\\. Country packs \\(track T14C\\)$' docs/ARCHITECTURE.md) && test -n \"$h\" && for w in PACK_FORMAT validatePack PACK_ISSUE_CODES createRegistry packFor resolvePack listPacks PACKS PackRegistryError no_pack no_country taxCodesOn findTaxCode OSS_ rateOn legalMentions evaluateCondition nexusRule reportOf form1099Threshold defaultsOf evaluateTaxReport REPORT_LINE_KEYS REPORT_LINE_KINDS ACCOUNT_ROLE_KEYS PURCHASE_KINDS TAX_REASONS RATE_CLASSES US_REGIONS FIXTURE_PACKS fixtureRegistry country-pack.schema.json ajv sideEffects KC1; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"Country packs section lacks $w\"; exit 1; }; done",
         "test \"$(grep -c '^## Add a country pack$' docs/HOWTO.md)\" = 1 && for w in 'packs/<cc>/' 'sources' 'pnpm test packages/country-packs' 'validatePack' 'src/registry.ts' 'test/packs/<cc>.test.ts' 'version' 'checkedOn' '@erp/tax' 'provider' 'FIXTURE_PACKS' 'isEuCountry'; do awk '/^## Add a country pack$/{s=1;next} /^## /{s=0} s' docs/HOWTO.md | grep -qF \"$w\" || { echo \"HOWTO section lacks $w\"; exit 1; }; done",
         "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T14C' && for w in KC1 K1 K2 K3 K4 K5 K6 K7 T14CS09 'pnpm test:e2e' 'pnpm kpi:k6 --gate' 'pnpm test packages/country-packs' 'Not verified' XA XU role_kind; do awk '/^## Final build, track T14C$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"report section lacks $w\"; exit 1; }; done && ! awk '/^## Final build, track T14C$/{s=1} s' docs/BUILD_REPORT.md | grep -niE '\\bnone\\b[^.|]*\\bopen\\b'",
-        "test \"$(grep -c '^## Final build, track T14C$' docs/DECISIONS.md)\" = 1 && test \"$(awk '/^## Final build, track T14C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -c '^- T14C')\" -ge 14 && test \"$(awk '/^## Final build, track T14C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -c '^- T14CS10:')\" -ge 5 && awk '/^## Final build, track T14C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep '^- T14CS10:' | grep -q 'KC1'"
+        "test \"$(grep -c '^## Final build, track T14C$' docs/DECISIONS.md)\" = 1 && test \"$(awk '/^## Final build, track T14C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -c '^- T14C')\" -ge 14 && test \"$(awk '/^## Final build, track T14C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -c '^- T14CS10:')\" -ge 5 && awk '/^## Final build, track T14C$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep '^- T14CS10:' | grep -q 'KC1'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
       ],
       "protect": [
         "apps",
@@ -1620,7 +1675,8 @@
       "review": {
         "model": "opus",
         "effort": "medium"
-      }
+      },
+      "skip_verify": true
     }
   ]
 }

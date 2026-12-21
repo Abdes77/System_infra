@@ -3,15 +3,8 @@
   "status": "running",
   "started_at": "2026-12-09T15:07:31Z",
   "runner": "01Mqro95bMwMqaJbJQehBHb5",
-  "lean": false,
-  "current": {
-    "id": "T14CS06",
-    "phase": "build",
-    "attempt": 1,
-    "base": "9001a5d72af4188d74eed382e55c6deff6598f0a",
-    "issued": false,
-    "issued_at": "2026-12-09T22:01:05Z"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "T14CS01": {
       "status": "done",
@@ -60,7 +53,8 @@
     },
     "T14CS06": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 3,
+      "rescued": true
     },
     "T14CS07": {
       "status": "todo",
@@ -77,6 +71,11 @@
     "T14CS10": {
       "status": "todo",
       "attempts": 0
+    },
+    "T14CS06a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -85,7 +84,7 @@
     "T14CS03",
     "T14CS04",
     "T14CS05",
-    "T14CS06",
+    "T14CS06a",
     "T14CS07",
     "T14CS08",
     "T14CS09",
@@ -93,5 +92,13 @@
   ],
   "watchdog": "trig_01CfdgafYbUA8FXHX8U1C4dD",
   "runner_started_at": "2026-12-09T15:07:36Z",
-  "taken_over_at": "2026-12-20T22:17:48Z"
+  "taken_over_at": "2026-12-20T22:17:48Z",
+  "last_failure": {
+    "id": "T14CS06",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…d to support act(...)\n\nstderr | apps/client/test/device.test.ts > a start with a stored profile > serves the loaders from the seeded cache, then reads config and branding once\nThe current testing environment is not configured to support act(...)\n\n ✓ |node-isolated| packages/server/test/reports/files.test.ts (2 tests) 3132ms\n   ✓ print.outputs.cleanup: report files (1)\n     ✓ removes the bytes of an expired and a failed report output, marks their files deleted, and storage drops 901ms\n ✓ |node-isolated| packages/permissions/test/matrix/part-07d.test.ts (225 tests) 2827ms\n ✓ |browser| apps/client/test/device.test.ts (8 tests) 2500ms\n   ✓ a start without a stored profile (3)\n     ✓ opens a profile once in the background once me lists device.copy 2008ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nstdout | packages/runtime/test/offline/model.test.ts > the reference model (Q21.11) > no command applied twice, no change lost or reordered, rows as the model says, every clash a conflict\noffline model: 2000 sequences, 0 divergences, lost=888, timeouts=969, restarts=1248, old=1287, conflicts=1565, nofields=105, referenced=267, refs=526, verifies=53\n\n ✓ |browser| packages/runtime/test/offline/model.test.ts (7 tests) 3017ms\n   ✓ the reference model (Q21.11) (1)\n     ✓ no command applied twice, no change lost or reordered, rows as the model says, every clash a conflict 3007ms",
+    "log": "autobuild/logs/T14CS06.build.3.log",
+    "at": "2026-12-21T03:20:41Z"
+  }
 }
