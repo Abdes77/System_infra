@@ -1133,6 +1133,18 @@ async function buildTenant(
       },
     ],
   });
+  // A stored chat conversation of the owner (T13DS03a), asked through the real `ai.converse`
+  // (the scripted stand-in model answers); its title is the question, which names the sentinel.
+  const aiMessageId = newId();
+  const asked = await as.call('ai.converse', {
+    conversationId: null,
+    messageId: aiMessageId,
+    text: `${sentinel} question: how many records are there?`,
+  });
+  if (asked.status !== 200) {
+    throw new Error(`world: ai.converse answered ${asked.status} ${JSON.stringify(asked.data)}`);
+  }
+  const aiConversationId = (asked.data as { conversationId: string }).conversationId;
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1206,6 +1218,8 @@ async function buildTenant(
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    aiConversationId,
+    aiMessageId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1273,6 +1287,8 @@ async function buildTenant(
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.aiConversationId,
+      ids.aiMessageId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.

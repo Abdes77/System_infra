@@ -187,6 +187,13 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /**
+   * A stored chat conversation of the owner (T13DS03a): the owner asked through `ai.converse` when
+   * the world was built; its title (the question) carries the sentinel.
+   */
+  aiConversationId: string;
+  /** The message id of the owner's question in `aiConversationId` (a retry answers it again). */
+  aiMessageId: string;
 }
 export type IdKind = keyof TenantIds;
 
