@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "689f19ae64586781a06404c0db19e48689535c6b",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-21T22:13:42Z"
   },
   "steps": {
@@ -102,7 +102,7 @@
     "T13ES08",
     "T13ES09"
   ],
-  "watchdog": "trig_01QB8N827Y7r5XAwt16Xt1E2",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T01:29:17Z",
   "last_failure": {
     "id": "T13ES05",
@@ -112,5 +112,5 @@
     "log": "autobuild/logs/T13ES05.build.4.log",
     "at": "2026-12-19T08:57:46Z"
   },
-  "taken_over_at": "2026-12-21T21:21:03Z"
+  "taken_over_at": "2026-12-21T22:40:45Z"
 }
