@@ -10,7 +10,7 @@
     "opus"
   ],
   "max_attempts": 4,
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzFh32VVS1m3hGSGRa",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3fWLfHhJPGwXzPp15",
   "requirements": {
     "Q12.35": "Field body tags?: string[] (at most 20, unique; built-in personal, financial, secret; tenant tags ^[a-z][a-z0-9_]{0,39}$); toSchemaView fields carry tags; a computed field carries the union of the tags of the fields its formula reads, computed when the effective schema is built",
     "Q12.36": "Role tagRules and TypeRule.tags (hidden | readonly); pure expandTagRules(roles, schema) in packages/permissions/src/tags.ts turns them into fields entries (stricter wins within a role) before buildAccessPolicy, applied wherever a role body becomes a RoleDef (rolesOf, roleDefOf), so the loader and resolveConfig use it; a new tagged field is hidden at once; expansion once per configuration version and role set",
