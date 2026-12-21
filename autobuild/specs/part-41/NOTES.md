@@ -229,3 +229,13 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - A goal's `id` is its name. A wire that must refuse every result sends an empty list instead of throwing.
 - Insertion orders (the hard limit) are TADB2's, as design section 11 says. The report download host is `*.blob.core.windows.net`; another host fails as `unexpected_host`.
 - For TADH: scopes `https://ads.microsoft.com/msads.manage offline_access`, tenant `common`, a second sign-in factor is required.
+
+### From TADN (signals)
+
+- Both sides of a threshold are rounded to 6 decimals before a decision.
+- `splitBudget` applies limits in this order: total, locked, min/max, `maxShift`, shares. Too little money for all minimums gives the weakest items 0 (pause). Locked items that alone pass the total are a `TypeError`: TADP checks that sum before it calls.
+- A month limit of 0: the state is `on_course` or `over`, never `under`.
+- `compareRates` stays `insufficient_data` after `maxDays` when tries are too few: TADX ends such tests itself.
+- With a median absolute deviation of 0, one lead after 14 days of none reads `high`: TADP's `notify_anomaly` filters this for leads.
+- `p` must be a complete set and unknown members throw: TADP merges a policy's `params` over `DEFAULTS` first.
+- TADN uses the repository's own seeded generator, not `fast-check`. TADP adds the `packages/server` dependency line for `@erp/ads-signals` and owns `tools/kpi/ads-policies.mjs`.
