@@ -268,5 +268,12 @@ check-in it created itself).
   `packages/db/test/contract/sql-isolation.test.ts` did, "near its 5 s limit when not alone"),
   the test file unchanged, isolation kept, reason recorded, independently reviewed. It is
   pushed to pull request 92 after that head's `e2e` has ended.
+- 21 December 2026, 14:02 UTC: pull request 92's `e2e` on dbf1ba19 is green: the repaired
+  `e2e/device/settings.spec.ts` passed on GitHub. The repair session measured the case: 2.2 to
+  3.2 s alone, 3.6 to 6.5 s beside the suite (3 of 20 over 5 s), so the `ALONE_FILES` entry
+  fits. Its brief forbade it to touch vitest.config.ts and it rightly did not take a later
+  message as leave to, so a second repair session (session_01Mqro95HqUzTKme9sdzFqj2, the same
+  branch, brief allowing that one entry) makes repair 4. The first repair session no longer
+  pushes to the branch.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
