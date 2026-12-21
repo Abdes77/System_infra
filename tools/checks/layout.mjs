@@ -13,6 +13,7 @@ const expected = {
     'jobs',
     'records',
     'permissions',
+    'purchasing',
     'config',
     'workflow',
     'blocks',
@@ -30,6 +31,7 @@ const expected = {
     'money',
     'stock',
     'tax',
+    'country-packs',
     'einvoice',
     'script-sdk',
     'script-sandbox',
@@ -37,6 +39,7 @@ const expected = {
     'regions',
     'scheduling',
     'knowledge',
+    'ledger',
   ],
 };
 
