@@ -1,0 +1,96 @@
+# TIMPKS10 · Harden: inputs that make it slow, wrong or throw
+
+## Outcome
+
+You did not see this package being built. Read it as someone who sends it the worst files a customer or an
+attacker could have, and repair what you find, with a test for each. Afterwards the public surface is only
+what design 14.3 names. (Q40.1 to Q40.10)
+
+## Read
+
+- docs/design/part-40.md 14.1 and 14.3; every file of packages/intake/src
+- the sections "Rules" of autobuild/steps/TIMPKS03.md to TIMPKS09.md (what was settled on purpose)
+- what is tested already, before you probe: `grep -rhoE "(it|test)(\.each)?\(.*" packages/intake/test --include=*.test.ts`
+- `grep -hE '^(- )?(Deviations|For TIMPKS09|Fixture findings|Dictionary additions|Repaired):' -A3 autobuild/reports/TIMPKS*.md`
+
+## Owns
+
+- packages/intake/src/**; packages/intake/test/edge.test.ts, edge.node.test.ts, surface.test.ts (new);
+  docs/DECISIONS.md (added lines)
+
+## Do not change
+
+- Every existing test, the fixtures, the scorer, the dictionaries, tools/**, package.json: they are what proves that a
+  repair broke nothing.
+
+## Interfaces
+
+- `src/index.ts` exports exactly: `assertTable`, `detectColumns`, `normalizeHeader`, `matchHeaders`, `rankTypes`, `loadDictionary`,
+  `planSchema`, `planIssues`, `loadOrder`, `applyPlan`, `proposePlan`, `tableSignature`, `signatureHash`, and the types.
+  `surface.test.ts` (titles `surface: …`) pins the list, and that importing the package runs nothing visible (no global
+  changed, no console call).
+- **Probe these points.** A case an existing test already has is only named under `Probed:`, not written again (points 3, 5,
+  6 and 7 are partly covered); each other one is a test or a line there with what happened:
+  1. every regular expression of `src` with 100,000-character cells built against it (repeated digits, spaces, dots,
+     `@`, group separators, brackets, almost-matching ends): no pattern grows faster than the text;
+  2. a table of 500 columns, headers of 100,000 characters, 50 targets of 200 fields with 5 labels: time of `detectColumns`,
+     `matchHeaders`, `rankTypes` (over 5 s: repair) and `proposePlan` (over 10 s: repair); a plan at each limit of `planSchema`;
+  3. `__proto__`, `constructor`, `prototype`, `toString`, `hasOwnProperty` as column, table, type, field, option, concept
+     and map key: right answers, and `Object.prototype` unchanged at the end;
+  4. texts that collide after `normalizeHeader` (`C`, `C#`; `★`, `☆`; full-width and Arabic digits; `İ`, `ß`), headers that are
+     only signs, equal table names, rows shorter and longer than the columns, `sampleRows` 0, −1, NaN, Infinity;
+  5. money: `(1 234,50) kr`, `-$5`, `1.234,5678 EUR`, `0,005` in a two-digit currency, both signs of a half, 0-digit and
+     3-digit currencies, the safe limit and one beyond, a mark against the plan's currency;
+  6. dates: 29 February, year 0999 and 10000, `24:00`, `12:00 AM`, both clock changes of a southern and a northern zone,
+     half-hour zones, offsets beyond ±14:00, a pattern with quotes;
+  7. plans that pass `planSchema` but not `planIssues`, through `applyPlan` and `loadOrder`; cycles of 50 objects;
+  8. whether any function changes its input or returns a part of it that a caller could change, and whether the two
+     `WeakMap` caches can answer wrongly for a changed plan (documented or repaired);
+  9. privacy: no error message, issue path or thrown text carries a cell's content beyond `RowIssue.value`;
+  10. **wrong without a word**: small tables of your own whose columns a rule puts in the wrong field or type with nothing in `open`.
+- A repair keeps the settled rules. **If a rule itself is dangerous** (it imports something wrong without a word), or a test is
+  wrong, leave the code as it is: tests pin the rule and you may not change them. Write under `Test findings:` the rule, the
+  proof (input and answer), and the change you propose, towards leaving the column or value open.
+- `Figures before:` and `Figures after:` in the report: the `READINGS` line of `pnpm exec tsx tools/kpi/intake.ts --print`. No figure may be
+  worse than in autobuild/reports/TIMPKS09B.md; the gate compares them.
+
+**Reviewer.** You have no list of protected files. Decide every line of `Test findings:`: where the rule is dangerous, change
+the code, its tests and a fixture that expects it **together**, with a `docs/DECISIONS.md` line (rule, reason, the reading that leaves it
+open); where it is not, say why. A target less within reach but fewer wrong fields is the right side. If a figure of
+KIMP2b falls for such a change, still within its limit, write `Figures lowered:` and the reason in your report.
+
+## Working on this machine
+
+- `pg_ctlcluster 16 main start` first (the test runner needs the database although this package does not).
+- **Order of proof.** First this step's own checks, repaired until they pass. Print them (do not open the long
+  autobuild/plan.json, never edit it); those that read your report come after the report:
+  `node -e "for(const c of require('./autobuild/plan.json').steps.find(s=>s.id==='TIMPKS10').checks)console.log(c.cmd||c)"`
+  Then the full verify, last and once. After its `exit 0` repeat nothing it contains.
+- **Full verify.** `pnpm verify` takes 20 to 25 minutes here and the gate does not run it for this step. In the
+  background: `mkdir -p .tmp && nohup sh -c 'pnpm verify; echo "exit $?"' > .tmp/timpk-verify.log 2>&1 &` and wait with
+  calls under ten minutes, repeated until the last line is there:
+  `timeout 540 sh -c 'until tail -n 1 .tmp/timpk-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing
+  meanwhile. Only when that line is `exit 0`, write `Verify: exit 0` on a line of its own in your report, and
+  `Verify time: <seconds> s`. A failing test of this package: repair the code. A failing test elsewhere: run its file alone; if it passes, start the full verify
+  again and name it under `Verify notes:`; if it fails alone, report `STATUS: BLOCKED`. Never a skip, a retry, a raised
+  limit or timeout, a loosened test.
+- Under `autobuild/` write only `autobuild/reports/TIMPKS10.md`; other files there belong to other tracks.
+- Test titles named here are the text of the `it`, not of its `describe`; the counts are minimums.
+- Decisions go at the very end of `docs/DECISIONS.md` under `## Final build, track TIMPK`, one line each, starting
+  `- TIMPKS10:`. A choice you make that no brief settles gets such a line too.
+- Reviewer: do **not** run the full `pnpm verify`, whatever your general instructions say; after a change run this step's
+  checks. The track session verifies the whole at closing.
+
+## Done when
+
+- `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
+- `edge.test.ts` has at least 40 passing tests and `edge.node.test.ts` runs the date and money ones in node, titles `edge: …`; no test
+  measures milliseconds (a slow pattern shows itself by the default time limit)
+- `surface.test.ts` passes, at least 2 tests
+- the date, transform and edge tests pass with `TZ=America/Sao_Paulo` and `TZ=Asia/Kathmandu`
+- `pnpm exec tsx tools/kpi/intake.ts --print --gate` exits 0, no figure worse than TIMPKS09B's
+- the report has `Probed:` (ten points), `Repaired:`, `Test findings:`, `Figures before:` and `Figures after:`
+
+## Out of scope
+
+- New features, new formats, a new language; documents but `docs/DECISIONS.md`.
