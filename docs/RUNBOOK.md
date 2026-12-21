@@ -2037,3 +2037,20 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they 
 **What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
 
 **Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.
+
+## Tax provider down: US invoices wait as drafts (track T15P)
+
+The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)") asks Stripe Tax for the tax of a US invoice. When it cannot answer, it answers `unavailable`, and the invoice stays a draft: nothing is posted with a guessed rate (owner decision). T15U's job retries the invoice later.
+
+**What you see.** Once T15U is built, posting an invoice answers `waiting_tax_provider` and the invoice stays a draft; it posts by itself on a later retry once the provider answers. Until T15U is built nothing calls the adapter.
+
+**What to check.**
+
+1. The key: `STRIPE_TAX_API_KEY` is set in the client project, the portal project and the worker, is the stored key of `docs/ACCOUNTS.md`, and has no space or line break (`key_invalid`, `key_missing`). A 401 is also `unavailable` (`http_401`): the key is wrong or was rotated. Fix it and redeploy; the invoices wait.
+2. `TAX_PROVIDER`: `stripe` in production. `fake` is refused in production and the process does not start; on a hosted test it gives invented rates.
+3. Stripe's status page, and the outgoing-call gate: `EGRESS_BLOCKED_HOSTS` must not list `api.stripe.com` (see "Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)").
+4. The `unavailable` details of the failed calls: `http_429`, `http_5xx` and `http_409` (retry later), `bad_json` (a proxy or maintenance page), `too_many_pages`, `egress_failed` or an `EgressError` word (the gate refused or timed out after 10 s). Details hold only short words, never an address or a key.
+
+Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
+
+After changing this section run `node tools/checks/runbook.mjs`; it must pass.

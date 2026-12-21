@@ -4,7 +4,16 @@
   "started_at": "2026-12-20T22:25:45Z",
   "runner": "01Mqro951rogCHmjbbaViqK8",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15PS08",
+    "phase": "review",
+    "attempt": 2,
+    "base": "c9b8620c172ca9e50174a4e6ac9eab08a5a5ac49",
+    "issued": false,
+    "issued_at": "2026-12-21T09:28:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15PS01": {
       "status": "todo",
@@ -69,7 +78,7 @@
     },
     "T15PS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T15PS01a": {
       "status": "done",
@@ -102,11 +111,11 @@
   "watchdog": "trig_014UfhrnPgSy8MbvvdZ3Azby",
   "runner_started_at": "2026-12-20T22:25:52Z",
   "last_failure": {
-    "id": "T15PS01",
+    "id": "T15PS08",
     "phase": "build",
-    "attempt": 4,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-21T00:53:36Z"
+    "attempt": 1,
+    "summary": "\"awk '/^## 5\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -A6 -F '(from T15PS05, track T15P)' > .tmp/t15p-todo5.txt; for w in STRIPE_TAX_API_KEY TAX_PROVIDER 'docs/ACCOUNTS.md' 'before the next deployment'; do grep -qF -e \"$w\" .tmp/t15p-todo5.txt || { echo \"HUMAN_TODO section 5 sub-line (from T15PS05, track T15P) lacks $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nHUMAN_TODO section 5 sub-line (from T15PS05, track T15P) lacks before the next deployment",
+    "log": "autobuild/logs/T15PS08.build.1.log",
+    "at": "2026-12-21T09:28:26Z"
   }
 }
