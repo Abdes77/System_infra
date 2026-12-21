@@ -220,5 +220,18 @@ check-in it created itself).
   session's checks pass. Pull request 91 opened; merged when `verify` and `e2e` are green on its
   head, then T15V is answered "done" and its extra check-in (`trig_01UoAJp5fHWcpAzwWCuLzKPE`)
   deleted.
+- 21 December 2026, 13:05 UTC: T14C reported ready at f12afd3c (10 of 10 steps, contains main
+  a011fca6; verify exit 0 in 1,366 s, e2e 190 of 190; "Deploy: nothing") and passed the chain
+  session's checks (new package `packages/country-packs` with the development dependency `ajv`
+  8.20.0, MIT; the shared lists gained its entries; nothing deleted). It waits for pull request
+  91, then merges main and gets its pull request.
+- Decision (21 December 2026): a track that already reported ready with a full `pnpm verify` and
+  `pnpm test:e2e` on a head that contained main, and must merge main again only because another
+  chain C pull request merged first, runs typecheck, lint, check, its own package's tests and
+  the two `--reviewed` checks after that merge, not the two full suites again. GitHub's
+  `verify` and `e2e` on the pull request run both in full on the merged head, and the pull
+  request is merged only when they are green. Reason: each full local closing takes about an
+  hour and gives the same reading GitHub gives 35 minutes later; with seven tracks waiting in
+  line it only delays every later merge.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
