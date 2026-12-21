@@ -80,7 +80,8 @@
         "pnpm install --frozen-lockfile",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
+        "node tools/verify.mjs --only check",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/T16VS01b.md || { echo 'autobuild/reports/T16VS01b.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "apps",
@@ -268,7 +269,8 @@
         "grep -qF 'Rule 14:' autobuild/reports/T16VS02.md && grep -qF 'Settled details:' autobuild/reports/T16VS02.md || { echo 'autobuild/reports/T16VS02.md lacks a required line'; exit 1; }",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
+        "node tools/verify.mjs --only check",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/T16VS02.md || { echo 'autobuild/reports/T16VS02.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "apps",
@@ -373,7 +375,8 @@
         "grep -qF 'Rule 14:' autobuild/reports/T16VS03.md && grep -qF 'Settled details:' autobuild/reports/T16VS03.md || { echo 'autobuild/reports/T16VS03.md lacks a required line'; exit 1; }",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
+        "node tools/verify.mjs --only check",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/T16VS03.md || { echo 'autobuild/reports/T16VS03.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "apps",
@@ -595,7 +598,8 @@
         "grep -qF 'Settled details:' autobuild/reports/T16VS04B.md || { echo 'autobuild/reports/T16VS04B.md lacks a required line'; exit 1; }",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
+        "node tools/verify.mjs --only check",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/T16VS04B.md || { echo 'autobuild/reports/T16VS04B.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "apps",
@@ -715,7 +719,8 @@
         "grep -qF 'Rule 14:' autobuild/reports/T16VS05.md && grep -qF 'Disagreements:' autobuild/reports/T16VS05.md && grep -qF 'Generated time:' autobuild/reports/T16VS05.md && grep -qF 'KV1:' autobuild/reports/T16VS05.md || { echo 'autobuild/reports/T16VS05.md lacks a required line'; exit 1; }",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
+        "node tools/verify.mjs --only check",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/T16VS05.md || { echo 'autobuild/reports/T16VS05.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "apps",
@@ -847,7 +852,8 @@
         "grep -qF 'Probed:' autobuild/reports/T16VS06.md && grep -qF 'Review items:' autobuild/reports/T16VS06.md || { echo 'autobuild/reports/T16VS06.md lacks a required line'; exit 1; }",
         "node tools/verify.mjs --only typecheck",
         "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
+        "node tools/verify.mjs --only check",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/T16VS06.md || { echo 'autobuild/reports/T16VS06.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "apps",
