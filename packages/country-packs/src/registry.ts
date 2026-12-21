@@ -69,6 +69,26 @@ function idOf(input: unknown): string | null {
   }
 }
 
+/**
+ * Whether an input names layers in `extends` (a non-empty list); `false` when the read throws.
+ * Such a pack may reference its layers' codes and tax classes (`chart.taxAccounts`, account
+ * `taxCode`, `tax.defaults`), which `validatePack` on the pack alone answers `unknown_tax_code`.
+ */
+function hasLayers(input: unknown): boolean {
+  try {
+    const list = typeof input === 'object' && input !== null ? (input as PackData).extends : null;
+    return Array.isArray(list) && list.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** `validatePack` of one input at stage 1: `unknown_tax_code` waits for stage 3 when it has layers. */
+function aloneIssues(input: unknown): PackIssue[] {
+  const issues = validatePack(input);
+  return hasLayers(input) ? issues.filter((i) => i.code !== 'unknown_tax_code') : issues;
+}
+
 function regimeOf(pack: PackData): string | null {
   const tax = pack.tax as { regime?: unknown } | undefined;
   return typeof tax?.regime === 'string' ? tax.regime : null;
@@ -141,29 +161,35 @@ function cycles(
  * that found any throws one `PackRegistryError`:
  *
  * 1. `validatePack` on each input (then on its `structuredClone`; an input that cannot be cloned is
- *    `not_plain_data` at `''`);
+ *    `not_plain_data` at `''`); for a pack with a non-empty `extends`, `unknown_tax_code` is left to
+ *    stage 3, since its references may name a code or tax class of its layers (T14CS08);
  * 2. ids unique (`duplicate` at `id`); each `extends` entry names a layer of this list
  *    (`layer_unknown` at `extends[i]`); no cycle through `extends` (`layer_cycle` at each entry on
  *    it); one country pack per country (`duplicate` at `countries[0]` of the second); no `tax.foreign`
  *    in a country pack (`format`: foreign rates come only from layers); no layer of another regime
  *    (`format` at `extends[i]`: a layer's rates and codes are law of one regime; a layer without its
  *    own `tax` has the regime of the first of its layers that has one);
- * 3. every country pack resolved (`resolve.ts`), then `validatePack` on the resolved pack.
+ * 3. every country pack resolved (`resolve.ts`), then `validatePack` on the resolved pack (a reference
+ *    naming a code neither the pack nor its layers define is `unknown_tax_code` here).
+ *
+ * `packs` must be an array (`TypeError` otherwise: a string or a `Set` is not a list of packs).
  *
  * Copies its input and deep-freezes what it answers: neither the caller's input nor the registry
  * can be changed afterwards. Each pack is resolved once; every call answers the same objects.
  */
 export function createRegistry(packs: readonly unknown[]): PackRegistry {
+  if (!Array.isArray(packs)) throw new TypeError('createRegistry needs an array of packs');
   // Stage 1: each pack alone.
   const stage1: RegistryIssue[] = [];
   const copies: PackData[] = [];
-  for (const input of packs) {
-    let issues = validatePack(input);
+  for (let n = 0; n < packs.length; n++) {
+    const input: unknown = packs[n];
+    let issues = aloneIssues(input);
     const packId = idOf(input);
     if (issues.length === 0) {
       try {
         const copy = structuredClone(input) as PackData;
-        issues = validatePack(copy);
+        issues = aloneIssues(copy);
         copies.push(copy);
       } catch {
         issues = [{ path: '', code: 'not_plain_data' }];

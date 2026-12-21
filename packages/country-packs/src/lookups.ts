@@ -34,6 +34,12 @@ export interface PackDefaults {
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const COUNTRY = /^[A-Z]{2}$/;
+
+/** `-0` (which `JSON.parse('-0')` gives and `validatePack` accepts as zero) answered as `0`. */
+function zero<T extends number | null>(n: T): T {
+  return (n === 0 ? 0 : n) as T;
+}
 
 /** Throws `RangeError` unless `day` is a real calendar day written `YYYY-MM-DD`. */
 function checkDay(day: unknown): asserts day is string {
@@ -131,7 +137,8 @@ function codesOn(
  * `sales` and `both`, `purchases` those of `purchases` and `both`, none keeps all. A `pack`-engine
  * code without a rate on `day` is left out; under engine `provider` every code is kept with rate
  * `'0'` and `providerRated: true`. `[]` without a `tax` section. Throws `RangeError` for a
- * malformed day.
+ * malformed day and `TypeError` for an `appliesTo` other than `sales`, `purchases` or `undefined`
+ * (`'both'` or `'SALES'` would otherwise answer a narrower list without a word).
  */
 export function taxCodesOn(
   pack: CountryPack,
@@ -139,6 +146,9 @@ export function taxCodesOn(
   appliesTo?: 'sales' | 'purchases',
 ): PackTaxCodeInfo[] {
   checkDay(day);
+  if (appliesTo !== undefined && appliesTo !== 'sales' && appliesTo !== 'purchases') {
+    throw new TypeError(`appliesTo is sales, purchases or undefined: ${String(appliesTo)}`);
+  }
   return codesOn(pack, day, appliesTo);
 }
 
@@ -163,7 +173,9 @@ function hasKey(by: unknown, key: string): boolean {
  * and is valid on `day`; by `{ rateClass }` the first such code of category `S` with that rate
  * class. For another country, by `{ rateClass }`: a code `OSS_<CC>_<ABBR>` synthesized from
  * `pack.tax.foreign` when it has that country and rate class with a rate on `day` (DECISIONS.md,
- * T14CS06, on the abbreviations); by `{ category }` `null`. Anything else answers `null`. Throws
+ * T14CS06, on the abbreviations); by `{ category }` `null`. A country that is not `^[A-Z]{2}$`
+ * (`'de'`, `'DEU'`) has no code of another country, so every synthesized code matches
+ * `^[A-Z0-9_]{1,12}$`. Anything else answers `null`. Throws
  * `RangeError` for a malformed day at once, before any `find`; the `find` itself never throws.
  */
 export function findTaxCode(pack: CountryPack, day: string): DetermineInput['find'] {
@@ -184,6 +196,8 @@ export function findTaxCode(pack: CountryPack, day: string): DetermineInput['fin
       }
       return null;
     }
+    // Only a country code makes a code of at most 12 characters (`OSS_<CC>_<ABBR>`).
+    if (!COUNTRY.test(country)) return null;
     if (!hasKey(by, 'rateClass') || !Array.isArray(tax.foreign)) return null;
     const rateClass = (by as { rateClass: RateClass }).rateClass;
     if (!Object.hasOwn(OSS_ABBR, rateClass)) return null;
@@ -228,7 +242,8 @@ export function legalMentions(
 
 /**
  * Of the nexus rules of `region` in `pack.tax.nexus`, the one with the greatest `validFrom <= day`
- * (the first such in pack order on a tie); `null` when none. Throws `RangeError` for a malformed day.
+ * (the first such in pack order on a tie), a copy with `-0` thresholds answered as `0`; `null` when
+ * none. Throws `RangeError` for a malformed day.
  */
 export function nexusRule(pack: CountryPack, region: string, day: string): NexusRule | null {
   checkDay(day);
@@ -239,7 +254,13 @@ export function nexusRule(pack: CountryPack, region: string, day: string): Nexus
     if (r.region !== region || r.validFrom > day) continue;
     if (best === null || r.validFrom > best.validFrom) best = r;
   }
-  return best === null ? null : { ...best };
+  if (best === null) return null;
+  const rule = { ...best };
+  if (typeof rule.salesThreshold === 'number') rule.salesThreshold = zero(rule.salesThreshold);
+  if (typeof rule.transactionThreshold === 'number') {
+    rule.transactionThreshold = zero(rule.transactionThreshold);
+  }
+  return rule;
 }
 
 /** The report with the id `idOrKind`, else the first report of that kind, else `null`. */
@@ -265,7 +286,7 @@ export function form1099Threshold(pack: CountryPack, year: number): number | nul
     if (t.validFrom > end) continue;
     if (best === null || t.validFrom > best.validFrom) best = t;
   }
-  return best === null ? null : best.amount;
+  return best === null ? null : zero(best.amount);
 }
 
 /** The pack's defaults: from `locale` and `fiscalYear.defaultStartMonth` (1 when absent). */

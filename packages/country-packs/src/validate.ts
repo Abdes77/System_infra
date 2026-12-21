@@ -182,8 +182,8 @@ const TAX_ACCOUNT_MEMBERS = ['output', 'input', 'reverseOutput', 'reverseInput']
  *
  * | Code | Raised when |
  * | --- | --- |
- * | `not_plain_data` | anywhere: a function, symbol, bigint, `undefined`, non-finite number, an object whose prototype is not `Object.prototype` or `null` (class instance, `Date`, `Map`), a cycle. Checked first over the whole input; if any, only these issues are answered |
- * | `format` | the structure: root not an object; `format` not `1`; a required member missing; a member of the wrong JSON type; an unknown member (every object is closed); an empty list where P3 needs one (`countries`, `sources`, `codes`, `accounts`, `boxes`, `sum`, `periods`, `thresholds`, a layer's `foreign`); a value outside a list P3 writes inline (`appliesTo`, `sign`, `period`, `measure`, `combine`, `rounding`, `statementLayout`, `dateFormat`, `weekStart`, `creditNotes`, `regime`, `engine`, `provider`, schemes, seller and buyer field names, `supply`, `form`, report `periods`, `excludeMethods` outside `bank`, `card`, `cash`, `other`); a language map that is not an object of non-empty texts with `en` and keys like `en`, `sv`, `en-US`; `provider` missing on a `provider` engine or present on a `pack` engine; `version` not `^\d{4}-\d{2}-\d{2}(\.\d{1,3})?$`; a layer holding `locale`, `fiscalYear`, `chart`, `einvoice`, `exports`, or `tax` / `invoice` members beyond `LayerTaxSection` (`regime`, `foreign`, optional `codes`, `exemptions`, `taxClasses`) / `legalMentions`; a formula with no box named; conditions nested deeper than 10 |
+ * | `not_plain_data` | anywhere: a function, symbol, bigint, `undefined`, non-finite number, an object whose prototype is not `Object.prototype` or `null` (class instance, `Date`, `Map`), a cycle, objects and arrays nested deeper than 64 levels (at the 65th). Checked first over the whole input; if any, only these issues are answered |
+ * | `format` | the structure: root not an object; `format` not `1`; a required member missing; a member of the wrong JSON type; an unknown member (every object is closed); an empty list where P3 needs one (`countries`, `sources`, `codes`, `accounts`, `boxes`, `sum`, `periods`, `thresholds`, a layer's `foreign`); a value outside a list P3 writes inline (`appliesTo`, `sign`, `period`, `measure`, `combine`, `rounding`, `statementLayout`, `dateFormat`, `weekStart`, `creditNotes`, `regime`, `engine`, `provider`, schemes, seller and buyer field names, `supply`, `form`, report `periods`, `excludeMethods` outside `bank`, `card`, `cash`, `other`); a free text, language-map text or `url` holding a lone surrogate (not well-formed Unicode); a language map that is not an object of non-empty texts with `en` and keys like `en`, `sv`, `en-US`; `provider` missing on a `provider` engine or present on a `pack` engine; `version` not `^\d{4}-\d{2}-\d{2}(\.\d{1,3})?$`; a layer holding `locale`, `fiscalYear`, `chart`, `einvoice`, `exports`, or `tax` / `invoice` members beyond `LayerTaxSection` (`regime`, `foreign`, optional `codes`, `exemptions`, `taxClasses`) / `legalMentions`; a formula with no box named; conditions nested deeper than 10 |
  * | `id_shape` | pack `id` not `^[a-z]{2}$`; a country pack's id not its country in lower case; `extends` entries; tax `code` not `^[A-Z0-9_]{1,12}$`; account `number` not `^[0-9A-Za-z][0-9A-Za-z.\-]{0,19}$`; ids of chart, report, mention, exemption and tax class not `^[a-z0-9][a-z0-9-]{0,39}$`; `box` not `^[0-9A-Za-z]{1,8}$` |
  * | `country` | a country not `^[A-Z]{2}$`; a country pack without exactly one country; a `foreign` country of a layer not among its `countries`, or of a country pack equal to its own country (a resolved pack holds its layers' `foreign`, so `validatePack` accepts the member on a country pack; the registry refuses it in an unresolved one); `sellerCountry` in a condition |
  * | `currency`, `time_zone` | `locale.currency` fails `isCurrency`; `locale.timeZone` fails `isTimeZone` (`@erp/money`) |
@@ -208,8 +208,9 @@ const TAX_ACCOUNT_MEMBERS = ['output', 'input', 'reverseOutput', 'reverseInput']
  * | `unknown_region` | under regime `us_sales_tax` a region code outside `US_REGIONS`; a nexus `region` not in `tax.regions` |
  * | `layer_unknown`, `layer_cycle` | never by `validatePack` (it sees one pack); the registry raises them (T14CS05) |
  *
- * Nexus thresholds and 1099 amounts are safe integers from 0 (`format`); `sources[].url`, when
- * present, starts with `https://` (`format`).
+ * Nexus thresholds and 1099 amounts are safe integers from 0 (`format`; `-0`, which `JSON.parse`
+ * gives for `-0`, is the number zero and passes, and the lookups answer it as `0`); `sources[].url`,
+ * when present, starts with `https://` (`format`).
  *
  * Settled details (the table leaves them open; the T14CS03 report lists them): a missing member's
  * issue is at the member's path (`tax.provider`); a free text (source topic, region name, `sruCode`,
@@ -232,7 +233,7 @@ export function validatePack(data: unknown): PackIssue[] {
   };
   // The walk reads the plain copy, never `data` itself: an exotic object (a proxy) could answer the
   // walk differently from the plain-data check, or throw.
-  const copy = plainIssues(data, '', new Set<object>(), add);
+  const copy = plainIssues(data, '', new Set<object>(), 1, add);
   if (out.length > 0) return out;
   walkPack(copy, add);
   return out;
@@ -242,10 +243,24 @@ export function validatePack(data: unknown): PackIssue[] {
 // Plain data
 
 /**
+ * Objects and arrays nested deeper than this (the root is level 1) are `not_plain_data` at the
+ * first level beyond. A well-formed pack stays far below it (a condition nested 10 deep through
+ * `all` sits near level 25); the bound keeps the answer the same on every call stack size and its
+ * path short (T14CS08).
+ */
+const MAX_NESTING = 64;
+
+/**
  * Adds a `not_plain_data` issue for every part of `value` that is not plain data, and returns a
  * plain copy of it (each member read once, through its descriptor) for the walk.
  */
-function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add): unknown {
+function plainIssues(
+  value: unknown,
+  path: string,
+  stack: Set<object>,
+  level: number,
+  add: Add,
+): unknown {
   const type = typeof value;
   if (type === 'string' || type === 'boolean') return value;
   if (type === 'number') {
@@ -258,6 +273,10 @@ function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add)
   }
   if (value === null) return null;
   const obj = value as object;
+  if (level > MAX_NESTING) {
+    add(path, 'not_plain_data');
+    return null;
+  }
   if (stack.has(obj)) {
     add(path, 'not_plain_data');
     return null;
@@ -280,7 +299,7 @@ function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add)
         if (d === undefined || !('value' in d) || !d.enumerable) {
           add(at(path, i), 'not_plain_data');
           copy.push(null);
-        } else copy.push(plainIssues(d.value, at(path, i), stack, add));
+        } else copy.push(plainIssues(d.value, at(path, i), stack, level + 1, add));
       }
       return copy;
     }
@@ -302,7 +321,7 @@ function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add)
       }
       // defineProperty, so that an own `__proto__` member stays an ordinary member of the copy.
       Object.defineProperty(copy, key, {
-        value: plainIssues(d.value, dot(path, key), stack, add),
+        value: plainIssues(d.value, dot(path, key), stack, level + 1, add),
         enumerable: true,
         writable: true,
         configurable: true,
@@ -384,9 +403,17 @@ function string(v: unknown, path: string, add: Add): string | null {
   return null;
 }
 
-/** A free text: a non-empty string. */
+/** A code point that is a lone surrogate (`u` mode pairs the halves of an astral character). */
+const LONE_SURROGATE = /\p{Cs}/u;
+
+/** A string that is well-formed Unicode (no lone surrogate): it encodes as UTF-8 unchanged. */
+function wellFormed(s: string): boolean {
+  return !LONE_SURROGATE.test(s);
+}
+
+/** A free text: a non-empty, well-formed string. */
 function text(v: unknown, path: string, add: Add): string | null {
-  if (typeof v === 'string' && v.length > 0) return v;
+  if (typeof v === 'string' && v.length > 0 && wellFormed(v)) return v;
   add(path, 'format');
   return null;
 }
@@ -474,7 +501,7 @@ function languageMap(v: unknown, path: string, add: Add): void {
     keys.includes('en') &&
     keys.every((k) => {
       const t = v[k];
-      return LANGUAGE.test(k) && typeof t === 'string' && t.length > 0;
+      return LANGUAGE.test(k) && typeof t === 'string' && t.length > 0 && wellFormed(t);
     });
   if (!ok) add(path, 'format');
 }
@@ -605,7 +632,10 @@ function walkSources(v: unknown, add: Add): void {
     if (has(o, 'source')) text(get(o, 'source'), dot(p, 'source'), add);
     if (has(o, 'url')) {
       const url = string(get(o, 'url'), dot(p, 'url'), add);
-      if (url !== null && !(url.startsWith('https://') && url.length > 'https://'.length)) {
+      if (
+        url !== null &&
+        !(url.startsWith('https://') && url.length > 'https://'.length && wellFormed(url))
+      ) {
         add(dot(p, 'url'), 'format');
       }
     }

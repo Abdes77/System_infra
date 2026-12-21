@@ -50,6 +50,43 @@ function matches(selector: FigureSelector, figure: TaxFigure): boolean {
   return true;
 }
 
+function isStrings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === 'string');
+}
+
+/**
+ * `TypeError` unless `box` has the shape of a `BoxDef`: a `box` name, a `label` object, and either a
+ * `formula` of `add` and `subtract` lists of names, or `sign` `credit`/`debit` and a `sum` list of
+ * selectors (a `role` text and, when present, `categories`, `rateClasses`, `purchaseKinds` lists of
+ * texts). Without it a misspelt `sign` would answer the opposite sign, and a list written as a text
+ * would match by substring (`'SZ'.includes('S')`).
+ */
+function checkBox(box: unknown, i: number): void {
+  const bad = (what: string): never => {
+    throw new TypeError(`boxes[${i}]: ${what}`);
+  };
+  if (!isObject(box)) bad('not an object');
+  const b = box as Record<string, unknown>;
+  if (typeof b.box !== 'string') bad('box is not a text');
+  if (!isObject(b.label)) bad('label is not a language map');
+  if (Object.hasOwn(b, 'formula')) {
+    const f = b.formula;
+    if (!isObject(f) || !isStrings(f.add) || !isStrings(f.subtract)) {
+      bad('formula needs add and subtract lists of box names');
+    }
+    return;
+  }
+  if (b.sign !== 'credit' && b.sign !== 'debit') bad(`unknown sign ${String(b.sign)}`);
+  if (!Array.isArray(b.sum)) bad('sum is not a list of selectors');
+  for (const selector of b.sum as unknown[]) {
+    if (!isObject(selector) || typeof selector.role !== 'string') bad('a selector needs a role');
+    const sel = selector as Record<string, unknown>;
+    for (const key of ['categories', 'rateClasses', 'purchaseKinds']) {
+      if (sel[key] !== undefined && !isStrings(sel[key])) bad(`selector ${key} is not a list`);
+    }
+  }
+}
+
 /** Checked after every addition: a sum of safe integers is exact until it leaves the range. */
 function safe(value: number, box: string): number {
   if (!Number.isSafeInteger(value)) {
@@ -62,13 +99,14 @@ function safe(value: number, box: string): number {
 /**
  * Evaluates a tax return (design part 14, P5) on the ledger's tax figures.
  *
- * - `def` must be a `ReportDef` of kind `tax_return` with a known `rounding` (`TypeError`
- *   otherwise); `figures` an array of objects (`TypeError`); `currency` must pass `isCurrency`
+ * - `def` must be a `ReportDef` of kind `tax_return` with a known `rounding` and boxes of the
+ *   `BoxDef` shape, `sign` `credit` or `debit` included (`TypeError` otherwise); `figures` an
+ *   array of objects (`TypeError`); `currency` must pass `isCurrency`
  *   and every `amount` must be a safe integer (`RangeError` otherwise).
  * - A sum box adds every figure matched by at least one of its selectors, each figure once per
  *   box. A selector matches when `role` is equal and each list it has (`categories`,
  *   `rateClasses`, `purchaseKinds`, where a `null` purchase kind counts as `'none'`) contains the
- *   figure's value. `sign: 'credit'` negates the sum.
+ *   figure's value; an empty list matches no figure. `sign: 'credit'` negates the sum.
  * - `whole_units_toward_zero` truncates each sum box toward zero to a whole multiple of
  *   `10 ** currencyDigits(currency)`; the amount stays in minor units (SEK 1,000.50 = 100050
  *   answers 100000). `minor_units` does not round.
@@ -92,6 +130,9 @@ export function evaluateTaxReport(
   if (def.rounding !== 'whole_units_toward_zero' && def.rounding !== 'minor_units') {
     throw new TypeError(`unknown rounding of a tax return: ${String(def.rounding)}`);
   }
+  def.boxes.forEach((box: unknown, i: number) => {
+    checkBox(box, i);
+  });
   if (!Array.isArray(figures)) throw new TypeError('evaluateTaxReport needs an array of figures');
   if (typeof currency !== 'string' || !isCurrency(currency)) {
     throw new RangeError(`not a currency code: ${String(currency)}`);

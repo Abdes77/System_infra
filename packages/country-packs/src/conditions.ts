@@ -124,27 +124,43 @@ function walk(
 /**
  * Whether `cond` holds for `facts`. `all` of `[]` is true, `any` of `[]` false, `not` negates;
  * `{ fact, has }` is true when the fact's list contains the value; `{ fact, eq }` compares with
- * `===`. Facts are trusted as typed (the caller builds them); a condition that is none of the six
- * shapes (which `validatePack` refuses) throws `TypeError`. Pure: never changes its input.
+ * `===` (a value of the wrong type is simply unequal). Facts are trusted as typed (the caller
+ * builds them; members beyond `FACT_KEYS` are never read). Throws `TypeError` for a condition
+ * that is none of the six shapes (exactly the members of one of them), a combinator whose operand
+ * is not a list (`all`, `any`) or a condition (`not`), a fact outside `FACT_KEYS`, and nesting
+ * deeper than 10 (a cycle included), all of which `validatePack` refuses (T14CS08). Pure: never
+ * changes its input.
  */
 export function evaluateCondition(cond: Condition, facts: PackFacts): boolean {
-  const c = cond as unknown;
+  return holds(cond as unknown, facts, 1);
+}
+
+function holds(c: unknown, facts: PackFacts, depth: number): boolean {
   if (!isRecord(c)) throw new TypeError('a condition is an object');
-  if (Object.hasOwn(c, 'all')) {
-    return (member(c, 'all') as Condition[]).every((x) => evaluateCondition(x, facts));
+  if (depth > MAX_CONDITION_DEPTH) {
+    throw new TypeError(`a condition nested deeper than ${MAX_CONDITION_DEPTH}`);
   }
-  if (Object.hasOwn(c, 'any')) {
-    return (member(c, 'any') as Condition[]).some((x) => evaluateCondition(x, facts));
+  const keys = Object.keys(c);
+  const only = (...names: string[]): boolean =>
+    keys.length === names.length && names.every((n) => keys.includes(n));
+  if (only('all') || only('any')) {
+    const list = member(c, keys[0] as string);
+    if (!Array.isArray(list)) throw new TypeError(`${String(keys[0])} needs a list of conditions`);
+    return keys[0] === 'all'
+      ? list.every((x) => holds(x, facts, depth + 1))
+      : list.some((x) => holds(x, facts, depth + 1));
   }
-  if (Object.hasOwn(c, 'not')) return !evaluateCondition(member(c, 'not') as Condition, facts);
+  if (only('not')) return !holds(member(c, 'not'), facts, depth + 1);
+  if (!only('fact', 'has') && !only('fact', 'eq')) {
+    throw new TypeError('a condition is none of the six shapes');
+  }
   const fact = member(c, 'fact');
   if (typeof fact !== 'string' || !(FACT_KEYS as readonly string[]).includes(fact)) {
     throw new TypeError(`a condition names an unknown fact: ${String(fact)}`);
   }
   const value = (facts as unknown as Record<string, unknown>)[fact];
-  if (Object.hasOwn(c, 'has')) {
+  if (keys.includes('has')) {
     return Array.isArray(value) && (value as unknown[]).includes(member(c, 'has'));
   }
-  if (Object.hasOwn(c, 'eq')) return value === member(c, 'eq');
-  throw new TypeError('a fact condition has neither eq nor has');
+  return value === member(c, 'eq');
 }
