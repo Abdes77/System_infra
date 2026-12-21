@@ -460,5 +460,22 @@ check-in it created itself).
   `--reviewed` checks and the package's 2,196 tests exit 0 here. `Deploy: nothing`. Pull
   request 100 is open. Its facts from memory wait for a Swedish accountant (`docs/HUMAN_TODO.md`
   9.T14S-1 to 8). Running: T14E (closing merge of main).
+- 21 December 2026, 22:55 UTC: T14E reported "ready" on head 0c5f6e16 (14 of 16 steps;
+  `pnpm verify` exit 0 in 1,385 s with 50,520 passed, e2e 190, K1 to K7 run), holding main
+  70e8fbfc and not 94e5a6a5. Answered "main moved, merge again": by the side-by-side rule it
+  merges the head of pull request 100 (T14S, 8873bfe2). Read by the chain session on
+  0c5f6e16: migrations 1410 to 1412 only create tables, each key starts with `tenant_id` and
+  each table is protected (`tenant.legal_entities` also has DELETE revoked); nothing deleted;
+  no assertion of main removed (the table count goes from 48 to 51 restore tables, the
+  rehearsal test gains step 1415); `closureMove` is main's version; the two money feature keys
+  start off; eleven steps have an independent review on Opus recorded in
+  `autobuild/FABLE_OWED.md`. Deploy: CI runs `pnpm db:migrate`; the online step
+  `1415_money_default_entity` is run by hand afterwards like every online step
+  (`docs/HUMAN_TODO.md` 6.7), and until then `money.context` answers `defaultEntityId: null`
+  with USD, so nothing stops: no reason to hold the pull request. Sent back for one repair:
+  `AWAITING_SECTION_10` in `packages/api-contract/test/contract.test.ts` still excuses six
+  `money.*` procedures from section 10 of `docs/ARCHITECTURE.md`; the track adds the six rows
+  and empties the list before the pull request. Open for the pull request's body: the blocked
+  acceptance item (five suites of other tracks unrecorded on main too) and K6's shell reading.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
