@@ -4,7 +4,16 @@
   "started_at": "2026-12-19T03:15:44Z",
   "runner": "01LiNewyuCzDBDFi6j49XRs8",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T21CS02b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7066653ac054c916a798a7c95d774e7f86d48dee",
+    "issued": false,
+    "issued_at": "2026-12-21T22:02:17Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T21CS01": {
       "status": "done",
@@ -112,6 +121,70 @@
       "partial_work": "autobuild/failed/T21CS02a.patch",
       "reason": "it failed every attempt and its one rescue. Last failure: \"pnpm verify\" timed out after 1000s. Last output:",
       "blocked_at": "2026-12-19T08:30:40Z"
+    },
+    "T21CS02b": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T21CS03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS09d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS09e": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS09f": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS13a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS14a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS15a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21CS16a": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [

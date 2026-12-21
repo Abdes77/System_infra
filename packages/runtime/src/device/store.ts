@@ -21,7 +21,11 @@ import {
   type DeviceProfileRow,
   type EntryKind,
   type IndexItem,
+  OFFLINE_STORE,
+  QUEUE_STORE,
+  ROWS_STORE,
   type Sealed,
+  WORKSETS_STORE,
 } from './format.ts';
 import { openDb, req, transact, walk, walkKeys } from './idb.ts';
 
@@ -101,6 +105,21 @@ function upgrade(db: IDBDatabase, oldVersion: number): void {
     const entries = db.createObjectStore(ENTRIES, { keyPath: ['profile', 'key'] });
     entries.createIndex(BY_USE, ['profile', 'usedAt']);
   }
+  // Part 21 (docs/design/part-21.md 3.2): four stores beside T13A's, whose rows stay as they are.
+  if (oldVersion < 2) {
+    db.createObjectStore(OFFLINE_STORE, { keyPath: 'profile' });
+    db.createObjectStore(QUEUE_STORE, { keyPath: ['profile', 'seq'] });
+    db.createObjectStore(WORKSETS_STORE, { keyPath: ['profile', 'typeId'] });
+    db.createObjectStore(ROWS_STORE, { keyPath: ['profile', 'typeId', 'chunk'] });
+  }
+}
+
+/**
+ * The page's one connection to `erp-device`, opened on first use. The offline modules
+ * (`src/offline-app`) use it too: a page never opens a second one.
+ */
+export function deviceDatabase(): Promise<IDBDatabase> {
+  return database();
 }
 
 /** The page's one connection to `erp-device`, opened on first use. */
