@@ -369,5 +369,18 @@ check-in it created itself).
   head, and a trial merge of main into the heads of pull requests 92 (d6b2a22b) and 94
   (5adb1401) changes no file, so neither merges again; their checks, running since 14:55 and
   15:00, stand. T14K still waits for T14E.
+- 21 December 2026, 15:37 UTC: pull request 92 was green on d6b2a22b in both jobs and is
+  merged into main as 00e3c455 (the two repair sessions answered "done"). Main's tree is the
+  tree of that head, and a trial merge into pull request 94's head changes nothing. Pull
+  request 94 (T18P, head 5adb1401), run 50828318755: `e2e` green; `verify` red on three tests
+  outside `packages/ledger`, all of them reading the wall clock on a slow runner (test phase
+  1,812 s): `packages/db/test/tx-limit.test.ts` (a transaction meant to be in time took 340 ms
+  against 300 ms), `packages/jobs/test/tenant-drain.test.ts` TK4 (p95 wait 3,527 ms against
+  3,000 ms) and `tools/domains/test/backfill.test.ts` (5 s). The 4,000 rules file ran alone in
+  2.3 s there, and KINB9 read 7,757 ms. The one re-run of the failed job is used. A third
+  repair session (session_01Mqro96KnLYH2Y3F4TKCPSQ, branch `claude/chain-c-test-repairs-2`
+  from main 00e3c455) takes those three by cause, measured first, by the rules of
+  `docs/HOWTO.md`, with an independent review. If pull request 94's re-run is red again on
+  tests it does not touch, it gets one comment and waits for a new head.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
