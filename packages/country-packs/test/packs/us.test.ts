@@ -1,13 +1,15 @@
 // The United States pack: the tax section (T14US02): codes, regions, tax classes, defaults and the
 // header, checked with `validatePack` and the lookups; the chart `us-gaap-starter` (T14US01); the
-// economic-nexus rules (T14US03).
+// economic-nexus rules (T14US03); the reports (T14US04).
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_ROLE_KEYS,
   findTaxCode,
+  form1099Threshold,
   nexusRule,
   REPORT_LINE_KEYS,
   REPORT_LINE_KINDS,
+  reportOf,
   taxCodesOn,
   US_REGIONS,
   validatePack,
@@ -505,5 +507,69 @@ describe('us pack: nexus', () => {
     const topics = US_PACK.sources.map((s) => s.topic).filter((t) => /nexus/i.test(t));
     expect(topics.length).toBeGreaterThan(0);
     for (const t of topics) expect(t).toMatch(/^economic nexus/);
+  });
+});
+
+describe('us pack: reports', () => {
+  it('passes validatePack with no problem', () => {
+    expect(validatePack(US_PACK)).toEqual([]);
+  });
+
+  it('names exactly the two reports, in order', () => {
+    expect(US_PACK.reports?.map((r) => [r.id, r.kind])).toEqual([
+      ['us-sales-tax-due', 'jurisdiction_summary'],
+      ['us-1099-nec', 'vendor_1099'],
+    ]);
+  });
+
+  it('answers the sales tax report by id and by kind', () => {
+    const byId = reportOf(US_PACK, 'us-sales-tax-due');
+    expect(byId).toEqual(reportOf(US_PACK, 'jurisdiction_summary'));
+    expect(byId).toMatchObject({
+      kind: 'jurisdiction_summary',
+      name: { en: 'Sales tax due by jurisdiction' },
+      periods: ['month', 'quarter', 'year'],
+    });
+  });
+
+  it('answers the 1099 report by id and by kind', () => {
+    const byId = reportOf(US_PACK, 'us-1099-nec');
+    expect(byId).toEqual(reportOf(US_PACK, 'vendor_1099'));
+    expect(byId).toMatchObject({ id: 'us-1099-nec', kind: 'vendor_1099', form: 'nec' });
+    expect(reportOf(US_PACK, 'tax_return')).toBeNull();
+  });
+
+  it('leaves card payments out of the 1099 totals', () => {
+    const report = reportOf(US_PACK, 'us-1099-nec');
+    if (report === null || report.kind !== 'vendor_1099') throw new Error('no 1099 report');
+    expect(report.excludeMethods).toEqual(['card']);
+  });
+
+  it('dates the 1099 threshold: none before 2020, 600 dollars to 2025, 2,000 from 2026', () => {
+    expect(form1099Threshold(US_PACK, 2019)).toBeNull();
+    expect(form1099Threshold(US_PACK, 2020)).toBe(60000);
+    expect(form1099Threshold(US_PACK, 2025)).toBe(60000);
+    expect(form1099Threshold(US_PACK, 2026)).toBe(200000);
+  });
+
+  it('keeps its thresholds in date order, one per validFrom day', () => {
+    const report = reportOf(US_PACK, 'vendor_1099');
+    if (report === null || report.kind !== 'vendor_1099') throw new Error('no 1099 report');
+    expect(report.thresholds).toEqual([
+      { validFrom: '2020-01-01', amount: 60000 },
+      { validFrom: '2026-01-01', amount: 200000 },
+    ]);
+  });
+
+  it('answers a copy, so the frozen pack stays unchanged', () => {
+    const report = reportOf(US_PACK, 'us-1099-nec');
+    expect(Object.isFrozen(report)).toBe(false);
+    expect(isDeepFrozen(US_PACK.reports)).toBe(true);
+  });
+
+  it('lists a source for the 1099 threshold', () => {
+    const entry = US_PACK.sources.find((s) => s.topic === 'Form 1099-NEC threshold');
+    expect(entry).toBeDefined();
+    expect(entry?.readOn).toBe(US_PACK.checkedOn);
   });
 });
