@@ -1,9 +1,11 @@
 // The United States pack: the tax section (T14US02): codes, regions, tax classes, defaults and the
-// header, checked with `validatePack` and the lookups; the chart `us-gaap-starter` (T14US01).
+// header, checked with `validatePack` and the lookups; the chart `us-gaap-starter` (T14US01); the
+// economic-nexus rules (T14US03).
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_ROLE_KEYS,
   findTaxCode,
+  nexusRule,
   REPORT_LINE_KEYS,
   REPORT_LINE_KINDS,
   taxCodesOn,
@@ -66,7 +68,8 @@ describe('us pack: tax section', () => {
     expect(tax.engine).toBe('provider');
     expect(tax.provider).toBe('stripe_tax');
     expect(tax.registrationSchemes).toEqual(['us_sales_tax']);
-    expect(tax.nexus).toBeUndefined();
+    // T14US03 adds the nexus rules; the block `us pack: nexus` checks them.
+    expect(tax.nexus?.length).toBeGreaterThan(0);
   });
 
   it('has the three codes and none has rates', () => {
@@ -347,5 +350,160 @@ describe('us pack: chart', () => {
 
   it('lists the chart of accounts in the sources', () => {
     expect(US_PACK.sources.some((s) => s.topic === 'chart of accounts')).toBe(true);
+  });
+});
+
+const NO_SALES_TAX = ['AK', 'DE', 'MT', 'NH', 'OR'];
+const TAXED = (tax.regions ?? []).filter((r) => r.salesTax).map((r) => r.code);
+const nexus = tax.nexus ?? [];
+
+/** The rule in force on `day`, failing the test when there is none. */
+function ruleOn(region: string, day: string) {
+  const rule = nexusRule(US_PACK, region, day);
+  if (rule === null) throw new Error(`no nexus rule for ${region} on ${day}`);
+  return rule;
+}
+
+/** [sales threshold in dollars, transaction count, combine] of a rule. */
+function terms(region: string, day: string): [number | null, number | null, string] {
+  const r = ruleOn(region, day);
+  return [
+    r.salesThreshold === null ? null : r.salesThreshold / 100,
+    r.transactionThreshold,
+    r.combine,
+  ];
+}
+
+describe('us pack: nexus', () => {
+  it('keeps the pack valid for validatePack with the nexus rules', () => {
+    expect(validatePack(US_PACK)).toEqual([]);
+    expect(isDeepFrozen(tax.nexus)).toBe(true);
+  });
+
+  it('has rules for exactly the 47 regions with sales tax, sorted by region then validFrom', () => {
+    expect(TAXED.length).toBe(47);
+    expect([...new Set(nexus.map((r) => r.region))]).toEqual(TAXED);
+    for (let i = 1; i < nexus.length; i++) {
+      const a = nexus[i - 1];
+      const b = nexus[i];
+      if (a === undefined || b === undefined) throw new Error('hole in tax.nexus');
+      if (a.region === b.region) expect(a.validFrom < b.validFrom).toBe(true);
+      else expect(a.region < b.region).toBe(true);
+    }
+  });
+
+  it('answers a rule for every region with sales tax and none for the five without', () => {
+    for (const region of TAXED) {
+      for (const day of ['2026-12-21', '2099-12-31']) {
+        expect([region, day, nexusRule(US_PACK, region, day) !== null]).toEqual([
+          region,
+          day,
+          true,
+        ]);
+      }
+    }
+    for (const region of NO_SALES_TAX) {
+      expect(nexus.some((r) => r.region === region)).toBe(false);
+      expect(nexusRule(US_PACK, region, '2026-12-21')).toBeNull();
+      expect(nexusRule(US_PACK, region, '2099-12-31')).toBeNull();
+    }
+  });
+
+  it('keeps every threshold whole, positive and coherent with combine', () => {
+    for (const r of nexus) {
+      const where = `${r.region} ${r.validFrom}`;
+      expect([where, r.validFrom >= '2017-01-01']).toEqual([where, true]);
+      expect([where, r.salesThreshold === null && r.transactionThreshold === null]).toEqual([
+        where,
+        false,
+      ]);
+      if (r.salesThreshold !== null) {
+        expect(Number.isSafeInteger(r.salesThreshold)).toBe(true);
+        expect([where, r.salesThreshold > 0, r.salesThreshold % 100]).toEqual([where, true, 0]);
+      }
+      if (r.transactionThreshold !== null) {
+        expect(Number.isSafeInteger(r.transactionThreshold)).toBe(true);
+        expect([where, r.transactionThreshold > 0]).toEqual([where, true]);
+      } else {
+        expect([where, r.combine]).toEqual([where, 'or']);
+      }
+    }
+  });
+
+  it('answers the CA, TX and NY rules of 2026-12-21', () => {
+    expect(terms('CA', '2026-12-21')).toEqual([500_000, null, 'or']);
+    expect(terms('TX', '2026-12-21')).toEqual([500_000, null, 'or']);
+    expect(terms('NY', '2026-12-21')).toEqual([500_000, 100, 'and']);
+    expect(ruleOn('CA', '2026-12-21').salesThreshold).toBe(50_000_000);
+    expect(ruleOn('TX', '2026-12-21').period).toBe('rolling_12_months');
+    expect(ruleOn('NY', '2026-12-21').period).toBe('previous_four_quarters');
+  });
+
+  it('answers the amounts and counts in force on 2026-12-21', () => {
+    const withCount = ['AR', 'CT', 'DC', 'GA', 'HI', 'MD', 'MI', 'MN', 'NE', 'NJ', 'NV'];
+    withCount.push('OH', 'PR', 'RI', 'VA', 'VT', 'WV');
+    for (const region of TAXED) {
+      const [amount, count, combine] = terms(region, '2026-12-21');
+      let expected = 100_000;
+      if (['CA', 'NY', 'TX'].includes(region)) expected = 500_000;
+      if (['AL', 'MS'].includes(region)) expected = 250_000;
+      expect([region, amount]).toEqual([region, expected]);
+      if (region === 'NY') continue;
+      expect([region, count, combine]).toEqual([
+        region,
+        withCount.includes(region) ? 200 : null,
+        region === 'CT' ? 'and' : 'or',
+      ]);
+    }
+  });
+
+  it('answers the old row the day before a dated change and the new one from its day', () => {
+    // [region, validFrom of the new row, old [amount, count, combine], new one]
+    const changes: [string, string, ReturnType<typeof terms>, ReturnType<typeof terms>][] = [
+      ['SD', '2023-07-01', [100_000, 200, 'or'], [100_000, null, 'or']],
+      ['IN', '2024-01-01', [100_000, 200, 'or'], [100_000, null, 'or']],
+      ['WY', '2024-07-01', [100_000, 200, 'or'], [100_000, null, 'or']],
+      ['NC', '2024-07-01', [100_000, 200, 'or'], [100_000, null, 'or']],
+      ['UT', '2025-07-01', [100_000, 200, 'or'], [100_000, null, 'or']],
+      ['IL', '2026-01-01', [100_000, 200, 'or'], [100_000, null, 'or']],
+      ['NY', '2019-06-24', [300_000, 100, 'and'], [500_000, 100, 'and']],
+      ['AZ', '2020-01-01', [200_000, null, 'or'], [150_000, null, 'or']],
+      ['AZ', '2021-01-01', [150_000, null, 'or'], [100_000, null, 'or']],
+      ['MA', '2019-10-01', [500_000, 100, 'and'], [100_000, null, 'or']],
+    ];
+    for (const [region, from, before, after] of changes) {
+      const day = new Date(`${from}T00:00:00Z`);
+      const prev = new Date(day.getTime() - 86_400_000).toISOString().slice(0, 10);
+      const next = new Date(day.getTime() + 86_400_000).toISOString().slice(0, 10);
+      expect([region, prev, terms(region, prev)]).toEqual([region, prev, before]);
+      expect([region, from, terms(region, from)]).toEqual([region, from, after]);
+      expect([region, next, terms(region, next)]).toEqual([region, next, after]);
+      expect(ruleOn(region, from).validFrom).toBe(from);
+    }
+  });
+
+  it('answers null before the first row of a region', () => {
+    for (const region of TAXED) {
+      const first = nexus.find((r) => r.region === region);
+      if (first === undefined) throw new Error(`no nexus rule for ${region}`);
+      const day = new Date(`${first.validFrom}T00:00:00Z`);
+      const prev = new Date(day.getTime() - 86_400_000).toISOString().slice(0, 10);
+      expect([region, nexusRule(US_PACK, region, prev)]).toEqual([region, null]);
+      expect(ruleOn(region, first.validFrom).validFrom).toBe(first.validFrom);
+    }
+    expect(nexusRule(US_PACK, 'CA', '2019-03-31')).toBeNull();
+    expect(nexusRule(US_PACK, 'TX', '2019-09-30')).toBeNull();
+  });
+
+  it('answers a copy, so the frozen pack stays unchanged', () => {
+    const rule = ruleOn('CA', '2026-12-21');
+    expect(Object.isFrozen(rule)).toBe(false);
+    expect(rule).toEqual(nexus.find((r) => r.region === 'CA'));
+  });
+
+  it('lists its sources under topics that start with "economic nexus"', () => {
+    const topics = US_PACK.sources.map((s) => s.topic).filter((t) => /nexus/i.test(t));
+    expect(topics.length).toBeGreaterThan(0);
+    for (const t of topics) expect(t).toMatch(/^economic nexus/);
   });
 });

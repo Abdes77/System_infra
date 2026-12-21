@@ -3,7 +3,7 @@
   "id": "us",
   "kind": "country",
   "countries": ["US"],
-  "version": "2026-12-21.1",
+  "version": "2026-12-21.2",
   "checkedOn": "2026-12-21",
   "name": { "en": "United States" },
   "sources": [
@@ -29,6 +29,19 @@
     {
       "topic": "chart of accounts",
       "source": "The usual US small-business chart layout with four-digit classes (1000 assets to 9000 income tax); account names written for this platform",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    },
+    {
+      "topic": "economic nexus: 45 states and DC, thresholds in force in 2026 (cross-check)",
+      "source": "The economic-nexus table and its research notes (docs/research-2026-07.md, compiled from state revenue departments, the Sales Tax Institute guide of May 2026 and Avalara's tracker of April 2026) in the npm package @classytic/us-tax 0.1.1 (MIT), read as data; nothing copied",
+      "url": "https://www.npmjs.com/package/@classytic/us-tax",
+      "readOn": "2026-12-21",
+      "note": "state revenue department pages were not reachable; the amounts, counts and the count tests dropped by SD, LA, IN, NC, WY, UT, IL and KY were compared with this table; Puerto Rico is not in it"
+    },
+    {
+      "topic": "economic nexus: all states, DC and PR, start days, earlier versions, periods and measures",
+      "source": "State revenue departments (economic nexus notices and remote seller pages)",
       "readOn": "2026-12-21",
       "note": "from memory"
     }
