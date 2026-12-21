@@ -11,7 +11,7 @@
 // another process sees it within 30 s.
 import type { LocalizedText } from '@erp/config';
 import type { TenantDb } from '@erp/db';
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
 import type { MiddlewareHandler } from 'hono';
 import { type TtlCache, ttlCache } from '../middleware/cache.ts';
 import { errorResponse } from '../middleware/errors.ts';
@@ -130,6 +130,9 @@ export function portalStateStage(deps: PortalStateDeps): MiddlewareHandler<Porta
     const tenant = c.get('host')?.tenant;
     if (!tenant) return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
     const runtime = await deps.runtime.get(tenant.id);
+    // The tenant's own cap on database work (`db.concurrent`, `limits.enforce`; tenancy §4.1),
+    // before the first transaction of the request, as the member API sets it.
+    setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(runtime?.limits ?? {}));
     if (runtime?.status !== 'active')
       return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
     if (!runtime.features.includes('portal'))
