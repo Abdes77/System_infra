@@ -4,17 +4,7 @@
   "started_at": "2026-12-18T15:10:00Z",
   "runner": "01LiNex3fWLfHhJPGwXzPp15",
   "lean": true,
-  "current": {
-    "id": "T12DS06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "09059357f8c99a35b325bb675241b3d545f97ef6",
-    "issued": true,
-    "issued_at": "2026-12-21T23:04:46Z",
-    "idle": 0,
-    "review_try": 2,
-    "built": "b9c7b07971933e028719fa3a058572f73f497c11"
-  },
+  "current": null,
   "steps": {
     "T12DS01": {
       "status": "done",
@@ -100,8 +90,13 @@
       "review": "applied"
     },
     "T12DS06": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T23:36:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "note": "closed for verify timing only (owner rule 18 Dec)"
     },
     "T12DS07a": {
       "status": "todo",
@@ -159,15 +154,5 @@
   ],
   "watchdog": "trig_01BDX6snUotAiNAoKoKSnYmY",
   "runner_started_at": "2026-12-18T15:10:04Z",
-  "last_failure": {
-    "id": "T12DS06",
-    "phase": "review",
-    "attempt": 2,
-    "review_try": 1,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ce the security notice email 318ms\n   ✓ signing in with the password (3)\n     ✓ works on a tenant host whose policy accepts it and on the platform address; the session records {password} 459ms\n   ✓ setting a password ends every session of the person (1)\n     ✓ sessions on every host, by code and by password, are gone; their cookies sign in nothing 806ms\n   ✓ the rules of a new password (1)\n     ✓ 12 to 128 characters, not the address nor its local part; a refusal does not spend the code 601ms\n   ✓ the limits (2)\n     ✓ a right password forgets the wrong tries before it: ten wrong ones after it are still checked 2717ms\n   ✓ nothing is logged (1)\n     ✓ no password, code or hash reaches the console on any password route 518ms\n ✓ |node-isolated| packages/server/test/workflows/schedules.test.ts (11 tests) 6086ms\n   ✓ a daily schedule at 09:00 (3)\n     ✓ Europe/Stockholm fires once a day over three days, at 09:00 across the spring change 530ms\n   ✓ a publish (4)\n     ✓ with another hour cancels the old job and arms the new time; others keep their job 1009ms\n     ✓ that disables or removes a workflow deletes its row and cancels its job 509ms\n     ✓ arms anew from now an unchanged workflow whose job is no longer pending 510ms\n     ✓ while workflows.schedule is off arms it; the fire starts nothing and arms the next time 669ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T12DS06.review.2.r1.log",
-    "no_report": false,
-    "at": "2026-12-21T23:04:46Z"
-  },
   "taken_over_at": "2026-12-21T21:21:30Z"
 }
