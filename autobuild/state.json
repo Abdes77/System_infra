@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-09T14:14:38Z",
   "runner": "01Mqro967382VoTuHUdQwP4f",
   "lean": true,
@@ -138,5 +138,6 @@
     "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… > shows each setting in declaration order with its default, preset and tenant source, and an invalid stored row as an issue\nsettings.module.invalid_value {\n  tenantId: '01a29793-2fc7-7281-b8cd-0a1a6c98533a',\n  module: 'tsets05_view_2397a27523_1',\n  key: 'reply.ratio',\n  layer: 'tenant',\n  reason: 'invalid_value',\n  codes: [ 'invalid_type' ]\n}\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/files/seams.test.ts (2 tests) 2995ms\n   ✓ the file seams of track T03 (2)\n     ✓ a record the job records.links.apply deletes by a cascade rule lets go of its files; a record it clears keeps them 1820ms\n ✓ |node-isolated| packages/server/test/procedures/settings-module.test.ts (11 tests) 2566ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/auth/signin-methods.test.ts (21 tests) 3455ms\n   ✓ the client API entry (1)\n     ✓ refuses to start with GOOGLE_OIDC_DISCOVERY_URL set and APP_ENV=production 3443ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/procedures/workflow-hooks.test.ts (8 tests) 2804ms\n ✓ |node-isolated| packages/server/test/workflows/retention.test.ts (10 tests) 2952ms\n   ✓ workflows.cleanup: slices (1)\n     ✓ 2,500 old step runs take three runs, the first two answering again 301ms",
     "log": "autobuild/logs/T15VS09.build.4.log",
     "at": "2026-12-21T07:49:04Z"
-  }
+  },
+  "finished_at": "2026-12-21T11:10:25Z"
 }
