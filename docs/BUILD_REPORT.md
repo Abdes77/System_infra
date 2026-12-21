@@ -3689,7 +3689,6 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
 
-<<<<<<< HEAD
 ## Final build, track T15V
 
 Track T15V added the two vendor adapters of invoicing in `packages/server/src/adapters/`: `vies.ts` (the check of an EU
@@ -3747,7 +3746,6 @@ region (item 9.T15V-1).
 Open owner items: item 1.T15V-1 (the Peppol access-point account, planned Storecove) and item 5.T15V-1 (its
 variables). Open control: T15S must register only the tenant's own legal entity as `peppolId`
 (`docs/THREAT_MODEL.md`).
-=======
 ## Final build, track T15J
 
 Track T15J added two files to `packages/tax` (`@erp/tax`): `src/sale.ts` with `determineSaleTax`, which
@@ -3800,7 +3798,6 @@ and a registration counted only when the caller passes it (the function has no c
 
 The track adds no security finding.
 
->>>>>>> origin/main
 ## Final build, track T16V
 
 Track T16V added `packages/stock` (`@erp/stock`): the pure code for the value of stock. It holds the
