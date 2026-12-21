@@ -3,7 +3,8 @@
 // NOT_FOUND and leave B's row as it was; `money.context` and `money.entities.list` in A name no
 // entity of B. Case 8 and the list part of case 6 (same world): `money.rates.remove` in A with B's
 // key is NOT_FOUND and B's row is unchanged; B's manual USD to SEK rate of 99 never appears in A's
-// `money.rates.list`. Case 7 (same world, a fake platform): the rate source asked for A, then for
+// `money.rates.list` or `money.rates.table`, and A's `records.totals` with `convert` on B's day of
+// that rate uses A's own rate (T14ES10; A's shared type gets a money field for it). Case 7 (same world, a fake platform): the rate source asked for A, then for
 // B, and in the reverse order, in one process: B's answer is the reference rate, never A's manual
 // rate, and the cache shared by both sources names no tenant. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
@@ -18,7 +19,9 @@
 // every row on a day of its band.
 import './faults.ts';
 import { readFileSync } from 'node:fs';
+import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { type FxRateItem, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { getEntity } from '@erp/records/entities';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -33,6 +36,7 @@ import {
   referenceRateCacheEntries,
 } from '../../src/money/rates.ts';
 import { testApp } from '../../src/testing.ts';
+import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import {
   FX_BAND,
   FX_FETCH_BUDGET_MS,
@@ -53,6 +57,7 @@ import { changed, createWorld, fingerprint, leaksOf, refresh, type World } from 
 const migrator = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 const asClient = platformApi('client');
+const seedActor = { userId: null, staffId: null, requestId: 'k1-part-14-seed' };
 const app = testApp();
 /** One world for the cases that need one (2, 4 and 5), built once. */
 let built: Promise<World> | undefined;
@@ -416,6 +421,107 @@ describe('part 14: the manual rates with keys of another tenant', () => {
         expect(emptied.status, JSON.stringify(emptied.data)).toBe(200);
       }
     }
+  });
+
+  it("part 14 case 6 (totals): B's manual USD to SEK rate of 99 is never used by A's converted totals of that day", async () => {
+    // A's shared type gets a money field (published in A only) and two records: 10.00 USD and
+    // 5.00 SEK. A's own USD to SEK rate is 10.5 on 2026-01-05; B's is 99 on 2026-01-06.
+    const day = w.b.ids.manualRateDay;
+    expect(day > w.a.ids.manualRateDay).toBe(true);
+    const fieldId = newId();
+    const draft = await getDraft(w.a.db);
+    const view = await applyDraftOps(w.a.db, seedActor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [
+        {
+          op: 'add',
+          object: {
+            id: fieldId,
+            kind: 'field',
+            key: 'x_k1_money',
+            body: {
+              typeId: w.a.ids.sharedTypeId,
+              type: 'money',
+              name: { en: 'x_k1_money' },
+              order: 92,
+            },
+          },
+        },
+      ] as never,
+    });
+    const versions = await listVersions(w.a.db);
+    await publish(w.a.db, seedActor, {
+      baseVersion: Math.max(...versions.map((v) => v.version)),
+      expectedRev: view.rev,
+    });
+    const published = (await defaultSchemaOf(w.a.ids.tenantId)).types
+      .find((t) => t.id === w.a.ids.sharedTypeId)
+      ?.fields.find((f) => f.key === 'x_k1_money');
+    expect(published?.type, 'the money field of A').toBe('money');
+    const money = published?.id as string;
+    // The field is new: only the two records made here have a value in it.
+    const typeId = w.a.ids.sharedTypeId;
+    for (const value of [
+      { amount: 1000, currency: 'USD' },
+      { amount: 500, currency: 'SEK' },
+    ]) {
+      const made = await asA('records.create', {
+        typeId,
+        values: { [w.a.ids.nameFieldId]: 'k1 money', [money]: value },
+      });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+    }
+    type Totals = {
+      groups: { values: { currency: string; amount: number }[][] }[];
+      conversion: {
+        rates: Record<string, { rate: string; day: string; source: string }>;
+        missing: string[];
+      };
+    };
+    const totals = (currency: string) =>
+      asA('records.totals', {
+        typeId,
+        measures: [{ fn: 'sum', field: money }],
+        convert: { currency, day },
+      });
+
+    const toSek = await totals('SEK');
+    expect(toSek.status, JSON.stringify(toSek.data)).toBe(200);
+    expect(leaksOf(toSek.data, w.b), 'B in the answer').toEqual([]);
+    const sek = toSek.data as Totals;
+    // 10.00 USD at A's 10.5 is 105.00 SEK, plus 5.00 SEK; at B's 99 it would be 995.00 SEK.
+    expect(sek.groups[0]?.values[0]).toEqual([{ currency: 'SEK', amount: 11_000 }]);
+    expect(sek.conversion.rates.USD).toMatchObject({
+      rate: '10.5',
+      day: w.a.ids.manualRateDay,
+      source: 'manual',
+    });
+    expect(sek.conversion.day).toBe(day);
+    expect(JSON.stringify(sek.conversion.rates)).not.toContain('99');
+    expect(JSON.stringify(sek.conversion.rates)).not.toContain(day);
+
+    const toUsd = await totals('USD');
+    expect(toUsd.status, JSON.stringify(toUsd.data)).toBe(200);
+    expect(leaksOf(toUsd.data, w.b), 'B in the answer').toEqual([]);
+    const usd = toUsd.data as Totals;
+    // 5.00 SEK at 1 / 10.5 is 0.48 USD (0.476…), plus 10.00 USD; at 1 / 99 it would be 0.05.
+    expect(usd.groups[0]?.values[0]).toEqual([{ currency: 'USD', amount: 1048 }]);
+    expect(usd.conversion.rates.SEK).toMatchObject({
+      day: w.a.ids.manualRateDay,
+      source: 'manual',
+    });
+    expect(usd.conversion.rates.SEK?.rate.startsWith('0.0952380952')).toBe(true);
+
+    // The control: B's rate of 99 on that day is there for B.
+    const ofB = await callAs(
+      app,
+      { host: w.b.ids.host, cookie: w.b.owner.cookie },
+      'money.rates.list',
+      { base: 'USD', quote: 'SEK', from: day, to: day },
+    );
+    expect((ofB.data as { rates: { rate: string; day: string }[] }).rates).toEqual([
+      expect.objectContaining({ rate: '99', day }),
+    ]);
   });
 });
 

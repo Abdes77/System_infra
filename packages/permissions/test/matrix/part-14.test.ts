@@ -5,18 +5,28 @@
 //
 // The set-up is shared by the steps of part 14 that add procedures (T14ES06, T14ES08, T14ES10):
 // they add a row to `ADMIN_ROWS` or `MEMBER_ROWS` (and the feature key to `PART_14_KEYS` when
-// it is new), and their own cases below. Two workspaces on the CRM template: `granted`, with every
+// it is new), and their own cases below. Case 2 (T14ES10, its own describe at the end, with a
+// workspace of its own): `records.totals` with `convert` over a money field hidden for a role, a
+// row rule and the currencies `conversion.rates` names; the `not_available` row of case 1 is in
+// case 1's describe. Two workspaces on the CRM template: `granted`, with every
 // key of `PART_14_KEYS` on through an override, and `bare`, with none of them (they are in no
 // plan). Each has a default legal entity. The server's test helpers are imported by relative path.
+import type { ConfigObject } from '@erp/config';
 import { withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../../server/src/testing.ts';
 import {
+  AMOUNT,
   answer,
   crmWorkspace,
+  DEAL,
   type Member,
+  NAME,
+  PROBABILITY,
   ROLE_NAMES,
+  STAGE,
   type Workspace,
 } from '../../../server/test/procedures/support.ts';
 
@@ -116,8 +126,8 @@ async function grantAll(tenantId: string): Promise<void> {
   });
 }
 
-async function workspace(on: boolean): Promise<K2Workspace> {
-  const ws = await crmWorkspace();
+async function workspace(on: boolean, extra: ConfigObject[] = []): Promise<K2Workspace> {
+  const ws = await crmWorkspace('standard', extra);
   if (on) await grantAll(ws.tenantId);
   const entity = await ensureDefaultEntity(ws.db, seedActor, { name: 'K2 company' });
   return { ...ws, entityId: entity.id };
@@ -228,6 +238,233 @@ describe('part 14 K2 case 1: who may call the money procedures', () => {
           'timeZone',
         ].sort(),
       );
+    }
+  });
+});
+
+describe('part 14 K2 case 1: records.totals with convert needs money.currencies', () => {
+  const query = { typeId: DEAL, measures: [{ fn: 'count' }], convert: {} };
+
+  it('part 14 K2 case 1: records.totals with convert without money.currencies is not_available', async () => {
+    for (const m of [bare.members.admin, ...plainMembers(bare)]) {
+      const res = await answer<{ code?: string; data?: { issues?: unknown } }>(
+        app.as(m.session, bare.host).call('records.totals', query),
+      );
+      expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(422);
+      expect(res.data.code, m.role).toBe('VALIDATION');
+      expect(res.data.data?.issues, m.role).toEqual([{ path: 'convert', code: 'not_available' }]);
+      // Without `convert` the same total is answered.
+      const { convert: _, ...plain } = query;
+      const ok = await answer(app.as(m.session, bare.host).call('records.totals', plain));
+      expect(ok.status, m.role).toBe(200);
+    }
+    // The control: with the feature on, the same call is answered.
+    const own = await answer(
+      app.as(granted.members.viewer.session, granted.host).call('records.totals', query),
+    );
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+  });
+});
+
+/** A role of case 2: reads the deals in stage `won` only, every field of them. */
+const WON_ONLY_ROLE = '0190f300-0000-7000-8000-000000014002';
+const wonOnly: ConfigObject = {
+  id: WON_ONLY_ROLE,
+  kind: 'role',
+  key: 'x_k2_won_only',
+  rev: 1,
+  body: {
+    name: { en: 'Won deals only' },
+    grants: {},
+    rules: {
+      [DEAL]: {
+        read: {
+          allow: true,
+          when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
+        },
+      },
+    },
+  },
+} as ConfigObject;
+
+describe('part 14 K2 case 2: converted totals under hidden fields and row rules', () => {
+  /** A day no reference rate run reaches: the manual rates set here are the only ones on it. */
+  const DAY = '2011-03-07';
+  /** The prefix of the deals of this case: a filter on it leaves out every other deal. */
+  const PREFIX = `K2C2 ${Date.now().toString(36)} `;
+  let ws: K2Workspace;
+  /** The mover of `ws`, holding `WON_ONLY_ROLE`. */
+  let rowMember: Member;
+
+  const totals = (m: Member, query: Record<string, unknown>) =>
+    answer<{
+      code?: string;
+      data?: unknown;
+      groups?: { values: unknown[] }[];
+      conversion?: { rates: Record<string, unknown>; missing: string[] };
+    }>(app.as(m.session, ws.host).call('records.totals', { typeId: DEAL, ...query }));
+  const mine = {
+    v: 1,
+    root: { op: 'startsWith', left: { field: NAME }, right: { value: PREFIX } },
+  };
+  const convert = { currency: 'EUR', day: DAY };
+  const money = [
+    { fn: 'sum', field: AMOUNT },
+    { fn: 'avg', field: AMOUNT },
+  ];
+
+  beforeAll(async () => {
+    ws = await workspace(true, [wonOnly]);
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [WON_ONLY_ROLE]);
+    rowMember = ws.mover;
+    const admin = app.as(ws.members.admin.session, ws.host);
+    for (const [base, rate] of [
+      ['USD', '0.5'],
+      ['SEK', '0.1'],
+    ]) {
+      const set = await answer(
+        admin.call('money.rates.set', { base, quote: 'EUR', day: DAY, rate }),
+      );
+      expect(set.status, JSON.stringify(set.data)).toBe(200);
+    }
+    for (const [stage, currency, amount] of [
+      ['won', 'USD', 1000],
+      ['won', 'SEK', 5000],
+      ['lead', 'EUR', 700],
+      ['lead', 'NOK', 300],
+    ] as const) {
+      const made = await answer(
+        admin.call('records.create', {
+          typeId: DEAL,
+          values: {
+            [NAME]: `${PREFIX}${currency}`,
+            [STAGE]: stage,
+            [AMOUNT]: { amount, currency },
+          },
+        }),
+      );
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+    }
+  }, 180_000);
+
+  it('part 14 K2 case 2: a hidden money field is refused with convert exactly as without', async () => {
+    const queries: Record<string, unknown>[] = [
+      { filter: mine, measures: [{ fn: 'sum', field: AMOUNT }] },
+      { filter: mine, measures: money },
+      { filter: mine, measures: [{ fn: 'count' }], groupBy: { field: AMOUNT } },
+      {
+        filter: { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field: AMOUNT } } } },
+        measures: [{ fn: 'count' }],
+      },
+    ];
+    for (const m of [ws.members.viewer, ws.members.limited]) {
+      for (const query of queries) {
+        const without = await totals(m, query);
+        expect(without.status, `${m.role} ${JSON.stringify(without.data)}`).toBe(422);
+        const withConvert = await totals(m, { ...query, convert });
+        expect(withConvert.status, m.role).toBe(without.status);
+        expect(withConvert.data, m.role).toEqual(without.data);
+      }
+    }
+    // The control: the admin is answered the converted total.
+    const own = await totals(ws.members.admin, { filter: mine, measures: money, convert });
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+  });
+
+  it('part 14 K2 case 2: conversion.rates names only currencies of measures the caller sees', async () => {
+    // The amount is hidden from the viewer and from `limited`: their totals of what they see
+    // name no currency at all.
+    for (const m of [ws.members.viewer, ws.members.limited]) {
+      const res = await totals(m, {
+        filter: mine,
+        measures: [{ fn: 'count' }, { fn: 'sum', field: PROBABILITY }],
+        convert,
+      });
+      expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(200);
+      expect(res.data.conversion, m.role).toEqual({
+        currency: 'EUR',
+        day: DAY,
+        rateType: 'spot',
+        rates: {},
+        missing: [],
+      });
+      expect(res.data.groups?.[0]?.values[0], m.role).toBe(4);
+    }
+    // The member of the row rule sees the won deals only (USD and SEK): NOK is named nowhere.
+    const rows = await totals(rowMember, { filter: mine, measures: money, convert });
+    expect(rows.status, JSON.stringify(rows.data)).toBe(200);
+    expect(Object.keys(rows.data.conversion?.rates ?? {}).sort()).toEqual(['SEK', 'USD']);
+    expect(rows.data.conversion?.missing).toEqual([]);
+    expect(JSON.stringify(rows.data)).not.toContain('NOK');
+    // The admin sees all four; NOK has no rate.
+    const all = await totals(ws.members.admin, { filter: mine, measures: money, convert });
+    expect(Object.keys(all.data.conversion?.rates ?? {}).sort()).toEqual(['SEK', 'USD']);
+    expect(all.data.conversion?.missing).toEqual(['NOK']);
+  });
+
+  it('part 14 K2 case 2: a row rule limits a converted total to the rows the caller may read', async () => {
+    const rows = await totals(rowMember, {
+      filter: mine,
+      measures: [{ fn: 'count' }, ...money],
+      convert,
+    });
+    expect(rows.status, JSON.stringify(rows.data)).toBe(200);
+    // 10.00 USD at 0.5 and 50.00 SEK at 0.1: 5.00 + 5.00 EUR over two deals.
+    expect(rows.data.groups).toEqual([
+      {
+        key: null,
+        values: [2, [{ currency: 'EUR', amount: 1000 }], [{ currency: 'EUR', amount: 500 }]],
+      },
+    ]);
+    // The control: the admin's total holds the lead deals too (7.00 EUR, and 3.00 NOK unconverted).
+    const all = await totals(ws.members.admin, {
+      filter: mine,
+      measures: [{ fn: 'count' }, ...money],
+      convert,
+    });
+    expect(all.data.groups).toEqual([
+      {
+        key: null,
+        values: [
+          4,
+          [
+            { currency: 'EUR', amount: 1700 },
+            { currency: 'NOK', amount: 300 },
+          ],
+          [
+            // (500 + 500 + 700) / 3 = 566.67, rounded half away from zero.
+            { currency: 'EUR', amount: 567 },
+            { currency: 'NOK', amount: 300 },
+          ],
+        ],
+      },
+    ]);
+    // Grouped by stage, the row member has the won group only.
+    const grouped = await totals(rowMember, {
+      filter: mine,
+      groupBy: { field: STAGE },
+      measures: [{ fn: 'sum', field: AMOUNT }],
+      convert,
+    });
+    expect(grouped.data.groups).toEqual([
+      { key: 'won', values: [[{ currency: 'EUR', amount: 1000 }]] },
+    ]);
+  });
+
+  it("part 14 K2 case 2: a client's moneyCounts never reaches the store", async () => {
+    for (const extra of [{}, { convert }]) {
+      const res = await totals(ws.members.admin, {
+        filter: mine,
+        measures: money,
+        moneyCounts: true,
+        ...extra,
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      for (const value of res.data.groups?.[0]?.values ?? []) {
+        for (const entry of value as Record<string, unknown>[]) {
+          expect(Object.keys(entry).sort()).toEqual(['amount', 'currency']);
+        }
+      }
     }
   });
 });
