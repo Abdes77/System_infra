@@ -255,14 +255,16 @@ Ids `Q41.601` to `Q41.628` (the chain session's rule: the track's row in design 
     was made and a link failed for another reason, the answer is that error with outcome `unknown`,
     so the caller reads back.
   - Side operation `createAssetGroup`, effect `change`:
-    `WireOperation<{ group: CreateAdGroupInput; ad: CreateAdInput }, { adGroupId: string; adId: string }>`.
+    `WireOperation<{ group: CreateAdGroupInput; ad: CreateAdInput },`
+    `{ adGroupId: string; adId: string }>`.
     One atomic request with asset group, text assets, and links to all texts, images, logos and the
     business name, inside the numbers of Google's page (3 to 15 headlines, 1 to 5 long headlines, 2
     to 5 descriptions with one of at most 60, at least one image 1.91:1 and one 1:1, at least one
     logo). `ad.adGroupId` is not read. The marker of the group is in its name, that of the ad in
     the suffix. A lead form or phone here is refused: `link_separately`.
   - Side operation `linkCampaignAssets`, effect `change`:
-    `WireOperation<{ campaignId: string; leadFormId: string | null; phone: string | null }, { ok: true }>`,
+    `WireOperation<{ campaignId: string; leadFormId: string | null; phone: string | null },`
+    `{ ok: true }>`,
     for Performance Max; a link that is there already is success.
   - `createAdGroup` and `createAd` with `performance_max`: refusal `asset_group_needs_ad`.
 - **Q41.615 `uploadImage`.** `assets:mutate` with the bytes in base64, `maxRequestBytes` 6,291,456,
@@ -329,7 +331,8 @@ Ids `Q41.601` to `Q41.628` (the chain session's rule: the track's row in design 
     100). If none is left the request is that of Q41.606, and no personal data leaves.
   - One bad event refuses the request and Google processes nothing. `parse` puts each named
     violation on its result, by the event's index, as `invalid`; every other sent result gets
-    `not_processed`, class `transient` with outcome `not_applied`: send again without the bad one.
+    `not_processed`, class `rate` (wait and repeat), outcome `not_applied`: send it again without
+    the bad one. `transient` would be wrong: the contract ties it to outcome `unknown`.
     Any other error is given on the whole answer. `200` means accepted, not yet counted; this
     stands in `WIRE_NOTES`.
   - At most 300 results; more is a `TypeError`. A test builds 300 of the largest and stays under
@@ -419,8 +422,8 @@ None.
 
 - **`wire.ts` is formatted.** The design wants copies byte for byte, and `pnpm lint` refuses the raw
   blocks. Formatting is fixed by the repository, so all copies are still equal (Q41.603).
-- **Campaign ids carry budget and kind.** Google changes a budget by the budget's id and a bid by the
-  kind, one operation is one request, and the contract passes only the campaign's id. Rejected:
+- **Campaign ids carry budget and kind.** Google changes a budget by the budget's id and a bid by
+  the kind, one operation is one request, and the contract passes only the campaign's id. Rejected:
   giving the campaign a new budget at each change, because the day's limit could start again. If a
   person exchanges the budget of a campaign, its id changes; the number before the first `~` stays.
 - **Performance Max needs one request for ad group and ad.** Hence `createAssetGroup`. The contract
@@ -429,15 +432,15 @@ None.
   lead, and inside Performance Max it is nothing else. TADA must plan `localServices: false`.
 - **`maxResults` is 300, not 2,000.** 2,000 events do not fit the gate's 262,144 bytes, and only
   `uploadImage` may ask for more.
-- **`setAccountCap` and `closeAccount` stand in the table as required but cannot work** with what the
-  contract carries. They exist and refuse (Q41.626).
+- **`setAccountCap` and `closeAccount` stand in the table as required but cannot work** with what
+  the contract carries. They exist and refuse (Q41.626).
 - **`listAccounts` starts with an empty page.** A caller must follow `nextCursor` even when `items`
   is empty.
 - **Figures, keywords, search terms and leads may be up to 8 MiB**, although the design wants lists
   under 1 MiB: Google fixes the page at 10,000 rows, and further pages cost no operation of the day.
 - **No language on search campaigns**, no radius outside search, ages only on Google's steps.
-- **People in the place, Google's own search pages only, Google's own texts off.** Three constants in
-  `src/create/settings.ts`: fewer clicks that a small firm cannot use, and no unchecked words.
+- **People in the place, Google's own search pages only, Google's own texts off.** Three constants
+  in `src/create/settings.ts`: fewer clicks that a small firm cannot use, and no unchecked words.
 - **Lead form texts** that the contract lacks come from `name` and `headline` (Q41.620).
 - **A refusal costs one harmless read** instead of a `TypeError`, so a plan Google cannot carry out
   ends as a failed change with a reason and not as a crash.

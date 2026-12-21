@@ -289,3 +289,16 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - Vendor words stand only in `src/vendor/words.json`; a test proves the check would refuse each entry; `no-crm-code.mjs` is untouched.
 - LinkedIn has no consent field for results: TADC decides. 401 at the lead endpoints can mean "no right" and is read as `permission`.
 - LinkedIn wants two texts shown to advertisers ("not political advertising", non-discrimination): in the terms and on the screens for later.
+
+### From TADG (Google wire)
+
+- Google Ads API `v26` (ends November 2027, tentative) and Data Manager `v1`. TADH also requests the scope `https://www.googleapis.com/auth/datamanager`.
+- `setBudget` needs Google's budget id, which the contract lacks: campaign ids are opaque, `<campaign>~<budget>~<kind>`. The id changes if a person swaps the budget; the number before the first `~` stays (TADS, TADG2).
+- A Performance Max asset group and its ad are made in one request: side operations `createAssetGroup` and `linkCampaignAssets`; plain `createAdGroup` and `createAd` refuse there. TADS's driver lets TADG2 join the two changes.
+- `setAccountCap` refuses (it lacks the billing setup or budget id): `accountCapFor(ids)` and `readAccountBudget` do the work, with invoicing only. `closeAccount` refuses, because the account's status is read-only: TADM needs a staff task. `billing.ts` is TADG2's.
+- `maxResults` is 300, not 2,000 (the gate's body limit; TADC). One bad event fails the whole request and the others come back as `not_processed`, to be sent again.
+- Local Services inside Performance Max is pay per lead, which design 4.2 forbids: refused. TADA plans `localServices: false`.
+- For the kernel and TADA: no language on search campaigns (refused from January 2027); radius only on search; ages only on Google's steps; at least one place, else ads run worldwide.
+- `CreateLeadFormInput` lacks the business name and the call line: taken from `name` (TADI names forms `<business name> [<marker>]`) and `headline`; `message` is refused.
+- Unsupported input gives `invalid` after one harmless read; the Microsoft and TikTok wires throw a `TypeError` with a `WireError` as `cause` instead. TADS's driver handles both.
+- `listAccounts` starts with an empty page: callers follow `nextCursor`. Pages are fixed at 10,000 rows, so figures, keywords, search terms and leads may reach 8 MiB, not the design's 1 MiB (TADH's `maxResponseBytes`).

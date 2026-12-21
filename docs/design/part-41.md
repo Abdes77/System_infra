@@ -1099,6 +1099,12 @@ specs read.
     LinkedIn has no manager account: for `manager.*` the account id is our signed-in member's id,
     so `managerOf('linkedin').externalId` holds it (TADH, TADM). A campaign group is created
     `DRAFT` and read as paused. Leads are polled; no operation subscribes to notifications.
+19. **Google:** version `v26` and Data Manager `v1`; `maxResults` is 300. Campaign ids are opaque
+    (`<campaign>~<budget>~<kind>`), because a budget change needs Google's budget id. A Performance
+    Max asset group and its ad are one request. Local Services inside Performance Max is pay per
+    lead, which 4.2 forbids, so it is refused and section 3's "inside Performance Max" does not
+    hold today. `setAccountCap` and `closeAccount` refuse; the cap works through invoicing only.
+    A page of figures can reach 8 MiB, not 1 MiB.
 
 ## 12. Screens for later
 
@@ -1561,7 +1567,7 @@ for few enough rows to stay under 1 MiB. `createKeywords` and `addNegativeKeywor
 | `subscribeLeads`, `getLead` | – | ● | – | – | – | – |
 | `leadHook` | ● | ● | null | ● | ● | null |
 | `listConversions`, `createConversion`, `sendResults` | ● | ● | ● | ● | ● | – |
-| `maxResults` | 2,000 | 1,000 | 1,000 | 1,000 | 250 (5,000 does not fit the gate's body limit) | 0 |
+| `maxResults` | 300 (2,000 do not fit the gate's body limit) | 1,000 | 1,000 | 1,000 | 250 (5,000 does not fit the gate's body limit) | 0 |
 | `mediaBy` | bytes | bytes (images; video by link) | bytes | url | uploadUrl | bytes |
 | `manager.createAccount`, `findAccounts` | ● | ● | ● | ● | ● | null |
 | `requestIdentity`, `identityState` | – | ● | – | – | ● | null |
