@@ -55,9 +55,9 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   on its head and its branch contains the current `main`, never while
   `origin/claude/final-build-b` holds an unexpired `MERGE_LOCK`, and never between two pull
   requests chain C has lined up (its "checked side by side" rule in `autobuild/CHAIN_C.md`): a
-  merge in between would send its waiting pull requests round again. Who merges is the
-  owner's word in the conversation; until it is given, chain D opens pull requests and merges
-  none.
+  merge in between would send its waiting pull requests round again. The chain session merges
+  (the owner, 21 December 2026: "Merge when green", `docs/DECISIONS.md`); a track session
+  never does.
 - **The board.** `origin/claude/coord` lists part 40 (registered by chain A). Its tool
   `autobuild/coord.mjs` and rules `autobuild/COORDINATION.md` are not in `main` on 21 December
   2026. When they are, the chain session claims chain D's tracks with the tool. The board is
