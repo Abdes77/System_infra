@@ -1,7 +1,9 @@
 // The tax of one sale (design part 15, R2): the types of the answer for both regimes, the
-// input checks that `determineSaleTax` runs first and the EU branch over `determineTax`. Pure: no clock, no I/O. The rules and their
-// order are fixed by autobuild/steps/T15J-contract.md, section 2.1.
+// input checks that `determineSaleTax` runs first, the EU branch over `determineTax` and the US
+// sales tax branch. Pure: no clock, no I/O. The rules and their order are fixed by
+// autobuild/steps/T15J-contract.md, sections 2.1 to 2.3.
 import { TAX_CATEGORIES } from './categories.ts';
+import { isEuCountry } from './countries.ts';
 import {
   type DetermineInput,
   type DetermineResult,
@@ -205,7 +207,8 @@ export function checkSaleInput(input: SaleTaxInput): void {
  * through `determineTax` unchanged, on the seller's registrations without the `us_sales_tax`
  * ones, each as `{ country, scheme }`; `determineTax`'s answer and throws pass through, with the
  * very `code` object `find` gave. The tax class, the region and the postal code change nothing
- * there: the caller sets `item.supply` from the tax class. Never changes its input.
+ * there: the caller sets `item.supply` from the tax class. For regime `us_sales_tax` it answers
+ * as contract 2.3 says (`determineUsSale`). Never changes its input.
  */
 export function determineSaleTax(input: SaleTaxInput): SaleTaxResult {
   checkSaleInput(input);
@@ -229,6 +232,59 @@ export function determineSaleTax(input: SaleTaxInput): SaleTaxResult {
       : { ok: false, issue: answer.issue };
   }
 
-  // Until T15JS03 the us_sales_tax regime is not answered; T15JS03 replaces this with the US branch.
-  return { ok: false, issue: 'regime_not_supported' };
+  return determineUsSale(input);
+}
+
+/**
+ * Contract 2.3, regime `us_sales_tax`, in order. `find` is called for an `engine: 'none'` answer
+ * only (once, for the pack's "no tax collected" code); `chosen` is not consulted (the tax
+ * provider decides exemptions); no rate is ever guessed.
+ */
+function determineUsSale(input: SaleTaxInput): SaleTaxResult {
+  const { seller, buyer, item, find } = input;
+
+  // 1: a seller outside the US is not supported by this regime.
+  if (seller.country !== 'US') return { ok: false, issue: 'regime_not_supported' };
+
+  const noTax = (reason: 'us_export' | 'us_no_sales_tax' | 'us_not_registered'): SaleTaxResult => ({
+    ok: true,
+    engine: 'none',
+    code: find('US', { category: 'O' }) ?? null,
+    reason,
+  });
+
+  // 2 and 3: a missing buyer country counts as the US; any other country is an export.
+  if (buyer.country !== null && buyer.country !== 'US') {
+    const digital = item.taxClass !== null && US_DIGITAL_TAX_CLASSES.includes(item.taxClass);
+    const consumer =
+      !(typeof buyer.vatNumber === 'string' && buyer.vatNumber.trim() !== '') ||
+      buyer.vatValid === false;
+    // Digital services to an EU consumer would owe EU VAT through non-Union OSS: out of scope.
+    if (isEuCountry(buyer.country) && digital && consumer) {
+      return { ok: false, issue: 'regime_not_supported' };
+    }
+    return noTax('us_export');
+  }
+
+  // 4: a US address without a state cannot be taxed.
+  if (buyer.region === null) return { ok: false, issue: 'buyer_region_required' };
+  // 5: a state without sales tax.
+  if (item.regionHasSalesTax === false) return noTax('us_no_sales_tax');
+  // 6: a state where the seller holds no registration (the caller passes the valid ones).
+  const registered = seller.registrations.some(
+    (registration) =>
+      registration.scheme === 'us_sales_tax' &&
+      registration.country === 'US' &&
+      registration.region === buyer.region,
+  );
+  if (!registered) return noTax('us_not_registered');
+
+  // 7: the line goes to the tax provider.
+  return {
+    ok: true,
+    engine: 'provider',
+    jurisdiction: { country: 'US', region: buyer.region, postalCode: buyer.postalCode },
+    taxClass: item.taxClass,
+    reason: 'us_destination',
+  };
 }

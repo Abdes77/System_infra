@@ -577,6 +577,51 @@ const US_N = 'US12-3456789';
 const NO_N = 'NO923456789MVA';
 const TX_ESS = 'electronically_supplied_services';
 
+// ---------- T15JS03: helpers of the us_sales_tax rows ----------
+
+function usS(country: string, ...registrations: SaleReg[]): SaleSeller {
+  return { country, regime: 'us_sales_tax', registrations };
+}
+/** The US seller of most rows: registered in California and Oregon. */
+const US_CA_OR = (): SaleSeller => usS('US', rUs('CA'), rUs('OR'));
+/** A US consumer in `region` (`null`: the address has no state) with a postal code. */
+function usBuyer(region: string | null, postalCode: string | null = null): SaleBuyer {
+  return { country: 'US', region, postalCode, vatNumber: null, vatValid: null };
+}
+/** A buyer outside the US; a region and a postal code are facts the rows may add to show they are ignored. */
+function abroad(
+  country: string | null,
+  vat: [string, boolean | null] | null = null,
+  facts: [string, string] | null = null,
+): SaleBuyer {
+  return vat === null ? cons(country, facts) : biz(country, vat[0], vat[1], facts);
+}
+const flagged = (
+  supply: SaleItem['supply'],
+  taxClass: string | null,
+  regionHasSalesTax?: boolean,
+): SaleItem =>
+  regionHasSalesTax === undefined ? { supply, taxClass } : { supply, taxClass, regionHasSalesTax };
+const provider = (
+  region: string,
+  postalCode: string | null,
+  taxClass: string | null,
+): SaleExpected => ({
+  ok: true,
+  engine: 'provider',
+  jurisdiction: { country: 'US', region, postalCode },
+  taxClass,
+  reason: 'us_destination',
+});
+const noTax = (
+  reason: Extract<SaleExpected, { engine: 'none' }>['reason'],
+  code: string | null = 'US-US_NT',
+): SaleExpected => ({ ok: true, engine: 'none', code, reason });
+const GEN_GOODS = 'general_goods';
+const GEN_SERVICES = 'general_services';
+const SAAS = 'software_as_a_service';
+const DIGITAL_GOODS = 'digital_goods';
+
 export const SALE_CASES: readonly SaleCase[] = [
   // Rule 1: a chosen code other than S is kept.
   sc(
@@ -944,5 +989,346 @@ export const SALE_CASES: readonly SaleCase[] = [
     'FI-S25_5',
     fail('no_code_for_category'),
     'O',
+  ),
+
+  // ---------- T15JS03: us_sales_tax, the provider (us_destination) ----------
+  sc(
+    'us provider: registered state, goods with a class and a postal code',
+    US_CA_OR(),
+    usBuyer('CA', '94105'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    provider('CA', '94105', GEN_GOODS),
+  ),
+  sc(
+    'us provider: the second registered state, services',
+    US_CA_OR(),
+    usBuyer('OR', '97201'),
+    flagged('services', GEN_SERVICES, true),
+    'US-US_ST',
+    provider('OR', '97201', GEN_SERVICES),
+  ),
+  sc(
+    'us provider: a null postal code and a null tax class go on as they are',
+    US_CA_OR(),
+    usBuyer('CA'),
+    flagged('services', null, true),
+    'US-US_ST',
+    provider('CA', null, null),
+  ),
+  sc(
+    'us provider: the chosen code US_EX is not consulted',
+    US_CA_OR(),
+    usBuyer('CA', '94105'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_EX',
+    provider('CA', '94105', GEN_GOODS),
+  ),
+  sc(
+    'us provider: a buyer country null counts as the US',
+    US_CA_OR(),
+    { ...usBuyer('CA', '94105'), country: null },
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    provider('CA', '94105', GEN_GOODS),
+  ),
+  sc(
+    'us provider: several registrations, the buyer state is the last',
+    usS('US', rUs('NY'), rUs('TX'), rUs('WA'), rUs('CA')),
+    usBuyer('CA', '94105-1234'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    provider('CA', '94105-1234', GEN_GOODS),
+  ),
+  sc(
+    'us provider: a vat registration next to the state registration changes nothing',
+    usS('US', rVat('SE'), rUs('TX')),
+    usBuyer('TX', '73301'),
+    flagged('goods', SAAS, true),
+    'US-US_ST',
+    provider('TX', '73301', SAAS),
+  ),
+  sc(
+    'us provider: a digital class to a US buyer is a provider line',
+    US_CA_OR(),
+    usBuyer('CA', '94105'),
+    flagged('goods', DIGITAL_GOODS, true),
+    'US-US_ST',
+    provider('CA', '94105', DIGITAL_GOODS),
+  ),
+  // ---------- us_export ----------
+  sc(
+    'us export: goods to a Swedish consumer',
+    US_CA_OR(),
+    abroad('SE'),
+    flagged('goods', GEN_GOODS),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: goods to a Swedish consumer, US facts ignored',
+    US_CA_OR(),
+    abroad('SE', null, ['CA', '94105']),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: services to a German business with a valid number',
+    US_CA_OR(),
+    abroad('DE', [DE_N, true]),
+    flagged('services', GEN_SERVICES),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: a digital service to a business whose number is unchecked',
+    US_CA_OR(),
+    abroad('DE', [DE_N, null]),
+    flagged('services', SAAS),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: digital goods to a French business with a valid number',
+    US_CA_OR(),
+    abroad('FR', [FR_N, true]),
+    flagged('goods', DIGITAL_GOODS),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: general services to a French consumer',
+    US_CA_OR(),
+    abroad('FR'),
+    flagged('services', GEN_SERVICES),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: services without a class to a French consumer',
+    US_CA_OR(),
+    abroad('FR'),
+    flagged('services', null),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: goods to Canada',
+    US_CA_OR(),
+    abroad('CA'),
+    flagged('goods', GEN_GOODS),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: services to Canada, region ON and a Canadian postcode ignored',
+    US_CA_OR(),
+    abroad('CA', null, ['ON', 'M5V 2T6']),
+    flagged('services', GEN_SERVICES),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: a digital service to a consumer in the United Kingdom',
+    US_CA_OR(),
+    abroad('GB'),
+    flagged('services', TX_ESS),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: a digital service to a consumer in Northern Ireland (XI is not a member state)',
+    US_CA_OR(),
+    abroad('XI'),
+    flagged('services', TX_ESS),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  sc(
+    'us export: goods to Australia, region NSW ignored, no state flag',
+    US_CA_OR(),
+    abroad('AU', null, ['NSW', '2000']),
+    flagged('goods', GEN_GOODS),
+    'US-US_ST',
+    noTax('us_export'),
+  ),
+  {
+    ...sc(
+      'us export: the pack has no US code, so the code is null',
+      US_CA_OR(),
+      abroad('CA'),
+      flagged('goods', GEN_GOODS),
+      'US-US_ST',
+      noTax('us_export', null),
+    ),
+    catalog: 'eu_only',
+  },
+  // ---------- us_no_sales_tax ----------
+  sc(
+    'us no sales tax: Oregon, registered, goods',
+    US_CA_OR(),
+    usBuyer('OR', '97201'),
+    flagged('goods', GEN_GOODS, false),
+    'US-US_ST',
+    noTax('us_no_sales_tax'),
+  ),
+  sc(
+    'us no sales tax: Montana, not registered, the flag comes first',
+    US_CA_OR(),
+    usBuyer('MT', '59601'),
+    flagged('goods', GEN_GOODS, false),
+    'US-US_ST',
+    noTax('us_no_sales_tax'),
+  ),
+  sc(
+    'us no sales tax: Delaware, services with no class and no postal code',
+    US_CA_OR(),
+    usBuyer('DE'),
+    flagged('services', null, false),
+    'US-US_ST',
+    noTax('us_no_sales_tax'),
+  ),
+  sc(
+    'us no sales tax: no registration at all',
+    usS('US'),
+    usBuyer('NH', '03101'),
+    flagged('goods', GEN_GOODS, false),
+    'US-US_ST',
+    noTax('us_no_sales_tax'),
+  ),
+  // ---------- us_not_registered ----------
+  sc(
+    'us not registered: a registration in another state does not count',
+    US_CA_OR(),
+    usBuyer('NY', '10001'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    noTax('us_not_registered'),
+  ),
+  sc(
+    'us not registered: a registration of another country does not count',
+    usS('US', { country: 'PR', region: 'CA', scheme: 'us_sales_tax' }),
+    usBuyer('CA', '94105'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    noTax('us_not_registered'),
+  ),
+  sc(
+    'us not registered: vat and oss registrations do not count',
+    usS('US', { country: 'US', scheme: 'vat' }, { country: 'SE', scheme: 'oss' }),
+    usBuyer('CA', '94105'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    noTax('us_not_registered'),
+  ),
+  sc(
+    'us not registered: no registration at all',
+    usS('US'),
+    usBuyer('CA', '94105'),
+    flagged('services', GEN_SERVICES, true),
+    'US-US_ST',
+    noTax('us_not_registered'),
+  ),
+  {
+    ...sc(
+      'us not registered: the pack has no US code, so the code is null',
+      US_CA_OR(),
+      usBuyer('NY'),
+      flagged('goods', GEN_GOODS, true),
+      'US-US_ST',
+      noTax('us_not_registered', null),
+    ),
+    catalog: 'eu_only',
+  },
+  // ---------- buyer_region_required ----------
+  sc(
+    'us region required: a US buyer without a state',
+    US_CA_OR(),
+    usBuyer(null, '94105'),
+    flagged('goods', GEN_GOODS),
+    'US-US_ST',
+    fail('buyer_region_required'),
+  ),
+  sc(
+    'us region required: no country and no state',
+    US_CA_OR(),
+    { ...usBuyer(null), country: null },
+    flagged('services', null),
+    'US-US_ST',
+    fail('buyer_region_required'),
+  ),
+  sc(
+    'us region required: no state beats regionHasSalesTax false',
+    US_CA_OR(),
+    usBuyer(null),
+    flagged('goods', GEN_GOODS, false),
+    'US-US_ST',
+    fail('buyer_region_required'),
+  ),
+  sc(
+    'us region required: no state beats regionHasSalesTax true and no registration',
+    usS('US'),
+    usBuyer(null, '10001'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    fail('buyer_region_required'),
+  ),
+  // ---------- regime_not_supported ----------
+  sc(
+    'us unsupported: a seller outside the US',
+    usS('CA', rUs('CA')),
+    usBuyer('CA', '94105'),
+    flagged('goods', GEN_GOODS, true),
+    'US-US_ST',
+    fail('regime_not_supported'),
+  ),
+  sc(
+    'us unsupported: a seller outside the US to a buyer abroad',
+    usS('GB'),
+    abroad('SE'),
+    flagged('goods', GEN_GOODS),
+    'US-US_ST',
+    fail('regime_not_supported'),
+  ),
+  sc(
+    'us unsupported: a digital service to a Swedish consumer',
+    US_CA_OR(),
+    abroad('SE'),
+    flagged('services', TX_ESS),
+    'US-US_ST',
+    fail('regime_not_supported'),
+  ),
+  sc(
+    'us unsupported: SaaS to a French consumer with a blank VAT number',
+    US_CA_OR(),
+    biz('FR', '  ', null),
+    flagged('services', SAAS),
+    'US-US_ST',
+    fail('regime_not_supported'),
+  ),
+  sc(
+    'us unsupported: digital goods (supply goods) to a German consumer',
+    US_CA_OR(),
+    abroad('DE'),
+    flagged('goods', DIGITAL_GOODS),
+    'US-US_ST',
+    fail('regime_not_supported'),
+  ),
+  sc(
+    'us unsupported: SaaS to a German buyer whose number was found invalid',
+    US_CA_OR(),
+    abroad('DE', [DE_N, false]),
+    flagged('services', SAAS),
+    'US-US_ST',
+    fail('regime_not_supported'),
+  ),
+  sc(
+    'us unsupported: a digital service to an Irish consumer, with US facts present',
+    US_CA_OR(),
+    abroad('IE', null, ['CA', '94105']),
+    flagged('services', TX_ESS, true),
+    'US-US_ST',
+    fail('regime_not_supported'),
   ),
 ];

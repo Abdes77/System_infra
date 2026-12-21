@@ -150,11 +150,14 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
   });
 
   describe('SALE_CASES', () => {
-    it('has at least 32 eu_vat rows, each with a unique why and known codes', () => {
+    it('has at least 32 eu_vat and 34 us_sales_tax rows, each with a unique why and known codes', () => {
       expect(typeof window).toBe(windowType);
       expect(SALE_CASES.filter((c) => c.seller.regime === 'eu_vat').length).toBeGreaterThanOrEqual(
         32,
       );
+      expect(
+        SALE_CASES.filter((c) => c.seller.regime === 'us_sales_tax').length,
+      ).toBeGreaterThanOrEqual(34);
       expect(new Set(SALE_CASES.map((c) => c.why)).size).toBe(SALE_CASES.length);
       for (const c of SALE_CASES) {
         expect(c.why.length).toBeGreaterThan(0);
@@ -229,23 +232,20 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
       },
     );
 
-    it.each(SALE_CASES.filter((c) => c.seller.regime === 'eu_vat'))(
-      'works on a deeply frozen input: $why',
-      (c) => {
-        expect(typeof window).toBe(windowType);
-        const { find } = recordingFind(c.catalog === 'eu_only' ? TAX_CODES : SALE_CODES);
-        const copy = structuredClone({
-          seller: c.seller,
-          buyer: c.buyer,
-          item: c.item,
-          chosen: codeById(SALE_CODES, c.chosen),
-        });
-        const input = deepFreeze({ ...copy, find } as SaleTaxInput);
-        const before = dataOf(input);
-        expect(() => determineSaleTax(input)).not.toThrow();
-        expect(dataOf(input)).toBe(before);
-      },
-    );
+    it.each(SALE_CASES)('works on a deeply frozen input: $why', (c) => {
+      expect(typeof window).toBe(windowType);
+      const { find } = recordingFind(c.catalog === 'eu_only' ? TAX_CODES : SALE_CODES);
+      const copy = structuredClone({
+        seller: c.seller,
+        buyer: c.buyer,
+        item: c.item,
+        chosen: codeById(SALE_CODES, c.chosen),
+      });
+      const input = deepFreeze({ ...copy, find } as SaleTaxInput);
+      const before = dataOf(input);
+      expect(() => determineSaleTax(input)).not.toThrow();
+      expect(dataOf(input)).toBe(before);
+    });
 
     it.each(SALE_INPUT_CASES)('refuses as checkSaleInput does: $why', (c) => {
       expect(typeof window).toBe(windowType);
