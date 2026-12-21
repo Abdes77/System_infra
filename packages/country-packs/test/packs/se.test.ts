@@ -1,13 +1,17 @@
 // The Swedish country pack `se` (autobuild/SPEC.md Q14.71, Q14.75, Q14.76): its tax codes, rates,
-// purchase kinds and exemptions; later steps of track T14S add their own `describe` blocks.
+// purchase kinds and exemptions, its chart se-bas; later steps of track T14S add their own `describe` blocks.
 // Runs under happy-dom, the package default.
 import { type DetermineInput, determineTax, EXEMPTION_CODES, starterCodes } from '@erp/tax';
 import { describe, expect, it } from 'vitest';
 import {
+  ACCOUNT_ROLE_KEYS,
+  type AccountKind,
   type CountryPack,
   findTaxCode,
   PACKS,
   packFor,
+  REPORT_LINE_KINDS,
+  type ReportLineKey,
   rateOn,
   resolvePack,
   taxCodesOn,
@@ -380,5 +384,298 @@ describe('Swedish tax codes', () => {
         '25',
       ]);
     });
+  });
+});
+
+describe('Swedish chart se-bas', () => {
+  const chart = RAW.chart;
+  if (chart === undefined) throw new Error('se has no chart');
+  const accounts = chart.accounts;
+  const byNumber = new Map(accounts.map((a) => [a.number, a]));
+  const account = (n: string | undefined) => {
+    const found = n === undefined ? undefined : byNumber.get(n);
+    if (found === undefined) throw new Error(`se-bas has no account ${n}`);
+    return found;
+  };
+  const crl = chart.classReportLines ?? [];
+  const longest = (n: string) =>
+    crl.filter((x) => n.startsWith(x.prefix)).sort((a, b) => b.prefix.length - a.prefix.length)[0];
+
+  /** The kinds T18L's `role_kind` accepts for each role (autobuild/steps/T14SS03.md). */
+  const ROLE_KINDS: Record<string, AccountKind[]> = {
+    receivables: ['asset'],
+    bank: ['asset'],
+    card: ['asset'],
+    cash: ['asset'],
+    other_payment: ['asset'],
+    sales_goods: ['income'],
+    sales_services: ['income'],
+    sales_goods_eu: ['income'],
+    sales_services_eu: ['income'],
+    sales_export: ['income'],
+    sales_exempt: ['income'],
+    output_vat: ['liability'],
+    input_vat: ['asset', 'liability'],
+    vat_settlement: ['liability', 'asset'],
+    fx_gain: ['income'],
+    fx_loss: ['expense'],
+    rounding: ['expense', 'income'],
+    retained_earnings: ['equity'],
+    year_result: ['equity'],
+    opening_balance: ['equity'],
+    inventory: ['asset'],
+    cogs: ['expense'],
+    stock_adjustment: ['expense'],
+    payables: ['liability'],
+    purchases_goods: ['expense'],
+    purchases_services: ['expense'],
+    grni: ['liability'],
+    purchase_variance: ['expense'],
+  };
+  const ROLE_LINES: Record<string, ReportLineKey> = {
+    receivables: 'bs.assets.receivables',
+    bank: 'bs.assets.cash',
+    cash: 'bs.assets.cash',
+    sales_goods: 'pl.revenue',
+    sales_services: 'pl.revenue',
+    sales_goods_eu: 'pl.revenue',
+    sales_services_eu: 'pl.revenue',
+    sales_export: 'pl.revenue',
+    sales_exempt: 'pl.revenue',
+    output_vat: 'bs.vat.output',
+    input_vat: 'bs.vat.input',
+    vat_settlement: 'bs.vat.settlement',
+    payables: 'bs.liabilities.payables',
+    retained_earnings: 'bs.equity.retained',
+    year_result: 'bs.equity.result',
+    inventory: 'bs.assets.inventory',
+    cogs: 'pl.goods',
+    purchases_goods: 'pl.goods',
+  };
+  /** The BAS accounts of the self-assessed purchase codes (the brief's orientation, from memory). */
+  const REVERSE: Record<string, { reverseOutput: string; reverseInput: string }> = {};
+  for (const [prefix, outs] of [
+    ['PEG', ['2614', '2624', '2634']],
+    ['PES', ['2614', '2624', '2634']],
+    ['PNS', ['2614', '2624', '2634']],
+    ['PIM', ['2615', '2625', '2635']],
+  ] as const) {
+    [25, 12, 6].forEach((r, i) => {
+      REVERSE[`${prefix}${r}`] = { reverseOutput: outs[i] as string, reverseInput: '2645' };
+    });
+  }
+  REVERSE.PRG25 = { reverseOutput: '2617', reverseInput: '2647' };
+  REVERSE.PRS25 = { reverseOutput: '2617', reverseInput: '2647' };
+
+  it('is clean: validatePack of the PACKS entry and of the resolved pack', () => {
+    expect(validatePack(RAW)).toEqual([]);
+    expect(validatePack(SE)).toEqual([]);
+    expect(SE.chart).toEqual(chart);
+    expect([chart.id, chart.statementLayout, chart.reportLabels]).toEqual([
+      'se-bas',
+      'by_nature',
+      undefined,
+    ]);
+    expect(chart.name.sv).not.toBe(chart.name.en);
+  });
+
+  it('has about 90 accounts of classes 1 to 8 with unique four-digit numbers, no 8999', () => {
+    expect(accounts.length).toBeGreaterThanOrEqual(80);
+    expect(accounts.length).toBeLessThanOrEqual(110);
+    expect(byNumber.size).toBe(accounts.length);
+    expect(byNumber.has('8999')).toBe(false);
+    for (const a of accounts) expect(a.number).toMatch(/^[1-8][0-9]{3}$/);
+    const classes = new Set(accounts.map((a) => a.number[0]));
+    expect([...classes].sort()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+  });
+
+  it.each(accounts.map((a) => a.number))(
+    'account %s: names, kind on its line, SRU code, tax code',
+    (n) => {
+      const a = account(n);
+      expect(a.name.sv.trim()).not.toBe('');
+      expect(a.name.en.trim()).not.toBe('');
+      expect(a.name.sv).not.toBe(a.name.en);
+      expect(REPORT_LINE_KINDS[a.reportLine as ReportLineKey]).toContain(a.kind);
+      expect(a.sruCode).toMatch(/^7[2-5][0-9]{2}$/);
+      // Balance-sheet accounts sum into the INK2R balance lines (72xx, 73xx), the rest into 74xx, 75xx.
+      if (a.reportLine.startsWith('bs.')) expect(Number(a.sruCode)).toBeLessThan(7400);
+      else expect(Number(a.sruCode)).toBeGreaterThanOrEqual(7400);
+      if (a.taxCode !== undefined) expect(CODES.map((c) => c.code)).toContain(a.taxCode);
+    },
+  );
+
+  it('ties BAS accounts to their one code', () => {
+    const tied = Object.fromEntries(
+      accounts.filter((a) => a.taxCode !== undefined).map((a) => [a.number, a.taxCode]),
+    );
+    expect(tied).toMatchObject({
+      '2611': 'S25',
+      '2621': 'S12',
+      '2631': 'S6',
+      '3001': 'S25',
+      '3002': 'S12',
+      '3003': 'S6',
+      '3004': 'E',
+      '3105': 'G',
+      '3108': 'K',
+      '3305': 'O',
+      '3308': 'AE',
+      '4515': 'PEG25',
+      '4535': 'PES25',
+      '4531': 'PNS25',
+      '4415': 'PRG25',
+      '4425': 'PRS25',
+      '4545': 'PIM25',
+    });
+    // An account booked by several codes (2614, 2641, 2645) names none.
+    for (const n of ['2614', '2617', '2641', '2645', '2647', '2650']) {
+      expect(account(n).taxCode).toBeUndefined();
+    }
+  });
+
+  it.each([...ACCOUNT_ROLE_KEYS])(
+    'role %s maps to an account of a kind the ledger accepts',
+    (role) => {
+      const a = account(chart.roles[role]);
+      expect(ROLE_KINDS[role]).toContain(a.kind);
+      const line = ROLE_LINES[role];
+      if (line !== undefined) expect(a.reportLine).toBe(line);
+    },
+  );
+
+  it('maps every role key and no other', () => {
+    expect(Object.keys(chart.roles).sort()).toEqual([...ACCOUNT_ROLE_KEYS].sort());
+    expect(Object.keys(ROLE_KINDS).sort()).toEqual([...ACCOUNT_ROLE_KEYS].sort());
+    expect(chart.roles).toMatchObject({
+      receivables: '1510',
+      card: '1580',
+      cash: '1910',
+      bank: '1930',
+      inventory: '1460',
+      payables: '2440',
+      vat_settlement: '2650',
+      retained_earnings: '2091',
+      year_result: '2099',
+      sales_goods: '3001',
+      sales_services: '3041',
+      sales_exempt: '3004',
+      sales_export: '3105',
+      sales_services_eu: '3308',
+      rounding: '3740',
+      fx_gain: '3960',
+      fx_loss: '7960',
+    });
+    expect(chart.roles.output_vat).toBe(chart.taxAccounts.S25?.output);
+    expect(chart.roles.input_vat).toBe(chart.taxAccounts.S25?.input);
+  });
+
+  it('has a tax-account key for each of the 23 codes and no other', () => {
+    expect(Object.keys(chart.taxAccounts).sort()).toEqual(CODES.map((c) => c.code).sort());
+    expect(Object.keys(chart.taxAccounts)).toHaveLength(23);
+  });
+
+  it('books S25, S12 and S6 to three output accounts and the input account', () => {
+    const want: Record<string, string> = { S25: '2611', S12: '2621', S6: '2631' };
+    for (const [code, output] of Object.entries(want)) {
+      expect(chart.taxAccounts[code]).toEqual({ output, input: '2641' });
+      expect(account(output).reportLine).toBe('bs.vat.output');
+      expect(account(output).kind).toBe('liability');
+    }
+    expect(account('2641').reportLine).toBe('bs.vat.input');
+  });
+
+  it.each(Object.keys(REVERSE))(
+    'self-assessed %s books reverse output and reverse input only',
+    (code) => {
+      const entry = chart.taxAccounts[code];
+      expect(entry).toEqual(REVERSE[code]);
+      expect(account(entry?.reverseOutput).reportLine).toBe('bs.vat.output');
+      expect(account(entry?.reverseInput).reportLine).toBe('bs.vat.input');
+    },
+  );
+
+  it('uses three reverse-output accounts within each of PEG, PES, PNS and PIM', () => {
+    for (const prefix of ['PEG', 'PES', 'PNS', 'PIM']) {
+      const outs = [25, 12, 6].map((r) => chart.taxAccounts[`${prefix}${r}`]?.reverseOutput);
+      expect(new Set(outs).size, prefix).toBe(3);
+    }
+  });
+
+  it.each(['Z', 'E', 'AE', 'K', 'G', 'O'])('%s books no VAT', (code) => {
+    expect(chart.taxAccounts[code]).toEqual({});
+  });
+
+  it('has one OSS output VAT account and one OSS sales account, and no OSS code key', () => {
+    const named = accounts.filter((a) => /\bOSS\b/.test(a.name.en));
+    const vat = named.filter((a) => a.reportLine === 'bs.vat.output' && a.kind === 'liability');
+    const sales = named.filter((a) => a.reportLine === 'pl.revenue' && a.kind === 'income');
+    expect(vat.map((a) => a.number)).toEqual(['2619']);
+    expect(sales.map((a) => a.number)).toEqual(['3106']);
+    expect(named).toHaveLength(2);
+    const swedishOutputs = ['S25', 'S12', 'S6'].map((c) => chart.taxAccounts[c]?.output);
+    expect(swedishOutputs).not.toContain('2619');
+    expect(account('2619').taxCode).toBeUndefined();
+    expect(account('3106').taxCode).toBeUndefined();
+    expect(Object.keys(chart.taxAccounts).some((k) => k.startsWith('OSS_'))).toBe(false);
+  });
+
+  it('classReportLines: unique prefixes of one to four digits, classes 1 to 8, kinds on their lines', () => {
+    expect(new Set(crl.map((x) => x.prefix)).size).toBe(crl.length);
+    for (const x of crl) {
+      expect(x.prefix).toMatch(/^[1-8][0-9]{0,3}$/);
+      expect(REPORT_LINE_KINDS[x.reportLine as ReportLineKey]).toContain(x.kind);
+    }
+  });
+
+  it.each(accounts.map((a) => a.number))(
+    'classReportLines: the longest prefix of %s gives its kind and line',
+    (n) => {
+      const a = account(n);
+      const x = longest(n);
+      expect([x?.kind, x?.reportLine]).toEqual([a.kind, a.reportLine]);
+    },
+  );
+
+  it('classReportLines covers every BAS group 10 to 84, 88 and 89 with a one- or two-digit prefix', () => {
+    const groups: string[] = [];
+    for (let g = 10; g <= 84; g++) groups.push(String(g));
+    groups.push('88', '89');
+    for (const g of groups) {
+      expect(
+        crl.some((x) => x.prefix.length <= 2 && g.startsWith(x.prefix)),
+        `group ${g}`,
+      ).toBe(true);
+    }
+  });
+
+  it('gives an imported account its line by prefix', () => {
+    const cases: [string, string, string][] = [
+      ['1250', 'asset', 'bs.assets.tangible'],
+      ['1659', 'asset', 'bs.vat.settlement'],
+      ['2085', 'equity', 'bs.equity.capital'],
+      ['2097', 'equity', 'bs.equity.retained'],
+      ['2099', 'equity', 'bs.equity.result'],
+      ['2448', 'liability', 'bs.liabilities.payables'],
+      ['2616', 'liability', 'bs.vat.output'],
+      ['2660', 'liability', 'bs.liabilities.tax'],
+      ['3540', 'income', 'pl.revenue'],
+      ['3911', 'income', 'pl.other_income'],
+      ['6420', 'expense', 'pl.external'],
+      ['7720', 'expense', 'pl.depreciation'],
+      ['7970', 'expense', 'pl.other_operating'],
+      ['8819', 'income', 'pl.appropriations'],
+      ['8820', 'expense', 'pl.appropriations'],
+    ];
+    for (const [n, kind, line] of cases) {
+      const x = longest(n);
+      expect([n, x?.kind, x?.reportLine]).toEqual([n, kind, line]);
+    }
+  });
+
+  it('names its source, read from memory', () => {
+    const src = RAW.sources.find((s) => s.topic === 'BAS chart of accounts');
+    expect(src?.note).toContain('from memory');
+    expect(RAW.checkedOn).toBe(src?.readOn);
   });
 });

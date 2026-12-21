@@ -4,6 +4,7 @@
 // `no_country_pack` and `entity_country_missing`).
 import euPack from '../packs/eu/pack.json' with { type: 'json' };
 import euTax from '../packs/eu/tax.json' with { type: 'json' };
+import seChart from '../packs/se/chart.json' with { type: 'json' };
 import sePack from '../packs/se/pack.json' with { type: 'json' };
 import seTax from '../packs/se/tax.json' with { type: 'json' };
 import type { CountryPack, LayerPack } from './format.ts';
@@ -17,7 +18,7 @@ import { type PackIssue, validatePack } from './validate.ts';
  */
 export const PACKS: readonly unknown[] = Object.freeze([
   deepFreeze({ ...euPack, tax: euTax }),
-  deepFreeze({ ...sePack, tax: seTax }),
+  deepFreeze({ ...sePack, tax: seTax, chart: seChart }),
 ]);
 
 /** An issue of one input pack; `packId` is its `id` when that is a string, else `null`. */
