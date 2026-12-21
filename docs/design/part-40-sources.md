@@ -4,6 +4,9 @@ This is the detailed design of the "connected platform" door of part 40 (`docs/d
 sections 3 to 5; decisions M1, M9, M13, M15), its tracks TIMPV1 to TIMPV4. It keeps that design's
 decisions and refines them; section 11 lists where it corrects them. Requirement ids are `Q40.200`
 to `Q40.399`. Feature keys start with `intake.` and start off. There is **no migration**.
+An independent review is in `docs/design/part-40-sources-review.md`. **Section 4 is not changed by it**:
+the lines TIMPV1 still has to take over are numbered there (V1 to V11), and the vendor specs are
+written for a section 4 with those lines.
 
 Words used here. The *vendor* is the outside platform (Pipedrive, Notion). A *connector* is our
 file that knows how to call one vendor (`packages/server/src/connectors/types/`). The *gate* is the
@@ -304,7 +307,12 @@ members behaves exactly as before: every existing test passes unchanged.
   and revoke. The form post then goes to that host only.
 - The host in use at the start is sealed in the state box, and the finish refuses with
   `oauth_state_invalid` when the connection's host is another one by then: a code never goes to a
-  host other than the one the person signed in at.
+  host other than the one the person signed in at. The host can also change while the code is being
+  exchanged, and `storeTokens` seals for the row as it is then. So the finish hands `storeTokens` the
+  host the tokens came from, and it refuses under the row lock when the row has another; the same
+  holds for a refresh.
+- `hostIssues` in `store.ts` reports under `settings.<setting>`, not `settings.baseUrl`, and runs its
+  check for the platform's own hosts on every host of `accountHosts`.
 - `updateConnection` already drops the tokens and asks for the secrets again when the host changes;
   `openTokens` compares the row's host with `hostOf(def, row.settings)` instead of the fixed one.
 - `connections.types` and the staff list show these hosts as `{ fixed: [...] }` (the closed list, or
@@ -312,15 +320,24 @@ members behaves exactly as before: every existing test passes unchanged.
 
 **6.2 A client per connection.** `ConnectorOAuth.client?: 'platform' | 'connection'` (default
 `platform`). With `connection`, allowed only for `client_credentials`, the client id and secret are
-the connection's own secrets named `clientId` and `clientSecret`. Changing or clearing either drops
-the stored access token in the same transaction, so a token of the old client is never used with the
-new one. It may be combined with account hosts (Salesforce): the token address is then the
+the connection's own secrets named `clientId` and `clientSecret`; `clientIdEnv` and
+`clientSecretEnv` are then absent, and `defineConnector` refuses a mix. Changing or clearing either
+drops the stored access token and deletes the `integration_oauth` row in the same transaction, as a
+moved connection does, so a token of the old client is never used with the new one, a running
+refresh loses its lease, and the 15 minutes after a refusal do not hold back the corrected values.
+In `callConnector` both values are treated like the refresh token: never handed to the gate or to
+the connector's own code (`build`, `deriveSecrets`, `cleanSecrets`), only cleaned from answers.
+`oauthClient(def)` reads the environment today and is asked in five places: start, finish, refresh,
+revoke and the job `connections.oauth.refresh`. The first four take the client from the connection's
+box; the job leaves such connectors out, since their token is fetched at the next call anyway. It may be combined with account hosts (Salesforce): the token address is then the
 customer's own host, and no other host ever gets that secret. This is what TOAUS09 left to be added;
 TINT2 then finds it built.
 
 **6.3 Platform values for the gate.** `ConnectorDef.platformSecrets?: Record<name, env>` with `env`
 matching `^OAUTH_[A-Z0-9_]+$`: handed to the gate as `{{secret:<name>}}` and cleaned from answers
-like any secret; missing gives `oauth_not_configured`. Needed for ServiceTitan's app key.
+like any secret; missing gives `oauth_not_configured`. `defineConnector` refuses a name the connector
+also declares as a secret or that is one of `OAUTH_SECRET_NAMES`, and `deriveSecrets` and
+`cleanSecrets` never see the values. Needed for ServiceTitan's app key.
 
 **6.4 Token requests.** `ConnectorOAuth.tokenBody?: 'form' | 'json'` (default `form`), used for
 token, refresh and revoke. `ConnectorOAuth.defaultLifetimeSeconds?` is the lifetime taken when a
@@ -357,12 +374,12 @@ kept). This corrects part 40 section 13.3.
 | ServiceTitan | `servicetitan`: `api.servicetitan.io`, `auth.servicetitan.io`; client per customer, app key, tenant id in the path; the owner adds each customer to the app first | customers, their phones and e-mails, locations, jobs, estimates, invoices, employees, technicians: paths and scopes in the note | export feeds with `from` and `continueFrom` as `mark`; else `modifiedOnOrAfter` | 60 calls a second per app and customer |
 | Google Sheets | `google_sheets`: `sheets.googleapis.com`, OAuth `accounts.google.com`, `oauth2.googleapis.com`; `spreadsheets.readonly` | each tab a table, by ranges of 1,000 rows, `UNFORMATTED_VALUE` with formatted date strings | `full` | 60 reads a minute per person, 300 per project |
 | Google Contacts | `google_contacts`: `people.googleapis.com`, `contacts.readonly` | `connections.list`, `pageSize` 1,000; groups | `mark`: sync token, 7 days; expired as 400 (older pages: 410) | 429 |
-| Outlook contacts | `microsoft_contacts`: `graph.microsoft.com`, OAuth `login.microsoftonline.com`; `Contacts.Read`, `User.Read`, `offline_access` | default folder, the other folders and their subfolders; contact groups | `mark`: a delta link per folder, kept as its token only | 10,000 in 10 minutes and 4 at once per mailbox |
+| Outlook contacts | `microsoft_contacts`: `graph.microsoft.com`, OAuth `login.microsoftonline.com`; `Contacts.Read`, `User.Read`, `offline_access` | default folder, the other folders and their subfolders; contact groups | `mark`: a delta link per folder, all in one mark, each kept as its token only | 10,000 in 10 minutes and 4 at once per mailbox |
 | Airtable | `airtable` (personal token) and `airtable_signin` (OAuth, Basic, PKCE): `api.airtable.com`, `airtable.com`; `data.records:read`, `schema.bases:read` | each table of each granted base; `pageSize` 100, `offset` (can expire: 422) | a formula on `LAST_MODIFIED_TIME()`, reported to work, to check; else `full` | 5 a second per base, after 429 wait 30 s; 1,000 calls a month on the free plan |
 | Notion | `notion` (internal token); later `notion_signin` (OAuth, Basic, JSON): `api.notion.com` | each data source; `page_size` 100, `start_cursor`; properties must be named; a query ends at 10,000 rows with `request_status` "incomplete" | filter `last_edited_time`, cut to the minute | 180 in 60 s (600 on larger plans); also 529 |
 | monday.com | `monday` (personal token); later `monday_signin` (OAuth 2.1, JSON, `auth.monday.com`): `api.monday.com` | each board; `items_page` 500, cursor lives 60 minutes from the first call | filter on the last update by whole days, then `updated_at`; to check, else `full` | calls a day by plan (from 200); complexity 5 million |
-| Salesforce | `salesforce`: `<name>[.sandbox or .develop].my.salesforce.com`; `client_credentials` with an app the customer makes | every readable object by SOQL, 2,000 rows, `nextRecordsUrl` | `SystemModstamp` | daily calls shared with all the customer's tools, header `Sforce-Limit-Info`; refused with 403 |
-| Zoho CRM | `zoho_crm`: seven fixed pairs, `www.zohoapis.<dc>` with `accounts.zoho.<dc>` (Canada: `accounts.zohocloud.ca`); client in the body; header `Zoho-oauthtoken`; scopes below | every readable module; 200 rows, `page_token` (24 h), at most 50 fields a call | `If-Modified-Since`, to check; else sorted by `Modified_Time` | credits in 24 h by plan; 5 to 25 at once |
+| Salesforce | `salesforce`: `<name>[.sandbox or .develop].my.salesforce.com`; `client_credentials` with an app the customer makes | every readable object by SOQL, `nextRecordsUrl`; the vendor gives 2,000 rows, 1,000 are asked for (the most a page may hold, section 4) | `SystemModstamp` | daily calls shared with all the customer's tools, header `Sforce-Limit-Info`; refused with 403 |
+| Zoho CRM | `zoho_crm`: seven fixed pairs, `www.zohoapis.<dc>` with `accounts.zoho.<dc>` (Canada: `accounts.zohocloud.ca`); client in the body; header `Zoho-oauthtoken`; scopes below | every readable module; 200 rows, `page_token` (24 h, ends at 100,000 rows), at most 50 fields a call | `If-Modified-Since`, to check; else sorted by `Modified_Time` | credits in 24 h by plan; 5 to 25 at once |
 
 Choices that need a word:
 
@@ -441,7 +458,7 @@ are and only its connector is left off.
 | TIMPVT | ServiceTitan | TIMPVH; a written yes | 5 |
 | TIMPVS | Salesforce | TIMPVH, TIMPP; the terms | 6 |
 | TIMPVZ | Zoho CRM | TIMPVH, TIMPP; the terms | 6 |
-| TIMPVW | Connected platforms in the import: collecting, and the profiles | TIMPV1, TIMPS, TIMPP | 8 |
+| TIMPVW | Connected platforms in the import: collecting, and the profiles | TIMPV1, TIMPS1, TIMPP; TIMPS before its step S06 | 8 |
 
 79 steps. All vendor tracks can run beside each other: each adds its connector file, source file,
 fake and tests, and one line (or block) to `connectors/types/index.ts`, `intake/sources/index.ts`,
@@ -453,7 +470,7 @@ its kit, and copies of either would have to be thrown away. TIMPV1 is ordered so
 and kit are finished by its fifth step, but tracks start from `main`, never from its branch.
 
 Priority after TIMPV1: TIMPVG and TIMPVM (no obstacle in the terms is known), then TIMPVA, TIMPVJ,
-TIMPVN and TIMPVD; TIMPVH as soon as TINB2 is in; TIMPVW as soon as TIMPS and TIMPP are, whichever
+TIMPVN and TIMPVD; TIMPVH as soon as TINB2 is in; TIMPVW as soon as TIMPS1 and TIMPP are, whichever
 vendors are there by then. TIMPVS and TIMPVZ come last; TIMPVT only with its written yes.
 
 **Profiles.** TIMPVW builds the profiles (TIMPP's format) for the vendors with fixed objects that are
@@ -462,11 +479,13 @@ names as aliases, and adds one only where there is none (ServiceTitan). A vendor
 TIMPVW does this in a last step of its own. Sheets, Airtable, Notion and monday.com have tables the
 customer made up, so they go through the rules and the AI.
 
-**What the wiring needs from TIMPS** (not specified yet, so said here): a place in
-`tenant.intake_runs` for the reading state, `progress jsonb`, holding per object the saved fields,
-cursor, `since`, mark, counts, tries and first refusal; staging unique by run, object and source id,
-written by upsert; and `intake.collect` calling one function per source kind. TIMPS has migrations
-`4000` to `4004`; with that column no migration is needed here.
+**What the wiring takes from TIMPS1.** `docs/design/part-40-core.md` (section 10, branch
+`claude/part-40-design-core`) gives it: `source_config`, `intake_runs.progress` (per object cursor,
+`since`, mark, counts, tries, first refusal), the state `paused`, `intake_source_info` for fields,
+pipelines, users and files, `stagePage`, `beginObject`, `endObject`, and the registry of collectors.
+A page read twice is an upsert there. No migration is needed here. Two things it has no place for,
+for the chain session to settle in TIMPS1: the ids a vendor says are deleted (a kind `deleted` in
+`intake_source_info`), and the vendor account a project was read from (a field of `source_config`).
 
 **Screens for later** (`autobuild/UI_DEFERRED.md`): picking a platform and signing in; the token
 field with a help text per vendor; Google links; Salesforce's name and app values, and Zoho's data
@@ -540,7 +559,8 @@ and the approval.
 11. **Excel in OneDrive** leaves the connected door (section 7). **ServiceTitan** leaves wave 2 and is
     served by files; "signs in once" is not possible there or at Salesforce, where an administrator
     hands over values, so KIMP7 (at most 3 things to do) must be counted anew for both.
-12. **The vendors' terms** (7.1) need an owner's line before wave 1 registers any app. ServiceTitan's
+12. **TIMPVW** needs TIMPS1, not TIMPS, to start (section 8).
+13. **The vendors' terms** (7.1) need an owner's line before wave 1 registers any app. ServiceTitan's
     side of TINT2 (part 37) has the same question.
 
 ## 12. Not settled here
