@@ -715,6 +715,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    was written from memory too.
    - Confirm: you compared the labels, their order, the quoting and code page 437 with the format
      description and say which differ, or that all agree.
+9.T12E-1 (from T12ES01, track T12E) **Check the openid-client 6 and node-saml 5 options against their
+   documentation.** The build read only the npm READMEs and type declarations of the installed
+   packages; GitHub was not reachable. Compare the option and function names of
+   `docs/research/company-sign-on.md` ("Options") with https://github.com/panva/openid-client
+   (docs) and https://github.com/node-saml/node-saml (README), then run
+   `pnpm test packages/server/test/sso/sso-library-facts.test.ts`.
+   - Confirm: the names match and the command passes.
 
 ## 10. CI workflow
 

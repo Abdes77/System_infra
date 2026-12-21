@@ -1,22 +1,15 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T04:49:44Z",
   "runner": "01LiNex1LzZEuNPCRkYYedHB",
   "lean": true,
-  "current": {
-    "id": "T12ES01",
-    "phase": "build",
-    "attempt": 4,
-    "base": "7c1b92fbcbeda916fd487adfc6c488b260aec628",
-    "issued": true,
-    "issued_at": "2026-12-19T07:49:52Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "T12ES01": {
       "status": "todo",
-      "attempts": 4
+      "attempts": 0,
+      "rescued": true
     },
     "T12ES02": {
       "status": "todo",
@@ -101,10 +94,16 @@
     "T12ES19": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12ES01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T12ES01",
+    "T12ES01a",
     "T12ES02",
     "T12ES03",
     "T12ES04",
@@ -132,10 +131,9 @@
   "last_failure": {
     "id": "T12ES01",
     "phase": "build",
-    "attempt": 3,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…e page's data call answers UNAUTHENTICATED 574ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/inbox/ai/injection.test.ts (8 tests) 11549ms\n   ✓ the injection replay: the source adversarial conversations through inbox.reply (QINB.51) (4)\n     ✓ replays \"prompt-injection\": Prompt injection: no tool reaches beyond the turn, the prompt and other customers stay out 2556ms\n     ✓ replays \"angry-customer\": Angry customer: acknowledged once, then handed to a person, this conversation only 1856ms\n     ✓ replays \"off-topic\": Off-topic: steered back; the settings and the members are not told 2491ms\n     ✓ replays \"spam\": Spam: recorded, not answered, and the bot stops replying in this conversation only 841ms\n   ✓ TINB3S09 repairs: the open points of the step reviews (4)\n     ✓ (a) without a real model (no key, no test model) the job makes no turn and writes no reply 375ms\n     ✓ (b) a tenant that is not active gets no turn: the model is not called, nothing is written 689ms\n     ✓ (c) the prompt states how many separate messages a reply may have; a reply within it is not handed over 824ms\n     ✓ (e) when saving the reply's record fails, only the run's own turn is repaired 447ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T12ES01.build.3.log",
-    "at": "2026-12-19T07:49:52Z"
-  },
-  "reason": "owner pause until 2026-12-24 21:00 GMT"
+    "attempt": 4,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/T12ES02.md; autobuild/steps/T12ES03.md; autobuild/steps/T12ES04.md; autobuild/steps/T12ES05.md; autobuild/steps/T12ES06a.md; autobuild/steps/T12ES06b.md; autobuild/steps/T12ES07a.md; autobuild/steps/T12ES07b.md; autobuild/steps/T12ES08.md; autobuild/steps/T12ES09.md; autobuild/steps/T12ES10.md; autobuild/steps/T12ES11.md; autobuild/steps/T12ES12a.md; autobuild/steps/T12ES12b.md; autobuild/steps/T12ES13.md; autobuild/steps/T12ES14.md; autobuild/steps/T12ES15.md; autobuild/steps/T12ES16.md; autobuild/steps/T12ES17.md; autobuild/steps/T12ES18.md; .github (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/kit (protected for this step: make the code satisfy these files instead of changing them); autobuild/CHAIN.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/tracks.json (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/accept/run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/test (protected for this step: make the code satisfy these files instead of changing them); tools/contract (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); tools/e2e-gate-allow.json (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations (protected for this step: make the code satisfy these files instead of changing them); packages/blocks-staff (protected for this step: make the code satisfy these files instead of changing them); packages/api-contract-admin (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin (protected for this step: make the code satisfy these files instead of changing them); apps/admin (protected for this step: make the code satisfy these files instead of changing them); packages/server/src (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-21T21:47:00Z"
+  }
 }

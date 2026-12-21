@@ -183,6 +183,93 @@
       ]
     },
     {
+      "id": "T12ES01a",
+      "title": "Prove the libraries: openid-client 6, @node-saml/node-saml 5, xml-crypto 6, facts S1 to S12 (re-apply)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rescue of T12ES01 (owner rule of 18 December 2026, as chain B applied it on 21 December): its gate failed all four attempts only because pnpm verify ran past the 1,000 s limit on this 4-CPU container (the builders' own full runs exited 0 in 1,539 to 1,699 s, every test passing). Re-applies autobuild/failed/T12ES01.patch and keeps the work as built; opus at high and the opus-high review as T12ES01 had (T15J orchestrator form, docs/DECISIONS.md).",
+      "depends_on": [],
+      "covers": [
+        "Q12.48"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/sso/sso-library-facts.slow.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/pins.mjs && node tools/checks/licences.mjs",
+        "grep -Eq '\"?openid-client\"?: 6\\.' pnpm-workspace.yaml && grep -Eq '\"@node-saml/node-saml\": 5\\.' pnpm-workspace.yaml && grep -Eq '\"?xml-crypto\"?: 6\\.' pnpm-workspace.yaml && node -e \"const d=require('./package.json').devDependencies;for(const n of ['xml-crypto','@node-saml/node-saml'])if(d[n]!=='catalog:'){console.error('root devDependencies lack '+n);process.exit(1)}\"",
+        "for n in $(seq 1 12); do grep -Eq \"^\\| S$n \\| (holds|fails) \\|\" docs/research/company-sign-on.md || { echo \"docs/research/company-sign-on.md misses the row of S$n\"; exit 1; }; done",
+        "test \"$(cat packages/server/test/sso/sso-library-facts.test.ts packages/server/test/sso/sso-library-facts.slow.test.ts | grep -oE \"['\\\"\\`]S([1-9]|1[0-2]): \" | tr -d \"'\\\"\\`\" | sort -u | wc -l)\" -eq 12",
+        "grep -q '^## Options' docs/research/company-sign-on.md && grep -q '^## Fallbacks' docs/research/company-sign-on.md && grep -q '^## Sources' docs/research/company-sign-on.md && test -f tools/idp-mock/saml.mjs && grep -q '^- T12ES01:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES01a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/src",
+        "apps",
+        "templates"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "T12ES02",
       "title": "The stand-in grows: OIDC issuers per connection, a SAML identity provider, HTTPS behind a public name, a directory replay",
       "milestone": "M1",
@@ -191,7 +278,7 @@
       "effort": "high",
       "why": "A test tool fully specified by the brief (endpoints, faults, request shapes, the TLS option) with its own tests, so sonnet at high as the spec sets; an opus-high review checks that each fault is a real attack, because every later proof rests on the stand-in.",
       "depends_on": [
-        "T12ES01"
+        "T12ES01a"
       ],
       "covers": [
         "Q12.49"
@@ -202,7 +289,20 @@
           "timeout_s": 600
         },
         "node tools/idp-mock/directory.mjs --help",
-        "grep -q 'publicBase' tools/idp-mock/server.mjs && grep -q 'createTestEgress' tools/idp-mock/test/oidc.test.ts && test -f tools/idp-mock/fixtures/directory.sample.json && grep -q '^- T12ES02:' docs/DECISIONS.md"
+        "grep -q 'publicBase' tools/idp-mock/server.mjs && grep -q 'createTestEgress' tools/idp-mock/test/oidc.test.ts && test -f tools/idp-mock/fixtures/directory.sample.json && grep -q '^- T12ES02:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -252,7 +352,8 @@
         "packages/egress",
         "apps",
         "templates"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES03",
@@ -263,7 +364,7 @@
       "effort": "high",
       "why": "The columns, checks and each function body are written out in the brief, with tests, a body-diff check, K1 and K4 to catch slips, so sonnet at high as the spec sets; definer functions on sign-in data and a frozen allow-list change are tenant isolation, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
       "depends_on": [
-        "T12ES01"
+        "T12ES01a"
       ],
       "covers": [
         "Q12.50"
@@ -297,7 +398,20 @@
         {
           "cmd": "pnpm kpi:k4 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES03.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -349,7 +463,8 @@
         "packages/server-admin",
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES04",
@@ -372,7 +487,20 @@
         },
         "node tools/checks/env-example.mjs",
         "test ! -e packages/server/src/secrets/box.ts && ! grep -rqw TENANT_SECRET_KEY packages apps .env.example && grep -q 'warnSsoSecretsConfig' packages/server/src/sso/secrets.ts && grep -q 'warnSsoSecretsConfig' apps/client/server/index.ts && grep -q 'warnSsoSecretsConfig' apps/client/server/hosted.ts",
-        "grep -q '^- T12ES04: reuse existing secret box' docs/DECISIONS.md"
+        "grep -q '^- T12ES04: reuse existing secret box' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -417,7 +545,8 @@
         "packages/server-admin",
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES05",
@@ -443,7 +572,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -488,7 +630,8 @@
         "packages/server-admin",
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES06a",
@@ -516,7 +659,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES06a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -562,7 +718,8 @@
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/src/auth"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES06b",
@@ -583,7 +740,20 @@
           "cmd": "pnpm test packages/server/test/auth/signin-policy-sso.test.ts",
           "timeout_s": 600
         },
-        "grep -q \"'sso'\" packages/api-contract/src/signin-methods.ts && grep -q '^- T12ES06b:' docs/DECISIONS.md"
+        "grep -q \"'sso'\" packages/api-contract/src/signin-methods.ts && grep -q '^- T12ES06b:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES06b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -630,7 +800,8 @@
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/src/auth/signin-hooks.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES07a",
@@ -657,7 +828,20 @@
           "timeout_s": 1200
         },
         "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T12ES07a.review.md' || { echo 'no CONTRACT line for docs/contracts/tenancy.md naming autobuild/reports/T12ES07a.review.md'; exit 1; }",
-        "grep -qF -- '- **6.8**' docs/contracts/tenancy.md && grep -q 'export async function findOrCreatePerson' packages/server/src/sso/identity.ts && grep -rq 'createSsoSession' packages/server/src/auth && grep -q '^- T12ES07a:' docs/DECISIONS.md"
+        "grep -qF -- '- **6.8**' docs/contracts/tenancy.md && grep -q 'export async function findOrCreatePerson' packages/server/src/sso/identity.ts && grep -rq 'createSsoSession' packages/server/src/auth && grep -q '^- T12ES07a:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES07a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -703,7 +887,8 @@
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/auth/signin-session.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES07b",
@@ -727,7 +912,20 @@
           "timeout_s": 900
         },
         "node tools/checks/egress-only.mjs",
-        "grep -q '/api/sso/start' packages/server/src/routes/sso.ts && grep -q '/api/sso/confirm' packages/server/src/routes/sso.ts && grep -q '^- T12ES07b:' docs/DECISIONS.md"
+        "grep -q '/api/sso/start' packages/server/src/routes/sso.ts && grep -q '/api/sso/confirm' packages/server/src/routes/sso.ts && grep -q '^- T12ES07b:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES07b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -774,7 +972,8 @@
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/sso/identity.test.ts",
         "packages/server/test/sso/session.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES08",
@@ -796,7 +995,20 @@
           "cmd": "pnpm test packages/server/test/sso/saml-flow.test.ts",
           "timeout_s": 900
         },
-        "grep -q '/api/sso/saml/acs' packages/server/src/routes/sso.ts && grep -rq 'sso_replay' packages/server/src/sso packages/server/src/routes/sso.ts && grep -q '/api/sso/saml/acs' packages/server/src/middleware/common.ts packages/server/src/app.ts && grep -q '^- T12ES08:' docs/DECISIONS.md"
+        "grep -q '/api/sso/saml/acs' packages/server/src/routes/sso.ts && grep -rq 'sso_replay' packages/server/src/sso packages/server/src/routes/sso.ts && grep -q '/api/sso/saml/acs' packages/server/src/middleware/common.ts packages/server/src/app.ts && grep -q '^- T12ES08:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -844,7 +1056,8 @@
         "packages/server/test/sso/oidc-flow.test.ts",
         "packages/server/test/sso/identity.test.ts",
         "packages/server/test/sso/session.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES09",
@@ -873,7 +1086,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES09.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -924,7 +1150,8 @@
         "packages/server/test/sso/identity.test.ts",
         "packages/server/test/sso/session.test.ts",
         "packages/server/test/auth/signin-session.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES10",
@@ -946,7 +1173,20 @@
           "cmd": "pnpm test packages/server/test/sso/sso-takeover.test.ts",
           "timeout_s": 900
         },
-        "test \"$(grep -oE 'KS5 [0-9]+:' packages/server/test/sso/sso-takeover.test.ts | sort -u | wc -l)\" -ge 19 && grep -q 'KS5 control 1:' packages/server/test/sso/sso-takeover.test.ts"
+        "test \"$(grep -oE 'KS5 [0-9]+:' packages/server/test/sso/sso-takeover.test.ts | sort -u | wc -l)\" -ge 19 && grep -q 'KS5 control 1:' packages/server/test/sso/sso-takeover.test.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES10.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -991,7 +1231,8 @@
         "packages/server-admin",
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES11",
@@ -1017,7 +1258,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES11.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1063,7 +1317,8 @@
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/sso/sso-takeover.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES12a",
@@ -1092,7 +1347,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES12a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1139,7 +1407,8 @@
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/sso/sso-takeover.test.ts",
         "packages/server/test/scim/tokens.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES12b",
@@ -1165,7 +1434,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES12b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1214,7 +1496,8 @@
         "packages/server/test/scim/tokens.test.ts",
         "packages/server/test/scim/protocol.test.ts",
         "packages/permissions/src"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES13",
@@ -1244,7 +1527,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES13.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1295,7 +1591,8 @@
         "packages/server/test/procedures/members.test.ts",
         "packages/server/test/scim/protocol.test.ts",
         "packages/server/test/scim/deprovision.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES14",
@@ -1323,7 +1620,20 @@
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
         },
-        "node -e \"const d=String(require('./autobuild/kpi.json').K1.detail);const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2])process.exit(1)\""
+        "node -e \"const d=String(require('./autobuild/kpi.json').K1.detail);const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2])process.exit(1)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES14.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1369,7 +1679,8 @@
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/sso/sso-takeover.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES15",
@@ -1391,7 +1702,20 @@
           "timeout_s": 600
         },
         "node tools/checks/env-example.mjs && node tools/checks/owner-docs.mjs",
-        "grep -q 'pnpm test:live sso' docs/HUMAN_TODO.md && grep -q '^SSO_LIVE_ENTRA_ISSUER=' .env.example && grep -q '^SSO_LIVE_OKTA_ISSUER=' .env.example && test -f packages/server/test/live/sso.live.test.ts"
+        "grep -q 'pnpm test:live sso' docs/HUMAN_TODO.md && grep -q '^SSO_LIVE_ENTRA_ISSUER=' .env.example && grep -q '^SSO_LIVE_OKTA_ISSUER=' .env.example && test -f packages/server/test/live/sso.live.test.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES15.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": null,
       "protect": [
@@ -1435,7 +1759,8 @@
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/sso/sso-takeover.test.ts",
         "packages/server/src"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES16",
@@ -1473,7 +1798,20 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 2400
-        }
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES16.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1519,7 +1857,8 @@
         "packages/server-admin",
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES17",
@@ -1563,7 +1902,20 @@
           "timeout_s": 3000
         },
         "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
-        "grep -q '^Plan changes needed:' autobuild/reports/T12ES17.md"
+        "grep -q '^Plan changes needed:' autobuild/reports/T12ES17.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES17.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1609,7 +1961,8 @@
         "apps/admin",
         "packages/server/test/sso/sso-library-facts.test.ts",
         "packages/server/test/sso/sso-takeover.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T12ES18",
@@ -1618,7 +1971,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Adds three suite entries and runs a fixed list of commands whose results the checks read back with their time; code, tests and tools are protected so nothing can be repaired or weakened, so sonnet at medium without a review as the spec sets; skip_verify because the acceptance run runs verify and the gate reads its result.",
+      "why": "Adds three suite entries and runs a fixed list of commands whose results the checks read back with their time; code, tests and tools are protected so nothing can be repaired or weakened, so sonnet at medium without a review as the spec sets; skip_verify: after the T12ES01 rescue (owner rule of 18 December 2026) verify is out of the acceptance run, whose verify suite limit is also 1,000 s, and the gate reads the report line of the builder's own full untimed pnpm verify instead.",
       "depends_on": [
         "T12ES17"
       ],
@@ -1646,12 +1999,13 @@
       "skip_verify": true,
       "checks": [
         "node -e \"const l=require('./tools/accept/suites.json');const s=l.suites;const want={'sso:takeover':['pnpm test packages/server/test/sso/sso-takeover.test.ts','T12ES10'],'sso:library-facts':['pnpm test packages/server/test/sso/sso-library-facts.test.ts','T12ES01'],'scim:server':['pnpm test packages/server/test/scim','T12ES13']};let bad=0;for(const [id,[cmd,step]] of Object.entries(want)){const e=s.find(x=>x.id===id);if(!e||e.command!==cmd||e.step!==step||!(e.timeout>=30)||e.extras){console.error('suite entry wrong: '+id);bad=1}}const core=s.filter(x=>!x.extras).reduce((a,x)=>a+x.timeout,0);console.log('core timeouts',core);if(core>12600)bad=1;process.exit(bad)\"",
-        "node -e \"const r=require('./docs/acceptance/suites.json');const now=Date.now();const want={verify:['pass'],'test:e2e':['pass'],'test:a11y':['pass'],'frozen:reviewed':['pass'],'e2e-gate:reviewed':['pass'],'kpi:k1':['pass'],'kpi:k2':['pass'],'kpi:k4':['pass'],'sso:takeover':['pass'],'sso:library-facts':['pass'],'scim:server':['pass'],'kpi:k6':['pass','missed']};let bad=0;for(const [id,ok] of Object.entries(want)){const e=r.find(x=>x.id===id);if(!e||!ok.includes(e.result)||now-Date.parse(e.at)>36*3600e3){console.error('suite',id,e?e.result+' at '+e.at:'missing');bad=1}}process.exit(bad)\"",
+        "node -e \"const r=require('./docs/acceptance/suites.json');const now=Date.now();const want={'test:e2e':['pass'],'test:a11y':['pass'],'frozen:reviewed':['pass'],'e2e-gate:reviewed':['pass'],'kpi:k1':['pass'],'kpi:k2':['pass'],'kpi:k4':['pass'],'sso:takeover':['pass'],'sso:library-facts':['pass'],'scim:server':['pass'],'kpi:k6':['pass','missed']};let bad=0;for(const [id,ok] of Object.entries(want)){const e=r.find(x=>x.id===id);if(!e||!ok.includes(e.result)||now-Date.parse(e.at)>36*3600e3){console.error('suite',id,e?e.result+' at '+e.at:'missing');bad=1}}process.exit(bad)\"",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
         "node tools/accept/run.mjs --floor && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
         "for i in 03 04 05 06a 06b 07a 07b 08 09 10 11 12a 12b 13 14 16; do test -s autobuild/reports/T12ES$i.review.md && grep -q \"| T12E | T12ES$i |\" autobuild/FABLE_OWED.md || { echo \"missing review report or FABLE_OWED row of T12ES$i\"; exit 1; }; done; test -s autobuild/reports/T12ES17.review.md && { grep -q '| T12E | T12ES17 |' autobuild/FABLE_OWED.md || grep -q '^No repair in T12ES17\\.' autobuild/reports/T12ES17.review.md; } || { echo 'T12ES17: neither a FABLE_OWED row nor No repair'; exit 1; }",
-        "grep -q 'T12ES18' docs/KPI_LOG.md && grep -q '^Browser: no test added' autobuild/reports/T12ES18.md && for n in $(seq 48 66); do grep -q \"Q12\\.$n\" autobuild/reports/T12ES18.md || { echo \"report lacks Q12.$n\"; exit 1; }; done"
+        "grep -q 'T12ES18' docs/KPI_LOG.md && grep -q '^Browser: no test added' autobuild/reports/T12ES18.md && for n in $(seq 48 66); do grep -q \"Q12\\.$n\" autobuild/reports/T12ES18.md || { echo \"report lacks Q12.$n\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES18.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "review": null,
       "protect": [
