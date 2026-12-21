@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-20T22:28:35Z",
   "runner": "01Mqro96ybBgnXV7xn7Xji7U",
   "lean": true,
-  "current": {
-    "id": "T18PS10a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6504051b19ffc9ec24e4c153116ea775ec17a9b4",
-    "issued": false,
-    "issued_at": "2026-12-21T09:25:37Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18PS01": {
       "status": "todo",
@@ -123,8 +114,9 @@
     },
     "T18PS10a": {
       "status": "todo",
-      "attempts": 1,
-      "rescue_child": true
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -144,11 +136,14 @@
   "watchdog": "trig_01LFx2ZgDpbGTdr6y9Fwy9ie",
   "runner_started_at": "2026-12-20T22:28:45Z",
   "last_failure": {
-    "id": "T18PS10",
-    "phase": "build",
+    "id": "T18PS10a",
+    "phase": "review",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T18PS10.md) says:\nBlocked by one plan check that no allowed change can satisfy. Everything else is built and passes.\n\nThe plan check of T18PS10 that fails:\n`for f in packages/ledger/test/accounts.test.ts … packages/ledger/test/edge.test.ts; do test -f $f || …; done && ! grep -l '@vitest-environment' packages/ledger/test/accounts.test.ts …`\nIt requires `packages/ledger/test/accounts.test.ts` to have no environment comment. That file was written by T18PS02 (commit 57aad87d8) and is unchanged from HEAD. Its line 1 is `// @vitest-environment node`, so it runs in the node project rather than the `browser` project. The same plan also lists `accounts.test.ts` in its `git diff --quiet HEAD -- …` check of frozen files, and the brief's \"Do not change\" covers it. Both checks cannot pass together.\n- File: `packages/ledger/test/accounts.test.ts`, line 1.\n- Why it is wrong: Q18.10 and this brief say the fixed case files run in happy-dom (the files without an environment comment). `accounts.test.ts` is one of those files, but it opts out of happy-dom.\n- Fix (one line, for the orchestrator or a plan change): delete line 1 of `accounts.test.ts`. I checked that this works without keeping the change: a copy of the fil",
-    "log": null,
-    "at": "2026-12-21T09:22:46Z"
-  }
+    "review_try": 1,
+    "summary": "\"f=packages/ledger/test/accounts.test.ts; git show HEAD:$f | head -n 1 | grep -qx '// @vitest-environment node' && git show HEAD:$f | sed 1d | cmp -s - $f && test \"$(git diff --numstat HEAD -- $f)\" = \"$(printf '0\\t1\\t%s' $f)\" || { echo \"$f may differ from HEAD only by losing its first line, // @vitest-environment node:\"; git diff HEAD -- $f; exit 1; }\" exited with code 1 (twice in a row). Last output:\npackages/ledger/test/accounts.test.ts may differ from HEAD only by losing its first line, // @vitest-environment node:",
+    "log": "autobuild/logs/T18PS10a.review.1.r1.log",
+    "no_report": false,
+    "at": "2026-12-21T09:47:02Z"
+  },
+  "reason": "correct T18PS10a check base (HEAD to step base 6504051b)"
 }
