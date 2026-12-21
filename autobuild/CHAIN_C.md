@@ -397,5 +397,8 @@ check-in it created itself).
   checks (new package `packages/purchasing` only, no migration, nothing deleted). Main had
   moved to 0fac0569 (T18P), so it merges main with the quick checks and reports its head; its
   pull request is opened then. Nothing is ahead of it.
+- 21 December 2026, 16:52 UTC: T17P merged main 0fac0569 (head 213bee63, quick checks exit
+  0, 614 tests of the package, "Deploy: nothing"): pull request 95 is open, alone in line. The
+  third repair session's branch, when it is ready, merges 95's head if 95 is still open.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
