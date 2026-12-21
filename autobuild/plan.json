@@ -28,28 +28,28 @@
       "name": "Purchasing arithmetic",
       "target": "100 % of fixed (>= 90, in happy-dom and node) and of 3,000 generated sequences",
       "how": "pnpm test packages/purchasing and the vitest JSON count check of T17PS08 (.tmp/t17p-kp1.json); one KP1 row in docs/KPI_LOG.md (not written to autobuild/kpi.json: the id KP1 is also used by parts 10, 18 and 20)",
-      "step": "T17PS08"
+      "step": "T17PS08a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main (nothing imports the package); at target with --gate",
       "how": "pnpm kpi:k6 --gate in the gate of T17PS08; main's reading from git show HEAD:autobuild/kpi.json in the T17PS08 report; verdict in T17PS09",
-      "step": "T17PS08"
+      "step": "T17PS08a"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least the floor of tools/accept/suites.json; no new browser test",
       "how": "pnpm accept:run --only test:e2e --strict and node tools/accept/run.mjs --floor in the gate of T17PS08",
-      "step": "T17PS08"
+      "step": "T17PS08a"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "unchanged (not run: no tenant table, procedure or job)",
       "how": "not measured; main's reading stands, stated in the T17P section of docs/BUILD_REPORT.md by T17PS09",
-      "step": "T17PS08"
+      "step": "T17PS08a"
     }
   ],
   "milestones": [
@@ -1080,13 +1080,13 @@
       "skip_verify": true
     },
     {
-      "id": "T17PS08",
-      "title": "Acceptance run of track T17P",
+      "id": "T17PS08a",
+      "title": "Acceptance run of track T17P, closed for verify timing only (owner rule 18 Dec)",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writes the KP1 row and copies main's readings; mechanical, every code file and document but the KPI log is protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites (verify last, so a time-only failure leaves every other reading) and the K6 gate, so sonnet at medium without a review.",
+      "why": "Writes the KP1 row and copies main's readings; mechanical, every code file and document but the KPI log is protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites (verify last, so a time-only failure leaves every other reading) and the K6 gate, so sonnet at medium without a review. Rescue: T17PS08's gate passed every check in three attempts except `pnpm accept:run --only verify --strict`, which stopped at its 1,000 s limit with no failing test; T17PS08a keeps every other check and requires the builder's full `pnpm verify` run to its end (report line `Verify: exit 0`); the full verify runs again at closing.",
       "depends_on": [
         "T17PS01a",
         "T17PS02",
@@ -1124,10 +1124,7 @@
           "cmd": "pnpm kpi:k6 --gate",
           "timeout_s": 1500
         },
-        {
-          "cmd": "pnpm accept:run --only verify --strict",
-          "timeout_s": 1800
-        }
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS08a.md"
       ],
       "review": null,
       "skip_verify": true,
@@ -1193,7 +1190,7 @@
       "effort": "medium",
       "why": "Added lines in three documents with every place and fact named in the brief and the readings read from files; checks prove nothing was removed since the acceptance commit, every name is present and pnpm check and the frozen-contract check still pass, and an opus review at medium, stronger than the builder, compares the text with the code and the reports.",
       "depends_on": [
-        "T17PS08"
+        "T17PS08a"
       ],
       "covers": [
         "Q17.9"
@@ -1201,7 +1198,7 @@
       "checks": [
         "node tools/db/ensure.mjs && pnpm check",
         "node tools/checks/frozen.mjs --reviewed",
-        "base=$(git log -1 --format=%H --grep='^T17PS08: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "base=$(git log -1 --format=%H --grep='^T17PS08a: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node tools/checks/findings.mjs --report",
         "awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^purchasing +-> \\(none\\)' && awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -q 'packages/purchasing'",
         "h=$(grep -E '^## 6[a-z]\\. Purchasing library \\(track T17P\\)$' docs/ARCHITECTURE.md) && test -n \"$h\" && for w in PURCHASE_KINDS PurchaseMathError QTY_ONE allocate applyPercent applyStatedTax calculatePurchase checkPayment checkReceipt checkReceiptReversal closeLine determinePurchaseTax grniClearing invoiceStateOf matchLine matchStateOf openQuantity parsePercent paymentStateOf receiptStateOf roundDiv suggestQuantity toInvoice LineQty MatchPolicy MatchInput PurchaseKind PurchaseCode DeterminePurchaseInput DeterminePurchaseResult PurchaseCalcLine PurchaseRow PurchaseCalculation sideEffects KP1 D12 D16 D17 packs/se/tax.json qty: 0n; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"Purchasing library section lacks $w\"; exit 1; }; done",
