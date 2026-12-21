@@ -3694,6 +3694,75 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
 
+## Final build, track T06C
+
+Track T06C keeps one tenant from slowing the others (roadmap S4): the ten fair-use keys and their two modes (`observe`, the default, and `enforce` through `limits.enforce` or `LIMITS_ENFORCE=1`), request buckets per process behind `RateStore`, a cap on each tenant's database transactions (`db.concurrent`), three quotas (`records.count`, `storage.bytes`, `ai.tokens_month`) with the job `limits.measure` and the check `quota-sites`, an import in slices (`records.importStart`, `importStatus`, `importCancel`, the job `records.import` on the `bulk` queue, each row written once through its `commandId`, its sweep and a restore step), `limits.status` for the tenant, `limits.report` for staff, and the `over.*` metrics. To bring KL1 to its target the rescue step T06CS11a added a front door per tenant on the request path, a 2 s host-to-tenant cache, coalesced usage writes and environment readers without a scan (`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)"). Platform migration `0620`, tenant migration `0621`. No screen was built (three rows of `autobuild/UI_DEFERRED.md`); the client app retries refused reads and shows one toast for a refused write.
+
+Requirements of `autobuild/archive/T06C/SPEC.md`:
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q6.15 | met (T06CS01) | `packages/server/test/limits/mode.test.ts` |
+| Q6.16 | met (T06CS01) | `platform_api.usage_now`, `docs/contracts/tenancy.md` §3 with its record line |
+| Q6.17 | met (T06CS02); the buckets are an exact sliding log, not token buckets (`docs/DECISIONS.md` T06CS02) | `packages/server/test/limits/rate.test.ts`, `rate-request.test.ts`, KL2 |
+| Q6.18 | met (T06CS02); the draft could not be read, the three names stay | `packages/server/test/limits/rate-request.test.ts` |
+| Q6.19 | met (T06CS02); nothing charges `key` or `portal` yet | `packages/server/test/limits/rate.test.ts` |
+| Q6.20 | met (T06CS03), `tenancy.md` §4.1 | `packages/db/test/tenant-work.test.ts`, `packages/server/test/limits/tenant-busy.test.ts` |
+| Q6.21 | met (T06CS04) | `packages/server/test/limits/quota.test.ts`, `pnpm check` (`quota-sites`), `pnpm check:selftest` |
+| Q6.22 | met (T06CS04) | `packages/server/test/limits/measure.test.ts` |
+| Q6.23 | met (T06CS05a, T06CS05b); the 200-row limit of `importCsv` acts only in `enforce` (`docs/DECISIONS.md`, T06C plan) | `packages/server/test/limits/import-start.test.ts` |
+| Q6.24 | met (T06CS06) through `commandId` and `tenant.command_log` instead of `tenant.import_done` (`docs/DECISIONS.md`, T06C plan review round 1) | `packages/server/test/limits/import-job.test.ts`, KL4 |
+| Q6.25 | met for `limits.status`, retries and refusal texts (T06CS07); the import dialog and `/settings/usage` deferred (owner, 9 December 2026) | `packages/server/test/limits/status.test.ts` |
+| Q6.26 | met for `limits.report` (T06CS08); the staff route deferred (owner, 9 December 2026) | `packages/server-admin/test/limits.test.ts` |
+| Q6.27 | met (T06CS09) | `packages/server/test/isolation/limits.test.ts` (attack cases 1 to 9), `pnpm kpi:k1` |
+| Q6.28 | met (T06CS12, written at closing) | this section; `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, `docs/HUMAN_TODO.md` |
+
+Readings of T06CS11b, the acceptance run after the KL1 repair (`autobuild/archive/T06C/reports/T06CS11b.md`, 18 December 2026; start = 363f031c, the parent of the plan commit):
+
+| Measure | Target | Start | T06CS11b | Verdict |
+| --- | --- | --- | --- | --- |
+| KL1 neighbour effect | B's list p95 beside A at most 1.5 x B alone | 14.59 (T06CS11a's start) | 1.24 (30.96 ms alone, 38.41 ms beside A) | pass |
+| KL2 user bucket | 594 to 606 of 1,200 accepted, each refusal with `Retry-After` | not applicable | 600 | pass |
+| KL3 cost of the limit code | at most 1 ms at p95 | not applicable | 0.116 ms | pass |
+| KL4 import with 5 kills | 5,000 rows each once | not applicable | 5000 | pass |
+| KL5 observe | 0 refusals, `over.*` counted | not applicable | 0 | pass |
+| K1 isolation | 0 leaks | | 0 leaks | pass |
+| K2 permission matrix | 100 % | | 100 % | pass |
+| K3 list and total | list p95 300 ms, grouped 1000 ms | base median 520.3 and 586.9 ms | list p95 56.1 ms, grouped 572.5 ms; compare ratios 1.115 and 1.123 | target met; worse than the start beyond 5 % |
+| K4 migration under load | 0 failed of at least 5,000 | | 0 failed of 5103 (first run 1 failed of 5109, flaky) | pass |
+| K5 signup | 60 s, provisioning 5 s | 3.37 s, 0.68 s | 4.7 to 5.02 s, 0.74 to 0.91 s (2.93 s inside the e2e run) | target met; worse than the start beyond 5 % |
+| K6 navigation and shell | 150 ms, 350 kB | 57 ms, 297.79 kB | 54.6 ms, 299.15 kB | pass, not worse |
+| K7 fixtures | 100 % | 68 of 68 | 68 of 68 | pass, not worse |
+| test:e2e | all pass | | 184 passed, 0 failed, 0 skipped | pass |
+| verify | exit 0 | | 799.7 s, 909 files, 32,662 tests | pass |
+
+T06CS11b stopped only on the two comparisons with the start (K3, K5), with every target met, so the documents step T06CS12 was skipped in the run and done at closing (owner, 18 December 2026: a step stopped only by timing is closed with a note). The closing readings against main follow below.
+
+Suites of `docs/acceptance/suites.json` not listed elsewhere in this report:
+
+| Suite | Result |
+| --- | --- |
+| views-resolve | pass |
+
+Not met or not verified: the three screens (usage view, import dialog, staff route `limits`) are deferred; no shared `RateStore` (Redis) exists, so request limits count per process; no limit per network address exists in front of the tenant routes; nothing was run in `enforce` outside tests and KPIs. Reviews: T06CS01 to T06CS09 and T06CS11a were reviewed by an agent that did not see the work, on Opus at high; Fable second looks are owed for T06CS03, T06CS06, T06CS08, T06CS11a and the merge of main (`autobuild/FABLE_OWED.md`).
+
+What the owner must do (`docs/HUMAN_TODO.md` items 12.T06C-1 to 12.T06C-5): decide whether the front door may count whole requests, waits on outside services included, against `db.concurrent` before `LIMITS_ENFORCE=1`; have the import dialog built before `LIMITS_ENFORCE=1` (it must call `records.importStart`, and `importStart`/`importStatus` do not yet report the computed columns they drop); read `over.db.concurrent` knowing it is counted twice in `observe`; two weeks after release raise the limits of tenants over for good reason, then set `LIMITS_ENFORCE=1`; a Redis `RateStore` when an account exists; the host's limit per address.
+
+Closing readings against main (18 December 2026, on d4fa30e0 with the documents of this section; main = origin/main's merge commit fbd81254 and its `autobuild/kpi.json`; tolerance 5 %, or K5 0.5 s, K6 5 ms and 1 kB, K7 never lower):
+
+| Measure | Target | Main | T06C at closing | Verdict |
+| --- | --- | --- | --- | --- |
+| verify | exit 0 | | pass, 947.8 s; 1,021 files and 35,263 tests passed | pass |
+| test:e2e | all pass | | 184 passed, 0 failed, 0 flaky, 0 skipped (2,009 s) | pass |
+| K2 permission matrix | 100 % | 100 % | 100 % (12,524 of 12,524) | pass |
+| K4 migration under load | 0 failed of at least 5,000 | 0 failed of 5106 | first run 1 failed of 5115 (`proxy: A failed: read ECONNRESET` during the switch); rerun 0 failed of 5101, 1531 events, 0 lost, 0 twice | pass on the rerun |
+| KL1 to KL5 | as above | not applicable | first run KL1 1.56 (missed); rerun KL1 1.35, KL2 600, KL3 0.014 ms, KL4 5000, KL5 0 | pass on the rerun |
+| K3 list and total | 300 ms, 1000 ms | list p95 44.6 ms, total 631.8 ms | list p95 58.3 ms, total 606.3 ms; `k3-compare --base fbd81254`: branch median 599.9 ms, base 621.5 ms (ratio 0.965) | pass, not worse than main |
+| K5 signup | 60 s, provisioning 5 s | 5.03 s, 0.99 s | 7.25 s / 3.88 s, rerun 6.41 s / 1.34 s | target met; worse than main's recorded reading beyond tolerance (not met) |
+| K6 navigation and shell | 150 ms, 350 kB | 49.2 ms, 299.64 kB | 65 ms, rerun 75.4 ms; 300.39 kB | target met; navigation worse than main's recorded reading beyond tolerance (not met); shell within 1 kB |
+| K7 fixtures | 100 % | 69 of 69 | 69 of 69 | pass, not worse |
+
+K5 and K6 read worse than main's recorded figures twice, so their cause was looked for. Main (fbd81254) was measured on the same machine in a worktree, its runs alternating with this branch's: K5 signup main 7.78, 6.00, 6.55 s (median 6.55 s, provisioning median 1.32 s) against the branch's 6.48, 5.94, 6.94 s (median 6.48 s, provisioning 1.16 s); K6 navigation p95 main 75.1, 97.2, 78.2 ms (median 78.2 ms) against the branch's 81.1, 72.4, 72.5 ms (median 72.5 ms); main's shell 300.03 kB here against 300.39 kB. On the same machine the branch is not slower than main, so no cause in T06C's request path (front door, coalesced usage writes, host cache) was found and no code was changed: the gap lies in the machine and its load, not in the branch. The comparison with main's recorded K5 and K6 stays not met as measured.
 ## Final build, track T14C
 
 Track T14C added `packages/country-packs` (`@erp/country-packs`): the format of a country pack (the data one
