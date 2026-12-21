@@ -82,6 +82,7 @@ export {
   backfillVersionsFromAudit,
   commandIdOf,
   hasAuditAfter,
+  typesWrittenByOthers,
   versionActorOf,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';

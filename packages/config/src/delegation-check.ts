@@ -2,7 +2,7 @@
 // §7.14, §7.15): a publisher cannot make live a role wider than their own rights, through any
 // order of draft operations or any change of a field's tags. Pure and browser-safe, so the role
 // editor can show the same issues the server refuses with.
-import { covers, type RoleDef } from '@erp/permissions';
+import { covers, grantsOf, type RoleDef, type TypeRule } from '@erp/permissions';
 import type { SchemaView } from '@erp/records/model';
 import type { EffectiveConfig } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/stack.ts';
@@ -24,6 +24,13 @@ export interface RoleDelegationInput {
    * stands behind the write (neither a user nor staff), so every changed role is refused.
    */
   heldRoleIds: readonly string[] | null;
+  /**
+   * Record types that no version of the workspace has ever held (`neverHeld` of the publish
+   * check), so no published role has a right on them, and of which nobody but the publisher ever
+   * wrote a record. The caller proves both. Absent: none, and a role on a type of the draft is
+   * judged as one on any type the publisher cannot read.
+   */
+  newTypeIds?: readonly string[] | undefined;
 }
 
 const effectiveOf = (source: RoleSource): EffectiveConfig =>
@@ -42,6 +49,43 @@ const unionSchema = (a: SchemaView, b: SchemaView): SchemaView => ({
   types: [...a.types, ...b.types],
 });
 
+/** The record types live in `after` and not in `before`, stored as `json`: what may be new. */
+export function addedTypeIds(before: EffectiveConfig, after: EffectiveConfig): string[] {
+  const was = new Set(before.objects.map((o) => o.id));
+  return after.objects
+    .filter((o) => o.kind === 'record_type' && o.body.storage === 'json' && !was.has(o.id))
+    .map((o) => o.id);
+}
+
+const everything = (): TypeRule => ({
+  read: { allow: true },
+  create: { allow: true },
+  update: { allow: true },
+  delete: { allow: true },
+});
+
+/**
+ * `before` with every held role that may edit record types (`config.edit.data`) allowing the four
+ * actions on the types this write creates. The role's own tag rules still apply to their fields.
+ */
+function withNewTypes(
+  before: EffectiveConfig,
+  held: readonly string[],
+  typeIds: readonly string[],
+): EffectiveConfig {
+  if (typeIds.length === 0) return before;
+  return {
+    ...before,
+    objects: before.objects.map((o) => {
+      if (o.kind !== 'role' || !held.includes(o.id)) return o;
+      const { grants, rules } = o.body;
+      if (!grantsOf([{ id: o.id, grants, rules: {} }])['config.edit.data']) return o;
+      const added = Object.fromEntries(typeIds.map((id) => [id, everything()]));
+      return { ...o, body: { ...o.body, rules: { ...added, ...rules } } };
+    }),
+  };
+}
+
 /**
  * Design part 12, 2.13 on publish and rollback. A live role of `after` is **changed** when it is
  * new or `roleDefChanged` (each side expanded with its own schema) says so; a role live only in
@@ -50,6 +94,11 @@ const unionSchema = (a: SchemaView, b: SchemaView): SchemaView => ({
  * their `before` bodies expanded with a schema in which each field's tags are the union of its
  * `before` and `after` tags: neither removing a tag nor adding one opens a field to the publisher
  * that their own published tag rule hid. One issue per uncovered role, sorted by path.
+ *
+ * A record type the write itself creates (`newTypeIds`) holds no record of anyone else, and without
+ * an exception nobody could publish a role on it, their own included: a held role that grants
+ * `config.edit.data` counts as allowing the four actions on it (so `export`, which follows `read`,
+ * and no other named action). A type stored in a table of its own never counts as new.
  */
 export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegationIssue[] {
   const before = effectiveOf(input.before);
@@ -75,10 +124,16 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
   let actorRoles: RoleDef[] | null = null;
   if (input.heldRoleIds !== null) {
     let union: SchemaView | undefined;
-    actorRoles = rolesOf(before, input.heldRoleIds, () => {
-      union ??= unionSchema(schemaBefore(), schemaAfter());
-      return union;
-    });
+    const added = new Set(addedTypeIds(before, after));
+    const created = (input.newTypeIds ?? []).filter((id) => added.has(id));
+    actorRoles = rolesOf(
+      withNewTypes(before, input.heldRoleIds, created),
+      input.heldRoleIds,
+      () => {
+        union ??= unionSchema(schemaBefore(), schemaAfter());
+        return union;
+      },
+    );
   }
   const held = actorRoles;
   return changed

@@ -980,11 +980,8 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
         },
         op,
       ],
-      [
-        [`objects.${op.object.id}`, 'run_as_exceeds'],
-        // The role on the draft-only type is not in the publisher's rights either (T12DS06).
-        [`objects.${roleId}`, 'exceeds_own_rights'],
-      ],
+      // The role itself is accepted: the mover creates the type (T12DS06, configuration.md §7.14).
+      [[`objects.${op.object.id}`, 'run_as_exceeds']],
       'case 2: a draft-only type',
     );
   }, 120_000);

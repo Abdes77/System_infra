@@ -13,6 +13,7 @@
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export {
+  addedTypeIds,
   type RoleDelegationInput,
   type RoleDelegationIssue,
   roleDelegationIssues,

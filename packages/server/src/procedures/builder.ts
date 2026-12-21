@@ -12,6 +12,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   accessRuleUnits,
+  addedTypeIds,
   applyPatch,
   CONFIG_SCHEMA_VERSION,
   ConfigConflictError,
@@ -45,6 +46,7 @@ import {
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
 import { type GrantKey, type Grants, grantsOf, type RoleDef } from '@erp/permissions';
 import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
+import { typesWrittenByOthers } from '@erp/records';
 import { workflowFeatureUnits } from '@erp/workflow';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
@@ -486,6 +488,9 @@ function managersOf(effective: EffectiveConfig): string[] {
  * Roles (`roleDelegationIssues`): with `actor.userId` set (a support session too) each new or
  * changed role must be covered by that member's roles, read in the write's transaction; staff
  * without a user (the staff API) are not checked; with neither, every changed role is refused.
+ * On a record type that no version ever held and nobody else ever wrote a record of, a member who
+ * may edit record types counts as allowed the four actions (without that no member could make a
+ * type of their own usable).
  * Then, given `memberIds` (reads the tenant's current members, called only when a role loses
  * `manageMembers`, before the lock; the staff API gives none), `last_admin`: under the per-tenant
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
@@ -501,7 +506,7 @@ export function publishCheck(
   memberIds?: () => Promise<readonly string[]>,
 ): PublishCheck {
   const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf, inTransaction }) => {
+  return async ({ before, after, roleIdsOf, inTransaction, neverHeld }) => {
     const staff = actor.staffId !== null && actor.staffId !== undefined;
     const userId = actor.userId ?? null;
     const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
@@ -521,7 +526,21 @@ export function publishCheck(
     const now = effectiveConfig(after);
     // The staff API (staff without a user) is no tenant principal: not checked (design 2.13).
     if (userId !== null || !staff) {
-      issues.push(...roleDelegationIssues({ before: was, after: now, heldRoleIds }));
+      let exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds });
+      // A record type this write creates had no role on it and holds no record of anyone else:
+      // judged once more with those types, and only then is the history of the tenant read. A
+      // preview with live actions (configuration.md §8.3) writes records of a type only the draft
+      // has, and they outlive a discarded draft, so `neverHeld` alone does not show it is empty.
+      const added = exceeding.length > 0 && userId !== null ? addedTypeIds(was, now) : [];
+      if (added.length > 0 && userId !== null) {
+        const fresh = await neverHeld(added);
+        const others = new Set(
+          await inTransaction((tx) => typesWrittenByOthers(tx, fresh, userId)),
+        );
+        const newTypeIds = fresh.filter((id) => !others.has(id));
+        exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds, newTypeIds });
+      }
+      issues.push(...exceeding);
     }
     if (memberIds !== undefined) {
       const managersBefore = managersOf(was);

@@ -95,6 +95,13 @@ export interface PublishCheckInput {
    * (`last_admin`). The check only reads; what `run` throws refuses the write.
    */
   inTransaction<T>(run: (tx: PublishCheckTx) => Promise<T>): Promise<T>;
+  /**
+   * The ids of `ids` under which no version of the tenant holds an entry, in its document or in a
+   * template layer it pinned. Read in the write's transaction, from the versions written so far.
+   * Records of a record type among them may still exist: a preview with live actions (§8.3) writes
+   * them under a type that only the draft has.
+   */
+  neverHeld(ids: readonly string[]): Promise<string[]>;
 }
 /** The write's transaction as a publish check sees it: queries of the tenant of the write. */
 export type PublishCheckTx = SqlRunner & { readonly tenantId: string };

@@ -343,6 +343,69 @@ describe('roleDelegationIssues', () => {
     expect(issuesOf(both)).toEqual(refused(R));
   });
 
+  // Review (T12DS06): the builder's "New record type" gives the roles that may customize all four
+  // actions on the type it adds, in the same draft.
+  describe('a record type the write creates', () => {
+    const T3 = id(3);
+    const PIN = id(18);
+    const grants = { 'config.edit.data': true };
+    const publisher = (body: Record<string, unknown>) =>
+      docOf([
+        ...(PUBLISHED.objects as unknown[]).filter((o) => (o as { id: string }).id !== P),
+        role(P, 'x_publisher', body),
+      ]);
+    const from = stackOf(publisher({ ...P_BODY, grants }));
+    const onNew = { ...P_BODY, grants, rules: { ...P_BODY.rules, [T3]: ALL } };
+    const to = (body: Record<string, unknown>, ...objects: unknown[]) =>
+      stackOf(
+        docOf([
+          ...publisher(body).objects,
+          type(T3, 'x_three'),
+          field(PIN, T3, 'x_pin', 1, { tags: ['secret'] }),
+          ...objects,
+        ]),
+      );
+    const judged = (after: ConfigStack, newTypeIds?: string[], before = from) =>
+      roleDelegationIssues({ before, after, heldRoleIds: [P], newTypeIds }).map((i) => i.path);
+
+    it('is open to a publisher who may edit record types, only when named as new', () => {
+      expect(judged(to(onNew), [T3])).toEqual([]);
+      expect(judged(to(onNew))).toEqual([`objects.${P}`]);
+      // Without `config.edit.data` the publisher creates no type.
+      const plain = stackOf(publisher(P_BODY));
+      expect(judged(to({ ...onNew, grants: {} }), [T3], plain)).toEqual([`objects.${P}`]);
+      expect(roleDelegationIssues({ before: from, after: to(onNew), heldRoleIds: null })).toEqual([
+        { path: `objects.${P}`, code: 'exceeds_own_rights' },
+      ]);
+    });
+
+    it("opens nothing else: another type, a grant, a field the publisher's tag rule hides", () => {
+      const withRole = (body: Record<string, unknown>) =>
+        judged(to(onNew, role(R, 'x_r', body)), [T3]);
+      const hidden = { tagRules: { secret: 'hidden' } };
+      expect(withRole({ ...hidden, rules: { [T3]: ALL } })).toEqual([]);
+      expect(withRole({ rules: { [T3]: ALL } })).toEqual([`objects.${R}`]);
+      expect(withRole({ ...hidden, rules: { [T3]: ALL, [T2]: READ } })).toEqual([`objects.${R}`]);
+      expect(
+        withRole({ ...hidden, rules: { [T3]: ALL }, grants: { manageMembers: true } }),
+      ).toEqual([`objects.${R}`]);
+    });
+
+    it('a type live before, or stored in a table of its own, is never new', () => {
+      const wide = to({ ...onNew, rules: { ...onNew.rules, [T2]: READ } });
+      expect(judged(wide, [T2, T3])).toEqual([`objects.${P}`]);
+      const doc = to(onNew).doc as ConfigDoc;
+      const table = stackOf(
+        docOf(
+          doc.objects.map((o) =>
+            o.id === T3 ? { ...o, body: { ...o.body, storage: 'table', table: 'rt_x' } } : o,
+          ),
+        ),
+      );
+      expect(judged(table, [T3])).toEqual([`objects.${P}`]);
+    });
+  });
+
   it('a computed field over a hidden field keeps its tags through the union', () => {
     const computed = (formula: string) =>
       docOf([

@@ -6,8 +6,14 @@
 // A support session is checked as its member; the staff API is not checked. A publish that leaves
 // no current member with `manageMembers` is refused `last_admin`. The same cases run on a tenant
 // in storage 1 and one in storage 2, both made once; within one tenant the tests run in order.
-import { type ConfigObject, effectiveConfig } from '@erp/config';
-import { listVersions, loadConfigInput, publish } from '@erp/config/server';
+import { type ConfigObject, type DraftOp, effectiveConfig } from '@erp/config';
+import {
+  applyDraftOps,
+  getDraft,
+  listVersions,
+  loadConfigInput,
+  publish,
+} from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -98,6 +104,23 @@ describe.each(['storage 1', 'storage 2'] as const)('%s', (storage) => {
     const res = await call(who, 'builder.draftApply', { expectedRev: d.rev, ops });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
   };
+  /** A call answered from the whole draft with writes on (`x-config-preview: live`). */
+  const previewLive = async (who: Member, path: string, input: unknown): Promise<Res> => {
+    const res = await app.fetch(
+      new Request(`https://${t().ws.host}/api/rpc/${path.split('.').join('/')}`, {
+        method: 'POST',
+        headers: {
+          origin: `https://${t().ws.host}`,
+          cookie: who.session.cookie,
+          'content-type': 'application/json',
+          'x-config-preview': 'live',
+        },
+        body: JSON.stringify({ json: input }),
+      }),
+    );
+    const body = (await res.json()) as { json?: unknown };
+    return { status: res.status, data: (body.json ?? {}) as Res['data'] };
+  };
   const publishAs = async (who: Who) => {
     const d = await draft(who);
     return call(who, 'builder.publish', { baseVersion: d.baseVersion, expectedRev: d.rev });
@@ -168,6 +191,149 @@ describe.each(['storage 1', 'storage 2'] as const)('%s', (storage) => {
     await discard();
   });
 
+  // Review: the builder's "New record type" (`addTypeOps`) gives the roles that may customize all
+  // four actions on the type in the same draft; the admin must be able to publish that.
+  it('a new record type is published with the roles on it; one a version ever held is not new', async () => {
+    const allow = { allow: true };
+    const all = { read: allow, create: allow, update: allow, delete: allow };
+    const typeId = newId();
+    const roleId = newId();
+    const typeOp = (id: string) => ({
+      op: 'add',
+      object: {
+        id,
+        kind: 'record_type',
+        key: `x_t_${id.slice(-8)}`,
+        body: { name: en('Project'), pluralName: en('Projects'), storage: 'json' },
+      },
+    });
+    const live = await adminBody();
+    const adminOn = (id: string) => ({
+      op: 'update',
+      id: ROLE_IDS.admin,
+      body: { ...live, rules: { ...(live.rules as object), [id]: all } },
+    });
+    await apply(t().owner, [
+      typeOp(typeId),
+      adminOn(typeId),
+      addRole(roleId, 'x_projects', { rules: { [typeId]: { read: allow } } }),
+    ]);
+    await published(() => publishAs(t().owner));
+
+    // The type goes and comes back under its id: its records would come back with it.
+    await apply(t().owner, [
+      { op: 'update', id: ROLE_IDS.admin, body: live },
+      { op: 'remove', id: roleId },
+      { op: 'remove', id: typeId },
+    ]);
+    await published(() => publishAs(t().owner));
+    const again = newId();
+    const back = [
+      typeOp(typeId),
+      addRole(again, 'x_projects_b', { rules: { [typeId]: { read: allow } } }),
+    ];
+    await apply(t().builder, back);
+    await refused(() => publishAs(t().builder), [issue(again)]);
+    await discard();
+
+    // The lesser builder makes a type of their own; it opens no other type to them.
+    const own = newId();
+    const onOwn = newId();
+    await apply(t().builder, [
+      typeOp(own),
+      addRole(onOwn, 'x_own', {
+        rules: { [own]: { read: allow }, [COMPANY]: { read: allow } },
+      }),
+    ]);
+    await refused(() => publishAs(t().builder), [issue(onOwn)]);
+    await apply(t().builder, [
+      {
+        op: 'update',
+        id: onOwn,
+        body: { name: en('x_own'), grants: {}, rules: { [own]: { read: allow } } },
+      },
+    ]);
+    await published(() => publishAs(t().builder));
+  });
+
+  // Second review: a holder of `config.publish` may write records of a type that only the draft has
+  // (a preview with live actions, configuration.md §8.3), and discarding the draft keeps them.
+  it("a new type with another person's records is judged as any other; the publisher's own trial is not in the way", async () => {
+    const allow = { allow: true };
+    const all = { read: allow, create: allow, update: allow, delete: allow };
+    const typeId = newId();
+    const typeOp = {
+      op: 'add',
+      object: {
+        id: typeId,
+        kind: 'record_type',
+        key: `x_t_${typeId.slice(-8)}`,
+        body: { name: en('Trial'), pluralName: en('Trials'), storage: 'json' },
+      },
+    };
+    const live = await adminBody();
+    await apply(t().owner, [
+      typeOp,
+      {
+        op: 'update',
+        id: ROLE_IDS.admin,
+        body: { ...live, rules: { ...(live.rules as object), [typeId]: all } },
+      },
+    ]);
+    const made = await previewLive(t().owner, 'records.create', { typeId, values: {} });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    await discard();
+
+    const reader = newId();
+    const readerOp = addRole(reader, 'x_trial', { rules: { [typeId]: { read: allow } } });
+    await apply(t().builder, [typeOp, readerOp]);
+    await refused(() => publishAs(t().builder), [issue(reader)]);
+    await discard();
+
+    // The one who wrote the records publishes the type with the roles on it.
+    const own = newId();
+    const ownType = { ...typeOp, object: { ...typeOp.object, id: own, key: 'x_t_own_trial' } };
+    const onOwn = addRole(newId(), 'x_own_trial', { rules: { [own]: { read: allow } } });
+    const builderBody = (await draft()).doc.objects.find((o) => o.id === BUILDER)?.body as {
+      rules: object;
+    };
+    await apply(t().builder, [
+      ownType,
+      onOwn,
+      {
+        op: 'update',
+        id: BUILDER,
+        body: { ...builderBody, rules: { ...builderBody.rules, [own]: all } },
+      },
+    ]);
+    const trial = await previewLive(t().builder, 'records.create', { typeId: own, values: {} });
+    expect(trial.status, JSON.stringify(trial.data)).toBe(200);
+    await published(() => publishAs(t().builder));
+  });
+
+  it('`neverHeld` names only ids in no version and no pinned template layer', async () => {
+    const fresh = newId();
+    let got: string[] | undefined;
+    const d = await getDraft(t().ws.db);
+    const op = addRole(newId(), 'x_probe', { rules: {} }) as unknown as DraftOp;
+    const view = await applyDraftOps(t().ws.db, seedActor, { expectedRev: d?.rev ?? 0, ops: [op] });
+    const stop = new Error('stop');
+    await expect(
+      publish(
+        t().ws.db,
+        seedActor,
+        { baseVersion: view.baseVersion, expectedRev: view.rev },
+        async ({ neverHeld }) => {
+          // DEAL is the template's, BUILDER the tenant's own.
+          got = await neverHeld([fresh, DEAL, BUILDER, fresh, 'no id']);
+          throw stop;
+        },
+      ),
+    ).rejects.toBe(stop);
+    expect(got).toEqual([fresh]);
+    await discard();
+  });
+
   it('a rollback to a version with a wider role is refused', async () => {
     const wide = newId();
     await apply(t().owner, [
@@ -218,6 +384,9 @@ describe.each(['storage 1', 'storage 2'] as const)('%s', (storage) => {
     const live = await adminBody();
     const without = { ...live, grants: { ...(live.grants as object), manageMembers: false } };
     await apply(t().owner, [{ op: 'update', id: ROLE_IDS.admin, body: without }]);
+    await refused(() => publishAs(t().owner), [issue(ROLE_IDS.admin, 'last_admin')]);
+    // A role left with someone who is no member of the workspace saves nobody.
+    await setUserRoles(t().ws.db, seedActor, newId(), [MANAGER]);
     await refused(() => publishAs(t().owner), [issue(ROLE_IDS.admin, 'last_admin')]);
     // With another current member holding a role that grants it, the same publish goes through.
     await setUserRoles(t().ws.db, seedActor, t().ws.members.sales.userId, [MANAGER]);
