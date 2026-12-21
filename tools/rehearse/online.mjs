@@ -72,3 +72,29 @@ export function readOnlineSteps(database) {
     }),
   );
 }
+
+/**
+ * The default entities of step 1415 (track T14E), from two separate reads, never one joining the
+ * platform and tenant schemas: `active` (the active tenants' ids) and `withDefault` (the tenant
+ * ids of the default rows of `tenant.legal_entities`). Before the step runs under load every
+ * active tenant must lack its default entity, so the step does real work for each (the release
+ * before either has no `tenant.legal_entities`, or the rehearsal deleted the seeded rows); after
+ * it every active tenant must have one. Returns the problems, none when the stage holds.
+ */
+export function defaultEntityProblems(stage, active, withDefault) {
+  if (active.length === 0) return ['there is no active tenant'];
+  const has = new Set(withDefault);
+  if (stage === 'before') {
+    const already = active.filter((id) => has.has(id));
+    return already.length === 0
+      ? []
+      : [`active tenants with a default entity before step 1415: ${already.join(', ')}`];
+  }
+  if (stage === 'after') {
+    const missing = active.filter((id) => !has.has(id));
+    return missing.length === 0
+      ? []
+      : [`active tenants without a default entity: ${missing.join(', ')}`];
+  }
+  throw new Error(`unknown stage "${stage}"`);
+}
