@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "se",
+  "kind": "country",
+  "extends": ["eu"],
+  "countries": ["SE"],
+  "version": "2026-12-21",
+  "checkedOn": "2026-12-21",
+  "name": {
+    "en": "Sweden",
+    "sv": "Sverige"
+  },
+  "sources": [
+    {
+      "topic": "Swedish VAT rates",
+      "source": "Skatteverket, Momssats på varor och tjänster (the rates 25, 12 and 6 %) and the Swedish VAT Act (2023:200), chapter 9",
+      "readOn": "2026-12-21",
+      "note": "from memory: skatteverket.se was not reachable from the build container. 25 %, 12 % and 6 % have applied since before 2000, so each code starts 2000-01-01. The temporary cut of VAT on food (6 % instead of 12 % from 2026-04-01 until 2027-12-31, 12 % again from 2028-01-01, as far as could be confirmed) is a re-coding of products, not a rate row of S12 or S6; restaurant and hotel services stay at 12 %."
+    },
+    {
+      "topic": "Swedish purchase codes",
+      "source": "Part 17 D16 of this platform's design; the Swedish VAT Act (2023:200), chapters 1 and 16 (reverse charge, EU acquisitions, import); Skatteverket form SKV 4700",
+      "readOn": "2026-12-21",
+      "note": "from memory: the fourteen self-assessed purchase codes and their kinds are this platform's own set; the names are written for this platform and the rate is 0 because the VAT is computed from the S code of the same rate class"
+    }
+  ]
+}
