@@ -3978,3 +3978,62 @@ memory and not compared with SIE-gruppen's format description, whose site the bu
 (`docs/HUMAN_TODO.md`, item 9.T18P-1). An import of the sample file `golden/small.se` into a Swedish
 accounting program has not been done; that is the line of track T18S. The track adds no security
 finding.
+## Final build, track T17P
+
+Track T17P added `packages/purchasing` (`@erp/purchasing`): the pure arithmetic of purchasing. It holds
+the quantities of an order line (ordered, cancelled, received, invoiced), three-way and two-way matching
+of invoice lines with tolerances, the clearing of goods received not invoiced (GRNI) at the cumulative
+average of the received value, purchase VAT with self-assessed reverse charge (`determinePurchaseTax`,
+`calculatePurchase`), the reconciliation with the VAT a supplier stated (`applyStatedTax`), payment
+states, and reorder quantities. It has no dependency, and the Swedish purchase tax codes are data of the
+Sweden pack, not of this package. Nothing changes for people using the app, because no package imports
+it yet; tracks T17O (orders and receipts), T17I (supplier invoices) and T17S will use it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T17PS01 | Package skeleton | done |
+| T17PS02 | Arithmetic and line quantities | done |
+| T17PS03 | Matching and GRNI | done |
+| T17PS04 | Purchase VAT | done |
+| T17PS05 | Payments and suggestions | done |
+| T17PS06 | Generated cases | done |
+| T17PS07 | Harden | done |
+| T17PS08 | Acceptance (closed as T17PS08a, a rescue replan for the verify time limit) | done |
+| T17PS09 | Documents describe the purchasing library as built | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the gate's run stopped at its 1,000 s limit (1001.1 s, no failing test, 21 December 2026); the full run of T17PS08a ended with exit 0 in 1291 s; it runs again at the track's closing |
+| `pnpm test:e2e` | exit 0, 190 passed, none failed, flaky or skipped, 21 December 2026 |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `node tools/accept/run.mjs --floor` | the gate passed it (T17PS08) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 79.9 ms, shell 317.24 kB gzip, target met |
+| `pnpm test packages/purchasing` | exit 0, 14 test files and 614 tests passed: 290 fixed cases in happy-dom and in node, 3000 of 3000 generated sequences (seed 386277414), 2,000 generated invoices for the VAT test |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KP1 purchasing arithmetic | 100 % of the fixed and generated cases | not applicable (the package is new) | 290 fixed cases pass in happy-dom and in node; 3000 of 3000 generated sequences pass; 614 of 614 tests of the package pass (`pnpm test packages/purchasing`) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 79.9 ms, shell 317.24 kB | worse in reading, target met: the shell is 9.63 kB larger and the navigation reading is 16.7 ms above main's, so "not worse" is not claimed; no workspace package imports `@erp/purchasing`, so it is not in the client bundle; the gate's earlier runs on this branch read 70.6, 90.1 and 82.9 ms with a shell of 317.24 to 317.25 kB |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+
+The `verify` suite of the gate failed on time only: it was stopped at its 1,000 s limit (1001.1 s) with
+every test shown passing and no failing test, in every gate run of T17PS08 (the builders' own full runs
+took 1,150 to 1,360 s on a 4-CPU container). T17PS08a closed the step by a full `pnpm verify` to its end
+with exit 0 (1291 s); no limit was raised and no test was removed or loosened. `node tools/checks/report.mjs --extras`
+fails on main for the rows of other tracks (`kpi:logs`, `logs:slow`, `test:logs-v2`); the track adds no
+failure there. The track adds no security finding.
+
+Not verified: the full `pnpm verify` and `pnpm test:e2e` at the track's closing, and the GitHub checks of
+the track's pull request (the track session runs them). No accountant has read the rules of D11, D12, D16
+and D17 as built (matching tolerances, the cumulative average of GRNI, self-assessed VAT, the one minor
+unit per line for a stated VAT). The GRNI residue after a receipt reversal is for T17O: GRNI moves only
+when `grniClearing` runs, so every reversal of a stock line must call it with `qty: 0n, netBase: 0n` and
+book the result, and a credit on a stock line invoiced beyond what was received (a two-way invoice
+before the goods) is refused by `grniClearing`, a gap for T17I.

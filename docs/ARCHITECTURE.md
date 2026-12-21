@@ -45,6 +45,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ledger        -> (none)
+purchasing    -> (none)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -114,6 +115,11 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
   imports it yet (track T18L is the first).
+- `packages/purchasing` imports nothing and has no dependency; no package may import it yet, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track T17P); like every
+  folder it may import `@erp/script-sdk` types through the loop that grants that to all, and
+  `packages/purchasing/test/imports.test.ts` keeps `src` free of workspace imports; track T17O adds
+  `server` and `blocks` (design part 17, D1).
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
@@ -1489,6 +1495,106 @@ the report-line and role keys with `@erp/country-packs`. `src/index.ts` exports 
   (`pnpm test packages/ledger/test/sie`, 94 of 94 tests: the 256 bytes against iconv-lite, 2 golden
   files, 21 parse cases and 200 round trips with seed 0x51e4). `imports.test.ts` checks that the
   package imports nothing.
+## 6h. Purchasing library (track T17P)
+
+The design is `docs/design/part-17.md` (D10 to D12: order-line quantities, three-way matching and the
+clearing of goods received not invoiced (GRNI); D16: purchase VAT with self-assessed reverse charge;
+D17: the reconciliation with the VAT a supplier stated; section 4.1: the names). The package is not
+used by the app yet. `packages/purchasing` (`@erp/purchasing`) is pure and browser-safe (no clock, no
+randomness, no I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`,
+file `src/index.ts`) and no dependency. Quantities are `bigint` scaled by 10^6 (`QTY_ONE`), amounts are
+whole minor units as `bigint`, percentages and rates are decimal strings with at most four digits after
+the point; no value passes through `Number`. Rounding is half away from zero (`docs/contracts/records.md`
+§6.7). The Swedish purchase tax codes are not this package's: they are data of the Sweden pack
+(`packs/se/tax.json`, track T14S, codes with `purchaseKind`, design part 17 re-cut U5), and the server
+builds `PurchaseCode` values from them; `starter.ts` was not built. `src/index.ts` exports by name,
+never `export *`, 23 values and 10 types (`test/surface.test.ts`): the values are `PURCHASE_KINDS`,
+`PurchaseMathError`, `QTY_ONE`, `allocate`, `applyPercent`, `applyStatedTax`, `calculatePurchase`,
+`checkPayment`, `checkReceipt`, `checkReceiptReversal`, `closeLine`, `determinePurchaseTax`,
+`grniClearing`, `invoiceStateOf`, `matchLine`, `matchStateOf`, `openQuantity`, `parsePercent`,
+`paymentStateOf`, `receiptStateOf`, `roundDiv`, `suggestQuantity` and `toInvoice`; the types are
+`LineQty`, `MatchPolicy`, `MatchInput`, `PurchaseKind`, `PurchaseCode`, `DeterminePurchaseInput`,
+`DeterminePurchaseResult`, `PurchaseCalcLine`, `PurchaseRow` and `PurchaseCalculation`. The helper
+result types stay inside their modules. No function changes its input; every object result is new.
+
+- `math.ts`: `QTY_ONE` (`1_000_000n`), `PurchaseMathError` (`code` `too_precise`, `out_of_range` or
+  `not_a_number`; the message is the code), `roundDiv(n, d)` (half away from zero for every sign; `d`
+  of 0 is `out_of_range`), `parsePercent(s)` (a percentage from 0 to 100 as its value x 10^4; any
+  string that is not `-?digits[.digits]` is `not_a_number`; below 0 or above 100 is `out_of_range`,
+  checked before precision; more than four significant decimals is `too_precise`; trailing zeros are
+  ignored) and `applyPercent(amount, percent)` (`roundDiv(amount x p, 100 x 10^4)`).
+- `lines.ts`: `LineQty` (`ordered`, `cancelled`, `received`, `invoiced`), `openQuantity` (`max(0,
+  ordered - cancelled - received)`), `checkReceipt` (`quantity_positive` when the quantity is not above
+  0, `over_receipt` when `received + qty > ordered - cancelled`; both carry `available = ordered -
+  cancelled - received`, which is not floored and can be negative), `checkReceiptReversal` (a quantity
+  not above 0 throws `out_of_range`; `already_invoiced` with `available = received - invoiced` when
+  `received - qty < invoiced`), `closeLine` (cancels what is still to receive), `receiptStateOf`
+  (`none`, `partial`, `full`; `full` when every line received at least `ordered - cancelled`),
+  `invoiceStateOf` (the three-way view: `full` when every line has `invoiced >= received`; `'full'`
+  means "everything received is invoiced", not "the order is invoiced in full", so a line with nothing
+  received and nothing invoiced does not stop it) and `toInvoice(line, policy)` (three-way `received -
+  invoiced`, two-way `ordered - cancelled - invoiced`, never below 0; another policy throws
+  `out_of_range`).
+- `match.ts`: `MatchPolicy` (`three_way` or `two_way`), `MatchInput`, `matchLine` and `matchStateOf`
+  (D11). `matchLine` throws `out_of_range` for another policy, parses both tolerances and both
+  discounts first, and takes `invoicedAfter = max(0, invoiced + qty)`. A stock line refuses an invoice
+  (`qty > 0`) that takes the invoiced quantity beyond what was received, under either policy, as
+  `not_received` with `available = received - invoiced`; a credit or a zero quantity is never refused.
+  A credit raises no issue. Issue `quantity` when the invoiced quantity exceeds the limit (`received`
+  three-way, `ordered - cancelled` two-way) x (1 + the quantity tolerance); else issue `price` when
+  the exact net unit prices `price x (100 % - discount)` differ by more than the price tolerance of
+  the order's net price (cross multiplication, no division); the quantity issue wins. `matchStateOf`
+  is `unmatched` when no line is linked (an empty list too), else `variance` when any line has an
+  issue, else `matched`.
+- `grni.ts`: `grniClearing` (D12), the cumulative average of the received value. The invoiced quantity
+  after the line must lie in 0 to the received quantity, else `out_of_range`. `clearedAfter` is 0 when
+  that quantity is 0, the whole received value when it equals the received quantity, else
+  `roundDiv(invoicedAfter x receivedValue, receivedQty)`; `grni = clearedAfter - clearedBefore` and
+  `variance = netBase - grni`; a credit gives negative results. For T17O and T17I: a receipt reversal
+  of a stock line calls `grniClearing` with the received quantity and value after the reversal, the
+  invoiced quantity and the cleared value as they stand, `qty: 0n` and `netBase: 0n`, and books the
+  returned `grni` (its `variance` is the same amount with the other sign); that re-averages, and when
+  the invoiced quantity equals the received quantity it clears the whole rest, so a line received and
+  invoiced in full leaves exactly 0 on GRNI. A credit on a stock line invoiced beyond what was
+  received (a two-way invoice before the goods) is accepted by `matchLine` but refused by
+  `grniClearing` (`out_of_range`): a gap of D11 and D15 that T17I must book.
+- `tax.ts`: `PurchaseKind` and `PURCHASE_KINDS` (`eu_goods`, `eu_services`, `non_eu_services`,
+  `domestic_reverse_goods`, `domestic_reverse_services`, `import`; frozen; T17I checks it against the
+  vocabulary of `@erp/country-packs`), `PurchaseCode` (`id`, `code`, `category`, `rateClass`, `rate`,
+  `kind`; `kind` is `null` for a domestic code), `DeterminePurchaseInput`, `DeterminePurchaseResult`
+  and `determinePurchaseTax` (D16), in order: a chosen code whose category is not `S` is kept (reason
+  `chosen`); an unknown supplier country is `supplier_country_required`; a supplier in the entity's
+  country keeps the chosen code (`domestic`); a supplier in another EU state gets the `eu_goods` or
+  `eu_services` code of the chosen code's rate class, a supplier outside the EU the `import` code for
+  goods and the `non_eu_services` code for services (`no_code_for_kind` when `find` gives none); a
+  code with a kind needs the self-assessed rate of its rate class (`no_self_rate`). `determinePurchaseTax`
+  is for entities in EU member states: T17I passes `inEu = isEu(supplier) && isEu(entity)` and does
+  not call it for an entity outside the EU. The result holds a copy of the code.
+- `calculate.ts`: `PurchaseCalcLine`, `PurchaseRow`, `PurchaseCalculation`, `calculatePurchase`,
+  `applyStatedTax` and `allocate` (D17). `calculatePurchase` gives one row per code id, ordered by code
+  then id; a domestic code gets charged VAT `applyPercent(taxable, rate)`, a code with a kind gets
+  self-assessed VAT at its `selfRate` (`not_a_number` when that is null) and no charged VAT; `total = netTotal + taxTotal`, so
+  self-assessed VAT is not owed to the supplier. Every row's rate must parse, and two lines of one code
+  id with different `selfRate` strings are `out_of_range`. `applyStatedTax(calc, stated, lineCount)`
+  throws `out_of_range` when `lineCount` is not a whole number from 0, then accepts a stated VAT equal to the computed one, otherwise accepts a difference of at most `max(1,
+  lineCount)` minor units and puts it on the domestic row (rate above 0) with the largest absolute VAT
+  (ties: the first), else `tax_mismatch` with the difference. `allocate(parts, target)` adds the
+  difference to the target on the part with the largest absolute value (ties: the first).
+- `payables.ts`: `paymentStateOf(total, open)` (`paid` when `open <= 0`, `open` when `open >= total`,
+  else `partial`; `total` is what was owed before any payment, net of credit notes) and `checkPayment(
+  open, amount)` (`amount_zero` first, `overpayment` when a payment makes the open amount negative,
+  `refund_exceeds` when a refund makes it positive, else `openAfter`).
+- `suggest.ts`: `suggestQuantity({ onHand, minimum, reorderQuantity, onOrder })`: `needed = minimum -
+  onHand - onOrder`; 0 when `needed <= 0`, else the larger of `needed` and the reorder quantity (null
+  is 0).
+- Tests (KP1): the fixed cases (290) run in both environments, `*.test.ts` in the `browser` project
+  (happy-dom) and `*.node.test.ts` (`// @vitest-environment node`), with 291 tests each; `sequences.test.ts`
+  runs 3,000 generated sequences (seed 386277414) of receipts, receipt reversals, invoice lines and
+  credit lines on one order line against the slow reference of `sequence-reference.ts`, written with
+  exact fractions (`fraction.ts`), and compares line states, issues and GRNI at every step, plus the
+  planted faults that the comparison must catch; `vat-generated.test.ts` runs 2,000 generated invoices
+  (seed `0x17072026`) through `calculatePurchase` and `applyStatedTax`; `edge`, `surface` and
+  `imports` have their own files (`imports.test.ts` keeps `src` free of workspace imports).
 
 ## 7. Permissions
 
