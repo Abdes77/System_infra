@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-20T22:15:41Z",
   "runner": "01Mqro95WG6mK6Q29cgAFhbb",
   "lean": true,
@@ -44,10 +44,14 @@
       "attempts": 0
     },
     "T16VS01b": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-21T01:13:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -70,6 +74,5 @@
     "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-20T23:31:41Z"
-  },
-  "reason": "adding the T12G verify rule"
+  }
 }
