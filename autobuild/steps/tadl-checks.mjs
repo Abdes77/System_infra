@@ -68,6 +68,9 @@ const base = () => {
   return first;
 };
 
+/** What the branch adds to `main`: lines other tracks brought in by a merge of `main` are not ours. */
+const mainBase = () => git('merge-base', 'origin/main', 'HEAD').trim();
+
 const commands = {
   scope() {
     const allowed = [
@@ -124,7 +127,7 @@ const commands = {
     const c = read('.dependency-cruiser.cjs');
     need((c.match(/^ {2}'packages\/ads-wire-linkedin',$/gm) ?? []).length === 1, '.dependency-cruiser.cjs: folders');
     need((c.match(/^ {2}'packages\/ads-wire-linkedin': \[\],$/gm) ?? []).length === 1, '.dependency-cruiser.cjs: allowed');
-    const lines = git('diff', '--numstat', base(), '--', 'tools/checks/layout.mjs', '.dependency-cruiser.cjs');
+    const lines = git('diff', '--numstat', mainBase(), '--', 'tools/checks/layout.mjs', '.dependency-cruiser.cjs');
     need(/^2\t0\t\.dependency-cruiser\.cjs$/m.test(lines), 'more or less than two added lines in .dependency-cruiser.cjs');
     need(/^1\t0\ttools\/checks\/layout\.mjs$/m.test(lines), 'more or less than one added line in layout.mjs');
     const m = await load(`${PKG}/src/index.ts`);
@@ -291,7 +294,7 @@ const commands = {
   },
 
   k6() {
-    const added = git('diff', base(), '--', 'docs/KPI_LOG.md').split('\n').filter((l) => /^\+\|/.test(l) && l.includes('| K6 |'));
+    const added = git('diff', mainBase(), '--', 'docs/KPI_LOG.md').split('\n').filter((l) => /^\+\|/.test(l) && l.includes('| K6 |'));
     need(added.length > 0, 'docs/KPI_LOG.md has no K6 row since the plan commit: run pnpm kpi:k6 --gate');
     need(json('autobuild/kpi.json')?.K6?.pass === true, 'autobuild/kpi.json: K6 is not at target');
   },
@@ -308,7 +311,7 @@ const commands = {
 
   docs() {
     const files = ['docs/ARCHITECTURE.md', 'docs/HOWTO.md', 'docs/BUILD_REPORT.md', 'docs/HUMAN_TODO.md', 'docs/DECISIONS.md'];
-    for (const l of git('diff', '--numstat', base(), '--', ...files).split('\n').filter(Boolean)) {
+    for (const l of git('diff', '--numstat', mainBase(), '--', ...files).split('\n').filter(Boolean)) {
       const [, del, f] = l.split('\t');
       need(del === '0', `${f}: ${del} lines removed`);
     }
