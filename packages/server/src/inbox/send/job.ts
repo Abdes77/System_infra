@@ -16,7 +16,7 @@
 //      older than `CLAIM_SECONDS` (its run died). A younger claim belongs to a run under way: this
 //      run returns `again` when that claim runs out.
 //   4. Prepare (`prepare.ts`): the record again, the recipient, the parts; the suppression list.
-//   5. The gates: the channel's status (`disabled` fails, `paused` waits) and, for email written
+//   5. The gates: the channel's status (`disabled` fails, `paused` and `unverified` wait) and, for email written
 //      by the AI or the system, the sends per hour and per day of the mailbox.
 //   6. The parts in order. A part with a row in `tenant.inbox_message_parts` went out before and
 //      is not sent again; before any other the messaging window is checked again (`partWindow`:
@@ -118,9 +118,9 @@ export const CLAIM_SECONDS = 120;
 export const ORDER_WAIT_SECONDS = 2;
 /** An earlier message queued longer ago than this no longer holds the later ones back. */
 export const STUCK_PREDECESSOR_MINUTES = 15;
-/** The wait before a message of a `paused` channel is tried again. */
+/** The wait before a message of a `paused` or `unverified` channel is tried again. */
 export const PAUSED_RECHECK_SECONDS = 300;
-/** A message waits for a `paused` channel this long after it was queued, then fails. */
+/** A message waits for a `paused` or `unverified` channel this long after it was queued, then fails. */
 export const PAUSED_GIVE_UP_HOURS = 24;
 /** The most emails the AI and the system send from one mailbox in an hour (UTC). */
 export const EMAIL_MAX_SENDS_PER_HOUR = 60;
@@ -607,10 +607,11 @@ async function releaseClaim(
 type GateVerdict =
   | { kind: 'send' }
   | { kind: 'hold'; afterSeconds: number }
-  | { kind: 'fail'; code: 'channel_disabled' | 'channel_paused' };
+  | { kind: 'fail'; code: 'channel_disabled' | 'channel_paused' | 'channel_unverified' };
 
 /**
- * The gates of a claimed message: the channel's status (`disabled` fails; `paused` holds, up to
+ * The gates of a claimed message: the channel's status (`disabled` fails; `paused` holds, and so
+ * does `unverified`, a mailbox nobody proved to be the tenant's (TINB2S16): up to
  * `PAUSED_GIVE_UP_HOURS` after the message was queued; `active` and `error` send, since a
  * mailbox in `error` may work again and its send reports its own code) and the email limit.
  */
@@ -621,10 +622,10 @@ async function checkGates(
 ): Promise<GateVerdict> {
   const status = plan.channel.status;
   if (status === 'disabled') return { kind: 'fail', code: 'channel_disabled' };
-  if (status === 'paused') {
+  if (status === 'paused' || status === 'unverified') {
     const queued = plan.queuedAt ? Date.parse(plan.queuedAt) : Date.now();
     if (Date.now() - queued >= PAUSED_GIVE_UP_HOURS * 3600_000) {
-      return { kind: 'fail', code: 'channel_paused' };
+      return { kind: 'fail', code: `channel_${status}` };
     }
     return { kind: 'hold', afterSeconds: PAUSED_RECHECK_SECONDS };
   }

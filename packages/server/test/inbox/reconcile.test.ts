@@ -275,6 +275,48 @@ describe('inbox.routes.reconcile', () => {
     expect(await routesOf(t.tenantId)).toEqual([`test|${account}|${newChannel}`]);
   });
 
+  it('releases the old route of an unverified mailbox, and keeps it for one that becomes active before or while it is released', async () => {
+    // How many reads of the run go by before the proof activates the channel (none: it never does).
+    for (const [activeAfter, stays] of [
+      [null, false],
+      [1, true],
+      [2, true],
+    ] as const) {
+      const t = await fresh();
+      const mailbox = await channel(t, { kind: 'email', status: 'unverified' });
+      await platformApi().inbox_route_claim(t.tenantId, 'email', mailbox.externalId, mailbox.id);
+      expect(await reconcile(t)).toBeUndefined();
+      // Younger than the limit: a proof under way claims before it activates.
+      expect(await routesOf(t.tenantId)).toHaveLength(1);
+      await ageRoutes(t.tenantId, ORPHAN_AFTER_SECONDS + 1);
+
+      const context = reconcileContext(t);
+      let reads = 0;
+      context.db = new Proxy(t.db, {
+        get(target, key, receiver) {
+          if (key !== 'read') return Reflect.get(target, key, receiver);
+          return async (...args: Parameters<typeof target.read>) => {
+            const answer = await target.read(...args);
+            reads += 1;
+            if (reads === activeAfter) {
+              await inChange(t.db, (tx) =>
+                tx.query(
+                  `update tenant.inbox_channels set status = 'active' where tenant_id = $1::uuid`,
+                  [tx.tenantId],
+                ),
+              );
+            }
+            return answer;
+          };
+        },
+      });
+      await reconcileRoutes(context);
+      expect(await routesOf(t.tenantId), `active after ${activeAfter} reads`).toEqual(
+        stays ? [`email|${mailbox.externalId}|${mailbox.id}`] : [],
+      );
+    }
+  });
+
   it("never releases or claims another tenant's routes", async () => {
     const a = await fresh();
     const b = await fresh();

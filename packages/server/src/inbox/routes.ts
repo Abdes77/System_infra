@@ -15,7 +15,11 @@
 //      route claimed meanwhile for another channel (by `inbox.channels.create` after an
 //      overlapping run released the orphan) stays (TINB2S15a). The age keeps a route claimed by
 //      `inbox.channels.create` before its row is written (the create claims first) from being
-//      released under it.
+//      released under it. A route held by an `unverified` channel (a mailbox that must be proven
+//      again, whose release failed; TINB2S16) goes the same way: it keeps the address from its
+//      real owner. Its status is read again before the release and after it, and a channel that
+//      became active meanwhile keeps the route or claims it again; the proof does the same after
+//      it activates (`email/poll.ts`), so neither order leaves an active channel without it.
 //   3. A channel that receives messages (`active` or `error`; a `paused` or `disabled` one is an
 //      administrator's state) without its route claims it with
 //      `inbox_route_claim(tenantId, kind, account id, channel id)`. `ROUTE_TAKEN` (another
@@ -68,6 +72,8 @@ export const WHATSAPP_ACCOUNT_ROUTE = 'whatsapp_account';
 
 /** The statuses of a channel that receives messages, so its route must exist. */
 const RECEIVING = ['active', 'error'];
+/** The status of a mailbox not proven (again) yet: it holds no route. */
+const UNVERIFIED = 'unverified';
 
 interface ChannelRow {
   id: string;
@@ -107,7 +113,11 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
   const orphans = routes.filter((r) => {
     if (r.kind === WHATSAPP_ACCOUNT_ROUTE) return false;
     const channel = byId.get(r.channelId);
-    const gone = !channel || channel.kind !== r.kind || channel.externalId !== r.externalId;
+    const gone =
+      !channel ||
+      channel.kind !== r.kind ||
+      channel.externalId !== r.externalId ||
+      channel.status === UNVERIFIED;
     return gone && new Date(r.createdAt).getTime() <= cutoff;
   });
   // The accounts this tenant holds, for any of its channels: one held for another channel that
@@ -116,12 +126,28 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
   const ownAccounts = new Set(routes.map((r) => accountKey(r.kind, r.externalId)));
   const released: string[] = [];
   for (const route of orphans.slice(0, RECONCILE_BATCH)) {
+    const unproven = byId.get(route.channelId)?.status === UNVERIFIED;
+    if (unproven && (await statusOf(ctx.db, route.channelId)) !== UNVERIFIED) continue;
     const gone = await platformApi().inbox_route_release_channel(
       tenantId,
       route.kind,
       route.externalId,
       route.channelId,
     );
+    if (gone && unproven && RECEIVING.includes((await statusOf(ctx.db, route.channelId)) ?? '')) {
+      try {
+        await platformApi().inbox_route_claim(
+          tenantId,
+          route.kind,
+          route.externalId,
+          route.channelId,
+        );
+      } catch (error) {
+        // Taken in between: the next run finds the channel without its route (step 3).
+        if (!(error instanceof PlatformApiError && error.code === 'ROUTE_TAKEN')) throw error;
+      }
+      continue;
+    }
     if (gone) {
       released.push(route.channelId);
       ownAccounts.delete(accountKey(route.kind, route.externalId));
@@ -300,6 +326,17 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
     ],
   });
   return again;
+}
+
+/** The channel's status now; null when its row is gone. */
+async function statusOf(db: TenantDb, channelId: string): Promise<string | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ status: string }>(
+      'select status from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid',
+      [tx.tenantId, channelId],
+    ),
+  );
+  return row?.status ?? null;
 }
 
 async function readChannels(db: TenantDb): Promise<ChannelRow[]> {

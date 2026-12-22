@@ -977,7 +977,17 @@ export async function proveMailbox(
     await releaseClaim(db.tenantId, channel);
     throw error;
   }
-  if (outcome.activated) return { state: 'verified', read, more: false };
+  if (outcome.activated) {
+    // Claimed again (a no-op while it is ours): the daily reconcile releases the route of a
+    // channel it still reads as `unverified`, which may fall between the claim and the change.
+    try {
+      await platformApi().inbox_route_claim(db.tenantId, 'email', channel.externalId, channel.id);
+    } catch (error) {
+      // The reconcile claims for an active channel without its route, or says who holds it.
+      console.error(`inbox: route_claim_failed kind=email ${scrubError(error)}`);
+    }
+    return { state: 'verified', read, more: false };
+  }
   // Another proof activated it meanwhile: the route is its. Otherwise (a new token, a new server,
   // the row removed) the claim of this stale proof goes again.
   if (outcome.status !== null && outcome.status !== 'unverified') {

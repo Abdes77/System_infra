@@ -22,6 +22,8 @@ export const SEND_ERROR_CODES = [
   'channel_disabled',
   /** The channel stayed `paused` longer than a message waits (`PAUSED_GIVE_UP_HOURS`). */
   'channel_paused',
+  /** The channel stayed `unverified` that long: its mailbox was not proven (TINB2S16). */
+  'channel_unverified',
   /** The channel's secrets do not open (a box sealed for other settings, keys missing). */
   'secrets_unavailable',
   /** The message record or its conversation is gone (a member deleted it). */

@@ -9,7 +9,7 @@
 // nothing of the mailbox from before the proof is staged, nor the verification message; `update`
 // cannot activate and `remove` releases nothing; a new IMAP host or user needs a new proof; the
 // three daily send limits; a suppressed address gets nothing.
-import { commitChange, platformApi } from '@erp/db';
+import { commitChange, platformApi, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobResult } from '@erp/jobs';
@@ -315,6 +315,32 @@ describe('the mailbox ownership proof', () => {
     expect(staged.map((m) => m.external_id)).not.toContain(
       `<${verification.id}@platform.example.test>`,
     );
+  });
+
+  it('a route the daily reconcile releases between the claim and the activation is claimed again by the proof', async () => {
+    const t = await emailTenant();
+    const address = newAddress();
+    const since = Date.now();
+    const channel = await create(t, address);
+    await deliverVerification(address, since, (raw) => deliver(real, raw));
+    let released = false;
+    const off = registerPreCommitCheck(async (change, tx) => {
+      if (tx.tenantId !== t.tenantId || change.action !== 'inbox.channels.verify') return;
+      released = await platformApi().inbox_route_release_channel(
+        t.tenantId,
+        'email',
+        address,
+        channel.id,
+      );
+    });
+    try {
+      await poll(t);
+    } finally {
+      off();
+    }
+    expect(released).toBe(true);
+    expect((await current(t, channel.id)).status).toBe('active');
+    expect(await route(address)).toEqual({ tenantId: t.tenantId, channelId: channel.id });
   });
 
   it('update cannot activate an unverified channel, and remove releases nothing', async () => {
