@@ -4481,8 +4481,8 @@ asks `scanned_at < now()`, which keeps that sign true.
 `files.sweep` asks for `kind = 'attachment'` and does not clean this kind: the caller removes its
 own files with `dropKept`. A released file that no record claims is swept like any unattached
 attachment, 24 hours after its release. Tests: `packages/server/test/kept-files/` (one file per
-part and `cuts.test.ts`, which stops every function at every step) and the attack cases in
-`packages/server/test/isolation/kept-files.test.ts`, which also pins that no file imports
+part and `cuts.test.ts`, which stops the five functions that write at every step) and the attack
+cases in `packages/server/test/isolation/kept-files.test.ts`, which also pins that no file imports
 `fetchLink`, `keepBytes` or `releaseForAttach`.
 
 ### 24.10 The jobs

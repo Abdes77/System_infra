@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T02:54:19Z",
   "runner": "01Mqro98gRrivHsx61FBEdZR",
   "lean": true,
-  "current": {
-    "id": "TIMPFBS08",
-    "phase": "review",
-    "attempt": 2,
-    "base": "763822340b1ec3246042330a5d325cda77c4ff8d",
-    "issued": false,
-    "issued_at": "2026-12-22T13:31:50Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPFBS01": {
       "status": "done",
@@ -76,8 +67,15 @@
       "review": "applied"
     },
     "TIMPFBS08": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/verify-split.mjs test 1"
+      ],
+      "done_at": "2026-12-22T23:08:50Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -91,13 +89,5 @@
     "TIMPFBS08"
   ],
   "watchdog": "trig_01YB36NwYETmKWpkVJBvcWJR",
-  "runner_started_at": "2026-12-22T02:54:22Z",
-  "last_failure": {
-    "id": "TIMPFBS08",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); tools (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps/timpfb-checks.mjs (protected for this step: make the code satisfy these files instead of changing them); autobuild/verify-split.mjs (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-22T13:31:50Z"
-  }
+  "runner_started_at": "2026-12-22T02:54:22Z"
 }

@@ -804,8 +804,14 @@ await commitChange(db, {
   ...yourAuditAndEvent,
   apply: (tx) => releaseForAttach(tx, fileIds, actor.userId),
 });
+//    `store` acts as the same person. The value is the whole list of the field: a file left out of
+//    it is detached and later deleted. So `row` is read just before, and its files stay in.
+const held = (row.values[field] ?? []) as string[];
 try {
-  await store.update(type, recordId, { expectedVersion, values: { [field]: fileIds } });
+  await store.update(type, row.id, {
+    expectedVersion: row.version,
+    values: { [field]: [...new Set([...held, ...fileIds])] },
+  });
 } catch (error) {
   await takeBack(db, actor, fileIds); // undoes step 5 for files no record claimed
   throw error; // to try again: release and save once more
@@ -816,6 +822,10 @@ What to do on each outcome:
 
 - `leaveOut`: show the reason for that file and go on. `file_type`, `file_size`, `empty`: the bytes
   are refused. `taken`: the id belongs to another file or a judged one; do not reuse it.
+- `fetchLink`: `not_allowed` and `too_large` stay so for that link. `timeout` and `unreachable` may
+  pass, and `refused` is every status but 200, an expired link among them: ask the platform for a
+  new link and try a limited number of times. `timeoutMs` is at most 15,000; more is an error of the
+  program.
 - `scanKept` throws when the store or the scanner cannot be asked (within 24 hours): let the job
   retry. After 24 hours without a verdict it answers `failed`.
 - `releaseForAttach` answers how many it changed. A file whose verdict came after the transaction
