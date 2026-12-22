@@ -279,6 +279,7 @@ code).
 | T12E | T12ES07b | independent review of the OIDC flow and SSO routes (sign-in) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES08 | independent review of the SAML flow (signature, audience, recipient, InResponseTo, validity, replay) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES09 | independent review of sso_required, break-glass and satisfies with the email domain (sign-in policy) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
+| T12E | T12ES10 | independent review of the SSO takeover matrix (KS5) and its repairs done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 
 ## T05
 

@@ -159,6 +159,7 @@ export const postAcs = (
   form: Form | string,
   cookie = '',
   origin: string | null = IDP,
+  headers: Record<string, string> = {},
 ) =>
   app.fetch(
     new Request(`https://${t.host}${SAML_ACS_PATH}`, {
@@ -167,6 +168,7 @@ export const postAcs = (
         'content-type': 'application/x-www-form-urlencoded',
         ...(cookie ? { cookie } : {}),
         ...(origin === null ? {} : { origin }),
+        ...headers,
       },
       body: typeof form === 'string' ? form : new URLSearchParams(form).toString(),
       redirect: 'manual',

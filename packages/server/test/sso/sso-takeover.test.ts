@@ -413,8 +413,15 @@ describe('an OpenID Connect callback', () => {
     const { codeVerifier, ...without } = first.state;
     expect(codeVerifier).toBeTruthy();
     await refused(who, 'sso_state_invalid', () => callback(a.host, first.path, sealed(without)));
+    // The provider itself refuses the code: no ID token was read, so no other check refused first.
+    const atProvider = /server responded with an error/;
     const other = sealed({ ...first.state, codeVerifier: 'v'.repeat(43) });
-    await refused(who, 'sso_response_invalid', () => callback(a.host, first.path, other));
+    await refused(
+      who,
+      'sso_response_invalid',
+      () => callback(a.host, first.path, other),
+      atProvider,
+    );
     // A stolen code, never used, in a sign-in the attacker began: their state, their verifier.
     const stolen = await oidcAnswer(a, who);
     const { url, cookie } = await startOidc(app, a, a.oidc);
@@ -422,8 +429,11 @@ describe('an OpenID Connect callback', () => {
       code: new URL(stolen.path, `https://${a.host}`).searchParams.get('code') ?? '',
       state: url.searchParams.get('state') ?? '',
     });
-    await refused(who, 'sso_response_invalid', () =>
-      callback(a.host, `/api/sso/oidc/callback?${query}`, cookie),
+    await refused(
+      who,
+      'sso_response_invalid',
+      () => callback(a.host, `/api/sso/oidc/callback?${query}`, cookie),
+      atProvider,
     );
   });
 });
@@ -535,7 +545,10 @@ describe('where a session and the routes count', () => {
         who,
         () => getFrom(app, APP, oidc.path, { cookie: oidc.cookie, ...headers }),
       ]),
-      [other, () => postAcs(app, { host: APP }, saml.form, saml.cookie)],
+      ...[{}, preview].map((headers): [Person, () => Promise<Response>] => [
+        other,
+        () => postAcs(app, { host: APP }, saml.form, saml.cookie, IDP, headers),
+      ]),
     ];
     for (const [of, attempt] of attempts) {
       const res = await noSession(of, attempt);
