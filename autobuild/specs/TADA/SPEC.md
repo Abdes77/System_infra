@@ -255,18 +255,24 @@ need a lead form (`checkPlan` refuses the plan otherwise, `lead_form_unknown`): 
 | `shop`, `other` | meta, google, microsoft, tiktok, linkedin |
 
 Amazon is never chosen. Staff change the lists with `platforms.setOrder` (Q41.1427). `wanted` says
-which platforms would be used if they had an account.
+which platforms would be used if they had an account; it is shown to staff (`planner.get`) and
+opens nothing.
 
 **With TADM** (its spec, Q41.1215, Q41.1217, Q41.1222; built beside this track). Whichever of TADM
 and TADA is merged second connects the three, with one test through both; TADAS01 looks whether
 `advertising/managed/` is in `main`, and TADAS06 writes them or a line for TADM in
 `docs/DECISIONS.md`:
-- `registerWantedPlatforms((db) => Promise<readonly AdsPlatform[] | null>)` gets `use` and
-  `wanted` together, in our order: `choosePlatforms` with the inputs of the tenant's last run
-  (kept in `last`) and today's states; null before the first run. Without it Meta, TikTok and
-  LinkedIn accounts are opened only when staff ask.
-- `accounts` of managed platforms come from `accountStates(db)`; its empty `id` means no account
-  yet.
+- `registerWantedPlatforms(provider: (db) => Promise<readonly AdsPlatform[] | null>)`: our
+  `choosePlatforms` with the inputs of the tenant's last planner run (kept in `last`) and, as
+  `accounts`, one entry for **every platform that is not `not_possible`, given as `ready`**: its
+  `use`, in its order, is the list. Not `use` and `wanted` together: that would open a platform
+  beyond the number the budget allows. So the list is never longer than that number, and a
+  platform being prepared keeps its place. The entry of a platform without an account has an empty
+  `id`; the list holds platforms only. Null before the first run. Without the connection Meta,
+  TikTok and LinkedIn accounts are opened only when staff ask.
+- A run's own `accounts` come from `accountStates(db)` (`ready`, `preparing`, `not_possible`;
+  managed and connected; a platform it leaves out has no account: `no_account`). Only this call
+  plans; the one above never does.
 - `advertiserDetails(db)` gives website, country and address when the tenant already told TADM;
   they come after what staff set and before the sources of Q41.1405, so nobody is asked twice.
 
