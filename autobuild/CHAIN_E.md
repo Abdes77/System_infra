@@ -102,6 +102,22 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   reads answers without opening a connection, so that it needs nothing unmerged and every
   outgoing call still passes the gate for outgoing calls when the server sends it (design
   section 14). This is what lets one session per platform start on the first day.
+- 22 December 2026, TADY, under difference 3: allowed. (1) One import and one line
+  `startFundsPort();` in `packages/server/src/app.ts` and in `packages/server-admin/src/app.ts`,
+  because jobs are not registered in the process that answers procedures; the call does nothing
+  and never throws while `advertising.funds` is off or a variable is missing. (2) One import, one
+  call and the `CONFLICT` answer in the tenant-deletion file, with all logic in a function of
+  `advertising/funds/`. Both files are also changed by unmerged work of chain B (TINB2, T20E):
+  the lines stand alone, at the end of what is there, and whoever merges second takes `main` in
+  and keeps both. Other tracks of part 41 that must register something at start-up follow the
+  same pattern and say so in their "ready" message.
+- 22 December 2026: `pnpm verify` was red on `main` (nine tests of
+  `packages/server/test/limits/import-start.test.ts`; a fresh database's test plan lacks
+  `records.csv`), which stops every build step of every track. The fix of chain B's pull request
+  103 (commit `511d6c20`, five test files that grant the feature themselves) was taken into the
+  chain session's branch unchanged, without its line in `docs/DECISIONS.md`; the tracks merge that
+  branch. Pull request 103 was merged into `main` minutes later (`4c7e7e79`), and `main` was
+  merged into the chain session's branch (`777dba10`): the five files are the same.
 
 ## Where chain E is
 
@@ -117,7 +133,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
 | TADT | Wire: TikTok | merged only | running since 21 December 2026, `session_01LiNex2W1Jh3JbmuBrW9tF6`, branch `claude/final-build-tadt` |
 | TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
-| TADS | Server core | TADK, TADH | designed |
+| TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
 | TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
 | TADC, TADX | design section 5 | TADI and more | designed |
@@ -125,4 +141,4 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
 
-The plan, the design and the ten specs are pull request 104 into `main`, opened on 21 December 2026. `verify` on `main` was red that evening (a test's setup, since pull request 71; pull request 103 of chain B fixes it): pull request 104 is merged only after that fix is in `main` and merged into its branch, and the tracks take `main` in again before they report "ready".
+The plan, the design and the specs are pull request 104 into `main`, opened on 21 December 2026; it is merged when `verify` and `e2e` are green on its head.
