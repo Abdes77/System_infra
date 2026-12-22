@@ -99,6 +99,7 @@ us, so its key is checked strictly.
 
 ## From earlier reviews
 
+- `fixturesOf('leadHook')` is empty on purpose: read those fixtures with `leadHookFixtures()` of `test/fixtures.ts`.
 - Corrections C12 to C18 (section 6 of the research document) win over this brief. OP21 is unconfirmed: note for `WIRE_NOTES` that leads are made only from `listLeads`, never from the id of a notification. OP16: the filter compares with a plain day.
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 - `utcOf` throws on a broken time, but `parse` must never throw: that becomes a `WireError` of class `unknown`. `utcOf` was built before OP16 was answered: compare the form it reads with OP16 in `docs/research/advertising-wire-google.md` and correct it if they differ.
