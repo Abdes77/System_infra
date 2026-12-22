@@ -10,6 +10,11 @@
 // tenant: a retried question fails the write on it and is answered from what is stored
 // (`findAsked`). Audit details and events hold ids, numbers and token counts, never text, parts or
 // grounds.
+//
+// A conversation is shown and continued only while the user's access digest equals the one stored
+// with it (§2.23): `closeConversation` closes it for good when it differs. A stored answer is shown
+// again only when its grounds all come back from the reader's own store (§2.24, `visibleMessages`);
+// otherwise it is withheld (T13DS04).
 import {
   type Actor,
   commitChange,
@@ -20,7 +25,13 @@ import {
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { decodeCursor, encodeCursor } from '../email/log.ts';
-import { collectGrounds, type Grounds } from './grounds.ts';
+import {
+  checkGrounds,
+  collectGrounds,
+  type Grounds,
+  type GroundsMemo,
+  type GroundsReader,
+} from './grounds.ts';
 import { MAX_CONVERSATION_MESSAGES, MAX_GROUNDS } from './history.ts';
 import type { AnswerPart } from './parts.ts';
 
@@ -39,12 +50,18 @@ export interface ConverseAnswer {
   message: { seq: number; parts: AnswerPart[]; stopped: Stopped; createdAt: string };
 }
 
+/** Why a conversation was closed; the only reason today (`closed_reason`). */
+export type ClosedReason = 'access_changed';
+
 /** A conversation of the caller as the checks before the model read it. */
 export interface ConversationState {
   id: string;
   title: string;
   closed: boolean;
+  closedReason: ClosedReason | null;
   messageCount: number;
+  /** The access digest stored when the conversation was started (`accessDigest` of `access.ts`). */
+  accessDigest: string;
 }
 
 /** A stored message as the model and the grounds read it. */
@@ -84,16 +101,96 @@ export async function findConversation(
   id: string,
 ): Promise<ConversationState | null> {
   const [row] = await db.read((tx) =>
-    tx.query<{ id: string; title: string; closed: boolean; message_count: number }>(
-      `select id, title, closed_at is not null as closed, message_count
+    tx.query<{
+      id: string;
+      title: string;
+      closed: boolean;
+      closed_reason: ClosedReason | null;
+      message_count: number;
+      access_digest: string;
+    }>(
+      `select id, title, closed_at is not null as closed, closed_reason, message_count,
+              access_digest
          from tenant.ai_conversations
         where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid`,
       [tx.tenantId, id, userId],
     ),
   );
   return row
-    ? { id: row.id, title: row.title, closed: row.closed, messageCount: row.message_count }
+    ? {
+        id: row.id,
+        title: row.title,
+        closed: row.closed,
+        closedReason: row.closed ? (row.closed_reason ?? 'access_changed') : null,
+        messageCount: row.message_count,
+        accessDigest: row.access_digest,
+      }
     : null;
+}
+
+/** Thrown inside `closeConversation`'s write when there is nothing to close; never leaves it. */
+class NothingToClose extends Error {}
+
+/**
+ * Closes the actor's conversation `id` for good when it is open and its stored access digest
+ * differs from `current` (§2.23), in one `commitChange` that locks the row and checks both again:
+ * `closed_at`, `closed_reason = 'access_changed'`, audit `ai.conversation_close`, event
+ * `ai.conversation_closed`, ids only (no text). True when this call closed it; false when it was
+ * closed already or the digests are equal; `NotFoundError` when it is not the actor's.
+ */
+export async function closeConversation(
+  db: TenantDb,
+  actor: Actor & { userId: string },
+  id: string,
+  current: string,
+): Promise<boolean> {
+  try {
+    await commitChange(db, {
+      actor,
+      action: 'ai.conversation_close',
+      object: { kind: 'ai_conversation', id },
+      authorize: async () => {},
+      validate: async (tx) => {
+        const [row] = await tx.query<{ closed: boolean; access_digest: string }>(
+          `select closed_at is not null as closed, access_digest
+             from tenant.ai_conversations
+            where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
+            for update`,
+          [tx.tenantId, id, actor.userId],
+        );
+        if (!row) throw new NotFoundError('no conversation of this user with that id');
+        if (row.closed || row.access_digest === current) throw new NothingToClose();
+      },
+      apply: async (tx) => {
+        await tx.query(
+          `update tenant.ai_conversations
+              set closed_at = now(), closed_reason = 'access_changed'
+            where tenant_id = $1::uuid and id = $2::uuid and closed_at is null`,
+          [tx.tenantId, id],
+        );
+        return { id };
+      },
+      audit: (r) => ({ id: r.id, reason: 'access_changed' }),
+      events: (r) => [
+        {
+          topic: 'ai.conversation_closed',
+          payload: { conversationId: r.id, userId: actor.userId, reason: 'access_changed' },
+        },
+      ],
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof NothingToClose) return false;
+    throw error;
+  }
+}
+
+/** A stored answer found by its question's id, with what decides whether it may be shown again. */
+export interface AskedAnswer {
+  answer: ConverseAnswer;
+  conversation: { closed: boolean; accessDigest: string };
+  grounds: Grounds;
+  groundsOverflow: boolean;
 }
 
 /**
@@ -105,7 +202,7 @@ export async function findAsked(
   db: TenantDb,
   userId: string,
   messageId: string,
-): Promise<{ mine: false } | { mine: true; answer: ConverseAnswer } | null> {
+): Promise<{ mine: false } | ({ mine: true } & AskedAnswer) | null> {
   return db.read(async (tx) => {
     const [asked] = await tx.query<{
       conversation_id: string;
@@ -113,8 +210,11 @@ export async function findAsked(
       role: string;
       user_id: string;
       title: string;
+      closed: boolean;
+      access_digest: string;
     }>(
-      `select m.conversation_id, m.seq, m.role, c.user_id, c.title
+      `select m.conversation_id, m.seq, m.role, c.user_id, c.title,
+              c.closed_at is not null as closed, c.access_digest
          from tenant.ai_messages m
          join tenant.ai_conversations c
            on c.tenant_id = m.tenant_id and c.id = m.conversation_id
@@ -128,8 +228,11 @@ export async function findAsked(
       parts: unknown;
       stopped: Stopped;
       created_at: string;
+      grounds: unknown;
+      grounds_overflow: boolean;
     }>(
-      `select seq, parts, stopped, to_char(created_at at time zone 'UTC', ${MS_TEXT}) as created_at
+      `select seq, parts, stopped, to_char(created_at at time zone 'UTC', ${MS_TEXT}) as created_at,
+              grounds, grounds_overflow
          from tenant.ai_messages
         where tenant_id = $1::uuid and conversation_id = $2::uuid and seq = $3
           and role = 'assistant'`,
@@ -149,6 +252,9 @@ export async function findAsked(
           createdAt: reply.created_at,
         },
       },
+      conversation: { closed: asked.closed, accessDigest: asked.access_digest },
+      grounds: json<Grounds | null>(reply.grounds) ?? {},
+      groundsOverflow: reply.grounds_overflow,
     };
   });
 }
@@ -247,17 +353,43 @@ export async function removeConversation(
   });
 }
 
-/** The messages of a conversation in `seq` order, with their text and grounds. */
-export async function readHistory(db: TenantDb, conversationId: string): Promise<HistoryMessage[]> {
+/** A stored message of a conversation, as `ai.conversationGet` and the history read it. */
+export interface StoredMessage {
+  seq: number;
+  role: 'user' | 'assistant';
+  parts: AnswerPart[];
+  /** Null for a question. */
+  stopped: Stopped | null;
+  createdAt: string;
+  grounds: Grounds;
+  groundsOverflow: boolean;
+}
+
+/** A message as `ai.conversationGet` returns it: a withheld answer has no parts. */
+export interface ShownMessage {
+  seq: number;
+  role: 'user' | 'assistant';
+  parts: AnswerPart[];
+  stopped: Stopped | null;
+  withheld: boolean;
+  createdAt: string;
+}
+
+/** The messages of a conversation in `seq` order, as stored. */
+export async function readMessages(db: TenantDb, conversationId: string): Promise<StoredMessage[]> {
   const rows = await db.read((tx) =>
     tx.query<{
       seq: number;
       role: 'user' | 'assistant';
       parts: unknown;
+      stopped: Stopped | null;
+      created_at: string;
       grounds: unknown;
       grounds_overflow: boolean;
     }>(
-      `select seq, role, parts, grounds, grounds_overflow
+      `select seq, role, parts, stopped,
+              to_char(created_at at time zone 'UTC', ${MS_TEXT}) as created_at,
+              grounds, grounds_overflow
          from tenant.ai_messages
         where tenant_id = $1::uuid and conversation_id = $2::uuid
         order by seq`,
@@ -267,10 +399,75 @@ export async function readHistory(db: TenantDb, conversationId: string): Promise
   return rows.map((r) => ({
     seq: r.seq,
     role: r.role,
-    text: textOf(json<AnswerPart[]>(r.parts) ?? []),
+    parts: json<AnswerPart[] | null>(r.parts) ?? [],
+    stopped: r.stopped,
+    createdAt: r.created_at,
     grounds: json<Grounds | null>(r.grounds) ?? {},
     groundsOverflow: r.grounds_overflow,
   }));
+}
+
+/**
+ * Whether a stored answer may be shown to the reader again (§2.24): never when its grounds
+ * overflowed; otherwise when every id of its grounds comes back from the reader's own store
+ * (`checkGrounds`). An answer without grounds is shown: the access digest pins its totals.
+ */
+export async function answerShown(
+  reader: GroundsReader,
+  message: { grounds: Grounds; groundsOverflow: boolean },
+  memo: GroundsMemo = new Map(),
+): Promise<boolean> {
+  if (message.groundsOverflow) return false;
+  return checkGrounds(reader, message.grounds, memo);
+}
+
+/**
+ * The stored messages as the reader may see them: a question as stored; an answer whose grounds
+ * do not all come back (or overflowed) withheld, with no parts. One memo for all, so an id that
+ * several answers drew on is read once.
+ */
+export async function visibleMessages(
+  reader: GroundsReader,
+  messages: readonly StoredMessage[],
+): Promise<ShownMessage[]> {
+  const memo: GroundsMemo = new Map();
+  const shown: ShownMessage[] = [];
+  for (const m of messages) {
+    const withheld = m.role === 'assistant' && !(await answerShown(reader, m, memo));
+    shown.push({
+      seq: m.seq,
+      role: m.role,
+      parts: withheld ? [] : m.parts,
+      stopped: m.stopped,
+      withheld,
+      createdAt: m.createdAt,
+    });
+  }
+  return shown;
+}
+
+/**
+ * The history the model is given for the next question (§2.24): only what `ai.conversationGet`
+ * would show, and of a withheld answer neither its text nor the question it answered, so a
+ * withheld paraphrase never reaches a new answer (and its grounds are not carried on).
+ */
+export async function readHistory(
+  reader: GroundsReader,
+  db: TenantDb,
+  conversationId: string,
+): Promise<HistoryMessage[]> {
+  const stored = await readMessages(db, conversationId);
+  const shown = await visibleMessages(reader, stored);
+  const withheld = new Set(shown.filter((m) => m.withheld).map((m) => m.seq));
+  return stored
+    .filter((m) => !withheld.has(m.seq) && !(m.role === 'user' && withheld.has(m.seq + 1)))
+    .map((m) => ({
+      seq: m.seq,
+      role: m.role,
+      text: textOf(m.parts),
+      grounds: m.grounds,
+      groundsOverflow: m.groundsOverflow,
+    }));
 }
 
 /**
@@ -382,13 +579,14 @@ export async function createConversation(
 /**
  * Adds a question and its answer to the actor's conversation `conversationId`: `NotFoundError`
  * when it is not theirs, `ValidationError` `conversation_closed` or `conversation_full` when the
- * locked row says so.
+ * locked row says so; `conversation_closed` too when its stored access digest is not
+ * `exchange.accessDigest` (the caller then closes it with `closeConversation`).
  */
 export async function appendExchange(
   db: TenantDb,
   actor: Actor & { userId: string },
   conversationId: string,
-  exchange: Exchange,
+  exchange: Exchange & { accessDigest: string },
 ): Promise<ConverseAnswer> {
   let locked: { title: string; messageCount: number } | undefined;
   const stored = await commitChange(db, {
@@ -397,15 +595,21 @@ export async function appendExchange(
     object: { kind: 'ai_conversation', id: conversationId },
     authorize: async () => {},
     validate: async (tx) => {
-      const [row] = await tx.query<{ title: string; closed: boolean; message_count: number }>(
-        `select title, closed_at is not null as closed, message_count
+      const [row] = await tx.query<{
+        title: string;
+        closed: boolean;
+        message_count: number;
+        access_digest: string;
+      }>(
+        `select title, closed_at is not null as closed, message_count, access_digest
            from tenant.ai_conversations
           where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
           for update`,
         [tx.tenantId, conversationId, actor.userId],
       );
       if (!row) throw new NotFoundError('no conversation of this user with that id');
-      if (row.closed) {
+      // A digest other than the stored one: the caller closes it (`closeConversation`) and refuses.
+      if (row.closed || row.access_digest !== exchange.accessDigest) {
         throw new ValidationError([{ path: 'conversationId', code: 'conversation_closed' }]);
       }
       if (row.message_count + EXCHANGE > MAX_CONVERSATION_MESSAGES) {

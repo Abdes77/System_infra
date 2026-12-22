@@ -9,7 +9,8 @@
 // `ai.conversationList` (T13DS03b) carries no id: it lists the caller's conversations only, and the
 // world's sentinel of B must not appear in A's answer. `ai.conversationRemove` names the owner's
 // spare conversation (so the valid call leaves the other one in place); B's id in its place is
-// `NOT_FOUND`.
+// `NOT_FOUND`. `ai.conversationGet` (T13DS04) names the owner's conversation; B's id in its place is
+// `NOT_FOUND` (no conversation of this user in A), so nothing of B's is read, shown or closed.
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
@@ -28,6 +29,10 @@ export const procedures: ProcedureInputs = {
   'ai.conversationList': {
     input: () => ({}),
     swap: {},
+  },
+  'ai.conversationGet': {
+    input: (t) => ({ id: t.aiConversationId }),
+    swap: { aiConversationId: 'aiConversationId' },
   },
   'ai.conversationRemove': {
     input: (t) => ({ id: t.aiSpareConversationId }),

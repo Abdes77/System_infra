@@ -1,7 +1,16 @@
 // The grounds of a chat answer (docs/design/part-13.md §2.24, §4.3; track T13D): the ids of the
 // records the tools returned while the answer was made, by record type. A stored answer is shown
 // again only after the reader's store returned all of them again (T13DS04), so the loop notes
-// every row `list_records` gave the model. Pure: no I/O.
+// every row `list_records` gave the model. `collectGrounds` is pure; `checkGrounds` reads through
+// the caller's own record store (T13DS04).
+import {
+  type AccessPolicy,
+  ForbiddenError,
+  GET_MANY_IDS_MAX,
+  NotFoundError,
+  type RecordStore,
+} from '@erp/records';
+import { readable } from '../feed/filter.ts';
 import { MAX_GROUNDS } from './history.ts';
 
 /** Record ids by record type id, each list distinct and in the order the rows were first read. */
@@ -43,4 +52,60 @@ export function collectGrounds(max: number = MAX_GROUNDS): GroundsCollector {
       };
     },
   };
+}
+
+/** Whose reading the grounds are checked against: the caller's policy and own record store. */
+export interface GroundsReader {
+  policy: AccessPolicy;
+  store: RecordStore;
+}
+
+/**
+ * What one request learnt of the grounds it checked, by type: whether the type is readable, and
+ * per id asked whether the store returned it. Kept for the one request only (the messages of one
+ * conversation share most of their ids), never between requests.
+ */
+export type GroundsMemo = Map<string, { readable: boolean; ids: Map<string, boolean> }>;
+
+/**
+ * Whether every id of `grounds` comes back from the reader's own store (§2.24, T13D case 3). A
+ * type is judged as the change feed judges it (`readable` of `../feed/filter.ts`: the policy, then
+ * the store itself); its ids go through `getMany` in slices of at most `GET_MANY_IDS_MAX`, as
+ * `accessOf` of `../notifications/render.ts` passes ids. A type the store refuses or no longer knows
+ * (`ForbiddenError`, `NotFoundError`), or one id not returned, makes the answer false. Empty grounds
+ * are true: totals carry no ids, and the access digest pins the rule they were computed under.
+ */
+export async function checkGrounds(
+  reader: GroundsReader,
+  grounds: Grounds,
+  memo: GroundsMemo = new Map(),
+): Promise<boolean> {
+  for (const [typeId, ids] of Object.entries(grounds)) {
+    if (ids.length === 0) continue;
+    let known = memo.get(typeId);
+    if (!known) {
+      known = { readable: await readable(reader, typeId), ids: new Map() };
+      memo.set(typeId, known);
+    }
+    if (!known.readable) return false;
+    const seen = known.ids;
+    if (ids.some((id) => seen.get(id) === false)) return false;
+    const asked = [...new Set(ids.filter((id) => !seen.has(id)))];
+    for (let at = 0; at < asked.length; at += GET_MANY_IDS_MAX) {
+      const slice = asked.slice(at, at + GET_MANY_IDS_MAX);
+      let returned: Set<string>;
+      try {
+        returned = new Set((await reader.store.getMany(typeId, slice)).map((row) => row.id));
+      } catch (error) {
+        if (error instanceof ForbiddenError || error instanceof NotFoundError) {
+          known.readable = false;
+          return false;
+        }
+        throw error;
+      }
+      for (const id of slice) seen.set(id, returned.has(id));
+      if (returned.size < slice.length || slice.some((id) => !returned.has(id))) return false;
+    }
+  }
+  return true;
 }

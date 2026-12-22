@@ -13,13 +13,20 @@
 // history are read before the model is asked, the question and its answer written after it in
 // one `commitChange`, so no transaction is open while the model runs. A support session or a
 // preview never stores (refused); a message id already asked is answered from what is stored.
+//
+// `ai.conversationGet` (T13DS04, §2.23, §2.24) shows one stored conversation of the caller. Both it
+// and `converse` compare the caller's access digest with the stored one and close the conversation
+// for good when it differs; a stored answer whose grounds do not all come back from the caller's
+// store is withheld, and `converse` gives the model only what `Get` would show.
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
 import { accessDigest } from '../ai/access.ts';
 import {
+  answerShown,
   appendExchange,
   type ConverseAnswer,
+  closeConversation,
   createConversation,
   type Exchange,
   findAsked,
@@ -28,8 +35,11 @@ import {
   type HistoryMessage,
   listConversations,
   readHistory,
+  readMessages,
   removeConversation,
+  visibleMessages,
 } from '../ai/conversations.ts';
+import type { GroundsReader } from '../ai/grounds.ts';
 import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
 import { runAsk } from '../ai/loop.ts';
 import { answerPartsOf } from '../ai/parts.ts';
@@ -60,23 +70,58 @@ const modelHistory = (history: readonly HistoryMessage[]) =>
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
+/** The request's actor with the caller's user id, as the conversation writes take it. */
+const actorOf = (ctx: TenantContext) => ({ ...ctx.actor, userId: ctx.user.id });
+
+/** The caller's policy and own record store, which the grounds of stored answers are read with. */
+const readerOf = (ctx: TenantContext): GroundsReader => ({ policy: ctx.policy, store: ctx.store });
+
+/** The caller's access digest (§2.23) as this request sees it. */
+const digestOf = (ctx: TenantContext) => accessDigest(ctx.config.heldRoleIds, ctx.policy);
+
+/**
+ * Whether the conversation is closed for the caller: closed before, or its stored access digest
+ * differs from `digest`, which closes it now (`closeConversation`, one `commitChange`). Nothing of
+ * its text is shown either way, so a failed close write does not fail the request (a read in the
+ * read-only stage included): the next read or question finds the digest different and writes it.
+ */
+async function closedFor(
+  ctx: TenantContext,
+  conversation: { id: string; closed: boolean; accessDigest: string },
+  digest: string,
+): Promise<boolean> {
+  if (conversation.closed) return true;
+  if (conversation.accessDigest === digest) return false;
+  await closeQuietly(ctx, conversation.id, digest);
+  return true;
+}
+
+/** `closeConversation`, its failure logged with the id only and not thrown. */
+async function closeQuietly(ctx: TenantContext, id: string, digest: string): Promise<void> {
+  try {
+    await closeConversation(ctx.db, actorOf(ctx), id, digest);
+  } catch (error) {
+    console.error('ai.conversation_close_failed', {
+      conversationId: id,
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+}
+
 /** Writes the question and its answer: a new conversation, or the next exchange of one. */
 function storeExchange(
   ctx: TenantContext,
   conversationId: string | null,
-  exchange: Exchange,
+  exchange: Exchange & { accessDigest: string },
 ): Promise<ConverseAnswer> {
-  const actor = { ...ctx.actor, userId: ctx.user.id };
+  const actor = actorOf(ctx);
   if (conversationId !== null) return appendExchange(ctx.db, actor, conversationId, exchange);
-  return createConversation(ctx.db, actor, {
-    ...exchange,
-    accessDigest: accessDigest(ctx.config.heldRoleIds, ctx.policy),
-  });
+  return createConversation(ctx.db, actor, exchange);
 }
 
 /**
- * The refusals both conversation procedures give before anything is read, as `ai.converse` does:
- * no `ai.chat`, a support session, a preview request.
+ * The refusals the other conversation procedures give before anything is read, as `ai.converse`
+ * does: no `ai.chat`, a support session, a preview request.
  */
 function refuseUnlessOwn(ctx: TenantContext, refuse: (path: string, code: string) => Error): void {
   if (!ctx.features.includes('ai.chat')) throw refuse('', 'feature_off');
@@ -123,6 +168,8 @@ export const ai = {
     if (!ctx.features.includes('ai.chat')) throw refuse('', 'feature_off');
     if (ctx.session.supportStaffId) throw refuse('', 'support_session');
     if (previewAsked(ctx.headers)) throw refuse('', 'preview');
+    const digest = digestOf(ctx);
+    const reader = readerOf(ctx);
 
     // The conversation named must be one of this user in this tenant.
     const conversation =
@@ -139,19 +186,32 @@ export const ai = {
       if (input.conversationId !== null && asked.answer.conversationId !== input.conversationId) {
         throw errors.NOT_FOUND();
       }
+      // A stored answer, shown again only as `ai.conversationGet` would show it.
+      const state = { id: asked.answer.conversationId, ...asked.conversation };
+      if (await closedFor(ctx, state, digest)) {
+        throw refuse('conversationId', 'conversation_closed');
+      }
+      if (!(await answerShown(reader, asked))) {
+        return { ...asked.answer, message: { ...asked.answer.message, parts: [] } };
+      }
       return asked.answer;
     };
     const stored = await replay();
     if (stored) return stored;
 
-    if (conversation?.closed) throw refuse('conversationId', 'conversation_closed');
+    // Closed before, or the caller's access changed since it was started: closed, before the model
+    // is asked or the request counted.
+    if (conversation && (await closedFor(ctx, conversation, digest))) {
+      throw refuse('conversationId', 'conversation_closed');
+    }
     if (conversation && conversation.messageCount + 2 > MAX_CONVERSATION_MESSAGES) {
       throw refuse('conversationId', 'conversation_full');
     }
     const limit = ctx.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
     if (!(await countDaily(ctx.tenant.id, limit))) throw refuse('aiRequests', 'daily_limit');
 
-    const history = conversation ? await readHistory(ctx.db, conversation.id) : [];
+    // Only what `ai.conversationGet` would show: no withheld answer, nor the question it answered.
+    const history = conversation ? await readHistory(reader, ctx.db, conversation.id) : [];
     ctx.usage?.add('ai_requests', 1);
     const spent = { tokens: 0 };
     const count = (turn: ModelTurn) => countModelUsage(ctx.usage, 'chat', turn);
@@ -174,7 +234,8 @@ export const ai = {
       { grounds: outcome.grounds, overflow: outcome.groundsOverflow },
       history,
     );
-    const exchange: Exchange = {
+    const exchange: Exchange & { accessDigest: string } = {
+      accessDigest: digest,
       messageId: input.messageId,
       text: input.text,
       answer: {
@@ -198,10 +259,36 @@ export const ai = {
       if (error instanceof NotFoundError) throw errors.NOT_FOUND();
       if (error instanceof ValidationError) {
         const [issue] = error.issues;
+        // The locked row was closed, or its digest is not the caller's: closed for good.
+        if (conversation && issue?.code === 'conversation_closed') {
+          await closeQuietly(ctx, conversation.id, digest);
+        }
         if (issue) throw refuse(issue.path, issue.code);
       }
       throw error;
     }
+  }),
+
+  conversationGet: impl.ai.conversationGet.handler(async ({ input, context, errors }) => {
+    const ctx = tenantContext(context);
+    // Before anything is read or closed: a preview's policy may be a draft's or another role's.
+    refuseUnlessOwn(ctx, (path, code) => errors.VALIDATION({ data: { issues: [{ path, code }] } }));
+    const conversation = await findConversation(ctx.db, ctx.user.id, input.id);
+    if (!conversation) throw errors.NOT_FOUND();
+    const base = { id: conversation.id, title: conversation.title };
+    if (await closedFor(ctx, conversation, digestOf(ctx))) {
+      return {
+        ...base,
+        closed: true,
+        closedReason: conversation.closedReason ?? ('access_changed' as const),
+        messages: [],
+      };
+    }
+    const messages = await visibleMessages(
+      readerOf(ctx),
+      await readMessages(ctx.db, conversation.id),
+    );
+    return { ...base, closed: false, closedReason: null, messages };
   }),
   conversationList: impl.ai.conversationList.handler(async ({ input, context, errors }) => {
     const ctx = tenantContext(context);

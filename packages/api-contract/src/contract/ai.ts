@@ -91,6 +91,36 @@ export const ai = {
     ),
 
   /**
+   * One of the caller's stored conversations with its messages in `seq` order. When the caller's
+   * access digest (roles and effective policy) differs from the one stored with it, the
+   * conversation is closed for good: `closed: true`, `closedReason: 'access_changed'` and no
+   * messages. An answer whose records do not all come back from the caller's store (or that drew
+   * on more than 200) is `withheld`, with no parts; questions are returned as stored, `stopped`
+   * null. Refusals: `NOT_FOUND` (another user's conversation or an unknown id); `VALIDATION` as
+   * for `conversationList`, before anything is read or closed.
+   */
+  conversationGet: procedure({ ...history, effect: 'read' })
+    .input(z.object({ id: z.uuid() }))
+    .output(
+      z.object({
+        id: z.uuid(),
+        title: z.string(),
+        closed: z.boolean(),
+        closedReason: z.enum(['access_changed']).nullable(),
+        messages: z.array(
+          z.object({
+            seq: z.number().int(),
+            role: z.enum(['user', 'assistant']),
+            parts: z.array(answerPartSchema),
+            stopped: z.enum(['done', 'step_limit', 'declined']).nullable(),
+            withheld: z.boolean(),
+            createdAt: z.string(),
+          }),
+        ),
+      }),
+    ),
+
+  /**
    * Deletes one of the caller's conversations with its messages. `NOT_FOUND` for another user's
    * conversation or an unknown id; `VALIDATION` as for `conversationList`.
    */

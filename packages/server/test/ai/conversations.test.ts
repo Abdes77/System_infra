@@ -3,11 +3,17 @@
 // retries and concurrent calls, and never while a transaction is open. A support session or a
 // preview stores nothing. The model is the scripted stand-in of the adapter; every turn goes
 // through a spy, so the tests read what the model was given.
-import type { ConfigObject } from '@erp/config';
-import type { UsageItem } from '@erp/db';
+//
+// T13DS04 adds `ai.conversationGet`, closing (T13D case 2: the access digest changed) and
+// withholding (T13D case 3: a record of an answer's grounds left the reader's reach). Roles are
+// read through a role cache without memory, so a role change counts at the next request.
+import type { ConfigObject, ObjectBody } from '@erp/config';
+import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
+import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
@@ -28,6 +34,7 @@ import {
   DEAL,
   type Member,
   NAME,
+  ROLE_IDS,
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
@@ -67,6 +74,44 @@ const createOnlyRole = {
   },
 } as ConfigObject;
 
+/** Tenant roles whose rules case 2 changes, and the own-deals role of case 3. */
+const FIELD_ROLE = newId();
+const CONDITION_ROLE = newId();
+const OWN_DEALS_ROLE = newId();
+const stageIs = (stage: string) => ({ op: 'eq', left: { field: STAGE }, right: { value: stage } });
+const roleBody = (name: string, dealRule: Record<string, unknown>) => ({
+  name: { en: name },
+  grants: {},
+  rules: { [DEAL]: dealRule },
+});
+const fieldBody = (hidden: boolean) =>
+  roleBody('Deals', {
+    read: { allow: true },
+    ...(hidden ? { fields: { [AMOUNT]: 'hidden' } } : {}),
+  });
+const conditionBody = (narrow: boolean) =>
+  roleBody('Open deals', {
+    read: {
+      allow: true,
+      when: {
+        v: 1,
+        root: narrow ? stageIs('lead') : { op: 'or', args: [stageIs('lead'), stageIs('won')] },
+      },
+    },
+  });
+const roleObject = (id: string, key: string, body: unknown) =>
+  ({ id, kind: 'role', key, rev: 1, body }) as ConfigObject;
+const ownDealsRole = roleObject(
+  OWN_DEALS_ROLE,
+  'x_t13d_own_deals',
+  roleBody('Own deals', {
+    read: {
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } } },
+    },
+  }),
+);
+
 interface Converse {
   conversationId: string;
   title: string;
@@ -82,12 +127,14 @@ const app = testApp({
   usage: async (batch) => {
     usage.push(...batch);
   },
+  roles: createRoleCache({ ttlMs: 0 }),
 });
 
 let ws: Workspace;
 let offAnswer: { status: number; data: Refusal };
 let offList: { status: number; data: Refusal };
 let offRemove: { status: number; data: Refusal };
+let offGet: { status: number; data: Refusal };
 const dealIds: string[] = [];
 
 const converse = (
@@ -115,6 +162,28 @@ const remove = (m: Member, id: string) =>
   answer<{ ok?: boolean } & Refusal>(
     app.as(m.session, ws.host).call('ai.conversationRemove', { id }),
   );
+interface Shown {
+  seq: number;
+  role: string;
+  parts: { kind: string; text?: string }[];
+  stopped: string | null;
+  withheld: boolean;
+  createdAt: string;
+}
+interface Got {
+  id: string;
+  title: string;
+  closed: boolean;
+  closedReason: string | null;
+  messages: Shown[];
+}
+const get = (m: Member, id: string, client = app) =>
+  answer<Got & Refusal>(client.as(m.session, ws.host).call('ai.conversationGet', { id }));
+const got = async (m: Member, id: string) => {
+  const res = await get(m, id);
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return res.data;
+};
 /** Every page of the caller's list with the page size `limit`, and the pages' sizes. */
 const listAll = async (m: Member, limit: number) => {
   const items: Listed['items'] = [];
@@ -206,7 +275,12 @@ const lastResults = (): ModelToolResult[] =>
 
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
-  ws = await crmWorkspace('standard', [createOnlyRole]);
+  ws = await crmWorkspace('standard', [
+    createOnlyRole,
+    roleObject(FIELD_ROLE, 'x_t13d_field', fieldBody(false)),
+    roleObject(CONDITION_ROLE, 'x_t13d_condition', conditionBody(false)),
+    ownDealsRole,
+  ]);
   // `feature_off` first, on an app of its own: the tenant state is cached per app.
   await grant(ws.tenantId, { 'ai.chat': false, 'ai.history': true });
   offAnswer = await answer<Refusal>(
@@ -217,6 +291,7 @@ beforeAll(async () => {
   const offApp = testApp().as(ws.members.admin.session, ws.host);
   offList = await answer<Refusal>(offApp.call('ai.conversationList', {}));
   offRemove = await answer<Refusal>(offApp.call('ai.conversationRemove', { id: newId() }));
+  offGet = await answer<Refusal>(offApp.call('ai.conversationGet', { id: newId() }));
   await grant(ws.tenantId, { 'ai.chat': true, 'ai.history': true }, { 'ai.conversationDays': 7 });
   await setUserRoles(
     ws.db,
@@ -485,7 +560,7 @@ describe('ai.converse stores a conversation', () => {
   it('refuses without ai.chat (feature_off)', () => {
     expect(offAnswer.status).toBe(422);
     expect(issueOf(offAnswer.data)).toBe('feature_off');
-    for (const off of [offList, offRemove]) {
+    for (const off of [offList, offRemove, offGet]) {
       expect(off.status).toBe(422);
       expect(issueOf(off.data)).toBe('feature_off');
     }
@@ -631,8 +706,50 @@ describe('T13D case 7: a support session and a preview request', () => {
   });
 });
 
+describe('T13D case 7 (conversationGet): a support session and a preview request', () => {
+  it('are refused before anything is read or closed', async () => {
+    const mine = await ok(ws.members.admin, { conversationId: null, text: 'Count for case 7 get' });
+    // A digest that no request has: a read that was not refused would close the conversation.
+    await setConversation(mine.conversationId, `access_digest = repeat('0', 64)`);
+    const closedAt = async () => {
+      const [row] = await asTenant<{ closed_at: Date | null }>(
+        'select closed_at from tenant.ai_conversations where tenant_id = $1 and id = $2',
+        [ws.tenantId, mine.conversationId],
+      );
+      return row?.closed_at;
+    };
+    const support = await supportSession(app, ws.members.admin.userId, ws);
+    const asSupport = await answer<Refusal>(
+      app.as(support, ws.host).call('ai.conversationGet', { id: mine.conversationId }),
+    );
+    expect(asSupport.status, JSON.stringify(asSupport.data)).toBe(422);
+    expect(issueOf(asSupport.data)).toBe('support_session');
+    for (const value of ['1', 'live']) {
+      const res = await app.fetch(
+        new Request(`https://${ws.host}/api/rpc/ai/conversationGet`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${ws.host}`,
+            cookie: ws.members.admin.session.cookie,
+            'content-type': 'application/json',
+            [PREVIEW_HEADER]: value,
+          },
+          body: JSON.stringify({ json: { id: mine.conversationId } }),
+        }),
+      );
+      const body = (await res.json()) as { json: Refusal };
+      expect(res.status, JSON.stringify(body)).toBe(422);
+      expect(issueOf(body.json)).toBe('preview');
+    }
+    expect(await closedAt()).toBeNull();
+    // The control: the owner's own read finds the digest different and closes it.
+    expect((await got(ws.members.admin, mine.conversationId)).closed).toBe(true);
+    expect(await closedAt()).not.toBeNull();
+  });
+});
+
 describe('T13D case 1: another user of the same tenant', () => {
-  it('cannot converse in, remove or list a conversation that is not theirs', async () => {
+  it('cannot converse in, read, remove or list a conversation that is not theirs', async () => {
     const mine = await ok(ws.members.admin, { conversationId: null, text: 'Count for case 1' });
     const before = await countRows();
     turns.mockClear();
@@ -643,13 +760,18 @@ describe('T13D case 1: another user of the same tenant', () => {
     expect(talk.status).toBe(404);
     const removed = await remove(ws.members.sales, mine.conversationId);
     expect(removed.status).toBe(404);
+    const read = await get(ws.members.sales, mine.conversationId);
+    expect(read.status).toBe(404);
+    expect(JSON.stringify(read.data)).not.toContain('case 1');
+    expect((await get(ws.members.admin, newId())).status).toBe(404);
     expect(turns).not.toHaveBeenCalled();
     const theirs = await listAll(ws.members.sales, 50);
     expect(theirs.items.map((i) => i.id)).not.toContain(mine.conversationId);
     expect(await countRows()).toEqual(before);
-    // The owner still has it, and lists it.
+    // The owner still has it, lists it and reads it; the other user's reads closed nothing.
     const own = await listAll(ws.members.admin, 50);
     expect(own.items.map((i) => i.id)).toContain(mine.conversationId);
+    expect((await got(ws.members.admin, mine.conversationId)).closed).toBe(false);
     expect((await messagesOf(mine.conversationId)).length).toBe(2);
   });
 });
@@ -865,5 +987,321 @@ describe('the daily limit', () => {
     expect(issueOf(res.data)).toBe('daily_limit');
     expect(turns).not.toHaveBeenCalled();
     expect(await countRows()).toEqual(before);
+  });
+});
+
+const seedActor = { userId: null, staffId: null, requestId: 't13ds04' };
+/** The mover holds exactly `roleIds` from the next request on (the role cache keeps nothing). */
+const hold = (...roleIds: string[]) => setUserRoles(ws.db, seedActor, ws.mover.userId, roleIds);
+/** Publishes a new body of a tenant role. */
+async function publishRole(id: string, body: unknown): Promise<void> {
+  const draft = await getDraft(ws.db);
+  const view = await applyDraftOps(ws.db, seedActor, {
+    expectedRev: draft?.rev ?? 0,
+    ops: [{ op: 'update', id, body: body as ObjectBody }],
+  });
+  const versions = await listVersions(ws.db);
+  await publish(ws.db, seedActor, {
+    baseVersion: Math.max(...versions.map((v) => v.version)),
+    expectedRev: view.rev,
+  });
+}
+/** The audit actions written for a conversation, oldest first, with their details. */
+const auditOf = (conversationId: string) =>
+  asTenant<{ action: string; detail: Record<string, unknown> }>(
+    'select action, detail from tenant.audit_log where tenant_id = $1 and object_id = $2 order by at, id',
+    [ws.tenantId, conversationId],
+  );
+
+describe('ai.conversationGet', () => {
+  it('returns the caller own conversation: questions as stored, answers with their parts', async () => {
+    setMockFixtures([
+      { match: 'get me one', steps: [{ text: 'The first answer.' }] },
+      { match: 'get me two', steps: [{ text: 'The second answer.' }] },
+    ]);
+    const first = await ok(ws.members.admin, { conversationId: null, text: 'Get me one' });
+    await ok(ws.members.admin, { conversationId: first.conversationId, text: 'Get me two' });
+    const res = await got(ws.members.admin, first.conversationId);
+    expect(res).toMatchObject({
+      id: first.conversationId,
+      title: 'Get me one',
+      closed: false,
+      closedReason: null,
+    });
+    expect(res.messages.map((m) => [m.seq, m.role, m.parts, m.stopped, m.withheld])).toEqual([
+      [1, 'user', [{ kind: 'text', text: 'Get me one' }], null, false],
+      [2, 'assistant', [{ kind: 'text', text: 'The first answer.' }], 'done', false],
+      [3, 'user', [{ kind: 'text', text: 'Get me two' }], null, false],
+      [4, 'assistant', [{ kind: 'text', text: 'The second answer.' }], 'done', false],
+    ]);
+    for (const m of res.messages) {
+      expect(m.createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    }
+    // A read writes nothing while the access is unchanged.
+    expect((await auditOf(first.conversationId)).map((a) => a.action)).toEqual([
+      'ai.conversation_create',
+      'ai.message_add',
+    ]);
+  });
+
+  it('withholds an answer whose grounds overflowed or name a type the reader cannot read', async () => {
+    setMockFixtures([{ match: 'withhold me', steps: [{ text: 'An answer to withhold.' }] }]);
+    const [dealId = ''] = dealIds;
+    const one = await ok(ws.members.limited, { conversationId: null, text: 'Withhold me' });
+    const two = await ok(ws.members.limited, { conversationId: null, text: 'Withhold me' });
+    const three = await ok(ws.members.limited, { conversationId: null, text: 'Withhold me' });
+    const setAnswer = (id: string, set: string, params: unknown[] = []) =>
+      asTenant(
+        `update tenant.ai_messages set ${set}
+          where tenant_id = $1 and conversation_id = $2 and role = 'assistant'`,
+        [ws.tenantId, id, ...params],
+      );
+    // More than 200 ids were read: always withheld, even when the ids kept are readable.
+    await setAnswer(one.conversationId, `grounds = $3::jsonb, grounds_overflow = true`, [
+      JSON.stringify({ [DEAL]: [dealId] }),
+    ]);
+    // Companies are not readable for the limited role; a type the schema does not know is not either.
+    await setAnswer(two.conversationId, `grounds = $3::jsonb`, [
+      JSON.stringify({ [DEAL]: [dealId], [COMPANY]: [newId()] }),
+    ]);
+    await setAnswer(three.conversationId, `grounds = $3::jsonb`, [
+      JSON.stringify({ [newId()]: [newId()] }),
+    ]);
+    for (const c of [one, two, three]) {
+      const res = await got(ws.members.limited, c.conversationId);
+      expect(res.closed).toBe(false);
+      expect(res.messages.map((m) => [m.role, m.withheld, m.parts.length])).toEqual([
+        ['user', false, 1],
+        ['assistant', true, 0],
+      ]);
+      expect(JSON.stringify(res)).not.toContain('An answer to withhold');
+    }
+    // The same grounds, readable and not overflowed: shown.
+    await setAnswer(one.conversationId, `grounds_overflow = false`);
+    const shown = await got(ws.members.limited, one.conversationId);
+    expect(shown.messages[1]?.withheld).toBe(false);
+    expect(shown.messages[1]?.parts).toEqual([{ kind: 'text', text: 'An answer to withhold.' }]);
+  });
+});
+
+describe('T13D case 2: a change of the user access closes the conversation', () => {
+  /** Asks a first question as the mover and checks the conversation is open and shown. */
+  const start = async (text: string) => {
+    setMockFixtures([{ match: 'case two', steps: [{ text: 'Case two answer.' }] }]);
+    const messageId = newId();
+    const res = await ok(ws.mover, { conversationId: null, messageId, text });
+    const read = await got(ws.mover, res.conversationId);
+    expect(read.closed).toBe(false);
+    expect(read.messages.length).toBe(2);
+    return { conversationId: res.conversationId, messageId };
+  };
+  /** The next `Get` is closed with no messages; `converse` is refused before the model. */
+  const expectClosed = async (c: { conversationId: string; messageId: string }) => {
+    const read = await got(ws.mover, c.conversationId);
+    expect(read).toEqual({
+      id: c.conversationId,
+      title: read.title,
+      closed: true,
+      closedReason: 'access_changed',
+      messages: [],
+    });
+    expect(JSON.stringify(read)).not.toContain('Case two answer');
+    turns.mockClear();
+    usage.length = 0;
+    const next = await converse(ws.mover, { conversationId: c.conversationId, text: 'case two' });
+    expect(next.status).toBe(422);
+    expect(issueOf(next.data)).toBe('conversation_closed');
+    // A retry of the first question is not answered from what is stored either.
+    const retry = await converse(ws.mover, {
+      conversationId: null,
+      messageId: c.messageId,
+      text: 'case two',
+    });
+    expect(retry.status).toBe(422);
+    expect(issueOf(retry.data)).toBe('conversation_closed');
+    expect(turns).not.toHaveBeenCalled();
+    expect(usage.filter((u) => u.metric === 'ai_requests')).toEqual([]);
+    // Closed once, through `commitChange`, without text in the audit or the event.
+    const audit = await auditOf(c.conversationId);
+    expect(audit.map((a) => a.action)).toEqual(['ai.conversation_create', 'ai.conversation_close']);
+    expect(audit[1]?.detail).toEqual({ id: c.conversationId, reason: 'access_changed' });
+    const events = await asTenant<{ topic: string; payload: unknown }>(
+      `select topic, payload from tenant.outbox
+        where tenant_id = $1 and payload->>'conversationId' = $2 and topic = 'ai.conversation_closed'`,
+      [ws.tenantId, c.conversationId],
+    );
+    expect(events.map((e) => e.payload)).toEqual([
+      { conversationId: c.conversationId, userId: ws.mover.userId, reason: 'access_changed' },
+    ]);
+    expect(JSON.stringify([audit, events])).not.toContain('Case two');
+    const [row] = await asTenant<{ closed_at: Date | null; closed_reason: string | null }>(
+      'select closed_at, closed_reason from tenant.ai_conversations where tenant_id = $1 and id = $2',
+      [ws.tenantId, c.conversationId],
+    );
+    expect(row?.closed_at).not.toBeNull();
+    expect(row?.closed_reason).toBe('access_changed');
+    const listed = (await listAll(ws.mover, 50)).items.find((i) => i.id === c.conversationId);
+    expect(listed?.closed).toBe(true);
+  };
+
+  it('T13D case 2: a role removed from the user closes it, for good', async () => {
+    await hold(FIELD_ROLE, ROLE_IDS.viewer);
+    const c = await start('Case two, a role removed');
+    await hold(FIELD_ROLE);
+    await expectClosed(c);
+    // The role given back does not reopen it.
+    await hold(FIELD_ROLE, ROLE_IDS.viewer);
+    const again = await got(ws.mover, c.conversationId);
+    expect([again.closed, again.messages]).toEqual([true, []]);
+    expect((await auditOf(c.conversationId)).length).toBe(2);
+  });
+
+  it('T13D case 2: a field newly hidden from the user role closes it', async () => {
+    await hold(FIELD_ROLE);
+    const c = await start('Case two, a field hidden');
+    await publishRole(FIELD_ROLE, fieldBody(true));
+    await expectClosed(c);
+  });
+
+  it('T13D case 2: a row condition narrowed closes it, at the next question first', async () => {
+    await hold(CONDITION_ROLE);
+    const c = await start('Case two, a condition narrowed');
+    await publishRole(CONDITION_ROLE, conditionBody(true));
+    // This time the next question meets the change first: refused before the model, and closed.
+    turns.mockClear();
+    const next = await converse(ws.mover, { conversationId: c.conversationId, text: 'case two' });
+    expect(next.status).toBe(422);
+    expect(issueOf(next.data)).toBe('conversation_closed');
+    expect(turns).not.toHaveBeenCalled();
+    expect((await auditOf(c.conversationId)).map((a) => a.action)).toContain(
+      'ai.conversation_close',
+    );
+    await expectClosed(c);
+  });
+});
+
+describe('T13D case 3: a record of the grounds moved out of reach, no change of rules', () => {
+  it('T13D case 3: withholds that answer only, and never sends its text to the model', async () => {
+    // Two deals of the mover, who reads only their own deals.
+    const own: string[] = [];
+    for (const name of ['Case three deal A', 'Case three deal B']) {
+      const res = await answer<{ id: string }>(
+        app.as(ws.members.admin.session, ws.host).call('records.create', {
+          typeId: DEAL,
+          values: { [NAME]: name, [STAGE]: 'lead' },
+        }),
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      own.push(res.data.id);
+    }
+    // The record table of the tenant's own storage layout (design part-02 2.15).
+    const { records } = await recordTablesOf(ws.db);
+    const setOwner = (id: string, userId: string) =>
+      asTenant(`update ${records} set owner_id = $3 where tenant_id = $1 and id = $2`, [
+        ws.tenantId,
+        id,
+        userId,
+      ]);
+    for (const id of own) await setOwner(id, ws.mover.userId);
+    await hold(OWN_DEALS_ROLE);
+    setMockFixtures([
+      { match: 'hello for case three', steps: [{ text: 'Hello there.' }] },
+      {
+        match: 'list my deals for case three',
+        steps: [
+          { toolCalls: [{ name: 'list_records', input: { typeId: DEAL } }] },
+          { text: 'Your deals are Case three deal A and B.' },
+        ],
+      },
+      { match: 'case three again', steps: [{ text: 'Asked again.' }] },
+    ]);
+    const first = await ok(ws.mover, { conversationId: null, text: 'Hello for case three' });
+    const listedId = newId();
+    const listed = await ok(ws.mover, {
+      conversationId: first.conversationId,
+      messageId: listedId,
+      text: 'List my deals for case three',
+    });
+    expect(listed.message.parts).toEqual([
+      { kind: 'text', text: 'Your deals are Case three deal A and B.' },
+    ]);
+    const stored = (await messagesOf(first.conversationId)).find((m) => m.seq === 4);
+    expect(stored?.grounds?.[DEAL]?.sort()).toEqual([...own].sort());
+    // Shown while both deals are the mover's.
+    const before = await got(ws.mover, first.conversationId);
+    expect(before.messages.map((m) => m.withheld)).toEqual([false, false, false, false]);
+
+    // Deal A moves to another owner; the rules stay as they are.
+    await setOwner(own[0] ?? '', ws.members.admin.userId);
+    const after = await got(ws.mover, first.conversationId);
+    expect(after.closed).toBe(false);
+    expect(after.messages.map((m) => [m.seq, m.role, m.withheld, m.parts.length])).toEqual([
+      [1, 'user', false, 1],
+      [2, 'assistant', false, 1],
+      [3, 'user', false, 1],
+      [4, 'assistant', true, 0],
+    ]);
+    expect(after.messages[3]?.stopped).toBe('done');
+    expect(JSON.stringify(after)).not.toContain('Your deals are');
+    // A retry of that question gets the stored answer without its parts.
+    const retried = await ok(ws.mover, {
+      conversationId: first.conversationId,
+      messageId: listedId,
+      text: 'List my deals for case three',
+    });
+    expect(retried.message.parts).toEqual([]);
+
+    // The next question: the model gets what `Get` shows, without the withheld answer or its question.
+    turns.mockClear();
+    spy.inputs.length = 0;
+    const next = await ok(ws.mover, {
+      conversationId: first.conversationId,
+      text: 'Case three again',
+    });
+    expect(next.message.parts).toEqual([{ kind: 'text', text: 'Asked again.' }]);
+    expect(inputs()[0]?.messages).toEqual([
+      { role: 'user', content: 'Hello for case three' },
+      { role: 'assistant', content: 'Hello there.' },
+      { role: 'user', content: 'Case three again' },
+    ]);
+    expect(JSON.stringify(inputs().map((i) => i.messages))).not.toContain('Your deals are');
+    // Its answer carries no grounds of the withheld one, so it is shown.
+    const newest = (await messagesOf(first.conversationId)).find((m) => m.seq === next.message.seq);
+    expect(newest?.grounds).toEqual({});
+    const last = await got(ws.mover, first.conversationId);
+    expect(last.messages.map((m) => m.withheld)).toEqual([false, false, false, true, false, false]);
+    // Nothing was closed: the access did not change.
+    expect((await auditOf(first.conversationId)).map((a) => a.action)).not.toContain(
+      'ai.conversation_close',
+    );
+  });
+});
+
+describe('ai.conversationGet in the read-only stage', () => {
+  it('answers, and closes a conversation whose access changed', async () => {
+    const mine = await ok(ws.members.admin, { conversationId: null, text: 'Count read only' });
+    await setConversation(mine.conversationId, `access_digest = repeat('0', 64)`);
+    const setStage = (since: Date | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+           values ($1::uuid, $2, now())
+           on conflict (tenant_id) do update set past_due_since = $2, updated_at = now()`,
+          [ws.tenantId, since],
+        ),
+      );
+    await setStage(new Date(Date.now() - 15 * 86_400_000));
+    try {
+      expect((await platformApi().billing_stage(ws.tenantId)).stage).toBe('restricted');
+      // A fresh app: the tenant state is cached per app.
+      const res = await get(ws.members.admin, mine.conversationId, testApp());
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect([res.data.closed, res.data.messages]).toEqual([true, []]);
+      expect((await auditOf(mine.conversationId)).map((a) => a.action)).toContain(
+        'ai.conversation_close',
+      );
+    } finally {
+      await setStage(null);
+    }
   });
 });
