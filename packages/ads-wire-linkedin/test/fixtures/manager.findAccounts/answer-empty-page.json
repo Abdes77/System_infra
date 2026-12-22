@@ -1,0 +1,42 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "No name of this page has the marker, and there is a next page: the cursor is passed on.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "cursor": null,
+    "marker": "ab12"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "id": 510000002,
+          "name": "Example [ab12] Gutters",
+          "currency": "USD",
+          "type": "BUSINESS",
+          "status": "ACTIVE",
+          "servingStatuses": ["RUNNABLE"],
+          "test": false
+        }
+      ],
+      "metadata": {
+        "nextPageToken": "DgExampleToken_2"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": "DgExampleToken_2"
+    }
+  }
+}

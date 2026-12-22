@@ -1,0 +1,22 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"A successful response returns a 204 OK status code.\"",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "identityId": "2414183"
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "ok": true
+    }
+  }
+}
