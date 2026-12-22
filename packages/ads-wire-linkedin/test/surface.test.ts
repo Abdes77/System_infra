@@ -1,0 +1,96 @@
+// @vitest-environment node
+// Q41.1004 and Q41.1005: what the package exports, its constants, and which operations may exist.
+import { describe, expect, it } from 'vitest';
+import * as surface from '../src/index.ts';
+import { EFFECTS, EXCLUDED, MANAGER_OPERATIONS, OPERATIONS } from './operations.ts';
+
+const { wire } = surface;
+
+const MEMBERS = [
+  'platform',
+  'apiVersion',
+  'apiVersionSunset',
+  'hosts',
+  'mediaBy',
+  'maxResults',
+  'operations',
+  'manager',
+  'leadHook',
+  'accountOf',
+];
+
+type Holder = Readonly<Record<string, { effect?: string } | undefined>>;
+interface Shape {
+  operations: object;
+  manager: object | null;
+}
+
+/** One line per thing a wire must not hold. */
+function violations(candidate: Shape): string[] {
+  const errors: string[] = [];
+  const check = (holder: object, names: readonly string[], prefix: string) => {
+    for (const [key, operation] of Object.entries(holder as Holder)) {
+      const name = `${prefix}${key}`;
+      if ((EXCLUDED as readonly string[]).includes(key)) errors.push(`${name} is excluded`);
+      else if (!names.includes(key)) errors.push(`${name} is not a name of the list`);
+      else if (operation?.effect !== (EFFECTS as Record<string, string>)[name]) {
+        errors.push(`${name} has the effect ${operation?.effect}`);
+      }
+    }
+  };
+  for (const key of Object.keys(candidate)) {
+    if (!MEMBERS.includes(key)) errors.push(`${key} is not a member of the contract`);
+  }
+  check(candidate.operations, OPERATIONS, '');
+  check(candidate.manager ?? {}, MANAGER_OPERATIONS, 'manager.');
+  return errors;
+}
+
+describe('the public surface', () => {
+  it('exports the values wire and WIRE_NOTES and no other', () => {
+    expect(Object.keys(surface).sort()).toEqual(['WIRE_NOTES', 'wire']);
+  });
+
+  it('holds the constants', () => {
+    expect(wire.platform).toBe('linkedin');
+    expect(wire.apiVersion).toBe('202611');
+    expect(wire.apiVersionSunset).toBe('2027-11-16');
+    expect(wire.hosts).toEqual(['api.linkedin.com', 'www.linkedin.com']);
+    expect(wire.mediaBy).toBe('uploadUrl');
+    expect(wire.maxResults).toBe(250);
+  });
+
+  it('holds only operations of the list, each with its effect', () => {
+    expect(violations(wire)).toEqual([]);
+  });
+
+  it('would refuse an unknown name, an excluded one, a wrong effect and a new member', () => {
+    const bad = (part: Partial<Shape> & Record<string, unknown>) =>
+      violations({ operations: {}, manager: null, ...part });
+    expect(bad({ operations: { getEverything: { effect: 'read' } } })).toHaveLength(1);
+    expect(bad({ operations: { submitReport: { effect: 'change' } } })).toHaveLength(1);
+    expect(bad({ manager: { moveBalance: { effect: 'change' } } })).toHaveLength(1);
+    expect(bad({ manager: { listAccounts: { effect: 'read' } } })).toHaveLength(1);
+    expect(bad({ operations: { createAd: { effect: 'read' } } })).toHaveLength(1);
+    expect(bad({ manager: { findAccounts: { effect: 'change' } } })).toHaveLength(1);
+    expect(bad({ extra: 1 })).toHaveLength(1);
+    expect(bad({ operations: { createAd: { effect: 'change' } } })).toEqual([]);
+  });
+});
+
+describe('the list of operations', () => {
+  it('has 23, 5 and 13 names, none twice', () => {
+    expect(OPERATIONS).toHaveLength(23);
+    expect(MANAGER_OPERATIONS).toHaveLength(5);
+    expect(EXCLUDED).toHaveLength(13);
+    expect(new Set([...OPERATIONS, ...MANAGER_OPERATIONS, ...EXCLUDED]).size).toBe(41);
+  });
+
+  it('gives an effect to each of the 28, 13 of them reads', () => {
+    const names = [...OPERATIONS, ...MANAGER_OPERATIONS.map((m) => `manager.${m}`)];
+    expect(Object.keys(EFFECTS).sort()).toEqual(names.sort());
+    const effects = Object.values(EFFECTS);
+    expect(effects.filter((e) => e === 'read')).toHaveLength(13);
+    expect(effects.filter((e) => e === 'change')).toHaveLength(15);
+  });
+});
