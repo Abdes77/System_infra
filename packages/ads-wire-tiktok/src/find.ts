@@ -23,12 +23,14 @@ function checkMarker(marker: string): string {
 }
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+/** The end of `%5B` is no letter of a longer marker: in an address it stands for `[`. */
+const ESCAPED = /%[0-9A-F]{2}$/i;
 
 /** Whether `marker` stands in `text` as it is, and not as a part of a longer one. */
 function holds(text: string, marker: string): boolean {
   for (let i = text.indexOf(marker); i >= 0; i = text.indexOf(marker, i + 1)) {
-    const around = text.charAt(i - 1) + text.charAt(i + marker.length);
-    if (!LETTER_OR_DIGIT.test(around)) return true;
+    const before = ESCAPED.test(text.slice(Math.max(i - 3, 0), i)) ? '' : text.charAt(i - 1);
+    if (!LETTER_OR_DIGIT.test(before + text.charAt(i + marker.length))) return true;
   }
   return false;
 }

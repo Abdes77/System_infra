@@ -93,6 +93,20 @@ describe('the marker', () => {
     expect(find('ad', rows).ids).toEqual(['1', '2']);
   });
 
+  it('is found in an address behind an escaped character, and not inside a longer one', () => {
+    const at = (query: string) => ({
+      landing_page_url_list: [{ landing_page_url: `https://example.com/a?${query}` }],
+    });
+    const rows = [
+      row('ad', '1', 'A', at(`utm_content=%5B${MARKER}%5D`)),
+      row('ad', '2', 'B', at(`to=https%3a%2f%2fexample.com%3futm_content%3d${MARKER}%26x=1`)),
+      row('ad', '3', 'C', at(`utm_content=%5B0${MARKER}%5D`)),
+      row('ad', '4', 'D', at(`utm_content=%5B${MARKER}0%5D`)),
+      row('ad', '5', 'E', at(`utm_content=5B${MARKER}`)),
+    ];
+    expect(find('ad', rows).ids).toEqual(['1', '2']);
+  });
+
   it('is looked for in nothing else', () => {
     const more = { campaign_name: `Winter [${MARKER}]`, app_id: MARKER };
     expect(find('ad_group', [row('ad_group', '1', 'Everyone', more)]).ids).toEqual([]);
