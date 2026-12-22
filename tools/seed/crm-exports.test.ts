@@ -320,7 +320,7 @@ function linkFaults(made: VendorExport, table: ExportTable, fields: Map<string, 
     if (sourceId !== (cell || null) && r < rows.length)
       faults.push(`row ${r + 1}: the id ${sourceId} is not that of its cell`);
     // One client on two rows has one id: those rows are marked.
-    if (sourceId !== null && seen.has(sourceId) && !limit)
+    if (sourceId !== null && seen.has(sourceId) && limit !== 'client-rows')
       faults.push(`row ${r + 1}: the id ${sourceId} is there twice`);
     if (sourceId !== null) seen.add(sourceId);
   });
@@ -711,6 +711,17 @@ const DAMAGES: [fault: string, damage: Damage, named: RegExp][] = [
       expectedAt(tasks, 1).sourceId = id;
     },
     /^links: .*tasks.* row 2: the id \d+ is there twice$/,
+  ],
+  [
+    'an id used twice in a row marked for another reason',
+    (table) => {
+      // The whole marked row once more, in place of a contact that nothing points at.
+      const { rows, expected } = table('contact');
+      const at = expected.findIndex(({ limit }) => limit === 'ids-joined');
+      rows.splice(44, 1, ...rows.slice(at, at + 1));
+      expected.splice(44, 1, ...expected.slice(at, at + 1));
+    },
+    /^links: .*contacts.* row 45: the id \d+ is there twice$/,
   ],
   [
     'two date forms in one column',

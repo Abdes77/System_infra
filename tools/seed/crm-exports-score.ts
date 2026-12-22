@@ -168,6 +168,10 @@ function addTable(
   run: TableRun | undefined,
   types: TargetType[],
 ): void {
+  for (const header of Object.keys(run?.mapped ?? {}))
+    if (!table.columns.some((column) => column.header === header))
+      throw new Error(`a run of no column of ${made.id} ${table.name}: ${header}`);
+
   const got = run?.got ?? null;
   const right = got?.profile === made.profile && got.profileTable === table.profileTable;
   if (table.profileTable !== null) count(system.counts.recognised, right);
@@ -180,10 +184,12 @@ function addTable(
   }
 
   const rows = run?.rows ?? [];
-  // Lost is a row that is expected and did not come, and one more than the file has.
+  // Lost is a row that is expected and did not come, and one more than is expected: past the end
+  // of the file, or any of a table the profile leaves out. Only a sheet of no profile may give
+  // rows nobody wrote down.
   for (let r = 0; r < Math.max(rows.length, table.expected.length); r++) {
     const row = rows[r];
-    const stray = table.type !== null && r >= table.expected.length;
+    const stray = table.profileTable !== null && r >= table.expected.length;
     count(system.counts.rows, !stray && row !== undefined && endsWell(row));
   }
 

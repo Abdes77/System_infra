@@ -76,6 +76,14 @@ const sheet = (): ExportTable => ({
   expected: [],
 });
 
+/** A table the profile knows and leaves out. */
+const cases = (): ExportTable => ({
+  ...sheet(),
+  file: 'cases.csv',
+  name: 'cases',
+  profileTable: 'cases',
+});
+
 const made = (...tables: ExportTable[]): VendorExport => ({
   id: 'small-en',
   profile: 'small',
@@ -335,6 +343,21 @@ describe('the scorer', () => {
     expect(got.misses).toMatchObject([{ column: 'Unit', key: 'currency', got: 'not used' }]);
   });
 
+  it('score: records of a table that is left out', () => {
+    const tables = [people(), sheet(), cases()];
+    const record = { sourceId: null, values: { last_name: 'White' }, issues: [], skip: false };
+    expect(scoreOf(undefined, tables)).toMatchObject({ ...RIGHT, misses: [] });
+    const imported = scoreOf((run) => {
+      tableAt(run, 'cases').rows = [record];
+    }, tables);
+    expect(imported).toMatchObject({ ...RIGHT, rows: 3 / 4, pass: false });
+    // What the rules make of a sheet of no profile is no fault.
+    const own = scoreOf((run) => {
+      tableAt(run, 'vans').rows = [record];
+    }, tables);
+    expect(own).toMatchObject(RIGHT);
+  });
+
   it('score: every system for itself, and all together', () => {
     const good = made(people());
     const bad: VendorExport = { ...made(sales()), id: 'second', profile: 'second' };
@@ -358,5 +381,9 @@ describe('the scorer', () => {
     const stray = rightRun(good);
     tableAt(stray, 'people').table = 'persons';
     expect(() => score([good], [stray])).toThrow('persons');
+    // A column named by anything but its header would not be judged, and nobody would see it.
+    const unknown = rightRun(good);
+    tableAt(unknown, 'people').mapped['shoe size'] = ['phone'];
+    expect(() => score([good], [unknown])).toThrow('shoe size');
   });
 });
