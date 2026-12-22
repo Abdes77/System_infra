@@ -1,6 +1,7 @@
 // The stand-in's one-off invoices (TADYS05a, SPEC Q41.527): drafts, lines, finalising with tax,
 // balance and minimum, paying, voiding, invoice payments, saved cards and the stand-in's clock.
 // `server.mjs` asks `api` and `control` first and answers everything they leave `undefined`.
+// Credit notes, refunds, disputes, the delivery of events and the ledger are in `money-back.mjs`.
 //
 // Every route names the page it was written from and the date it was read. A parameter or a value
 // the stand-in does not act on is refused, never ignored, so that code which needs it is not proven
@@ -15,6 +16,7 @@
 //   `/mock/subscriptions/:id/invoice` for that.
 // - `hosted_invoice_url` has no page; `POST /mock/invoices/:id/pay` does what the customer does
 //   there.
+import { createMoneyBack } from './money-back.mjs';
 
 /** An invoice shows its first lines; the rest are read page by page. */
 const LINES_SHOWN = 10;
@@ -184,7 +186,8 @@ function isUsable(address) {
  * - `now()`, `send(type, object, previous?)`, `mockId(prefix)`, `base()` (the address in links),
  *   `taxRate`;
  * - `missing`, `customerOf`, `listPage`, `recordBalance`;
- * - `recall(req, params, path)`: the saved first answer of the request's idempotency key.
+ * - `recall(req, params, path)`: the saved first answer of the request's idempotency key;
+ * - `dispatch(event, how?)`: signs and delivers one event (for `money-back.mjs`).
  */
 export function createInvoicing(core) {
   const { state, now, mockId, missing, customerOf, listPage } = core;
@@ -223,7 +226,8 @@ export function createInvoicing(core) {
       throw fail(400, 'Idempotency keys can be up to 255 characters long.');
     }
     const { answer, error, events } = perform(work);
-    if (key) {
+    // A refusal planned as a conflict or a rate limit is not kept (`next-refund`).
+    if (key && !error?.isUnsaved) {
       const { type, code, param, decline_code, status, message } = error ?? {};
       state.idempotency.set(key, {
         fingerprint: core.fingerprint(req, params, path),
@@ -269,8 +273,9 @@ export function createInvoicing(core) {
       ? customer.balance
       : (customer.invoice_credit_balance?.[currency] ?? 0);
 
+  /** Answers the entry it made, or `undefined` for no amount. */
   function moveBalance(invoice, amount, type) {
-    if (amount === 0) return;
+    if (amount === 0) return undefined;
     const customer = customerOf(invoice.customer);
     const { currency } = invoice;
     const ending = balanceOf(customer, currency) + amount;
@@ -280,6 +285,7 @@ export function createInvoicing(core) {
     }
     const entry = core.recordBalance(customer, { amount, currency, type, invoice: invoice.id });
     entry.ending_balance = ending;
+    return entry;
   }
 
   // ---- Cards ----
@@ -1193,6 +1199,8 @@ export function createInvoicing(core) {
   /** Answers a request to Stripe's API, or `undefined` when the route is the server's own. */
   async function api(req, params, path) {
     const { method } = req;
+    const moneyBackAnswer = await moneyBack.api(req, params, path);
+    if (moneyBackAnswer !== undefined) return moneyBackAnswer;
     let m;
     if (path === '/v1/invoices') {
       if (method === 'POST') return create(req, params, path);
@@ -1350,6 +1358,8 @@ export function createInvoicing(core) {
 
   /** Answers a control request, or `undefined` when the route is the server's own. */
   async function control(req, path, input) {
+    const moneyBackAnswer = await moneyBack.control(req, path, input);
+    if (moneyBackAnswer !== undefined) return moneyBackAnswer;
     const customer = path.match(/^\/mock\/customers\/([^/]+)\/(next-payment|cards|cards\/remove)$/);
     const invoice = path.match(/^\/mock\/invoices\/([^/]+)\/pay$/);
     if (path !== '/mock/clock' && !customer && !invoice) return undefined;
@@ -1360,5 +1370,19 @@ export function createInvoicing(core) {
     return act[customer[2]](customer[1], input);
   }
 
-  return { api, control };
+  const moneyBack = createMoneyBack({
+    ...core,
+    once,
+    perform,
+    deliver,
+    moveBalance,
+    paymentsOf,
+    invoiceOf,
+    isMine,
+    taxObject,
+    halfUp,
+    read: { fail, noSuch, only, required, integer, oneOf, merged },
+  });
+
+  return { api, control, route: moneyBack.route };
 }

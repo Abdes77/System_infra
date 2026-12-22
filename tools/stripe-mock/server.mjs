@@ -77,6 +77,8 @@
 //        saves a card, answers the payment method
 //   POST /mock/customers/:id/cards/remove {payment_method?}   removes it, or every card
 //   POST /mock/invoices/:id/pay   the customer pays the open invoice on its hosted page
+// Credit notes, refunds, disputes, how events are delivered (`POST /mock/events {mode}`) and
+//   `GET /mock/ledger?customer=` (TADYS05b): ./money-back.mjs, each route described there.
 //
 // Tax: a session with `automatic_tax[enabled]=true` gets a stand-in tax of MOCK_TAX_RATE of the
 // subtotal (price exclusive of tax) in `total_details.amount_tax`. Like Stripe, the stand-in
@@ -125,6 +127,15 @@ export const FIXTURE_TYPES = [
 const SAME_SHAPE = {
   'invoice.payment_action_required': 'invoice.payment_failed',
   'invoice.voided': 'invoice.payment_failed',
+  // Only the envelope of the recording is used: the object is the stand-in's own.
+  'credit_note.created': 'invoice.paid',
+  'refund.created': 'invoice.paid',
+  'refund.updated': 'invoice.paid',
+  'refund.failed': 'invoice.paid',
+  'charge.dispute.created': 'invoice.paid',
+  'charge.dispute.funds_withdrawn': 'invoice.paid',
+  'charge.dispute.funds_reinstated': 'invoice.paid',
+  'charge.dispute.closed': 'invoice.paid',
 };
 
 /** The recorded event of a type, as stored in ./fixtures. */
@@ -240,7 +251,10 @@ export async function startStripeMock(options = {}) {
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
-    /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
+    /**
+     * Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null), with
+     * `how` when a mode of `POST /mock/events` changed its delivery.
+     */
     events: [],
   };
   /** Every `created` follows the stand-in's clock; webhook signatures keep the real time. */
@@ -277,9 +291,9 @@ export async function startStripeMock(options = {}) {
     });
   }
 
-  /** Builds, signs and delivers one event; resolves once the webhook answered. */
-  async function send(type, object, previous) {
-    const event = { ...buildEvent(type, object, previous), created: now() };
+  /** Signs and delivers one event; resolves once the webhook answered, with its status. */
+  async function dispatch(event, how) {
+    const { id, type } = event;
     const payload = JSON.stringify(event);
     const headers = {
       'content-type': 'application/json; charset=utf-8',
@@ -287,9 +301,15 @@ export async function startStripeMock(options = {}) {
       'user-agent': 'Stripe/1.0 (+https://stripe.com/docs/webhooks)',
     };
     const { status } = await post(payload, headers);
-    state.events.push({ id: event.id, type, status });
-    log(`stripe-mock: ${type} ${event.id} -> ${status ?? 'not delivered'}`);
-    return { event, status };
+    state.events.push({ id, type, status, ...(how && { how }) });
+    log(`stripe-mock: ${type} ${id} -> ${status ?? 'not delivered'}`);
+    return status;
+  }
+
+  /** Builds one event and delivers it as `POST /mock/events` asks: by default at once. */
+  async function send(type, object, previous) {
+    const event = { ...buildEvent(type, object, previous), created: now() };
+    return { event, status: await invoicing.route(event) };
   }
 
   function subscriptionOf(id) {
@@ -1421,6 +1441,7 @@ export async function startStripeMock(options = {}) {
     state,
     now,
     send,
+    dispatch,
     mockId,
     base: () => base,
     taxRate: MOCK_TAX_RATE,

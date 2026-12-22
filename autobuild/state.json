@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01LiNex15go1CQAPNbHyPUEa",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADYS05b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "84dae1a023eec6ece9ef9d339a660e24546bdc76",
+    "issued": false,
+    "issued_at": "2026-12-22T09:56:42Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TADYS05b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADYS06a": {
       "status": "todo",
@@ -155,5 +164,13 @@
     "TADYS17"
   ],
   "watchdog": "trig_01EkqCKTdoYLQGXEfzZA89Pt",
-  "runner_started_at": "2026-12-22T00:47:01Z"
+  "runner_started_at": "2026-12-22T00:47:01Z",
+  "last_failure": {
+    "id": "TADYS05b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TADYS11a.md; autobuild/steps/TADYS12.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-22T09:56:42Z"
+  }
 }
