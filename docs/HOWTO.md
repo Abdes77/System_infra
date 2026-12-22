@@ -1541,3 +1541,73 @@ Track T14E (design `docs/design/part-14.md` section 10).
 - **A legal entity.** Import from `@erp/records/entities`: `listEntities`, `getEntity`, `defaultEntity`, `entitiesIn` (many ids in one transaction), `ensureDefaultEntity` and `lockEntityCurrency`. A workspace may have no default entity for a while; handle `null`.
 - **In a posting transaction** call `lockEntityCurrency(tx, entityId)` for the entity's first posting; from then on its base currency cannot change. Entities are never deleted; do not set an archived entity on a new record.
 - **Digits.** `currencyDigits(code)` of `@erp/money`; nothing else decides them.
+
+## Change a formula or a default of the advertising signals
+
+The package is `packages/ads-signals` (what it does: `docs/ARCHITECTURE.md` section 6i). The names and
+meanings of its contract are design `part-41.md` section 14.6. Work in this order:
+
+1. Write the case first, in `packages/ads-signals/test/cases/<function>.ts`, with the calculation that
+   gives the expected value. See it fail.
+2. Change `src`. The parameters are in `src/defaults.ts`, their allowed ranges in `src/check.ts`.
+3. If the formula changed, change `test/reference.ts` too. It works the value out its own way and never
+   imports `src`. If a default changed, change it there as well: the reference holds its own copy of the
+   defaults. So do the `DEFAULTS` table in `test/basics-run.ts`, the function's `test/*-run.ts` and the `P`
+   of its case file. Fixed cases that rest on the old default get a new expected value, each with its
+   calculation.
+4. Write the golden file again, in the same commit:
+   `node --experimental-strip-types packages/ads-signals/test/golden-run.ts --write`. A changed default
+   does not always change it: the generated inputs do not catch every small step at a threshold, the
+   fixed cases are there for that.
+5. Add a line to `docs/DECISIONS.md`: what changed and why, and which answers changed.
+6. Run `pnpm test packages/ads-signals`, then `pnpm verify`.
+
+A changed default will reach every policy of TADP that does not set that parameter itself.
+
+## Move the LinkedIn wire to a new monthly version
+
+The package is `packages/ads-wire-linkedin` (`docs/ARCHITECTURE.md`, "LinkedIn ads wire"). LinkedIn
+releases a version each month and ends each about a year later; 202611 ends on 16 November 2027, after
+which its calls answer 426. Move some weeks before. Nothing here calls LinkedIn's API. In this order:
+
+1. Read the pages again with `?view=li-lms-<yyyy-mm>` of the new version: versioning, recent changes and
+   migrations first, then every `page` in `src/notes.ts` (`WIRE_NOTES`), error responses, rate limits,
+   the URN forms of the targeting facets, the supported currencies and the language codes. Write what
+   changed in `docs/research/advertising-wire-linkedin.md`.
+2. Fixtures first: change `test/fixtures/<operation>/` from the pages, with the new day in `read`, and the
+   header `LinkedIn-Version` in the build fixtures. Run the tests and see them fail.
+3. Change the constants `apiVersion` and `apiVersionSunset` in `src/constants.ts`, the view in
+   `src/notes.ts` (`VIEW`), and the tests that hold the old values (`test/surface.test.ts`,
+   `test/conformance.test.ts`, `test/restli.test.ts`).
+4. Change the code where the pages changed. Lists copied from pages are in `src/vendor/` and in
+   `src/manager.ts` (the currencies). `src/wire.ts` does not change with a vendor's version.
+5. Bring `WIRE_NOTES` up to date for each operation: `page`, `read`, `confirmed`, `note`. If a result grew,
+   `test/max-results.test.ts` gives the new `maxResults`.
+6. Run `pnpm test packages/ads-wire-linkedin` (it prints "KAD14 28 of 28"), then `pnpm verify`, and add a
+   line to `docs/DECISIONS.md`.
+7. The live check, with the owner's test account: `node tools/ads/live-linkedin.mjs` (TADL2 builds it;
+   `docs/HUMAN_TODO.md`, line 41-TADL-1).
+
+## Move the Meta wire to a new API version
+
+The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "Wire: Meta"). It is on
+`v27.0`. `src/wire.ts` does not change.
+
+1. **Changelog.** Read Meta's changelog for every version from ours to the new one
+   (`https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version<n>.0`)
+   and note what touches one of the 31 operations, the lead notification or a table. Update
+   `docs/research/advertising-wire-meta.md`.
+2. **Constant.** `API_VERSION` in `src/constants.ts`, and `API_VERSION_SUNSET` when Meta names an end day.
+3. **Tables.** `src/vendor/{currencies,locales,timezones}.json` (each names its page and day), the switches for
+   Meta's own changes in `src/ad.ts` (a new one that is missing can change what people see; a removed one can
+   make every ad fail), and the error codes in `src/errors.ts`.
+4. **Fixtures.** Change the version in the URL of the `build` fixtures, and for every shape that changed write the
+   fixture from the new page first, with the new `page`, `read` day and `confirmed`; see it fail, then change the
+   code. No fixture is deleted. Tests that name `v27.0` themselves change with it.
+5. **Conformance run.**
+   `pnpm exec vitest run packages/ads-wire-meta/test/conformance.test.ts --reporter=default` must print
+   `KAD14 meta: 31 of 31 operations complete (100 %)`; then `pnpm test packages/ads-wire-meta` and `pnpm verify`.
+6. **Notes.** `src/notes.ts`: page, day, `confirmed` and the text of each operation that changed. Add a line to
+   `docs/DECISIONS.md`.
+7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
+   serves customers; see `docs/HUMAN_TODO.md`, TADF-1.

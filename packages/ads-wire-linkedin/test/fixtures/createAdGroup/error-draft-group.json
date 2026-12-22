@@ -1,0 +1,50 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An active ad group in a draft campaign group. Status, code and message are the page's; it shows no body with this code, and details may be absent.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "name": "Roofers [cd34]",
+    "marker": "cd34",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": 1800,
+    "startDay": "2027-01-01",
+    "endDay": "2027-01-31",
+    "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 450 },
+    "targeting": {
+      "places": [{ "kind": "platform", "id": "urn:li:geo:103644278", "label": "United States" }],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "fedcba9876543210fedcba9876543210"
+  },
+  "response": {
+    "status": 400,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "message": "Only draft campaigns are allowed in draft campaign groups",
+      "status": 400,
+      "code": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS",
+      "message": "Only draft campaigns are allowed in draft campaign groups",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

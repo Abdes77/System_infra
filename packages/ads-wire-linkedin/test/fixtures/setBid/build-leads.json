@@ -1,0 +1,40 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: a patch of `costType`. The page says that bids are changed this way and recommends `unitCost` and `optimizationTargetType` together; its sample shows budgets only.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaigns/140000001",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "PARTIAL_UPDATE"
+    },
+    "body": {
+      "patch": {
+        "$set": {
+          "optimizationTargetType": "MAX_LEAD",
+          "costType": "CPM",
+          "unitCost": {
+            "amount": "0.00",
+            "currencyCode": "USD"
+          }
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

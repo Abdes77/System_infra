@@ -28,9 +28,11 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
+| `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
+| `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 
 ## 2. Dependency rules
 
@@ -44,6 +46,9 @@ money         -> (none)
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
+ads-signals   -> (none)
+ads-wire-linkedin -> (none)
+ads-wire-meta -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -126,6 +131,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
+- `packages/ads-signals` imports nothing and has no dependency; no package may import it yet, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
+  purchasing it may import `@erp/script-sdk` types through the loop, and
+  `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1622,6 +1631,81 @@ result types stay inside their modules. No function changes its input; every obj
   planted faults that the comparison must catch; `vat-generated.test.ts` runs 2,000 generated invoices
   (seed `0x17072026`) through `calculatePurchase` and `applyStatedTax`; `edge`, `surface` and
   `imports` have their own files (`imports.test.ts` keeps `src` free of workspace imports).
+
+## 6i. Advertising signals (track TADN)
+
+The sources are `docs/design/part-41.md` section 14.6 (the contract; it wins) and the track's spec
+`autobuild/SPEC.md` (Q41.201 to Q41.212). `packages/ads-signals` (`@erp/ads-signals`) is the pure
+arithmetic that turns dated advertising figures into answers such as "this wastes money" or "text B is
+better". No app and no package uses it yet; the policies (TADP) and the text tests (TADX) will. It has
+`"sideEffects": false`, one entry (`src/index.ts`), no `dependencies`, and `src` imports nothing but its
+own files. No table, procedure, job, feature key or screen. A **series** is the day points (spending,
+impressions, clicks, leads, customers, value) of one campaign, ad or keyword under one `id`. Money is in
+minor units; all figures of one call are in one currency; a day is `YYYY-MM-DD`.
+
+The files of `src`:
+
+- `index.ts`: exports by name the nine functions, `DEFAULTS` and the types, nothing else.
+- `types.ts`: the types of the contract.
+- `defaults.ts`: `DEFAULTS`, the frozen parameters of `pacing`, `waste`, `anomaly`, `fatigue`,
+  `compareRates` and `splitBudget`, by function name.
+- `check.ts`: the input checks, the limits and the allowed range of every parameter.
+- `number.ts`: `round6`, the order of texts, sums of whole numbers, the two-share z and the factor `LIFT`.
+- `day.ts`: day numbers and whether a day exists; the only file that may use `Date`.
+- `rates.ts`: `totals`, `rates`, `smoothedRate`.
+- `pacing.ts`: `pacing`.
+- `waste.ts`: `waste`.
+- `anomaly.ts`: `anomaly`.
+- `fatigue.ts`: `fatigue`.
+- `compare.ts`: `compareRates`.
+- `split.ts`: `splitBudget`.
+
+The functions (`p` is the whole set of parameters or absent):
+
+| Function | Question | Inputs | The rule that decides |
+| --- | --- | --- | --- |
+| `totals` | What did a series add up to? | series, `from`, `to` | the sum of every figure over the rows from `from` to `to`, both included; `days` counts the rows found, not the calendar days |
+| `rates` | Which shares and costs follow? | a `Totals` | click, lead and customer rate, cost per click, lead and customer, return on spend; `null` for a divisor of 0 or a quotient past the finite numbers |
+| `smoothedRate` | What rate to assume with few tries? | hits, tries, prior rate, weight | (hits + weight × prior rate) / (tries + weight); the prior rate when tries + weight is 0 |
+| `pacing` | Is the month's spending on course? | limit, spent, day, days of the month, daily budget; `p` | ratio = spent / (limit × day / days); `under` below `under`, `over` above `over`, else `on_course`; today is not one of the days left; a limit of 0 gives a ratio of spent + 1 and `over` only when something was spent |
+| `waste` | Does this spend money without enough leads? | spend, leads, target cost; `p` | λ = spend / (target cost × `tolerance`); probability = P(Poisson(λ) ≤ whole leads), summed from ratios of neighbouring terms without `Math.exp`; wasteful when spend ≥ `minSpendMinor` and probability < `alpha` |
+| `anomaly` | Does a day stand out from the days before it? | series, metric (`spend`, `clicks`, `leads`, `costPerClick`, `clickRate`), day; `p` | score = 0.6745 × (value − median) / MAD over the `window` days before; `high` at `threshold` or above, `low` at minus `threshold` or below; with a MAD of 0 the score is the threshold when the value is more than half the median away, else 0; `insufficient_data` without a value or below `minPoints` points |
+| `fatigue` | Has the click rate of an ad dropped for real? | series, today; `p` | the `recent` days before today against the `before` days before those; tired when both windows have `minImpressions`, the recent rate is at most (1 − `drop`) × the earlier one and z is at most −`z`; today is left out |
+| `compareRates` | Which of two shares is better, or is it too early to say? | two `{ tries, hits }`, days running; `p` | in this order: below `minTries`, `minHits` or `minDays`: `insufficient_data` (also after `maxDays`); z ≥ `z`: `b_better`; z ≤ −`z`: `a_better`; days < `maxDays`: `insufficient_data`; size of the difference (against the pooled share) below `sameWithin`: `no_difference`; else `inconclusive` |
+| `splitBudget` | How to share a budget among items? | items (daily, min, max, locked, clicks, leads, customers, spend), total; `p` | score = smoothed (leads + `customerWeight` × customers) per click × clicks per spend; wishes rank: total, locked items, min and max, `maxShift`, shares; no share below `floor` (or an even part, when that is less); an item there is no room for gets 0; when there is nothing to learn from, the present proportions stay and no floor applies; locked items above the total throw |
+
+Rules for every function (Q41.203):
+
+- Bad input throws `TypeError`: the function name, then the path of the first bad value, never the value
+  itself (`anomaly: series.days[3].clicks`). Inputs are never changed. Unknown members are ignored in
+  inputs and refused in `p`, whose members must be its own. Limits include 10^12 per figure
+  (`Number.MAX_SAFE_INTEGER` in a `Totals`), 4,000 rows and 1,000 items.
+- `round6` rounds to 6 decimals, halves away from zero, never `-0` (from 2^52 / 10^6 on it returns its
+  input). Every returned number that is not whole by nature has passed it, at the end of a calculation.
+  **Rounded values decide:** a calculated number is compared with a threshold after both sides are
+  rounded. `splitBudget` compares its shares unrounded.
+- Order: rows are sorted by `day` and items by `id` before anything is added up, by code units, never
+  with `localeCompare`; the result of `splitBudget` is sorted by `id`. A day is turned into a number with
+  `Date.UTC`; no time zone and no clock takes part.
+
+Same bytes on every machine (Q41.210): `src` may use `+ - * / %`, comparisons, `Math.abs`, `floor`,
+`ceil`, `min`, `max`, `sqrt`, `Number.isInteger`, `isSafeInteger`, `isFinite`, `MAX_SAFE_INTEGER`, and in
+`day.ts` `Date.UTC` and `new Date(n)`. `test/source.test.ts` refuses every other `Math` member, `**`, the clock, `Intl`, the locale
+methods, `toFixed`, `toPrecision`, `sort()` without a comparison, `process`, `globalThis`, `crypto` and
+module state that changes.
+
+The tests (`pnpm test packages/ads-signals`):
+
+- Fixed cases in `test/cases/`, run under happy-dom and under node.
+- `test/reference.ts` works the expected values out another way, without importing `src` (exact `bigint`
+  fractions, `simple-statistics` for median, MAD and the Poisson sum, the promises of a split), and checks
+  the cases and 1,000 generated inputs per function.
+- Generated inputs (`test/generate.ts`, seed 4106, 10,000 cases per function); `determinism.test.ts` repeats them in
+  five ways; 10,000 generated splits are held against the promises of Q41.209.
+- `test/golden.json` holds ten blocks of 1,000 cases with one SHA-256 per function; the answers are
+  compared under happy-dom, under node and in two child processes with another time zone and locale.
+- `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
+  the exported names.
 
 ## 7. Permissions
 
@@ -7453,3 +7537,257 @@ Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 1
 **Client data.** `BlockRuntime.useMoney?(opts?)` and the wrapper `useMoney` of `@erp/blocks` return `MoneyState` (`status`, `context`, `rates`); the wrapper answers `{ status: 'ready', context: null, rates: null }` when the runtime has none. `@erp/runtime` has two queries: `money.context` (asked the first time a block calls `useMoney`, fresh five minutes) and `money.rates.table` (only with `rates: true` and `money.currencies`, fresh one hour), both without the 30-second poll; a successful mutation whose key starts with `money` invalidates them (`invalidateMoney`, `watchMoneyChanges`). `minorDigits` of `packages/blocks/src/fields/format.ts` returns `currencyDigits` of `@erp/money`, so browser and server agree. The shell loads none of it; K6's shell grew by 1.29 kB for the digit table (see `docs/DECISIONS.md`, `T14ES11: K6`).
 
 **Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
+
+## LinkedIn ads wire (track TADL)
+
+Design `docs/design/part-41.md` sections 14.1, 14.2 and 11. The vendor's shapes, as read on 22 December
+2026, are in `docs/research/advertising-wire-linkedin.md`.
+
+**What it is.** `packages/ads-wire-linkedin` (`@erp/ads-wire-linkedin`) is LinkedIn's Marketing API,
+version 202611 (it ends on 16 November 2027), in the form of the shared wire contract of the advertising
+module: 23 operations, 5 manager operations and the reader of lead notifications. No app and no other
+package imports it yet; TADL2 binds it.
+
+**Its rule: it builds and reads, and sends nothing.** `build(ctx, input)` makes one request,
+`parse(ctx, input, response)` reads one answer. It is pure: no network, clock, randomness, database or
+Node module (`test/imports.test.ts`). A credential stands in a request only as
+`{{secret:oauthAccessToken}}`. `build` throws `TypeError` for an input that breaks the contract, and for
+one that asks what LinkedIn cannot do (below); `parse` never throws. It has one dependency, `@noble/hashes` (MIT), for SHA-256 and HMAC, and
+`"sideEffects": false`.
+
+**`wire.ts` is the shared copy** of design 14.1 and 14.2 after the repository's formatter (SHA-256
+`c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`, held by `test/contract-copy.test.ts`).
+Every wire holds the same bytes, so no wire changes it: a mistake in it goes back to the design.
+
+**Public surface.** `src/index.ts` exports `wire: AdsWire`, `WIRE_NOTES` and the types of `wire.ts`
+(`test/surface.test.ts`). `WIRE_NOTES` has 29 entries, by operation name (manager operations as
+`manager.<name>`, the hook as `leadHook`), each `{ page, read, confirmed, note }`. Read the note of an
+operation before using it. 11 entries are `confirmed: false`: no page of LinkedIn shows the shape whole.
+
+**Where a helper lives** (all in `src`):
+
+| Files | Hold |
+| --- | --- |
+| `constants.ts`, `notes.ts`, `adapter.ts` | platform, version, hosts, `maxResults`; `WIRE_NOTES`; the object `wire` |
+| `restli.ts`, `request.ts` | the only code that writes an address (`value`, `list`, `record`, `fields`, `literal`); `restRequest`, the path of an account, paging and size limits |
+| `ids.ts`, `json.ts`, `errors.ts` | URNs and id forms; reading a body without rounding large numbers, both kinds of paging; `readError`, `parsing`, `unreadable`, `createdId` |
+| `account-of.ts`, `amounts.ts`, `names.ts`, `days.ts` | `accountOf`; money as decimal text; the marker in a name; UTC days |
+| `accounts.ts`, `identities.ts`, `objects.ts`, `manager.ts` | accounts, pages and page roles, campaigns, ad groups and ads, manager operations |
+| `targeting.ts`, `bids.ts`, `create.ts`, `ads.ts`, `images.ts`, `changes.ts` | the writes and `findTargets` |
+| `figures.ts`, `leads.ts`, `lead-hook.ts`, `results.ts`, `hash.ts` | figures; lead forms, leads and the notification; results and the hashing of e-mail address and phone number |
+| `vendor/*.json` | LinkedIn's words the CRM-word check would refuse, its locales, the fixed English texts of a lead form |
+
+Fixtures (a build, an answer and an error per operation, each naming page and day) are in
+`test/fixtures/<operation>/`; `test/conformance.test.ts` runs them and prints "KAD14 28 of 28".
+
+**What a caller must know** (TADL2, TADH, TADM, TADC, TADS, TADI):
+
+- **Ids** go in and come out as bare numbers (`'123'`); the wire adds and removes the URN prefix. A member's,
+  a lead's and an image's id also have letters. An id of the wrong form throws.
+- **Accounts.** LinkedIn has no manager account: for manager operations `ctx.accountId` is the id of our
+  member who signed in, and `managerId` is null everywhere. `identityId` is the number of the organization
+  page. An account's time zone is always `'UTC'` (budget days and figures) and its `cap` is null.
+  `listIdentities` gives no page names: `name` is the id.
+- **What LinkedIn cannot do throws, also where the contract allows the input:** a campaign kind other than
+  `feed`, `localServices`, a budget on a campaign, keywords; an ad group without a page or a place, a place
+  by radius, a language or region outside `src/vendor/locales.json`, an age or gender limit for housing,
+  employment or credit; an ad with a video, a landing page over 500 characters, or without an image, primary
+  text or headline; a lead form with `notify`; an account in a currency LinkedIn does not take.
+- **Not everything is sent:** negative keywords and `requestId`; of an ad only the first image, primary text
+  and headline (no long headlines, logos, descriptions, `businessName`, paths, phone or `productIds`); of a new account only
+  name, currency and the page. `WIRE_NOTES` says it per operation.
+- **`accountOf`** reads the account back from a finished request. It is null for the operations that name
+  none: `listAccounts`, `listIdentities`, `findTargets`, `uploadImage`, `sendResults`,
+  `manager.createAccount`, `manager.findAccounts`, `manager.requestIdentity`, `manager.identityState`. It
+  throws when a request names two accounts or one it cannot read; take a throw as "do not send".
+- **Names.** The contract's campaign is LinkedIn's campaign group, its ad group a LinkedIn campaign, its ad a
+  creative. Budget, end, bid and targeting stand on the ad group; `setBudget` of a campaign throws.
+- **Drafts and the order to start.** A campaign is created `DRAFT`, and so is a `paused` ad group, because
+  LinkedIn allows only drafts inside a draft campaign. Both read back as `paused` and cannot spend. To start:
+  `setStatus` active for the campaign, then for its ad groups, then for the ads.
+- **A draft cannot be deleted through the contract.** `removed` sends `PENDING_DELETION`; LinkedIn asks for
+  `DELETE` on a draft and on an ad in a draft ad group, and the input does not say which it is. The request
+  is refused and the draft, which spends nothing, stays. An ad that LinkedIn still reviews cannot be paused:
+  pause its ad group.
+- **408** is `transient` with `outcome: 'unknown'`: look with `findByMarker` (accounts: `findAccounts`)
+  before creating again.
+- **Targeting.** Job functions, seniorities and firm sizes have no search at LinkedIn: the whole list is asked
+  for and the wire filters it. `country` of `findTargets` is not sent. A place is only `urn:li:geo:<id>`; the
+  older place URNs throw, because LinkedIn refuses them.
+- **Lead form** is sent as `PUBLISHED`, which is unconfirmed. If LinkedIn refuses it, nothing was created;
+  a draft followed by a publish would need an operation the contract does not have.
+- **Conversions.** `listConversions` leaves out disabled rules (LinkedIn refuses results for them), website
+  tag rules and rules another account shares. `createConversion` covers only the LinkedIn campaigns that
+  exist at that moment (at most 200): results for later ones are accepted but not counted.
+- **Results and `maxResults`.** `wire.maxResults` is 300. Measured: a result of the greatest length takes
+  826 bytes, 317 fit in the 262,144 bytes the gate sends, and 300 is the largest multiple of 50 among them
+  (`test/max-results.test.ts`; LinkedIn itself takes 5,000). E-mail address and phone number leave as
+  SHA-256 only. `key`, click ids and lead id leave as they are: never build one from an address or a number.
+  LinkedIn has no field for consent, so the caller decides first. One bad entry refuses the whole batch: it
+  is `invalid`, the others `conflict` with code `batch_rejected`, to be sent again without it. When LinkedIn
+  names no entry, the whole call is one error.
+- **A batch with nothing to send** (every result refused by the wire) has an empty `elements`: do not send
+  it; give `parse` an empty 200 answer to read each reason.
+- **`setBid` guesses the goal**, which the input lacks. A wrong guess is a 400 that changes nothing; replacing
+  the ad group is the safer way.
+- **`setEndDay`** sends one request over all ad groups (a batch for more than one) with a nested patch of the
+  end alone, unconfirmed. If
+  LinkedIn refuses it, the contract needs the start day as an input. After a failure in part (`outcome:
+  'unknown'`, `field` the ad group) read the ad groups back. It does not start a `COMPLETED` ad group again,
+  and about 400 ad groups do not fit in one request.
+- **Days times daily budget is not a promised limit:** LinkedIn may charge up to 150 % of the daily budget on
+  a day, and the wire sends no `pacingStrategy`.
+- **Empty pages with a cursor** can come from `findByMarker`, `listIdentities`, `manager.findAccounts` and
+  `listLeads`, which filter in `parse`: read to the end before "not there". `parse` sees only a token that
+  repeats at once, so whoever walks the pages needs a limit of its own.
+- **Leads.** LinkedIn uses a lead's id again when the same person sends the same form again, so know a lead by
+  its id and time together. `leadHook.read` gives no time and no lead content; read with `listLeads`.
+- **401** is `permission` when the message says that the member is not authorized or lacks lead access, else
+  `auth`. The page-role endpoint also answers 401 for wrong fields, so `auth` there need not mean a bad token.
+- **`truncated`.** A full, unfinished answer is class `unknown`, code `truncated`, never an empty or short
+  result (`readFigures` at 15,000 rows, `manager.identityState`).
+- **TADL2 adds `src/group-budget.ts` beside `wire`** for the total budget of a campaign group (design section
+  11), which the shared contract has no operation for; `test/surface.test.ts` holds the public surface and
+  changes with that export.
+
+## Wire: Meta (track TADF)
+
+`packages/ads-wire-meta` (`@erp/ads-wire-meta`) writes each request to Meta's Marketing API (`v27.0`,
+host `graph.facebook.com`, no end day named) and reads the answer. It opens no connection, reads no clock
+(`ctx.now` is handed in) and holds no credential: a request names `oauthAccessToken` and `appSecretProof`
+as placeholders and the server's gate fills them in. Its one dependency is `@noble/hashes`. Nothing imports
+it yet; TADF2 (the server's binding), TADH and TADS will. Meta itself was never called: see
+`docs/BUILD_REPORT.md`, "Final build, track TADF", and `WIRE_NOTES`.
+
+**Entry** (`src/index.ts`): `wire` (an `AdsWire`: 27 `operations`, 4 `manager` operations, `leadHook`,
+`accountOf`), the contract's types, `PAGE_TOKEN_OPERATIONS`, `OPEN_QUESTION_LABEL` and `WIRE_NOTES` (one note
+per operation: page, day read, `confirmed`, and what Meta leaves open). `mediaBy` is `bytes`. An operation Meta
+does not have is absent (reports by job, keywords, search terms, money moved between accounts). For the four `manager`
+operations `ctx.accountId` is the id of our own business, not of an ad account.
+
+**Files** of `src`:
+
+- `wire.ts` the frozen contract; `constants.ts` version, host, `maxResults`, `PAGE_TOKEN_OPERATIONS`;
+  `registry.ts` the `wire` object; `index.ts` the entry.
+- Shared: `request.ts` (URL, headers, ids, body limits), `errors.ts` (reading an answer), `answers.ts` (lists,
+  ids, text), `json.ts` (long ids keep every digit), `account-of.ts`, `money.ts`, `time.ts` (days in the
+  account's zone), `tables.ts` with `vendor/{currencies,locales,timezones}.json`, `hash.ts`, `create.ts`, `bid.ts`.
+- Operations: `accounts.ts` (accounts, Pages), `objects.ts` (lists, one object, `findByMarker`), `figures.ts`,
+  `targeting.ts` (places, interests, categories), `campaign.ts`, `ad-group.ts`, `ad.ts`, `media.ts`,
+  `change.ts` (status, budget, end day, bid, cap), `leads.ts`, `lead-hook.ts`, `results.ts`, `manager.ts`.
+- `notes.ts` `WIRE_NOTES`.
+
+**What `build` accepts.** It throws `TypeError` for what Meta cannot express, among others: a campaign kind
+other than `feed`; negative keywords; `localServices`; a name that does not end with ` [<marker>]` (campaign,
+ad set, ad, lead form, account); a `createCampaign` without a daily budget, or an ad set with one (the budget
+stands on the campaign); an ad set for leads or calls, every ad and the lead forms without `ctx.identityId` (the
+Page); an ad without exactly one headline, primary text and picture (a video needs its still), with more than one
+description or video, with anything in `longHeadlines`, `paths`, `logos` or `productIds`, with `call_now` but neither
+phone nor form, with a phone and a form, or with a phone and a video; an ad set without a place, a target other than
+`interest`, an age outside 18 to 65, a radius outside 1 to 80 km; with a special category any age, gender or
+excluded place, a city, a zip or a radius under 25 km (`political` always throws); `maxClickMinor` for a goal other
+than `sales` and `visits` (`setBid` cannot see the goal, so there the caller checks it); a lead form with `notify`;
+`listLeads` without a `formId`; a `requestId` that is not 1 to 128 of `A-Z a-z 0-9 _ -`; an end
+day that is empty, impossible, before the start or past; an id that is not 1 to 20 digits without a leading zero;
+`ctx.currencyDigits` that are not the currency's (budgets, bids, cap, figures); a body over 262,144 bytes (an
+image: 6,291,456). `sales` runs as traffic, as `visits` does. `removed` archives, it never deletes. For leads and
+calls the campaign objective is `OUTCOME_LEADS`. `createCampaign` always sends `PAUSED`. `setBudget` takes only a
+campaign; `setBid` gives an ad set a new amount or takes a campaign's cap away, nothing else.
+
+**Money.** Ours is minor units with `ctx.currencyDigits`. Budgets and bids go out in Meta's smallest unit
+(hundredths, or whole for currencies Meta keeps without decimals), rounded down; an amount that would become 0
+throws. The account's cap goes out as decimal text in whole units (`"23.50"`): `spentMinor + moreMinor`, never
+0, which would mean no cap. `daily_budget`, `lifetime_budget`, `spend_cap` and `amount_spent` are read as Meta's
+smallest unit (a page says so of `spend_cap` only; for the others it is taken to be the same); spending is rounded up, the cap and
+`value` down (a budget we cannot hold exactly reads as `null`). Figures (`spend`, `action_values`) are decimal text in whole units. The value of a result is
+decimal text in whole units of the result's own currency. CLP, COP, CRC, HUF, IDR, ISK, JPY, KRW, PYG, TWD and
+VND have no decimals at Meta: where ours has them (CRC, TWD), the amount is read back lower than asked. So it is for
+BHD and JOD, which have three decimals with us and two at Meta. A currency Meta does not list throws when written.
+
+**Errors** (`parse` never throws). Only numbers decide, never message text. The first that fits wins:
+`auth`; `quota` (3979, whose code reads `account_limit`, and 17/1885172); `rate`; `permission`; `policy`;
+`billing`; `notFound` (803, 100/33); `conflict`; the named request faults 1/99, 2/1504041, 2/1504042 as
+`invalid`; then `is_transient`, 1, 2, 3902, 6001 and numbers below 0 as `transient`; then the codes kept as
+`unknown`; then the listed `invalid` codes; then: with no readable code, `transient` from status 500 and else
+`unknown`; with a code Meta's table does not have, `invalid` at 4xx and else `unknown`. `outcome` is
+`not_applied` only with a 4xx status, a readable code and a class other than `transient` and `unknown`; all else
+is `unknown`: the change may have been made. `code` is `<code>/<subcode>`,
+`<code>` when there is no subcode, and `http_<status>` without a code.
+`retryAfterMs` comes from Meta's usage header or a wait Meta names for the code, one day at most. Messages are
+stripped of anything that looks like a credential. An answer that cannot be read is class `unknown` with code
+`unreadable`; other codes of our own are `count_mismatch` and `list_truncated`.
+
+**What proves a change.** A 200 alone proves nothing. The new `id` (campaign, ad set, ad, lead form, dataset),
+`id` or else `video_id` (video), `account_id` (account), the image's `hash`; `success` `true` or `"true"`
+(status, budget, end day, bid, cap, lead subscription); `access_status` `PENDING` or `CONFIRMED`
+(`requestIdentity`); `events_received` equal to the number sent (`sendResults`).
+
+**Absent.** `getObject` and `getLead` give `null` only for code 803 with a status from 200 to 499. 100/33 can
+also be a missing right, so it stays an error: TADS keeps what it knew, TADF2 checks the rights with
+`getAccount` and reports the account, TADI tries the lead again and reads its form with `listLeads`.
+
+**`accountOf(request)`** reads the account from the finished request alone: a path segment `act_<digits>`; our
+business id in front of `adaccount`, `owned_ad_accounts`, `client_pages`, or alone when `fields` asks for
+`client_pages` or `pending_client_pages`; whole values of `account_id`, `act`, `ad_account_id` in query or JSON
+body. Never free text. `null` when the request names only another object (a status change by id); it throws on
+two different ids or an unreadable request.
+
+**The Page's token.** `PAGE_TOKEN_OPERATIONS` (`listLeadForms`, `createLeadForm`, `subscribeLeads`) need the
+Page's own token and the proof made from it. The contract has no secret name for it, so the caller puts both
+under `oauthAccessToken` and `appSecretProof`.
+
+**Results and leads.** `maxResults` is 250 (the longest entry has 1,038 bytes, 252 fit 262,144). More throw.
+A result is refused alone, with its own error and left out of the request, for: an unknown kind (`bad_kind`), a
+consent other than `granted` or `unknown` (`no_consent`), an unreadable time, older than 7 days minus 1 hour or
+in the future, a `lost` without lead id, a lead id that is not 15 to 17 digits or holds the phone number, a bad
+value or currency, nothing to match by, or a result that cannot be read (`bad_result`). A key that is not 1 to
+100 of `A-Z a-z 0-9 _ : . -`, or that holds the result's own phone number, throws. E-mail and phone leave only as
+SHA-256 hashes. A lead form's open question has the constant label `Message` (`OPEN_QUESTION_LABEL`); `test` of a
+lead is always `false` and `clickId` `null`. `leadHook.verify` checks `x-hub-signature-256` over the raw bytes
+with the app secret and comes before `read`, which answers Pages (`routeKind: 'page'`) and lead ids.
+
+**End days.** `setEndDay` changes one ad set: `adGroupIds` holds exactly one id, else it throws. A campaign has
+no end of its own at Meta; `endDay` of a campaign object is Meta's read-only `stop_time` and no proof that every
+ad set ends.
+
+**The binding (TADF2, TADH) must:**
+
+- hand `uploadImage` the bytes (about 4.7 MB of image at most); Meta fetches a video from a public link, which stays
+  open until `videoState` says `ready`, and only then make the ad;
+- loop: read every page until `nextCursor` is `null` (a page can be empty and still have a next one), and call
+  `setEndDay` once per ad set, counting the campaign as changed only when every one succeeded;
+- read the account with `getAccount` before `setAccountCap` and back after **every** change; if `spentMinor`
+  fell, set the cap again with the new one; a cap works after about 15 minutes, so wait that long for it (at most
+  10 cap changes a day);
+- for the **first** cap get `spentMinor` elsewhere: an account without a cap reads as `cap: null`, which does not say
+  what was spent (nor that nothing was). A new account of ours has spent 0; for any other the figures at level `account`
+  are the only source here, and they are estimates. Never take `null` for 0. Then compare the `spentMinor` read back
+  with the one handed over. `cap` is `null` too in a currency Meta does not list;
+- not repeat a budget, bid or cap change because a currency with fewer decimals at Meta reads back lower; the same object
+  can be changed once in 30 seconds;
+- set both European defaults of an account before its first ad set shown in the European Union
+  (`default_dsa_beneficiary` the customer, `default_dsa_payor` us in managed accounts); no operation does it, and
+  without them Meta refuses the ad set;
+- hand the campaign's categories to `createAdGroup`, which cannot see them;
+- give each campaign, ad set and ad its own `requestId` (the key counts in the whole account for 7 days); after
+  an unknown outcome of a create look for the marker first: `findByMarker`, `listLeadForms` (forms),
+  `findAccounts` over every page (accounts), `listConversions` (datasets);
+- hand `parse` of `sendResults` the same input and `ctx.now` as `build`; do not send the request when every
+  result was refused; after an error of the request each sent result is `unknown`, and sending it again with the
+  same key within 48 hours counts once;
+- hand over click ids ready as `fb.1.<milliseconds>.<fbclid>`, with the time first seen (a bare one gets the
+  time of the result); make result keys from ids or hashes only;
+- with more than 100 client Pages `identityState` can answer `list_truncated`: look in `listIdentities` over
+  every page (found there it is ours to use, not found proves nothing);
+- remember each `requestIdentity` and never repeat it on `none` alone (a waiting request may not show, and many
+  requests lock the business);
+- after `createAccount`, and once `identityState` says `granted`, settle by hand or with the admin system user
+  whether the user of our token still needs a task at the account or Page (`POST /act_<id>/assigned_users`,
+  `POST /<page>/assigned_users`: no wire operation does it); go on with a new account only when `getAccount`
+  answers and says usable.
+
+**Tests** (`pnpm test packages/ads-wire-meta`): per operation fixtures in `test/fixtures/<operation>/` (`build`,
+`answer`, `error`; each names Meta's page, the day read and `confirmed`), run by `test/conformance.test.ts`, which
+also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
+input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
+`docs/research/advertising-wire-meta.md`.
