@@ -13,6 +13,9 @@ import type {
 
 const DAY_MS = 86_400_000;
 const HOLD = 'BILLING_HOLD';
+/** Where LinkedIn's own texts are cut: the code, and the message or the path of a field. */
+export const MAX_CODE = 100;
+export const MAX_TEXT = 1_000;
 
 /** Without control characters and halves of characters, at most `max` long. */
 function clean(x: unknown, max: number): string {
@@ -67,7 +70,7 @@ function fieldOf(details: unknown): string | null {
     const first: unknown = Array.isArray(errors) ? errors[0] : null;
     const input = isObject(first) && isObject(first.input) ? first.input : {};
     const path = isObject(input.inputPath) ? input.inputPath : {};
-    const field = clean(path.fieldPath, 1_000) || clean(path.parameterPath, 1_000);
+    const field = clean(path.fieldPath, MAX_TEXT) || clean(path.parameterPath, MAX_TEXT);
     if (field !== '') return field;
   }
   return null;
@@ -96,11 +99,11 @@ export function readError(ctx: WireContext, response: WireResponse): WireError {
   const said = clean(body.message, Number.POSITIVE_INFINITY);
   const word = clean(body.code, Number.POSITIVE_INFINITY);
   const kind = classOf(status, word, said);
-  const code = word || clean(body.serviceErrorCode, 100) || `${status}`;
+  const code = word || clean(body.serviceErrorCode, MAX_CODE) || `${status}`;
   return {
     class: kind,
-    code: kind === 'billing' ? HOLD : status === 426 ? '426' : clean(code, 100),
-    message: clean(said, 1_000) || `LinkedIn answered with status ${status} and no message`,
+    code: kind === 'billing' ? HOLD : status === 426 ? '426' : clean(code, MAX_CODE),
+    message: clean(said, MAX_TEXT) || `LinkedIn answered with status ${status} and no message`,
     retryAfterMs: kind === 'quota' ? untilMidnight(ctx) : retryAfterMs,
     field: fieldOf(body.errorDetails),
     outcome: kind === 'transient' ? 'unknown' : 'not_applied',

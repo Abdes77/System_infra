@@ -373,6 +373,28 @@ describe('an error never holds what a person wrote', () => {
     }
   });
 
+  it('when the error text is cut inside of it', () => {
+    const parts = [
+      [EMAIL, 'marker'],
+      [PHONE, '650'],
+    ] as const;
+    for (const [value, part] of parts) {
+      for (let room = 0; room <= value.length + 1; room += 1) {
+        const upTo = (max: number) => `${'Not valid '.repeat(max / 10).slice(0, max - room)}`;
+        const path = { input: { inputPath: { fieldPath: `${upTo(1_000)}${value} there` } } };
+        const body = {
+          code: `${upTo(100)}${value} there`,
+          message: `${upTo(1_000).slice(0, -1)} ${value} there`,
+          errorDetails: { inputErrors: [path] },
+        };
+        const read = listLeads.parse(BASE_CONTEXT, LEADS, response(JSON.stringify(body), 400));
+        expectClean(read);
+        expect(inspect(read)).not.toContain(part);
+        expect(read.ok || read.error.message).toMatch(/^Not valid Not valid /);
+      }
+    }
+  });
+
   it('and keeps what LinkedIn says otherwise', () => {
     const {
       ctx,
@@ -381,6 +403,11 @@ describe('an error never holds what a person wrote', () => {
     } = answerFixture<LeadsInput>(fixtureFile('listLeads', 'error'));
     const read = listLeads.parse(ctx, input, refused);
     expect(read.ok || read.error.message).toBe("The member doesn't have lead access permission.");
+  });
+
+  it('the notes say that the id of a lead can come again', () => {
+    expect(WIRE_NOTES.listLeads?.note).toContain('its id and its time together');
+    expect(WIRE_NOTES.leadHook?.note).toContain('no reason to skip a notification');
   });
 
   it('nor does a note', () => {
