@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-22T16:12:53.610Z",
+   "beat": "2026-12-22T16:12:57.940Z",
    "slots": 10,
    "read": 4
   }
@@ -180,6 +180,11 @@
    "chain": "a",
    "at": "2026-12-22T16:12:53.610Z",
    "session": "session_016VpDmneYyxFyhp4iuMspVL"
+  },
+  "TVSP2": {
+   "chain": "a",
+   "at": "2026-12-22T16:12:57.940Z",
+   "session": "session_016VpDmnuBYi12xSJ4F4zMYG"
   }
  },
  "holds": {},
