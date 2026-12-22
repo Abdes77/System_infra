@@ -873,6 +873,27 @@ describe("a person's reply from Meta's own inbox holds the lead (QINB.47)", () =
     });
   });
 
+  it("a message on standby (another app has the conversation) gets no AI turn; the customer's next one to us does", async () => {
+    const from = customerPsid();
+    const standby = MESSENGER_FIXTURES.text('Talking to the other app', {
+      ...channelOf('messenger'),
+      from,
+      timestamp: at(-60),
+      standby: true,
+    });
+    const entry = (standby as unknown as { entry: { standby: { message: { mid: string } }[] }[] })
+      .entry[0];
+    const conversationId = await conversationVia(
+      a,
+      standby,
+      entry?.standby[0]?.message.mid as string,
+    );
+    expect(await threadOf(conversationId)).toMatchObject({ held: false, seq: 1, handled: 1 });
+    expect(await aiTurn(conversationId)).toBe(0);
+    expect(await wrote('messenger', from, at(-20))).toBe(conversationId);
+    expect(await aiTurn(conversationId)).toBe(1);
+  });
+
   it("on Instagram, whose echoes name no app: the echo of our own part under way holds nothing, a person's does", async () => {
     const from = customerPsid();
     const conversationId = await wrote('instagram', from, at(-60));

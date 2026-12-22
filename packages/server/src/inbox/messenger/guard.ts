@@ -2,9 +2,10 @@
 // TINB2S05). Ported from the owner's repository
 // (`packages/channels/messenger-instagram/src/server/guard.ts`, see THIRD_PARTY.md) as a pure
 // function: the source read the conversation's unhandled inbound messages from its own tables
-// inside the turn's transaction; here the caller (TINB3's reply turn) passes the staged messages'
-// kind and `metadata` and the tenant's story-reply setting, and the decision is made without a
-// database. No AI code is here.
+// inside the turn's transaction; here the caller passes the staged messages' kind and `metadata`
+// and the tenant's story-reply setting, and the decision is made without a database. The caller is
+// the ingest's last step (`../ingest.ts`), where the metadata is still known; no setting for story
+// replies exists yet, so it passes `ignoreStoryReplies: false`. No AI code is here.
 import type { ChannelKind } from '../channels/contract.ts';
 
 /** Why the bot leaves the turn alone. */

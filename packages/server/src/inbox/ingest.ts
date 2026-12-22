@@ -44,6 +44,11 @@
 // `settings.optOut` (read before step 5, defaults when none) opts its identity out in step 5's
 // change, and a start word lifts it (`applyOptOutWord` of `handoff/opt-out.ts`), whatever the AI's
 // feature key; the reply job answers the change once.
+// A message Meta delivered on `standby` (another app, or Meta's own assistant, controls the
+// conversation and ours may not send; `metaChannelGuard` of `messenger/guard.ts`) moves
+// `handled_through_seq` with it when nothing else waits, so the AI makes no turn for it; it is
+// stored, shown and notified like any other, and a later message of ours is answered with it in
+// view. Decided here because the message's `metadata` is not kept after step 5.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
 // the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
@@ -91,6 +96,7 @@ import {
   UNPROVEN_KEY_CHANNELS,
 } from './leads-resolve.ts';
 import { mediaFetchEvent } from './media.ts';
+import { metaChannelGuard } from './messenger/guard.ts';
 import { inboxRecords } from './records.ts';
 import { tenantFeatures } from './send/job.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -269,6 +275,10 @@ async function ingestOnce(
   // 5. The run's one `ctx.commit`.
   checkCut(ctx);
   const media = mediaFetchEvent(messageId, message.attachments);
+  // Another app controls the conversation (Meta's `standby`): not the AI's to answer.
+  const guarded =
+    metaChannelGuard({ channel: channel.kind, pending: [message], ignoreStoryReplies: false }) !==
+    null;
   await finish(
     ctx,
     messageId,
@@ -279,6 +289,7 @@ async function ingestOnce(
     notice,
     word,
     media,
+    guarded,
   );
 }
 
@@ -703,6 +714,7 @@ async function finish(
   notice: ReceivedNotice | null,
   word: 'stop' | 'start' | null,
   media: OutboxEvent | null,
+  guarded: boolean,
 ): Promise<void> {
   try {
     await ctx.commit({
@@ -723,11 +735,13 @@ async function finish(
         await tx.query(
           `update tenant.inbox_threads
               set message_seq = message_seq + 1,
+                  handled_through_seq = case when $4::boolean and handled_through_seq = message_seq
+                                             then message_seq + 1 else handled_through_seq end,
                   last_inbound_at = greatest(last_inbound_at, $3::timestamptz),
                   last_message_at = greatest(last_message_at, $3::timestamptz),
                   updated_at = now()
             where tenant_id = $1::uuid and conversation_id = $2::uuid`,
-          [tx.tenantId, conversationId, at],
+          [tx.tenantId, conversationId, at, guarded],
         );
         await tx.query(
           `insert into tenant.inbox_lead_state
