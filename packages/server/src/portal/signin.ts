@@ -7,7 +7,8 @@
 // process, so only this read is current; the row lock serialises every start of the tenant, so
 // both counts hold under concurrent requests and in every process) and the user's row. Both limits
 // count the codes issued, also those whose rows are gone (`ISSUED`, T20CS03). The answer
-// is always `{ challengeId }` and never comes before the floor, whatever the address.
+// is always `{ challengeId }` and never comes before the floor, whatever the address; its id is
+// made before anything is read, because an id tells the time it was made.
 //
 // The verify (2.5 rule 4, 2.7): a malformed input or a code row the guarded read does not find
 // (unknown, another tenant's, used, expired, out of tries) writes nothing. Otherwise one
@@ -70,7 +71,7 @@ export interface StartSignInInput {
 }
 
 export interface StartSignInResult {
-  /** The code row's id when a code was made, else a fresh id. */
+  /** The code row's id when a code was made, else an id without a row. */
   challengeId: string;
 }
 
@@ -151,13 +152,17 @@ async function findCandidate(db: TenantDb, email: string): Promise<string | null
 }
 
 interface Issued {
-  challengeId: string;
   code: string;
   title: LocalizedText | null;
 }
 
 /** The checks and writes of the change, under the settings row's and the user's locks. */
-async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Promise<Issued> {
+async function issue(
+  tx: TenantWriteTx,
+  challengeId: string,
+  portalUserId: string,
+  email: string,
+): Promise<Issued> {
   const [settings] = await tx.query<{ enabled: boolean; title: LocalizedText | null }>(
     `select enabled, title from tenant.portal_settings where tenant_id = $1::uuid for update`,
     [tx.tenantId],
@@ -178,7 +183,6 @@ async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Pr
     firstIdAt(Date.now() - ISSUED_IDS_MS),
   ]);
   if (!underLimits(issued)) throw new StartRefused();
-  const challengeId = newId();
   const code = newPortalCode();
   await tx.query(
     `insert into tenant.portal_codes (tenant_id, id, portal_user_id, code_hash, expires_at)
@@ -192,7 +196,7 @@ async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Pr
         and created_at < now() - interval '24 hours'`,
     [tx.tenantId, portalUserId],
   );
-  return { challengeId, code, title: settings.title };
+  return { code, title: settings.title };
 }
 
 /**
@@ -203,6 +207,7 @@ async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Pr
  */
 async function commitCode(
   db: TenantDb,
+  challengeId: string,
   portalUserId: string,
   email: string,
   requestId: string,
@@ -214,7 +219,7 @@ async function commitCode(
       object: { kind: 'portal_user', id: portalUserId },
       authorize: async () => {},
       validate: async () => {},
-      apply: (tx) => issue(tx, portalUserId, email),
+      apply: (tx) => issue(tx, challengeId, portalUserId, email),
       audit: () => ({ portalUserId }),
       events: () => [{ topic: PORTAL_CODE_EVENT, payload: { portalUserId } }],
     });
@@ -242,13 +247,18 @@ export async function startSignIn(input: StartSignInInput): Promise<StartSignInR
     const left = input.minMs - (performance.now() - began);
     if (left > 0) await input.sleep(left);
   };
+  // One id for every address, made here: an id of version 7 holds its time, so one made after the
+  // floor for an unknown address and before it for a portal user told the two apart (T20CS03).
+  const challengeId = newId();
   const email = input.email.trim().toLowerCase();
   const portalUserId = unstorable(email) ? null : await findCandidate(input.db, email);
   const issued =
-    portalUserId === null ? null : await commitCode(input.db, portalUserId, email, input.requestId);
+    portalUserId === null
+      ? null
+      : await commitCode(input.db, challengeId, portalUserId, email, input.requestId);
   if (issued === null) {
     await floor();
-    return { challengeId: newId() };
+    return { challengeId };
   }
   const send = input.send ?? sendPortalCode;
   const sending = (async () => {
@@ -270,7 +280,7 @@ export async function startSignIn(input: StartSignInInput): Promise<StartSignInR
   // The send runs while the floor is waited for, so a send that takes less than the floor adds
   // nothing to the answer's time.
   await Promise.all([sending, floor()]);
-  return { challengeId: issued.challengeId };
+  return { challengeId };
 }
 
 /** The audit action and event topic of a counted verify. */

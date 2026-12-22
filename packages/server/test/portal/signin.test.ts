@@ -1221,6 +1221,71 @@ describe('attacks on the sign-in throttles', () => {
   });
 });
 
+describe('attacks on what a challenge id tells', () => {
+  it('T20C attack 23: a challenge id is made before anything is known of the address, so its time tells nobody from a portal user', async () => {
+    const t = await tenant();
+    const known = address('id-known');
+    const disabled = address('id-disabled');
+    const spent = address('id-spent');
+    await seedPortalUser({ tenantId: t.tenantId, email: known });
+    await seedPortalUser({ tenantId: t.tenantId, email: disabled, status: 'disabled' });
+    const { portalUserId } = await seedPortalUser({ tenantId: t.tenantId, email: spent });
+    await insertCodes(t, portalUserId, PORTAL_CODES_PER_HOUR);
+    const cases = [known, address('id-unknown'), disabled, spent];
+
+    // Ids are in the order they were made, and hold their time: one made after the floor tells it
+    // to a visitor, who reads the start of the request in the `x-request-id` of the same answer.
+    const floor: string[] = [];
+    const on = portalApp({ startMinMs: 60_000, sleep: async () => void floor.push(newId()) });
+    for (const email of [...cases, `${known}\u0000`]) {
+      floor.length = 0;
+      const res = await start(t, email, on);
+      expect(res.status, email).toBe(200);
+      const { challengeId } = (await res.json()) as { challengeId: string };
+      const requestId = (res.headers.get('x-request-id') as string).slice('p-'.length);
+      expect([requestId, challengeId, ...floor].sort(), email).toEqual([
+        requestId,
+        challengeId,
+        ...floor,
+      ]);
+      expect(floor, email).toHaveLength(1);
+    }
+
+    // Made before the first read as well, so not even the time of the work of a known one is told.
+    const db = getTenantDb(t.tenantId);
+    const read = db.read.bind(db);
+    const reads: string[] = [];
+    vi.spyOn(db, 'read').mockImplementation((run) => {
+      reads.push(newId());
+      return read(run);
+    });
+    for (const email of cases) {
+      reads.length = 0;
+      const { challengeId } = await startSignIn({
+        tenant: {
+          id: t.tenantId,
+          name: 'Ids',
+          subdomain: t.subdomain,
+          host: hostOf(t),
+          databaseId: t.databaseId,
+          region: 'eu',
+          branding: {},
+        },
+        db,
+        requestId: 'p-challenge-ids',
+        email,
+        minMs: 0,
+        sleep: async () => {},
+        send: async () => {},
+      });
+      expect(reads, email).toHaveLength(1);
+      expect(challengeId < (reads[0] as string), email).toBe(true);
+    }
+    // The known address really got its codes, under the ids answered.
+    expect(await tenantCodeCount(t)).toBe(PORTAL_CODES_PER_HOUR + 2);
+  });
+});
+
 describe('attacks on what a busy tenant answers', () => {
   /** What a visitor sees of an answer. */
   const seen = async (res: Response) => ({
