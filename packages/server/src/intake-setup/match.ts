@@ -581,6 +581,8 @@ export function reviseSetup(
     const label = name && Object.hasOwn(name, w.language) ? name[w.language] : name?.en;
     return {
       ...slotOf(keys.options[i] as string, itemLabel(label ?? '', wish.key, i + 1), wish.fieldId),
+      // Not the one the item had: with a new plan the same key can name another field.
+      objectId: wish.fieldId,
       fieldId: wish.fieldId,
       wanted: wantedOptions(wish.options),
       ...(visible && (visible.type === 'choice' || visible.type === 'multiChoice')
@@ -677,7 +679,7 @@ export function reviseSetup(
       key: slot.key,
       kind: 'options',
       label: slot.label,
-      detail: labelList(missing),
+      detail: asks ? labelList(missing) : '',
       objectId: slot.objectId,
       ...(field === undefined || choice.choice === 'leave'
         ? {}

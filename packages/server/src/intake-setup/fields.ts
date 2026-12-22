@@ -129,6 +129,18 @@ export function optionLabels(existing: readonly FieldOption[]): OptionLabels {
   return { count: existing.length, labels: new Set(byLabelKey(existing).keys()) };
 }
 
+/** The `labelKey` of wished options, kept: many fields of one name are each asked for room. */
+const wishedKeys = new WeakMap<WantedOption, string>();
+
+function wishedKey(option: WantedOption): string {
+  let key = wishedKeys.get(option);
+  if (key === undefined) {
+    key = labelKey(option.label);
+    wishedKeys.set(option, key);
+  }
+  return key;
+}
+
 /**
  * Whether a field with the options `have` can take the wished ones: it has them all, or there are at
  * most 200 together.
@@ -136,7 +148,7 @@ export function optionLabels(existing: readonly FieldOption[]): OptionLabels {
 export function hasRoom(wished: readonly WantedOption[], have: OptionLabels): boolean {
   let room = OPTIONS_MAX - have.count;
   for (const o of wished) {
-    if (!have.labels.has(labelKey(o.label)) && --room < 0) return false;
+    if (!have.labels.has(wishedKey(o)) && --room < 0) return false;
   }
   return true;
 }

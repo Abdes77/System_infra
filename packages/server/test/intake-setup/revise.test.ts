@@ -376,5 +376,24 @@ describe('revise: items and wishes', () => {
     s.set('options:a', { choice: 'map', mapTo: fieldId });
     expect(s.get('options:a')).toMatchObject({ optionIds: { k2: 'open' }, notes: [] });
     expect(Object.keys(s.get('options:a').optionIds ?? {})).toEqual(['k2']);
+    // What it adds is nothing, so it names nothing to add.
+    expect(s.get('options:a').detail).toBe('');
+  });
+
+  it('gives a set of options the id of the field its wish names now', () => {
+    const objects = withOps(
+      field(1, 'x_level', { type: 'choice', options: [{ id: 'low', label: { en: 'Low' } }] }),
+    );
+    const set = { key: 'o', typeId: THING, options: opts('Low') };
+    const s = open({ options: [{ ...set, fieldId: SMALL_IDS.state }] }, objects);
+    expect(s.get('options:o')).toMatchObject({ choice: 'create', objectId: SMALL_IDS.state });
+    s.w = wishes({ options: [{ ...set, fieldId: id(1) }] });
+    s.revise();
+    expect(s.get('options:o')).toMatchObject({
+      choice: 'map',
+      mapTo: id(1),
+      objectId: id(1),
+      optionIds: { k1: 'low' },
+    });
   });
 });
