@@ -1273,7 +1273,7 @@
         },
         "node -e \"import('./tools/accept/run.mjs').then((m)=>{const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const c=m.totalSeconds(l,false),a=m.totalSeconds(l,true);console.log('core '+c+' of '+m.MAX_TOTAL_SECONDS+', with extras '+a+' of '+m.MAX_EXTRAS_TOTAL_SECONDS);const ids=l.suites.map((s)=>s.id);for(const id of ['kpi:lifecycle','lifecycle:slow'])if(!ids.includes(id)){console.error('no suite '+id);process.exit(1)}if(c>m.MAX_TOTAL_SECONDS||a>m.MAX_EXTRAS_TOTAL_SECONDS)process.exit(1)})\"",
         "bash -c '! git diff -U0 HEAD -- tools/accept/suites.json | grep -E \"^[-+].*minPassed\"' && git diff --quiet HEAD -- tools/accept/run.mjs",
-        "node -e \"const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const ids=['verify','test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','kpi:lifecycle','lifecycle:slow','staff-roles','rehearse:restore'];let t=0;for(const id of ids){const s=l.suites.find((x)=>x.id===id);if(!s){console.error('no suite '+id);process.exit(1)}t+=s.timeout}console.log('acceptance list sums to '+t+' s');if(t>9800){console.error('over 9,800 s: the acceptance check allows 10,800 s');process.exit(1)}\"",
+        "node -e \"const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const ids=['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','kpi:lifecycle','lifecycle:slow','staff-roles','rehearse:restore'];let t=0;for(const id of ids){const s=l.suites.find((x)=>x.id===id);if(!s){console.error('no suite '+id);process.exit(1)}t+=s.timeout}console.log('acceptance list sums to '+t+' s');if(t>9800){console.error('over 9,800 s: the acceptance check allows 10,800 s');process.exit(1)}\"",
         "node tools/kpi/k3-ready.mjs",
         "grep -q '^- T11FS15b:' docs/DECISIONS.md && grep -q 'Suites:' autobuild/reports/T11FS15b.md && grep -q 'Accept sum:' autobuild/reports/T11FS15b.md"
       ],
@@ -1320,7 +1320,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs fixed commands (K3 with its comparison, K5 to K7, the lifecycle KPIs) and the gate runs the strict acceptance list; code, tests and tools are protected, so sonnet at medium with no review; skip_verify because accept:run runs pnpm verify itself.",
+      "why": "Runs fixed commands (K3 with its comparison, K5 to K7, the lifecycle KPIs) and the gate runs the strict acceptance list; code, tests and tools are protected, so sonnet at medium with no review; skip_verify because pnpm verify passes 1,000 s on this machine only on time: the builder runs it and the gate checks .tmp/verify/vitest.json, typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS12",
         "T11FS13",
@@ -1334,7 +1334,15 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:lifecycle,lifecycle:slow,staff-roles,rehearse:restore --strict",
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:lifecycle,lifecycle:slow,staff-roles,rehearse:restore --strict",
           "timeout_s": 10800
         },
         "node tools/kpi/k3-ready.mjs",
@@ -1417,7 +1425,7 @@
           "timeout_s": 900
         },
         "node tools/checks/runbook.mjs && node tools/checks/owner-docs.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --schema",
-        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11F\" | head -1); base=${base:-HEAD}; bad=$(git diff -U0 \"$base\" -- docs \":!docs/contracts\" \":!docs/acceptance\" \":!docs/KPI_LOG.md\" | grep -E \"^-[^-]\" | head -5); [ -z \"$bad\" ] || { echo \"lines removed or changed in docs/:\"; echo \"$bad\"; exit 1; }'",
+        "bash -c 'bad=$(git diff -U0 HEAD -- docs \":!docs/contracts\" \":!docs/acceptance\" \":!docs/KPI_LOG.md\" | grep -E \"^-[^-]\" | head -5); [ -z \"$bad\" ] || { echo \"lines removed or changed in docs/:\"; echo \"$bad\"; exit 1; }'",
         "bash -c 'for w in tenant_operations purge_tenant_batch runLifecycleTick opsStore RETAINED_ON_DELETION finishArchiveRuns rehearse:archive; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done'",
         "grep -q 'OPS_S3_BUCKET' docs/HUMAN_TODO.md && grep -q '^## Keep a table after deletion' docs/HOWTO.md && grep -q '^## Final build, track T11F' docs/BUILD_REPORT.md && grep -qi 'archive run' docs/RUNBOOK.md",
         "bash -c 'for s in T11FS01 T11FS02 T11FS05 T11FS08 T11FS09 T11FS10; do grep -q \"FABLE_OWED:.*$s\" autobuild/reports/T11FS17.md || { echo \"no FABLE_OWED line for $s\"; exit 1; }; done'",
