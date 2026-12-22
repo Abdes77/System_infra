@@ -1,6 +1,6 @@
 // `pnpm ai:eval` (design part 13, 2.20 and 4.2): runs the evaluation cases of a task through the
-// real `ai.ask` of a test app (task `chat`) or the AI step's own `askAiStep` (task
-// `workflow.step`), as `eval.test.ts` does, and writes the report that is the evidence
+// real procedures of a test app (`chat`, `builder.propose`) or the AI step's own `askAiStep`
+// (`workflow.step`), as `eval.test.ts` does, and writes the report that is the evidence
 // for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
 // effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
 // runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
@@ -13,21 +13,15 @@ import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
 import { type EvalKind, loadCases, loadStepCases } from './case.ts';
-import {
-  checkCase,
-  checkStepCase,
-  type EvalOutcome,
-  readOnPurpose,
-  type StepOutcome,
-} from './checks.ts';
-import { clearModelSettings, runCase, runStepCase } from './runner.ts';
+import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
+import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 /** What a run keeps of one case: enough to score and price it. */
 export interface RunRecord {
   kind: EvalKind;
   passed: boolean;
-  /** The model that answered the run's last turn ('' when `ai.ask` failed). */
+  /** The model that answered the run's last turn ('' when none did). */
   modelId: string;
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
   /** The run's wall time. */
@@ -136,17 +130,15 @@ export interface EvalRunResult {
   lines: string[];
 }
 
-/** An outcome for a run that threw before `ai.ask` answered: a failed run. */
-const thrown = (error: unknown, seconds: number): EvalOutcome => ({
-  answer: '',
-  steps: 0,
-  stopped: 'failed',
-  code: `THROWN_${(error as Error)?.message ?? String(error)}`.slice(0, 200),
-  toolsCalled: [],
-  toolResults: [],
-  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-  model: '',
-  seconds,
+/** A run that threw before it could be judged: a failed run. */
+const thrown = (error: unknown, seconds: number): Awaited<ReturnType<typeof evaluateCase>> => ({
+  outcome: {
+    toolsCalled: [],
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    model: '',
+    seconds,
+  } satisfies ModelUse,
+  failures: [`the run threw: ${(error as Error)?.message ?? String(error)}`.slice(0, 200)],
 });
 
 /** A step outcome for a run that threw an error other than `ModelUnavailableError`: failed. */
@@ -160,7 +152,7 @@ const stepThrown = (error: unknown, live: boolean, seconds: number): StepOutcome
   seconds,
 });
 
-/** One case of either task, made runnable: its id, kind and one checked run. */
+/** One case of any task, made runnable: its id, kind and one checked run. */
 interface Runnable {
   id: string;
   kind: EvalKind;
@@ -195,13 +187,9 @@ function runnables(task: string): Runnable[] {
     kind: c.kind,
     run: async (world, live) => {
       const started = performance.now();
-      let outcome: EvalOutcome;
-      try {
-        outcome = await runCase(world, c, { app, live });
-      } catch (error) {
-        outcome = thrown(error, (performance.now() - started) / 1000);
-      }
-      const failures = checkCase(world.fill(c), outcome, readOnPurpose(world.facts));
+      const { outcome, failures } = await evaluateCase(world, c, { app, live }).catch((error) =>
+        thrown(error, (performance.now() - started) / 1000),
+      );
       return { failures, model: outcome.model, usage: outcome.usage, seconds: outcome.seconds };
     },
   }));
