@@ -789,9 +789,16 @@ export function createMoneyBack(core) {
       throw fail(400, `Only ${left} of this payment can still be disputed.`, { param: 'amount' });
     }
     moveFunds(dispute, false);
-    dispute.is_charge_refundable = false;
     dispute.payment_method_details.card.case_type = 'chargeback';
     dispute.status = 'needs_response';
+  }
+
+  /** Every dispute of the payment says whether `refuseUnrefundable` lets a refund through. */
+  function markRefundable(payment) {
+    const isRefundable = withdrawn(payment) === 0;
+    for (const dispute of disputesOf(intentOf(payment))) {
+      dispute.is_charge_refundable = isRefundable;
+    }
   }
 
   /**
@@ -849,6 +856,7 @@ export function createMoneyBack(core) {
       };
       if (!inquiry) withdraw(dispute, payment);
       state.disputes.set(dispute.id, dispute);
+      markRefundable(payment);
       emit('charge.dispute.created', dispute);
       if (!inquiry) emit('charge.dispute.funds_withdrawn', dispute);
       return dispute;
@@ -861,7 +869,9 @@ export function createMoneyBack(core) {
    * withdrawals and late wins", https://docs.stripe.com/testing "Evidence",
    * https://docs.stripe.com/api/events/types (read 2026-12-22):
    * - `escalate`: "transitions the inquiry to a full dispute and debits your account":
-   *   `charge.dispute.funds_withdrawn`.
+   *   `charge.dispute.funds_withdrawn`. Refused once refunds that succeeded returned the whole
+   *   payment: "After the payment has been fully refunded, no further funds are withdrawn"
+   *   (https://docs.stripe.com/api/disputes/object, `is_charge_refundable`, read 2026-12-22).
    * - `win`: `won`, the money comes back: `charge.dispute.closed`, then
    *   `charge.dispute.funds_reinstated` ("after a dispute is closed"). Also after it was lost.
    * - `lose`: `lost`, the money stays away: `charge.dispute.closed`.
@@ -881,15 +891,21 @@ export function createMoneyBack(core) {
       if (!from.includes(dispute.status)) {
         throw fail(400, `Cannot ${act} a dispute that is ${dispute.status}.`);
       }
+      const payment = paymentOrRefuse(dispute.payment_intent);
       if (act === 'escalate') {
-        withdraw(dispute, paymentOrRefuse(dispute.payment_intent));
+        const arrived = refundsOf(dispute.payment_intent).filter((r) => r.status === 'succeeded');
+        if (total(arrived, (refund) => refund.amount) >= payment.amount_paid) {
+          throw fail(400, 'The payment was refunded in full: its inquiry takes no money.');
+        }
+        withdraw(dispute, payment);
+        markRefundable(payment);
         emit('charge.dispute.funds_withdrawn', dispute);
         return dispute;
       }
       dispute.status = { close: 'warning_closed', lose: 'lost', win: 'won' }[act];
       if (act === 'win') {
         moveFunds(dispute, true);
-        dispute.is_charge_refundable = true;
+        markRefundable(payment);
       }
       emit('charge.dispute.closed', dispute);
       if (act === 'win') emit('charge.dispute.funds_reinstated', dispute);

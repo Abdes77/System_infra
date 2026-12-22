@@ -728,6 +728,42 @@ describe('stand-in disputes', () => {
     ]);
   });
 
+  it('an inquiry takes no money once the payment is refunded in full; a pending refund is not that', async () => {
+    const paid = await paidInvoice([10_000]);
+    const { id } = await dispute(paid, { inquiry: true });
+    await stripe.refunds.create({ payment_intent: paid.intent, amount: 12_499 });
+    await holdNext(paid);
+    const last = await stripe.refunds.create({ payment_intent: paid.intent });
+    await refundControl(last.id, 'succeed');
+    const n = sent.length;
+    expect(await controlRefused(`/mock/disputes/${id}/escalate`)).toMatch(/refunded in full/);
+    expect(sent).toHaveLength(n);
+    const [still] = (await stripe.disputes.list({ payment_intent: paid.intent })).data;
+    expect(states(still as Stripe.Dispute)).toEqual(['warning_needs_response', true, []]);
+    expect((await decide(id, 'close')).status).toBe('warning_closed');
+
+    const waiting = await paidInvoice([10_000]);
+    const inquiry = await dispute(waiting, { inquiry: true });
+    await holdNext(waiting);
+    await stripe.refunds.create({ payment_intent: waiting.intent });
+    expect((await decide(inquiry.id, 'escalate')).balance_transactions).toHaveLength(1);
+  });
+
+  it('is_charge_refundable says for every dispute of a payment whether a refund is refused', async () => {
+    const paid = await paidInvoice([10_000]);
+    const refundable = async () =>
+      (await stripe.disputes.list({ payment_intent: paid.intent })).data.map(
+        (d) => d.is_charge_refundable,
+      );
+    const first = await dispute(paid, { amount: 1_000 });
+    const second = await dispute(paid, { amount: 2_000 });
+    expect((await dispute(paid, { inquiry: true, amount: 100 })).is_charge_refundable).toBe(false);
+    expect((await decide(first.id, 'win')).is_charge_refundable).toBe(false);
+    expect(await refundable()).toEqual([false, false, false]);
+    await decide(second.id, 'win');
+    expect(await refundable()).toEqual([true, true, true]);
+  });
+
   it('for a part, more than once, never above the payment; the transactions are in dollars', async () => {
     const paid = await paidInvoice([10_000]);
     const first = await dispute(paid, { amount: 5_000 });
