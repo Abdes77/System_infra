@@ -11,9 +11,10 @@ import { findByMarker } from './find.ts';
 import { findTargets } from './find-targets.ts';
 import { listIdentities } from './identities.ts';
 import { listLeadForms } from './lead-forms.ts';
+import { leadHook } from './lead-hook.ts';
 import { listLeads } from './leads.ts';
 import { uploadImage, uploadVideo, videoState } from './media.ts';
-import { leadHookNotBuilt, notBuilt } from './not-built.ts';
+import { notBuilt } from './not-built.ts';
 import { getObject, listObjects } from './objects.ts';
 import type { AdsWire } from './wire.ts';
 
@@ -60,6 +61,6 @@ export const wire: AdsWire = {
     readBalance: notBuilt('manager.readBalance'),
     moveBalance: notBuilt('manager.moveBalance'),
   },
-  leadHook: leadHookNotBuilt,
+  leadHook,
   accountOf,
 };

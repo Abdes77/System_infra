@@ -1113,6 +1113,8 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, listLeads: a form whose CSV is between 8,388,608 bytes and 10 MB cannot come through the gate. Asking per `ad_id` would make the file smaller, but the contract has no field for it; decide with the first form of that size (with rows of about 200 bytes, some 42,000 leads).
 - TADT-5, listLeads: leads moved to a form library of a Business Center need `library_id`, which the contract does not have; find out whether any connected account has moved its forms.
 - TADT-5, listLeads: whether a quote in an answer is doubled in the file, as CSV asks. Send a test lead whose last answer begins with a quote, then two more leads: if the quote is left as it is, the rows after it could become part of that answer without an error.
+- TADT-5, leadHook: which signature header TikTok sends with a lead notification (`X-Open-Signature`, the one that is read, or `Tiktok-Signature`), the exact form of its value, and whether the body arrives already with escaped unicode. A test lead with a letter such as ä in an answer (`/page/lead/mock/create/`, doc 1739047132614722) settles it; until then a wrong reading refuses notifications, and polling (`listLeads`) brings every lead.
+- TADT-5, leadHook: whether the entry of a lead that lies in a form library has an `advertiser_id` of 0 or none (both are read as a lead of the form).
 
 ## Part 40: switching in (imports)
 

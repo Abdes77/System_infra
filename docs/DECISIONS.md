@@ -5510,6 +5510,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS11: the zip must hold exactly one file. More than one CSV is `too_large`, as the brief says; anything else beside the CSV, or an unpacked size other than the zip states, is `unknown`. Why: a part of the leads must not pass for all of them.
 - TADTS11: `src/vendor/lead-region.json` holds names of IANA time zones chosen by country, not a copied file, so `THIRD_PARTY.md` has no row for it. Territories with a country code of their own (Puerto Rico, Reunion) begin with `other`; the list only decides which region is asked first.
 - TADTS11 review: a zip that holds another file than its list names is `unknown`. Why: the leads of that file would be missing without a word.
+- TADTS11b: `leadHook.read` gives one entry per route (kind and id), with the lead ids in the order they came, repeats kept. Why: the caller then asks once per account or form, and dropping repeats is TADI's.
+- TADTS11b: an entry of `lead_source` `DIRECT_MESSAGE` is left out before anything else of it is checked; every other source, or none, is read as an Instant Form. Why: direct messages are out of scope, so a gap in one must not lose the other leads of the same call.
+- TADTS11b: an `id`, `advertiser_id` or `page_id` that is not digits, or only zeros, counts as none. Why: TikTok writes 0 where there is none, and such a text names nothing.
 
 ## Chain C test repairs 3 (22 December 2026)
 

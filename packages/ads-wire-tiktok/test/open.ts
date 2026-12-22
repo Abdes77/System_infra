@@ -10,5 +10,4 @@ export const OPEN: string[] = [
   'manager.findAccounts',
   'manager.readBalance',
   'manager.moveBalance',
-  'leadHook',
 ];
