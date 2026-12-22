@@ -411,6 +411,11 @@ export interface PlatformApi {
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Ids of `active` tenants whose tenant database is `databaseId`, greater than `after` (null: from
+   * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**

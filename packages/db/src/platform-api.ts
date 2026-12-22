@@ -657,6 +657,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return result.map((r) => Object.values(r)[0] as string);
     },
+    async database_tenants(databaseId, after, limit) {
+      const result = await rows(
+        'select * from platform_api.database_tenants($1::text, $2::uuid, $3::int)',
+        [databaseId, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
     async job_cursor_get(name) {
       const r = await first('select platform_api.job_cursor_get($1::text) as cursor', [name]);
       return ((r as Row).cursor as string | null) ?? null;

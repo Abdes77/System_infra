@@ -213,6 +213,15 @@ export const functions: PlatformInputs = {
     // It lists active tenant ids after the given one, for scheduled jobs, whatever that id is.
     trusted: FOREIGN,
   },
+  // The tenants of one database (migration 3022): as `sweep_tenants`, for one tenant database.
+  database_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    trusted: FOREIGN,
+  },
   job_cursor_get: {
     args: [
       {
