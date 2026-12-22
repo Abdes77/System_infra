@@ -289,10 +289,11 @@ export function planChanges(input: {
       return [{ group, path, at: groupAt, live: found }];
     });
 
-    const liveEndDay = live ? lastDay(live, liveGroups) : null;
+    // Where the ad group holds the budget it holds the end day too (Q41.110), whatever the campaign shows.
+    const holder = isOnGroup && budgetGroup?.status !== 'removed' ? budgetGroup : undefined;
+    const liveEndDay = holder ? holder.endDay : live ? lastDay(live, liveGroups) : null;
     if (live) {
-      const budgetOf = isOnGroup ? budgetGroup : live;
-      const fromMinor = budgetOf?.status === 'removed' ? null : (budgetOf?.dailyMinor ?? null);
+      const fromMinor = (isOnGroup ? holder : live)?.dailyMinor ?? null;
       const toMinor = campaign.dailyMinor;
       // Always the campaign's id, also where the ad group holds the budget (Q41.110).
       const objectId = live.id;
@@ -430,6 +431,10 @@ const AD_GROUP_CAN_CHANGE: readonly string[] = ['keywords', 'ads'];
  * not hold it: a bid, a targeting, a name, a form's text. Each is `changed_in_place` at the member; a
  * new key makes a new object instead. **The caller runs this before it saves a version**, so that no
  * change is silently ignored, and saves none with an error.
+ *
+ * It runs it **once for every version saved before**, not for the last one only: what a version left
+ * out is paused and not gone, and `planChanges` switches it on again when its key comes back. The last
+ * version then says nothing of what the key stood for, and an older bid or targeting would run unsaid.
  *
  * `checkPlan` asks that a campaign starts today or later, and here its first day may not change. So
  * for a campaign that the previous version has with the same first day, the caller passes over the

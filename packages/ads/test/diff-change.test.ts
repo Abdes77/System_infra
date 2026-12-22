@@ -197,6 +197,23 @@ describe('planChanges, end days', () => {
     ]);
   });
 
+  // Q41.110: at LinkedIn the end day is the ad group's, also when the campaign shows another one.
+  it.each([
+    ['2027-03-01', '2027-01-20', []],
+    ['2027-01-20', '2027-03-01', ['plan_end_day 2027-03-01>2027-01-31 campaign c1 live-0001']],
+    ['2027-01-20', null, ['plan_end_day null>2027-01-31 campaign c1 live-0001']],
+  ])(
+    "reads LinkedIn's from the ad group: campaign %s, ad group %s",
+    (ofCampaign, ofGroup, expected) => {
+      const next = accepted(aPlan({ campaigns: [{ ...only(LINKEDIN), endDay: '2027-01-31' }] }));
+      const live = having(liveOf(LINKEDIN), {
+        'campaign c1': { endDay: ofCampaign },
+        'ad_group c1/g1': { endDay: ofGroup },
+      });
+      expect(answer(next, live)).toEqual({ changes: expected, problems: [] });
+    },
+  );
+
   it('does not look at an ad group that is gone', () => {
     const plan = aPlanFor('meta', 'feed', 'visits');
     const next = accepted(aPlan({ campaigns: [{ ...only(plan), endDay: '2027-01-31' }] }));
@@ -764,6 +781,19 @@ describe('planVersionProblems', () => {
     };
     expect(planVersionProblems(previous, plan)).toEqual([]);
     expect(planVersionProblems(plan, previous)).toEqual([]);
+  });
+
+  it('finds a key that comes back changed only against the version that had it', () => {
+    const [first, second] = [
+      aPlan({ campaigns: [aCampaign(), aCampaign({ key: 'c2' })] }),
+      aPlan({ campaigns: [aCampaign()] }),
+    ];
+    const third = aPlan({ campaigns: [aCampaign(), aCampaign({ key: 'c2', name: 'Other' })] });
+    // The old campaign runs again, with its old name.
+    const without = applyChanges(liveOf(first), diff(second, liveOf(first)).changes);
+    expect(answer(third, without).changes).toEqual(['plan_resume active campaign c2 live-0005']);
+    expect(planVersionProblems(second, third)).toEqual([]);
+    expect(planVersionProblems(first, third)).toEqual([changed('/campaigns/1/name')]);
   });
 
   it('gives the paths of the next version, in the order of the plan', () => {
