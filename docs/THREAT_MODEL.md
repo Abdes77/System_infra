@@ -691,7 +691,7 @@ unless a path is given; "harden 4" means the case `T12F harden 4` of `harden.tes
 | Lock-out by a wrong list | a saved list must hold the caller's address; staff switch the key off and the kept list is repaired | `procedures.test.ts` save 3, save 5; harden 8 |
 | Support access used to get round or change the list | support sessions are exempt and on record; they may not save the list | check 3; session 8; save 4 |
 
-Residual risks (`autobuild/reports/T12FS06.md`, `T12FS06.review.md`):
+Residual risks (`autobuild/archive/T12F/reports/T12FS06.md`, `T12FS06.review.md`):
 
 - Signed file links and push messages already sent work from anywhere.
 - The device copy stays readable until `device.open` is refused, and is then wiped, because

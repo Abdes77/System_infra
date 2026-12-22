@@ -4512,7 +4512,7 @@ and `CLIENT_IP_HEADER` before the key is given to anyone (`docs/RUNBOOK.md`).
 | T12FS07 | Acceptance: the suites, the KPI readings, the browser floor | done |
 | T12FS08 | Documents | this step |
 
-Readings, copied from `autobuild/reports/T12FS07.md`:
+Readings, copied from `autobuild/archive/T12F/reports/T12FS07.md`:
 
 `Verify: exit 0 in 1648 s` (1502 test files passed, 26 skipped; 57,752 tests passed, 48 skipped).
 
@@ -4531,9 +4531,9 @@ Readings, copied from `autobuild/reports/T12FS07.md`:
 The first K4 run missed (1 failed request of 5107, not known which) and one rerun passed (`docs/DECISIONS.md`).
 
 **Frozen clause changed:** `docs/contracts/tenancy.md` §6.2 (record line in `docs/DECISIONS.md`, 2026-12-22;
-review `autobuild/reports/T12FS04.review.md`).
+review `autobuild/archive/T12F/reports/T12FS04.review.md`).
 
-**Independent reviews** were done on Opus at `high` (`autobuild/reports/T12FS01.review.md` to
+**Independent reviews** were done on Opus at `high` (`autobuild/archive/T12F/reports/T12FS01.review.md` to
 `T12FS06.review.md`). Owed to Fable (`autobuild/FABLE_OWED.md`): T12FS02, T12FS03, T12FS04, T12FS05 and T12FS06.
 
 **Screens deferred:** the settings page `settings/network` (`autobuild/UI_DEFERRED.md`, track T12F), and a
