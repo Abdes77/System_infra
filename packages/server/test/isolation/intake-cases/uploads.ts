@@ -38,13 +38,18 @@ interface Started {
   upload: { url: string; method: string; headers: Record<string, string> };
 }
 
-/** The owner announces `bytes` for the world's project; nothing is sent yet. */
-async function started(s: IntakeWorld, bytes: Uint8Array): Promise<Started & { fileId: string }> {
+/** The owner announces `bytes` for the world's project, their size as given; nothing is sent yet. */
+async function started(
+  s: IntakeWorld,
+  bytes: Uint8Array,
+  size = bytes.byteLength,
+): Promise<Started & { fileId: string }> {
   const { ids } = s.w.a;
   const data = okOf<Started>(
     await call(s, s.owner, 'intake.files.start', {
       projectId: ids.intakeProjectId,
       ...announce('people.csv', bytes),
+      size,
     }),
     'intake.files.start by the owner',
   );
@@ -395,12 +400,16 @@ export function cases(at: At): void {
       await resetIntake(s);
       await uploaded(s); // the right bytes are taken
       const right = bytesOf('Id,Name\n9,Someone\n');
-      for (const [what, wrong] of [
-        ['another hash', bytesOf('Id,Name\n9,Anybody\n')],
-        ['another size', bytesOf('Id,Name\n9,Someone else\n')],
+      const { byteLength } = right;
+      // The last one has the announced hash, so that its size alone (what counts against the
+      // storage of the workspace) is left to refuse it.
+      for (const [what, size, wrong] of [
+        ['another hash', byteLength, bytesOf('Id,Name\n9,Anybody\n')],
+        ['another size and hash', byteLength, bytesOf('Id,Name\n9,Someone else\n')],
+        ['more bytes than announced', byteLength - 1, right],
       ] as const) {
-        expect(wrong.byteLength === right.byteLength, what).toBe(what === 'another hash');
-        const { sourceId, fileId } = await started(s, right);
+        expect(wrong.byteLength === size, `${what}: the size`).toBe(what === 'another hash');
+        const { sourceId, fileId } = await started(s, right, size);
         // A store that kept other bytes than the link allowed.
         const ref = { tenantId: ids.tenantId, fileId };
         await storeOf().write({ ...ref, contentType: 'text/csv', bytes: wrong });

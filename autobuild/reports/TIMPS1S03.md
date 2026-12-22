@@ -2,10 +2,10 @@ STATUS: DONE
 
 # TIMPS1S03 · The attack cases first, for the part without packages
 
-Verify: exit 0 in 1666 s
-Added to verify: 0.9 s
+Verify: exit 0 in 1528 s
+Added to verify: 0.7 s
 
-(The 0.9 s are the gate's measure, the tests themselves. Building the isolation world for the new file comes on top: alone,
+(Both lines are of the run after the review; the build run took 1,666 s and 0.9 s. The seconds added are the gate's measure, the tests themselves. Building the isolation world for the new file comes on top: alone,
 with the global setup, the file took 14 s. Why the whole run took 1,666 s against the brief's 1,150 to 1,370 s was not looked into.)
 
 **Attempt 2.** The gate refused attempt 1 because main had been merged after it noted the protected files, and removed this

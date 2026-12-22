@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "01Mqro97y8AxoRG6GdPWfC89",
   "lean": true,
-  "current": {
-    "id": "TIMPS1S03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "100c3010f3cf308e9300449b2d7ae80334fd758b",
-    "issued": false,
-    "issued_at": "2026-12-22T08:36:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPS1S01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TIMPS1S03": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T09:28:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPS1S04": {
       "status": "todo",
@@ -118,12 +113,5 @@
   ],
   "watchdog": "trig_01FDd6vctnDorgHJKymVwEb6",
   "runner_started_at": "2026-12-22T02:40:34Z",
-  "last_failure": {
-    "id": "TIMPS1S03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: .github (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/SPEC.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/CORRECTIONS.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps/timps1-gate.mjs (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); turbo.json (protected for this step: make the code satisfy these files instead of changing them); biome.json (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/verify-run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/suites.json (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations/platform (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/procedures/files.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/procedures/csv.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/procedures/csv-import.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/jobs/file-jobs.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/jobs/records-import.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/files/detect.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/adapters/object-store.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/adapters/scan.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/src/store/history.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/src/queue.ts (protected for this step: make the code satisfy these files instead of changing them); packages/jobs (protected for this step: make the code satisfy these files instead of changing them); .dependency-cruiser.cjs (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); packages/server/package.json (protected for this step: make the code satisfy these files instead of changing them); packages/api-contract/package.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-22T08:36:00Z"
-  }
+  "reason": "small correction of the TIMPS1S10c brief at the step boundary"
 }
