@@ -140,3 +140,17 @@ My reading (mine, not his words):
 - 2: Nothing about plans is fixed: prices, contents, trial with or without card, offers, websites, text are all things to change and test, judged by revenue on real data. So "is the no-card trial the normal way in" has no fixed answer; it is itself tested. Not said: whether the AI may change prices and plans by itself.
 - 3: A winning version replaces the old one with no person's yes. Required: built-in guards that prevent failures, and automatic return to the previous version as soon as a problem is detected. The AI watches everything; staff watch nothing. Not said: who sets the figures and limits, whether staff are told after the fact, whether this "staff nothing" also covers plans, prices and websites.
 - 4: The assistant accepts any kind of file, a photo of a paper included. What it does with it: not said (my guess: it reads it and does what fits, for example makes a record, under the user's ask-first setting of message 12).
+
+## Message 17 (verbatim) — answers to four follow-up questions
+Questions put: (1) does the AI also change prices, plans and offers by itself; (2) who sets the figures and the limits the AI may never cross, are staff told after a version was put back; (3) does a customer's site go online by itself or after the customer's yes, is its job leads into the CRM; (4) does the assistant decide by itself what a file is and act on it.
+
+"1. Not by default, it should run small tests and show the results to our staff, but there should also be an option in our settings to have the ai do it itself, same for everything
+2. I don't understand. 
+3. The customer is shown the website and either says yes or gives feedback for changes that will be made by the automation tool. 
+4. Yes, if the user only sends a file without saying anything, the AI should try to make sense of it. But if it can't make sure, then it should ask the question, is this? Like, what is this for? Is this? A customer order?"
+
+My reading (mine, not his words):
+- 1: For prices, plans and offers the default is: the AI runs small tests and shows the results to staff, who decide. A staff setting lets the AI apply the result itself. "Same for everything": every kind of tested thing has this setting. Unclear against message 16 answer 3 (a winning automation version replaces the old one with no person's yes): whether automations start on "AI does it itself" or also on "show staff first". Asked.
+- 2: Question not understood; asked again in simpler words.
+- 3: The customer sees the site the automation built and either accepts it or gives feedback in words; the automation makes the changes; nothing goes online without the customer's yes. The customer does not edit by hand (my reading). What the site is for: still not said.
+- 4: A file sent with no words: the assistant works out what it is and acts; when it is not sure it asks a short question that names its best guess ("Is this a customer order?").
