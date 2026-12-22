@@ -93,13 +93,17 @@ L3 to L7 and L9 of the design, with their reasons there.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TIMPL1S01 | The format | build | A report of what is reused; `learned/format.ts`, its tests | opus, high | opus, high | Q40.660, Q40.661 |
+| TIMPL1S01 | The format | build | A report of what is reused; `learned/format.ts`, its tests | sonnet, medium | opus, high | Q40.660, Q40.661 |
 | TIMPL1S02 | Attack cases first | test | `test/isolation/intake-profiles.test.ts` (platform half), function inputs, staff cases; they fail | opus, high | opus, high | Q40.669 |
 | TIMPL1S03 | Tables and functions | build | Migration 4030, `schema/platform.ts`, `platform-api.ts`, `contract.ts` of the database package, counts | opus, high | opus, high | Q40.662 to Q40.664 |
 | TIMPL1S04 | Staff permission and procedures | build | `roles.ts` with its catalog texts, `intake-profiles.ts` in both staff packages, one line in `contract.ts`, the lines in `audit.ts` | opus, high | opus, high | Q40.665, Q40.666, Q40.668 |
-| TIMPL1S05 | Leaving and restoring | build | One line in `delete.ts`, one in `outside.ts`, their tests | sonnet, high | opus, high | Q40.667 |
+| TIMPL1S05 | Leaving and restoring | build | One line in `delete.ts`, one in `outside.ts`, their tests | sonnet, medium | opus, high | Q40.667 |
 | TIMPL1S06 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.660 to Q40.669 |
-| TIMPL1S07 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPI; ARCHITECTURE (platform tables), RUNBOOK ("Review an offered profile"), DECISIONS, BUILD_REPORT, UI_DEFERRED; the "ready" message with its `Deploy:` line (one additive platform migration, no variable) and the deleted-files reading | sonnet, medium | opus, medium | all |
+| TIMPL1S07 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPI; ARCHITECTURE (platform tables), RUNBOOK ("Review an offered profile"), DECISIONS, BUILD_REPORT, UI_DEFERRED; the "ready" message with its `Deploy:` line (one additive platform migration, no variable) and the deleted-files reading | sonnet, medium | opus, high | all |
+
+Build and Review are the plan's (`autobuild/plan.json`), set by the owner's rule of 22 December 2026: a build in
+one package after a written spec on Sonnet at medium, across packages or in the database on Opus at high, every
+review on Opus at high, no Fable.
 
 What proves each step, beside the gates below (`T` is `packages/server/test`):
 
