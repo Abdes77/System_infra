@@ -1,0 +1,48 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A group is created as `ACTIVE` or `DRAFT` only; ours is always a draft. The end, the budget, the bid and the targeting stand on the ad group.",
+  "ctx": {},
+  "input": {
+    "name": "Spring [ab12]",
+    "marker": "ab12",
+    "kind": "feed",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": null,
+    "startDay": "2027-01-01",
+    "endDay": "2027-01-31",
+    "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": null },
+    "targeting": {
+      "places": [{ "kind": "platform", "id": "urn:li:geo:103644278", "label": "United States" }],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaignGroups",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "account": "urn:li:sponsoredAccount:510000001",
+      "name": "Spring [ab12]",
+      "runSchedule": { "start": 1798761600000 },
+      "status": "DRAFT"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

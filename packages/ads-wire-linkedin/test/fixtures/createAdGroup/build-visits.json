@@ -1,0 +1,108 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The start is `ctx.now`, later than 00:00 of its day. `locale` is that of the first language. The objective is `WEBSITE_VISIT`, as on the page of bid combinations; the field table here writes `WEBSITE_VISITS`. The values of the facets are on the page of facet URNs.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "name": "Offices [ef56]",
+    "marker": "ef56",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "visits",
+    "dailyMinor": 5005,
+    "startDay": "2026-12-21",
+    "endDay": "2026-12-31",
+    "bid": { "strategy": "target_cost", "targetMinor": 625, "maxClickMinor": null },
+    "targeting": {
+      "places": [
+        { "kind": "platform", "id": "urn:li:geo:102095887", "label": "California, United States" }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "urn:li:geo:101857797",
+          "label": "Sacramento, California, United States"
+        }
+      ],
+      "languages": ["es", "en"],
+      "ageMin": 25,
+      "ageMax": 54,
+      "gender": "female",
+      "targets": [
+        { "facet": "job_function", "id": "urn:li:function:22", "label": "Example function" },
+        { "facet": "firm_size", "id": "urn:li:staffCountRange:(2,10)", "label": "2-10 employees" },
+        { "facet": "firm_size", "id": "urn:li:staffCountRange:(11,50)", "label": "11-50 employees" }
+      ]
+    },
+    "categories": [],
+    "requestId": "fedcba9876543210fedcba9876543210"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaigns",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "account": "urn:li:sponsoredAccount:510000001",
+      "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+      "associatedEntity": "urn:li:organization:2414183",
+      "type": "SPONSORED_UPDATES",
+      "format": "STANDARD_UPDATE",
+      "name": "Offices [ef56]",
+      "objectiveType": "WEBSITE_VISIT",
+      "status": "ACTIVE",
+      "politicalIntent": "NOT_POLITICAL",
+      "locale": { "country": "ES", "language": "es" },
+      "creativeSelection": "OPTIMIZED",
+      "offsiteDeliveryEnabled": false,
+      "audienceExpansionEnabled": false,
+      "connectedTelevisionOnly": false,
+      "dailyBudget": { "amount": "50.05", "currencyCode": "USD" },
+      "runSchedule": { "start": 1797847200000, "end": 1798761600000 },
+      "optimizationTargetType": "TARGET_COST_PER_CLICK",
+      "costType": "CPC",
+      "unitCost": { "amount": "6.25", "currencyCode": "USD" },
+      "targetingCriteria": {
+        "include": {
+          "and": [
+            { "or": { "urn:li:adTargetingFacet:locations": ["urn:li:geo:102095887"] } },
+            {
+              "or": {
+                "urn:li:adTargetingFacet:interfaceLocales": [
+                  "urn:li:locale:es_ES",
+                  "urn:li:locale:en_US"
+                ]
+              }
+            },
+            {
+              "or": {
+                "urn:li:adTargetingFacet:ageRanges": [
+                  "urn:li:ageRange:(25,34)",
+                  "urn:li:ageRange:(35,54)"
+                ]
+              }
+            },
+            { "or": { "urn:li:adTargetingFacet:genders": ["urn:li:gender:FEMALE"] } },
+            { "or": { "urn:li:adTargetingFacet:jobFunctions": ["urn:li:function:22"] } },
+            {
+              "or": {
+                "urn:li:adTargetingFacet:staffCountRanges": [
+                  "urn:li:staffCountRange:(2,10)",
+                  "urn:li:staffCountRange:(11,50)"
+                ]
+              }
+            }
+          ]
+        },
+        "exclude": { "or": { "urn:li:adTargetingFacet:locations": ["urn:li:geo:101857797"] } }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the path. The page shows this error for `/Campaign/runSchedule/start` and says that campaign groups answer in the same form, but shows no path of a group.",
+  "ctx": {},
+  "input": {
+    "name": "Spring [ab12]",
+    "marker": "ab12",
+    "kind": "feed",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": null,
+    "startDay": "2026-12-21",
+    "endDay": "2027-01-31",
+    "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": null },
+    "targeting": {
+      "places": [{ "kind": "platform", "id": "urn:li:geo:103644278", "label": "United States" }],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 400,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "message": "/CampaignGroup/runSchedule/start value 1797847200000 must be no earlier than 1797847201250",
+      "serviceErrorCode": 10007,
+      "status": 400,
+      "code": "DATE_TOO_EARLY",
+      "errorDetailType": "com.linkedin.common.error.BadRequest",
+      "errorDetails": {
+        "inputErrors": [
+          {
+            "input": {
+              "inputPath": { "fieldPath": "/CampaignGroup/runSchedule/start" },
+              "value": { "decimalValue": "1797847200000" }
+            },
+            "minValue": "1797847201250",
+            "code": "DATE_TOO_EARLY",
+            "description": "/CampaignGroup/runSchedule/start value 1797847200000 must be no earlier than 1797847201250"
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "DATE_TOO_EARLY",
+      "message": "/CampaignGroup/runSchedule/start value 1797847200000 must be no earlier than 1797847201250",
+      "retryAfterMs": null,
+      "field": "/CampaignGroup/runSchedule/start",
+      "outcome": "not_applied"
+    }
+  }
+}

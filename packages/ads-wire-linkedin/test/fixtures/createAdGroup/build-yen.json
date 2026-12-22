@@ -1,0 +1,70 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A currency without decimals. No language given: `en_US`. The political statement follows the category; LinkedIn itself forbids such advertising.",
+  "ctx": { "currency": "JPY", "currencyDigits": 0 },
+  "input": {
+    "campaignId": "610000001",
+    "name": "Tours [0a9b]",
+    "marker": "0a9b",
+    "status": "paused",
+    "campaignKind": "feed",
+    "goal": "sales",
+    "dailyMinor": 3000,
+    "startDay": "2027-01-01",
+    "endDay": "2027-01-31",
+    "bid": { "strategy": "max_conversions", "targetMinor": null, "maxClickMinor": null },
+    "targeting": {
+      "places": [{ "kind": "platform", "id": "urn:li:geo:103644278", "label": "United States" }],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": ["political"],
+    "requestId": "fedcba9876543210fedcba9876543210"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaigns",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "account": "urn:li:sponsoredAccount:510000001",
+      "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+      "associatedEntity": "urn:li:organization:2414183",
+      "type": "SPONSORED_UPDATES",
+      "format": "STANDARD_UPDATE",
+      "name": "Tours [0a9b]",
+      "objectiveType": "WEBSITE_VISIT",
+      "status": "DRAFT",
+      "politicalIntent": "POLITICAL",
+      "locale": { "country": "US", "language": "en" },
+      "creativeSelection": "OPTIMIZED",
+      "offsiteDeliveryEnabled": false,
+      "audienceExpansionEnabled": false,
+      "connectedTelevisionOnly": false,
+      "dailyBudget": { "amount": "3000", "currencyCode": "JPY" },
+      "runSchedule": { "start": 1798761600000, "end": 1801440000000 },
+      "optimizationTargetType": "MAX_CLICK",
+      "costType": "CPM",
+      "unitCost": { "amount": "0", "currencyCode": "JPY" },
+      "targetingCriteria": {
+        "include": {
+          "and": [
+            { "or": { "urn:li:adTargetingFacet:locations": ["urn:li:geo:103644278"] } },
+            { "or": { "urn:li:adTargetingFacet:interfaceLocales": ["urn:li:locale:en_US"] } }
+          ]
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

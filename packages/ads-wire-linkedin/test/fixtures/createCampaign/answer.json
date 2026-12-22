@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the status and the header. The page names neither; both are what the page of LinkedIn campaigns says of their create.",
+  "ctx": {},
+  "input": {
+    "name": "Spring [ab12]",
+    "marker": "ab12",
+    "kind": "feed",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": null,
+    "startDay": "2027-01-01",
+    "endDay": "2027-01-31",
+    "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": null },
+    "targeting": {
+      "places": [{ "kind": "platform", "id": "urn:li:geo:103644278", "label": "United States" }],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": { "status": 201, "headers": { "x-restli-id": "610000001" } },
+  "expected": { "ok": true, "value": { "id": "610000001" } }
+}
