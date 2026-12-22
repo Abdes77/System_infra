@@ -5922,3 +5922,21 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TWEM
+
+- TWEMS01: D1. The spec says "stops on `401`". The real `401` has no CORS headers, so on a customer's site it arrives as a failed `fetch`, the same as being offline. The client treats a readable `401` as the spec says, and after two failed polls in a row asks `POST session` with its token: `resumed` tells whether the session still lives.
+- TWEMS01: D2. Only the service's own `429` is readable in a browser. The limiter in memory (20 calls a minute per address on the session path, **preflights counted**) and `TENANT_BUSY` answer without CORS headers and are handled as failed calls, with backoff.
+- TWEMS01: D3. A dead token at `POST session` is not refused; it starts a new session. So the client always offers the stored token and never judges its age by the visitor's clock, which can be wrong.
+- TWEMS01: D4. Polling does not extend a session: it ends 24 hours after the last `POST session`. The client renews every 12 hours; a clock set back counts as due.
+- TWEMS01: D5. Text and start-form faults also answer `401`. So the client checks them first by the same rules and rejects with a code, without a call.
+- TWEMS01: D6. The list repeats messages while an older one is on its way: repeats are dropped by id. With more than 100 behind a stuck message, newer ones do not show until it is settled (known limit of TINB2).
+- TWEMS01: D7. The server has no idempotency key: a message whose answer was lost is **never** sent again by itself, because it may be stored, whatever a later session check says. It is `failed` and the visitor decides. Only a readable `401` proves that nothing was stored and allows one more try.
+- TWEMS01: D8. More than the spec's four functions: `setVisible(boolean)`, because reading the page is DOM work; `retry(id)` and `discard(id)`, because of D7. `onMessages` gives the whole ordered list and a status, not single messages.
+- TWEMS01: D9. The storage key is `vanyre-widget:<origin of baseUrl>:<widget key>`. The browser's storage is already separate per site, and the server ties a session to its site; the API's origin in the key keeps a token from another server.
+- TWEMS01: D10. The widget must stand on another origin than the API: a same-origin `GET` carries no `Origin` header, and the server refuses it.
+- TWEMS01: D11. Files are not sent by this client (`uploadStart`, `fileId`): Q37.150 names text only. The upload comes with the screen (`autobuild/UI_DEFERRED.md`).
+- TWEMS01: D12. The browser suite runs once, at closing, before the pull request (`autobuild/CHAIN.md` step 6 c), not in the acceptance step: no app imports the package and `e2e/` is untouched.
+- TWEMS01: a `200` of `POST session` whose `token` does not fit the server's bearer rule is `server`: a token the client could never send back is not a token.
+- TWEMS01: `retry-after: 0` is read as 1 s (the server writes at least 1); only a missing or non-numeric header means 60 s.
+- TWEMS01: the start form's `name` is measured after each run of whitespace became one space, which is what is sent, so the server takes it whichever way it measures.

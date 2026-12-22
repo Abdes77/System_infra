@@ -1,0 +1,58 @@
+// Paths, limits and body shapes of the website chat's routes as the server has them
+// (autobuild/steps/TWEM-wire.md). No behaviour.
+
+export const SESSION_PATH = '/api/inbox/widget/session';
+export const MESSAGES_PATH = '/api/inbox/widget/messages';
+
+/** Longest message text, in JavaScript `length`, after trimming. */
+export const TEXT_MAX = 2000;
+export const NAME_MAX = 80;
+export const EMAIL_MAX = 254;
+export const PHONE_MIN = 5;
+export const PHONE_MAX = 25;
+
+/** Most items in one list answer. */
+export const LIST_LIMIT = 100;
+export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+export const TOKEN_MAX_LENGTH = 2000;
+export const KEY_PATTERN = /^wpk_[A-Za-z0-9]{24}$/;
+
+export const NEW_SESSIONS_PER_HOUR = 10;
+export const SESSION_PATH_CALLS_PER_MINUTE = 20;
+export const MESSAGES_PER_MINUTE = 30;
+
+export const VISIBLE_AUTHORS = ['customer', 'member', 'ai'] as const;
+export type WidgetAuthor = (typeof VISIBLE_AUTHORS)[number];
+
+export interface SessionRequest {
+  key: string;
+  token?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface SessionResponse {
+  token: string;
+  greeting: string;
+  /** ISO instant. */
+  expiresAt: string;
+  resumed: boolean;
+}
+
+export interface PostResponse {
+  messageId: string;
+}
+
+export interface WidgetListItem {
+  id: string;
+  author: WidgetAuthor;
+  body: string;
+  /** ISO instant: the message's own time. */
+  at: string;
+}
+
+export interface ListResponse {
+  items: WidgetListItem[];
+  cursor: string;
+}
