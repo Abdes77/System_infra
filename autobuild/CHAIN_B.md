@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 14:08: joined the board. The owner put autobuild/COORDINATION.md in force on 22 December (OWNER lines in docs/DECISIONS.md, orders 1 to 3, read and acked). I merged main into this branch, ran beat with 10 places and claimed the 10 running tracks with their sessions (T09A T09E T09F T11F T12D T12E T12F T12G T13D T21C). The lane is empty: chain B has no ready pull request. From now on, every ready track joins the lane and lands only at its head; next for chain B is T06D, then T20C. Chain B is the keeper of main (section 4). Its first keeper tracks, by cause and never by a raised limit, take the next free places ahead of new tracks: TVSP2 (verify time) and packages/db/test/contract/sql-isolation.test.ts, whose four "only rows of that tenant" cases take 5.0 to 5.5 s against the 5 s limit (frozen contract: DECISIONS line and independent review). The keeper writes one line a day for the owner here.
+
 - 2026-12-22 08:42: T13E merged (PR #109, aa4710f4). It was green in CI at 8bbb7a40; chain B merged main #110 (independent oauth test and docs) and merged on that result. T12F started in the free place (session_01LiNex4CBYqzKxFbhehpED6; 3 Fable lines in its spec, priority 4, ahead of T20C). Finding left for the owner: the workflow ai step (T13F) does not check ai.tokens_month.
 
 - 2026-12-22 06:25: PR #107 merged (ce9e5f39). The preview role-widening hole is closed on main: a preview reads, writes and exports with the published roles; draft-only fields are drawn read-only and empty. CI green, verify after one KINB9 re-run. T12D replaces T12DS06a with this design at its next merge of main.
