@@ -23,6 +23,8 @@
 // its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
+// Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
+// its own (T14ES05, T14ES06).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
@@ -42,6 +44,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
 import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
@@ -59,6 +62,7 @@ import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
+import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
@@ -614,6 +618,8 @@ interface TenantPlan {
   /** Published versions besides the first. */
   extraVersions: number;
   dualEmail: string;
+  /** The tenant's manual USD to SEK `spot` rate: its day (different per tenant) and value. */
+  manualRate: { day: string; rate: string };
 }
 
 async function buildTenant(
@@ -926,6 +932,20 @@ async function buildTenant(
     groupIds: [group.id],
   });
 
+  // The tenant's default legal entity, as provisioning makes it, its name holding the sentinel.
+  const entity = await ensureDefaultEntity(db, actor, { name: `${sentinel} entity` });
+  // A manual USD to SEK rate of the tenant alone, its note holding the sentinel.
+  await setRate(
+    { db, actor, tenant: { id: seeded.tenantId, name: sentinel }, limits: {} },
+    {
+      base: 'USD',
+      quote: 'SEK',
+      day: plan.manualRate.day,
+      rate: plan.manualRate.rate,
+      note: `${sentinel} rate`,
+    },
+  );
+
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
     kind: 'system.test',
@@ -1215,6 +1235,9 @@ async function buildTenant(
     orgUnitVersion: unit.version,
     groupId: group.id,
     groupVersion: group.version,
+    entityId: entity.id,
+    entityVersion: entity.version,
+    manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
@@ -1287,6 +1310,7 @@ async function buildTenant(
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
+      ids.entityId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
@@ -1558,8 +1582,8 @@ async function seedInbox(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the inbox conversation, the schedule settings, the org unit and the
- * group.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the org unit, the
+ * group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -1622,6 +1646,7 @@ export async function refresh(t: Tenant): Promise<void> {
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
   t.ids.groupVersion = group?.version ?? 1;
+  t.ids.entityVersion = (await getEntity(t.db, t.ids.entityId))?.version ?? 1;
 }
 
 /**
@@ -1672,8 +1697,18 @@ export async function createWorld(app: TestApp): Promise<World> {
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;
-  const a = await buildTenant(app, shared, { sentinel: `k1a${run}`, extraVersions: 0, dualEmail });
-  const b = await buildTenant(app, shared, { sentinel: `k1b${run}`, extraVersions: 2, dualEmail });
+  const a = await buildTenant(app, shared, {
+    sentinel: `k1a${run}`,
+    extraVersions: 0,
+    dualEmail,
+    manualRate: { day: '2026-01-05', rate: '10.5' },
+  });
+  const b = await buildTenant(app, shared, {
+    sentinel: `k1b${run}`,
+    extraVersions: 2,
+    dualEmail,
+    manualRate: { day: '2026-01-06', rate: '99' },
+  });
   const onA = await signInAs(dualEmail, a.tenant.ids.host);
   const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
   return {

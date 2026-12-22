@@ -113,6 +113,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
 | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A): the save is not slower on the dated logs (p95 11.6 ms against 12.1 ms on the old table); reading of `docs/acceptance/suites.json` |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the dated-log slow tests: 4 files, 19 tests (track T11A) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the dated-log suite: 11 files, 83 tests (track T11A) |
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
 | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
@@ -4004,6 +4007,49 @@ run of 1,121 s, and the suite limit needs raising for a later full acceptance ru
 security finding. The K6 shell reading is above main's with no importer, so the track session should
 compare it again after the merge of `main`.
 
+## Final build, track T14S
+
+The track adds the Sweden pack and the EU layer to `@erp/country-packs`: JSON data under `packs/eu/` and
+`packs/se/`, one `PACKS` line in `src/registry.ts` and tests. The chart is `se-bas` and the tax return is
+`se-vat-return`. Nothing changes for people using the app until T14K and the tax and ledger tracks use it,
+since no package imports `@erp/country-packs`.
+
+| Step | What | Status |
+|---|---|---|
+| T14SS01 | the `eu` layer: foreign rates, OSS codes, mentions | done |
+| T14SS02 | Swedish tax codes | done |
+| T14SS03 | the chart `se-bas` | done |
+| T14SS04 | the return `se-vat-return` | done |
+| T14SS05 | invoice, e-invoice and fiscal-year rules | done |
+| T14SS06 | sources and whole-pack tests | done |
+| T14SS07 | cross-checks | done |
+| T14SS08 | acceptance run | done |
+| T14SS09 | documents | done |
+
+T14SS08 and its gate:
+
+- `pnpm verify` (full run): exit 0 in 1423 s.
+- `pnpm test packages/country-packs`: 23 files and 2123 tests passed.
+- KC2: `node autobuild/steps/t14s-checks.mjs kc2` printed `KC2 met: 510 of 510 tests of test/packs/se.test.ts passed`.
+- `check:selftest`, `frozen:reviewed` and `e2e-gate:reviewed` ran in the gate and passed.
+- `pnpm kpi:k6 --gate` ran for K6 (reading below).
+- `pnpm test:e2e` runs at the track's closing; this track adds no screen.
+
+| Measure | Target | Reading | Verdict |
+|---|---|---|---|
+| KC2 | 510 tests of the Swedish pack, none skipped | 510 of 510 passed, 48 hand-computed return cases | met |
+| K6, main | navigation p95 <= 150 ms, shell <= 350 kB gzip | 72.4 ms, 317.25 kB | pass |
+| K6, track | same | 68 ms, 317.24 kB gzip | not worse (68 ms navigation p95 below 72.4 ms; 317.24 kB shell below 317.25 kB) |
+| K1 to K5, K7 | | not run | no tenant data, procedure, migration or store change |
+
+Not verified:
+
+- Facts kept `from memory`: every source host except npm and GitHub was refused, so the `eu` sources `EU VAT rate start days` and `EU legal mentions`, and the `se` sources `Swedish VAT rates`, `Swedish purchase codes`, `BAS chart of accounts` (terms of use unread), `SKV 4700 VAT return` and `Swedish invoice rules` are from memory. Only `EU VAT rates` was read.
+- The Swedish accountant's checks of the chart, form SKV 4700, the mentions and the rates (`docs/HUMAN_TODO.md`, items 9.T14S-1 to 9.T14S-8).
+- GitHub's checks on the pull request.
+- That T18V leaves OSS sales (`OSS_*` codes) out of the figures of `se-vat-return`: its box rules would put them in boxes 05 and 10, and nothing in this track can enforce it.
+
+Deploy: nothing. JSON data, one registry line and tests in a package no app imports: no new variable, start-up check or migration.
 ## Final build, track T14U
 
 Track T14U added the United States country pack to `packages/country-packs` as data: the chart of accounts (74 accounts, report lines), the tax section (sales tax rated by the provider, Stripe product tax codes, exemption text), the economic nexus table (47 regions: 45 states, DC and PR, 23 dated changes, 70 rows), the Form 1099-NEC thresholds (2020 and 2026) and the invoice, locale and fiscal-year defaults. `packFor('US')` ships it. Nothing changes for people using the app until T14K (packs in a workspace) and the tax tracks are merged, because no package imports `@erp/country-packs` yet.
@@ -4246,3 +4292,146 @@ Readings at closing (21 December 2026, `main` with T06B merged into the track):
   create, preview report, start, pause, resume, cancel, rollback) and the change sets pages (create,
   preview, apply, then start a rollout). They call `rollouts.*`, `changeSets.*`, `templates.list`
   and `templates.versions`.
+
+## Final build, track T14E
+
+Track T14E built legal entities, the default entity, enabled currencies, manual exchange rates, the rate source for later parts and totals converted to one currency (section "Legal entities, currencies and rates (track T14E)" of `docs/ARCHITECTURE.md`; runbook section "Legal entities and the default entity (track T14E)"; how-to "Read an exchange rate or a legal entity"). Three tenant tables (`1410` to `1412`), online step `1415_money_default_entity`, twelve procedures, the feature keys `money.entities` and `money.currencies` (off) and the limit key `money.entities`.
+
+**Acceptance.** The acceptance step was blocked: `node tools/accept/run.mjs --check` named five suites of other tracks (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`, `kpi:ai`) that have no entry in `docs/acceptance/suites.json`, which `main` does not record either (`docs/HUMAN_TODO.md`, last line of the track's entries). Every suite of this track passed: 13 suites, K1 to K7, `test:e2e` 190, `test:a11y` 29; `pnpm verify` exit 0 in 1226 s (40640 tests passed, 43 skipped), run outside `accept:run`. K6's shell is 318.65 kB: 11.04 kB over main's reading at the start of T14E (307.61 kB), of which 1.29 kB is step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); at closing it is 1.40 kB over current main (317.25 kB at 70e8fbfcd, unchanged at 94e5a6a5); the 350 kB target is met.
+
+| KPI | Start (main e12dcc395) | End (T14ES13b) | Verdict |
+| --- | --- | --- | --- |
+| KE1 converted totals exact | none | `pnpm test packages/server/test/money/convert-totals.test.ts` passes (with part-14: 2 files, 41 tests) | pass |
+| K1 isolation | 0 leaks, 1956 cases; tables 84/84, procedures 180/180, jobs 43/43 | 0 leaks, 2361 cases; tables 94/94, procedures 216/216, jobs 46/46 | pass |
+| K2 permissions | 12945 of 12945 | 13003 of 13003 | pass |
+| K3 speed | list p95 47.7 ms, grouped 487.4 ms | list p95 54.4 ms, grouped 671.4 ms, index ready | pass |
+| K4 upgrade | 0 failed of 5113 | 0 failed of 5106; jobs 0 lost, 0 twice; step 1415 under load | pass |
+| K5 signup | 5.87 s, provisioning 3.23 s | 6.97 s, provisioning 1.44 s | pass |
+| K6 feel | shell 307.61 kB, navigation p95 63.2 ms (main at the start of T14E); shell 317.25 kB (main at 70e8fbfcd, unchanged at 94e5a6a5) | shell 318.65 kB (+11.04 kB over main at the start of T14E, +1.40 kB over main at 70e8fbfcd; over the 1.0 kB gate, explained above), navigation p95 68.4 ms | pass |
+| K7 saved configuration | 69 of 69 | 69 of 69 | pass |
+| KA browser suite | 184 passed | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
+| KB accessibility | 29 passed | 29 passed, 0 failed | pass |
+
+The end readings are quoted from `autobuild/reports/T14ES13b.md` and `autobuild/failed/T14ES13b.patch`. Because the acceptance step was blocked, they were never recorded: `autobuild/kpi.json`, `docs/KPI_LOG.md` and `docs/acceptance/suites.json` still hold the readings they had before T14ES13b, and the result cells of this report follow those files.
+
+**Steps built.** T14ES01 (tables, tenancy §1.4), T14ES02 (`@erp/records/entities`), T14ES03 (online step `1415`), T14ES04 (entity changes), T14ES05 (`money.context`, `money.entities.*`), T14ES06 (currencies and manual rates), T14ES07 and T14ES07a (the rate source and the reference-rate cache), T14ES08 (`money.rates.table`), T14ES09 (store option `moneyCounts`, records §6.7), T14ES10 (`convert` in `records.totals`), T14ES11 (client data: `useMoney`, queries, `convert` in `useTotals`, `minorDigits`), T14ES12 (limits and tenant-checks of the source), T14ES13, T14ES13a (the upgrade rehearsal repair for K4) and T14ES13b (acceptance), T14ES14a (these documents).
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/tenancy.md` §1.4 (`tenant.legal_entities` without `DELETE`; review `autobuild/reports/T14ES01.review.md`) and `docs/contracts/records.md` §6.7 (`moneyCounts`; review `autobuild/reports/T14ES09.review.md`).
+
+**Independent reviews** were done on Opus at `high` instead of Fable (owner, 9 December 2026): `autobuild/reports/T14ES*.review.md` for T14ES01 to T14ES12 and T14ES13a.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the money input's currency select and converted amount (old T14ES10), the `convertMoney` setting of the blocks and `docs/BLOCKS.md` (old T14ES11), the Company page `/settings/company` (old T14ES12) and the Currencies page `/settings/currencies` (old T14ES13). Until they exist the procedures are called directly.
+
+Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14).
+
+## Final build, track TADN
+
+`@erp/ads-signals` was built: the types of design section 14.6, `DEFAULTS`, and nine functions (`totals`,
+`rates`, `smoothedRate`, `pacing`, `waste`, `anomaly`, `fatigue`, `compareRates`, `splitBudget`) with
+fixed cases, an independent reference, generated inputs and a golden file (`docs/ARCHITECTURE.md` section
+6i). Nothing changes for people using the app: no app or package imports it, and there is no table,
+procedure, job, feature key or screen. TADP and TADX will use it.
+
+Deploy: nothing
+
+| Step | What | State |
+| --- | --- | --- |
+| TADNS01 | Package, contract types, input checks | done |
+| TADNS02 | Expected values, first half | done |
+| TADNS02b | Expected values, second half | done |
+| TADNS03 | Totals, rates, pacing and waste | done |
+| TADNS05 | Anomaly, fatigue and comparison | done |
+| TADNS06 | Budget split | done |
+| TADNS07 | Determinism: generated inputs, golden file, surface | done |
+| TADNS08 | Harden (six wrong answers or missed refusals and holes in two guard tests, repaired) | done |
+| TADNS09 | Licences and acceptance | done |
+| TADNS10 | Documents | done |
+
+(The plan has no TADNS04.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADNS09) | exit 0 in 1507 s: 54001 tests passed, 0 failed, 46 skipped, 1433 test files, 3563 of the tests in this package; counts from `autobuild/archive/TADN/reports/TADNS09.verify.json`, the time from the TADNS09 report |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 201 selftest fixtures of 36 checks, 52 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `node tools/accept/run.mjs --floor` | floor ok |
+| `pnpm check:licences` | exit 0, 809 packages |
+| `pnpm kpi:k6 --gate` | the gate's reading of TADNS09: navigation p95 82.2 ms, shell 317.61 kB gzip, target met |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD6, signals part: same figures, different answers | 0 of 10,000 cases | 0 of 10000 in the five ways of repeating and the four runs of the golden file (seed 4106) | met; the whole of KAD6 is TADP's |
+| Reference values | 100 % of the fixed cases, 0 differences to the independent source | 1415 of 1415 fixed cases, 0 disagreements | met |
+| Split keeps its promises | 0 of 10,000 generated splits | 0 of 10000 | met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; TADNS09: 82.2 ms, 317.61 kB (target <= 150 ms, <= 350 kB) | target met; both readings are a little higher than at the start, so "not worse" is not claimed; no app imports the package |
+
+Closing, 22 December 2026, on the merge 682a3d726 (main ce9e5f391): full `pnpm verify` exit 0 in 1,701 s,
+`pnpm test:e2e` exit 0 with 190 passed in 2,159 s (limit 2,400 s; main's own recorded run took 2,105 s).
+After the merge of main 9568fb04f (one changed test file and documents) only typecheck, lint, check, this
+package's tests, that test file and the two `--reviewed` checks ran again. K6 there: navigation p95 86 ms,
+shell 319.67 kB, target met; higher than main's last recorded reading, but nothing outside
+`packages/ads-signals` imports the package.
+
+Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
+were used.
+
+## Final build, track TADF
+
+Track TADF added `packages/ads-wire-meta` (`@erp/ads-wire-meta`): pure functions that write the requests to
+Meta's Marketing API (v27.0) and read its answers and lead notifications, 27 operations of an ad account and
+4 of our own business. It opens no connection (`docs/ARCHITECTURE.md`, "Wire: Meta"). Nothing changes for
+people using the app: no app or package imports it, and there is no table, procedure, job, feature key or
+screen. TADF2, TADH and TADS will use it.
+
+Deploy: nothing
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADFS01a | Read Meta's pages: reading, errors, tables | done |
+| TADFS01b | Read Meta's pages: changing, manager, open points | done |
+| TADFS02 | Package and contract | done |
+| TADFS03a | Vendor tables and the run over fixtures | done |
+| TADFS03b | Fixtures: reading | done |
+| TADFS03c | Fixtures: campaign, ad set, ad, media | done |
+| TADFS03d | Fixtures: changes, lead forms, results, manager | done |
+| TADFS04a | Requests, JSON, errors, account | done |
+| TADFS04b | Money and time | done |
+| TADFS05 | Reading accounts, Pages, objects, figures | done |
+| TADFS06 | Targets, campaign, ad set, categories | done |
+| TADFS07 | Ad and media | done |
+| TADFS08 | Status, budget, end day, bid, cap | done |
+| TADFS10 | Lead forms, leads, hook | done |
+| TADFS11 | Results | done |
+| TADFS12 | Manager account; the entry complete | done |
+| TADFS13 | Harden | done |
+| TADFS15 | Acceptance | done |
+| TADFS16 | Documents | done |
+
+(The plan has no TADFS09 and no TADFS14.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADFS15) | second run exit 0 in 1735.4 s: 1,523 test files (1,497 passed, 26 skipped, 0 failed), 57,611 tests (57,563 passed, 48 skipped, 0 failed). The first run failed with 3 tests in 2 files outside the package, all 5 s timeouts; each passes alone (`autobuild/FINDINGS.md`, TADF-15-1 and TADF-15-2) |
+| `pnpm accept:run --only check:selftest --strict` | pass, 43.9 s, 203 fixtures of 37 checks |
+| `K6_STEP=TADFS15 pnpm kpi:k6` | navigation p95 98.9 ms, shell 319.71 kB gzip, target met |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD14, part of this track | all 31 operations complete (build, answer and error fixture, each passing) | not applicable (the package is new) | 31 of 31 (100 %) | met; it says the code fits the fixtures, not that Meta accepts the requests |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start | navigation p95 86 ms, shell 319.67 kB | navigation p95 98.9 ms, shell 319.71 kB | target met; both readings are a little higher, so "not worse" is not claimed; nothing imports the package, and the cause was not looked into |
+
+Licences: the package's one runtime dependency is `@noble/hashes` 2.4.0 (MIT), which `packages/records` and
+`packages/settings-registry` used already. Nothing was copied from outside the
+repository.
+
+Not verified: **Meta itself was never called.** There is no account, app or token and no request was sent.
+26 of the 31 operations have `confirmed: false` in `WIRE_NOTES` (a request, answer or error of their tests
+stands on no page of Meta; 108 of the 223 fixture files say so): listAccounts, getAccount, listObjects,
+getObject, findTargets, readFigures, createCampaign, createAdGroup, createAd, setStatus, setBudget, setEndDay,
+setBid, setAccountCap, uploadImage, uploadVideo, listLeadForms, createLeadForm, subscribeLeads, listLeads,
+getLead, createConversion, sendResults, createAccount, requestIdentity, identityState. Before money is spent the
+points of `docs/HUMAN_TODO.md`, TADF-1, have to be answered, first of all how the account's cap counts.
+
+Gaps in the contract (`src/wire.ts`): it has no text for the open question of a lead form, so the label is the
+constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
+result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
+first `setAccountCap` of an account needs.

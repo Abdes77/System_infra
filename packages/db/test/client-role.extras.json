@@ -138,6 +138,9 @@
   "SELECT, INSERT on tenant.change_log",
   "SELECT on tenant.change_feed_epoch",
   "EXECUTE on feed.expire",
+  "SELECT, INSERT, UPDATE on tenant.legal_entities",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
   "SELECT, INSERT, UPDATE, DELETE on tenant.webhook_endpoints",
   "SELECT, INSERT, UPDATE, DELETE on tenant.webhook_deliveries"
 ]
