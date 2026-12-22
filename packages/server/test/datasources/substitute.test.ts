@@ -115,6 +115,59 @@ it('F2-14 sends any other value as one segment of the URL', async () => {
   }
 });
 
+it('F2-14 a hostile value is no other path, member, header or secret, wherever it is put (T09FS09, A1)', async () => {
+  out.json([]);
+  const input: JsonObject = {
+    method: 'POST',
+    path: '/orders/{{param:id}}',
+    query: { q: '{{param:q}}', keep: 'yes' },
+    headers: { 'x-customer': '{{param:h}}', authorization: '{{param:h}}' },
+    body: { filter: '{"owner":"{{param:b}}"}', nested: [{ owner: '{{param:b}}' }] },
+  };
+  // Control, and the way of sending: the connection's own authorization wins over the input's.
+  await send(input, { id: '7', q: 'a', h: 'b', b: 'c' });
+  const [plain] = out.requests.splice(0);
+  const bearer = plain?.headers.authorization;
+  expect(bearer).toMatch(/^Bearer tok-planted-/);
+
+  const params = {
+    id: 'x?keep=no#y',
+    q: 'a&keep=no&x=%2e%2e/admin',
+    h: 'Bearer theirs; x-admin: 1',
+    b: '","admin":true,"x":"',
+  };
+  expect(await send(input, params)).toMatchObject({ ok: true });
+  const [sent] = out.requests.splice(0);
+  const url = new URL(sent?.url ?? '', 'https://outside.example');
+  expect(url.pathname).toBe(`/v1/orders/${encodeURIComponent(params.id)}`);
+  expect([...url.searchParams]).toEqual([
+    ['q', params.q],
+    ['keep', 'yes'],
+  ]);
+  expect(sent?.headers).toEqual({
+    ...plain?.headers,
+    'x-customer': params.h,
+    'content-length': sent?.headers['content-length'],
+  });
+  expect(sent?.headers.authorization).toBe(bearer);
+  const body = JSON.parse(Buffer.from(sent?.body ?? '').toString('utf8'));
+  expect(Object.keys(body)).toEqual(['filter', 'nested']);
+  expect(body.nested).toEqual([{ owner: params.b }]);
+
+  // What would make a header of its own, or have the gate fill in a secret, is refused; so is an
+  // operation that does more than read, whatever param names it.
+  for (const h of ['a\r\nx-admin: 1', 'a\nb', '{{secret:token}}', '\u0000']) {
+    await expect(send(input, { ...params, h })).rejects.toMatchObject({
+      param: 'h',
+    });
+  }
+  const verb = { method: '{{param:m}}', path: '/orders' };
+  for (const m of ['DELETE', 'PUT', 'PATCH', 'post', '']) {
+    expect(await send(verb, { m }), m).toMatchObject({ ok: false, code: 'operation_not_allowed' });
+  }
+  expect(out.requests).toHaveLength(0);
+});
+
 it('F2-15 leaves the given input and params as they were', () => {
   const input: JsonObject = {
     path: '/o/{{param:id}}',

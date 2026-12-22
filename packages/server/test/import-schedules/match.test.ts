@@ -97,6 +97,8 @@ const F = {
   serial: newId(),
   size: newId(),
   picks: newId(),
+  due: newId(),
+  seen: newId(),
 };
 const BULKY_CODE = newId();
 const BULKY_TEXT = newId();
@@ -166,6 +168,8 @@ const objects: ConfigObject[] = [
       { id: 'two', label: { en: 'Two' } },
     ],
   }),
+  fieldObject(F.due, THING, 'x_due', { type: 'date' }),
+  fieldObject(F.seen, THING, 'x_seen', { type: 'dateTime' }),
   typeObject(BULKY, 'x_bulky', BULKY_CODE),
   fieldObject(BULKY_CODE, BULKY, 'x_code', { type: 'text', ...indexed }),
   fieldObject(BULKY_TEXT, BULKY, 'x_text', { type: 'longText' }),
@@ -498,6 +502,49 @@ describe('the match finds the record of a row', () => {
       errors: [{ row: 2, field: 'x_ref', message: 'invalid_format' }],
     });
     expect(await things(F.ref, target)).toHaveLength(1);
+  });
+
+  it('F6-01 a date of the year 0000 is the error of its row, in any column, indexed or not', async () => {
+    const header = ['x_code', 'x_day', 'x_at', 'x_due', 'x_seen'];
+    const row = (code: string, column?: string, value = '') =>
+      header.map((h) => (h === 'x_code' ? code : h === column ? value : ''));
+    const early = '0001-01-01T00:00:00+05:00';
+    const body = [
+      row('year-first'),
+      row('year-day', 'x_day', '0000-12-31'),
+      row('year-at', 'x_at', early),
+      row('year-due', 'x_due', '0000-12-31'),
+      row('year-seen', 'x_seen', early),
+      row('year-last', 'x_due', '0001-01-01'),
+    ];
+    const refused = ['x_day', 'x_at', 'x_due', 'x_seen'].map((field, i) => ({
+      row: i + 3,
+      field,
+      message: 'invalid_format',
+    }));
+    for (const matchFieldId of [F.code, undefined]) {
+      const r = { header, body, mode: matchFieldId ? 'upsert' : 'create' } as const;
+      const { matchFieldId: _none, ...plain } = requestOf(r);
+      const rights = await rightsOf(full);
+      const request = matchFieldId ? { ...plain, matchFieldId } : plain;
+      const id = await queue(full, await prepareImport(rights, {}, request));
+      expect(await runAll()).toEqual(['done']);
+      expect(await stateOf(id)).toMatchObject({ status: 'done', failed: 4, errors: refused });
+    }
+    const codes = (await things(F.code, 'year-')).map((t) => t.data[F.code]);
+    expect(codes.sort()).toEqual(['year-first', 'year-first', 'year-last', 'year-last']);
+    // Every filter and sort that reads the column as a date still works.
+    const { store } = await rightsOf(full);
+    const { rows } = await store.list({
+      typeId: THING,
+      filter: {
+        v: 1,
+        root: { op: 'lt', left: { field: F.due }, right: { value: '2000-01-01' } },
+      },
+      sort: [{ field: F.due, dir: 'asc' }],
+      limit: 10,
+    });
+    expect(rows.map((r) => r.values[F.due])).toEqual(['0001-01-01', '0001-01-01']);
   });
 
   it('F6-02 two records with the value are ambiguous_match on that row, the others are written', async () => {

@@ -249,21 +249,14 @@ export function matchFieldOf(
 
 /**
  * A value of the match field in the form the store keeps and a filter compares, null for no value,
- * or the code the store refuses it with. PostgreSQL has no year 0000: such a date is no value a
- * record can be found by, and would stop the whole job as a database error.
+ * or the code the store refuses it with.
  */
 function storedMatch(
   field: FieldDef,
   value: unknown,
 ): { value: Literal | null } | { code: string } {
   const result = normalizeValue(field, value);
-  if (!result.ok) return { code: result.code };
-  const stored = result.value as Literal | null;
-  const dated = field.type === 'date' || field.type === 'dateTime';
-  if (dated && typeof stored === 'string' && stored.startsWith('0000-')) {
-    return { code: 'invalid_format' };
-  }
-  return { value: stored };
+  return result.ok ? { value: result.value as Literal | null } : { code: result.code };
 }
 
 /** The stored form of a data row's match value; null when it has none or a refused one. */

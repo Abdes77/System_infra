@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T01:04:33Z",
   "runner": "01LiNex2PAoAGgfwGQ73Rj2f",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T09FS09",
+    "phase": "build",
+    "attempt": 1,
+    "base": "384cafae9c5204b9e49e336597fc503eef713147",
+    "issued": true,
+    "issued_at": "2026-12-22T16:13:04Z"
+  },
   "steps": {
     "T09FS01": {
       "status": "done",
@@ -85,7 +92,7 @@
     },
     "T09FS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T09FS10": {
       "status": "todo",
@@ -112,5 +119,5 @@
   ],
   "watchdog": "trig_01GPDsmNRBdiLVxBx7rFpGBH",
   "runner_started_at": "2026-12-22T01:04:36Z",
-  "reason": "adding the K1 note to the brief of T09FS09"
+  "reason": "owner order relayed by chain B, 22 December 16:47 UTC"
 }

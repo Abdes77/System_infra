@@ -11,6 +11,7 @@ import {
   PARAM_PLACEHOLDER,
 } from '@erp/config';
 import type { Actor, TenantDb } from '@erp/db';
+import { normalizeValue } from '@erp/records/model';
 import {
   CONNECTOR_BODY_MAX_BYTES,
   callConnector,
@@ -135,14 +136,12 @@ const isScalar = (value: Json): boolean => value === null || typeof value !== 'o
 const finite = (value: Json): Json =>
   typeof value === 'number' && !Number.isFinite(value) ? null : value;
 
-/**
- * Whether `text` is a day of the calendar written `YYYY-MM-DD`. `Date` turns 30 February into
- * 2 March, so only a date that comes back as it went in is one.
- */
+const DAY = { id: '', key: '', type: 'date' } as const;
+
+/** Whether `text` is a day of the calendar written `YYYY-MM-DD`, as a `date` field takes it. */
 export function isCalendarDay(text: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  const iso = convertOutput(`${text}T00:00:00Z`, 'date');
-  return typeof iso === 'string' && iso.startsWith(text);
+  const day = normalizeValue(DAY, text);
+  return day.ok && day.value === text;
 }
 
 /** One cell; what does not convert is null, and only `raw` can be a list. */
