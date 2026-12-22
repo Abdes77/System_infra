@@ -7,7 +7,7 @@
 // Crashes are injected as in import-job.test.ts: a module mock of `recipientAccess` whose record
 // store calls a hook after each write it made.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,6 +53,8 @@ let app: ReturnType<typeof testApp>;
 
 beforeAll(async () => {
   ws = await crmWorkspace();
+  // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
+  await grantTenantFeature(ws.tenantId, 'records.csv');
   app = testApp({ usage: async () => {} });
   resetJobs();
   registerRecordsImportJob(opts);
