@@ -456,18 +456,30 @@ describe('a line with the version its row was decided on', () => {
   });
 
   it('IV-12 writeRow with a version and an unreadable id rejects with NotFoundError', async () => {
-    const { store: records, type } = await importerNow();
-    const row = { id: newId(), values: { [NAME]: 'Direct 1', [STAGE]: 'lead' }, version: 1 };
-    await expect(writeRow(records, type, 'upsert', row)).rejects.toBeInstanceOf(NotFoundError);
-    expect(await storedDeal(row.id)).toBeNull();
+    const hidden = await deal('Direct 1');
+    await whileUnreadable(async () => {
+      const { store: records, type } = await importerNow();
+      // An id that names nothing, and the id of a record the importer cannot read.
+      for (const id of [newId(), hidden.id]) {
+        const row = { id, values: { [NAME]: 'Direct 1 by the file', [STAGE]: 'lead' }, version: 1 };
+        await expect(writeRow(records, type, 'upsert', row)).rejects.toBeInstanceOf(NotFoundError);
+      }
+    });
+    expect(await liveDeals('Direct 1 by the file')).toBe(0);
+    expect(await storedDeal(hidden.id)).toMatchObject({ version: 1, data: { [NAME]: 'Direct 1' } });
   });
 
   it('IV-12 writeRow with dry, a version and an unreadable id rejects with NotFoundError', async () => {
-    const { store: records, type, dry } = await importerNow();
-    const row = { id: newId(), values: { [NAME]: 'Direct 2', [STAGE]: 'lead' }, version: 1 };
-    await expect(writeRow(records, type, 'upsert', row, { dry })).rejects.toBeInstanceOf(
-      NotFoundError,
-    );
+    const hidden = await deal('Direct 2');
+    await whileUnreadable(async () => {
+      const { store: records, type, dry } = await importerNow();
+      for (const id of [newId(), hidden.id]) {
+        const row = { id, values: { [NAME]: 'Direct 2 by the file', [STAGE]: 'lead' }, version: 1 };
+        await expect(writeRow(records, type, 'upsert', row, { dry })).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+      }
+    });
   });
 
   it('IV-13 a version on a line whose cells are all blank: invalid_row, never skipped', async () => {
