@@ -182,7 +182,7 @@ check-in it created itself).
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | none: merged (trig_01CfdgafYbUA8FXHX8U1C4dD is switched off) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
-| T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none (its own) |
+| T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none: merged 22 December 2026 (its own check-in is its own to remove) |
 | T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none: merged 21 December 2026 (its own check-in is its own to remove) |
 
 ## Where chain C is
@@ -534,5 +534,17 @@ check-in it created itself).
   13,003); the chain session's quick checks on that head exit 0, but main had moved before
   its pull request could be opened. Both tracks are told to merge main f5a3aaa6 now: T14S
   (documents only), T14E (a real merge again, with a reviewer and a full verify).
+- 22 December 2026, 02:58 UTC: T14S merged main f5a3aaa6 (head 66f1989b, no conflict);
+  GitHub's `verify` and `e2e` were green on it. Main moved twice meanwhile: pull request 104
+  (the plan of part 41, documents and specs) before the push, and chain B's T13F (pull request
+  106, the AI step in workflows) at 02:52. Chain B had a merge lock of its own for T13F (three
+  rounds without landing), so chain C waited the four minutes until it landed instead of
+  moving main under it. Then the rule for a moving main was applied to pull request 100:
+  main's later commits share only documents with it and change `packages/server`,
+  `packages/workflow`, `packages/i18n`, `packages/config` and `packages/api-contract`, none
+  of which `packages/country-packs` imports (it imports `@erp/money` and `@erp/tax`); the
+  trial merge had no conflict (tree 14c3a7a7); on that tree typecheck, lint, check, the two
+  `--reviewed` checks and the package's 2,196 tests exit 0 here. Merged into main as 691aa9ae,
+  whose tree is that tree. T14S is answered "done". Running: T14E (merge of main f5a3aaa6).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
