@@ -14,6 +14,7 @@ import type { z } from 'zod';
 import { defineApiCredentialKind } from '../../src/api-keys/credentials.ts';
 import { mintApiKey } from '../../src/api-keys/format.ts';
 import { readApiKey } from '../../src/api-keys/store.ts';
+import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import type { FrontDoor } from '../../src/limits/front-door.ts';
 import type { RequestContext } from '../../src/middleware/context.ts';
 import { procedures } from '../../src/procedures/index.ts';
@@ -417,6 +418,32 @@ describe('the credential', () => {
     expect(text).toContain('With an amount');
     expect(text).not.toContain(AMOUNT);
     expect(beside.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('the headers of a preview change nothing, also with an administrator’s cookie', async () => {
+    await overrideFeatures(a.tenantId, {
+      'api.keys': true,
+      'records.search': true,
+      builder: true,
+      'builder.role_preview': true,
+    });
+    const { app } = newApp();
+    const values = { typeId: DEAL, values: deal('Not in a preview') };
+    const preview = {
+      [PREVIEW_HEADER]: PREVIEW_VALUES.readOnly,
+      [PREVIEW_ROLES_HEADER]: ROLE_IDS.admin,
+      cookie: a.members.admin.session.cookie,
+    };
+    // A read-only preview refuses a write; for a key there is no preview.
+    const made = await app.fetch(v1Request(a.host, admin.key, 'records/create', values, preview));
+    expect(made.status).toBe(200);
+    const plain = await v1(app, a.host, limited.key, 'records/list', LIST);
+    const asked = await app.fetch(v1Request(a.host, limited.key, 'records/list', LIST, preview));
+    expect(asked.status).toBe(200);
+    const text = await asked.text();
+    expect(text).toContain('Not in a preview');
+    expect(text).not.toContain(AMOUNT);
+    expect(JSON.parse(text)).toEqual(plain.body);
   });
 
   it('a key opens nothing under /api/rpc', async () => {
