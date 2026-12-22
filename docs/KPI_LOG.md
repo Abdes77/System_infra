@@ -1726,3 +1726,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADNS09 | KAD6 | signals part: 0 of 10000 cases differ in 5 ways of repeating and 4 runs of the golden file (seed 4106); 1415 of 1415 fixed cases; 0 disagreements with the reference; 0 of 10000 splits break a promise | target met |
 | 2026-12-22 | TADNS09 | K6 | navigation p95 82.2 ms; shell 317.61 kB gzip | target met; visited p95 82.2 ms, hovered p95 46.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADBS14b | KAD14 | 31 of 31 operations, 9 confirmed on the page | target met |
+| 2026-12-22 | TADBS14b | KAD14-plain | 0 plain e-mail or phone in 560 built requests | target met |
