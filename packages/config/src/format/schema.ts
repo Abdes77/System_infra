@@ -369,9 +369,11 @@ export const dataSourceBodySchema = z.strictObject({
   kind: z.literal('connector'),
   connectionKey: dataSourceNameSchema,
   operation: dataSourceNameSchema,
+  // Judged as it stands: `z.record` leaves out a member `__proto__` before a refinement sees it.
+  // Not `z.custom`, which has no JSON Schema.
   input: z
-    .record(z.string(), z.unknown())
-    .refine((input) => jsonWithin(input, DATA_SOURCE_INPUT_MAX_BYTES)),
+    .unknown()
+    .refine((input) => isPlain(input) && jsonWithin(input, DATA_SOURCE_INPUT_MAX_BYTES)),
   params: z
     .array(
       z.strictObject({

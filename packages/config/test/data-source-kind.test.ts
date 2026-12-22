@@ -159,6 +159,14 @@ describe('the kind data_source (§1.2, §2.12)', () => {
     expect(formatIssues(body)).toEqual([]);
   });
 
+  it('F1-01 an input is kept as it stands, a member __proto__ included', () => {
+    const input = JSON.parse('{"__proto__":{"a":"{{param:since}}"},"b":1}') as JsonObject;
+    expect(JSON.stringify(dataSourceObjectBodySchema.parse(json({ input })).input)).toBe(
+      JSON.stringify(input),
+    );
+    expect([...paramNames(input)]).toEqual(['since']);
+  });
+
   const without = (member: keyof DataSourceBody) => {
     const { [member]: _gone, ...rest } = jsonBody;
     return rest;
@@ -182,6 +190,10 @@ describe('the kind data_source (§1.2, §2.12)', () => {
     ['an input with a number that is none', { ...jsonBody, input: { n: Number.NaN } }],
     ['an input of 16,385 bytes', { ...jsonBody, input: inputOf(16_385) }],
     ['an input nested without end', { ...jsonBody, input: deepInput(100_000) }],
+    [
+      'an input over the limit in a member __proto__',
+      { ...jsonBody, input: JSON.parse(`{"__proto__":"${'p'.repeat(16_384)}"}`) },
+    ],
     ['eleven params', { ...jsonBody, params: repeated(11, (i) => param({ name: `p_${i}` })) }],
     ['a repeated param name', { ...jsonBody, params: [param(), param({ type: 'text' })] }],
     ['a param name with a capital', { ...jsonBody, params: [param({ name: 'sinceWhen' })] }],
