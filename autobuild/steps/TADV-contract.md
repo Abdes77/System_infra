@@ -11,22 +11,33 @@ A full `pnpm verify` takes 1,150 to 1,900 s here, longer than a gate may (`autob
 step runs its own checks, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for the record of
 one full run made by the **builder**:
 
-- First of all `pg_ctlcluster 16 main start`. **Last of all**, when every other "Done when" item holds, once: `mkdir -p .tmp;
-  nohup node autobuild/steps/tadv-checks.mjs save <step id> > .tmp/save.log 2>&1
-  &`. Wait for it in calls of under ten minutes; never end your turn while it runs. It prints `Verify: exit 0 in <s> s
-  (…)`: copy that line to the start of a line of your report. It writes `autobuild/reports/<step id>.verify.json`; never edit it.
-  A change of code after it makes it void, a change of a document does not.
+- First of all `pg_ctlcluster 16 main start`. **Last of all**, once, when every other "Done when" item holds:
+
+```sh
+mkdir -p .tmp; nohup node autobuild/steps/tadv-checks.mjs save <step id> > .tmp/save.log 2>&1 &
+```
+
+  Wait for it in calls of under ten minutes; never end your turn while it runs. It prints `Verify: exit 0 in <s> s (…)`: copy that
+  line to the start of a line of your report. It writes `autobuild/reports/<step id>.verify.json`; never edit it. A change of code
+  after it makes it void, a change of a document does not.
 - **A full run has the container to itself** (`autobuild/CHAIN_E.md`, difference 12): no second test run, server or measurement
   beside it. A run with a failing test is not `exit 0`. A failing test of this track is mended at its cause. A test the track does
   not touch: run that file alone; when it passes alone, write it at the end of `autobuild/FINDINGS.md` (id `TADV-F<n>`, file,
   test, how many runs) and in the report, and run `save` again. A step never closes on a red run.
-- A long measurement (KAD20, KAD21) runs in the background through `C proof <name> <step id>`, which records it with a hash of all
-  code. The gate takes the record while the code is the same, and measures again after any change of code.
+- A long measurement (KAD20, KAD21) runs in the background through `C proof <name> <step id>`, which records it with a hash of the
+  product source (`packages/*/src`), the migrations and `tools/kpi/ads-reach*`. The gate takes the record while these are the
+  same; a changed test or document does not void it.
+- **Time targets are measured, never a gate.** `--gate` of the KPI tool fails on correctness and on an invalid measurement only. A
+  time target stays exactly as the spec has it and is written as `met` or `MISSED`, with the reading and the cause, into
+  autobuild/kpi.json, docs/KPI_LOG.md, the step report (line `Targets:`) and the text for the "ready" message. **Nobody lowers a
+  target, and a miss is never called a pass.** When the cause of a miss is this track's code, it gets one repair at the cause and
+  one new measurement; then the step goes on with what was measured.
 - Never raise a limit, loosen, skip or remove a test, or add a retry or a timeout. A test ends in under 5 s.
 
-**A reviewer never runs the full `pnpm verify`**: it runs the step's own checks and the three `--only` phases. When it changed
-code, its report has the line `Changed after the full run:` followed by every changed file with its full path; the gate then
-accepts the older record and the next step's full run covers the change.
+**A reviewer never runs the full `pnpm verify`.** This replaces, for this track, rule 4 of the reviewers' rules and point 4 of the
+printed prompt. It runs the step's own checks and the three `--only` phases. When it changed code, its report has the line
+`Changed after the full run:` followed by every changed file with its full path; the gate then accepts the older record and the
+next step's full run covers the change.
 
 ## 2. Free steps and steps that need TADS
 
@@ -61,7 +72,8 @@ accepts the older record and the next step's full run covers the change.
   would pass about 1,500 lines with tests and has a clean cut is `STATUS: BLOCKED` with the cut.
 - Tests share the database `erp_test`: a file makes its own tenants (`seedTenant`, `crmWorkspace`, `createTestTenant`), counts
   only their rows, and passes `tenantIds` to `runJobsUntilIdle` (`docs/HOWTO.md`, "Write a test that runs beside the whole
-  suite").
+  suite"). **No test commits a change to `platform.ads_platforms` in `erp_test`:** its row `all` counts for every tenant and every
+  file that runs beside. Use the seam of `reach/off.ts`, or a scratch database (`createFromScratchTemplate` of `@erp/db/testing`).
 - A choice of yours is one line `- <step id>: …` at the end of `docs/DECISIONS.md`, under `## Final build, track TADV` (add the
   heading once). In `autobuild/` you write only your report, what `C` records, `kpi.json` through a measurement, and
   `FINDINGS.md`.

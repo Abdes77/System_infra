@@ -25,6 +25,9 @@ public report answers; within 30 seconds the code can know it.
   table is listed
 - packages/server/src/advertising/reach/off.ts (new)
 - tools/ads/platform-switch.mjs (four commands) and its test
+- the pinned surface of the client role: `SURFACE` in packages/server/test/isolation/client-functions.test.ts,
+  packages/db/test/client-role.extras.json, and one row `CF-8 (TADVS02B)` in docs/THREAT_MODEL.md (what an attacker with that role
+  learns: two booleans of no tenant)
 - packages/server/test/isolation-inputs/platform-api.ts, packages/server/test/isolation/platform-api.test.ts (one case);
   packages/db/test/ads-reach-switch.test.ts, packages/server/test/advertising/reach/off.test.ts (new)
 
@@ -50,10 +53,10 @@ public report answers; within 30 seconds the code can know it.
 - `ads-reach-switch.test.ts` in a scratch database: off, on, no row `all`, the client role cannot write the table; `off.test.ts`:
   at most one read in 30 seconds for 100 calls, a change seen after 30 seconds, a failed read not kept
 - the tool's test: the four commands, their audit rows, repetition, missing `--reason`, `show`
-- `pnpm db:migrate` twice without a change; `pnpm test packages/db packages/server/test/isolation/platform-api.test.ts
-  packages/server/test/isolation/client-functions.test.ts` and `pnpm kpi:k1 --gate` pass
+- `pnpm db:migrate` twice without a change; `pnpm kpi:k1 --gate` passes (it holds
+  packages/server/test/isolation/platform-api.test.ts and client-functions.test.ts)
 - `node autobuild/steps/tadv-checks.mjs tests packages/db/test/ads-reach-switch.test.ts
-  packages/server/test/advertising/reach/off.test.ts tools/test/ads-platform-switch.test.ts` passes
+  packages/server/test/advertising/reach/off.test.ts tools/test/ads-platform-switch.test.ts packages/db` passes
 - `C needs`, `C scope`, the three `--only` phases pass; last `C save TADVS02B`; the report has `Verify: exit 0 in <s> s`,
   `Rule 14:`, `Provides:`
 
@@ -63,5 +66,6 @@ public report answers; within 30 seconds the code can know it.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. The two rules for definer functions; what each caller does when the
-read fails; whether a command can touch another column.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. The two rules for definer functions; what each caller does when the read fails; whether a command can
+touch another column.

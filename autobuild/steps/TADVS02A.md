@@ -44,11 +44,10 @@
 - `workflow-event-trigger-migration.test.ts`, in a scratch database: the table as 0820 left it, filled with at least 20,000 rows;
   while 4191 is open in one session, another inserts and updates a row under a `lock_timeout` of one second; after both files the
   old rows are unchanged
-- `pnpm db:migrate` and `pnpm db:migrate --target test` run twice, the second time without a change; `pnpm test packages/db`
-  passes
+- `pnpm db:migrate` and `pnpm db:migrate --target test` run twice, the second time without a change
 - `pnpm kpi:k4 --gate` passes, and its reading names 4190 and 4191 as held and applied under load (run it in the background)
 - `node autobuild/steps/tadv-checks.mjs tests packages/db/test/workflow-tables.test.ts
-  packages/db/test/workflow-event-trigger-migration.test.ts` passes
+  packages/db/test/workflow-event-trigger-migration.test.ts packages/db` passes (one run: the two files and the whole package)
 - `C free`, `C scope`, the three `--only` phases pass; last `C save TADVS02A`; the report has `Verify: exit 0 in <s> s`,
   `Rule 14:`, `Provides:`
 
@@ -58,5 +57,6 @@
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. The lock of each statement (`pg_locks`); what an old build does
-with the new check (it never writes `event`); a second run after a failure between the two files.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. The lock of each statement (`pg_locks`); what an old build does with the new check (it never writes
+`event`); a second run after a failure between the two files.

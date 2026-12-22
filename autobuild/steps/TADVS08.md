@@ -25,7 +25,8 @@ Staff see per tenant and day how much of the module is used, in numbers that a k
 
 ## Do not change
 
-- packages/server/test/advertising/reach/cases/**; the tables of TADS and TADI; `usage-sweep.ts`; `usage.ts`.
+- packages/server/test/advertising/reach/cases/**, cases.ts, cases.test.ts; the tables of TADS and TADI; `usage-sweep.ts`;
+  `usage.ts`.
 
 ## Interfaces and what is settled
 
@@ -47,8 +48,8 @@ Staff see per tenant and day how much of the module is used, in numbers that a k
 - `meters.test.ts`: the five tenants of `meters.json` give exactly the expected rows; the job run twice, killed between reading
   and writing, and run after five missed days gives the same rows; the day changes at 00:00 UTC with an injected clock; a tenant
   without `advertising.core` has no row; tenant B's rows stay as they are; `usage.daily` of the staff API shows the metrics
-- `pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/jobs` passes
-- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach` passes
+- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/server/test/isolation/jobs.test.ts
+  packages/server/test/jobs` passes
 - `C needs`, `C scope`, the three `--only` phases pass; last `C save TADVS08`; the report has `Verify: exit 0 in <s> s`,
   `Rule 14:`, `Provides:`
 
@@ -58,5 +59,6 @@ Staff see per tenant and day how much of the module is used, in numbers that a k
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Work out one tenant by hand from its rows; the plan of each
-statement with 10,000 changes of one tenant; whether a change can be counted on two days.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. Work out one tenant by hand from its rows; the plan of each statement with 10,000 changes of one
+tenant; whether a change can be counted on two days.

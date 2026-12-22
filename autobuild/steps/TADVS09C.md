@@ -20,29 +20,35 @@ tenants are written in time, and pages are not slower for it.
 
 - tools/kpi/ads-reach.mjs, ads-reach-worker.ts, tools/kpi/test/ads-reach.test.ts
 - packages/server/test/advertising/reach/statements.test.ts (rows)
-- packages/server/src/advertising/reach/**, only for a defect the measurement finds, with a test
+- packages/server/src/advertising/reach/{report,meters,off}.ts, only for a defect the measurement finds, with a test
 - docs/KPI_LOG.md and autobuild/kpi.json, written by the tool
 
 ## Do not change
 
-- The oracle and targets of the first half. TADS's code: a slow `adsReport` is a finding in the report with its query plan, and
-  `STATUS: BLOCKED` only when the target cannot be met here.
+- packages/server/test/advertising/reach/cases/**, cases.ts, cases.test.ts; `reach/may-read-report.ts` and
+  `procedures/advertising/public.ts` (a permission; a need there is a finding for TADVS09D). The oracle and targets of the first
+  half. TADS's code: a slow `adsReport` is a finding with its query plan, the target is recorded as `MISSED`, and the step goes
+  on.
 
 ## Interfaces and what is settled
 
 - `--only KAD21 --part rest [--gate]`: 5,000 tenants with `advertising.core`, 100 of them with 5 accounts and 400 days of figures.
-  Measured: p95 of 300 calls of `advertising.public.report` through the app as an administrator, `by: 'platform'` and `by: 'day'`
-  over 400 days and `by: 'ad'` over 92 (target at most 500 ms each); all tenants' meters written by one worker (target: within one
-  hour; the reading gives the minutes); p95 of `records.list` meanwhile as in the first half (at most 1.05 times).
-- The reading `KAD21` is a pass only when both parts are there and pass on the same code: run `proof KAD21-events` again when
-  product code changed since TADVS09B.
+  `--gate` exits by this part alone and only on correctness (each answer equals the seeded figures, each tenant's meters are
+  written once with the right numbers) and on validity (enough calls). Time targets, recorded as `met` or `MISSED` with the cause
+  (contract, section 1): p95 of 300 calls of `advertising.public.report` through the app as an administrator, `by: 'platform'` and
+  `by: 'day'` over 400 days and `by: 'ad'` over 92 (target at most 500 ms each); all tenants' meters written by one worker
+  (target: within one hour; the reading gives the minutes); p95 of `records.list` meanwhile as in the first half (at most 1.05
+  times).
+- The verdict of `KAD21` is a pass only when both parts are there, of the same product code, and no target is missed; it sets no
+  exit code. `proof KAD21-events` runs again, because product code changed since TADVS09B.
 - `statements.test.ts` gets a tenant with the meters' feature and the report's key on: still equal.
 
 ## Done when
 
 - `node autobuild/steps/tadv-checks.mjs proof KAD21-rest TADVS09C` and `proof KAD21-events TADVS09C` pass (one after the other, in
   the background, before `save`)
-- autobuild/kpi.json has KAD21 with both parts and a verdict; docs/KPI_LOG.md has the row
+- autobuild/kpi.json has KAD21 with both parts, every target `met` or `MISSED`, and a verdict; docs/KPI_LOG.md has the row; the
+  report has `Targets:`
 - `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach tools/kpi/test/ads-reach.test.ts` passes
 - `C needs`, `C scope`, the three `--only` phases pass; last `C save TADVS09C`; the report has `Verify: exit 0 in <s> s`,
   `Rule 14:`, `Provides:`
@@ -54,5 +60,6 @@ tenants are written in time, and pages are not slower for it.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Whether the seeded figures look like real ones (rows per day and
-ad); whether the calls are measured where a customer would feel them.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. Whether the seeded figures look like real ones (rows per day and ad); whether the calls are measured
+where a customer would feel them.

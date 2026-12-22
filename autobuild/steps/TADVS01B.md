@@ -43,6 +43,10 @@ with its correction. The expected meters of five tenants are worked out by hand 
   TADV does not touch `report.ts`; `ads_platforms` is migration 4117 and has seven rows; the tool is
   `pnpm ads:switch -- <command> --staff <email> --reason <text>`, so our switches become commands of that form and not
   `--events-off`.
+- The chain from the workflow engine into advertising that is known and harmless once TADY is there: `middleware/tenant-state.ts`
+  → `billing/index.ts` → `billing/events.ts` → `advertising/funds/events.ts`. Check that it is so, and that no chain from
+  `workflows/steps/**` or `connectors/call.ts` reaches a module that defines one of the writing functions TADVS05B names; the keys
+  of TADH's five connector types (`google_ads`, `meta_ads`, …) and that each has no operations.
 - For T09A: in `main` or not; `accessContext`, `RequestContext.apiKey`, `ApiPrincipal.kind` and `roleId`, `role-access.ts`; how
   many public procedures the exact list of `public.test.ts` has. For TADI: `tenant.ads_lead_days` in `main` or not (the meter
   `advertising.leads`). For TADY: the two events of the funds.
@@ -55,9 +59,10 @@ with its correction. The expected meters of five tenants are worked out by hand 
 
 - the report has `Names:`, `Differs:`, `In main:` (T09A, TADI, TADY, TADH), `Plan changes needed:` with the brief and the
   corrected sentence, or none
-- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow/test
-  packages/server/test/isolation/advertising-tadv.test.ts` passes
-- `pnpm db:migrate`, `node tools/checks/frozen.mjs` and `pnpm check:contract` pass after the merge
+- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow
+  packages/server/test/workflows packages/server/test/isolation/advertising-tadv.test.ts
+  packages/server/test/isolation/jobs.test.ts` passes
+- `pnpm db:migrate` passes after the merge
 - `C needs`, `C scope`, the three `--only` phases pass; last `C save TADVS01B`; the report has `Verify: exit 0 in <s> s`
 
 ## Out of scope
@@ -66,5 +71,6 @@ with its correction. The expected meters of five tenants are worked out by hand 
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Check ten names yourself, among them every one marked "differs";
-work out two tenants of `meters.json` again; read every line the step joined.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. Check ten names yourself, among them every one marked "differs"; work out two tenants of `meters.json`
+again; read every line the step joined.

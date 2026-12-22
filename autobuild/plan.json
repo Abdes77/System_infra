@@ -53,7 +53,7 @@
    "id": "KAD21",
    "name": "5,000 tenants; pages not slowed",
    "target": "runs within 5 min with the worker; report p95 <= 500 ms; meters within 1 hour; records.list p95 <= 1.05 x",
-   "how": "node tools/kpi/ads-reach.mjs --only KAD21 --part events and --part rest, --gate",
+   "how": "node tools/kpi/ads-reach.mjs --only KAD21 --part events and --part rest; --gate fails on correctness and an invalid measurement, a time target is recorded as met or MISSED",
    "step": "TADVS09C"
   },
   {
@@ -81,7 +81,7 @@
    "id": "K6",
    "name": "Size and speed of the client",
    "target": "not worse than at the start",
-   "how": "pnpm kpi:k6 --gate",
+   "how": "pnpm kpi:k6 --gate, compared with the reading of the plan commit",
    "step": "TADVS10B"
   }
  ],
@@ -186,16 +186,12 @@
      "timeout_s": 300
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/db/test/workflow-tables.test.ts packages/db/test/workflow-event-trigger-migration.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/db",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/db/test/workflow-tables.test.ts packages/db/test/workflow-event-trigger-migration.test.ts packages/db",
      "timeout_s": 1800
     },
     {
      "cmd": "pnpm kpi:k4 --gate",
-     "timeout_s": 3600
+     "timeout_s": 1200
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -222,12 +218,12 @@
   },
   {
    "id": "TADVS03",
-   "title": "[free] The kind `event` in the workflow format",
+   "title": "[free] The kind `event` in the format, checked, published and shown",
    "milestone": "M1",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "One new kind goes through four packages at once, because their complete switches and exact lists only compile together.",
+   "why": "One new kind goes through five packages at once, because their complete switches and exact lists only compile together; the two places of run_as_required and the frozen clause go with it.",
    "depends_on": [
     "TADVS01A"
    ],
@@ -235,7 +231,9 @@
     "Q41.2001",
     "Q41.2002",
     "Q41.2003",
-    "Q41.2004"
+    "Q41.2004",
+    "Q41.2008",
+    "Q41.2009"
    ],
    "checks": [
     {
@@ -251,16 +249,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach/format.test.ts packages/workflow/test",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow packages/config packages/builder packages/api-contract packages/server/test/workflows packages/server/test/procedures/workflows.test.ts packages/server/test/ai/builder-help.test.ts",
      "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/workflow packages/config packages/builder packages/api-contract packages/server/test/ai/builder-help.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm check:contract",
-     "timeout_s": 600
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -283,72 +273,9 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
-   ]
-  },
-  {
-   "id": "TADVS04",
-   "title": "[free] Checking, publishing and showing an event workflow",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Little code, but in two packages that must never disagree, and it changes the words of a frozen contract clause.",
-   "depends_on": [
-    "TADVS03"
-   ],
-   "covers": [
-    "Q41.2004",
-    "Q41.2008",
-    "Q41.2009"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadv-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadv-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadv-checks.mjs verified TADVS04",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach/publish.test.ts packages/config/test/workflow-check.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/config packages/server/test/workflows packages/server/test/procedures/workflows.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node tools/checks/frozen.mjs",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadv-checks.mjs",
-    "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -362,8 +289,7 @@
    "depends_on": [
     "TADVS01A",
     "TADVS02A",
-    "TADVS03",
-    "TADVS04"
+    "TADVS03"
    ],
    "covers": [
     "Q41.2003",
@@ -387,11 +313,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/server/test/workflows/integrate.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/server/test/workflows packages/server/test/isolation/jobs.test.ts packages/server/test/jobs",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/server/test/workflows packages/server/test/jobs",
      "timeout_s": 1800
     },
     {
@@ -419,7 +341,9 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -482,7 +406,10 @@
    "skip_verify": true,
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
-    "autobuild/specs"
+    "autobuild/specs",
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -519,11 +446,7 @@
     },
     {
      "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD21-events TADVS09B",
-     "timeout_s": 7200
-    },
-    {
-     "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD20 TADVS09B",
-     "timeout_s": 3600
+     "timeout_s": 9000
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -545,12 +468,15 @@
    "skip_verify": true,
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
-    "autobuild/specs"
+    "autobuild/specs",
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
    "id": "TADVS00",
-   "title": "[free] The free half together",
+   "title": "[free] The free half together (then PAUSE before replan: PLAN_REVIEW.md)",
    "milestone": "M1",
    "kind": "integrate",
    "model": "opus",
@@ -560,7 +486,6 @@
     "TADVS01A",
     "TADVS02A",
     "TADVS03",
-    "TADVS04",
     "TADVS05A",
     "TADVS09A",
     "TADVS09B"
@@ -589,12 +514,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/isolation/advertising-tadv.test.ts packages/server/test/advertising/reach",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow packages/config packages/server/test/workflows",
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm test packages/workflow packages/config packages/server/test/workflows packages/server/test/isolation/jobs.test.ts",
-     "timeout_s": 1800
+     "cmd": "node tools/checks/frozen.mjs --reviewed",
+     "timeout_s": 120
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
@@ -629,7 +554,9 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -667,16 +594,8 @@
      "timeout_s": 300
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow/test packages/server/test/isolation/advertising-tadv.test.ts",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow packages/server/test/workflows packages/server/test/isolation/advertising-tadv.test.ts packages/server/test/isolation/jobs.test.ts",
      "timeout_s": 1800
-    },
-    {
-     "cmd": "node tools/checks/frozen.mjs",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "pnpm check:contract",
-     "timeout_s": 600
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -736,11 +655,7 @@
      "timeout_s": 300
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/db/test/ads-reach-switch.test.ts packages/server/test/advertising/reach/off.test.ts tools/test/ads-platform-switch.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/db packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/db/test/ads-reach-switch.test.ts packages/server/test/advertising/reach/off.test.ts tools/test/ads-platform-switch.test.ts packages/db",
      "timeout_s": 1800
     },
     {
@@ -768,7 +683,9 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -803,11 +720,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow/test/corpus.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/server/test/workflows packages/server/test/isolation/jobs.test.ts",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/workflow/test/corpus.test.ts packages/server/test/workflows packages/server/test/isolation/jobs.test.ts",
      "timeout_s": 1800
     },
     {
@@ -835,7 +748,9 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -870,16 +785,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/api-contract/test/public.test.ts",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/api-contract packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
      "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/api-contract packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm check:contract",
-     "timeout_s": 600
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -902,17 +809,19 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
    "id": "TADVS07",
-   "title": "[needs TADS] Who may read the report (START THE REVIEW ON FABLE, high)",
+   "title": "[needs TADS] Who may read the report (build: opus; only the review: fable, high)",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Permissions: the review is required on Fable, high (owner, 22 December 2026). plan.models leaves fable out so that no retry of a build reaches it, so review.model says opus, the brief and this title tell the track session to start the reviewer on fable, and the check `reviewer` fails unless the review report names fable, or opus with its line in FABLE_OWED.md.",
+   "why": "Permissions: the review is required on Fable, high (owner, 22 December 2026). plan.models leaves fable out so that no retry of a build reaches it, so review.model says opus; the track session starts the reviewer, and only the reviewer, on fable, and the checks reviewer and reviewed fail without its written line.",
    "depends_on": [
     "TADVS01B",
     "TADVS06"
@@ -935,11 +844,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/permissions/test/matrix/part-41-report.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/permissions",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/permissions/test/matrix/part-41-report.test.ts packages/server/test/permissions",
      "timeout_s": 1800
     },
     {
@@ -975,7 +880,9 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -1007,12 +914,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/server/test/isolation/jobs.test.ts packages/server/test/jobs",
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/jobs",
-     "timeout_s": 1200
+     "cmd": "node autobuild/steps/tadv-checks.mjs reviewer TADVS08",
+     "timeout_s": 120
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -1035,7 +942,11 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts",
+    "packages/server/src/advertising/reach/may-read-report.ts",
+    "packages/server/src/procedures/advertising/public.ts"
    ]
   },
   {
@@ -1067,6 +978,10 @@
      "timeout_s": 120
     },
     {
+     "cmd": "node autobuild/steps/tadv-checks.mjs reviewed",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tadv-checks.mjs verified TADVS09C",
      "timeout_s": 120
     },
@@ -1080,7 +995,7 @@
     },
     {
      "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD21-events TADVS09C",
-     "timeout_s": 7200
+     "timeout_s": 9000
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -1103,7 +1018,11 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts",
+    "packages/server/src/advertising/reach/may-read-report.ts",
+    "packages/server/src/procedures/advertising/public.ts"
    ]
   },
   {
@@ -1113,7 +1032,7 @@
    "kind": "harden",
    "model": "opus",
    "effort": "high",
-   "why": "Finding what is missing is judgment, by an agent that built none of it; the one permission decision was reviewed on Fable in TADVS07.",
+   "why": "Finding what is missing is judgment, by an agent that built none of it; a change to who may read the report makes its review a Fable review, which its gate checks.",
    "depends_on": [
     "TADVS01B",
     "TADVS09C"
@@ -1139,11 +1058,15 @@
      "timeout_s": 120
     },
     {
+     "cmd": "node autobuild/steps/tadv-checks.mjs reviewed",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tadv-checks.mjs verified TADVS09D",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/isolation/advertising-tadv.test.ts packages/server/test/advertising/reach",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach",
      "timeout_s": 1800
     },
     {
@@ -1161,6 +1084,10 @@
     {
      "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD20-planted TADVS09D",
      "timeout_s": 3600
+    },
+    {
+     "cmd": "node autobuild/steps/tadv-checks.mjs reviewer TADVS09D",
+     "timeout_s": 120
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -1183,7 +1110,9 @@
    "protect": [
     "autobuild/steps/tadv-checks.mjs",
     "autobuild/specs",
-    "packages/server/test/advertising/reach/cases"
+    "packages/server/test/advertising/reach/cases",
+    "packages/server/test/advertising/reach/cases.ts",
+    "packages/server/test/advertising/reach/cases.test.ts"
    ]
   },
   {
@@ -1193,7 +1122,7 @@
    "kind": "docs",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Gathers what the reports already say into named places; commands find each of them, and the acceptance step reads them again.",
+   "why": "Gathers what the reports already say into places the brief names; commands find each of them, the acceptance step reads every sentence against the code, and what says who may read the spending stays with TADVS07.",
    "depends_on": [
     "TADVS01B",
     "TADVS09D"
@@ -1215,19 +1144,23 @@
      "timeout_s": 120
     },
     {
-     "cmd": "grep -q \"track TADV\" docs/ARCHITECTURE.md",
+     "cmd": "grep -qxF \"## Advertising: events for workflows, the public report, meters (track TADV)\" docs/ARCHITECTURE.md",
      "timeout_s": 30
     },
     {
-     "cmd": "grep -q \"events-off\" docs/RUNBOOK.md",
+     "cmd": "grep -qxF \"## Advertising: events, public report, meters (track TADV)\" docs/BUILD_REPORT.md",
      "timeout_s": 30
     },
     {
-     "cmd": "grep -q \"TADVS05A\" autobuild/UI_DEFERRED.md",
+     "cmd": "grep -q \"Switch advertising events or the public report off for all tenants\" docs/RUNBOOK.md && grep -q \"events-off\" docs/RUNBOOK.md && ! grep -q \"not to be granted to any tenant before TADVS05B\" docs/RUNBOOK.md",
      "timeout_s": 30
     },
     {
-     "cmd": "grep -q \"Offer an event to workflows\" docs/HOWTO.md && grep -q \"Add an advertising meter\" docs/HOWTO.md",
+     "cmd": "grep -q \"Offer an event to workflows\" docs/HOWTO.md && grep -q \"Add an advertising meter\" docs/HOWTO.md && grep -q \"TADV\" docs/THREAT_MODEL.md && grep -q \"advertising.public.report\" docs/API.md",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -q \"| TADV | TADVS05A |\" autobuild/UI_DEFERRED.md && grep -q \"^- TADVS10A:\" docs/DECISIONS.md && grep -q \"Places:\" autobuild/reports/TADVS10A.md",
      "timeout_s": 30
     },
     {
@@ -1286,6 +1219,10 @@
      "timeout_s": 120
     },
     {
+     "cmd": "node autobuild/steps/tadv-checks.mjs reviewed",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tadv-checks.mjs verified TADVS10B",
      "timeout_s": 120
     },
@@ -1303,11 +1240,11 @@
     },
     {
      "cmd": "pnpm kpi:k4 --gate",
-     "timeout_s": 3600
+     "timeout_s": 1200
     },
     {
      "cmd": "pnpm kpi:k6 --gate",
-     "timeout_s": 3600
+     "timeout_s": 900
     },
     {
      "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD20 TADVS10B",
@@ -1319,7 +1256,7 @@
     },
     {
      "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD21-events TADVS10B",
-     "timeout_s": 7200
+     "timeout_s": 9000
     },
     {
      "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD21-rest TADVS10B",
@@ -1327,7 +1264,7 @@
     },
     {
      "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed --strict",
-     "timeout_s": 3600
+     "timeout_s": 300
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",

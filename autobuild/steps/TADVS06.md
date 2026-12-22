@@ -24,7 +24,8 @@ numbers of the app's own report and nothing else, and refuses everybody until TA
 ## Owns
 
 - packages/api-contract/src/contract/advertising/public.ts (new) and one line in its index; packages/config/src/features.ts (the
-  key `advertising.public`)
+  key `advertising.public`) and its entry in the exact list of packages/api-contract/test/contract.test.ts
+- packages/server/test/billing-stage/matrix.test.ts: `advertising.public.report` joins the list `reads`
 - packages/server/src/procedures/advertising/public.ts, packages/server/src/advertising/reach/report.ts (new), one line in the
   index of the procedures
 - packages/api-contract/openapi/v1.json (by `pnpm api:openapi`), packages/api-contract/test/public.test.ts, docs/API.md
@@ -32,8 +33,8 @@ numbers of the app's own report and nothing else, and refuses everybody until TA
 
 ## Do not change
 
-- `report/report.ts` (TADS gives `platform` with every row; if TADVS01B found it missing, that one member may be added). The rule
-  of the check `public-api`.
+- packages/server/test/advertising/reach/cases/**, cases.ts, cases.test.ts. `report/report.ts` (TADS gives `platform` with every
+  row; if TADVS01B found it missing, that one member may be added). The rule of the check `public-api`.
 
 ## Interfaces and what is settled
 
@@ -60,14 +61,12 @@ numbers of the app's own report and nothing else, and refuses everybody until TA
   `advertising.results` row by row for every `by` within the limits; 401 and 93 days, days that do not exist and `from > to` are
   refused; 2,001 ads are cut to 2,000 with `truncated`, the order is as said; no account number, budget, limit, change, plan or
   person in any answer; 1,000 calls make no outgoing request; everybody is refused; the answers with a key off and with the switch
-  off are the same
+  off (through the seam of `reach/off.ts`) are the same
 - a test proves that no other procedure of the module `advertising` has `publicApi`
-- `pnpm check:contract`, `pnpm check` (`public-api`), `pnpm test packages/api-contract packages/server/test/billing-stage
-  packages/server/test/isolation/procedures.test.ts` pass
-- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/api-contract/test/public.test.ts`
-  passes
-- `C needs`, `C scope`, the three `--only` phases pass; last `C save TADVS06`; the report has `Verify: exit 0 in <s> s`,
-  `Rule 14:`, `Provides:`
+- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/api-contract
+  packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts` passes (one run)
+- `C needs`, `C scope`, the three `--only` phases pass (`check` holds `public-api` and the contract); last `C save TADVS06`; the
+  report has `Verify: exit 0 in <s> s`, `Rule 14:`, `Provides:`
 
 ## Out of scope
 
@@ -75,5 +74,6 @@ numbers of the app's own report and nothing else, and refuses everybody until TA
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Every published member: can it be kept for 365 days? Compare one
-view with the database by hand. Call it as an administrator: refused.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. Every published member: can it be kept for 365 days? Compare one view with the database by hand. Call
+it as an administrator: refused.

@@ -15,7 +15,8 @@ and may not change them.
 - autobuild/steps/TADV-contract.md (all of it; section 4 has the names)
 - packages/workflow/src/types.ts, schema.ts, tree.ts lines 1 to 80 (how a wrong shape becomes a path and a code)
 - packages/workflow/test/corpus/trigger-webhook.valid.json and trigger-webhook.repeated-input.json (the form of an example)
-- packages/server/src/workflows/runs.ts lines 1 to 85 and 370 to 425 (`SkipReason`, the order of refusals)
+- packages/server/src/workflows/runs.ts lines 1 to 85 and 370 to 425 (`SkipReason`, the order of refusals);
+  packages/server/src/middleware/rpc.ts lines 255 to 330
 
 ## Owns
 
@@ -42,14 +43,18 @@ and may not change them.
   does not hold, names a missing member; a payload with members nobody listed (an amount, a name, an address, a platform's
   message, each a mark that must be found nowhere); a member that is a number, null, an object; a text of 250 characters cut to
   200, one whose 200th character is an emoji (characters are code points); the key off, `workflows.core` off (nothing is written);
-  a disabled workflow; stages `active`, `restricted` and `shut` (`read_only`); the month's runs used up (`limit`); the same event
-  delivered twice (one run).
-- `report-readers.json`: a list of `{ id, about, caller, grant, features, stage, off, expect }`. `caller` is `person`,
-  `person_of_other_tenant`, `api_key`, `other_credential`, `no_access`; `grant` says whether the person's or role's
-  `config.edit.workflows` is held now; `expect` is `report`, `empty`, `forbidden`, `feature_off`, `unauthenticated` or `locked`.
-  The order of the answers is the table of Q41.2011: feature or switch first, then the right, then the data. Worked out by hand
-  for at least 24 cases, among them: a role that lost the grant a second ago; the invented kind of credential whose role holds the
-  grant (`forbidden`); a key whose role is gone; the read-only stage `restricted`, where a read still answers; `shut`. Nothing in
+  a disabled workflow; stages `active`, `restricted` and `shut` (`read_only`); the month's runs used up (`limit`); a workflow
+  whose published `topic` or `where` changed between the match and the start (`disabled`); the same event delivered twice (one
+  run).
+- `report-readers.json`: a list of `{ id, about, caller, grant, access, features, stage, off, expect }`. `caller` is `person`,
+  `person_of_other_tenant`, `api_key`, `other_credential`, `nobody`; `access` is `built` or `missing`; `grant` says whether the
+  person's or role's `config.edit.workflows` is held now; `expect` is `report`, `empty`, `forbidden`, `feature_off`,
+  `unauthenticated` or `locked`. **The order of the answers** is that of the request path (packages/server/src/middleware/rpc.ts
+  lines 255 to 330) with the table of Q41.2011 after it: signed in or a valid credential, a member of this tenant, the billing
+  stage (`shut` gives `locked`), the feature, the switch, the right, the data. Worked out by hand for at least 24 cases, among
+  them: a role that lost the grant a second ago; the invented kind of credential whose role holds the grant (`forbidden`); a key
+  whose role is gone; a key whose role holds the grant while its access was never built (`forbidden`); the read-only stage
+  `restricted`, where a read still answers; `shut` with the feature off and `shut` without the right (both `locked`). Nothing in
   it names a table or a function.
 - `cases.ts` exports the three lists with types and a function per list that fails on an unknown member, a repeated id or an empty
   `about`. It imports nothing of the product but types that exist.
@@ -64,9 +69,10 @@ and may not change them.
 
 ## Out of scope
 
-- The expected meters (TADVS01B, when the tables are known). Running the cases (TADVS03, 04, 05A, 07).
+- The expected meters (TADVS01B, when the tables are known). Running the cases (TADVS03, 05A, 07).
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Work out ten cases again from the requirements without looking at
-`expect`, among them all of `other_credential`; a missing case is a finding.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. Work out ten cases again from the requirements without looking at `expect`, among them all of
+`other_credential`; a missing case is a finding.

@@ -19,21 +19,25 @@ Who offers the next event, adds a meter, runs the system or asks who can read a 
 
 ## Owns
 
-- docs/{WORKFLOWS,HOWTO,ARCHITECTURE,RUNBOOK,DECISIONS,BUILD_REPORT,THREAT_MODEL,API}.md: added sections and lines of this track;
+- docs/{WORKFLOWS,HOWTO,ARCHITECTURE,RUNBOOK,DECISIONS,BUILD_REPORT}.md: added sections and lines of this track;
   autobuild/UI_DEFERRED.md: one row
 
 ## Do not change
 
-- Code. What other tracks wrote. docs/HUMAN_TODO.md: the owner has nothing to do. docs/design/**.
+- Code. What other tracks wrote. docs/HUMAN_TODO.md: the owner has nothing to do. docs/design/**. docs/API.md and
+  docs/THREAT_MODEL.md: who may read the spending was written and reviewed in TADVS07; a wrong sentence there goes into the
+  report.
 
 ## Interfaces and what is settled
 
-- ARCHITECTURE: a last section "Advertising: events for workflows, the public report, meters (track TADV)": the seven files, the
-  path of an event to a run, who may read the report, what a meter promises, the two switches.
-- RUNBOOK: "Switch advertising events or the public report off for all tenants": the commands as the tool has them, that it takes
-  up to 30 seconds, that events of that time are not made up for.
-- BUILD_REPORT: what the track gives, without the readings (TADVS10B adds them); what is not there: keys when T09A is not in
-  `main`, the meter `advertising.leads` when TADI is not.
+- ARCHITECTURE: a last section with exactly the heading
+  `## Advertising: events for workflows, the public report, meters (track TADV)`: the seven files, the path of an event to a run,
+  who may read the report, what a meter promises, the two switches.
+- RUNBOOK: a section with exactly the title "Switch advertising events or the public report off for all tenants": the commands as
+  the tool has them, that it takes up to 30 seconds, that events of that time are not made up for.
+- BUILD_REPORT: a section with exactly the heading `## Advertising: events, public report, meters (track TADV)`: what the track
+  gives, without the readings (TADVS10B adds them); what is not there: keys when T09A is not in `main`, the meter
+  `advertising.leads` when TADI is not.
 - DECISIONS: the ten decisions of the spec, one line each, and those of the plan (autobuild/PLAN_REVIEW.md, "Differences from the
   spec").
 - UI_DEFERRED: the row of the spec's table "Screens for later"; the step is TADVS05A.
@@ -43,8 +47,9 @@ Who offers the next event, adds a meter, runs the system or asks who can read a 
 ## Done when
 
 - the report has `Places:` with every document of Q41.2035 and the heading or line it got
-- `grep -c "track TADV" docs/ARCHITECTURE.md`, `grep -n "events-off" docs/RUNBOOK.md`,
-  `grep -n "TADVS05A" autobuild/UI_DEFERRED.md` find them; `pnpm test packages/workflow/test/corpus.test.ts` passes
+- the gate finds the three headings above, `events-off` in docs/RUNBOOK.md, the row `| TADV | TADVS05A |` in
+  autobuild/UI_DEFERRED.md, the lines `- TADVS10A:` in docs/DECISIONS.md, this track in docs/THREAT_MODEL.md and docs/API.md, and
+  `Places:` in the report; `node autobuild/steps/tadv-checks.mjs tests packages/workflow/test/corpus.test.ts` passes
 - `C needs`, `C clean`, `C scope` and the three `--only` phases pass (no code changed, so no full run)
 
 ## Out of scope

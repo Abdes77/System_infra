@@ -1,4 +1,4 @@
-# TADVS07 · [needs TADS] Who may read the report (reviewed on Fable)
+# TADVS07 · [needs TADS] Who may read the report (build: opus; only the review: fable, high)
 
 - Mark: needs TADS. T09A may be in `main` or not; both cases are settled below.
 - Requirements: Q41.2011, 2031. Print them: `node autobuild/steps/tadv-checks.mjs req Q41.2011 Q41.2031`
@@ -30,8 +30,8 @@ function, before anything is read. Everybody else is refused, also a kind of cal
 
 ## Do not change
 
-- packages/server/test/advertising/reach/cases/** (TADVS01A). `holdsGrant`, `withAccess`, the middleware, anything of T09A.
-  docs/design/** (rule of the run): see below.
+- packages/server/test/advertising/reach/cases/**, cases.ts, cases.test.ts (TADVS01A). `holdsGrant`, `withAccess`, the middleware,
+  anything of T09A. docs/design/** (rule of the run): see below.
 
 ## Interfaces and what is settled
 
@@ -39,9 +39,10 @@ function, before anything is read. Everybody else is refused, also a kind of cal
 - `mayReadReport(ctx: RequestContext): Promise<boolean>`; it answers true in two cases only and ends with `return false`:
   1. a signed-in person: `ctx.user` and `ctx.session` are there, there is no key, the access is built (`ctx.policy`), and
      `await holdsGrant(ctx, 'config.edit.workflows')`. The `await` is proven by the refusal test: a promise alone is always true;
-  2. a key of a tenant: `ctx.apiKey?.kind === 'api_key'` and no person; the role `ctx.apiKey.roleId` is read from the published
-     configuration **at this call**, and `grantsOf(rolesOf(effective, [roleId]))` holds the same grant. The raw `body.grants` is
-     never read; a role that is gone gives false.
+  2. a key of a tenant: `ctx.apiKey?.kind === 'api_key'`, no person, and the access is built (`ctx.tenant`, `ctx.db`,
+     `ctx.policy`); the role `ctx.apiKey.roleId` is read from the published configuration **at this call**, and
+     `grantsOf(rolesOf(effective, [roleId]))` holds the same grant. The raw `body.grants` is never read; a role that is gone gives
+     false.
   A context with both a person and a key, or with neither, is refused.
 - **T09A is not in `main`:** `RequestContext` has no `apiKey`. Then only case 1 is built, a plain `return false` refuses all
   others, the key cases of the file run against the function with a made-up context where the type allows it and are otherwise
@@ -62,11 +63,10 @@ function, before anything is read. Everybody else is refused, also a kind of cal
   for each group of Q41.2031 (the person, another tenant's member, the key with and without the grant, the invented kind, the role
   that lost it a second ago, the read-only stage) and its oracle is written from the table, not from the code
 - `may-read-report.test.ts` also: a member without the grant is refused through the ordinary address of the app; a preview as a
-  role gives and takes nothing
-- `pnpm kpi:k2 --gate` and `pnpm kpi:k1 --gate` pass; `pnpm test packages/server/test/isolation/procedures.test.ts
-  packages/server/test/permissions` passes
+  role gives and takes nothing; a key whose role holds the grant while the access was not built is refused by the function itself
+- `pnpm kpi:k2 --gate` and `pnpm kpi:k1 --gate` pass (they hold the matrix folder and packages/server/test/isolation)
 - `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach
-  packages/permissions/test/matrix/part-41-report.test.ts` passes
+  packages/permissions/test/matrix/part-41-report.test.ts packages/server/test/permissions` passes
 - `C needs`, `C scope`, the three `--only` phases pass; last `C save TADVS07`; the report has `Verify: exit 0 in <s> s`,
   `Rule 14:`, `Provides:`, `For the chain session:`
 
@@ -76,13 +76,23 @@ function, before anything is read. Everybody else is refused, also a kind of cal
 
 ## Review: on Fable, high effort
 
-Required by the owner's rule of 22 December 2026 (permissions). The plan cannot name `fable` in `plan.json` without letting a
-retry of a build run on it, so `ab.mjs` prints `opus`: **the track session starts this reviewer with the model `fable`, effort
-`high`**, and changes nothing else of the printed action. Only when the account's Fable usage of the week is above 70 % does it
-run on `opus`, and the reviewer then adds at the end of autobuild/FABLE_OWED.md:
-`| TADV | TADVS07 | independent review of who may read the advertising report (permissions; done on Opus at high) | git log --oneline --grep '^TADVS07' |`
+**Required.** The owner's rule of 22 December 2026 (`autobuild/COORDINATION.md`, section 13, of the owner's plan) asks for Fable
+at high effort for "the independent review, before the merge, of a change to tenant isolation, sign-in or permissions". For this
+review it replaces `autobuild/CHAIN.md` "Fable reviews wait for the owner", `autobuild/CHAIN_C.md` difference 4 and the line
+"never on Fable" of `autobuild/CHAIN_E.md`, as the chain session's start message of this track says.
 
-The reviewer did not see the work. The review report has a line that is exactly `Reviewed on: fable, high` (or
-`Reviewed on: opus, high`), the model it really ran on; the gate asks for it. Work out the table again before reading the code;
-then look for: a promise taken for an answer; a caller with both or neither identity; a role read from a draft, a preview or a
-cache; a difference in answers that tells a refused caller whether the tenant advertises; what a new kind of credential would get.
+- `plan.json` cannot name `fable` without letting a retry of a build run on it, so `ab.mjs` prints `opus`. **For the review, and
+  only for the review, the track session starts the agent on `fable`, effort `high`.** The build stays on the printed model.
+- Only when the account's Fable usage of the week is 70 % or more does the review run on `opus`. The track session then gives the
+  reviewer the reading, and the reviewer adds this line at the end of autobuild/FABLE_OWED.md; without a reading of 70 or more the
+  gate fails:
+  `| TADV | TADVS07 | independent review of who may read the advertising report (permissions; done on Opus at high; Fable usage: <reading> %) | git log --oneline --grep '^TADVS07' |`
+- The review report has a line that is exactly `Reviewed on: fable, high` or `Reviewed on: opus, high`: the model you really run
+  on. Later gates (`C reviewed`) read it again, also when this review was dropped.
+
+**For the reviewer.** You did not see the work. Run only `node autobuild/steps/tadv-checks.mjs tests
+packages/server/test/advertising/reach/may-read-report.test.ts
+packages/permissions/test/matrix/part-41-report.test.ts`; the gate runs everything else after you, and you never run `pnpm verify`
+(this replaces rule 4 of your rules and point 4 of your prompt). Work out the table again before reading the code; then look for:
+a promise taken for an answer; a caller with both or neither identity; a role read from a draft, a preview or a cache; a
+difference in answers that tells a refused caller whether the tenant advertises; what a new kind of credential would get.

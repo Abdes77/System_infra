@@ -7,9 +7,11 @@
 // tests <path>...        vitest runs these files or folders: each exists and ran, nothing failed, nothing skipped
 // save <step>            (builder) the full `pnpm verify` to its end, recorded with a hash of all code
 // verified <step>        that record says exit 0 and is of the code as it is now (or as the reviewer left it)
-// proof <name> <step>    a long measurement (KAD20, KAD20-planted, KAD21-events, KAD21-rest): a recorded run on exactly
-//                        this code counts, else it runs now and is recorded
-// reviewer <step>        after the review: it ran on Fable, or on Opus with a line in autobuild/FABLE_OWED.md
+// proof <name> <step>    a long measurement (KAD20, KAD20-planted, KAD21-events, KAD21-rest): a recorded run on the same
+//                        product source, migrations and tool counts (tests do not), else it runs now and is recorded
+// reviewer <step>        after the review of a step that changed who may read the report: it ran on Fable, or on Opus with
+//                        the usage reading (70 % or more) in a line of autobuild/FABLE_OWED.md
+// reviewed               the same of every step committed so far, whatever step runs now; a dropped review fails
 // clean                  no file outside autobuild/archive was deleted since origin/main
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -22,7 +24,7 @@ const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
 const json = (f) => { try { return JSON.parse(read(f)); } catch { return null; } };
 const lines = (t) => t.split('\n').filter(Boolean);
 const REPORTS = 'autobuild/reports';
-const STEP = /^TADVS\d\d[A-Z]?$/;
+const STEP = /^TADVS\d\d[A-Za-z0-9]*$/;
 const git = (args, env = {}) => {
   const r = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
@@ -59,6 +61,8 @@ const tree = () => {
 /** The same of the last commit: during a review, the build that passed. */
 const committed = () => Object.fromEntries(lines(git(['ls-tree', '-r', 'HEAD', '--', ...CODE])).filter((l) => !l.endsWith('.md'))
   .map((l) => { const [meta, f] = l.split('\t'); return [f, meta.split(' ')[2]]; }));
+/** What a measurement depends on: product source, migrations and its tool; no test and no document. */
+const measured = () => Object.fromEntries(Object.entries(tree()).filter(([f]) => /^packages\/([^/]+\/src|db\/migrations)\/|^tools\/kpi\/ads-reach/.test(f)));
 const hashOf = (files) => createHash('sha256').update(JSON.stringify(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)))).digest('hex');
 /** `a` and `b` are two results of `tree`: the files that differ. */
 const differ = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f]).sort();
@@ -78,6 +82,20 @@ const PROOFS = {
   'KAD21-events': `${KPI} KAD21 --part events --gate`, 'KAD21-rest': `${KPI} KAD21 --part rest --gate`,
 };
 
+// The function that decides who may read the report, and the handler that asks it. The rule holds from the commit that brings
+// the function on, for every step that changes one of the two, also one a rescue split off.
+const DECIDES = 'packages/server/src/advertising/reach/may-read-report.ts';
+const PERMISSION = [DECIDES, 'packages/server/src/procedures/advertising/public.ts'];
+/** What is wrong with the review of a step that changed a permission. */
+const checkReview = (step) => {
+  const found = /^Reviewed on: (fable|opus), high\s*$/m.exec(read(`${REPORTS}/${step}.review.md`))?.[1];
+  need(found, `the review report of ${step} lacks the line "Reviewed on: fable, high"`);
+  if (found !== 'opus') return;
+  const usage = lines(read('autobuild/FABLE_OWED.md')).filter((l) => l.startsWith(`| TADV | ${step} |`))
+    .map((l) => /Fable usage: (\d+(?:\.\d+)?) %/.exec(l)?.[1]).find(Boolean);
+  need(Number(usage) >= 70, `${step} was reviewed on Opus, which is allowed only from 70 % of the week's Fable usage on: autobuild/FABLE_OWED.md needs a line "| TADV | ${step} | ..." with "Fable usage: <70 or more> %" (reading: ${usage ?? 'none'})`);
+};
+
 const commands = {
   req(...ids) {
     const text = read('autobuild/SPEC.md');
@@ -89,15 +107,21 @@ const commands = {
     }
   },
   free() {
+    // A word that the same file has in origin/main came with a merge of main and is not ours.
+    const foreign = /@erp\/ads\b|\bads_[a-z]\w*|\badsReport\b|\bfeature:\s*'advertising\.(?!workflows')[^']*'|'advertising\.(?:core|public)'|\bTAD[A-UW-Z]\b/g;
     for (const f of changed().filter((x) => /\.(ts|tsx|mjs|sql)$/.test(x) && !/^(autobuild|docs)\//.test(x) && existsSync(x))) {
-      const hit = /@erp\/ads\b|\bads_[a-z]\w*|\badsReport\b|\bfeature:\s*'advertising\.(?!workflows')|'advertising\.(core|public)'|\bTAD[A-UW-Z]\b/.exec(read(f));
-      need(!hit, `${f} names "${hit?.[0]}", which is not in main: a free step may not`);
+      const main = spawnSync('git', ['show', `origin/main:${f}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout ?? '';
+      const hits = [...new Set((read(f).match(foreign) ?? []).filter((w) => !main.includes(w)))];
+      need(hits.length === 0, `${f} names ${hits.join(', ')}, which is not in main: a free step may not`);
     }
   },
   needs() {
     need(inMain('adsReport', 'packages/server/src/advertising'), 'adsReport is not in origin/main and this checkout: TADS is not merged here, so this step may not start');
     need(inMain('ads_platforms', 'packages/db/migrations/platform'), 'the table platform.ads_platforms is not in origin/main and this checkout');
     need(inMain("'advertising.core'", 'packages/config/src/features.ts'), 'the feature key advertising.core is not in origin/main and this checkout');
+    // The first two come from free steps of TADS: its later half must be there too.
+    need(inMain('advertising.limit.near', 'packages/server/src/advertising'), 'nothing in origin/main writes the event advertising.limit.near: only a part of TADS is merged');
+    need(inMain('results:', 'packages/api-contract/src/contract/advertising'), 'the procedure advertising.results is not in origin/main: only a part of TADS is merged');
   },
   scope() { for (const f of changed()) need(!NEVER.some((re) => re.test(f)), `${f} is not a file this track may change`); },
   tests(...paths) {
@@ -148,23 +172,41 @@ const commands = {
   proof(name, step) {
     if (!Object.hasOwn(PROOFS, name ?? '') || !STEP.test(step ?? '')) throw new Error(`proof ${Object.keys(PROOFS).join('|')} <step id>`);
     const file = `${REPORTS}/proof/${name}.json`;
-    const hash = hashOf(tree());
+    const hash = hashOf(measured());
     const old = json(file);
-    if (old?.name === name && old.exit === 0 && old.hash === hash) { console.log(`${name}: exit 0 in ${old.seconds} s, recorded ${old.at} in ${old.step} on exactly this code`); return; }
+    if (old?.name === name && old.exit === 0 && old.hash === hash) { console.log(`${name}: exit 0 in ${old.seconds} s, recorded ${old.at} in ${old.step} on the same product code`); return; }
     const at = Date.now();
     const r = spawnSync('sh', ['-c', PROOFS[name]], { stdio: 'inherit' });
     const seconds = Math.round((Date.now() - at) / 1000);
     need(r.status === 0, `${PROOFS[name]} ended with ${r.status} after ${seconds} s`);
-    need(hashOf(tree()) === hash, 'code changed while it ran: run it again');
+    need(hashOf(measured()) === hash, 'code changed while it ran: run it again');
     if (bad.length) return;
     mkdirSync(`${REPORTS}/proof`, { recursive: true });
     writeFileSync(file, `${JSON.stringify({ name, step, at: new Date(at).toISOString(), exit: 0, seconds, hash })}\n`);
   },
   reviewer(step) {
-    if (current().id !== step || current().phase !== 'review') { console.log(`reviewer ${step}: asked for after the review`); return; }
-    const on = /^Reviewed on: (fable|opus), high\s*$/m.exec(read(`${REPORTS}/${step}.review.md`))?.[1];
-    need(on, `the review report of ${step} lacks the line "Reviewed on: fable, high"`);
-    if (on === 'opus') need(lines(read('autobuild/FABLE_OWED.md')).some((l) => l.startsWith(`| TADV | ${step} |`)), `${step} was reviewed on Opus and autobuild/FABLE_OWED.md has no line "| TADV | ${step} | ..."`);
+    const c = current();
+    if (c.id !== step || c.phase !== 'review') { console.log(`reviewer ${step}: asked for after the review`); return; }
+    const touched = c.base && existsSync(DECIDES) ? lines(git(['diff', '--name-only', c.base, '--', ...PERMISSION])) : [];
+    if (touched.length === 0 && step !== 'TADVS07') { console.log(`reviewer ${step}: no permission changed`); return; }
+    checkReview(step);
+  },
+  reviewed() {
+    const steps = new Set();
+    let from = false;
+    let step;
+    for (const line of lines(git(['log', '--reverse', '--first-parent', '--no-merges', '--format=commit %s', '--name-only', '--', ...PERMISSION]))) {
+      if (line.startsWith('commit ')) { step = /^commit (TADVS\w+): /.exec(line)?.[1]; continue; }
+      from ||= line === DECIDES;
+      if (from && step) steps.add(step);
+    }
+    need(steps.size > 0, `no step has committed ${DECIDES}`);
+    for (const id of steps) {
+      if (id === current().id) continue;
+      need(json('autobuild/state.json')?.steps?.[id]?.review === 'applied', `${id} changed who may read the report and its review was not applied`);
+      checkReview(id);
+    }
+    console.log(`permission changes: ${[...steps].join(', ') || 'none'}`);
   },
   clean() {
     const gone = git(['diff', '--name-status', '--diff-filter=D', 'origin/main...HEAD', '--', '.', ':!autobuild/archive']).trim();

@@ -25,8 +25,9 @@ the workers are killed a hundred times; and it proves that it would notice if th
 
 ## Do not change
 
-- Product code, unless the measurement finds a defect: then mend it at the cause, with a test in
-  packages/server/test/advertising/reach/, and say so. No switch for a fault in product code.
+- packages/server/test/advertising/reach/cases/**, cases.ts, cases.test.ts. Product code, unless the measurement finds a defect:
+  then mend it at the cause, with a test in packages/server/test/advertising/reach/, and say so. No switch for a fault in product
+  code.
 
 ## Interfaces and what is settled
 
@@ -46,8 +47,12 @@ the workers are killed a hundred times; and it proves that it would notice if th
 - Planted faults, in the worker file of the tool only: it defines the job `workflows.event-trigger` itself before
   `registerServerJobs()`, which then leaves the name alone. `key_without_event`: the trigger key is made without the event's id
   (runs missing). `commit_after_start`: `startRun` with `tx: null`, then the job's commit (the audit count). A planted run uses at
-  most 1,000 events and stops at the first detection; it records no reading. `--plant all --gate` exits 0 only when every fault
-  was found.
+  most 1,000 events and stops at the first detection once its kills are counted; it records no reading. `--plant all --gate` exits
+  0 only when every fault was found.
+- **A planted fault must be hit, not hoped for.** The planted job of `commit_after_start` sleeps 30 to 200 ms, drawn from the
+  seed, between its two commits (as the probes of `jobs-worker.ts` do), and the tool kills inside that time. The planted run
+  counts the kills that landed there and is refused as no measurement below 5; it goes on until it has them, whatever it found
+  before.
 - Repeatable: the seed is in the reading; `--seed` gives the same events, workflows and kill times.
 
 ## Done when
@@ -68,5 +73,6 @@ the workers are killed a hundred times; and it proves that it would notice if th
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Plant a third fault of your own (for example a `where` that is
-ignored) in a copy of the worker and see it found; check that a kill hits open work.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. Plant a third fault of your own (for example a `where` that is ignored) in a copy of the worker and see
+it found; check that a kill hits open work.

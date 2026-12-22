@@ -12,8 +12,7 @@ and to falsify a meter, and what it found is mended at its cause.
 ## Read
 
 - autobuild/steps/TADV-contract.md; docs/design/part-41.md section 10.1 (the row of TADV) and A2 (line 514)
-- the combined diff: `git diff $(git log --format=%H --grep='^autobuild: plan for erp-final-TADV' | tail -1) HEAD -- packages
-  tools`, read in parts, without what the merge of `main` brought
+- this track's own changes, without what a merge of `main` brought: `git diff origin/main...HEAD -- packages tools`, read in parts
 - packages/server/test/isolation/advertising-tadv.test.ts; packages/permissions/test/matrix/part-41-report.test.ts;
   autobuild/reports/TADVS07.review.md
 - docs/THREAT_MODEL.md, the section of this track
@@ -25,8 +24,9 @@ and to falsify a meter, and what it found is mended at its cause.
 
 ## Do not change
 
-- packages/server/test/advertising/reach/cases/**; `may-read-report.ts` but for a defect: then the step's report says so on a line
-  `Permissions changed:` and the change gets the same review as TADVS07 (see "Review").
+- packages/server/test/advertising/reach/cases/**, cases.ts, cases.test.ts; `reach/may-read-report.ts` and
+  `procedures/advertising/public.ts` but for a defect: then the step's report says so on a line `Permissions changed:` and the
+  review of this step is one of permissions (see "Review").
 
 ## Interfaces and what is settled
 
@@ -42,9 +42,9 @@ and to falsify a meter, and what it found is mended at its cause.
 
 ## Done when
 
-- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/isolation/advertising-tadv.test.ts
-  packages/server/test/advertising/reach` passes
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass; `proof KAD20 TADVS09D` and `proof KAD20-planted TADVS09D` pass
+- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach` passes; `C reviewed` passes;
+  `pnpm kpi:k1 --gate` (it holds packages/server/test/isolation/advertising-tadv.test.ts) and `pnpm kpi:k2 --gate` pass;
+  `proof KAD20 TADVS09D` and `proof KAD20-planted TADVS09D` pass
 - the report has `Attacks:` (each with its result) and `Mended:` (or none)
 - `C needs`, `C clean`, `C scope`, the three `--only` phases pass; last `C save TADVS09D`; the report has
   `Verify: exit 0 in <s> s`, `Rule 14:`, `Provides:`
@@ -55,5 +55,7 @@ and to falsify a meter, and what it found is mended at its cause.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Five attacks of your own. If the report has `Permissions changed:`,
-the track session starts this reviewer on Fable at high effort, as the brief of TADVS07 says.
+By an agent that did not see the work, on Opus at high effort. It does not run `pnpm verify`; this replaces rule 4 of its rules
+and point 4 of its prompt. Five attacks of your own. If one of the two permission files changed (`Permissions changed:`), the
+track session starts this reviewer on Fable at high effort, by the section "Review" of autobuild/steps/TADVS07.md, and the review
+report has its line `Reviewed on:`; the gate asks for it (`C reviewer TADVS09D`).
