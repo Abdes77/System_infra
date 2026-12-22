@@ -131,7 +131,7 @@ const num = (v: unknown): number => {
 };
 
 /** Runs `fn` over `items`, at most `limit` at once; results in the order of `items`. */
-async function mapLimit<T, R>(
+export async function mapLimit<T, R>(
   items: readonly T[],
   limit: number,
   fn: (item: T) => Promise<R>,
