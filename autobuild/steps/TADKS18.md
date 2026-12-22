@@ -10,11 +10,11 @@ Design 10.1 asks for exactly this before the track is merged.
 
 - autobuild/steps/TADK-common.md
 - docs/design/part-41.md lines 146 to 340 (section 4), 1939 to 2042
-- autobuild/SPEC.md lines 217 to 542 and 685 to 736; lines 591 to 609 (what must hold)
+- autobuild/SPEC.md lines 217 to 601 and 751 to 802; lines 654 to 673 (what must hold)
 - packages/ads/src/index.ts and the comments of the exported functions
 - the vendors' pages in `CAPABILITIES[...].sources`
 
-**Do not open, before your own proof has run:** `packages/ads/test/kad1/**`, `packages/ads/src/simulate/**`,
+**Do not open, before your own proof has run:** the test files `packages/ads/test/months.test.ts` and `packages/ads/test/kad1/**`, `packages/ads/src/simulate/**`,
 `packages/ads/test/reference/**`, and the reports and reviews of TADKS09 and TADKS15 to TADKS17B. Say in
 the report that you kept to it (`Not opened: `). Afterwards you may read everything.
 
@@ -40,7 +40,8 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
   `guardChanges`, `itemAfter`, `worstCase`, `watchSpend`, `largestDaily`, `largestBudget`, `largestMovableDaily`,
   `fundedUntil`
   as a server would. It checks at least: no month over the account limit or the total, managed
-  spending never over the funds, each compared with the last allowed raise (Q41.129). To show that it
+  spending never over the funds, the total summed for each calendar month over every account's own month, also of those that
+  have left it, each compared with the last allowed raise (Q41.129). To show that it
   can see, it must find a violation when the guard's next-month check and when its changes in flight
   are left out. One child per processor, chunk seeds that do not depend on their number, at most 10
   minutes for 20,000 histories. It must hold for any seed; the gate also uses one of its own.
@@ -48,7 +49,8 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
   Meta 190490051321426, TikTok's page on daily budgets), not from the spec's marks.
 - Aim where the other generator may be thin: end days moved at Google and then budgets, budgets changed within a week at Meta
   and TikTok, weeks over a month end, budgets changed several times in a day, changes around
-  midnight and month ends, two zones, a refund between claim and answer, figures that stop, limits
+  midnight and month ends, two and three zones over a month end (Amsterdam with New York, Kiritimati with Pago Pago) with
+  a total that the older month nearly fills and raises tried between the midnights, a refund between claim and answer, figures that stop, limits
   that are met exactly, items with lifetime budgets, a cut that costs more (E4).
 - Hostile input for every exported function (`checkPlan`, `parseLanding`, `planChanges`,
   `planVersionProblems` included): largest amounts, thousands of items and rows, empty lists, doubled
@@ -64,7 +66,7 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
   never side by side
 - the report has the lines `Not opened: ` and `Finds: ` (each with cause, change and case, or `none`)
 - `ERP_SLOW_TESTS=1 pnpm test packages/ads/test/calendar.slow.test.ts` passes
-- `node autobuild/steps/tadk-checks.mjs time 30`, `types`, `exports all`, `hardlimit`, `proof-imports
+- `node autobuild/steps/tadk-checks.mjs time 30`, `speed 5`, `types`, `exports all`, `hardlimit`, `proof-imports
   independent`, `run spend item guard watch`, `kept spend item guard watch` and
   `signatures checkPlan planHash changeKey objectMarker planChanges guardChanges worstCase largestDaily
   fundedUntil watchSpend parseLanding landingUrl createSimPlatform` pass

@@ -9,7 +9,7 @@ written from the vendors' rules and not from the guard's code.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 84 to 110 (the vendors' pages), 544 to 573 (Q41.126)
+- autobuild/SPEC.md lines 84 to 110 (the vendors' pages), 603 to 632 (Q41.126)
 - docs/design/part-41.md lines 175 to 194 (the table) and 2058 to 2074 (`SimPlatform`)
 - the pages named in `CAPABILITIES[...].sources` (WebFetch), at least those of Google, Meta, Microsoft
   and LinkedIn
@@ -18,7 +18,7 @@ written from the vendors' rules and not from the guard's code.
 
 **Do not open** `src/spend.ts`, `src/item.ts`, `src/funds.ts`, `src/guard.ts` (its types come through
 `src/index.ts`), `src/watch.ts`, `src/budget.ts`, `test/reference/**`, `test/fixtures/**`, nor the
-reports of TADKS09 to TADKS14. Say in the report that you did not (`Not opened: `). If a rule of the
+reports of TADKS09 to TADKS14 (TADKS13A and TADKS13B among them). Say in the report that you did not (`Not opened: `). If a rule of the
 platform is unclear, let the platform spend **more**.
 
 ## Owns

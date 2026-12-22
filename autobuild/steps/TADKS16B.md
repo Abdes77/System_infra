@@ -8,7 +8,7 @@ week and month, with the guard's month rules worthless, the watchdog pauses in t
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 469 to 502 (Q41.123, the last property above all) and 710 to 712
+- autobuild/SPEC.md lines 514 to 558 (Q41.123, the last property above all) and 776 to 778
 - docs/design/part-41.md lines 265 to 286
 - packages/ads/src/watch.ts, src/simulate/world.ts, src/capabilities.ts; the line `Provides: ` of
   autobuild/reports/TADKS15.md
@@ -28,7 +28,10 @@ week and month, with the guard's month rules worthless, the watchdog pauses in t
 ## Interfaces
 
 - `watchdog.ts`: its own small generator (`fast-check`) over all six platforms, one to three accounts,
-  limits, a total and funds that are near, zones with midnights and month ends inside the story. The
+  limits, a total and funds that are near, zones with midnights and month ends inside the story. **Kiritimati with Pago
+  Pago (25 hours apart) over a month end with a total that is near in at least 10 % of the histories, Amsterdam with New York
+  in at least 10 %**: only the first pair reaches the gap TADKS13A closed (the review of TADKS13: 35 of 13,962 without the pair
+  being aimed at). The
   platform is `createWorld` with `dayRuleOnly` and greed `max` in at least half of the histories. Figures
   come on time (`figureDelayMinutes`); the watchdog is asked exactly when its last `nextCheckMinutes` is
   over; a pause works after the platform's `effectMinutes`; nothing else acts.
@@ -45,7 +48,9 @@ week and month, with the guard's month rules worthless, the watchdog pauses in t
   pause, each platform and each `cause` but `blind` occurs in at least 5 % (the report line `Watched: `
   gives the counts)
 - the test can see: with a watchdog that looks half as often as it says, or that takes 0 for
-  `effectMinutes`, at least one history passes a limit
+  `effectMinutes`, at least one history passes a limit; and when each account is watched with the figures of its own
+  month only up to its touched days (the rule before TADKS13A), at least one history with Kiritimati and Pago Pago
+  passes the total. The sum of a month is taken from the platform's side, each account's own month
 - `node autobuild/steps/tadk-checks.mjs run spend item guard watch`, `... kept spend item guard watch` and
   `... time 27` pass; typecheck, lint and check pass; the report lines of TADK-common.md
 

@@ -240,6 +240,24 @@ were planned between TADKS16B and TADKS17. So any step may make older test files
 TADKS14:** over 17 s means a small step for the plan half's tests before TADKS15. One single test is near its own
 limit: "applying the changes leaves none (seed 4)" took 1.40 s of 1.50; `ab.mjs` runs a failed check once more.
 
+## Window after TADKS13 (22 December 2026, `main` 6befe96f merged)
+
+| Point | What was done | Where |
+| --- | --- | --- |
+| 1 The total at a month end | New step TADKS13A. A trial of the rule on a copy of the package: all fixed cases of the guard and of the cost unchanged; 62 of 600 greedy stories ended a month over the total with the old sum, 0 with the new | Q41.114, 118, 119, 123, 124; TADKS13A |
+| 2 Stricter rules of TADKS10 | In the spec's text, checked against `src/spend.ts` and `src/item.ts` | Q41.111 to 113 |
+| 3 Speed | `speed <ms>` measures the guard, also at a month end: 5 in TADKS13A, TADKS14, 17B and 18, 4 in the new TADKS13B; `time` 19 in TADKS13A (TADKS14 had 20), 15 in TADKS13B; the later steps keep theirs. Trial: 4.5 ms today, 4.9 with the new sums, 4.0 to 4.1 with one cheaper check | tadk-checks.mjs, plan.json |
+| 4 Never read figures | The higher reading; no tenant whose worst case fits is paused by it | Q41.123, TADKS13A |
+| 5 Histories | Zones and both pairs, raises between the midnights, the sum on the platform's side, `forget_left_month`, `heldTwoMonths` of at least 1 % | TADKS16, 16B, 17, 17B, 18 |
+| 6 docs/DECISIONS.md | 47 lines moved back, compared as a set: none changed; the second heading is gone; builders now write at the end of our section | TADK-common.md |
+| 7 Scripts | Ids, tags, owed lines, spots (`turns`), `START` 6befe96f, sealed | tadk-checks.mjs |
+
+**Not strict enough, and the smallest change of the contract.** The rule is strict enough for every month the guard looks at.
+What it costs is waiting: raises rest for the hours between a tenant's zones (6 for Amsterdam and New York, 25 for the
+farthest pair). Allowing `GuardAccount.from` to be the first of the month before while the accounts stand in two months (a
+change of its comment, no new member) would let the guard add up the older month and lift the wait.
+**Open:** the third month (docs/DECISIONS.md, the line "open, for the chain session"): best decided before TADKS17.
+
 ## For the ready message
 
 1. **Exports beside design 14.5:** `itemAfter`, `largestBudget` (with an optional `endDay`), `largestMovableDaily`,
@@ -278,7 +296,16 @@ limit: "applying the changes leaves none (seed 4)" took 1.40 s of 1.50; `ab.mjs`
 14. **TADS: a start whose create only waits, is suggested or was refused is `not_ours`:** the start is judged again
     when the create was sent. A running managed campaign without an end day at Google cannot get its first one,
     only a pause: every create carries one.
-15. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
+15. **TADS, TADP: a month end with accounts in several zones.** Between the first and the last midnight a raise or start in an
+    account still in the older month is refused with `total_cap` and `worstCase` null. It ends by itself: the caller lowers
+    and pauses nothing, does not act on `largestBudget` in those hours, and asks again when all accounts are in one
+    month. Closed managed accounts count for it too. Resuming after a safety pause waits as well. The contract could lift the wait by
+    letting `from` be the first of the month before (chain session).
+16. **TADS: figures that were never read** count as nothing known and every day since the start as still to come; read them soon
+    after a first start.
+17. **Open for the chain session:** a connected campaign without an end day at Microsoft or Amazon can bring a third month over
+    the limit after a raise allowed two months before; only the watchdog holds it.
+18. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
 
 ## Pause of 22 December 2026, 16:50 UTC (the owner: one plan for the three accounts)
 
@@ -295,7 +322,8 @@ this added: "The step's work is already in the tree (git diff 32cd01d7 HEAD -- p
 against the brief, do not write it again, run the full verify, write the report." Then gate and review as
 usual; the diff base (32cd01d7) is in state.json. Enable the check-in trig_01QLy9gB7zxwWGPs5rVPaVtF again.
 
-**Still to do in the window after TADKS14** (nowhere else written down):
+**Still to do in the window after TADKS14** (all done in the window after TADKS13, above, but for building the test
+databases again):
 - `autobuild/SPEC.md`: Q41.112 and Q41.113 get the stricter rules of TADKS10 and of its review (lines
   "TADKS10" in docs/DECISIONS.md), because TADKS15 to TADKS18 work from that text.
 - `guardChanges` takes 4.1 to 5.1 ms (median) against the 5 ms of Q41.132: plan room, never a higher target.

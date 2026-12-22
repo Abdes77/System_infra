@@ -9,8 +9,8 @@ and the guard agrees to the unit.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 503 to 542 (Q41.124, Q41.125) and 443 to 456 (case E4)
-- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09B" docs/DECISIONS.md`.
+- autobuild/SPEC.md lines 559 to 601 (Q41.124, Q41.125) and 488 to 501 (case E4)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09B\|^- TADKS13A" docs/DECISIONS.md`.
   Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 256 to 264 and 2002 to 2006
 - packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/item.ts; the lines `Provides:` of
@@ -43,14 +43,20 @@ and the guard agrees to the unit.
   answer is still the largest that fits, or search so that it is; a budget too high is the mistake
   that costs money, so in doubt the lower one.
 
+- **Accounts in two months** (Q41.114, Q41.118, Q41.124): while the total of the account's month is not known, `largestBudget` gives
+  the largest budget that is not raising. Its comment says that the caller changes and pauses nothing because of
+  that answer, but asks again when all accounts are in one month. `largestDaily` and `largestMovableDaily` know no other
+  account: their comments say that a start in those hours is held by the guard. `fundedUntil` is not touched by it:
+  funds have no month.
+
 ## Done when
 
 - `node autobuild/steps/tadk-checks.mjs spot budget`,
-  `... signatures largestDaily fundedUntil`, `... kept spend item guard watch` and `... exports TADKS14` pass
+  `... signatures largestDaily fundedUntil`, `... speed 5`, `... kept spend item guard watch` and `... exports TADKS14` pass
 - property over at least 1,000 generated limits, days and platforms: the guard allows a start with
   `largestDaily` and refuses it with one minor unit more (limits large enough for the smallest budget)
 - `largestBudget` equals the result of trying every value for limits up to 300 minor units, on at least
-  200 generated states with changes in flight, with E4's shape and with a budget equal to `since`'s `p`
+  200 generated states with changes in flight, some at a month end with accounts in two months, with E4's shape and with a budget equal to `since`'s `p`
   (the jump TADKS10 shows). For a change to it the verdict holds none of the four caps and not `funds`,
   and for every higher value up to the limit it holds one of them. `allowed` is expected only where
   nothing else applies: such small budgets are `below_minimum` in `USD`, so those cases use an account

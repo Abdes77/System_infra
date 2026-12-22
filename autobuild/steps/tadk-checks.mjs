@@ -18,13 +18,14 @@
 //   report <step> <text>...    the report's lines, `Verify:` among them; the duties of a review once written
 //   reviewed <step>            every finished step before it was really reviewed
 //   time <seconds>             the package's tests: all pass, within the seconds, no case over 1.5 s
+//   speed <ms>                 guardChanges for the size of Q41.132, also at a month end: best median of five series
 //   play <ms> <chunks>         worker.ts on every processor: no violation, speed, share with the watchdog
 //   proof-imports [independent]   what the checks and the independent proof may import
 //   once kad1 <step> <seed> | planted <seed> | plants | independent <seed>
 //                              a heavy proof, alone on the machine; a pass is stored under a hash of the
 //                              command and of everything it runs, and only then not run again
 //   kad1 <step> <seed>         the KAD1 reading and row, every share worked out again from raw counts
-//   planted <seed>             the ten planted faults, from raw counts
+//   planted <seed>             the eleven planted faults, from raw counts
 //   base <test file>... | --verify    does it fail without this track? (worktree of the start commit; to find a cause, no step closes on it)
 //   verified                   the full `pnpm verify` of TADKS19, from vitest's own report
 //   docs                       the documents of Q41.134, added lines only
@@ -37,8 +38,8 @@ import { availableParallelism } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** What the track is built on: `main` as merged into ours by a7bb34cd3. Nothing of `@erp/ads` is in it. */
-const START = '1071cf86f';
+/** What the track is built on: `main` as merged into ours by 55f178647. Nothing of `@erp/ads` is in it. */
+const START = '6befe96fa';
 const root = resolve(new URL('../..', import.meta.url).pathname);
 const pkg = process.env.TADK_PKG ?? join(root, 'packages', 'ads');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -155,7 +156,7 @@ const GROWS = [
   ['TADKS01', []], ['TADKS02', ['CAPABILITIES']], ['TADKS03', ['checkPlan', 'planHash']], ['TADKS04', []],
   ['TADKS05', ['changeKey', 'objectMarker', 'parseLanding', 'landingUrl']], ['TADKS06', ['planChanges']],
   ['TADKS07', ['planVersionProblems']], ['TADKS07A', []], ['TADKS08', []], ['TADKS09', []], ['TADKS09B', []], ['TADKS10', ['itemAfter']],
-  ['TADKS11', ['worstCase']], ['TADKS12', ['guardChanges']], ['TADKS13', ['watchSpend']],
+  ['TADKS11', ['worstCase']], ['TADKS12', ['guardChanges']], ['TADKS13', ['watchSpend']], ['TADKS13A', []], ['TADKS13B', []],
   ['TADKS14', ['largestDaily', 'largestBudget', 'largestMovableDaily', 'fundedUntil']],
 ];
 async function checkExports() {
@@ -240,7 +241,10 @@ function one({ platform = 'google', now, days = [], spend = [], item = {}, limit
     }],
   };
 }
+/** The rules of TADKS13A hold once its build is committed, and in its own gate (`spot ... turns`). */
+const TURNS = rest.includes('turns') || git('log', '-1', '--format=%H', '-E', '--grep=^TADKS13A[a-z]?: ') !== '';
 const SPOT = {
+  turns() {},
   keys(m) {
     const plan = { kind: 'plan', planId: 'p1', version: 3 };
     const camp = { key: 'c1', accountId: 'a1', platform: 'google', kind: 'search', name: 'N', dailyMinor: 1000 };
@@ -350,6 +354,15 @@ const SPOT = {
       eq(ask(one({ ...e8, limit: 33999 }), [move]), [['refused', ['month_cap']]], `E8: the end day to ${toDay} is refused at 33,999`);
       eq(ask(one({ ...e8, limit: 34000 }), [move]), [['allowed', []]], `E8: the end day to ${toDay} is allowed at 34,000`);
     }
+    // A month end with accounts in two months (Q41.114). From TADKS13A on.
+    if (!TURNS) return;
+    const to = (accountId, objectId, toMinor) => ({ ...change({ kind: 'set_budget', objectId, fromMinor: 100, toMinor }, { kind: 'runner', day: jan(31) }, 'k5'), accountId });
+    const at2 = (now, over, changes) => m.guardChanges({ ...turn(now, over), changes }).map((v) => [v.verdict, v.reasons, v.worstCase && [v.worstCase.totalMinor, v.worstCase.totalNextMinor]]);
+    eq(at2(`${jan(31)}T22:30:00Z`, false, [to('nyc', 'n', 2500)]), [['refused', ['total_cap'], [100800, 79040]]], 'month end, both in January');
+    eq(at2(`${jan(31)}T23:30:00Z`, true, [to('nyc', 'n', 2500)]), [['refused', ['total_cap'], null]], 'month end, a raise where it is still January');
+    eq(at2(`${jan(31)}T23:30:00Z`, true, [to('ams', 'a', 200)]), [['allowed', [], [7040, 9120]]], 'month end, a raise where it is February');
+    const stop = { ...change({ kind: 'set_status', objectId: 'n', planKey: null, status: 'paused' }, { kind: 'runner', day: jan(31) }, 'k6'), accountId: 'nyc' };
+    eq(at2(`${jan(31)}T23:30:00Z`, true, [stop]), [['allowed', [], null]], 'month end, a pause');
   },
   watch(m) {
     const at = (known, hour) => m.watchSpend(one({ now: `${jan(20)}T${hour}:00:00Z`, days: row(1, 20, 1000), spend: [[jan(1), known - 900], [jan(20), 900]], limit: 60000 }));
@@ -357,6 +370,11 @@ const SPOT = {
     eq(at(45000, 12), v('ok', null, 45000, 1100, 60), 'watch: known 45,000 at noon');
     eq(at(59200, 12), v('pause', 'limit', 59200, 1100, 15), 'watch: known 59,200 at noon');
     eq(at(45000, 23), v('ok', null, 45000, 3100, 60), 'watch: known 45,000 at 23:00');
+    if (!TURNS) return;
+    // Never read, running since yesterday: 2 x 1,000 for each of the two days.
+    const unread = (limit) => m.watchSpend(one({ now: `${jan(20)}T12:00:00Z`, days: row(19, 20, 1000), readAt: null, limit }));
+    eq(unread(3999), v('pause', 'limit', 0, 4000, 15), 'watch: never read, 4,000 over 3,999');
+    eq(unread(4000), v('near', null, 0, 4000, 15), 'watch: never read, 4,000 of 4,000');
   },
   budget(m) {
     const want = { '2027-01-01': [1973, 1751, 1935, 1889, 967, 1935], '2027-01-28': [1973, 1951, 2142, 2051, 1071, 2142] };
@@ -371,6 +389,47 @@ const SPOT = {
     ['meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'].forEach((platform, i) => { eq(plan(platform, 3), want['2027-01-01'][i + 1], `largestMovableDaily ${platform}`); });
   },
 };
+/** Two accounts at the end of January: Amsterdam (its month over from 23:00 UTC) and New York; total 100,000. */
+function turn(now, over) {
+  const item = (id, last) => ({ id, ours: true, status: 'active', dailyMinor: 100, lifetimeLeftMinor: null, endDay: '2027-02-10', days: [...row(1, 31, 100), ...(last ? [['2027-02-01', 100]] : [])].map(([day, maxMinor]) => ({ day, maxMinor })), since: null, edits: [] });
+  const account = (id, timeZone, more) => ({ id, platform: 'google', origin: 'connected', currency: 'EUR', timeZone, mode: 'automatic', stopped: false, limitMinor: 1e7, figuresReadAt: now, from: '2027-01-01', spentBeforeMinor: 0, ...more });
+  const spent = (id, first, a, z) => [...(first ? [{ itemId: `${id}-old`, day: jan(1), minor: first }] : []), ...row(a, z, 100).map(([day, minor]) => ({ itemId: id, day, minor }))];
+  const ams = over ? { from: jan(30), spentBeforeMinor: 92800, spend: spent('a', 0, 30, 31) } : { spend: spent('a', 89900, 1, 31) };
+  const a = account('ams', 'Europe/Amsterdam', { ...ams, items: [item('a', over)] });
+  if (over) a.items[0].days = a.items[0].days.filter((d) => d.day >= jan(30));
+  return { now, stopped: false, total: { limitMinor: 100000, currency: 'EUR', rates: {} }, funds: null, accounts: [a, account('nyc', 'America/New_York', { spend: spent('n', 2000, 1, 30), items: [item('n')] })], inFlight: [], approved: [] };
+}
+/** 6 accounts of 20 items and 35 days, 10 raises (Q41.132). */
+function large(now, zones) {
+  const add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  const accounts = PLATFORMS.map((platform, a) => {
+    const timeZone = zones[a % zones.length];
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+    const from = add(today, -34), items = [], spend = [];
+    for (let i = 0; i < 20; i++) {
+      const id = `i${a}-${i}`, days = [];
+      for (let day = from; day <= today; day = add(day, 1)) { days.push({ day, maxMinor: 1000 + i }); if (day < today) spend.push({ itemId: id, day, minor: 900 + i }); }
+      items.push({ id, ours: true, status: 'active', dailyMinor: 1000 + i, lifetimeLeftMinor: null, endDay: add(today, 25), days, since: null, edits: [] });
+    }
+    return { id: `a${a}`, platform, origin: 'connected', currency: 'EUR', timeZone, mode: 'automatic', stopped: false, limitMinor: 1e9, figuresReadAt: now, from, spend, spentBeforeMinor: 0, items };
+  });
+  const changes = Array.from({ length: 10 }, (_, c) => ({ key: `k${c}`, accountId: `a${c % 6}`, platform: PLATFORMS[c % 6], action: { kind: 'set_budget', objectId: `i${c % 6}-${c}`, fromMinor: 1000 + c, toMinor: 1500 + c }, basis: { kind: 'runner', day: jan(31) }, reason: { code: 'x', figures: {} } }));
+  return { now, stopped: false, total: { limitMinor: 1e10, currency: 'EUR', rates: {} }, funds: null, accounts, inFlight: [], changes, approved: [] };
+}
+async function checkSpeed() {
+  const m = await load(), most = Number(rest[0]), said = [];
+  for (const [name, input] of [['one month', large('2027-01-20T12:00:00Z', ['UTC'])], ['two months', large('2027-01-31T23:30:00Z', ['Europe/Amsterdam', 'America/New_York', 'Asia/Tokyo'])]]) {
+    for (let i = 0; i < 30; i++) m.guardChanges(input);
+    const medians = Array.from({ length: 5 }, () => {
+      const times = Array.from({ length: 101 }, () => { const t = process.hrtime.bigint(); m.guardChanges(input); return Number(process.hrtime.bigint() - t) / 1e6; });
+      return times.sort((a, b) => a - b)[50];
+    });
+    const best = Math.min(...medians);
+    ok(best <= most, `guardChanges, ${name}: ${medians.map((x) => x.toFixed(2)).join(', ')} ms; the best median at most ${most}`);
+    said.push(`${name} ${best.toFixed(2)} ms`);
+  }
+  finish(said.join(', '));
+}
 async function checkSpot() {
   const m = await load();
   for (const topic of rest) { try { SPOT[topic](m); } catch (e) { bad.push(`${topic} threw: ${e?.stack ?? e}`); } }
@@ -390,6 +449,10 @@ const KINDS = {
 const ADDED = {
   TADKS10: { item: ['removed-item'], spend: ['b-above-rows', 'bad-since-day', 'bad-amount-in-flight', 'create-already-listed'] },
   TADKS11: { spend: ['costless-budget-in-flight'] },
+  TADKS13A: {
+    guard: ['two-months-older', 'two-months-same-hour-before', 'two-months-later', 'two-months-lowering', 'two-months-costless-now', 'two-months-never-spent', 'two-months-closed', 'two-months-over', 'two-months-no-limit', 'two-months-three-zones', 'two-months-far'],
+    watch: ['two-months-far', 'two-months-near', 'never-read-first-day'],
+  },
 };
 const parseCases = (texts) => texts.flatMap((t) => JSON.parse(t));
 const casesNow = (kind) => parseCases(tree(join(pkg, 'test', 'fixtures', kind)).filter((f) => f.endsWith('.json')).sort().map((f) => readFileSync(f, 'utf8')));
@@ -468,7 +531,7 @@ async function checkRun() {
 // ---------- mending ----------
 const OWN = {
   TADKS02: ['capabilities'], TADKS03: ['plan', 'hash'], TADKS04: ['plan-rules', 'plan', 'convert'], TADKS05: ['change', 'landing'], TADKS06: ['diff'],
-  TADKS07: ['diff'], TADKS07A: ['change', 'guard', 'diff'], TADKS08: ['calendar'], TADKS10: ['spend', 'item'], TADKS11: ['funds', 'spend'], TADKS12: ['guard'], TADKS13: ['watch'], TADKS14: ['budget'],
+  TADKS07: ['diff'], TADKS07A: ['change', 'guard', 'diff'], TADKS08: ['calendar'], TADKS10: ['spend', 'item'], TADKS11: ['funds', 'spend'], TADKS12: ['guard'], TADKS13: ['watch'], TADKS13A: ['funds', 'guard', 'watch'], TADKS13B: ['spend', 'item', 'funds', 'guard', 'watch', 'calendar', 'convert'], TADKS14: ['budget'],
 };
 const changedNow = (dir) => [...git('diff', '--name-only', 'HEAD', '--', dir).split('\n'), ...git('ls-files', '--others', '--exclude-standard', '--', dir).split('\n')].filter(Boolean);
 function checkMended() {
@@ -482,12 +545,13 @@ function checkMended() {
     ok(id !== 'TADKS15', `${f}: TADKS15 changes src/simulate only; write "Found in an earlier step: ${basename(f)}: <what>" instead`);
     ok(lines.some((l) => l.startsWith('Mended: ') && l.includes(basename(f))), `${f} changed, but ${step} has no line "Mended: ${basename(f)}: <what was wrong>"`);
   }
-  if (id !== 'TADKS09' && changedNow('packages/ads/test/reference').length) { n++; ok(lines.some((l) => /^Reference corrected: \S/.test(l)), `test/reference changed, but ${step} has no line "Reference corrected: <Q41 rule>: <arithmetic>"`); }
+  // a new file of the reference corrects nothing
+  if (id !== 'TADKS09' && git('diff', '--name-only', 'HEAD', '--', 'packages/ads/test/reference')) { n++; ok(lines.some((l) => /^Reference corrected: \S/.test(l)), `test/reference changed, but ${step} has no line "Reference corrected: <Q41 rule>: <arithmetic>"`); }
   finish(`${n} mended files named`);
 }
 
 // ---------- reports ----------
-const OWED = ['TADKS02', 'TADKS09', 'TADKS09B', 'TADKS10', 'TADKS11', 'TADKS12', 'TADKS13', 'TADKS14', 'TADKS15', 'TADKS16', 'TADKS16B', 'TADKS17', 'TADKS17B', 'TADKS18'];
+const OWED = ['TADKS02', 'TADKS09', 'TADKS09B', 'TADKS10', 'TADKS11', 'TADKS12', 'TADKS13', 'TADKS13A', 'TADKS13B', 'TADKS14', 'TADKS15', 'TADKS16', 'TADKS16B', 'TADKS17', 'TADKS17B', 'TADKS18'];
 const FULL_REVIEW = ['TADKS01', 'TADKS17B', 'TADKS18'];
 const owedLine = (id) => readRoot('autobuild/FABLE_OWED.md').split('\n').some((l) => new RegExp(`\\bTADK\\b.*\\b${id}[a-z]?\\b`).test(l));
 /** Only a full verify that ended with exit 0 closes a step (autobuild/CHAIN_E.md, difference 12). */
@@ -561,7 +625,7 @@ function checkTime() {
 
 // ---------- the proof ----------
 const WORKER = 'packages/ads/test/kad1/worker.ts';
-const PLANTS = ['forget_in_flight', 'forget_open_days', 'no_next_month', 'no_total', 'no_funds', 'ignore_since', 'free_lowering', 'linkedin_as_tiktok', 'utc_days', 'half_rate'];
+const PLANTS = ['forget_in_flight', 'forget_open_days', 'no_next_month', 'no_total', 'no_funds', 'ignore_since', 'free_lowering', 'linkedin_as_tiktok', 'utc_days', 'half_rate', 'forget_left_month'];
 const procs = () => Math.max(1, availableParallelism());
 /** Runs worker.ts once per processor; resolves with each exit code and its JSON lines. */
 function workers(args, stopAtFirst = false) {
@@ -669,7 +733,7 @@ function checkKad1() {
   ok(r.seconds <= 1800, `${r.seconds} s; at most 1,800`);
   ok(r.months > n && r.moments > n, `only ${r.months} months and ${r.moments} moments checked`);
   share(r.raiseAllowed, 0.8, 'a raise allowed'); share(r.raiseRefused, 0.5, 'a raise refused'); share(r.nearLimit, 0.05, 'an account month of 95 % of its limit or more');
-  share(r.watchdogHistories, 0.25, 'the watchdog running');
+  share(r.watchdogHistories, 0.25, 'the watchdog running'); share(r.heldTwoMonths, 0.01, 'a raise held back while accounts stand in two months');
   ok(r.watchdogPaused > 0, 'the watchdog paused in no history'); ok(r.resumed > 0, 'no history resumed after a safety pause');
   for (const c of ['before_claim', 'after_claim', 'after_sending', 'before_recording', 'after_recording']) share(r.crashes?.[c], 0.01, `crash ${c}`);
   for (const p of PLATFORMS) share(r.platforms?.[p], 0.01, `platform ${p}`);
@@ -686,7 +750,7 @@ function checkPlanted() {
   ok(r?.seed === Number(rest[0]), `.tmp/tadk/planted-${rest[0]}.json is missing or of another seed`);
   eq(sorted(Object.keys(r?.faults ?? {})), sorted(PLANTS), 'the planted faults run');
   for (const name of PLANTS) { const f = r?.faults?.[name]; ok(f?.violations >= 1 && f.histories >= 1 && f.histories <= 20000, `${name}: ${canon(f ?? null)}`); }
-  finish('ten planted faults found');
+  finish(`${PLANTS.length} planted faults found`);
 }
 
 // ---------- failures from outside ----------
@@ -741,7 +805,7 @@ function checkDocs() {
   const dec = section('docs/DECISIONS.md', '## Final build, track TADK');
   for (const n of [1, 2, 3, 4, 5, 6]) ok(new RegExp(`^- TADKS19 \\(spec decision ${n}\\): `, 'm').test(dec), `DECISIONS lacks "- TADKS19 (spec decision ${n}): "`);
   const rep = section('docs/BUILD_REPORT.md', '## Final build, track TADK');
-  for (const w of ['KAD1', 'K6', 'Not verified', 'planted', 'TADKS07A', 'TADKS09B', 'TADKS16B', 'TADKS17B']) ok(rep.includes(w), `the BUILD_REPORT section lacks ${w}`);
+  for (const w of ['KAD1', 'K6', 'Not verified', 'planted', 'TADKS07A', 'TADKS09B', 'TADKS13A', 'TADKS13B', 'TADKS16B', 'TADKS17B']) ok(rep.includes(w), `the BUILD_REPORT section lacks ${w}`);
   ok(/\*\*TADK-1\*\*/.test(readRoot('docs/HUMAN_TODO.md')), 'HUMAN_TODO lacks **TADK-1**');
   finish('documents ok');
 }
@@ -759,6 +823,6 @@ function seal() {
   finish(`${(next.match(new RegExp(hash, 'g')) ?? []).length} steps carry ${hash.slice(0, 12)}`);
 }
 
-const COMMANDS = { package: checkPackage, types: checkTypes, signatures: checkSignatures, exports: checkExports, capabilities: checkCapabilities, hardlimit: checkHardLimit, spot: checkSpot, cases: checkCases, show, run: checkRun, kept: checkKept, mended: checkMended, report: checkReport, reviewed: checkReviewed, time: checkTime, play: checkPlay, 'proof-imports': checkProofImports, once, kad1: checkKad1, planted: checkPlanted, base, verified: checkVerified, docs: checkDocs, seal };
+const COMMANDS = { package: checkPackage, types: checkTypes, signatures: checkSignatures, exports: checkExports, capabilities: checkCapabilities, hardlimit: checkHardLimit, spot: checkSpot, cases: checkCases, show, run: checkRun, kept: checkKept, mended: checkMended, report: checkReport, reviewed: checkReviewed, time: checkTime, speed: checkSpeed, play: checkPlay, 'proof-imports': checkProofImports, once, kad1: checkKad1, planted: checkPlanted, base, verified: checkVerified, docs: checkDocs, seal };
 if (!COMMANDS[cmd]) { console.error(`usage: tadk-checks.mjs ${Object.keys(COMMANDS).join('|')}`); process.exit(2); }
 await COMMANDS[cmd]();

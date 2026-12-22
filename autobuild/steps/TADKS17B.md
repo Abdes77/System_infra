@@ -9,7 +9,7 @@ fault is found. This is the number the owner's money rests on.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 611 to 634 (Q41.130 to Q41.132), 656 to 665, 820 to 822
+- autobuild/SPEC.md lines 675 to 700 (Q41.130 to Q41.132), 722 to 731, 893 to 895
 - packages/ads/test/kad1/worker.ts, checks.ts, plant.ts; autobuild/reports/TADKS17.md and its review
 - tools/kpi/limits.mjs (the head comment, `parseArgs`, how children are started and stopped),
   tools/kpi/lib.mjs (`record`), `logRow` of tools/kpi/k3.mjs, tools/kpi/test/limits.test.ts
@@ -32,7 +32,8 @@ fault is found. This is the number the owner's money rests on.
   on an error. The number of processors changes no result.
 - **Raw counts.** The command also writes `.tmp/tadk/kad1-<seed>.json` with whole numbers, each the number
   of histories unless said: `seed`, `histories`, `seconds`, `processors`, `months`, `moments` (checked),
-  `violations`, `overLimitAtEnd` (months), `raiseAllowed`, `raiseRefused`, `nearLimit` (an account month of
+  `violations`, `overLimitAtEnd` (months), `heldTwoMonths` (a raise refused with `total_cap` because its month's total is
+  not known), `raiseAllowed`, `raiseRefused`, `nearLimit` (an account month of
   95 % of its limit or more), `watchdogHistories`, `watchdogPaused`, `resumed` (after a safety pause),
   `crashes` (`before_claim`, `after_claim`, `after_sending`, `before_recording`, `after_recording`),
   `reasons` (every `GuardReason`), `platforms`, and `guardMedianMs` (a fraction). With `--plant`:
@@ -59,7 +60,7 @@ fault is found. This is the number the owner's money rests on.
   A pass is stored under a hash of everything it ran, so the gate does not repeat it on the same tree;
   make every change to the package and to tools/kpi before you start them
 - the same seed with 1 and with 4 children gives the same counts on 2,000 histories
-- the median of `guardChanges` for the size of Q41.132 is at most 5 ms
+- the median of `guardChanges` for the size of Q41.132 is at most 5 ms (`... speed 5` passes too, at a month end as well)
 - `pnpm test tools/kpi/test/ads-kernel.test.ts` and `node autobuild/steps/tadk-checks.mjs time 30` pass; the
   report has the line `KAD1: ` with the whole reading
 - typecheck, lint and check pass; the report lines of TADK-common.md

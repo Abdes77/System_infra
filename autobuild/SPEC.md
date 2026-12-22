@@ -248,7 +248,8 @@ range.
   2. `B(d)`: before `today` the row of `days` (none: 0). For `today` and later the higher of the row
      and, when the item is active and `d ≤ endDay` (or `endDay` is null), `b`. In the range `next`
      the end day is ignored, unless it is before `today`: such an item costs there only what its rows say
-     (a change that works over the edge of a month leaves one for tomorrow), else 0.
+     (a change that works over the edge of a month leaves one for tomorrow), else 0; with only a lifetime
+     budget at most what is left of it **[stricter, TADKS10]**.
   3. `cost = 1,000 × S(settled days of the range) + Σ over groups max(1,000 × S(open days of the
      group), bound(group))`. Groups are the open days of the range, cut by the platform's week
      (`startsOn`) or by calendar month. A week across the edge of the range is cut there.
@@ -312,8 +313,10 @@ range.
   of the **end day** (with `b′ = b`) **[corrected: G1]**: `since = { day: t1, previousMaxMinor: p + ceil(b′ × x
   / f) }`, where `p` is the highest old budget in force on `t1` before the change, `b′` the new budget and
   `x` the milli-days the uncertainty may add: 0 when `t0 = t1`; `1,000 × (t1 − t0)` within one period; else
-  what the whole period has over the rest of it: month `max(0, K(month of t1) − 1,000 × left(t1))`, week
-  `7,000 − 1,000 × week(t1)` **[corrected: M1]**. `p` is at least the row of `t1` and, when the present
+  what the whole period has over the rest of it: month `max(K(M), 1,000 × days of M) − 1,000 × left(t1)` with `M`
+  the month of `t1` **[stricter, TADKS10]**, week `7,000 − 1,000 × week(t1)` **[corrected: M1]**. (Google, 100 raised
+  to 1,000, sent 28 February, confirmed 2 March: `x` = 31,000 − 30,000 = 1,000; from the 2nd 2 × 600 + 30,000 =
+  31,200. The change can have worked on the 1st, and then 31 days are allowed.) `p` is at least the row of `t1` and, when the present
   `since` lies on `t1` already, its `previousMaxMinor`. A moved end day at Google adds `endDayMoved: true`;
   a budget change writes a `since` without it, also after a moved end day in the same month, so that 5d
   counts whenever `p` is 0 or equals `b`. A change of the end day adds nothing to `edits`. Other
@@ -323,13 +326,24 @@ range.
   - A: the most dangerous status and end day: active if it is, or if a change in flight makes it so;
     the latest end day (null is latest).
   - B, only when a budget is in flight, at Google also when an end day is (`b* = b` then)
-    **[corrected: G1]**: A with `b* =` the highest of `b` and all `toMinor`. Week **[corrected: M1, T, L]**: at
-    TikTok and LinkedIn only `f × ΣB`; at Meta days before `today` count `f × ΣB`, the days from `today` on
-    in its week `min(f × ΣB, f × B(today) + 7,250 × b*)`, a later week `min(f × ΣB, 7,250 × b*)`, plus `f ×
-    b*` when `now` + `effectMinutes` lies in that week. Month, at every platform: days before `today` count `f × ΣB`; the days from
-    `today` on in this month `min(f × ΣB, f × B(today) + max(K(M), 1,000 × days of M) × b*)`; a
-    later month `min(f × ΣB, K(M) × b*)`, plus `f × b*` when `now` + `effectMinutes` lies in that
-    month.
+    **[corrected: G1]**: A with `b* =` the highest of `b` and all `toMinor`. `w` = local day of `now` +
+    `effectMinutes`, the last day on which the change can start to work. **[stricter: TADKS10 and its review]**
+    `early` = `f × max(b*, B(w))` when `w` is after `today` and in the period at hand (that day can spend in
+    full before the change works, also by a higher budget that a cut just before left in its row), else 0.
+    - Week. At TikTok and LinkedIn only `f × ΣB`. At Meta: days before `today` count `f × ΣB`; the days from
+      `today` on in its week `min(f × ΣB, f × B(today) + max(7,250 × b*, early + (1,000 × week(w) + 250) × b*))`, the
+      last member only when `early` is over 0; a later week `min(f × ΣB, 7,250 × b*)`, plus `early`.
+    - Month. Days before `today` count `f × ΣB`. The days from `today` on in this month: `min(f × ΣB, f × B(today) +
+      max(max(K(M), 1,000 × days of M) × b*, early + 1,000 × left(w) × b*))`, the last member only when `early` is over
+      0. A later month in which `w` lies: `min(f × ΣB, max(K(M), 1,000 × days of M) × b*)`, plus `early`; another later
+      month: `min(f × ΣB, K(M) × b*)`.
+    - Amazon: in the month of `today` only `f × ΣB`; in a later month in which `w` lies `f × ΣB` plus `early` (5e: no
+      published rule for a changed budget).
+
+    Checked by hand: Google, 1 January 23:45, a moved end day in flight, 1,000: 2,000 + 2,000 + 30,000 = 34,000.
+    Meta, a Sunday late: 1.75 + 1.75 + 6.25 = 9.75 budgets. Google, 28 February 23:45, `b*` 1,000: March 31,000 + 2,000
+    = 33,000. Microsoft, 31 January, 9,000 cut to 500 at 23:40, at 23:45 a raise to 1,000 in flight: February 2 ×
+    9,000 + 28,000 = 46,000. Google, 10 January, the same amounts: 18,000 + 18,000 + 21,000 = 57,000.
 
   A `create_campaign` in flight is an item `<accountId>/<planKey>`: paused, with its budget and end
   day. A `set_status` with `objectId: null` finds it by `planKey`.
@@ -341,6 +355,25 @@ range.
   null or has another currency than the funds. **Totals**: each account's amount converted to
   `total.currency` with its rate and rounded up, then added. The conversion is exact (`BigInt`, 12
   digits of the rate, `currencyDigits` of both currencies).
+
+  **The total is a sum by calendar month [stricter, decided after TADKS13].** Design 4.1: the total for "2027-01"
+  is the sum of every account's own January. While the accounts of one input stand in two months (from the first
+  of their midnights at a month end to the last; never three months, because no two zones are more than 26
+  hours apart), call the months *older* and *later*:
+  - **Later month**: an account that is in it gives its `minor`, one that is still in the older month its
+    `nextMinor`.
+  - **Older month**: what the accounts that have left it spent there is not in `GuardInput` (most of it is in
+    `spentBeforeMinor`), so this total **is not known**. One exception: every account that has left it never
+    spent anything. That is so when `spentBeforeMinor` is 0, every `spend` row and every row of `days` for a day
+    before the later month is 0, and nothing is in flight for the account. Then the total is the sum of
+    `minor` of the accounts still in the older month.
+  - **The month after the later one** (`next` of an account that is in the later month): as before, the sum of
+    all `nextMinor`. An account still in the older month gives its amount of the later month in place of it.
+
+  For an account the total of *its* month and of *its* next month are then: in the older month older and
+  later; in the later month later and the one after. When all accounts are in one month nothing changes.
+  An account counts whatever its state is: a closed one that spent in the older month belongs to its total.
+  It holds nothing for ever: the time ends when the last account, closed or not, has passed its midnight.
 - **Q41.115 Fixed cases, written before the code** (Q41.5). `test/fixtures/spend/*.json`, at least
   80, each with its arithmetic in a `why` line that a person can follow, worked out by hand or by a
   small script that shares no code with `src`. At least: every branch of Q41.111 (3 to 8) and
@@ -424,7 +457,16 @@ range.
     `now` − `R` is more than 24 hours. `R` is `figuresReadAt`; when null, the end of the first local
     day with a budget over 0.
   - `month_cap`, `next_month_cap`: the account's `minor`, `nextMinor` over its limit.
-  - `total_cap`, `next_total_cap`: the sum of the converted amounts over the total limit.
+  - `total_cap`, `next_total_cap`: the total of the account's own month and of its next month (Q41.114) over the
+    total limit. **`total_cap` also when the total of its month is not known because accounts have left that
+    month already, and the change can cost anything in it [stricter, decided after TADKS13]**: the item's cost
+    in the range `this`, with the change counted, has an open part over 0 or cannot be computed. Not when
+    `total.limitMinor` is null: then `no_limit` alone stands for the total. A start or a raise of what runs is so
+    held back from the first midnight of the tenant's accounts to the account's own; a pause and everything
+    that is not raising passes. No new code: the reason is the total, and the caller sees the difference in
+    `worstCase`, which is null.
+  - The other reasons look at all accounts and both ranges as before (a missing rate, a sum too large, an
+    account without figures), whichever months the totals are made of.
   - `funds`: the change's account is managed, and `funds` is null, the need is unknown, or the need
     is over `receivedMinor`.
 
@@ -439,6 +481,9 @@ range.
   the list makes no room for a later raise: room comes only when the platform has confirmed it.
   Changes that are `suggested`, wait or are refused count nothing. `worstCase` in the verdict holds
   the figures with the change counted, in every verdict; null when one of them cannot be computed.
+  `totalMinor` and `totalNextMinor` are the totals of the account's own month and next month (Q41.114), so for an
+  account in the older of two months `worstCase` is null while that total is not known, also in the verdict of a
+  pause.
   `fundsNeededMinor` is null only without managed accounts.
 - **Q41.120 Which change is raising** (Q41.5).
 
@@ -472,12 +517,23 @@ range.
   - `couldCome(i)` for an interval of `i` minutes: the local days touched by the time from `R −
     figureDelayMinutes` to `now + i + effectMinutes`; for each such day of this month and each item
     `max(0, f × B(d) − 1,000 × figure of that day)`, rounded up per account; for an item with only a
-    lifetime budget, `lifetimeLeftMinor`. `R` is `figuresReadAt`, or `now` when null. For the funds
+    lifetime budget, `lifetimeLeftMinor`. `R` is `figuresReadAt`; when
+    null, the first local day since `from` with a row of `days` over 0 is the first day touched (none: as with `R` =
+    `now`), because nothing of it was ever read **[stricter, after TADKS13; it was `now`]**. For the funds
     every touched day counts, also in another month. `B` counts everything in flight. **[stricter]**
     A pause needs the platform's `effectMinutes`, not 30 minutes everywhere.
   - Three tests: the account limit with the account's own amounts; the total with the converted
     sums (known and what could come each converted and rounded up, then added); the funds with all managed accounts. A null limit, total or funds counts as 0; a missing
     rate counts as over.
+  - **A month end with accounts in different months [stricter, decided after TADKS13].** The total keeps adding
+    each account's own present month: that sum is never less than what either month alone shows, and nobody is
+    paused only because a month turns. For the older
+    month it holds without what the gone accounts spent, because the look before the first midnight counted
+    all that could still come: an account that is on the last day of its month has all of that day among its
+    touched days. This fails only when two accounts are more than 24 hours apart. So, for the total alone:
+    when for the interval `i` the last touched day of any account lies in a later month than the `today` of this
+    account, this account's touched days go on to the last day of its month. For accounts up to 24 hours apart that
+    adds nothing. `couldComeMinor` stays the account's own amount without it.
   - `base` interval: 15 when known is at least 80 % of any of the three, or the worst case of this
     month does not fit the account limit or the total, or the funds needed exceed the funds, or one
     of these cannot be computed; 60 from 50 %; else 180. For the funds the share is: this month's
@@ -518,7 +574,10 @@ range.
   Addition, for policies, the runner and case E4: `largestBudget(input: Omit<GuardInput, 'changes' |
   'approved'>, accountId: string, objectId: string, endDay?: string): number`, the largest daily budget
   the item can be given now for which rule 6 finds none of the four caps and not `funds`; 0 when there is
-  none. With `endDay`: for which the end day can also be moved to that day on the same day, both changes
+  none. While the total of the account's month is not known (Q41.114) every raising change of what can cost
+  there has `total_cap`, so the answer is then the largest budget that is **not raising**, often lower than the
+  present one and 0 at Google after an uneven month. The comment says that a caller does not act on it in
+  those hours (it pauses and lowers nothing because of it) but asks again when they are over. With `endDay`: for which the end day can also be moved to that day on the same day, both changes
   applied with `itemAfter`. Found by halving; a test compares it with trying every value for small limits.
 
   Addition (chain session, 22 December 2026): a campaign at Google with the budget `largestDaily` cannot
@@ -580,19 +639,24 @@ range.
   reads the simulator's truth to decide.**
 - **Q41.128 Histories** (Q41.5; `test/kad1/history.ts`, `fast-check`). One history lasts 40 to 100
   days and holds 1 to 4 accounts over the six platforms, both origins, currencies of 0, 2 and 3
-  digits, the zones of Q41.109, tight limits (at least half of the plans use `largestDaily`), and
+  digits, the zones of Q41.109 with `Europe/Amsterdam` and `Pacific/Pago_Pago`, tight limits (at least half of the
+  plans use `largestDaily`), and
   events: start, stop, budget up and down, limit up and down, a plan's new version, policy raises
   and cuts, end days; payments that succeed, fail or come late, refunds of unspent money, disputes;
   a person's campaigns in a connected account (their budgets fixed); figures late or missing; rates
   that differ between months; crashes *before the claim, after the claim, after sending, before
   recording, after recording*; the whole system dead for 1 to 40 days; a change in the last minutes
   of a day, of a month and before a clock change. `from` is the contract's day in half of the
-  histories and up to 7 days earlier in the other half.
+  histories and up to 7 days earlier in the other half. **Month ends in several zones [decided after TADKS13]**:
+  at least half of the histories with two or more accounts have two or three different zones, Amsterdam with New
+  York and Kiritimati with Pago Pago (25 hours apart) each in at least 2 % of all histories; raises are tried
+  between the first and the last midnight of a month end, with a total that the older month nearly fills.
 - **Q41.129 What must hold** (KAD1; Q41.5). Checked against the simulator's truth after every event
   and at every local midnight:
   1. **Account and month**: spent in month `M` ≤ the account's limit as it was at the last raising
      change the guard allowed for that account before the end of `M`.
-  2. **Total and month**: the same for the sum over the accounts, each with its own month, converted
+  2. **Total and month**: the same for the sum over the accounts, each with **its own** month `M`, also after some
+     of them have left it (the sum is taken from the platform's side, never from `GuardInput`), converted
      exactly with that month's rates, against the budget. (The stand-in gives the guard, per
      currency, the higher of this and the next month's rate.)
   3. **Funds, at every moment**: all spending of managed accounts ever ≤ the money received as it
@@ -617,7 +681,9 @@ range.
   the generator is made stronger (a fault is never taken off the list): `forget_in_flight`,
   `forget_open_days` (only settled figures and today count), `no_next_month`, `no_total`,
   `no_funds`, `ignore_since`, `free_lowering` (E4 let through), `linkedin_as_tiktok`, `utc_days`,
-  `half_rate`.
+  `half_rate`, `forget_left_month` (while the accounts stand in two months, a change of an account in the older
+  one is judged without the accounts that have left it: the fault found after TADKS13). A raise held back
+  because its month's total is not known occurs in at least 1 % of the histories.
 - **Q41.131 The command** (Q41.5). `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>]
   [--plant <name>|all] [--gate]`: default 100,000 histories and a fixed seed; children `node
   --import tsx packages/ads/test/kad1/worker.ts`, one per processor; the histories are cut into
@@ -630,7 +696,7 @@ range.
   kept as a named case in `test/kad1/cases/`, which `pnpm test packages/ads` runs from then on.
   `pnpm test` itself runs the cases and 500 histories.
 - **Q41.132 Speed.** `guardChanges` with 6 accounts of 20 items, 35 days and 10 changes: at most 5
-  ms at the median, measured in the KPI run and printed. All tests of the package take at most 30 s
+  ms at the median, also at a month end with accounts in two months, measured in the KPI run and printed. All tests of the package take at most 30 s
   on 4 processors (`pnpm verify` is nearly at its limit), no case over 5 s.
 
 ### Landing addresses, documents
@@ -658,7 +724,7 @@ range.
 | KPI | Target | How it is measured |
 | --- | --- | --- |
 | KAD1 limits and funds hold | 0 violations of Q41.129 in 100,000 histories, with the shares of Q41.130 | `node tools/kpi/ads-kernel.mjs --gate` |
-| KAD1 is not blind | each of the 10 planted faults found | `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate` |
+| KAD1 is not blind | each of the 11 planted faults found | `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate` |
 | Watchdog alone | 0 of 2,000 histories over a limit with a platform that keeps only its day rule | `pnpm test packages/ads` |
 | K6 bundle | not worse than at the start (no app imports the package yet) | `pnpm kpi:k6 --gate` |
 
@@ -735,6 +801,11 @@ KAD1 is the proof.
 17. `fast-check` 5.0.1 and `get-east-asian-width` 1.7.0 (both MIT). `@date-fns/tz` was looked at and
     not taken: two small functions over `Intl` are enough, and the repository has one of them.
 
+18a. A raise at a month end waits while the total of its month is not known (Q41.114, Q41.118), at most the hours
+    between the tenant's zones. It would need no waiting if `GuardAccount.from` could be the first of the month
+    before while the accounts stand in two months: then the rows would say what was spent there. That is a
+    change of what the contract says of `from`, for the chain session.
+
 **What the contract cannot carry; the binding supplies it** (`NOTES.md` section 8; no shape is
 changed):
 
@@ -804,6 +875,8 @@ typecheck`, `--only lint` and `--only check`, and the builder's line `Verify: ex
 | TADKS11 | Up to the end day, funds, `worstCase` | build | `funds.ts`, range `end`, lifetime budgets, conversion rounded up, `worstCase` | opus, high | opus, high, owed | Q41.111, Q41.114 |
 | TADKS12 | `guardChanges` | build | `guard.ts`; every guard fixture passes; order and freeze tests | opus, high | opus, high, owed | Q41.116 to Q41.121 |
 | TADKS13 | `watchSpend` | build | `watch.ts`; every watch fixture passes | opus, high | opus, high, owed | Q41.123 |
+| TADKS13A | The total by calendar month | build | Added after TADKS13: fixed cases, reference and code for accounts in two months; the first day that was never read | opus, high | opus, high, owed | Q41.114, Q41.118, Q41.119, Q41.123 |
+| TADKS13B | Room in time | build | Added after TADKS13: `guardChanges` and the older test files faster, no answer, case or assertion changed | opus, high | opus, high, owed | Q41.132 |
 | TADKS14 | Budgets and funded days | build | `budget.ts`: `largestDaily`, `largestBudget`, `fundedUntil`, their properties against the guard | opus, high | opus, high, owed | Q41.124, Q41.125 |
 | TADKS15 | The simulated platform | build | `simulate/`, its cases, the import test. The builder works from the vendors' pages and this spec and does not open `spend.ts` | opus, high | opus, high, owed | Q41.126 |
 | TADKS16 | Histories and the server's stand-in | test | `test/kad1/history.ts`, `pipeline.ts`, crash points | opus, high | opus, high, owed | Q41.127, Q41.128 |

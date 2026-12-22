@@ -145,8 +145,10 @@ the attempt before are still in the tree and are yours now.
 
 ## docs/DECISIONS.md
 
-New lines only at the end of the file, under `## Final build, track TADK` (TADKS01 makes the heading),
-each starting `- <step id>: `. One line per choice the spec leaves open. Never change another line.
+New lines only at the end of **our section**, `## Final build, track TADK`: right after its last `- TADK` line and before
+the next `## ` heading. (Not at the end of the file: other tracks' sections follow ours since the merges.) Each starts
+`- <step id>: `. One line per choice the spec leaves open. Never change or move another line. Where a brief says "new
+lines at the end", this place is meant.
 
 ## The report
 

@@ -2,13 +2,13 @@
 
 ## Outcome
 
-Every history is checked against the simulator's truth for the seven properties of Q41.129, and ten
+Every history is checked against the simulator's truth for the seven properties of Q41.129, and eleven
 planted faults show that the checks can see. If a property breaks, the function that is wrong is mended.
 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 591 to 634 (Q41.129 to Q41.132), 820 to 822
+- autobuild/SPEC.md lines 654 to 700 (Q41.129 to Q41.132), 893 to 895
 - packages/ads/test/kad1/history.ts, pipeline.ts, pipeline.test.ts; autobuild/reports/TADKS16.md and
   its review
 - packages/ads/src/** where a violation leads you
@@ -31,7 +31,15 @@ planted faults show that the checks can see. If a property breaks, the function 
   amounts in `BigInt`; the number of months above the limit in force at their end is counted apart,
   with its cause. They convert with their own exact `BigInt` arithmetic and use none of the kernel's cost
   functions nor `src/convert.ts` (`tadk-checks.mjs proof-imports` looks).
-- `plant.ts`: the ten faults of Q41.130 by name.
+- `plant.ts`: the eleven faults of Q41.130 by name. `forget_left_month` is the fault found after TADKS13: while the accounts stand
+  in two months, a change of an account in the older one is judged without the accounts that have left it.
+- **Property 2 is summed on the platform's side**: for every calendar month the spending of every account in its own month,
+  also of those that have left it, compared after every event until the last account's midnight has passed. A sum of the
+  accounts' present months would hide the very fault.
+- A known edge, so that nobody hides it: the guard looks at two months. A person's campaign without an end day at Microsoft
+  or Amazon costs 28 budgets in February and 31 in March, and an end day 35 days ahead can reach a third month. If a
+  history breaks property 1 or 2 only so, it is a violation all the same: keep the case, take the stricter reading if one
+  is small, else write it under `Plan changes needed: ` with `STATUS: BLOCKED`. Never exclude it from the count.
 - `worker.ts`, run as `node --import tsx packages/ads/test/kad1/worker.ts --seed <n> --first <chunk>
   --chunks <n> --size <histories per chunk> [--plant <name>]`: each chunk has its own seed made from
   the main seed and its number, so how the chunks are divided changes nothing. One JSON line per
@@ -39,7 +47,7 @@ planted faults show that the checks can see. If a property breaks, the function 
   `fast-check` for at most 2 minutes and printed as JSON. Exit 1 on a violation without `--plant`. With
   `--plant` it does not shrink, stops at the first violation found and exits 0, or exits 1 when there is
   none. The lines carry the counts TADKS17B adds up (its brief, "raw counts").
-- Two more planted faults beside the ten, not counted among them, in a test of their own: the guard's input
+- Two more planted faults beside the eleven, not counted among them, in a test of their own: the guard's input
   without the new week at Meta, and without the moved end day at Google (`since` left as it was); each must give a violation, or
   simulator or generator do not reach the rules of 22 December 2026.
 - `cases/`: each failing history found, by name, with a line on what was wrong. Four files
@@ -59,10 +67,10 @@ planted faults show that the checks can see. If a property breaks, the function 
 - `node autobuild/steps/tadk-checks.mjs play 60 10` passes: 4,000 histories, one worker per processor, no
   violation, at most 60 ms each side by side (the share with the watchdog may fall no lower than a
   quarter; make the code faster first)
-- `node autobuild/steps/tadk-checks.mjs once plants` passes: each of the ten planted faults gives a
+- `node autobuild/steps/tadk-checks.mjs once plants` passes: each of the eleven planted faults gives a
   violation within 20,000 histories (up to 50 minutes: in the background); the report line
   `Planted faults: ` gives for each the number of histories needed
-- the shares of Q41.130 hold on 4,000 histories; the report line `Shares: ` gives them
+- the shares of Q41.130, the held raises among them, hold on 4,000 histories; the report line `Shares: ` gives them
 - `node autobuild/steps/tadk-checks.mjs time 30` and `... proof-imports` pass
 - the report has the line `Plan changes needed: ` (what TADKS17B to TADKS19 must know, or `none`)
 - the report has the line `Violations found: ` with each one, its cause and its case, or `none`

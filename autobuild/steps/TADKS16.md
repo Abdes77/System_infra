@@ -9,9 +9,9 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 574 to 590 (Q41.127, Q41.128), 591 to 634 (what TADKS17 will check), 225 to 244
-  and 298 to 335 (what the caller owes the guard)
-- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]" docs/DECISIONS.md`.
+- autobuild/SPEC.md lines 633 to 653 (Q41.127, Q41.128), 654 to 700 (what TADKS17 will check), 225 to 244
+  and 299 to 349 (what the caller owes the guard)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13A" docs/DECISIONS.md`.
   Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 228 to 294 (4.4 to 4.7)
 - packages/ads/src/index.ts and the comments of src/item.ts, src/guard.ts, src/watch.ts, src/budget.ts;
@@ -43,13 +43,22 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
   day at Google (it starts the month anew), the campaign is paused on the plan's last day. Changes of one
   item that would meet in one list (budget and end day at Google) are sent one after the other. Some
   versions drop an account's last campaign: `planChanges` pauses it. Each occurs in the histories.
+- **Month ends in several zones** (Q41.128). `monthTotal` was wrong here until TADKS13A and no test saw it, so the
+  histories must be able to. At least half of those with two or more accounts have two or three zones; Amsterdam with New
+  York, and Kiritimati with Pago Pago, each in at least 2 % of all; raises and starts are tried in every hour between
+  the first and the last midnight of a month end, in months the total is nearly used up (one account's January full,
+  the other's raise small enough for its own limit). The stand-in treats a raise held with `total_cap` and `worstCase`
+  null as design 4.5 treats a refusal that ends by itself: it lowers and pauses nothing, and tries again when
+  the accounts are in one month. The report line `Events: ` counts zones per history, both pairs, raises tried and
+  held in those hours. `playHistory` hands TADKS17 the local month of every account at every event, and the platform
+  is asked for each account's own month also after the account has left it.
 - `history.ts`: a `fast-check` arbitrary of a history as plain JSON (so that a failing one can be shrunk,
   printed and kept as a case), and the statistics TADKS17 needs for the shares of Q41.130.
 - `pipeline.ts`: `playHistory(history, options)` plays it and gives TADKS17 a call after every event and
   at every local midnight, with what the checks need: the simulator, the last allowed raise per
   account, for the total and for managed accounts, with the limits and funds then in force; every
   guard call. `options.plant` names a planted fault (Q41.130) that spoils the guard's input or answer
-  at one marked place each; TADKS17 fills in the ten.
+  at one marked place each; TADKS17 fills in the eleven.
 - **The stand-in never asks the simulator for the truth (`spent`)**; only `act`, `live`, `figures`. A
   test proves it with a simulator whose `spent` throws.
 - State is what a database would hold: budgets, days, journal, `since`, kept with `itemAfter` only. A
@@ -75,7 +84,8 @@ harder test for limits and funds (design section 4), but pauses in flight, resum
 - at least 25 histories written by hand in `pipeline.test.ts`: each crash point of Q41.128, a lost answer
   read back, a create missing in two reads and sent again once, an end day moved, a late payment, a
   refund, a dispute, a stop with a change in flight, 40 days dead, a person's campaign,
-  a safety pause and the resuming after it
+  a safety pause and the resuming after it, the month end of the review of TADKS13 (Amsterdam 93,000 of 100,000, a raise in
+  New York at 23:30 UTC on 31 January) and one with Kiritimati and Pago Pago
 - `node autobuild/steps/tadk-checks.mjs play 45 5` passes
 - 200 generated histories play to the end without a throw, about 20 per test; the same history
   gives the same bytes

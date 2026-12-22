@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01LiNewynApN6q64Yceo1WrK",
   "lean": true,
@@ -175,6 +175,8 @@
     "TADKS11",
     "TADKS12",
     "TADKS13",
+    "TADKS13A",
+    "TADKS13B",
     "TADKS14",
     "TADKS15",
     "TADKS16",
@@ -185,6 +187,5 @@
     "TADKS19"
   ],
   "watchdog": "trig_01QLy9gB7zxwWGPs5rVPaVtF",
-  "runner_started_at": "2026-12-22T00:43:19Z",
-  "reason": "repair step for month totals over time zones"
+  "runner_started_at": "2026-12-22T00:43:19Z"
 }
