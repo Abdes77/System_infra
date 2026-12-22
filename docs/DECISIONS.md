@@ -5940,3 +5940,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TWEMS01: a `200` of `POST session` whose `token` does not fit the server's bearer rule is `server`: a token the client could never send back is not a token.
 - TWEMS01: `retry-after: 0` is read as 1 s (the server writes at least 1); only a missing or non-numeric header means 60 s.
 - TWEMS01: the start form's `name` is measured after each run of whitespace became one space, which is what is sent, so the server takes it whichever way it measures.
+- TWEMS02: the fake checks texts and the start form with `src/input.ts`, so the server's rules stand once in the package; the samples prove that file and the fake against the same `ok`.
+- TWEMS02: the fake's ids come from `crypto.randomUUID()`, not `newId()`: the package has no dependency at all, and the ids stand for the server's and never reach a database.
+- TWEMS02: the fake leaves out the 60 ms floor of a `401` and the limiter's IPv6 `/64` key: no case can see the first without waiting on real time, and tests use IPv4 addresses.
+- TWEMS02: `W01` and `W02` take the server's now as this process's `Date.now()`, with or without the time the cases moved the target (5 minutes of slack): `ContractTarget` gives no clock to read.
+- TWEMS02: `W14`, `W15` and `W18` try a second time with a new address or session before they fail, so a fixed window turning over in the middle does not fail a correct server.
+- TWEMS02: `W15` sends two messages, counts 28 with `fillMessages` and expects the 31st refused with a `retry-after` of at most 60 s (the window is a minute).

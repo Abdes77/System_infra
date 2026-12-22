@@ -1,0 +1,287 @@
+// @vitest-environment node
+// The contract cases against the fake, the samples against the client's own rules, and the proof
+// that the cases bite: a server changed in one point fails the case that guards it.
+import { describe, expect, it } from 'vitest';
+import { checkProfile, checkText } from '../src/input.ts';
+import {
+  CONTRACT_CASES,
+  type ContractTarget,
+  createFakeWidgetServer,
+  type FakeWidgetServer,
+  type Handle,
+  INPUT_SAMPLES,
+} from '../src/testing/index.ts';
+import { MESSAGES_PATH, SESSION_PATH } from '../src/wire.ts';
+
+describe('the contract against the fake', () => {
+  // One server for all cases, as TWEMS05 has one real server.
+  const fake = createFakeWidgetServer();
+
+  it('has the 19 cases in order', () => {
+    expect(CONTRACT_CASES.map((c) => c.id)).toEqual(
+      Array.from({ length: 19 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`),
+    );
+  });
+
+  for (const c of CONTRACT_CASES) {
+    it(`fake ${c.id}: ${c.title}`, async () => {
+      await c.run(fake);
+    });
+  }
+});
+
+describe('the samples', () => {
+  const accepts = (run: () => unknown) => {
+    try {
+      run();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const all = [
+    ...INPUT_SAMPLES.text.map((s) => ({ field: 'text' as const, ...s })),
+    ...(['name', 'email', 'phone'] as const).flatMap((field) =>
+      INPUT_SAMPLES[field].map((s) => ({ field, ...s })),
+    ),
+  ];
+
+  it.each(all.map((s) => ({ ...s, shown: JSON.stringify(s.value).slice(0, 40) })))(
+    'samples: $field $shown is ok: $ok',
+    ({ field, value, ok }) => {
+      expect(
+        accepts(() => (field === 'text' ? checkText(value) : checkProfile({ [field]: value }))),
+      ).toBe(ok);
+    },
+  );
+});
+
+// ---- servers changed in one point, by wrapping the fake's handle ----
+
+type Mutant = (inner: Handle, fake: FakeWidgetServer) => Handle;
+type Body = Record<string, unknown>;
+
+const pathOf = (request: Request) => new URL(request.url).pathname;
+
+/** The same answer with a changed JSON body. */
+async function rewritten(response: Response, change: (body: Body) => Body): Promise<Response> {
+  const body = change((await response.json()) as Body);
+  return new Response(JSON.stringify(body), {
+    status: response.status,
+    headers: response.headers,
+  });
+}
+
+const onSuccess =
+  (path: string, method: string, change: (body: Body) => Body): Mutant =>
+  (inner) =>
+  async (request) => {
+    const response = await inner(request);
+    const hit = pathOf(request) === path && request.method === method && response.status === 200;
+    return hit ? rewritten(response, change) : response;
+  };
+
+const onRefusal =
+  (change: (response: Response, request: Request) => Promise<Response>): Mutant =>
+  (inner) =>
+  async (request) => {
+    const response = await inner(request);
+    return response.status === 401 ? change(response, request) : response;
+  };
+
+const limiterOf =
+  (max: number): Mutant =>
+  (inner) => {
+    const counts = new Map<string, number>();
+    let fresh = 0;
+    return async (request) => {
+      if (pathOf(request) !== SESSION_PATH) return inner(request);
+      const address = request.headers.get('x-forwarded-for') ?? '';
+      const resume =
+        request.method === 'POST' && 'token' in ((await request.clone().json()) as Body);
+      // A preflight or a resume is counted here and no longer by the fake's own limiter.
+      if (request.method !== 'OPTIONS' && !resume) return inner(request);
+      counts.set(address, (counts.get(address) ?? 0) + 1);
+      if ((counts.get(address) ?? 0) > max) return new Response('{}', { status: 429 });
+      const headers = new Headers(request.headers);
+      headers.set('x-forwarded-for', `192.0.2.${fresh++}`);
+      return inner(new Request(request, { headers }));
+    };
+  };
+
+const MUTANTS: [string, string, Mutant][] = [
+  [
+    'a member renamed',
+    'W01',
+    onSuccess(SESSION_PATH, 'POST', ({ greeting, ...rest }) => ({ ...rest, welcome: greeting })),
+  ],
+  ['a member added', 'W01', onSuccess(SESSION_PATH, 'POST', (body) => ({ ...body, extra: 1 }))],
+  [
+    '12-hour tokens',
+    'W01',
+    onSuccess(SESSION_PATH, 'POST', (body) => ({
+      ...body,
+      expiresAt: new Date(Date.parse(body.expiresAt as string) - 12 * 3_600_000).toISOString(),
+    })),
+  ],
+  [
+    'a text limit of 1,000',
+    'W06',
+    (inner) => async (request) => {
+      if (pathOf(request) === MESSAGES_PATH && request.method === 'POST') {
+        const { text } = (await request.clone().json()) as { text?: string };
+        if (typeof text === 'string' && text.trim().length > 1000) {
+          return new Response('{"json":{"code":"UNAUTHENTICATED"}}', { status: 401 });
+        }
+      }
+      return inner(request);
+    },
+  ],
+  [
+    'another name for after',
+    'W10',
+    (inner) => async (request) => {
+      const url = new URL(request.url);
+      if (!url.searchParams.has('after')) return inner(request);
+      // This server knows the parameter as `since`, so `after` is a foreign one to it.
+      url.searchParams.set('unknown', '1');
+      return inner(new Request(url, request));
+    },
+  ],
+  [
+    'CORS headers on the 401',
+    'W05',
+    onRefusal(async (response, request) => {
+      const headers = new Headers(response.headers);
+      headers.set('access-control-allow-origin', request.headers.get('origin') ?? '*');
+      return new Response(await response.text(), { status: 401, headers });
+    }),
+  ],
+  [
+    '403 instead of 401',
+    'W05',
+    onRefusal(
+      async (response) =>
+        new Response(await response.text(), { status: 403, headers: response.headers }),
+    ),
+  ],
+  [
+    'no retry-after',
+    'W14',
+    (inner) => async (request) => {
+      const response = await inner(request);
+      const headers = new Headers(response.headers);
+      headers.delete('retry-after');
+      return new Response(response.body, { status: response.status, headers });
+    },
+  ],
+  [
+    '50 items per list',
+    'W13',
+    onSuccess(MESSAGES_PATH, 'GET', (body) => ({
+      ...body,
+      items: (body.items as unknown[]).slice(0, 50),
+    })),
+  ],
+  ['a limiter of 5 calls', 'W18', limiterOf(5)],
+  ['a limiter of 100 calls', 'W18', limiterOf(100)],
+  [
+    'a list that joins closed and open conversations',
+    'W19',
+    (inner) => {
+      const seen = new Map<string, Map<string, unknown>>();
+      return async (request) => {
+        const response = await inner(request);
+        const isList = pathOf(request) === MESSAGES_PATH && request.method === 'GET';
+        if (!isList || response.status !== 200) return response;
+        const token = request.headers.get('authorization') ?? '';
+        const known = seen.get(token) ?? new Map<string, unknown>();
+        seen.set(token, known);
+        return rewritten(response, (body) => {
+          for (const item of body.items as { id: string }[]) known.set(item.id, item);
+          const all = !new URL(request.url).searchParams.has('after');
+          return all ? { ...body, items: [...known.values()] } : body;
+        });
+      };
+    },
+  ],
+];
+
+describe('the cases bite', () => {
+  const runAgainst = async (id: string, mutant: Mutant) => {
+    const fake = createFakeWidgetServer();
+    const target: ContractTarget = { ...fake, handle: mutant(fake.handle, fake) };
+    const found = CONTRACT_CASES.find((c) => c.id === id);
+    if (!found) throw new TypeError(`no case ${id}`);
+    await found.run(target);
+  };
+
+  it.each(MUTANTS)('bite: %s fails %s', async (_name, id, mutant) => {
+    // A plain Error is a broken expectation; a TypeError would be a broken test.
+    await expect(runAgainst(id, mutant)).rejects.toThrow(/^expected /);
+  });
+
+  it.each([...new Set(MUTANTS.map(([, id]) => id))])(
+    'bite: the unchanged fake passes %s through a wrapper',
+    async (id) => {
+      await runAgainst(id, (inner) => (request) => inner(request));
+    },
+  );
+});
+
+describe('the switches of the fake', () => {
+  async function started() {
+    const fake = createFakeWidgetServer();
+    const call = (method: string, path: string, token?: string, body?: unknown) =>
+      fake.handle(
+        new Request(`${fake.base}${path}`, {
+          method,
+          headers: {
+            origin: fake.site,
+            'content-type': 'application/json',
+            ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+    const response = await call('POST', SESSION_PATH, undefined, { key: fake.key });
+    const { token } = (await response.json()) as { token: string };
+    return { fake, call, token };
+  }
+
+  it('offline: calls fail and nothing happens', async () => {
+    const { fake, call, token } = await started();
+    fake.setOffline(true);
+    await expect(call('POST', MESSAGES_PATH, token, { text: 'hi' })).rejects.toThrow(TypeError);
+    expect(fake.messages()).toEqual([]);
+    fake.setOffline(false);
+    expect((await call('GET', MESSAGES_PATH, token)).status).toBe(200);
+  });
+
+  it('a lost answer: the message is stored and listed once', async () => {
+    const { fake, call, token } = await started();
+    fake.loseNextPostAnswer();
+    await expect(call('POST', MESSAGES_PATH, token, { text: 'hi' })).rejects.toThrow(TypeError);
+    const list = (await (await call('GET', MESSAGES_PATH, token)).json()) as { items: unknown[] };
+    expect(list.items).toHaveLength(1);
+    expect((await call('POST', MESSAGES_PATH, token, { text: 'two' })).status).toBe(200);
+  });
+
+  it('a fault: a 5xx without CORS headers, then well again', async () => {
+    const { fake, call, token } = await started();
+    fake.answerWith(503);
+    const response = await call('GET', MESSAGES_PATH, token);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+    fake.answerWith(null);
+    expect((await call('GET', MESSAGES_PATH, token)).status).toBe(200);
+  });
+
+  it('a revoked session: refused on messages and not resumed', async () => {
+    const { fake, call, token } = await started();
+    fake.revoke(token);
+    expect((await call('GET', MESSAGES_PATH, token)).status).toBe(401);
+    const next = await call('POST', SESSION_PATH, undefined, { key: fake.key, token });
+    expect(await next.json()).toMatchObject({ resumed: false });
+  });
+});
