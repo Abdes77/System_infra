@@ -15,7 +15,7 @@ part 18 (written at the same time, present in the tree) for what it expects of t
 | T17I | Supplier invoices and payments: posting with purchase VAT and matching against orders, credit notes, the payment block and its release, supplier payments, settings, purchase tax kinds | T17O | 26 | tenant `1710` to `1713` | `autobuild/specs/T17I/SPEC.md` |
 | T17S | Purchasing and stock: receipts post stock moves, reversals take them back, warehouse checks, reorder suggestions that become draft orders | T17O, T16C | 12 | none | `autobuild/specs/T17S/SPEC.md` |
 | T17L | Purchases in the general ledger: the posting rules `purchaseEntry`, `supplierPaymentEntry` and the sources `purchase_invoice`, `supplier_payment`, `supplier_payment_void` | T17I, T18A | 9 | none | `autobuild/specs/T17L/SPEC.md` |
-| T17V | The purchase boxes of the Swedish VAT return (20 to 24, 30 to 32, 50, 60 to 62) | T17I, T18V | 6 | none | `autobuild/specs/T17V/SPEC.md` |
+| T17V | The purchase boxes of the Swedish VAT return (20 to 24, 30 to 32, 50, 60 to 62) | T17I, T18V | 6 | none | removed 9 December 2026 (U5, "Country packs re-cut") |
 | T17W | Purchasing in workflows: the step `purchasing.post`, an order approval and a payment-block alert in the template | T17I, T08E | 6 | none | `autobuild/specs/T17W/SPEC.md` |
 | T17E | Purchase orders printed and sent by e-mail from the tenant's domain | T17O, T10A, T09C | 7 | none | `autobuild/specs/T17E/SPEC.md` |
 

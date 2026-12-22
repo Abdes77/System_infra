@@ -1,7 +1,7 @@
 # Prompt for the designer of a part
 
 Start the designer as one background subagent on `opus` at `high` (owner, 8 December 2026), with this prompt and the
-blanks filled in from `autobuild/tracks.json`, `docs/plan/BUILD_ORDER.md` and the designs
+blanks filled in from the catalog (`autobuild/tracks.json`, `autobuild/tracks/part-<NN>.json`), `docs/plan/BUILD_ORDER.md` and the designs
 already written.
 
 ---
@@ -11,7 +11,7 @@ checkout>. Read `autobuild/kit/design-brief.md` in full and do exactly what it s
 
 Your part: part <N> of `docs/plan/BUILD_ORDER.md`, "<name>" (work groups <groups> of
 `docs/plan/ROADMAP.md`).
-Its tracks in `autobuild/tracks.json` today: <track ids, what each holds, what each needs, the
+Its tracks in the catalog today: <track ids, what each holds, what each needs, the
 estimates>. The estimates are too low: the designs so far came out at twice theirs. Migration
 and online-step numbers: block <NN00> to <NN99>. Requirement ids: `Q<N>.<n>`.
 
