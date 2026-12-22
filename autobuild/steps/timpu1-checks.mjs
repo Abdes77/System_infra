@@ -49,8 +49,9 @@ const STEPS = {
   TIMPU1S10: { files: ['exact', 'places'], lines: ['kimp31'], report: ['KIMP31:', 'Repairs:', 'under-load:'] },
   TIMPU1S11: { files: ['hostile', 'limits'], lines: ['attacks'], report: ['KIMP32 attacks:', 'Repairs:', 'Rule 14:'], full: true },
   TIMPU1S11B: { files: ['damaged'], lines: ['damaged'], report: ['KIMP32 damaged:', 'Repairs:', 'Read again alone:', 'under-load:'] },
+  TIMPU1S14: { files: ['host'], lines: ['doors'], report: ['Rule 14:', 'Design gaps:', 'Checks changed:', 'Doors:', 'Guaranteed by the runtime:', 'Closed in JavaScript only:', 'Open:', 'Smallest example:', 'For the chain session:'], dec: 2, full: true },
   TIMPU1S12: { report: ['Attacks listed before any report:', 'Open: 0 high, 0 medium', 'Design gaps:', 'KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:'] },
-  TIMPU1S13: { report: ['KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'Speed:', 'Test time:', 'Deploy: nothing', 'Deleted files:', 'Waiting for the owner:', 'For the chain session:'], dec: 1, full: true },
+  TIMPU1S13: { report: ['KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'Speed:', 'Test time:', 'Deploy: nothing', 'Deleted files:', 'Checks changed:', 'Doors:', 'For the chain session:'], dec: 1, full: true },
 };
 const order = Object.keys(STEPS);
 const step = STEPS[id];
@@ -84,6 +85,19 @@ const LINES = {
     want: 'KIMP32 damaged: 1000 of 1000 damaged files end as expected; 0 exceptions; slowest page read <ms> ms; peak <mb> MB; host held at most <ms> ms',
     judge: (m) => within(m, 1000),
   },
+  doors: {
+    rx: /^\s*(Doors: (\d+) closed \(([^)]*)\); (\d+) open \(([^)]*)\))\s*$/m,
+    want: 'Doors: <n> closed (<names>); <m> open (<names>)',
+    judge: ([, , n, closed, m, open]) => {
+      const list = (t) => t.split(',').map((x) => x.trim()).filter(Boolean);
+      const [shut, left] = [list(closed), list(open)];
+      return (
+        shut.length === +n && left.length === +m &&
+        ['net', 'tls', 'http', 'https', 'http2', 'raw socket', 'unix socket', 'fetch', 'WebSocket', 'EventSource'].every((x) => shut.includes(x)) &&
+        ['dgram', 'dns', 'listen', 'TCP handle'].every((x) => shut.includes(x) !== left.includes(x))
+      );
+    },
+  },
 };
 const LOG = '.tmp/timpu1-tests.log';
 
@@ -106,7 +120,25 @@ const section = (f, h) => {
   const end = t.findIndex((l, i) => i > at && l.startsWith('## '));
   return t.slice(at + 1, end < 0 ? undefined : end).join('\n');
 };
+const HOST = `${P}/src/process/host.ts`;
+const TOO_MUCH = /\b(no|without( any)?) network(?! (call|module|permission))/i;
+/** Where the branch left main: the changes of the build, the review and the working tree together. */
+const fork = () => git('merge-base', 'HEAD', 'origin/main').stdout.trim();
 const load = (f) => import(pathToFileURL(resolve(f)).href);
+
+/** The owner's decision of 22 December 2026 stands in the three documents. */
+function decided() {
+  const owner = (section('docs/DECISIONS.md', '## Final build, track TIMPU1') ?? '').split('\n').find((l) => l.startsWith('- OWNER (22 December 2026') && l.includes('"Allow the one file"'));
+  if (!owner) bad.push('docs/DECISIONS.md: no line "- OWNER (22 December 2026 ...): "Allow the one file"" in the track\'s section');
+  else for (const w of ['should I allow that one file (packages/intake-docs/src/process/host.ts) in the two process-spawning security checks, or keep the checks unchanged?', 'independent review', 'D12']) if (!owner.includes(w)) bad.push(`docs/DECISIONS.md, the OWNER line lacks "${w}"`);
+  const q = read('docs/OPEN_QUESTIONS.md');
+  if (/^\| D12 \|/m.test(q)) bad.push('docs/OPEN_QUESTIONS.md still lists D12 as open');
+  if (!q.split('\n').some((l) => l.includes('D12') && l.includes('22 December 2026') && l.includes('(a)'))) bad.push('docs/OPEN_QUESTIONS.md does not say that D12 was answered on 22 December 2026 with option (a)');
+  const open = (section('docs/OPEN_QUESTIONS.md', '## Questions for the owner') ?? '').split('\n').filter((l) => /^\| [A-E]\d+ \|/.test(l)).length;
+  const word = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][open] ?? String(open);
+  if (!new RegExp(`\\*\\*${word} owner questions? (is|are) open\\*\\*`).test(q)) bad.push(`docs/OPEN_QUESTIONS.md: its head does not say "${word} owner question(s) open", the count of its rows`);
+  if (!/^12\.TIMP-9 .*\bdone\b/im.test(read('docs/HUMAN_TODO.md'))) bad.push('docs/HUMAN_TODO.md: 12.TIMP-9 is not marked done');
+}
 
 if (cmd === 'guard') {
   for (const f of changed())
@@ -114,10 +146,51 @@ if (cmd === 'guard') {
   for (const f of walk(`${P}/src`)) {
     const t = read(f);
     for (const w of ['child_process', 'worker_threads', 'node:cluster', 'getBuiltinModule'])
-      if (t.includes(w)) bad.push(`${f} names ${w}: the package ships nothing that starts a process or a thread (decision of the chain session)`);
+      if (t.includes(w) && !(w === 'child_process' && f === HOST && has('TIMPU1S14')))
+        bad.push(`${f} names ${w}: only ${HOST} may start a process, from TIMPU1S14 on (the owner's decision of 22 December 2026)`);
   }
-  if (id !== 'TIMPU1S01' && git('diff', '--quiet', 'HEAD', '--', 'tools/checks', 'autobuild/steps/timpu1-checks.mjs').status !== 0)
-    bad.push('tools/checks or autobuild/steps/timpu1-checks.mjs changed');
+  if (id !== 'TIMPU1S01' && git('diff', '--quiet', 'HEAD', '--', 'autobuild/steps/timpu1-checks.mjs').status !== 0) bad.push('autobuild/steps/timpu1-checks.mjs changed');
+  // TIMPU1S14 alone changes checks: these files, and cases under these folders.
+  const mine = /^tools\/checks\/(script-sandbox\.mjs|egress-allow\.json|(fixtures|test)\/(script-sandbox|egress-only)\/.+)$/;
+  if (id !== 'TIMPU1S01') for (const f of changed()) if (f.startsWith('tools/checks/') && !(id === 'TIMPU1S14' && mine.test(f))) bad.push(`${f}: this step changes no check`);
+  if (has('TIMPU1S14')) {
+    const from = fork();
+    if (!from) bad.push('no merge base with origin/main');
+    const was = (f) => git('show', `${from}:${f}`).stdout;
+    // The allow list: main's entries as they are, and one for the host.
+    const list = JSON.parse(read('tools/checks/egress-allow.json'));
+    const added = list.filter((e) => e.file.startsWith(`${P}/`));
+    if (added.length !== 1 || added[0].file !== HOST) bad.push(`egress-allow.json: exactly one entry for ${P}, ${HOST}`);
+    else {
+      const { reason } = added[0];
+      for (const w of ['process', 'dgram', 'dns']) if (!reason.includes(w)) bad.push(`egress-allow.json: the reason of host.ts does not say "${w}" (what it starts, and what stays open in it)`);
+      if (TOO_MUCH.test(reason)) bad.push('egress-allow.json: the reason of host.ts claims more than the tests show');
+    }
+    if (JSON.stringify(list.filter((e) => !added.includes(e))) !== JSON.stringify(JSON.parse(was('tools/checks/egress-allow.json') || '[]'))) bad.push("egress-allow.json: another entry than the host's differs from main");
+    // script-sandbox.mjs: two full paths, and no other rule touched.
+    const now = read('tools/checks/script-sandbox.mjs');
+    const homes = [...now.matchAll(/['"`](packages\/[^'"`]*)['"`]/g)].map((m) => m[1]).sort();
+    if (homes.join() !== [HOST, 'packages/script-sandbox/src/local.ts'].sort().join()) bad.push(`script-sandbox.mjs names ${homes.join(', ') || 'no path'}: exactly ${HOST} and packages/script-sandbox/src/local.ts are expected`);
+    for (const l of git('diff', '-U0', from, '--', 'tools/checks/script-sandbox.mjs').stdout.split('\n'))
+      if (/^-(?!--)/.test(l) && !/^-\s*(\/\/.*)?$/.test(l) && !l.includes('CHILD_PROCESS_HOME')) bad.push(`script-sandbox.mjs loses a line that is not about the allowed files: ${l.slice(1).trim()}`);
+    for (const l of git('diff', '-U0', from, '--', 'tools/checks/script-sandbox.mjs').stdout.split('\n')) {
+      const add = /^\+(?!\+\+)(.*)$/.exec(l)?.[1].trim();
+      if (add && !/^(\/\/.*|'packages\/[^']+',|\]\);|errors\.push\(|\);|.*CHILD_PROCESS_HOMES.*)$/.test(add)) bad.push(`script-sandbox.mjs gains a line that is not about the allowed files: ${add}`);
+    }
+    for (const f of git('diff', '--name-only', '--diff-filter=MD', from, '--', 'tools/checks/fixtures/script-sandbox', 'tools/checks/fixtures/egress-only', 'tools/checks/test/egress-only').stdout.split('\n').filter(Boolean))
+      if (git('diff', '-U0', from, '--', f).stdout.split('\n').some((l) => /^-(?!-- )/.test(l))) bad.push(`${f} loses lines: existing cases stay`);
+    // The host: what it may import from the module, and where its arguments may not come from.
+    const host = read(HOST);
+    const names = [...host.matchAll(/^import\s+(type\s+)?\{([^}]*)\}\s+from\s+'node:child_process';$/gm)];
+    const taken = names.flatMap((m) => m[2].split(',').map((x) => x.trim().replace(/^type\s+/, '')).filter(Boolean));
+    if (!taken.includes('spawn') || taken.some((x) => !['spawn', 'ChildProcess'].includes(x))) bad.push(`${HOST} takes ${taken.join(', ') || 'nothing'} from node:child_process: spawn and the type ChildProcess only`);
+    if ((host.match(/'node:child_process'/g) ?? []).length !== names.length) bad.push(`${HOST} loads node:child_process in another way too`);
+    for (const [rx, what] of [[/\bshell\s*:/, 'a shell'], [/process\s*\.\s*env\b/, 'process.env'], [/\bfetch\s*\(/, 'fetch'], [/node:(net|tls|https?|http2|dgram|dns|module)\b/, 'a network or loader module']])
+      if (rx.test(host)) bad.push(`${HOST} uses ${what}`);
+    const door = `${P}/src/process/runner.ts`;
+    const out = existsSync(door) ? await load(door) : {};
+    if (Object.keys(out).join() !== 'processRunner' || out.processRunner?.length !== 0) bad.push('src/process/runner.ts exports exactly processRunner, without a parameter');
+  }
   if (id === 'TIMPU1S01') {
     removed(['tools/checks/layout.mjs', 'tools/checks/pins.mjs', '.dependency-cruiser.cjs', 'pnpm-workspace.yaml']);
     for (const f of changed()) if (f.startsWith('tools/checks/') && !/\/(layout|pins)\.mjs$/.test(f)) bad.push(`${f}: only layout.mjs and pins.mjs get a line`);
@@ -184,6 +257,10 @@ if (cmd === 'guard') {
   for (const l of step.report) if (!t.split('\n').some((x) => x.replace(/^[-*\s]+/, '').startsWith(l))) bad.push(`${file} has no line starting "${l}"`);
   removed(['docs/DECISIONS.md']);
   removed(['THIRD_PARTY.md'], id === 'TIMPU1S12' ? /packages\/intake-docs/ : null);
+  if (id === 'TIMPU1S14') {
+    if (!t.includes('egress-allow.json') || !t.includes('script-sandbox.mjs')) bad.push(`${file} does not quote the diffs of the two check files`);
+    decided();
+  }
   if (step.dec) {
     const n = (section('docs/DECISIONS.md', '## Final build, track TIMPU1') ?? '').split('\n').filter((l) => l.startsWith(`- ${id}: `)).length;
     if (n < step.dec) bad.push(`docs/DECISIONS.md has ${n} lines "- ${id}: ..." in the track's section, ${step.dec} at least`);
@@ -239,12 +316,22 @@ if (cmd === 'guard') {
     if (s === null) bad.push(`${f} has no section "${h}"`);
     else for (const w of words) if (!s.includes(w)) bad.push(`${f}, "${h}": lacks "${w}"`);
   };
-  need('docs/ARCHITECTURE.md', '## Reading documents (track TIMPU1)', ['ReaderRunner', 'resume', 'drawPage', 'scoreExtraction', 'DOC_LIMITS', 'hidden', '@napi-rs/canvas', 'pdfjs-dist']);
+  need('docs/ARCHITECTURE.md', '## Reading documents (track TIMPU1)', ['ReaderRunner', 'resume', 'drawPage', 'scoreExtraction', 'DOC_LIMITS', 'hidden', '@napi-rs/canvas', 'pdfjs-dist', 'processRunner', 'src/process/host.ts', 'dgram', 'dns']);
   if (!/^intake-docs +-> \(none\)/m.test(read('docs/ARCHITECTURE.md'))) bad.push('docs/ARCHITECTURE.md, section 2: no line "intake-docs -> (none)"');
   need('docs/HOWTO.md', '## Add a kind of document', ['make-documents.mjs', 'hidden', 'core.ts']);
   need('docs/BUILD_REPORT.md', '## Final build, track TIMPU1', ['KIMP31', 'KIMP32', 'TIMPU1S01', 'TIMPU1S12', 'TIMPU1S14', 'Not verified', 'pnpm verify']);
   need('docs/DECISIONS.md', '## Final build, track TIMPU1', ['difference 5', 'difference 8', 'HEIC', 'officeparser', 'ReaderRunner']);
-  need('docs/HUMAN_TODO.md', '## Reading documents: allow the reading process (track TIMPU1)', ['tools/checks/script-sandbox.mjs', 'tools/checks/egress-allow.json', 'packages/intake-docs/src/process/host.ts', 'TIMPU1S14', 'production']);
+  decided();
+  for (const [f, h] of [['docs/ARCHITECTURE.md', '## Reading documents (track TIMPU1)'], ['docs/BUILD_REPORT.md', '## Final build, track TIMPU1']])
+    if (TOO_MUCH.test(section(f, h) ?? '')) bad.push(`${f}, "${h}": claims "no network", which no test proves`);
+  const doors = LINES.doors.rx.exec(log)?.[1];
+  if (!doors || !rep.includes(doors)) bad.push(`the report's line "Doors:" is not the printed one: ${doors}`);
+  // The changes of tools/checks, word for word.
+  const raw = read('autobuild/reports/TIMPU1S13.md').split('\n').map((l) => l.trim());
+  const diff = git('diff', 'origin/main...HEAD', '--', 'tools/checks', ':!tools/checks/fixtures', ':!tools/checks/test').stdout.split('\n').filter((l) => /^[-+]/.test(l) && l.trim().length > 1);
+  if (!diff.some((l) => l.includes(HOST))) bad.push('the diff of tools/checks does not name host.ts');
+  const lost = diff.filter((l) => !raw.includes(l.trim()));
+  if (lost.length) bad.push(`the report does not quote ${lost.length} lines of the diff of tools/checks word for word, for example: ${lost[0]}`);
   removed(['docs/ARCHITECTURE.md', 'docs/HOWTO.md', 'docs/BUILD_REPORT.md', 'docs/KPI_LOG.md', 'docs/HUMAN_TODO.md']);
   const gone = git('diff', '--name-status', '--diff-filter=D', 'origin/main...HEAD', '--', '.', ':!autobuild/archive');
   if (gone.status !== 0) bad.push('no merge base with origin/main');

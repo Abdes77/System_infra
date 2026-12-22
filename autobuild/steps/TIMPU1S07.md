@@ -10,16 +10,19 @@ TIMPU1S07B builds lines from it).
 ## Read
 
 - docs/design/part-40-documents.md: 10.1 ("PDF lines", "Picture page", limits), D8, D14; autobuild/SPEC.md: Q40.403, Q40.408, Q40.409 (`DocPage.kind`), "Corrections", 4
-- packages/intake-docs/src/reader.ts, collect.ts, assets.ts, limits.ts
+- packages/intake-docs/src/reader.ts, collect.ts, assets.ts, limits.ts, kind.ts
+- notes for you: autobuild/reports/TIMPU1S01B.review.md and TIMPU1S04.review.md (their lists of what was left); `grep -n ligature autobuild/reports/TIMPU1S02a.md` (a drawn-together pair can come out with no text)
 - the `officeparser` files named under "Existing code first"
 
 ## Owns
 
 - packages/intake-docs/src/pdf/open.ts, runs.ts, visible.ts (and files beside them in `src/pdf/`),
   test/pdf-runs.test.ts, test/pdf-write.ts (a small writer of PDF bytes for tests), docs/DECISIONS.md, THIRD_PARTY.md
+- the byte order mark only: src/kind.ts, a case in test/kind.test.ts
 
 ## Interfaces
 
+- A PDF that starts with a UTF-8 byte order mark is `unknown_format` today (`kindOf` in src/kind.ts). `pdfjs-dist` opens such a file (tried with `clean-01`: 3 pages, all text), so repair it here: the mark, then `%PDF-`, is a PDF, whatever the hint. The bytes go to `openPdf` unchanged.
 - `open.ts`: `openPdf(bytes, limits)` → the document or a `DocErrorCode`; always destroys the loading task. `getDocument` with
   `pdfjs-dist/legacy/build/pdf.mjs`, a **copy** of the bytes (it takes them over), the folders of `assets.ts`, `cMapPacked: true`,
   `useWorkerFetch: false`, `useSystemFonts: false`, `isEvalSupported: false` where the version knows it, `maxImageSize: limits.maxPixels`,
@@ -72,9 +75,9 @@ makes an entry export a new name adds that name to the list there (the list stay
 
 ## Rules of this package
 
-- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
-  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
-  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- **Nothing the package ships starts a process before TIMPU1S14**: no file of `src` names `child_process`, a thread or a cluster, and nothing
+  goes where a check does not look. The owner allowed one file, `src/process/host.ts` (22 December 2026); TIMPU1S14 alone adds it. Readers run inside
+  the entry of TIMPU1S01B; tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
 - `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
   relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
   `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.

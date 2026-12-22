@@ -10,6 +10,7 @@ each value; a wrong place is worse than none.
 
 - docs/design/part-40-documents.md: 10.1 (`Place`, `Box`), section 9 (KIMP31), D10, D11; autobuild/SPEC.md: Q40.410, "KPIs of this track"
 - packages/intake-docs/src/index.ts, types.ts, table.ts, src/testing/index.ts, test/documents.test.ts, test/node-runner.ts; the track's section of docs/DECISIONS.md (command below; the counting of places). **Not** the readers: a second reading written after reading the first is no second one. Open a reader and its test only when a place is wrong
+- notes for you: autobuild/reports/TIMPU1S02B.review.md ("Found and left": the box of a value wrapped inside a paragraph also holds other words, in `text-01`, `-03`, `-08`; docs/DECISIONS.md has it); also what `grep -n TIMPU1S10 autobuild/reports/*.md` finds in the reports from TIMPU1S06 on
 
 ## Owns
 
@@ -50,9 +51,9 @@ makes an entry export a new name adds that name to the list there (the list stay
 
 ## Rules of this package
 
-- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
-  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
-  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- **Nothing the package ships starts a process before TIMPU1S14**: no file of `src` names `child_process`, a thread or a cluster, and nothing
+  goes where a check does not look. The owner allowed one file, `src/process/host.ts` (22 December 2026); TIMPU1S14 alone adds it. Readers run inside
+  the entry of TIMPU1S01B; tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
 - `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
   relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
   `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.

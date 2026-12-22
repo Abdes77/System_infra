@@ -67,3 +67,10 @@ Consequence, for the chain session: TIMPU cannot go live before the owner's answ
 
 On a stand-in clone outside the tree, with a throw-away package and a stand-in `pnpm`: `guard`, `tests`, `docs`, `report` and `final` each passed on a correct state and failed on a wrong one (a process start in `src`, tests over the time, a missed target, a changed earlier document, a missing, red or stale full run, documents changed
 without their line, a review outside the package, missing sections). The time reading was also tried on real vitest output (`packages/stock`). Not tried: S01's look into `node_modules` with `officeparser` installed, and the real test output of the package.
+
+## E. TIMPU1S14 becomes a step (22 December 2026)
+
+The chain session reports the owner's answer to D12, "Allow the one file". So A.4 to A.6 above are history: TIMPU1S14 stands in `plan.json` after TIMPU1S11B and before TIMPU1S12, which now tries the shipped runner; TIMPU1S13 states
+the decision instead of asking for it and quotes the diffs of `tools/checks`. Only TIMPU1S14 may change `script-sandbox.mjs`, `egress-allow.json` and the cases of these two checks (protect list, and `guard` in the review too, with the exact
+content allowed). "No network" was tried and is not true in general on Node 22: the brief of TIMPU1S14 has the table, and `guard` and `final` refuse the claim. TIMPU1S07 also repairs a PDF that starts with a byte order mark; the
+steps from TIMPU1S07 on name the notes that earlier reviews left for them.

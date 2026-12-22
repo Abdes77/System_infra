@@ -10,6 +10,8 @@ fetches anything, never writes to disk, and never holds the process that called 
 - docs/design/part-40-documents.md: 10.1 (limits, "Its own process", last point), D14, section 9 (KIMP32); docs/design/part-40-documents-review.md: A3 and its table; autobuild/SPEC.md: Q40.412, "Corrections"
 - packages/intake-docs/src/**; test/node-runner.ts, pdf-write.ts, and of the other tests only the helpers you use
 - docs/HOWTO.md: "Keep `pnpm verify` under its limit", "Write a test that runs beside the whole suite" (`grep -n` them)
+- notes for you: autobuild/reports/TIMPU1S05.review.md ("Seen and left": a file that begins with an mbox line; HTML of 20 MB) and TIMPU1S04B.review.md ("Seen and left"); also what `grep -n TIMPU1S11 autobuild/reports/*.md` finds in the reports from TIMPU1S06 on
+- autobuild/reports/TIMPU1S06.review.md: a Word table of 13,500 rows with merged cells throughout reads in 3.7 s and 488 MB, close to both limits: one of the attacks
 
 ## Owns
 
@@ -52,9 +54,9 @@ makes an entry export a new name adds that name to the list there (the list stay
 
 ## Rules of this package
 
-- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
-  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
-  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- **Nothing the package ships starts a process before TIMPU1S14**: no file of `src` names `child_process`, a thread or a cluster, and nothing
+  goes where a check does not look. The owner allowed one file, `src/process/host.ts` (22 December 2026); TIMPU1S14 alone adds it. Readers run inside
+  the entry of TIMPU1S01B; tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
 - `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
   relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
   `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.

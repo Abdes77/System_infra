@@ -10,6 +10,7 @@ numbers, so the same line has the same number whoever reads it.
 
 - docs/design/part-40-documents.md: 10.1 (types, "PDF lines", "Going on", "Its own process"), D10; autobuild/SPEC.md: Q40.403, Q40.410, Q40.411, "Corrections", 1 and 3
 - packages/intake-docs/src/pdf/**, src/process/**, src/reader.ts, collect.ts, core.ts; test/pdf-write.ts
+- notes for you: autobuild/reports/TIMPU1S01B.review.md (its last point: `rest` with the last page) and TIMPU1S04.review.md (finding 3: `maxChars` in a later call); also what `grep -n TIMPU1S07B autobuild/reports/*.md` finds in the reports from TIMPU1S06 on
 
 ## Owns
 
@@ -59,9 +60,9 @@ makes an entry export a new name adds that name to the list there (the list stay
 
 ## Rules of this package
 
-- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
-  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
-  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- **Nothing the package ships starts a process before TIMPU1S14**: no file of `src` names `child_process`, a thread or a cluster, and nothing
+  goes where a check does not look. The owner allowed one file, `src/process/host.ts` (22 December 2026); TIMPU1S14 alone adds it. Readers run inside
+  the entry of TIMPU1S01B; tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
 - `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
   relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
   `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.

@@ -11,6 +11,7 @@ not a table.
 - docs/design/part-40-documents.md: 10.1 ("PDF tables" is the rule, "Going on", `FoundTable`, `DocNotice`), D2, section 9 (KIMP31); docs/design/part-40.md 14.1
 - autobuild/SPEC.md: Q40.404, Q40.410, Q40.411, "Corrections", 3
 - packages/intake-docs/src/pdf/**, src/columns.ts, collect.ts; test/pdf-write.ts, test/pdf-lines.test.ts
+- notes for you: autobuild/reports/TIMPU1S01B.review.md (its last point: a table kept in `rest` when the last page is given is lost in silence) and TIMPU1S02.md (`borderDocuments()`); also what `grep -n TIMPU1S08 autobuild/reports/*.md` finds in the reports from TIMPU1S06 on
 
 ## Owns
 
@@ -60,9 +61,9 @@ makes an entry export a new name adds that name to the list there (the list stay
 
 ## Rules of this package
 
-- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
-  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
-  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- **Nothing the package ships starts a process before TIMPU1S14**: no file of `src` names `child_process`, a thread or a cluster, and nothing
+  goes where a check does not look. The owner allowed one file, `src/process/host.ts` (22 December 2026); TIMPU1S14 alone adds it. Readers run inside
+  the entry of TIMPU1S01B; tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
 - `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
   relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
   `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.
