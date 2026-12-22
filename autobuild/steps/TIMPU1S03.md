@@ -9,7 +9,7 @@ right, missing, wrong and invented values: a wrong count here would hide invente
 ## Read
 
 - docs/design/part-40-documents.md: section 9 whole ("Counting" is the rule), D5, D11; autobuild/SPEC.md: Q40.413, Q40.414
-- autobuild/steps/TIMPU1S02.md, "Interfaces": its table and rules hold here
+- autobuild/steps/TIMPU1S02a.md, "Interfaces": its table and rules hold here
 - packages/intake-docs/tools/make-documents.mjs, src/testing/**, test/documents.test.ts
 
 ## Owns
@@ -30,7 +30,7 @@ right, missing, wrong and invented values: a wrong count here would hide invente
   `.woff2` and the licence file with `npm pack` into `documents/fonts/` (GitHub's google/fonts is not reachable);
   do not add the package as a dependency.
 - Expected places: `page` and `box` for every value, on the **upright** picture. Take the boxes from the undamaged PDF
-  (as TIMPU1S02 does) and send them through the same transform as the picture; the script draws three of them per
+  (as TIMPU1S02a does) and send them through the same transform as the picture; the script draws three of them per
   document into `.tmp/` so that you can look. The text group's rule holds: a value the damage makes unreadable for you is
   not expected; lessen the damage instead.
 - Size: all 60 together at most 12,000,000 bytes: about 200 kB a page, so grey JPEG at quality 50 to 70 at about 150 dots
@@ -50,7 +50,7 @@ right, missing, wrong and invented values: a wrong count here would hide invente
 ## Done when
 
 - `node packages/intake-docs/tools/make-documents.mjs --check` exits 0; the 60 documents have the counts of the table in
-  TIMPU1S02's brief, 5 of them without rows, together at most 12,000,000 bytes
+  TIMPU1S02a's brief, 5 of them without rows, together at most 12,000,000 bytes
 - `documents.test.ts` covers the new groups (kind by bytes, size, a `box` inside 0 to 1 for every value); `score.test.ts`
   passes with at least 12 cases
 - you looked at every new picture once with three of its boxes drawn: the box holds the value
@@ -64,6 +64,9 @@ right, missing, wrong and invented values: a wrong count here would hide invente
 ## Do not change
 
 Everything outside the paths of "Owns"; the files and expected results of `clean`, `text` and `documents/borders/` (the gate looks).
+
+Exception, in every step: `packages/intake-docs/test/shapes.test.ts` lists exactly what the package's two entries export. A step whose brief
+makes an entry export a new name adds that name to the list there (the list stays exact and complete; no other line of the file changes).
 
 ## Rules of this package
 

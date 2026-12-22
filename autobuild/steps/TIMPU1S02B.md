@@ -9,7 +9,7 @@ real ones, and their expected results exact.
 ## Read
 
 - docs/design/part-40-documents.md: section 9 ("The evaluation set"), 10.1; docs/design/part-40.md 14.1; autobuild/SPEC.md: Q40.413
-- autobuild/steps/TIMPU1S02.md, "Interfaces": its table and rules hold here
+- autobuild/steps/TIMPU1S02a.md, "Interfaces": its table and rules hold here
 - packages/intake-docs/tools/make-documents.mjs and one data file and one expected file of `clean`; test/documents.test.ts
 
 ## Owns
@@ -18,7 +18,7 @@ real ones, and their expected results exact.
 
 ## Interfaces
 
-- Counts by the table of TIMPU1S02: 12 English, 8 Swedish, 2 German, 2 Arabic; 10 PDF (at least 2 made by LibreOffice), 5 Word, 5 e-mail, 4 pasted (text or HTML); 3 without rows.
+- Counts by the table of TIMPU1S02a: 12 English, 8 Swedish, 2 German, 2 Arabic; 10 PDF (at least 2 made by LibreOffice), 5 Word, 5 e-mail, 4 pasted (text or HTML); 3 without rows.
 - At least: two in two columns of prose, one of them with a heading over both; four price lists whose section headings carry what a column would (the category is then a column of the expected table, its place the heading); three with a
   price or a telephone number in the middle of a sentence; two where a row's values stand on different lines; one with a value that repeats; one e-mail with a table in its HTML body that code can find, one with an
   attachment, one with the same text as plain and HTML; one with numbers that look like values and are none (an order number, a year).
@@ -27,7 +27,7 @@ real ones, and their expected results exact.
 ## Done when
 
 - `node packages/intake-docs/tools/make-documents.mjs --check` exits 0; the counts hold; `clean` and `borders` are unchanged; `clean` and `text` take at most 3,000,000 bytes
-- `documents.test.ts` covers the group (its checks of TIMPU1S02 run over it)
+- `documents.test.ts` covers the group (its checks of TIMPU1S02a run over it)
 - you looked at each PDF once as a picture and at each other file once as text
 - the commands of the gate note pass and the report has its lines
 
@@ -38,6 +38,9 @@ real ones, and their expected results exact.
 ## Do not change
 
 Everything outside the paths of "Owns"; the files, data and expected results of `clean` and `documents/borders/` (the gate looks).
+
+Exception, in every step: `packages/intake-docs/test/shapes.test.ts` lists exactly what the package's two entries export. A step whose brief
+makes an entry export a new name adds that name to the list there (the list stays exact and complete; no other line of the file changes).
 
 ## Rules of this package
 
@@ -62,7 +65,7 @@ Everything outside the paths of "Owns"; the files, data and expected results of 
 
 ## Existing code first
 
-The script of TIMPU1S02 and its parts. Rule 14 of the builder's rules applies to anything else that is not specific to this product; `THIRD_PARTY.md` is yours for a row. Report line `Rule 14:`.
+The script of TIMPU1S02a and its parts. Rule 14 of the builder's rules applies to anything else that is not specific to this product; `THIRD_PARTY.md` is yours for a row. Report line `Rule 14:`.
 
 ## Gate note (autobuild/CHAIN_C.md, differences 5 and 8)
 

@@ -53,6 +53,9 @@ The report also has: `Deploy: nothing` (no variable, no start-up check, no migra
 
 packages/**, tools/**, apps/**, templates/**, e2e/**, root configuration, `.dependency-cruiser.cjs`, `docs/acceptance/**` (the gate's run writes it) and every document not named under "Owns". A failure is reported, not repaired: `STATUS: BLOCKED` with the command and the last thirty lines of its output.
 
+Exception, in every step: `packages/intake-docs/test/shapes.test.ts` lists exactly what the package's two entries export. A step whose brief
+makes an entry export a new name adds that name to the list there (the list stays exact and complete; no other line of the file changes).
+
 ## Gate note (autobuild/CHAIN_C.md, differences 5 and 8)
 
 The gate runs these; each must exit 0 before you report. Do not open `autobuild/plan.json`; a check that is itself wrong is reported, not changed.

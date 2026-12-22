@@ -34,7 +34,7 @@ const walk = (d) =>
 // `pnpm verify` is part of the step (else only when it changed something outside the package and docs/).
 const STEPS = {
   TIMPU1S01: { files: ['packages', 'imports', 'shapes'], report: ['Existing code:', 'Rule 14:'], dec: 6, full: true },
-  TIMPU1S02: { files: ['documents'], report: ['Rule 14:'] },
+  TIMPU1S02a: { files: ['documents'], report: ['Rule 14:'] },
   TIMPU1S02B: { report: ['Rule 14:'] },
   TIMPU1S03: { files: ['score'], report: ['Rule 14:'] },
   TIMPU1S01B: { files: ['parent', 'process'], lines: ['start'], report: ['Rule 14:', 'Design gaps:', 'under-load:'], dec: 4, full: true },
@@ -160,7 +160,7 @@ if (cmd === 'guard') {
   ok = `Test time: ${s.toFixed(1)} s of ${TIME_S} s for ${times.length} files`;
 } else if (cmd === 'docs') {
   const all = walk(`${P}/documents/expected`).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(read(f)));
-  const want = { clean: 10, ...(id !== 'TIMPU1S02' && { text: 24 }), ...(has('TIMPU1S03') && { scan: 14, photo: 8, hand: 4 }) };
+  const want = { clean: 10, ...(id !== 'TIMPU1S02a' && { text: 24 }), ...(has('TIMPU1S03') && { scan: 14, photo: 8, hand: 4 }) };
   for (const g of ['clean', 'text', 'scan', 'photo', 'hand']) {
     const n = all.filter((d) => d.group === g).length;
     if (n !== (want[g] ?? 0)) bad.push(`${n} documents of group ${g}, ${want[g] ?? 0} expected`);

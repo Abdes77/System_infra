@@ -307,13 +307,13 @@
       ]
     },
     {
-      "id": "TIMPU1S02",
+      "id": "TIMPU1S02a",
       "title": "The made-up documents: script, group clean, and the borders between calls",
       "milestone": "M2",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Finding each value again in a printed PDF, glyph by glyph and in Arabic, is hard, and every later reading is measured against these files.",
+      "why": "Rescue of TIMPU1S02: its work was complete, its brief froze a test line that has to list the new exports. Finding each value again in a printed PDF, glyph by glyph and in Arabic, is hard, and every later reading is measured against these files.",
       "depends_on": [
         "TIMPU1S01"
       ],
@@ -323,19 +323,19 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpu1-checks.mjs guard TIMPU1S02",
+          "cmd": "node autobuild/steps/timpu1-checks.mjs guard TIMPU1S02a",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/timpu1-checks.mjs docs TIMPU1S02",
+          "cmd": "node autobuild/steps/timpu1-checks.mjs docs TIMPU1S02a",
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/timpu1-checks.mjs tests TIMPU1S02",
+          "cmd": "node autobuild/steps/timpu1-checks.mjs tests TIMPU1S02a",
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/timpu1-checks.mjs report TIMPU1S02",
+          "cmd": "node autobuild/steps/timpu1-checks.mjs report TIMPU1S02a",
           "timeout_s": 120
         },
         {
@@ -452,7 +452,7 @@
       "effort": "medium",
       "why": "Data and layouts on a finished script; judgment is in what a perfect reader would answer, which the review reads.",
       "depends_on": [
-        "TIMPU1S02"
+        "TIMPU1S02a"
       ],
       "covers": [
         "Q40.413"

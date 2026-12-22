@@ -56,6 +56,9 @@ one runner that exists is test code.
 
 Everything outside the paths of "Owns", above all `tools/checks/**`.
 
+Exception, in every step: `packages/intake-docs/test/shapes.test.ts` lists exactly what the package's two entries export. A step whose brief
+makes an entry export a new name adds that name to the list there (the list stays exact and complete; no other line of the file changes).
+
 ## Rules of this package
 
 - **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
