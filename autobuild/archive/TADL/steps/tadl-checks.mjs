@@ -133,7 +133,7 @@ const commands = {
     const m = await load(`${PKG}/src/index.ts`);
     eq(Object.keys(m).sort(), ['WIRE_NOTES', 'wire'], 'exported values');
     eq([m.wire.platform, m.wire.apiVersion, m.wire.apiVersionSunset, m.wire.hosts, m.wire.mediaBy, m.wire.maxResults],
-      ['linkedin', '202611', '2027-11-16', ['api.linkedin.com', 'www.linkedin.com'], 'uploadUrl', 250], 'constants');
+      ['linkedin', '202611', '2027-11-16', ['api.linkedin.com', 'www.linkedin.com'], 'uploadUrl', 300], 'constants');
   },
 
   fixtures(...ops) {

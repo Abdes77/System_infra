@@ -4409,8 +4409,8 @@ Deploy: nothing
 | --- | --- |
 | `pnpm verify` (TADLS15, to its end) | exit 0 in 1619 s: 1521 test files, 57270 tests (57222 passed, 0 failed, 48 skipped, none of them in this package) |
 | `pnpm check:licences` | exit 0, 809 packages; no file was copied |
-| `node autobuild/steps/tadl-checks.mjs tests results-generated.test.ts parse-never-throws.test.ts` | exit 0, 1638 tests of the package passed |
-| `node autobuild/steps/tadl-checks.mjs kad14`, `limit`, `clean` | exit 0 each |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs tests results-generated.test.ts parse-never-throws.test.ts` | exit 0, 1638 tests of the package passed |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs kad14`, `limit`, `clean` | exit 0 each |
 | `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
 | `pnpm kpi:k6 --gate` | exit 0, navigation p95 75.2 ms, shell 319.71 kB gzip |
 
