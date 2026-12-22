@@ -1,7 +1,7 @@
 // What a number of a workbook means (TIMPR-DETAILS.md, D3): its number format says whether it is a
 // day, a time or a length of time, and its serial gives the text.
 import { isDateFormat, TOKEN_DURATION, tokenize } from 'numfmt';
-import { numberText } from './cells.ts';
+import { numberText, ownText } from './cells.ts';
 import type { XmlEvents } from './xml.ts';
 
 /** `elapsed` is a total of hours, minutes or seconds: `[h]:mm` of 27.5 hours is 27:30. */
@@ -22,7 +22,7 @@ function builtIn(id: number): NumberKind {
 }
 
 function kindOfCode(code: string): NumberKind {
-  if (code.length > LONGEST_CODE || !isDateFormat(code)) return 'number';
+  if (!isDateFormat(code)) return 'number';
   return tokenize(code).some(({ type }) => type === TOKEN_DURATION) ? 'elapsed' : 'date';
 }
 
@@ -36,8 +36,14 @@ export class NumberFormats implements XmlEvents {
   readonly #kinds = new Map<string, NumberKind>();
 
   open(name: string, parent: string, attribute: (name: string) => string | undefined): void {
-    if (name === 'numFmt' && parent === 'numFmts' && this.#codes.size < MOST_FORMATS)
-      this.#codes.set(Number(attribute('numFmtId')), attribute('formatCode') ?? '');
+    if (name === 'numFmt' && parent === 'numFmts' && this.#codes.size < MOST_FORMATS) {
+      const code = attribute('formatCode') ?? '';
+      // One that is too long is no date, like the empty one, and is not kept.
+      this.#codes.set(
+        Number(attribute('numFmtId')),
+        code.length > LONGEST_CODE ? '' : ownText(code),
+      );
+    }
     if (name !== 'xf') return;
     const list = parent === 'cellXfs' ? this.#cells : this.#bases;
     if (list.length >= MOST_FORMATS || (parent !== 'cellXfs' && parent !== 'cellStyleXfs')) return;
