@@ -70,19 +70,24 @@ function singleDay(range: unknown): string | null {
   return `${year?.padStart(4, '0')}-${month?.padStart(2, '0')}-${day?.padStart(2, '0')}`;
 }
 
+/** As many places as a currency can have (`amounts.ts`). */
+const MOST_PLACES = 10;
+
 /**
  * An amount in plain digits. A decimal with many places can come with an exponent (`0E-10`, `1.5E+3`),
- * as JSON writes numbers too; the digits are moved, never calculated.
+ * as JSON writes numbers too; the digits are moved, never calculated. `amounts.ts` takes 30 digits: a
+ * longer fraction is cut, and a 1 stands for what was cut unless that was nothing but zeros.
  */
 function plain(amount: unknown): unknown {
   if (typeof amount !== 'string') return amount;
-  const parts = /^([0-9]+)(?:\.([0-9]+))?[eE]([+-]?[0-9]{1,2})$/.exec(amount);
+  const parts = /^([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]{1,2}))?$/.exec(amount);
   if (!parts) return amount;
-  const [, whole = '', fraction = '', exponent] = parts;
+  const [, whole = '', fraction = '', exponent = '0'] = parts;
   const point = whole.length + Number(exponent);
   const digits = `${'0'.repeat(Math.max(0, 1 - point))}${whole}${fraction}`;
   const at = Math.max(1, point);
-  const rest = digits.slice(at);
+  const cut = at + MOST_PLACES;
+  const rest = `${digits.slice(at, cut)}${/[1-9]/.test(digits.slice(cut)) ? '1' : ''}`;
   return `${digits.slice(0, at).padEnd(at, '0')}${rest === '' ? '' : `.${rest}`}`;
 }
 

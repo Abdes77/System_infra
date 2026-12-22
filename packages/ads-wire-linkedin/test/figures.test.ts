@@ -238,6 +238,14 @@ describe('the numbers', () => {
     ['1.23456e2', 2, 12346, 12345],
     ['12.5e-1', 2, 125, 125],
     ['12e-2', 3, 120, 120],
+    // More digits than `amounts.ts` takes: none is lost, and the answer is not refused.
+    [`19.${'9'.repeat(40)}`, 2, 2000, 1999],
+    [`5.${'0'.repeat(40)}`, 2, 500, 500],
+    [`0.10${'0'.repeat(40)}1`, 2, 11, 10],
+    [`1.2345678901${'0'.repeat(30)}`, 10, 12345678901, 12345678901],
+    [`1.2345678901${'0'.repeat(30)}7`, 10, 12345678902, 12345678901],
+    ['0E-40', 2, 0, 0],
+    ['1E-40', 2, 1, 0],
   ])('%s with %s digits: cost %s, value %s, as text and as a number', (text, digits, up, down) => {
     const ctx = { currencyDigits: digits };
     const wanted = { spendMinor: up, valueMinor: down };
