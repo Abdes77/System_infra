@@ -88,8 +88,14 @@ table of KPI KAD14.
   `mkdir -p .tmp; s=$(date +%s); pnpm verify > .tmp/TADGS15a.log 2>&1; echo "exit $? in $(( $(date +%s) - s )) s" >> .tmp/TADGS15a.log`
   and wait in calls of under ten minutes, printing only the log's last line. 1,000 to 1,400 s is normal here; raise no
   limit. Write into the report, as a line of its own: `Verify: exit 0 in <seconds> s`.
-- At most two full runs. A second one is due when the first failed, or when code changed after it. If the second fails only on a
-  test outside this package that passes when run alone, stop: report `STATUS: BLOCKED` with the test's name and both results.
+- At most three full runs, each alone in the container (no second run, browser or server beside it). Another run is due when one failed, or when code
+  changed after it. If a run fails only on a test outside this package that passes when run alone, add the finding to `autobuild/FINDINGS.md` (id
+  `TADG-F<n>`, file, test, how many runs, that it passes alone) and to the report, change neither the test nor a limit, and run again. If the third run
+  also fails that way, stop: report `STATUS: BLOCKED` with the tests' names and results. `Verify: exit 0` is written only after a run that ended so.
+
+## From earlier reviews
+
+- Google says a Data Manager 409 `ABORTED` may be tried again, but correction C9 makes it `conflict`: `WIRE_NOTES` says so.
 
 ## Done when
 
