@@ -33,6 +33,7 @@ import {
 import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError, tenantBusyResponse } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
+import { networkGate } from './middleware/network.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
   OPEN_ROUTE_LIMITS,
@@ -239,14 +240,17 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   for (const m of modules) if (m.stage === 'host') m.mount(app, { auth: deps.auth });
 
-  // 4. sign-in: only the allow-listed paths reach the library.
+  // 4. sign-in: only the allow-listed paths reach the library, and from outside a tenant's
+  // network allow-list no session of it is made or used (`networkGate`).
   if (alias) {
     // No Stripe event is taken on the workspace's address (the allow-list itself is frozen).
     app.all('/api/auth/*', (c, next) =>
       routeOf(c.req.raw) === STRIPE_WEBHOOK_ROUTE ? fail(c, 'NOT_FOUND') : next(),
     );
   }
-  app.all('/api/auth/*', (c) => authRouter(auth).fetch(c.req.raw));
+  app.all('/api/auth/*', (c) =>
+    authRouter(auth, networkGate({ runtime, auth }, c.get('host'))).fetch(c.req.raw),
+  );
 
   // 5 to 7. session, membership, tenant state, feature, the oRPC router.
   app.all(
