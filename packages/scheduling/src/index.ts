@@ -7,6 +7,13 @@ export {
   type Interval,
   overlaps,
 } from './busy.ts';
+export {
+  type GoogleDateOrTime,
+  type GoogleEvent,
+  googleEventId,
+  isGoogleBookingEvent,
+  normalizeGoogleEvent,
+} from './calendars/google.ts';
 export { type HoursValues, hoursOn, type SpecialDay, usFederalHolidays } from './hours.ts';
 export { type Preference, parsePreference, type SlotMoment } from './preference.ts';
 export {

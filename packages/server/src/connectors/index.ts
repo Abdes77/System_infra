@@ -87,6 +87,7 @@ export {
 } from './store.ts';
 export { connectorText } from './text.ts';
 export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
+export { GOOGLE_CALENDAR_HOST, googleCalendar } from './types/google-calendar.ts';
 export {
   buildUrl,
   convertOutput,

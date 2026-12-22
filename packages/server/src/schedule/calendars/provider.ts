@@ -1,0 +1,168 @@
+// Ported from https://github.com/Abdes77/customer-support, branch claude/autobuild,
+// commit 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/scheduling/src/calendars/types.ts.
+// Changes: a provider gets a bound `callConnector` instead of an access token; no account read, no
+// move, no attendees and no event link; `busyEvents` leaves out the platform's own events; the
+// calendar's zone is part of its info.
+//
+// The provider layer of the outside calendars (autobuild/SPEC.md Q37.50): one interface over the
+// connectors `google_calendar` and `microsoft_calendar`, so the sync job and the procedures treat
+// the vendors alike. Every call goes through `callConnector` and the gate with source `schedule`.
+import type { Json, JsonObject } from '@erp/config';
+import type { Actor, TenantDb } from '@erp/db';
+import type { CalendarEvent } from '@erp/scheduling';
+import { ConnectorInputError, callConnector } from '../../connectors/index.ts';
+import { googleCalendarProvider } from './google.ts';
+
+export type CalendarProviderKey = 'google_calendar';
+
+/**
+ * A call to the calendar that failed. The message and the fields hold a code only (`http_401`,
+ * `timeout`, `connector_off`, `schedule_calendar_event_deleted`...), never a token, a calendar's
+ * address or a text of an event. `transient`: the same call may work later.
+ */
+export class CalendarCallError extends Error {
+  constructor(
+    readonly code: string,
+    readonly transient: boolean,
+  ) {
+    super(`schedule: the calendar call failed (${code})`);
+    this.name = 'CalendarCallError';
+  }
+}
+
+/** One operation of the bound connection; answers its output or throws `CalendarCallError`. */
+export type CalendarCall = (operation: string, input: JsonObject) => Promise<Record<string, Json>>;
+
+export interface CalendarInfo {
+  readonly id: string;
+  /** The calendar's name as its owner sees it. */
+  readonly name: string;
+  readonly primary: boolean;
+  readonly canWrite: boolean;
+  /** The IANA time zone, when the vendor says. */
+  readonly timeZone: string | null;
+}
+
+/** A meeting to put in the calendar. Every text is already plain data. */
+export interface CalendarEventDraft {
+  readonly title: string;
+  readonly description: string;
+  readonly location: string | null;
+  readonly start: Date;
+  readonly end: Date;
+  /** The IANA time zone the event shows in. */
+  readonly timeZone: string;
+}
+
+/**
+ * One calendar vendor. Every write is safe to repeat: `createEvent` with the same booking id
+ * answers the event made the first time, `deleteEvent` of an event already gone is done.
+ */
+export interface CalendarProvider {
+  readonly key: CalendarProviderKey;
+  listCalendars(call: CalendarCall): Promise<CalendarInfo[]>;
+  /**
+   * The events between two instants, only their times and whether they block time, without the
+   * platform's own: the booking's hold already blocks that time, and an event left behind by a
+   * restore or a change of calendar must not block it twice.
+   */
+  busyEvents(
+    call: CalendarCall,
+    input: { readonly calendarId: string; readonly from: Date; readonly to: Date },
+  ): Promise<CalendarEvent[]>;
+  /** `schedule_calendar_event_deleted` (not transient) when someone deleted the booking's event. */
+  createEvent(
+    call: CalendarCall,
+    input: {
+      readonly calendarId: string;
+      readonly bookingId: string;
+      readonly event: CalendarEventDraft;
+    },
+  ): Promise<{ id: string }>;
+  deleteEvent(
+    call: CalendarCall,
+    input: { readonly calendarId: string; readonly eventId: string },
+  ): Promise<void>;
+}
+
+/** The most pages of events `busyEvents` reads. */
+export const MAX_CALENDAR_PAGES = 20;
+
+/** An event a `free_busy` operation answers. */
+interface ReadEvent {
+  event: CalendarEvent;
+  own: boolean;
+}
+
+/**
+ * Every page of the `free_busy` operation, without the platform's own events. More than
+ * `MAX_CALENDAR_PAGES` pages is an error, never a shorter list: a time left out would be offered.
+ */
+export async function readBusyEvents(
+  call: CalendarCall,
+  input: { readonly calendarId: string; readonly from: Date; readonly to: Date },
+): Promise<CalendarEvent[]> {
+  const out: CalendarEvent[] = [];
+  let pageToken: Json = null;
+  for (let page = 0; page < MAX_CALENDAR_PAGES; page += 1) {
+    const answer = await call('free_busy', {
+      calendarId: input.calendarId,
+      timeMin: input.from.toISOString(),
+      timeMax: input.to.toISOString(),
+      ...(pageToken === null ? {} : { pageToken }),
+    });
+    for (const { event, own } of answer.events as unknown as ReadEvent[]) {
+      if (!own) out.push(event);
+    }
+    pageToken = answer.nextPageToken ?? null;
+    if (pageToken === null) return out;
+  }
+  throw new CalendarCallError('schedule_calendar_too_many_events', false);
+}
+
+/** Runs a call; the failures `gone` names (`http_404`...) count as done. */
+export async function unlessGone(run: Promise<unknown>, gone: readonly string[]): Promise<void> {
+  try {
+    await run;
+  } catch (error) {
+    if (!(error instanceof CalendarCallError) || !gone.includes(error.code)) throw error;
+  }
+}
+
+/**
+ * `callConnector` bound to one connection of the tenant, with source `schedule`. A calendar id
+ * that is an address (Google's are) is cleaned from the call record, which keeps the path.
+ */
+export function calendarCall(
+  db: TenantDb,
+  actor: Actor,
+  options: { readonly connectionId: string; readonly features: readonly string[] },
+): CalendarCall {
+  return async (operation, input) => {
+    const { calendarId } = input;
+    const address = typeof calendarId === 'string' && calendarId.includes('@');
+    let result: Awaited<ReturnType<typeof callConnector>>;
+    try {
+      result = await callConnector(db, actor, {
+        connectionId: options.connectionId,
+        operation,
+        input,
+        source: 'schedule',
+        features: options.features,
+        ...(address ? { clean: [calendarId] } : {}),
+      });
+    } catch (error) {
+      // An answer the operation refused to read (it is not the vendor's documented shape).
+      if (error instanceof ConnectorInputError) throw new CalendarCallError(error.code, false);
+      throw error;
+    }
+    if (!result.ok) throw new CalendarCallError(result.code, result.transient);
+    return result.output;
+  };
+}
+
+/** The provider of a connector key (`tenant.schedule_calendars.provider`); undefined for another. */
+export function calendarProvider(key: string): CalendarProvider | undefined {
+  // Read when it is asked for: the providers import this module.
+  return [googleCalendarProvider].find((provider) => provider.key === key);
+}

@@ -244,6 +244,11 @@ export const FEATURES = [
       'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
   },
   {
+    key: 'schedule.calendars',
+    description:
+      'Google or Microsoft calendar for meeting scheduling: busy times and booked meetings in the calendar; off unless granted',
+  },
+  {
     key: 'reports.pages',
     description:
       'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',

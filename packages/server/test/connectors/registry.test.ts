@@ -39,7 +39,12 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 
 describe('registry', () => {
   it('holds http and slack, each with a known feature key, and the three connector keys exist', () => {
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(connectorTypes().map((c) => c.key)).toEqual([
+      'http',
+      'slack',
+      'calendly',
+      'google_calendar',
+    ]);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
     expect(getConnector('nope')).toBeUndefined();
@@ -59,13 +64,20 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
     ).toThrow(/tests a missing operation/);
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(connectorTypes().map((c) => c.key)).toEqual([
+      'http',
+      'slack',
+      'calendly',
+      'google_calendar',
+    ]);
   });
 
-  it('the built-in connectors have no oauth and keep clear of the platform OAuth secret names', () => {
+  it('only google_calendar has oauth; the built-in connectors keep clear of the platform OAuth secret names', () => {
     for (const c of connectorTypes()) {
-      expect(c.oauth).toBeUndefined();
-      expect(oauthUsable(c, [c.feature])).toBe(true);
+      const oauth = c.key === 'google_calendar';
+      expect(c.oauth !== undefined, c.key).toBe(oauth);
+      expect(oauthUsable(c, [c.feature])).toBe(!oauth);
+      expect(oauthUsable(c, [c.feature, 'connectors.oauth'])).toBe(true);
       expect(oauthUsable(c, ['connectors.oauth'])).toBe(false);
       for (const s of c.secrets) expect(OAUTH_SECRET_NAMES).not.toContain(s.name);
     }
@@ -94,7 +106,12 @@ describe('registry', () => {
         }),
       ),
     ).toThrow(/oauth needs fixed hosts/);
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(connectorTypes().map((c) => c.key)).toEqual([
+      'http',
+      'slack',
+      'calendly',
+      'google_calendar',
+    ]);
   });
 
   it('labels are catalog keys of the connectors namespace present in the client catalog', () => {
@@ -176,7 +193,12 @@ describe('registry', () => {
   });
 
   it('the package export registers both connectors and holds no secret, call, store or adapter code', () => {
-    expect(published.connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(published.connectorTypes().map((c) => c.key)).toEqual([
+      'http',
+      'slack',
+      'calendly',
+      'google_calendar',
+    ]);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
       exports: Record<string, string>;
