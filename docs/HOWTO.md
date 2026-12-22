@@ -8,6 +8,13 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+## After adding or changing a block type
+
+Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`, else `pnpm check`
+fails (`ai-catalogue`). This is also needed after a change to a block's settings schema, version,
+feature or slots, or to its `builder.pages.block.<type>` label: builder help tells the model and
+checks settings from that file.
+
 ## How to add a print block
 
 A print block has two halves.

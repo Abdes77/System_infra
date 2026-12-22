@@ -541,3 +541,39 @@ are in the isolation suite (`pnpm kpi:k1`); the tables' own cases are in
 ## Offline use: the consent and the device list (track T21B)
 
 The consent (`tenant.offline_settings`) and the device list (`tenant.offline_devices`) are the tenant's own: only a member with `customize` writes the consent, never a support session or a preview, and no row means not allowed. The device list is read by its owner (`offline.devices`) or by a member with `manageMembers` (`offline.devicesAll`), never across tenants. The attack cases are in the rows "Offline consent", "Offline device list" and "Offline eligibility" above and in `packages/server/test/isolation/offline.test.ts`. Accepted until track T21C: a revocation does not reach a lost device, which keeps its sealed copy until it connects again (at most the window); removing a member and switching the feature off revoke no device; a device label may hold control or direction characters other than NUL, so the page must show it as isolated plain text.
+
+## Builder help proposes within the caller's grants (track T13E)
+
+`aiBuilder.propose` and `templates.aiPropose` send a person's description and parts of a draft to
+a model and return proposed draft operations (`docs/ARCHITECTURE.md` section 27). Actors: a member
+with some edit grants who wants to see or change more than those open; whoever can write text into
+a draft (a name, a label, a page text) that another person's run will read; a staff member.
+
+- **What the model sees and may propose.** Only objects of the kinds the caller's grants and the
+  tenant's features open, never `role`; the kinds come from the session, never from the input.
+  Another object is neither listed nor described, answers by id as an unknown one does, and an
+  issue at it reaches the model as `objects.hidden`. An operation on a kind not allowed is dropped
+  with `kind_not_allowed`; an `add` cannot take an id of the model's choosing (`invalid_id`).
+- **Nothing is written.** `aiBuilder.propose` works on a copy; draft and published version are
+  unchanged. Applying goes through `builder.draftApply`, which runs every grant and kind check
+  again, so a forged or altered proposal gives no right the person does not hold. Publishing stays
+  a separate step with its own grant.
+- **What the person gets back.** The `doc` returned is the draft as `builder.draftGet` already
+  gives it to the same caller, so it opens no further reading.
+- **Injection through draft text.** Draft text reaches the model in tool results only, never in the
+  system text, which says it is data. A model that follows it can still only propose operations of
+  the caller's allowed kinds, which the person reviews and applies. The summary and names in a
+  proposal are untrusted text and must be shown as plain text.
+- **The staff path reads no tenant data.** `templates.aiPropose` needs `templates.write` and reads
+  the platform's template tables only; no tenant connection is opened.
+- **Cost and records.** A tenant's calls count against its daily AI limit; a staff member has at
+  most 200 a day. The staff audit row holds tokens and model, not the description. A failed run is
+  reported by kind, status and stack frames only, because a provider's error may quote the prompt.
+
+Residual: a live model's behaviour is measured only on the stand-in until the live evaluation runs
+(`docs/HUMAN_TODO.md`). The review panel is not built yet; it must show every operation before
+"Apply", since a reviewed proposal is the control against injected text.
+
+Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test.ts`,
+`ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
+`packages/server-admin/test/templates/ai-propose.test.ts`.
