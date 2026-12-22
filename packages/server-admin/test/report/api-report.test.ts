@@ -144,6 +144,7 @@ describe('the staff API: the cron route', () => {
       fleetTick: false,
       // T11FS05: the real lifecycle tick would claim deletions of other test files.
       lifecycleTick: false,
+      rolloutTick: false,
       cronDrainSeams: { databaseIds: ['no-such-database'] },
     });
     try {

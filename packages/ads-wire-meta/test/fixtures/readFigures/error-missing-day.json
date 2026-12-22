@@ -1,0 +1,48 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/insights",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: the page has this member in every row. The answer is an error, never a silent 0, and no row of it is used.",
+  "input": {
+    "level": "account",
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "account_id": "1001",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "spend": "12.34",
+          "impressions": "1000"
+        },
+        {
+          "account_id": "1001",
+          "spend": "20.00",
+          "impressions": "1500"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: date_start is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

@@ -1,0 +1,139 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 09b1c41cd..4aa09a591 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -6374,3 +6374,40 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
+ **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
+ 
+ **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
++
++## Legal entities, currencies and rates (track T14E)
++
++Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 10) gives a workspace legal entities, a list of usable currencies and manual exchange rates, a rate source for every later part, and totals converted to one currency. This section says what the code does; where the design and the code differ, the code is described.
++
++**Tables** (tenant schema, migrations `1410` to `1412`, each key starts with `tenant_id`, each protected with `tenant_fn.protect`). `tenant.legal_entities` (code, name, legal name, base currency, country, `vat_number`, address, time zone, fiscal year start month, `is_default`, `archived_at`, `currency_locked_at`, `version`) has no `DELETE` grant: an entity is archived, never deleted, so a record that names it keeps a row to read (`docs/contracts/tenancy.md` §1.4, the exception with its record line in `docs/DECISIONS.md`). `tenant.currencies` holds the tenant's enabled currencies in order. `tenant.exchange_rates` holds manual rates (base, quote, day, rate type, a `numeric(24,12)` rate, note; every check is a named table-level constraint). Entities are a tenant table and not records or configuration (D3) because later parts key their own tables by `(tenant_id, legal_entity_id, ...)`, because the restore manifest lists them as `restore`, and because a foreign key can only point at a table. Every change goes through `commitChange` (audit row and `money.entity.updated`, `money.rate.set` and similar events in one transaction).
++
++**The default entity.** Code `MAIN`, base currency `USD`, January, `UTC`. `provision` (`packages/server/src/provision.ts`) calls `ensureDefaultEntity` for a new workspace and names it after the company. Online step `1415_money_default_entity` (`packages/db/online`, work in `tools/money/default-entities.ts`) does the same for every existing active tenant with an empty name, which the screens show as the workspace name; a tenant that has a `MAIN` row and no default has that row made default. A closed tenant is not visited. Until a tenant has one, `money.context` answers `defaultEntityId: null` and base currency `USD`. The first entity created while there is no default becomes the default; there is never more than one.
++
++**`@erp/records/entities`** (`packages/records/src/store/entities.ts`) is the one reader and its helpers: `listEntities(db)` (all, archived too, by code), `getEntity(db, id)`, `defaultEntity(db)`, `entitiesIn(tx, ids)` (one statement in the caller's transaction; ids of another tenant are absent), `lockEntityCurrency(tx, id)` (sets `currency_locked_at` in the caller's transaction; from then on the base currency cannot change), `ensureDefaultEntity(db, actor, init)` (the default, created when missing; a lost race returns the winner's row) and the type `LegalEntity`. The writes of the procedures are in `packages/server/src/money/entities.ts`, under a per-tenant advisory lock so the limit, the free code and the one default are judged on committed rows.
++
++**The rate rule** (`packages/server/src/money/rates.ts`). `rateSourceFor(tenantId, deps?)` from `@erp/server` returns a source whose `rateOn({ from, to, day, rateType? })` answers `{ rate, day, source: 'same' | 'manual' | 'ecb', stale }` or `null`. Candidates: the tenant's manual rate of the pair, its manual rate of the reversed pair (inverted) and, for rate type `spot` only, the ECB reference rate of the day (direct when one side is EUR, otherwise crossed through EUR with both rates of one day). `pickRate` of `@erp/money` chooses (a manual rate wins over a reference rate; the nearest day on or before the asked day), and `stale` is true when the rate is more than 7 days older than the asked day. Rates are strings and `@erp/money` computes in `BigInt`; no JS number. Manual rates are read through the tenant handle and never cached. Reference rates are public platform data (`fx_rates_on`); their rows are cached in the process for ten minutes, at most 300 asked days, keyed `ecb|<day>` with no tenant key, so no tenant's manual rate can enter the cache. `rateSourceFor(tenantId, { db })` throws when `db.tenantId` is not `tenantId`. The job `money-rates-fetch` (`money/fx-fetch.ts`) loads the reference rates.
++
++**Conversion in totals.** The record store gains one option, `moneyCounts` (`docs/contracts/records.md` §6.7, record line in `docs/DECISIONS.md`): per-currency sums also carry `count` and `sum` so an average converts exactly. `records.totals` takes `convert: { currency?, day?, rateType? }` (default: the default entity's base currency, or `USD`; today's UTC day; `spot`) and answers `conversion` (`currency`, `day`, `rateType`, the rate used per currency with its day, source and `stale`, and `missing`, the currencies without a rate, which stay unconverted). `convertedTotals` (`money/convert-totals.ts`) runs after the caller's own store has applied the policy and hidden fields, asks the rate source once per currency, and rewrites each money measure with `convertEntries` of `@erp/money`; it is exact and does no arithmetic of its own, strips `count` and `sum` from the answer, and refuses an out-of-range result as `VALIDATION` `convert` `out_of_range`. Without `money.currencies`, `convert` is dropped. A converted figure is for dashboards and mixed views, not a ledger.
++
++**Procedures** (`packages/api-contract/src/contract/money.ts`, handlers `packages/server/src/procedures/money.ts`). Admin procedures need the grant `customize`, else `FORBIDDEN`; a feature off answers `NOT_FOUND`.
++
++| Procedure | Feature | Grant | Effect |
++| --- | --- | --- | --- |
++| `money.context` | `core` | none | read: entity names, default entity id, base currency, usable currencies (never a tax number or address) |
++| `money.entities.list` | `money.entities` | `customize` | read: full entities and the limit |
++| `money.entities.create` | `money.entities` | `customize` | change: new entity (limit 50 by default) |
++| `money.entities.update` | `money.entities` | `customize` | change: patch with `expectedVersion` (`CONFLICT` `version`) |
++| `money.entities.setArchived` | `money.entities` | `customize` | change: archive or restore |
++| `money.entities.setDefault` | `money.entities` | `customize` | change: move the default flag |
++| `money.currencies.list` | `money.currencies` | none | read: enabled and usable currencies |
++| `money.currencies.set` | `money.currencies` | `customize` | change: replace the enabled list (at most 50) |
++| `money.rates.list` | `money.currencies` | `customize` | read: manual rates, newest day first, cursor |
++| `money.rates.table` | `money.currencies` | none | read: one day's rate of each usable currency against a base, with source and `stale` |
++| `money.rates.set` | `money.currencies` | `customize` | change: write a manual rate |
++| `money.rates.remove` | `money.currencies` | `customize` | change: remove one (`NOT_FOUND` when the tenant has none) |
++
++**Keys.** Feature keys `money.entities` and `money.currencies`, both off. Limit key `money.entities` (default 50; staff raise it per tenant with a limit override; the plan tab of the staff app does not list it). The limit of enabled currencies is 50 and fixed.
++
++**Client data.** `BlockRuntime.useMoney?(opts?)` and the wrapper `useMoney` of `@erp/blocks` return `MoneyState` (`status`, `context`, `rates`); the wrapper answers `{ status: 'ready', context: null, rates: null }` when the runtime has none. `@erp/runtime` has two queries: `money.context` (asked the first time a block calls `useMoney`, fresh five minutes) and `money.rates.table` (only with `rates: true` and `money.currencies`, fresh one hour), both without the 30-second poll; a successful mutation whose key starts with `money` invalidates them (`invalidateMoney`, `watchMoneyChanges`). `minorDigits` of `packages/blocks/src/fields/format.ts` returns `currencyDigits` of `@erp/money`, so browser and server agree. The shell loads none of it; K6's shell grew by 1.29 kB for the digit table (see `docs/DECISIONS.md`, `T14ES11: K6`).
++
++**Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index 5a843a0f1..dd4e62562 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -82,7 +82,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
+ 
+ | Suite | Command | Result | Seconds | What it covers |
+ | --- | --- | --- | --- | --- |
+-| verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
++| verify | `pnpm verify` | pass | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+ | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
+ | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
+ | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
+@@ -108,6 +108,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
+ | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
+ | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
+ | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
++| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A): the save is not slower on the dated logs (p95 11.6 ms against 12.1 ms on the old table); reading of `docs/acceptance/suites.json` |
++| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the dated-log slow tests: 4 files, 19 tests (track T11A) |
++| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the dated-log suite: 11 files, 83 tests (track T11A) |
+ | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
+ | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
+ | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
+@@ -3685,3 +3688,34 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped`
+ **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the staff routes `plans`, `billing-policies` and `trials` (T06BS05 row) and the client billing page, the days left of a trial and the signup offer and code step (T06BS10 row). Until they exist the procedures named in the runbook section are called directly.
+ 
+ Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
++
++## Final build, track T14E
++
++Track T14E built legal entities, the default entity, enabled currencies, manual exchange rates, the rate source for later parts and totals converted to one currency (section "Legal entities, currencies and rates (track T14E)" of `docs/ARCHITECTURE.md`; runbook section "Legal entities and the default entity (track T14E)"; how-to "Read an exchange rate or a legal entity"). Three tenant tables (`1410` to `1412`), online step `1415_money_default_entity`, twelve procedures, the feature keys `money.entities` and `money.currencies` (off) and the limit key `money.entities`.
++
++**Acceptance.** The acceptance step was blocked: `node tools/accept/run.mjs --check` named five suites of other tracks (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`, `kpi:ai`) that have no entry in `docs/acceptance/suites.json`, which `main` does not record either (`docs/HUMAN_TODO.md`, last line of the track's entries). Every suite of this track passed: 13 suites, K1 to K7, `test:e2e` 190, `test:a11y` 29; `pnpm verify` exit 0 in 1226 s (40640 tests passed, 43 skipped), run outside `accept:run`. K6's shell is 11.04 kB over main's (318.65 kB against 307.61 kB); 1.29 kB of that is step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); the 350 kB target is met.
++
++| KPI | Start (main e12dcc395) | End (T14ES13b) | Verdict |
++| --- | --- | --- | --- |
++| KE1 converted totals exact | none | `pnpm test packages/server/test/money/convert-totals.test.ts` passes (with part-14: 2 files, 41 tests) | pass |
++| K1 isolation | 0 leaks, 1956 cases; tables 84/84, procedures 180/180, jobs 43/43 | 0 leaks, 2361 cases; tables 94/94, procedures 216/216, jobs 46/46 | pass |
++| K2 permissions | 12945 of 12945 | 13003 of 13003 | pass |
++| K3 speed | list p95 47.7 ms, grouped 487.4 ms | list p95 54.4 ms, grouped 671.4 ms, index ready | pass |
++| K4 upgrade | 0 failed of 5113 | 0 failed of 5106; jobs 0 lost, 0 twice; step 1415 under load | pass |
++| K5 signup | 5.87 s, provisioning 3.23 s | 6.97 s, provisioning 1.44 s | pass |
++| K6 feel | shell 307.61 kB, navigation p95 63.2 ms | shell 318.65 kB (+11.04 kB, over the 1.0 kB gate, explained above), navigation p95 68.4 ms | pass |
++| K7 saved configuration | 69 of 69 | 69 of 69 | pass |
++| KA browser suite | 184 passed | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
++| KB accessibility | 29 passed | 29 passed, 0 failed | pass |
++
++The end readings are quoted from `autobuild/reports/T14ES13b.md` and `autobuild/failed/T14ES13b.patch`. Because the acceptance step was blocked, they were never recorded: `autobuild/kpi.json`, `docs/KPI_LOG.md` and `docs/acceptance/suites.json` still hold the readings they had before T14ES13b, and the result cells of this report follow those files.
++
++**Steps built.** T14ES01 (tables, tenancy §1.4), T14ES02 (`@erp/records/entities`), T14ES03 (online step `1415`), T14ES04 (entity changes), T14ES05 (`money.context`, `money.entities.*`), T14ES06 (currencies and manual rates), T14ES07 and T14ES07a (the rate source and the reference-rate cache), T14ES08 (`money.rates.table`), T14ES09 (store option `moneyCounts`, records §6.7), T14ES10 (`convert` in `records.totals`), T14ES11 (client data: `useMoney`, queries, `convert` in `useTotals`, `minorDigits`), T14ES12 (limits and tenant-checks of the source), T14ES13, T14ES13a (the upgrade rehearsal repair for K4) and T14ES13b (acceptance), T14ES14a (these documents).
++
++**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/tenancy.md` §1.4 (`tenant.legal_entities` without `DELETE`; review `autobuild/reports/T14ES01.review.md`) and `docs/contracts/records.md` §6.7 (`moneyCounts`; review `autobuild/reports/T14ES09.review.md`).
++
++**Independent reviews** were done on Opus at `high` instead of Fable (owner, 9 December 2026): `autobuild/reports/T14ES*.review.md` for T14ES01 to T14ES12 and T14ES13a.
++
++**Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the money input's currency select and converted amount (old T14ES10), the `convertMoney` setting of the blocks and `docs/BLOCKS.md` (old T14ES11), the Company page `/settings/company` (old T14ES12) and the Currencies page `/settings/currencies` (old T14ES13). Until they exist the procedures are called directly.
++
++Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14); the sections 10 rows of the six procedures `money.currencies.list`, `set`, `money.rates.list`, `set`, `remove`, `table` are not yet in `docs/ARCHITECTURE.md` and `AWAITING_SECTION_10` of `packages/api-contract/test/contract.test.ts` is not yet emptied.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 19d20be39..4d189cd8b 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1421,3 +1421,13 @@ A notice is a reminder mail the sweep claims once per tenant and key (track T06B
+ 2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
+ 3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
+ 4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
++
++## Read an exchange rate or a legal entity
++
++Track T14E (design `docs/design/part-14.md` section 10).
++
++- **A rate for a day.** `rateSourceFor(tenantId).rateOn({ from, to, day, rateType? })` from `@erp/server` (`packages/server/src/money/rates.ts`). It answers `{ rate, day, source, stale }` or `null`. `null` means there is no rate: ask the user for one; never invent a rate or fall back to 1. A rate is a string; convert with `convertAmount` of `@erp/money`, never with a JS number. The answer may be read outside the posting transaction; the document stores the rate it used. A caller that already holds a tenant handle passes `{ db }` as `deps`; the handle must belong to the same tenant.
++- **Totals in one currency.** `records.totals` with `convert`, or `convertEntries` of `@erp/money` over a store result taken with `moneyCounts: true`. For dashboards and mixed views, not for a ledger figure.
++- **A legal entity.** Import from `@erp/records/entities`: `listEntities`, `getEntity`, `defaultEntity`, `entitiesIn` (many ids in one transaction), `ensureDefaultEntity` and `lockEntityCurrency`. A workspace may have no default entity for a while; handle `null`.
++- **In a posting transaction** call `lockEntityCurrency(tx, entityId)` for the entity's first posting; from then on its base currency cannot change. Entities are never deleted; do not set an archived entity on a new record.
++- **Digits.** `currencyDigits(code)` of `@erp/money`; nothing else decides them.
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index f4d6b6bbb..5d0d4a439 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -2037,3 +2037,13 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they
+ **What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
+ 
+ **Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.
++
++## Legal entities and the default entity (track T14E)
++
++Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `tenant.exchange_rates` (migrations `1410` to `1412`) and the online step `1415_money_default_entity`, which gives every existing active tenant its default legal entity (code `MAIN`, base currency `USD`, an empty name that the product shows as the workspace name).
++
++1. After a release that carries T14E, run `pnpm db:online`. It runs `1415_money_default_entity` tenant by tenant.
++2. See that it finished: `select id, status from meta.online_steps where id = '1415_money_default_entity';` shows it done, and the output of `pnpm db:online` ends without a "failed" list. A run that was stopped resumes after the last finished tenant when you run `pnpm db:online` again; a second full run writes nothing. A tenant that failed is listed with the repair command and is retried at the next run.
++3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
++4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
++5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.

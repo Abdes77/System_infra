@@ -190,6 +190,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.billing_notices where tenant_id = $1::uuid', [tenantId]);
     // OAuth states (TOAUS01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]);
+    // Portal names (T20ES01): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.portal_domains where tenant_id = $1::uuid', [tenantId]);
     // Calendly routes (TSCHS03b): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,

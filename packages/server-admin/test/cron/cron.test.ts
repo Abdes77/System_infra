@@ -144,6 +144,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         lifecycleTick: false,
+        rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -159,6 +160,7 @@ describe('the cron route of the admin API', () => {
         session: null,
         fleetTick,
         lifecycleTick: false,
+        rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -179,6 +181,7 @@ describe('the cron route of the admin API', () => {
       const staff = staffApp({
         fleetTick,
         lifecycleTick: false,
+        rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -196,6 +199,7 @@ describe('the cron route of the admin API', () => {
         getStaffSession: reader,
         fleetTick,
         lifecycleTick: false,
+        rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -212,12 +216,17 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       lifecycleTick: false,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
     const res = await app.fetch(cronRequest({ authorization: `Bearer ${SECRET}` }, 'GET'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+    expect(await res.json()).toEqual({
+      drain: { ran: true, jobs: 1, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     // The fleet tick ran once, after the drain, within the cron route's share.
     expect(ranBeforeTick.at(-1)).toEqual([`staff:${t.tenantId}`]);
@@ -246,11 +255,16 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       lifecycleTick: false,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
     expect(live.status).toBe(200);
-    expect(await live.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: FLEET });
+    expect(await live.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([]);
 
     const workerBeat = await beat('worker');
@@ -258,10 +272,15 @@ describe('the cron route of the admin API', () => {
       session: null,
       fleetTick,
       lifecycleTick: false,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+    expect(await res.json()).toEqual({
+      drain: { ran: true, jobs: 1, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
   }, 30_000);
 
@@ -275,6 +294,7 @@ describe('the cron route of the admin API', () => {
       getStaffSession: reader,
       fleetTick,
       lifecycleTick: false,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
@@ -335,13 +355,18 @@ describe('the cron route of the admin API', () => {
     // Control: the same headers on the path itself run it.
     const res = await app.fetch(cronRequest(secret, 'GET'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+    expect(await res.json()).toEqual({
+      drain: { ran: true, jobs: 1, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     expect(await state()).toEqual([{ state: 'completed' }]);
   }, 30_000);
 
-  // T11FS04: the lifecycle tick runs after the fleet tick, with what is left of the cron budget.
+  // T11FS04: the lifecycle tick runs after the fleet and the rollout tick, with what is left of the cron budget.
   describe('the lifecycle tick', () => {
+    const ROLLOUTS = { rollouts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
     const LIFECYCLE: LifecycleTickSummary = {
       cleanup: null,
       operation: { kind: 'export', outcome: 'more' },
@@ -352,11 +377,15 @@ describe('the cron route of the admin API', () => {
       errors: {},
     };
 
-    it('runs after the fleet tick with the time left of the cron budget and answers its summary', async () => {
+    it('runs after the fleet and the rollout tick with the time left of the cron budget and answers its summary', async () => {
       const order: string[] = [];
       const fleet = vi.fn(async (_budgetMs: number) => {
         order.push('fleet');
         return FLEET;
+      });
+      const rolloutTick = vi.fn(async (_budgetMs: number) => {
+        order.push('rollouts');
+        return ROLLOUTS;
       });
       const lifecycleTick = vi.fn(async (_budgetMs: number) => {
         order.push('lifecycle');
@@ -366,16 +395,18 @@ describe('the cron route of the admin API', () => {
       const res = await createAdminApp({
         getStaffSession: async () => null,
         fleetTick: fleet,
+        rolloutTick,
         lifecycleTick,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
       const spent = Date.now() - started;
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { fleet: unknown; lifecycle: unknown };
+      const body = (await res.json()) as Record<string, unknown>;
       expect(body.fleet).toEqual(FLEET);
+      expect(body.rollouts).toEqual(ROLLOUTS);
       expect(body.lifecycle).toEqual(LIFECYCLE);
-      expect(order).toEqual(['fleet', 'lifecycle']);
+      expect(order).toEqual(['fleet', 'rollouts', 'lifecycle']);
       expect(lifecycleTick).toHaveBeenCalledTimes(1);
       const budget = lifecycleTick.mock.calls[0]?.[0] ?? -1;
       expect(budget).toBeLessThanOrEqual(CRON_BUDGET_MS);
@@ -398,6 +429,7 @@ describe('the cron route of the admin API', () => {
       const app = createAdminApp({
         getStaffSession: async () => null,
         fleetTick,
+        rolloutTick: false,
         lifecycleTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),

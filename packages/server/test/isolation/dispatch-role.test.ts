@@ -282,6 +282,7 @@ describe('the cron route of the admin API', () => {
       fleetTick: false,
       // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
       lifecycleTick: false,
+      rolloutTick: false,
     });
     const refused = async (request: Request) => {
       const res = await app.fetch(request);
@@ -306,7 +307,7 @@ describe('the cron route of the admin API', () => {
     // The staff session the app would see is never asked for, refused or not.
     expect(reader).not.toHaveBeenCalled();
     // A test app that hands every request an owner session: the route does not take it either.
-    const withSession = adminTestApp({ session: owner, cronDrainSeams });
+    const withSession = adminTestApp({ session: owner, cronDrainSeams, rolloutTick: false });
     expect((await withSession.fetch(cron({ cookie }))).status).toBe(401);
     // Control: with the secret the route answers and drains; still no session is read.
     vi.stubEnv('CRON_SECRET', SECRET);
@@ -316,6 +317,7 @@ describe('the cron route of the admin API', () => {
       expect(await opened.json()).toEqual({
         drain: { ran: true, jobs: 0, failed: 0 },
         fleet: null,
+        rollouts: null,
       });
       expect(reader).not.toHaveBeenCalled();
     } finally {

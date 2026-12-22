@@ -178,6 +178,8 @@ describe('no record data in a staff answer', () => {
       'templates.draftApply': { templateId, draftRev: 0, ops: [] },
       'templates.publish': { templateId: newId() },
       'templates.versions': { templateId },
+      // Refused before the model: no template of that id (no model is configured in tests).
+      'templates.aiPropose': { templateId: newId(), description: 'sentinel test', focus: 'page' },
       'upgrades.candidates': { templateId, version },
       'upgrades.plan': { tenantIds: [tenantId], target: { templateId, version } },
       'upgrades.apply': { tenantIds: [tenantId], target: { templateId, version } },
@@ -283,6 +285,7 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
       'staff.settingPresets.list': { preset: 'sentinel-test' },
@@ -298,6 +301,23 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Rollouts and change sets hold ids, names, versions, counts and codes: the lists are read,
+      // every write is refused (an unpublished version, no rollout or change set of that id, an op
+      // `draftOpSchema` refuses), so nothing is created here.
+      'rollouts.create': { templateId: newId(), version: 1, selector: { tenantIds: [tenantId] } },
+      'rollouts.list': { limit: 5 },
+      'rollouts.get': { rolloutId: newId() },
+      'rollouts.targets': { rolloutId: newId(), limit: 5 },
+      'rollouts.start': { rolloutId: newId() },
+      'rollouts.pause': { rolloutId: newId(), reason: 'sentinel test' },
+      'rollouts.resume': { rolloutId: newId() },
+      'rollouts.cancel': { rolloutId: newId() },
+      'rollouts.rollback': { rolloutId: newId(), tenantIds: [tenantId] },
+      'changeSets.create': { name: 'sentinel test', ops: [{ op: 'sentinel' }] },
+      'changeSets.list': { limit: 5 },
+      'changeSets.get': { changeSetId: newId() },
+      'changeSets.preview': { changeSetId: newId(), templateIds: [newId()] },
+      'changeSets.apply': { changeSetId: newId(), templateIds: [newId()] },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -377,6 +397,27 @@ describe('no record data in a staff answer', () => {
     expect(succeeded).toEqual(
       expect.arrayContaining(['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.run']),
     );
+    // No rollout or change set write succeeded: each was refused before anything was written.
+    expect(refusal('rollouts.create')).toMatchObject({
+      status: 422,
+      data: issue('version', 'unknown_template_version'),
+    });
+    for (const name of [
+      'rollouts.get',
+      'rollouts.targets',
+      'rollouts.start',
+      'rollouts.pause',
+      'rollouts.resume',
+      'rollouts.cancel',
+      'rollouts.rollback',
+      'changeSets.get',
+      'changeSets.preview',
+      'changeSets.apply',
+    ]) {
+      expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
+    expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
     expect(refusal('design.platformSet')).toMatchObject({
       status: 422,
       data: issue('pack', 'unknown_pack'),

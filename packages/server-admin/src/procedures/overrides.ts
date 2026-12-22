@@ -299,7 +299,7 @@ export const overridesSetLimit = impl.overrides.setLimit.handler(
         input.value === null
           ? 'update platform.tenant_overrides set limits = limits - $2::text where tenant_id = $1::uuid'
           : `update platform.tenant_overrides
-                set limits = limits || jsonb_build_object($2::text, $3::int)
+                set limits = limits || jsonb_build_object($2::text, $3::bigint)
               where tenant_id = $1::uuid`,
         input.value === null
           ? [input.tenantId, input.key]

@@ -84,6 +84,7 @@ export const archiveName = (subdomain: string): string => `tenant-${subdomain}.t
 export const PLATFORM_TABLES = [
   { table: 'tenants', column: 'id', order: 'id' },
   { table: 'tenant_domains', column: 'tenant_id', order: 'hostname' },
+  { table: 'portal_domains', column: 'tenant_id', order: 'hostname' },
   { table: 'tenant_overrides', column: 'tenant_id', order: 'tenant_id' },
   { table: 'tenant_billing', column: 'tenant_id', order: 'tenant_id' },
   { table: 'usage_daily', column: 'tenant_id', order: 'day, metric' },

@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/ads",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The ads of one ad set hang on the ad set, not on the account. The cursor is invented.",
+  "input": {
+    "kind": "ad",
+    "parentId": "5001",
+    "cursor": "Qg"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/5001/ads?fields=id%2Cname%2Cadset_id%2Cstatus%2Ceffective_status%2Cad_review_feedback%2Cissues_info%2Ccreative%7Bobject_story_spec%7D&limit=100&after=Qg&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

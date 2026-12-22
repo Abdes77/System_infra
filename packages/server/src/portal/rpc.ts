@@ -8,17 +8,17 @@
 // host. The member API never reads `erp_portal`, and this stage never reads the sign-in library's
 // cookie (tenancy §6.7).
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, TenantBusyError } from '@erp/db';
 import { implement, ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import { errorResponse } from '../middleware/errors.ts';
+import { errorResponse, retryAfterOfBusy, tenantBusyError } from '../middleware/errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
 import { usageOf } from '../usage.ts';
 import type { PortalContext, PortalEnv, PortalUserInfo } from './context.ts';
-import { portalCookieOf, readPortalSession } from './session.ts';
+import { portalCookieOf, readPortalSession, sessionHostOf } from './session.ts';
 
 export const PORTAL_RPC_PREFIX = '/api/rpc';
 
@@ -57,7 +57,11 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
       async (options) => {
         try {
           return await options.next();
-        } catch (error) {
+        } catch (thrown) {
+          // A refusal of the database cap is the contract's `TENANT_BUSY` (429), never a 500 and
+          // never reported, as in the member API (`middleware/rpc.ts`).
+          const error =
+            thrown instanceof TenantBusyError ? tenantBusyError(thrown.retryAfterSeconds) : thrown;
           const report = deps.report;
           if (report !== undefined && reportable(error)) {
             try {
@@ -84,7 +88,7 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     // Access. `session-or-link` is `session` until T20D: no link is read yet.
     let portalUser: PortalUserInfo | null = null;
     if (meta.access !== 'none') {
-      portalUser = await readPortalSession(db, portalCookieOf(c));
+      portalUser = await readPortalSession(db, portalCookieOf(c), sessionHostOf(c.req.url));
       if (portalUser === null) return errorResponse('UNAUTHENTICATED', undefined, requestId);
     }
 
@@ -123,6 +127,7 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     });
     if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
     response.headers.set('x-request-id', requestId);
+    await retryAfterOfBusy(response);
     return response;
   };
 }

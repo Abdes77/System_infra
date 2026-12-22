@@ -179,10 +179,12 @@ describe('the hourly look of the cron route', () => {
       getStaffSession: () => null,
       reportError: (e) => void reported.push((e as Error).message),
       cronDrainSeams: { databaseIds: [] },
-      // The merge of main: the fleet tick (T11D) runs after this look; none here.
+      // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
+      // none here.
       fleetTick: false,
       // T11FS05: the real lifecycle tick would claim deletions of other test files.
       lifecycleTick: false,
+      rolloutTick: false,
       ...deps,
       cronPartsSeams: {
         databaseIds: async () => ids,
@@ -210,7 +212,11 @@ describe('the hourly look of the cron route', () => {
     const { app, reported } = appOf([id], status, clock);
     const first = await app.fetch(cronRequest());
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await first.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     expect(status).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenCalledWith(id);
     expect(await cursorOf(id)).toBe(hourOf(new Date(clock.t)));
@@ -256,7 +262,11 @@ describe('the hourly look of the cron route', () => {
     const byId = new Map(cases.map(([name, rows]) => [dbId(name), rows]));
     const { app, reported } = appOf([...byId.keys()], async (id) => byId.get(id) ?? [], clock);
     const res = await app.fetch(cronRequest());
-    expect(await res.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await res.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     // One report per warning: the overflow case has two default parts above 0.
     expect(reported).toHaveLength(5);
     for (const [, , text] of cases) {
@@ -301,7 +311,11 @@ describe('the hourly look of the cron route', () => {
     const { app, reported } = appOf([bad, good], status, clock);
     const res = await app.fetch(cronRequest());
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await res.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     expect(read).toEqual([bad, good]);
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
     expect(errors.some((l) => l.includes(`lifecycle.parts failed on database ${bad}`))).toBe(true);
@@ -335,10 +349,12 @@ describe('the hourly look of the cron route', () => {
       getStaffSession: () => null,
       reportError: (e) => void reported.push((e as Error).message),
       cronDrainSeams: { databaseIds: [] },
-      // The merge of main: the fleet tick (T11D) runs after this look; none here.
+      // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
+      // none here.
       fleetTick: false,
       // T11FS05: the real lifecycle tick would claim deletions of other test files.
       lifecycleTick: false,
+      rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => {
           throw new Error('platform down');
@@ -346,7 +362,11 @@ describe('the hourly look of the cron route', () => {
       },
     });
     const res = await app.fetch(cronRequest());
-    expect(await res.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await res.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
   });
 
@@ -408,7 +428,11 @@ describe('the hourly look of the cron route', () => {
         },
       );
       const res = await app.fetch(cronRequest());
-      expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+      expect(await res.json()).toEqual({
+        drain: { ran: true, jobs: 1, failed: 0 },
+        fleet: FLEET,
+        rollouts: null,
+      });
       // The merge of main: the fleet tick (T11D) runs after the look at the parts.
       expect(order).toEqual(['drain', 'status', 'fleet']);
     }, 60_000);

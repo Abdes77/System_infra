@@ -8,7 +8,8 @@
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
 //      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
 //      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
-//      cron budget, at most FLEET_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
+//      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
+//      is left then, at most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
 //      lifecycle/tick.ts) with what is left of the cron budget
 //   2c the ops store's local download links at /api/ops/local/<token> (part 11 2.15,
 //      lifecycle/ops-local-route.ts): only while the local stand-in is the ops store, never in
@@ -49,6 +50,11 @@ import {
   type StaffAuth,
   staffAuthRouter,
 } from './auth/index.ts';
+import {
+  ROLLOUT_CRON_BUDGET_MS,
+  type RolloutTickSummary,
+  runRolloutTick,
+} from './fleet/rollouts/tick.ts';
 import { FLEET_CRON_BUDGET_MS, type FleetTickSummary, runFleetTick } from './fleet/tick.ts';
 import {
   type AdminEnv,
@@ -109,7 +115,12 @@ export interface AdminDeps {
    */
   fleetTick?: false | ((budgetMs: number) => Promise<FleetTickSummary>);
   /**
-   * The lifecycle tick (part 11, 2.9) the cron route runs after the fleet tick, with what is left
+   * The rollout tick the cron route runs after the fleet tick, with its budget in milliseconds;
+   * default `runRolloutTick`. `false` runs none (the answer's `rollouts` is null).
+   */
+  rolloutTick?: false | ((budgetMs: number) => Promise<RolloutTickSummary>);
+  /**
+   * The lifecycle tick (part 11, 2.9) the cron route runs after the rollout tick, with what is left
    * of the cron budget; default `runLifecycleTick`. `false` runs none (the answer's `lifecycle` is
    * null).
    */
@@ -123,6 +134,15 @@ export interface AdminDeps {
 export function fleetCronBudgetMs(startedAt: number, now: number = Date.now()): number {
   const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
   return Math.max(0, Math.min(left, FLEET_CRON_BUDGET_MS));
+}
+
+/**
+ * The rollout tick's budget in the cron route: what is left of the cron budget since the request
+ * started (after the drain and the fleet tick), at most ROLLOUT_CRON_BUDGET_MS, never below 0.
+ */
+export function rolloutCronBudgetMs(startedAt: number, now: number = Date.now()): number {
+  const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
+  return Math.max(0, Math.min(left, ROLLOUT_CRON_BUDGET_MS));
 }
 
 /**
@@ -216,6 +236,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     deps.fleetTick === undefined
       ? (budgetMs: number) => runFleetTick({ budgetMs })
       : deps.fleetTick;
+  const rolloutTick =
+    deps.rolloutTick === undefined
+      ? (budgetMs: number) => runRolloutTick({ budgetMs })
+      : deps.rolloutTick;
   const lifecycleTick =
     deps.lifecycleTick === undefined
       ? (budgetMs: number) => runLifecycleTick({ budgetMs })
@@ -389,6 +413,21 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // The rollout tick runs after the fleet tick, with what is left of the cron budget.
+    let rollouts: RolloutTickSummary | null = null;
+    if (rolloutTick) {
+      try {
+        rollouts = await rolloutTick(rolloutCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: rollout tick failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:rollouts',
+          reportableError(error, 'admin cron: rollout tick failed'),
+          { requestId },
+        );
+      }
+    }
     // The lifecycle tick runs last, with what is left of the cron budget; it never throws, the
     // catch is for an injected one.
     let lifecycle: LifecycleTickSummary | null = null;
@@ -411,6 +450,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     return c.json({
       drain,
       fleet,
+      rollouts,
       ...(lifecycle && lifecycleDidWork(lifecycle) ? { lifecycle } : {}),
     });
   });

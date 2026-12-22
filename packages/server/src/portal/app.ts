@@ -7,11 +7,20 @@
 //   check (F-08), the 2 MB body limit (F-09), the settings refusal (with `PORTAL_DOMAIN`), the
 //   build check, open routes, the portal host, the state gate, usage, host routes, `/api/rpc/*`
 //   to the portal procedures, everything else 404.
+// The gate sets the tenant's cap on database work from its limits (design part 6, 2.9, track
+// T06C), a refusal of that cap answers `429 TENANT_BUSY` (here and in `rpc.ts`), and what it
+// counted in observe is added to the request's usage. As in the member API (`middleware/rpc.ts`),
+// the limits are those after the billing state is applied (`portalRuntimeReader`, track T06B),
+// and the cap is set before the gate's and `rpc.ts`'s billing refusals (inactive, stage). The
+// request buckets of the portal (`rate.tenant`, `rate.portal`) come with track T20C (design part
+// 20, 2.18).
 // The gate runs before the host routes and before usage (DECISIONS, T20AS04): a portal that is off
 // answers 404 on bootstrap and sign-in too, and a refused request records no usage.
+import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
+import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
 import { buildCheck } from '../middleware/build-check.ts';
 import {
@@ -22,7 +31,7 @@ import {
   settingsRefusalStage,
 } from '../middleware/common.ts';
 import type { AppEnv } from '../middleware/context.ts';
-import { errorResponse, internalError } from '../middleware/errors.ts';
+import { errorResponse, internalError, tenantBusyResponse } from '../middleware/errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { usageStage } from '../middleware/usage.ts';
@@ -123,6 +132,12 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   shared.use('*', settingsRefusalStage(portalSettingsProblem));
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    // The cap on database work (design part 6, 2.9) refused a transaction outside a handler (the
+    // settings read of the gate, a sign-in route, the session read): an answer, not a failure,
+    // as in the member API.
+    if (error instanceof TenantBusyError) {
+      return tenantBusyResponse(error.retryAfterSeconds, requestId);
+    }
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });
@@ -139,6 +154,15 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
 
   // Usage: one `usage_add` call when a request the gate let through ends.
   shared.use('*', usageStage(deps.usage ?? defaultUsageWriter));
+  // What the tenant's cap on database work counted in observe goes into the request's usage as
+  // `over.db.concurrent`, as in the member API (`overOfTenantWork`).
+  app.use('*', async (c, next) => {
+    try {
+      await next();
+    } finally {
+      overOfTenantWork(c.req.raw, c.get('host')?.tenant?.id);
+    }
+  });
 
   for (const m of portalRoutes) if (m.stage === 'host') m.mount(app, routeDeps);
 

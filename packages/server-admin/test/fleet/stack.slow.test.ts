@@ -257,6 +257,7 @@ async function cron(run: Run): Promise<{ drain: { ran: boolean }; fleet: FleetTi
     fleetTick: (budgetMs) => tick({ budgetMs }),
     // T11FS05: the real lifecycle tick would claim deletions of other test files.
     lifecycleTick: false,
+    rolloutTick: false,
     cronDrainSeams: {
       now: run.now,
       workerIds: run.workerIds,

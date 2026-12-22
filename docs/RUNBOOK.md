@@ -1998,6 +1998,47 @@ the user `invited` or `active` and the address exactly the invited one. After 5 
 The invitation is tenant mail: see the tenant's mail log (kind `portal.invitation`); `resendInvitation`
 sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
 
+## Custom portal domains (track T20E)
+
+A tenant's portal can answer on a hostname of its own (for example `portal.acme.example`) besides
+`<workspace>.<PORTAL_DOMAIN>`. The page for it is deferred, so the tenant's admin uses the procedures.
+
+**Switch it on.** Staff switch the feature `portal.domains` on for the tenant (admin app, or
+`overrides.setFeature` with `{ tenantId, key: "portal.domains", enabled: true }`, permission `plans.write`);
+the tenant needs `portal` on too. Set `HOSTING_PORTAL_PROJECT_ID` (the portal project's id) on the client
+project; without it, in production or with `HOSTING_API_TOKEN` set, `portalDomains.request` and `.verify`
+answer `NOT_FOUND`.
+
+**What the tenant's admin does** (grant `customize`; the same two DNS steps as for the workspace's own domain):
+(1) `portalDomains.request` with the hostname; the answer holds the DNS record to create; (2) create that
+record at the DNS provider, then call `portalDomains.verify` until the name is active. `portalDomains.list`
+shows the names and their state.
+
+**What the job does.** `domain-recheck` (hourly cron, after the workspace names) works on tenants that have
+`portal.domains` only. A pending name expires after 7 days; an active name is checked about hourly; the first
+failure of an hour or more sends a warning; 48 hours of failing without a break deactivates the name. A check
+that fails because the hosting itself errs records nothing. Expiry and deactivation end the name's portal
+sessions.
+
+**Remove a name by hand.** `portalDomains.remove` (tenant admin, or staff acting for the tenant) removes it
+from the platform, the portal project and the sessions made on it. If that does not work: as the migrator,
+`select platform_api.portal_domain_deactivate(<tenant id>, '<hostname>');`, remove the name from the portal
+project's domains, then delete the tenant's sessions of that host: `delete from tenant.portal_sessions where
+tenant_id = <tenant id> and host = '<hostname>'` (through the tenant's database). A removed name may still
+answer for up to 30 s in another process (the resolve cache is per process); its sessions are already gone,
+so nobody stays signed in on it. A session works only on the host it was made on: a cookie of the default
+portal host does not open the custom name and the reverse.
+
+**The warning emails** go to the tenant's admins and say "portal address": that a pending name expired
+(7 days), that an active name no longer points at the portal (failing, with the 48-hour limit), and that it
+was disconnected (48 hours). They are the workspace emails of the same three events with `scope: 'portal'`.
+
+**A name does not verify.** Check (1) the DNS record is exactly the one `portalDomains.request` returned and
+has spread; (2) the name is listed among the domains of the portal project at the hosting provider (and not on
+the client project: one name lives on one project); (3) `HOSTING_PORTAL_PROJECT_ID` is the portal project's
+id, not the client project's (the code cannot tell); (4) the tenant still has `portal.domains` (the job skips
+tenants without it). The provider's side of a second project of the same team is from memory, not verified.
+
 ## AI model, effort and the EU route (track T13C)
 
 Variables (all optional except as noted; `.env.example` has each with a comment):
@@ -2042,3 +2083,166 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they 
 **What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
 
 **Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.
+
+## Tenant limits
+
+The fair-use limits of track T06C (`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)") start in
+`observe`: they refuse nothing and count what they would have refused as `over.<key>` metrics in
+`platform.usage_daily`. The staff screens are not built yet (`autobuild/UI_DEFERRED.md`); the
+procedures below are.
+
+**Read the limits report.**
+
+1. Staff procedure `limits.report { days }` (admin API, permission `usage.read`; `days` a whole
+   number 1 to 30): one row per tenant and limit key with `over` (the sum of the days), `lastDay`,
+   the tenant's `name` and `planKey`, most first, at most 500 rows. `days` outside 1 to 30 answers
+   `VALIDATION`.
+2. For one tenant, `usage.daily` lists every metric of each day, the `over.*` ones included.
+3. Read `over.db.concurrent` with care: in `observe` one request that would have waited can be
+   counted twice (once by the front door, once by the database cap).
+
+**Raise one tenant's limit.**
+
+1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
+   `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
+   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
+   value above 2 GiB is accepted).
+2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
+   at the tenant's next run.
+3. `value: null` takes the override off; the plan's value (or the default) applies again.
+
+**Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces that
+tenant's limits, `0` keeps it in `observe` even after `LIMITS_ENFORCE=1`; `null` leaves it to
+`LIMITS_ENFORCE` again.
+
+**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API and the worker hosting
+projects and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
+of readings, the import dialog, the front-door decision). What then changes, for each tenant
+without its own `limits.enforce`:
+
+- a request over `rate.tenant` or `rate.user` answers `429 RATE_LIMITED` with `Retry-After` and
+  the `RateLimit-*` headers;
+- a transaction or request over `db.concurrent` waits up to 2 s, then answers `429 TENANT_BUSY`
+  (`Retry-After: 1`); a job refused so is queued again after 1 s without using an attempt;
+- a procedure that would pass a quota with a value (`records.count`, `storage.bytes`,
+  `ai.tokens_month`) answers `402 QUOTA_EXCEEDED` `{ key, used, limit }`;
+- `records.importCsv` refuses a file of more than 200 rows with `use_import_start`
+  (`records.importStart` must be used);
+- the client app retries a refused read twice and shows one toast for a refused write.
+
+To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
+
+## Rollouts: step by step (track T11E)
+
+Use this to move every customer on a template to a new version of it, in waves, instead of
+choosing up to 100 customers under Upgrades. The screens are not built yet (they wait for the
+owner's mockups), so call the staff API procedures named here with a staff session. You need the
+owner role (`upgrades.run`, `templates.write`). A rollout moves only when the rollout tick runs:
+the staff worker every 30 seconds (`FLEET_TICKS` must not be `off`) or the admin cron route every
+minute.
+
+1. **Make the new template version.** Either edit the template and publish it as before
+   (`templates.draftApply`, `templates.publish`), or, for the same change in several templates, use
+   a change set: `changeSets.create` (a `name` and the operations), `changeSets.preview`
+   (`changeSetId`, `templateIds`; it shows issues, counts and open drafts and writes nothing), then
+   `changeSets.apply`. Apply publishes a new version of each template and cannot be undone as a
+   publish, so preview first, and do not apply to a template whose preview says
+   `no_published_version` (apply could publish it as version 1). A template with an open draft is
+   skipped (`draft_open`): publish the draft, then apply again. Note each template's id and new
+   version (`templates.list`, `templates.versions`).
+2. **Create.** `rollouts.create` with `templateId` and `version`, once per template. Optional:
+   `selector` (`planKeys`, `regions`, `tenantIds`, `excludeTenantIds`), `waveSizes` (default 10,
+   50, 250, then the rest), `observeMinutes` (the watch after each wave, default 30),
+   `maxFailures` (default 0), `errorThreshold` (default 5) and `note`. Tenant number one, when it
+   is among the customers, is wave 0, alone. `CONFLICT` `rollout_open` means the template already has a rollout that is not
+   done, empty or cancelled.
+3. **Wait for the plan.** `rollouts.get` until the state is `ready`. `empty` means no customer
+   needs the version.
+4. **Read the preview report.** `rollouts.targets` (`rolloutId`, filters `state` and `wave`, paged
+   by `cursor`). `planned` customers show the counts of added, changed, removed, kept and merged
+   objects. `blocked` customers show the issues or an error code; they are never upgraded, so
+   decide what to do about each (`upgrades.plan` shows their change list). `skipped` customers are
+   already at the version or closed. Customers not on the template are not listed. The plan reads
+   health snapshots that are up to 15 minutes old: a customer whose template version changed just
+   before (for example just rolled back) can be missing.
+5. **Start.** `rollouts.start`. Nothing is upgraded before this.
+6. **Watch the waves.** `rollouts.get` shows the counts by state and, per wave, how many were
+   applied or failed, when it ended and its gate result. After each wave the rollout waits
+   `observeMinutes`, checks the wave, and goes on by itself. `rollouts.pause` (with a `reason`; do
+   not use exactly `wave_failures`, `job_failures` or `errors` as the text) stops it before the
+   next batch of up to four customers; `rollouts.resume` goes on. The end is `done`.
+   `rollouts.cancel` ends a rollout that is not finished; it undoes nothing.
+
+## Rollouts: a paused rollout (track T11E)
+
+A rollout pauses by itself when the check after a wave fails. You get the warning alert
+`rollout_paused` (email to `ALERT_EMAILS`, and `alerts.list`), and `rollouts.get` shows the state
+`paused`, `pauseReason` and the gate of the wave. No further customer is upgraded until you act.
+
+**Where to look, by reason** (when several hold, `pauseReason` names the first; the wave's gate
+lists all):
+
+- `wave_failures`: more customers of the wave failed to upgrade than `maxFailures`. Call
+  `rollouts.targets` with `state: 'failed'` and the wave: `errorCode` and `errorMessage` say why
+  each was refused (usually the customer's own changes clash with the version; `upgrades.plan` for
+  that customer and version lists the issues without changing anything).
+- `job_failures`: an upgraded customer of the wave has a background job that failed after its
+  upgrade. List the wave's `applied` customers (`rollouts.targets`) and look at `jobs.failures` for
+  them (`tenantId`, `state: 'open'`). Fix the cause, then retry or discard the failures ("Failed
+  jobs").
+- `errors`: an upgraded customer's server errors rose by at least `errorThreshold` since its
+  upgrade. For the wave's `applied` customers read `usage.daily` (metric `api_errors`),
+  `fleet.health` and the error reports ("Where the error reports are"). If the new version causes
+  the errors, cancel the rollout and roll back ("Rollouts: rolling back").
+
+**Then resume or cancel.** `rollouts.resume` accepts the problem and goes on to the next wave; it
+does not check that wave again. `rollouts.cancel` stops for good: customers not yet upgraded stay
+on their old version. The alert resolves by itself within about a minute after either.
+
+**Failed customers are not tried again.** After `rollouts.resume` following a `wave_failures`
+pause, a failed customer stays on its old version until you fix the cause and upgrade it one-off
+(`upgrades.plan`, then `upgrades.apply`; permission `upgrades.run`), or include it in a new
+rollout (possible once this one is `done` or cancelled; select it with `tenantIds`).
+
+A rollout you paused yourself raises no alert, and `rollouts.resume` continues the same wave.
+
+## Rollouts: rolling back (track T11E)
+
+Use this when the new version is wrong for customers who already have it. Each rollback writes a
+new configuration version that copies the one before the upgrade, so history is kept; it is not a
+data restore.
+
+1. If the rollout is `running`, `rollouts.pause` it (otherwise `CONFLICT` `rollout_running`).
+2. `rollouts.rollback` with `rolloutId`, and optionally `wave` (1 or higher) or `tenantIds`;
+   without a filter it takes every applied customer. Tenant number one (wave 0) is taken with
+   `tenantIds` or without a filter; `wave: 0` is refused.
+3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`. One call takes at most
+   100 customers: call again while `left` is above 0. Refused customers stay `applied` and are
+   taken again first by the next call, so when many are refused, name the others with `tenantIds`
+   or a wave. `CONFLICT` `rollout_busy` means another rollback or the tick holds the rollout: wait
+   two minutes and call again.
+4. `rollouts.cancel` (if the rollout was paused and should not continue). A resume would upgrade
+   the customers still `planned`, not the rolled back ones.
+
+**What the refusals mean.** `not_upgraded`: the customer's newest configuration version is no
+longer the one the rollout wrote (they published a change, were rolled back already or upgraded
+again since). Nothing was changed; look at their versions and agree with them before doing
+anything, and if a later upgrade lies on top, undo that one first. `workflow_issues`: going back
+is refused by the customer's workflow checks; `upgrades.rollback` for that customer answers the
+issues in full. `not_provisioned`: the customer has no configuration. `ERROR` or another code:
+read the error reports and try again.
+
+**When to use `upgrades.rollback` instead:** for one customer whose newest upgrade was not made by
+this rollout (an upgrade with `upgrades.apply`), or to see the workflow issues of a refused one. It
+takes only `tenantId`, undoes only the newest upgrade, and does not mark the rollout's target (a
+later `rollouts.rollback` then answers `not_upgraded` for it).
+
+## Legal entities and the default entity (track T14E)
+
+Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `tenant.exchange_rates` (migrations `1410` to `1412`) and the online step `1415_money_default_entity`, which gives every existing active tenant its default legal entity (code `MAIN`, base currency `USD`, an empty name that the product shows as the workspace name).
+
+1. After a release that carries T14E, run `pnpm db:online`. It runs `1415_money_default_entity` tenant by tenant.
+2. See that it finished: `select id, status from meta.online_steps where id = '1415_money_default_entity';` shows it done, and the output of `pnpm db:online` ends without a "failed" list. A run that was stopped resumes after the last finished tenant when you run `pnpm db:online` again; a second full run writes nothing. A tenant that failed is listed with the repair command and is retried at the next run.
+3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
+4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
+5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.

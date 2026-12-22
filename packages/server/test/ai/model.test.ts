@@ -11,6 +11,7 @@ import {
   askText,
   ModelUnavailableError,
   setMockFixtures,
+  textModelReady,
 } from '../../src/adapters/model.ts';
 
 const tools = {
@@ -964,5 +965,89 @@ describe("main's bounds on the merged turn (second merge of T13C and TKNWS06)", 
     // 150 ms later the turn's 300 ms have passed (a time of the fallback's own would last to 500).
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(fallbackSignal?.aborted).toBe(true);
+  });
+});
+
+describe("askText's abortSignal and textModelReady (T13FS02a)", () => {
+  it('an aborted abortSignal stops a live askText', async () => {
+    live();
+    const requests: (AbortSignal | null | undefined)[] = [];
+    // A provider that never answers: only the signal ends the request.
+    const spy = vi.fn(
+      (_url: unknown, init?: { signal?: AbortSignal | null }) =>
+        new Promise<Response>((_resolve, reject) => {
+          requests.push(init?.signal);
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        }),
+    );
+    vi.stubGlobal('fetch', spy);
+    const controller = new AbortController();
+    const pending = askText({
+      task: 'workflow.step',
+      system: 's',
+      user: 'Classify',
+      abortSignal: controller.signal,
+    });
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(requests[0]?.aborted).toBe(false);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(requests[0]?.aborted).toBe(true);
+    // No retry after the abort.
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('an already aborted signal reaches the request aborted (a real fetch sends nothing)', async () => {
+    live();
+    const bodies: Record<string, unknown>[] = [];
+    const spy = stubAnthropic(bodies, {
+      stop: 'end_turn',
+      content: [{ type: 'text', text: 'ok' }],
+    });
+    // The stub answers whatever the signal says; the request it was given carries the abort.
+    await askText({ task: 'chat', system: 's', user: 'x', abortSignal: AbortSignal.abort() });
+    const init = spy.mock.calls[0]?.[1] as { signal?: AbortSignal } | undefined;
+    expect(init?.signal?.aborted).toBe(true);
+  });
+
+  it('textModelReady: false on the stand-in, whatever the route', () => {
+    standIn();
+    expect(textModelReady()).toBe(false);
+    expect(textModelReady('default', 'workflow.step')).toBe(false);
+    expect(textModelReady('eu', 'workflow.step')).toBe(false);
+    // A task naming its own model is no real model either without any AI setting.
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"workflow.step":{"model":"claude-own"}}');
+    expect(textModelReady('default', 'workflow.step')).toBe(false);
+  });
+
+  it('textModelReady: true with a key and AI_MODEL; eu only with its own settings', () => {
+    live();
+    expect(textModelReady()).toBe(true);
+    expect(textModelReady('default', 'workflow.step')).toBe(true);
+    // The default route's key does not make the eu route ready.
+    expect(textModelReady('eu', 'workflow.step')).toBe(false);
+    vi.stubEnv('AI_BEDROCK_REGION', 'eu-central-1');
+    expect(textModelReady('eu')).toBe(false);
+    vi.stubEnv('AI_BEDROCK_MODEL', 'eu.anthropic.claude-test');
+    vi.stubEnv('AI_BEDROCK_ACCESS_KEY_ID', 'AKIATEST');
+    vi.stubEnv('AI_BEDROCK_SECRET_ACCESS_KEY', 'secret');
+    expect(textModelReady('eu', 'workflow.step')).toBe(true);
+  });
+
+  it('textModelReady: a key without AI_MODEL is ready only for a task naming its own model', () => {
+    standIn();
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    expect(textModelReady('default', 'workflow.step')).toBe(false);
+    expect(textModelReady()).toBe(false);
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"workflow.step":{"model":"claude-own"}}');
+    expect(textModelReady('default', 'workflow.step')).toBe(true);
+    expect(textModelReady('default', 'chat')).toBe(false);
+    // Only the eu route's settings, no key: the default route is not ready.
+    standIn();
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    vi.stubEnv('AI_BEDROCK_REGION', 'eu-central-1');
+    expect(textModelReady('default')).toBe(false);
   });
 });
