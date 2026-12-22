@@ -224,6 +224,11 @@ describe('a wrong request is found', () => {
     ],
     ['no body', 'request.body: expected JSON', (r) => ({ ...r, body: undefined })],
     ['a body that is no JSON', 'request.body: not JSON', (r) => ({ ...r, body: 'Name=Example' })],
+    [
+      'a byte order mark before the body',
+      'request.body: not JSON',
+      (r) => ({ ...r, body: new TextEncoder().encode(`\uFEFF${r.body}`) }),
+    ],
     ['a body as an object', 'request.body: expected JSON', (r) => ({ ...r, body: body(r) })],
     ['a wrong secret', 'request.secrets[0]', (r) => ({ ...r, secrets: ['developerToken'] })],
     [
@@ -488,6 +493,16 @@ describe('the loader refuses', () => {
       "Microsoft's message",
     ],
     [
+      'a vendor error without its message, the answer written as text',
+      'error.json',
+      {
+        ...vendor,
+        response: { status: 500, headers: {}, text: '{"Message":"Not authorized."}' },
+        result: { ok: false, error: withoutMessage },
+      },
+      "Microsoft's message",
+    ],
+    [
       'half an error',
       'error.json',
       { ...own, result: { ok: false, error: { code: 'unreadable' } } },
@@ -508,11 +523,13 @@ const VENDOR_HOSTS = [
 ];
 const EXAMPLE_HOST = /(^|\.)(example(\.(com|net|org))?|test|invalid)$/;
 
-/** Hosts of web addresses and e-mail addresses that belong to somebody. */
-function foreignHosts(text: string): string[] {
+/** Hosts of web addresses, with or without `https://`, and e-mail addresses of somebody. */
+function foreignHosts(raw: string): string[] {
+  const text = raw.replaceAll('\\/', '/');
   const web = [...text.matchAll(/https?:\/\/(?:[^\s"'/?#@]*@)?([^\s"'/?#:<>\\]*)/gi)];
   const mail = [...text.matchAll(/[\w.%+-]+@([\w-]+(?:\.[\w-]+)*)/g)];
-  return [...new Set([...web, ...mail].map((m) => (m[1] ?? '').toLowerCase()))]
+  const bare = [...text.matchAll(/(?<![\w.@/-])(www\.[\w-]+(?:\.[\w-]+)+)/gi)];
+  return [...new Set([...web, ...mail, ...bare].map((m) => (m[1] ?? '').toLowerCase()))]
     .filter((host) => !EXAMPLE_HOST.test(host))
     .filter((host) => !VENDOR_HOSTS.includes(host) && !host.endsWith('blob.core.windows.net'));
 }
@@ -552,6 +569,8 @@ describe('every fixture', () => {
     expect(foreignHosts('"https://example.com.evil.io/a"')).toEqual(['example.com.evil.io']);
     expect(foreignHosts('"https://www.example.com@evil.io"')).toEqual(['evil.io']);
     expect(foreignHosts('"jo@contoso.com"')).toEqual(['contoso.com']);
+    expect(foreignHosts('"call us: www.contoso.com/a"')).toEqual(['www.contoso.com']);
+    expect(foreignHosts('"https:\\/\\/www.contoso.com\\/a"')).toEqual(['www.contoso.com']);
     expect(foreignHosts('"jo@example.com", "http://www.example.com:80/"')).toEqual([]);
   });
 

@@ -156,9 +156,9 @@ function bodyProblems(expected: ExpectedRequest, body: unknown): string[] {
   }
   let value: unknown;
   try {
-    const text =
-      typeof body === 'string' ? body : new TextDecoder('utf-8', { fatal: true }).decode(body);
-    value = JSON.parse(text);
+    // `ignoreBOM` keeps a byte order mark in the text, where JSON.parse refuses it.
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    value = JSON.parse(typeof body === 'string' ? body : decoder.decode(body));
   } catch {
     return [`request.body: not JSON, ${show(body)}`];
   }
@@ -367,6 +367,17 @@ const holdsMessage = (value: unknown): boolean =>
         ([k, v]) => (/^(Error)?Message$/.test(k) && isText(v)) || holdsMessage(v),
       );
 
+/** The body of a file's response as a value, also where it stands there as `text`. */
+function bodyValue(response: unknown): unknown {
+  if (!isObject(response)) return undefined;
+  if (typeof response.text !== 'string') return response.json;
+  try {
+    return JSON.parse(response.text);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Every WireError in an expected value is whole; `message` lacks only where it is our own. */
 export function errorShapeProblems(at: string, value: unknown, response: unknown): string[] {
   if (Array.isArray(value)) {
@@ -403,7 +414,7 @@ function resultShapeProblems(raw: Members, kind: 'answer' | 'error'): string[] {
   const problems = memberProblems('result', result, ['ok', ok ? 'value' : 'error']);
   if (result.ok !== ok) problems.push(`result: "ok" must be ${ok} here`);
   if (!ok && !isObject(result.error)) problems.push('result: "error" is no object');
-  const response = isObject(raw.response) ? raw.response.json : undefined;
+  const response = bodyValue(raw.response);
   return [...problems, ...errorShapeProblems('result', result, response)];
 }
 
@@ -525,7 +536,7 @@ export function caseProblems(folder: CaseFolder, raw: unknown): string[] {
     return problems;
   }
   problems.push(...responseShapeProblems('response', raw.response));
-  const response = isObject(raw.response) ? raw.response.json : undefined;
+  const response = bodyValue(raw.response);
   if (folder === 'errors') {
     const members = ['name', 'page', 'read', 'confirmed', 'response', 'error'];
     problems.push(
