@@ -1,0 +1,734 @@
+// The second look at an advertising request (autobuild/SPEC.md Q41.417): which accounts, objects
+// and identities the finished request names, read from the request alone, and whether it may. The
+// caller's `accountOf` is not trusted by itself: a mistake in one binding must not be enough to
+// spend for another tenant. What cannot be read is a mismatch, never a pass.
+//
+// The transport has three doors, and the check is told which one it serves; a caller that names
+// none gets the strictest, the tenant's:
+// - `tenant` (`sendWire`): the row's own account and its own objects;
+// - `discovery` (`sendDiscovery`): a fixed list of reads that name nothing;
+// - `manager` (`sendManager`): a fixed table of calls of our own manager account.
+//
+// Ids are compared as exact text after one percent-decoding in an address, as the platform decodes
+// it. Texts that people write (a name, a headline, a landing address) are not searched: only member
+// names, resource names and URNs that make up the whole value. Constants of a platform (places,
+// interests, languages) are no objects. Ids inside a GAQL text are not read: it runs inside the
+// customer of its address.
+//
+// Pure: no database, no gate, no clock.
+import type { BuiltAdsPlatform } from './platforms.ts';
+import {
+  type AddressParts,
+  addressParts,
+  bodyText,
+  isDownloadHost,
+  isUpload,
+  memberName,
+  queryMembers,
+} from './request.ts';
+import type { WireRequest } from './wire-types.ts';
+
+export type NamedRole = 'account' | 'manager' | 'object' | 'identity';
+
+export interface NamedId {
+  role: NamedRole;
+  /** As the request names it: exact text, so a changed form is another id. */
+  id: string;
+  /** Where: `path`, `query`, `header` or `body`. */
+  place: 'path' | 'query' | 'header' | 'body';
+}
+
+export interface Named {
+  ids: readonly NamedId[];
+  /** Something stands in the request that a platform might read and we cannot. */
+  unreadable: boolean;
+}
+
+// ---------------------------------------------------------------------------------------------
+// What a member names, by its name in lower case
+// ---------------------------------------------------------------------------------------------
+
+const words = (text: string): string[] => text.trim().split(/\s+/);
+
+const members = (roles: Partial<Record<NamedRole, string>>): ReadonlyMap<string, NamedRole> =>
+  new Map(
+    Object.entries(roles).flatMap(([role, names]) =>
+      words(names).map((name): [string, NamedRole] => [name, role as NamedRole]),
+    ),
+  );
+
+const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>> = {
+  google: members({
+    account: 'accountid customerid customer_id',
+    object: 'productdestinationid',
+  }),
+  meta: members({
+    account: 'account_id ad_account_id',
+    manager: 'business business_id',
+    identity: 'page_id instagram_user_id instagram_actor_id',
+    object: `ids campaign_id adset_id adgroup_id ad_id creative_id lead_gen_form_id form_id video_id
+      image_hash lead_id pixel_id dataset_id object_id object_story_id custom_conversion_id`,
+  }),
+  microsoft: members({
+    account: 'accountid accountids customeraccountid',
+    manager: 'customerid parentcustomerid',
+    identity: 'userid',
+    object: `id campaignid campaignids adgroupid adgroupids adid adids keywordid keywordids entityid
+      entityids adextensionid adextensionids campaigncriterionid campaigncriterionids budgetid
+      mediaid mediaids imageid conversionname conversiongoalid conversiongoalids audienceid
+      reportrequestid`,
+  }),
+  tiktok: members({
+    account: 'advertiser_id advertiser_ids',
+    manager: 'bc_id',
+    identity: 'identity_id identity_ids identity_authorized_bc_id',
+    object: `campaign_id campaign_ids adgroup_id adgroup_ids ad_id ad_ids smart_plus_ad_id
+      smart_plus_ad_ids video_id video_ids image_id image_ids web_uri page_id page_ids audience_ids
+      excluded_audience_ids event_source_id event_source_ids pixel_id lead_id task_id`,
+  }),
+  linkedin: members({
+    account: 'account accounts sponsoredaccount owner dscadaccount associatedaccount',
+    object: 'ids search campaigns campaign campaigngroup campaigngroups creatives lead',
+  }),
+};
+
+/** The kinds of a LinkedIn URN that are no object of an account. */
+const URN_ROLES: ReadonlyMap<string, NamedRole> = members({
+  account: 'sponsoredaccount',
+  identity: 'organization organizationbrand person member',
+});
+const URN_CONSTANTS: ReadonlySet<string> = new Set(
+  words(`geo country region locale adtargetingfacet industry seniority function title skill
+    interest gender agerange staffcountrange degree fieldofstudy`),
+);
+/** Google's names below a customer that are the same for everybody. */
+const GOOGLE_CONSTANTS: ReadonlySet<string> = new Set(['userinterests']);
+
+const HEADERS: Readonly<Partial<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>>> = {
+  google: members({ manager: 'login-customer-id' }),
+  microsoft: members({ account: 'customeraccountid', manager: 'customerid' }),
+};
+
+/** Five digits or more in a row: an id where nothing else is expected. */
+const DIGITS = /\d{5}/;
+
+// ---------------------------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------------------------
+
+class Unreadable extends Error {}
+
+/** One look at one request. Any way in which it cannot be read ends it with `Unreadable`. */
+class Look {
+  readonly ids: NamedId[] = [];
+  private readonly platform: BuiltAdsPlatform;
+  private place: NamedId['place'] = 'path';
+  private path = '';
+
+  constructor(platform: BuiltAdsPlatform) {
+    this.platform = platform;
+  }
+
+  read(request: WireRequest): void {
+    const at = addressParts(request.url);
+    if (at === null) throw new Unreadable();
+    // An upload address of LinkedIn and a download address are opaque: only what stands around
+    // them is read, and an upload's bytes are no text.
+    const opaque = isOpaque(this.platform, at);
+    if (!opaque) {
+      this.path = at.path;
+      this.readPath(at.path);
+      this.place = 'query';
+      this.readQuery(at.query);
+    }
+    this.place = 'header';
+    this.readHeaders(request.headers);
+    if (request.body === undefined || (opaque && isUpload(at))) return;
+    this.place = 'body';
+    const text = bodyText(request.body);
+    if (text === null) throw new Unreadable();
+    this.walk(parsed(text), '', []);
+  }
+
+  private add(role: NamedRole, id: string): void {
+    if (id === '') throw new Unreadable();
+    this.ids.push({ role, id, place: this.place });
+  }
+
+  private readPath(path: string): void {
+    let before = '';
+    for (const raw of path.split('/')) {
+      const segment = decoded(raw);
+      // A second layer of encoding, or a sign that would split or end the segment at the far end.
+      if (/[%/\\\p{Cc}]/u.test(segment)) throw new Unreadable();
+      this.readSegment(segment, before);
+      before = segment.toLowerCase();
+    }
+  }
+
+  private readSegment(segment: string, before: string): void {
+    if (this.platform === 'google' && before === 'customers') {
+      this.add('account', segment.replace(/:[A-Za-z]+$/, ''));
+    } else if (this.platform === 'meta') {
+      if (/^act_/i.test(segment)) this.add('account', segment.slice(4));
+      else if (!/^(?:[a-z_]*|v\d+\.\d+)$/i.test(segment)) this.add('object', segment);
+    } else if (this.platform === 'linkedin' && this.readUrns(segment)) {
+      // The URNs of the segment are its ids.
+    } else if (this.platform === 'linkedin' && before === 'adaccounts') {
+      this.add('account', segment);
+    } else if (DIGITS.test(segment)) this.add('object', segment);
+  }
+
+  private readQuery(query: string | null): void {
+    for (const [rawName, rawValue] of queryMembers(query)) {
+      const name = memberName(rawName);
+      if (name === null) throw new Unreadable();
+      const value = decoded(rawValue.replaceAll('+', ' '));
+      // A search word may begin like JSON; with a quoted member in it, it is JSON.
+      if (/^\s*[[{]/.test(value) && (isJson(value) || value.includes('"')))
+        this.walk(parsed(value), name, []);
+      else if (this.platform === 'linkedin') this.readRestli(name, value);
+      else if (this.platform === 'meta' && name === 'ids')
+        for (const id of value.split(',')) this.scalar(name, id, []);
+      else this.scalar(name, value, []);
+    }
+  }
+
+  /** LinkedIn's own notation in a query: `List(a,b)`, `(name:value)`, with URNs inside. */
+  private readRestli(name: string, value: string): void {
+    if (/urn%/i.test(value)) throw new Unreadable();
+    const found = this.readUrns(value);
+    const role = MEMBERS.linkedin.get(name);
+    if (role === undefined || (role === 'account' && found)) return;
+    const rest = value.replace(URN, '');
+    if (role === 'account') this.add('account', value);
+    else if (name === 'ids')
+      for (const id of rest.replace(/^List\(|\)$/g, '').split(',')) {
+        if (id !== '') this.add('object', id);
+      }
+    else if (DIGITS.test(rest)) this.add('object', rest);
+  }
+
+  /** Reads every URN of a text, and a number left beside one; false when there is none. */
+  private readUrns(text: string): boolean {
+    let found = false;
+    for (const [, kind = '', id = ''] of text.matchAll(URN)) {
+      found = true;
+      const word = kind.toLowerCase();
+      if (!URN_CONSTANTS.has(word)) this.add(URN_ROLES.get(word) ?? 'object', id);
+    }
+    const rest = text.replace(URN, '');
+    if (found && DIGITS.test(rest)) this.add('object', rest);
+    return found;
+  }
+
+  private readHeaders(headers: WireRequest['headers']): void {
+    for (const [name, value] of Object.entries(headers)) {
+      const role = HEADERS[this.platform]?.get(name.toLowerCase());
+      if (role !== undefined) this.add(role, value);
+    }
+  }
+
+  /** `name` is the member the value stands under, `above` the members around that one. */
+  private walk(value: unknown, name: string, above: readonly string[]): void {
+    if (Array.isArray(value)) {
+      for (const item of value) this.walk(item, name, above);
+      return;
+    }
+    if (value === null || typeof value !== 'object') {
+      this.scalar(name, value, above);
+      return;
+    }
+    const entries = Object.entries(value);
+    this.readCondition(entries);
+    const inside = name === '' ? above : [...above, name];
+    for (const [member, inner] of entries) {
+      if (this.platform === 'linkedin') this.readMemberName(member, name);
+      this.walk(inner, lower(member), inside);
+    }
+  }
+
+  /** The members of LinkedIn's `entities` are the ids of a batch; others can be ids too. */
+  private readMemberName(member: string, parent: string): void {
+    if (/^\s*urn[:%]/i.test(member)) this.readUrns(decoded(member));
+    else if (parent === 'entities' || DIGITS.test(member)) this.add('object', member);
+  }
+
+  /** A condition names its member as a value: Microsoft's `Predicates`, Meta's `filtering`. */
+  private readCondition(entries: readonly [string, unknown][]): void {
+    const field = entries.find(([name]) => lower(name) === 'field')?.[1];
+    if (typeof field !== 'string') return;
+    const values = entries.filter(([name]) => lower(name) === 'value').map(([, value]) => value);
+    const name = lower(field);
+    if (this.platform === 'microsoft') {
+      for (const value of values) this.walk(value, name, []);
+    } else if (this.platform === 'meta' && /(?:^|[._])ids?$/.test(name)) {
+      const word = name.replaceAll('.', '_');
+      const known = MEMBERS.meta.has(word) ? word : 'object_id';
+      for (const value of values) this.walk(value, known, []);
+    }
+  }
+
+  private scalar(name: string, value: unknown, above: readonly string[]): void {
+    if (typeof value === 'string' && this.readWhole(value, name)) return;
+    const role = this.roleOf(name, value, above);
+    if (role === undefined || value === null) return;
+    if (typeof value === 'string') this.add(role, value);
+    else if (Number.isSafeInteger(value)) this.add(role, String(value));
+    else throw new Unreadable();
+  }
+
+  private roleOf(name: string, value: unknown, above: readonly string[]): NamedRole | undefined {
+    if (this.platform === 'google' && name === 'accountid') {
+      const around = above.findLast((n) => n === 'loginaccount' || n === 'operatingaccount');
+      return around === 'loginaccount' ? 'manager' : 'account';
+    }
+    // TikTok finds one account of a Business Center by its number as the search word.
+    if (this.platform === 'tiktok' && name === 'keyword')
+      return this.path === TIKTOK_BALANCES && DIGITS.test(String(value)) ? 'account' : undefined;
+    return MEMBERS[this.platform].get(name);
+  }
+
+  /** A value that says itself what it names; true when it is read. */
+  private readWhole(value: string, name: string): boolean {
+    if (this.platform === 'google' && /^\s*customers\/[\d%]/i.test(value)) {
+      this.readResource(value);
+      return true;
+    }
+    if (this.platform === 'meta' && /^\s*act_[\d%]/i.test(value)) {
+      this.add('account', value.replace(/^\s*act_/i, ''));
+      return true;
+    }
+    if (this.platform !== 'linkedin' || !/^\s*urn[:%]/i.test(value)) return false;
+    const text = /^\s*urn%/i.test(value) ? decoded(value) : value;
+    if (this.readUrns(text)) return true;
+    // Begins like a URN and is none: only free text may do that.
+    if (MEMBERS.linkedin.has(name)) throw new Unreadable();
+    return true;
+  }
+
+  /** `customers/<id>/<collection>/<id>~<id>`; a negative number is made in this very request. */
+  private readResource(value: string): void {
+    const [, account = '', collection = '', ...rest] = value.split('/');
+    this.add('account', account);
+    if (GOOGLE_CONSTANTS.has(collection.toLowerCase())) return;
+    const ids = rest.join('/');
+    if (ids === '') return;
+    for (const id of ids.split('~')) if (!/^-\d+$/.test(id)) this.add('object', id);
+  }
+}
+
+const lower = (name: string): string => name.trim().toLowerCase();
+
+const TIKTOK_BALANCES = '/open_api/v1.3/advertiser/balance/get/';
+const URN = /urn:[a-z]+:([a-z]+):([^,()\s[\]{}"']*)/gi;
+
+const isOpaque = (platform: BuiltAdsPlatform, at: AddressParts): boolean =>
+  isDownloadHost(platform, at.host) || (platform === 'linkedin' && isUpload(at));
+
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function decoded(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw new Unreadable();
+  }
+}
+
+/**
+ * JSON in the one form `JSON.stringify` writes. A member written twice, of which a parser keeps
+ * one and the platform perhaps the other, and a number too long for JavaScript do not come out
+ * the same, and are not read.
+ */
+function parsed(text: string): unknown {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Unreadable();
+  }
+  if (JSON.stringify(value) !== text) throw new Unreadable();
+  return value;
+}
+
+/** Every account, object and identity a request names, with its place. Never throws. */
+export function named(platform: BuiltAdsPlatform, request: WireRequest): Named {
+  const look = new Look(platform);
+  try {
+    look.read(request);
+    return { ids: look.ids, unreadable: false };
+  } catch {
+    // `Unreadable`, or a nesting too deep to walk: both are a request nobody can vouch for.
+    return { ids: look.ids, unreadable: true };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The fixed lists
+// ---------------------------------------------------------------------------------------------
+
+/** The tenant's door: reads that name neither account nor object, by method and exact path. */
+const NAMES_NOTHING: ReadonlySet<string> = new Set([
+  'GET graph.facebook.com/v27.0/search',
+  'GET graph.facebook.com/v27.0/me',
+  // `findTargets` of LinkedIn: the words of its targeting, the same for everybody.
+  'GET api.linkedin.com/rest/adTargetingEntities',
+]);
+
+/** The door of discovery: what a sign-in can see, before any account is known. */
+const DISCOVERY: ReadonlySet<string> = new Set([
+  'GET googleads.googleapis.com/v26/customers:listAccessibleCustomers',
+  'GET graph.facebook.com/v27.0/me/adaccounts',
+  'GET graph.facebook.com/v27.0/me/accounts',
+  'POST clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query',
+  'GET business-api.tiktok.com/open_api/v1.3/bc/get/',
+  'GET api.linkedin.com/rest/adAccounts',
+  'GET api.linkedin.com/rest/organizationAcls',
+]);
+
+interface ManagerCall {
+  platform: BuiltAdsPlatform;
+  method: WireRequest['method'];
+  /** Host and path; `{manager}` is our own id, `{id}` a number. */
+  path: string;
+  /** What the call may name beside our manager, and whether it always does. */
+  target: { role: 'account' | 'identity'; always: boolean } | null;
+  /** A tenant's own request can have the same method and path. */
+  shared?: true;
+}
+
+const MANAGER_CALLS: readonly ManagerCall[] = [
+  {
+    platform: 'google',
+    method: 'POST',
+    path: 'googleads.googleapis.com/v26/customers/{manager}:createCustomerClient',
+    target: null,
+  },
+  {
+    platform: 'google',
+    method: 'POST',
+    path: 'googleads.googleapis.com/v26/customers/{manager}/googleAds:search',
+    target: null,
+    shared: true,
+  },
+  {
+    platform: 'meta',
+    method: 'POST',
+    path: 'graph.facebook.com/v27.0/{manager}/adaccount',
+    target: null,
+  },
+  {
+    platform: 'meta',
+    method: 'GET',
+    path: 'graph.facebook.com/v27.0/{manager}/owned_ad_accounts',
+    target: null,
+  },
+  {
+    platform: 'meta',
+    method: 'GET',
+    path: 'graph.facebook.com/v27.0/{manager}',
+    target: null,
+    shared: true,
+  },
+  {
+    platform: 'meta',
+    method: 'POST',
+    path: 'graph.facebook.com/v27.0/{manager}/client_pages',
+    target: { role: 'identity', always: true },
+  },
+  {
+    platform: 'microsoft',
+    method: 'POST',
+    path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Customer/Signup',
+    target: null,
+  },
+  {
+    // By name or by our customer; by a user, that user is named and left to the caller.
+    platform: 'microsoft',
+    method: 'POST',
+    path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search',
+    target: { role: 'identity', always: false },
+  },
+  {
+    platform: 'tiktok',
+    method: 'POST',
+    path: 'business-api.tiktok.com/open_api/v1.3/bc/advertiser/create/',
+    target: null,
+  },
+  {
+    // All accounts of our Business Center, or the balance of the one that is named.
+    platform: 'tiktok',
+    method: 'GET',
+    path: `business-api.tiktok.com${TIKTOK_BALANCES}`,
+    target: { role: 'account', always: false },
+    shared: true,
+  },
+  {
+    platform: 'tiktok',
+    method: 'POST',
+    path: 'business-api.tiktok.com/open_api/v1.3/bc/transfer/',
+    target: { role: 'account', always: true },
+  },
+  {
+    // The page of the advertiser is optional (TADL Q41.1025).
+    platform: 'linkedin',
+    method: 'POST',
+    path: 'api.linkedin.com/rest/adAccounts',
+    target: { role: 'identity', always: false },
+  },
+  {
+    platform: 'linkedin',
+    method: 'GET',
+    path: 'api.linkedin.com/rest/adAccounts',
+    target: null,
+  },
+  {
+    platform: 'linkedin',
+    method: 'GET',
+    path: 'api.linkedin.com/rest/organizationAcls',
+    target: null,
+  },
+  {
+    platform: 'linkedin',
+    method: 'PUT',
+    path: 'api.linkedin.com/rest/organizationAcls/(organization:urn%3Ali%3Aorganization%3A{id},role:DIRECT_SPONSORED_CONTENT_POSTER,roleAssignee:urn%3Ali%3Aperson%3A{manager})',
+    target: { role: 'identity', always: true },
+  },
+  {
+    platform: 'linkedin',
+    method: 'POST',
+    path: 'api.linkedin.com/rest/adAccounts/{id}',
+    target: { role: 'account', always: true },
+  },
+];
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const pattern = (path: string, manager: string, id: string, flags: string): RegExp =>
+  new RegExp(
+    `^${path
+      .split(/(\{manager\}|\{id\})/)
+      .map((part) => (part === '{manager}' ? manager : part === '{id}' ? id : escaped(part)))
+      .join('')}$`,
+    flags,
+  );
+
+const managerCall = (
+  platform: BuiltAdsPlatform,
+  method: string,
+  address: string,
+  manager: string,
+): ManagerCall | undefined =>
+  MANAGER_CALLS.find(
+    (call) =>
+      call.platform === platform &&
+      call.method === method &&
+      pattern(call.path, escaped(manager), '\\d+', '').test(address),
+  );
+
+/** An address without the differences a server may overlook: encoding, letter case, slashes. */
+const widened = (address: string): string =>
+  decoded(address)
+    .replace(/\/{2,}/g, '/')
+    .replace(/\/$/, '')
+    .toLowerCase();
+
+const LISTINGS: ReadonlySet<string> = new Set(
+  [...DISCOVERY].map((entry) => {
+    const [method = '', address = ''] = entry.split(' ');
+    return `${method} ${widened(address)}`;
+  }),
+);
+
+/**
+ * A call only `sendManager` may make, whoever it names: moving a balance or closing an account
+ * names the tenant's own account and would pass every other line. Seen more widely than the
+ * manager's own table (`widened`).
+ */
+function isManagerOnly(platform: BuiltAdsPlatform, method: string, address: string): boolean {
+  const plain = decoded(address)
+    .replace(/\/{2,}/g, '/')
+    .replace(/\/$/, '');
+  return MANAGER_CALLS.some(
+    (call) =>
+      call.platform === platform &&
+      call.method === method &&
+      call.shared !== true &&
+      pattern(widened(call.path), '[^/]+', '[^/]+', 'i').test(plain),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The check
+// ---------------------------------------------------------------------------------------------
+
+export interface AccountIds {
+  /** The row's `externalId`; at the manager's door our manager's own id. */
+  externalId: string;
+  parentExternalId: string | null;
+}
+
+export type AccountCheck =
+  | {
+      /** `sendWire`. The default: a caller that names no door gets this one. */
+      door?: 'tenant';
+      platform: BuiltAdsPlatform;
+      request: WireRequest;
+      row: AccountIds;
+      /** What the wire's `accountOf` answered. */
+      accountOf: string | null;
+      /** What the caller gave, and whether `owned` said `true`. */
+      objects?: { ids: readonly string[]; owned: boolean };
+    }
+  | { door: 'discovery'; platform: BuiltAdsPlatform; request: WireRequest }
+  | {
+      door: 'manager';
+      platform: BuiltAdsPlatform;
+      request: WireRequest;
+      /** Our manager's own id at the platform. */
+      manager: string;
+      accountOf: string | null;
+    };
+
+export type AccountRefusal =
+  | 'unreadable'
+  | 'account_of' // `accountOf` says another account
+  | 'other_account'
+  | 'other_manager'
+  | 'other_object' // an object or identity that is not in `objects.ids`, or is not owned
+  | 'no_account' // it names no account, and no objects were given
+  | 'objects_missing' // it names an identity or a Microsoft child, and no objects were given
+  | 'names_nothing'
+  | 'manager_call' // only `sendManager` may send it
+  | 'not_listed'; // not on the fixed list of its door
+
+export type AccountAnswer =
+  | {
+      ok: true;
+      /**
+       * Manager's door only, else empty: the one id the call names beside our manager. The check
+       * cannot know whose it is; the caller must hold it against its target (Q41.420).
+       */
+      open: readonly NamedId[];
+      /** Manager's door only: the call is never right without a target. */
+      needsTarget: boolean;
+    }
+  | { ok: false; reason: AccountRefusal };
+
+const FINE: AccountAnswer = Object.freeze({ ok: true, open: [], needsTarget: false });
+const no = (reason: AccountRefusal): AccountAnswer => ({ ok: false, reason });
+
+/**
+ * Whether the request may go out at its door. The caller has asked `accountOf` and `owned`, and
+ * has run `checkRequest`; one of them that threw is `wrong_account` before this.
+ */
+export function checkAccount(input: AccountCheck): AccountAnswer {
+  const { platform, request } = input;
+  const found = named(platform, request);
+  const at = addressParts(request.url);
+  if (found.unreadable || at === null) return no('unreadable');
+  const address = `${at.host}${at.path}`;
+  if (input.door === 'discovery')
+    return found.ids.length === 0 && DISCOVERY.has(`${request.method} ${address}`)
+      ? FINE
+      : no('not_listed');
+  if (input.door === 'manager') return checkManager(input, found.ids, address);
+  return checkTenant(input, found.ids, at);
+}
+
+function checkTenant(
+  input: Extract<AccountCheck, { door?: 'tenant' }>,
+  ids: readonly NamedId[],
+  at: AddressParts,
+): AccountAnswer {
+  const { platform, request, row, accountOf, objects } = input;
+  const address = `${at.host}${at.path}`;
+  // Its path has been read, so it can be decoded, unless it is opaque and no API's.
+  if (!isOpaque(platform, at)) {
+    if (isManagerOnly(platform, request.method, address)) return no('manager_call');
+    // Naming the own account beside it does not turn a listing into a request for that account.
+    if (LISTINGS.has(`${request.method} ${widened(address)}`)) return no('not_listed');
+  }
+  // The balances of a Business Center are read by its own row alone, not by an account below it.
+  const itself = ids.some(({ role, id }) => role === 'manager' && id === row.externalId);
+  if (platform === 'tiktok' && at.path === TIKTOK_BALANCES && !itself) return no('manager_call');
+  if (accountOf !== null && accountOf !== row.externalId) return no('account_of');
+  if (ids.some(({ role, id }) => role === 'account' && id !== row.externalId))
+    return no('other_account');
+  const manager = managerIdOf(platform, row);
+  if (ids.some(({ role, id }) => role === 'manager' && id !== manager)) return no('other_manager');
+
+  const rest = ids.filter(({ role }) => role === 'object' || role === 'identity');
+  if (objects !== undefined) {
+    const known = new Set(objects.ids);
+    if (objects.owned !== true || rest.some(({ id }) => !known.has(id))) return no('other_object');
+  }
+
+  // At TikTok an own Business Center can be the account itself.
+  if (ids.some(({ role }) => role === 'account') || (platform === 'tiktok' && itself)) {
+    // Microsoft may not notice another account's object, and Meta acts on the object of the path
+    // whatever account a member names.
+    const needs = rest.some(
+      ({ role, place }) =>
+        role === 'identity' ||
+        (platform === 'microsoft' && at.host.startsWith('campaign.')) ||
+        (platform === 'meta' && place === 'path'),
+    );
+    return needs && objects === undefined ? no('objects_missing') : FINE;
+  }
+
+  if (platform === 'linkedin' && isUpload(at))
+    return request.method === 'PUT' && objects !== undefined && objects.ids.length > 0
+      ? FINE
+      : no('no_account');
+  if (rest.length > 0) return objects === undefined ? no('no_account') : FINE;
+  const nothing =
+    NAMES_NOTHING.has(`${request.method} ${address}`) ||
+    (isDownloadHost(platform, at.host) &&
+      request.method === 'GET' &&
+      request.secrets.length === 0 &&
+      request.body === undefined);
+  // Beside our manager alone no tenant is named either.
+  return nothing && ids.length === 0 ? FINE : no('names_nothing');
+}
+
+/**
+ * What a manager field must hold. At Microsoft the row's parent is the account's own customer, not
+ * our manager. Google's Data Manager wants a login account always, and TADG sends the account
+ * itself when it has no manager.
+ */
+function managerIdOf(platform: BuiltAdsPlatform, row: AccountIds): string | null {
+  if (platform === 'linkedin') return null;
+  if (platform === 'google' && row.parentExternalId === null) return row.externalId;
+  return row.parentExternalId;
+}
+
+function checkManager(
+  input: Extract<AccountCheck, { door: 'manager' }>,
+  ids: readonly NamedId[],
+  address: string,
+): AccountAnswer {
+  const { platform, request, manager, accountOf } = input;
+  const call = managerCall(platform, request.method, address, manager);
+  if (manager === '' || call === undefined) return no('not_listed');
+  const open = ids.filter(({ id }) => id !== manager);
+  for (const { role } of open) {
+    if (role === call.target?.role) continue;
+    return no(role === 'account' || role === 'manager' ? 'other_account' : 'other_object');
+  }
+  // One call has one target: a second id beside it is somebody else's.
+  if (new Set(open.map(({ id }) => id)).size > 1) return no('other_object');
+  if (accountOf !== null && accountOf !== manager) {
+    const target = open.find(({ role, id }) => role === 'account' && id === accountOf);
+    if (platform !== 'linkedin' || target === undefined) return no('account_of');
+  }
+  return { ok: true, open, needsTarget: call.target?.always === true };
+}
