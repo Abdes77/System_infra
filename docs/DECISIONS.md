@@ -5445,3 +5445,24 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS01b: `/advideos` with `file_url` stays, although Meta's present guide has a way in three steps with a second host: one operation is one request, and the reference still lists the field.
 - TADFS01b (review): `bid_amount` is sent as the amount for one click or result. Meta's reference also says "per 1,000 occurrences" when impressions are billed, but its guide on exactly that case (impressions billed, optimised for link clicks) calls it the value of one goal; the live check decides before a bid is used for a customer.
 - TADFS01b (review): Meta's own way to switch music off (`asset_feed_spec.audios` empty) is recorded and not sent: the exact form is on no page, a wrong one could make every ad fail, and no page says that music is on by itself.
+- TADFS02: `maxResults` starts at 250, not 1,000: it must fit a request body of 262,144 bytes (about 1,029 bytes a full entry, so 254 fit); TADFS11 measures it.
+- TADFS02: named error codes are classed before `is_transient`, in a fixed order: a named cause says more than Meta's general flag.
+- TADFS02: a status of 500 or more has outcome `unknown` (class from the code): Meta may have applied the change before it failed.
+- TADFS02: a change succeeds only when the answer says so (id, hash, `success`, status or count), else `unknown`: a 200 is no proof.
+- TADFS02: only code 803 means "does not exist"; 100/33 is an error `notFound` (departs from Q41.709, 713, 725): it can also mean a missing right.
+- TADFS02: `accountOf` reads only `act_<digits>` path segments and whole values of `account_id`, `act`, `ad_account_id`: free text could name another account.
+- TADFS02: budgets that are "0", absent or unreadable read as null, `sharedBudgetId` is always null and a campaign's end is `stop_time`: Meta shares no budget, and no amount or end is guessed.
+- TADFS02: account figures have no status filter, lower levels include archived objects, 250 rows a page: lower sums can be smaller than the account's, which is accepted to keep answers within the size limit.
+- TADFS02: an end day that is empty, impossible, before the start or past throws: an `end_time` of 0 or in the past must never be sent, or spending may not stop.
+- TADFS02: creates throw unless the name ends with ` [<marker>]`: without it the object cannot be found again after an unclear answer.
+- TADFS02: results are too old from 7 days minus 1 hour, values are decimal whole units, and a bad entry refuses only itself: one late event would spoil the whole request.
+- TADFS02: keys and click ids have a narrow alphabet and may not carry the result's phone digits: no personal data may travel in them; keys must be made from ids or hashes.
+- TADFS02: European ad sets go without payor and beneficiary: the account's defaults suffice; TADF2 must set both before the first such ad set.
+- TADFS02: the registry holds partial operation sets until TADFS12: no half-built `wire` is exported.
+- TADFS02: no `words.json` until a word `no-crm-code` refuses is needed: none is known.
+- TADFS02: time zones are Meta's names mapped to IANA names; fixed offsets and `TZ_UNKNOWN` throw: they name no real zone.
+- TADFS02: `bid_amount` is the amount for one click or result, unchanged: Meta's pages contradict each other, so a live check decides before a bid is used for a customer.
+- TADFS02: only the three creates send `requestId` as `x-client-idempotent-key`: it guards against a repeated create and does not replace `findByMarker`.
+- TADFS02: a city with a special category throws: Meta wants a 25 km radius, which a city place does not have.
+- TADFS02: the shop is opted out on the creative, not on the ad set (departs from Q41.718): the plan settled it after reading Meta's pages.
+- TADFS02: a lead form's open question has the constant label `Message`: the contract carries no label for it.
