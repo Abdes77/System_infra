@@ -5131,3 +5131,13 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPKS01: @erp/intake also uses isTimeZone and roundHalfAway of @erp/money, beside the two names of design 14.3 (nothing is written twice).
 - TIMPKS01: the import test allows @noble/hashes by its entries sha2.js and utils.js (how the workspace imports it), and every other package by its root only.
 - TIMPKS (plan): the steps' gates run the step's own checks, typecheck, lint and check, and require the builder's report line "Verify: exit 0" of a full pnpm verify (autobuild/CHAIN_C.md, difference 8); no agent runs on fable, so fable is not in the plan's models.
+- TIMPKS02: the runner (packages/intake/test/score.ts) asserts nothing itself; TIMPKS03 asserts KIMP2a and TIMPKS09 KIMP2b, each with the code that meets it, so the tree stays green without a skipped or expected failure.
+- TIMPKS02: wrong fields are counted against the columns that have a field (wrong ones on columns without a field included), and the right fields under a wrong type count as wrong: they would be imported wrongly.
+- TIMPKS02: a column that would fill a reference field, and one that would fill a user field with anything but e-mail addresses, expects no field: the plan needs another table or a person's answer for it.
+- TIMPKS02: a third of each group of fixture tables is held out; the scorer gives only their figures and never names one of their tables or columns, so that nobody tunes the code to them.
+- TIMPKS02: a column that reads as numbers, dates, yes/no, e-mail, telephone or web addresses keeps that kind when it has few values or all different ones; only different whole numbers without grouping are an identifier (brief). `choice` also covers a column with one value throughout.
+- TIMPKS02: an amount without a currency mark in its cells is a `number`, whatever its header says; a kind is judged on the cells.
+- TIMPKS02: whole numbers with a leading zero (a postal code 06495) are codes: no `decimal` in the expected format, because read as numbers they would lose the zero.
+- TIMPKS02: a line break inside a cell stands in the fixture's `rows` as the mark U+23CE, which `toTable` turns into a line break; design 14.3 makes line breaks a sign of `longText`, and a real one would end the row.
+- TIMPKS02: no English fixture has a percent sign in a number or 1/0 for yes and no: neither the design nor the brief says how they read, and a measure must not settle it silently.
+- TIMPKS02: the made-up `sale.number` has no concept (the list has none for a record's own number), and reference fields carry the concept of the name they point to.
