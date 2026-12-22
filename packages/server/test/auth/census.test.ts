@@ -7,15 +7,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuthDb } from '@erp/db';
 import type { BetterAuthOptions } from 'better-auth';
-import { organization } from 'better-auth/plugins';
-import { describe, expect, it } from 'vitest';
+import { organization, twoFactor } from 'better-auth/plugins';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthKeyRequiredError, functionAdapter } from '../../src/auth/adapter-functions.ts';
+import { authRouter, createAuth } from '../../src/auth/index.ts';
 import {
   AUTH_KEYS,
   type AuthCall,
   type AuthModelKeys,
   authFunctions,
 } from '../../src/auth/keys.ts';
+import { codeBox, cookieOf, get, post, sql, unique } from './support.ts';
+import { SoftwareAuthenticator } from './webauthn-fake.ts';
 
 const here = new URL('.', import.meta.url).pathname;
 const census = JSON.parse(readFileSync(join(here, 'census.json'), 'utf8')) as AuthCall[];
@@ -38,7 +41,9 @@ function recordingDb(): AuthDb & { sent: string[] } {
 }
 
 const adapterOver = (db: AuthDb) =>
-  functionAdapter(db)({ plugins: [organization()] } as unknown as BetterAuthOptions);
+  functionAdapter(db)({
+    plugins: [organization(), twoFactor()],
+  } as unknown as BetterAuthOptions);
 
 describe('the census (census.json)', () => {
   it('is a sorted, de-duplicated array of {model, operation, key}', () => {
@@ -63,16 +68,19 @@ describe('the census (census.json)', () => {
 });
 
 describe('AUTH_KEYS', () => {
+  // The title stays as the test-count baseline (tools/test/count-baseline.json) names it. Since
+  // T05S03b it reads the 01xx and 05xx migrations: the 40 functions of 0100, 0107 and 0108 and
+  // the 14 keyed functions of 0501 (passkeys, authenticators, the writes of `account`), 54.
   it('names the 40 keyed functions of migrations 0100, 0107 and 0108, and nothing else', () => {
     const dir = join(here, '../../../db/migrations/platform');
     const created = new Set<string>();
-    for (const file of readdirSync(dir).filter((f) => /^01\d\d_.*\.sql$/.test(f))) {
+    for (const file of readdirSync(dir).filter((f) => /^0[15]\d\d_.*\.sql$/.test(f))) {
       const text = readFileSync(join(dir, file), 'utf8');
       for (const m of text.matchAll(/create function platform_api\.(auth_[a-z_]+)\s*\(/g)) {
         created.add(m[1] as string);
       }
     }
-    expect(created.size).toBe(40);
+    expect(created.size).toBe(54);
     expect(authFunctions()).toEqual([...created].sort());
   });
 
@@ -145,6 +153,36 @@ describe('fail closed: a query on no key throws AUTH_KEY_REQUIRED and sends no S
       'a session by its user id is a key, its user agent is not',
       (a) => a.findMany({ model: 'session', where: [{ field: 'userAgent', value: 'x' }] }),
     ],
+    [
+      'an authenticator is changed by its id only, never by its user',
+      (a) =>
+        a.update({
+          model: 'twoFactor',
+          where: [{ field: 'userId', value: '0190d0c0-0000-7000-8000-000000000002' }],
+          update: { verified: true },
+        }),
+    ],
+    [
+      'an authenticator id with a further condition is no key of a change',
+      (a) =>
+        a.update({
+          model: 'twoFactor',
+          where: [
+            { field: 'id', value: '0190d0c0-0000-7000-8000-000000000003' },
+            { field: 'verified', value: false },
+          ],
+          update: { verified: true },
+        }),
+    ],
+    [
+      'an authenticator counted up without its id',
+      (a) =>
+        a.incrementOne({
+          model: 'twoFactor',
+          where: [{ field: 'userId', value: '0190d0c0-0000-7000-8000-000000000002' }],
+          increment: { failedVerificationCount: 1 },
+        }),
+    ],
   ];
 
   it.each(cases)('%s', async (_, run) => {
@@ -175,12 +213,19 @@ describe('fail closed: a query on no key throws AUTH_KEY_REQUIRED and sends no S
     const userId = '0190d0c0-0000-7000-8000-000000000001';
     for (const run of [
       () => adapter.delete({ model: 'user', where: [{ field: 'id', value: userId }] }),
+      () => adapter.delete({ model: 'organization', where: [{ field: 'id', value: userId }] }),
+      // An authenticator's atomic change only with the conditions its function knows.
       () =>
-        adapter.update({
-          model: 'account',
-          where: [{ field: 'userId', value: userId }],
-          update: { scope: 'x' },
+        adapter.incrementOne({
+          model: 'twoFactor',
+          where: [
+            { field: 'id', value: userId },
+            { field: 'secret', value: 'x' },
+          ],
+          increment: {},
+          set: { verified: true },
         }),
+      // An account only of a password, Google or Microsoft.
       () =>
         adapter.create({
           model: 'account',
@@ -196,5 +241,84 @@ describe('fail closed: a query on no key throws AUTH_KEY_REQUIRED and sends no S
       await expect(run()).rejects.toThrow(/AUTH_WRITE_NOT_ALLOWED/);
     }
     expect(db.sent).toEqual([]);
+  });
+});
+
+describe('passkeys through the keyed functions (the field credentialID is the column credential_id)', () => {
+  // The passkey routes are dormant behind the router (`passkey` is not built): the library is
+  // called itself, as server code may, on the platform address its relying party names. The
+  // session hook (T05S04) accepts a passkey sign-in only where the host's policy does, so the
+  // method counts as built for this instance and is switched on while these cases run.
+  const box = codeBox();
+  const auth = createAuth({ sendCode: box.sendCode, builtMethods: ['passkey'] });
+  beforeAll(() => {
+    vi.stubEnv('SIGNIN_METHODS', 'passkey');
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+  const host = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+  const library = async (request: Request) => {
+    const res = await auth.handler(request);
+    const text = await res.text();
+    return { res, status: res.status, body: text ? JSON.parse(text) : null };
+  };
+  const passkeysOf = async (userId: string) =>
+    (
+      await sql(
+        'select credential_id, counter::int as counter, name from auth.passkey where user_id = $1::uuid',
+        [userId],
+      )
+    ).map((r) => ({ credentialId: r.credential_id, counter: r.counter, name: r.name }));
+
+  it('registers, signs in with, and deletes a passkey', async () => {
+    const email = `${unique('pk')}@example.test`;
+    const router = authRouter(auth);
+    await router.fetch(post(host, '/email-otp/send-verification-otp', { email, type: 'sign-in' }));
+    const signedIn = await library(
+      post(host, '/sign-in/email-otp', { email, otp: box.codes.get(email) }),
+    );
+    expect(signedIn.status).toBe(200);
+    const cookie = cookieOf(signedIn.res);
+    const userId = String(signedIn.body.user.id);
+    const key = new SoftwareAuthenticator({ origin: `https://${host}`, rpID: host });
+
+    const options = await library(get(host, '/passkey/generate-register-options', cookie));
+    expect(options.status).toBe(200);
+    const challenge = [cookie, cookieOf(options.res)].join('; ');
+    const registered = await library(
+      post(
+        host,
+        '/passkey/verify-registration',
+        { response: key.register(options.body), name: 'laptop' },
+        challenge,
+      ),
+    );
+    expect(registered.status).toBe(200);
+    expect(registered.body.credentialID).toBe(key.credentialId);
+    expect(await passkeysOf(userId)).toEqual([
+      { credentialId: key.credentialId, counter: 1, name: 'laptop' },
+    ]);
+
+    // Found by its credential id, its counter moved on.
+    const start = await library(get(host, '/passkey/generate-authenticate-options'));
+    const used = await library(
+      post(
+        host,
+        '/passkey/verify-authentication',
+        { response: key.authenticate(start.body) },
+        cookieOf(start.res),
+      ),
+    );
+    expect(used.status).toBe(200);
+    expect(used.body.session.userId).toBe(userId);
+    expect(await passkeysOf(userId)).toEqual([
+      { credentialId: key.credentialId, counter: 2, name: 'laptop' },
+    ]);
+
+    const [row] = await sql('select id from auth.passkey where user_id = $1::uuid', [userId]);
+    const deleted = await library(post(host, '/passkey/delete-passkey', { id: row?.id }, cookie));
+    expect(deleted.status).toBe(200);
+    expect(await passkeysOf(userId)).toEqual([]);
   });
 });

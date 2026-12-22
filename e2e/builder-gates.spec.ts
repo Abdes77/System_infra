@@ -21,6 +21,8 @@ async function hasCustomize(page: Page, host: string): Promise<boolean> {
   await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
   const count = await page.getByRole('menuitem', { name: 'Customize', exact: true }).count();
   await page.keyboard.press('Escape');
+  // The menu closes with a short animation; a click on its button before it is gone is ignored.
+  await expect(page.getByRole('menu')).toHaveCount(0);
   return count > 0;
 }
 

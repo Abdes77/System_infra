@@ -239,7 +239,8 @@ beforeAll(async () => {
   resetJobs();
   registerServerJobs();
   ws = await printWorkspace([...reportObjects(), ...extras()]);
-  await grantFeatures(ws.tenantId, REPORT_FEATURES);
+  // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
+  await grantFeatures(ws.tenantId, [...REPORT_FEATURES, 'records.csv']);
   const as = await accessOf(ws, ws.members.admin.userId);
   deal = await as.store.create(DEAL, { values: { [NAME]: 'Report deal', [STAGE]: 'lead' } });
   app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });

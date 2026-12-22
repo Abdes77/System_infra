@@ -53,6 +53,8 @@ const KF2_FROM = `(select (cursor::jsonb ->> 'from')::timestamptz from platform.
  * isolation checks since its run began, its `kf2.*` cursors); the fleet's tenant rows (all rows of
  * the reference tenant, whose first version wrote an audit row, then the config store's rows of the
  * others); then the snapshots, usage, hostnames, tenants and plans. Run as the database superuser.
+ * The audit row is looked for in both log tables (part 11: the flag `logs` decides which one a
+ * save writes, and a fresh database writes `audit_log_v2`); the tools cannot import `logs.ts`.
  */
 export const CLEANUP_SQL = `
   select pg_terminate_backend(pid) from pg_stat_activity
@@ -61,7 +63,9 @@ export const CLEANUP_SQL = `
   delete from platform.isolation_checks where checked_at >= ${KF2_FROM};
   delete from platform.job_cursors where name like 'kf2.%';
   select tenant_fn.purge_tenant(t.id) from platform.tenants t
-   where t.subdomain like 'fleet-%' and exists (select 1 from tenant.audit_log a where a.tenant_id = t.id);
+   where t.subdomain like 'fleet-%'
+     and (exists (select 1 from tenant.audit_log a where a.tenant_id = t.id)
+          or exists (select 1 from tenant.audit_log_v2 a where a.tenant_id = t.id));
   delete from tenant.config_draft_entries where tenant_id in ${FLEET_IDS};
   delete from tenant.config_object_revs where tenant_id in ${FLEET_IDS};
   delete from tenant.config_versions where tenant_id in ${FLEET_IDS};

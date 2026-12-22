@@ -9,12 +9,24 @@
 // and the model is not asked. Each turn that reached the model writes one `ai_requests` and its
 // tokens as `ai_tokens`, also when the model failed.
 //
+// The turn goes to the tenant's route (`routeOf` of the runtime's features, as `ai.ask` and the
+// knowledge extraction do; T13C's third closing merge): a tenant with `ai.route_eu` is served on
+// the eu route or not at all, never on the default route. The reply job passes the route it read
+// from the runtime row it checked readiness with (read now, not from the 30 s cache), so the
+// check and the turn cannot see two different routes (inbox route review).
+//
 // `inboxModelTurn` is never called inside a transaction: a model call takes seconds and holds no
 // lock. The caller (the reply job) reads what it needs, commits, calls the model, then writes the
 // outcome in a new transaction.
 
 import type { ToolSet } from 'ai';
-import { type ModelStepsResult, runModelSteps, type StepsMessage } from '../../adapters/model.ts';
+import {
+  type AiRoute,
+  type ModelStepsResult,
+  runModelSteps,
+  type StepsMessage,
+} from '../../adapters/model.ts';
+import { routeOf } from '../../ai/route.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../../ai-limit.ts';
 import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../../usage.ts';
@@ -60,18 +72,28 @@ export interface InboxModelTurnInput {
   /** The turn's tools (`turnTools`), each with its `execute`. */
   tools: ToolSet;
   signal?: AbortSignal;
+  /**
+   * The tenant's route as the caller read it from the tenant's runtime row; `routeOf` of the
+   * runtime reader's features when absent.
+   */
+  route?: AiRoute;
 }
 
-/** The tenant's daily AI allowance from the platform runtime. */
-async function dailyLimit(tenantId: string): Promise<number> {
+/** The tenant's daily AI allowance and its route, from the platform runtime. */
+async function tenantAi(tenantId: string) {
   const runtime = await inboxModelHooks.runtime.get(tenantId);
-  return runtime?.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+  return {
+    limit: runtime?.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS,
+    route: routeOf(runtime?.features),
+  };
 }
 
 /** One AI turn of the inbox: counted, limited, at most `INBOX_MAX_STEPS` steps. */
 export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelStepsResult> {
   const at = inboxModelHooks.now();
-  const limit = await dailyLimit(input.tenantId);
+  const tenant = await tenantAi(input.tenantId);
+  const { limit } = tenant;
+  const route = input.route ?? tenant.route;
   if (!(await countDaily(input.tenantId, limit, at))) {
     throw new InboxAiLimitError(input.tenantId, limit);
   }
@@ -85,6 +107,7 @@ export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelS
       messages: input.messages,
       tools: input.tools,
       maxSteps: INBOX_MAX_STEPS,
+      route,
       spent,
       ...(input.signal ? { abortSignal: input.signal } : {}),
     });

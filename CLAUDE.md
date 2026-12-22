@@ -14,7 +14,7 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 - Tenant data only through `getTenantDb(tenantId)`; never open a raw connection for tenant rows.
 - Writes only through `commitChange`, which writes the audit row and outbox entry in one transaction.
-- Record data only through the record store. Any copy of record data elsewhere is keyed by tenant, type and record id, and is returned only after the record store re-checked the ids and removed hidden fields.
+- Record data only through the record store. Any copy of record data elsewhere is keyed by tenant, type and record id, and is returned only after the record store re-checked the ids and removed hidden fields. A total kept in memory is shared only between callers with the same access rule and hidden fields, per tenant and record type, for at most 60 seconds.
 - No SQL joining platform and tenant schemas.
 - Every tenant table starts its primary key with `tenant_id` and is protected with `tenant_fn.protect`.
 - Ids come from `newId()`; never build ids by hand.

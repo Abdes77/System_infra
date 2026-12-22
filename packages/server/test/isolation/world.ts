@@ -20,7 +20,9 @@
 // hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
 // booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
 // minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
-// its token sealed, not linked (TSCHS09).
+// its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
+// settings row, an invited portal user, and an active one signed in on the tenant's portal host
+// (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,10 +59,17 @@ import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
-import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
+import {
+  portalSignIn,
+  seedTenant,
+  signInAs,
+  type TestApp,
+  type TestSession,
+} from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
@@ -96,10 +105,17 @@ export interface Tenant {
   ownerEmail: string;
   /** The address of the member `ids.memberId` (holds the shared role, as the owner does). */
   memberEmail: string;
+  /** The address of the member `ids.spareId` (holds the shared role; a case may remove them). */
+  spareEmail: string;
   /** Ids of this tenant alone (not shared with the other tenant): an answer to A never holds one. */
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
   draftTypeId: string;
+  /**
+   * The active portal user `ids.portalActiveUserId`, signed in on `ids.portalHost`: the `cookie`
+   * request header of its session (`erp_portal=<token>`) and its address.
+   */
+  portal: { cookie: string; portalUserId: string; email: string };
 }
 export interface World {
   a: Tenant;
@@ -797,6 +813,39 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // The script of the tenant (T19AS10): key `k1_script`, its name the sentinel, an `active`
+    // version whose code holds the sentinel too, and a live deployment of that version.
+    const scriptId = newId();
+    const scriptVersionId = newId();
+    await c.query(
+      `insert into platform.scripts (id, tenant_id, key, name, purpose, created_by, updated_by)
+       values ($1::uuid, $2::uuid, 'k1_script', $3, 'K1 isolation script.', $4::uuid, $4::uuid)`,
+      [scriptId, seeded.tenantId, `${sentinel} script`, user(ownerEmail)],
+    );
+    await c.query(
+      `insert into platform.script_versions
+         (id, script_id, tenant_id, number, state, source, compiled, author_id, author_name,
+          role_key, connections, approval, submitted_at, activated_at)
+       values ($1::uuid, $2::uuid, $3::uuid, 1, 'active', $4, $4, $5::uuid, 'K1', 'k1_role',
+               $6::jsonb, 'second_staff', now(), now())`,
+      [
+        scriptVersionId,
+        scriptId,
+        seeded.tenantId,
+        `export default () => '${sentinel} code'`,
+        user(ownerEmail),
+        JSON.stringify([{ key: 'k1_conn', host: `k1-${sentinel}.example.test` }]),
+      ],
+    );
+    await c.query(`update platform.scripts set active_version_id = $2::uuid where id = $1::uuid`, [
+      scriptId,
+      scriptVersionId,
+    ]);
+    await c.query(
+      `insert into platform.script_deployments (name, tenant_id, version_id)
+       values ($1, $2::uuid, $3::uuid)`,
+      [`erp-s-${scriptVersionId.replaceAll('-', '')}`, seeded.tenantId, scriptVersionId],
+    );
     // An OAuth flow in progress of the tenant (TOAUS01): a state stored under the SHA-256 of
     // `k1-state-<tenant id>`, so the swapped calls of `oauth_state_put` meet it (never
     // overwritten); its verifier box carries the sentinel, so a peek or take of it would leak.
@@ -955,6 +1004,46 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
+  // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
+  // sentinel, so an answer that holds it shows it.
+  await seedWorkflowRows(seeded.tenantId, [
+    { table: 'portal_settings', values: { enabled: true, title: en(`${sentinel} portal`) } },
+  ]);
+  // One invited portal user (T20AS12) whose name and address carry the sentinel.
+  const portalUserId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_users',
+      values: {
+        id: portalUserId,
+        email: `portal.${sentinel}@example.test`,
+        name: `${sentinel} portal user`,
+        status: 'invited',
+      },
+    },
+  ]);
+  // An active portal user (T20AS14) whose name and address carry the sentinel, signed in on the
+  // tenant's portal host through the sign-in routes (a code by email, then its check), as a
+  // person signs in: the portal session of isolation/portal.test.ts. The plan `isolation` has the
+  // feature `portal` and the settings row above is enabled.
+  const portalHost = portalHostFor(sentinel);
+  const portalEmail = `portal.active.${sentinel}@example.test`;
+  const portalActiveUserId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_users',
+      values: {
+        id: portalActiveUserId,
+        email: portalEmail,
+        name: `${sentinel} portal member`,
+        status: 'invited',
+      },
+    },
+  ]);
+  const portalSession = await portalSignIn(portalEmail, portalHost);
+  if (portalSession.portalUserId !== portalActiveUserId) {
+    throw new Error('world: the portal sign-in signed in another portal user');
+  }
   // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
   const printOutputId = newId();
   await commitChange(db, {
@@ -1015,6 +1104,29 @@ async function buildTenant(
   };
   const reportPdfOutputId = await reportOutput('pdf');
   const reportXlsxOutputId = await reportOutput('xlsx');
+  // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
+  const importId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'imports',
+      values: {
+        id: importId,
+        type_id: shared.sharedTypeId,
+        mode: 'create',
+        status: 'running',
+        header: ['name'],
+        rows: 1,
+        created_by: user(ownerEmail),
+      },
+    },
+    {
+      table: 'import_chunks',
+      values: {
+        import_id: importId,
+        lines: [{ commandId: newId(), cells: [`${sentinel} import`] }],
+      },
+    },
+  ]);
   // Offline use allowed for every member (part 21) and one active device of the owner, its label
   // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
   const offlineDeviceId = newId();
@@ -1114,11 +1226,17 @@ async function buildTenant(
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
+    importId,
     offlineDeviceId,
     scheduleBookingId: schedule.bookingId,
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    portalSettingsVersion: 1,
+    portalUserId,
+    portalUserVersion: 1,
+    portalHost,
+    portalActiveUserId,
   };
   const tenant: Tenant = {
     ids,
@@ -1128,6 +1246,7 @@ async function buildTenant(
     ownerApp,
     ownerEmail,
     memberEmail: email('member'),
+    spareEmail: email('spare'),
     ownIds: [
       ids.tenantId,
       ids.ownerId,
@@ -1178,11 +1297,17 @@ async function buildTenant(
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
+      ids.importId,
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.portalUserId,
+      ids.portalActiveUserId,
+      // The token of the portal session: an answer to A that holds B's shows it.
+      portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
     draftTypeId: draftType.id,
+    portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
   };
   await refresh(tenant);
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
@@ -1585,6 +1710,23 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.scripts': ['x::text', 'platform.scripts x where x.tenant_id = $1::uuid'],
+    'platform.script_versions': [
+      'x::text',
+      'platform.script_versions x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_deployments': [
+      'x::text',
+      'platform.script_deployments x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_tenant_policy': [
+      'x::text',
+      'platform.script_tenant_policy x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_operations': [
+      'x::text',
+      'platform.script_operations x where x.tenant_id = $1::uuid',
+    ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',

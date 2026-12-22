@@ -16,20 +16,27 @@
 // 4. the built-in replay step `config.republish`: the restored published configuration becomes a
 //    new version above the greatest live one, so a version number a cache keys on never comes
 //    back with another document (the loader caches by version);
+//    Then the built-in replay step `records.imports.stop`: every CSV import the restore leaves
+//    `queued` or `running` becomes `failed` (`finished_at` now, an error `restored`) and its
+//    chunks are deleted, because `tenant.command_log` is kept and a resumed import would skip the
+//    rows whose commands were claimed after the restore point;
 // 5. sets aside the tenant's unprocessed outbox events written after the restore point, staff jobs
 //    (`job.staff.*`) excepted: they belong to the undone time and never go out;
-// 6. runs every registered replay hook;
+// 6. runs every registered replay hook (none is needed for the two built-in steps);
 // 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
 //    before the swap began), with the event `tenant.restore.applied`.
 // A throw anywhere rolls all of it back. A swap ended by the transaction limit of its process
 // (or a cancelled statement) changes nothing live and keeps the stage: the run waits in
 // `needs_command` for `pnpm tenant:restore resume`, which sets no limit.
 import {
+  AUDIT_LOG_SOURCE,
   type Change,
   commitChange,
   getTenantDb,
   type Json,
   type JsonObject,
+  OUTBOX_SOURCE,
+  OUTBOX_TABLES,
   type OutboxEvent,
   RESTORE_SWAP_SQL,
   type Row,
@@ -39,7 +46,7 @@ import {
 import { OUTBOX_IDS_MAX } from './count.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
-import { CONFIG_REPUBLISH, RECORDS_COPYING, restoreReplays } from './replay.ts';
+import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
 import { stagedTables } from './stage.ts';
 
 /** The object kind of the tenant's entries about a run. */
@@ -84,12 +91,44 @@ async function appliedDetail(
   runId: string,
 ): Promise<JsonObject | null> {
   const [row] = await q(
-    `select detail from tenant.audit_log
-      where tenant_id = $1::uuid and object_kind = $2 and object_id = $3 and action = $4
-      order by at, id limit 1`,
+    `select a.detail from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.object_kind = $2 and a.object_id = $3 and a.action = $4
+      order by a.at, a.id limit 1`,
     [tenantId, RUN_OBJECT, runId, APPLIED_ACTION],
   );
   return row ? asObject(row.detail) : null;
+}
+
+// ---- records.imports.stop ----
+
+/** The error entry an import stopped by a restore gets (the form of `records.importCsv`). */
+const RESTORED_ERROR = { row: 0, field: null, message: 'restored' };
+
+/**
+ * The built-in replay step `records.imports.stop` (design part 6, 2.11): the tenant's imports that
+ * the restored rows leave `queued` or `running` become `failed` with `finished_at` now and the
+ * error `restored`, and their chunks (raw CSV cells) are deleted. Answers how many it stopped.
+ */
+async function stopImports(q: Query, tenantId: string): Promise<number> {
+  const [present] = await q(
+    `select to_regclass('tenant.imports') is not null
+        and to_regclass('tenant.import_chunks') is not null as present`,
+  );
+  if (present?.present !== true) return 0;
+  const stopped = await q(
+    `update tenant.imports
+        set status = 'failed', finished_at = now(), errors = errors || $2::jsonb
+      where tenant_id = $1::uuid and status in ('queued', 'running')
+      returning id::text as id`,
+    [tenantId, JSON.stringify([RESTORED_ERROR])],
+  );
+  if (stopped.length === 0) return 0;
+  await q(
+    `delete from tenant.import_chunks
+      where tenant_id = $1::uuid and import_id = any($2::uuid[])`,
+    [tenantId, stopped.map((row) => String(row.id))],
+  );
+  return stopped.length;
 }
 
 // ---- config.republish ----
@@ -199,11 +238,16 @@ interface SetAside {
 /** Step 5: the unprocessed events written after `at`, staff jobs aside, marked processed. */
 async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<SetAside> {
   const [row] = await q(
-    `with aside as (
-       update tenant.outbox set processed_at = now()
+    `with ${OUTBOX_TABLES.map(
+      (table, n) => `aside_${n} as (
+       update ${table} set processed_at = now()
         where tenant_id = $1::uuid and processed_at is null and created_at > $2::timestamptz
           and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
-       returning id, topic, created_at)
+       returning id, topic, created_at)`,
+    ).join(',\n     ')},
+     aside as (${OUTBOX_TABLES.map((_, n) => `select id, topic, created_at from aside_${n}`).join(
+       ' union all ',
+     )})
      select (select coalesce(jsonb_object_agg(s.topic, s.n), '{}'::jsonb)
                from (select topic, count(*)::int as n from aside group by topic) s) as by_topic,
             (select count(*)::int from aside) as total,
@@ -222,10 +266,11 @@ async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<Set
 /** The ids of the events a committed swap set aside (found again after a stop). */
 async function setAsideIds(q: Query, run: RestoreRun, swappedAt: string): Promise<string[]> {
   const rows = await q(
-    `select id::text as id from tenant.outbox
-      where tenant_id = $1::uuid and processed_at = $2::timestamptz
-        and created_at > $3::timestamptz and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
-      order by created_at, id limit ${OUTBOX_IDS_MAX}`,
+    `select o.id::text as id from ${OUTBOX_SOURCE} o
+      where o.tenant_id = $1::uuid and o.processed_at = $2::timestamptz
+        and o.created_at > $3::timestamptz
+        and left(o.topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
+      order by o.created_at, o.id limit ${OUTBOX_IDS_MAX}`,
     [run.tenantId, swappedAt, run.at.toISOString()],
   );
   return rows.map((r) => String(r.id));
@@ -299,6 +344,8 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       }
       // 4. config.republish.
       const config = await republishConfig(q, tx.tenantId, live);
+      // 4. records.imports.stop.
+      const imports = await stopImports(q, tx.tenantId);
       // 5. The outbox.
       const outbox = await setAsideEvents(q, tx.tenantId, run.at);
       // 6. The replay hooks, after the rows are loaded.
@@ -313,14 +360,18 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
         undoAt,
         swappedAt,
         ms: Math.round(performance.now() - began),
-        replays: [CONFIG_REPUBLISH, ...restoreReplays().map((h) => h.name)],
+        replays: [...BUILT_IN_REPLAYS, ...restoreReplays().map((h) => h.name)],
+        imports: { stopped: imports },
       };
       if (config !== null) detail.config = config;
       return { detail, ids: outbox.ids, config };
     },
     audit: (o: SwapOutcome): Json => o.detail,
     events: (o: SwapOutcome): OutboxEvent[] => {
-      const events: OutboxEvent[] = [{ topic: APPLIED_ACTION, payload: o.detail }];
+      // The restored rows have no change-log row each: open pages re-read everything (T06AS04b).
+      const events: OutboxEvent[] = [
+        { topic: APPLIED_ACTION, payload: o.detail, feed: { subject: 'feed.all' } },
+      ];
       // As every new published version: the configuration store's own event.
       if (o.config !== null) {
         events.push({

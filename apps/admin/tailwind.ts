@@ -26,13 +26,18 @@ function sourceFiles(dir: string): string[] {
 }
 
 /**
- * Every word-like token of the sources: the candidates the compiler keeps when they are classes.
- * Parentheses belong to a token, so `w-(--sidebar-width)` stays one class.
+ * A word-like token of a source file. Parentheses belong to a token, so `w-(--sidebar-width)` stays
+ * one class. So does a part in square brackets with all it holds: `data-[state=checked]:bg-primary`
+ * and `[&>svg]:size-4` are one class each (`=`, `<`, `>`, `;` and `,` end a token only outside
+ * brackets; before 19 December 2026 they ended it inside too, and such classes were never built).
  */
+const CANDIDATE = /(?:\[[^\]\s"'`]*\]|[^\s"'`<>{}=;,[])+/g;
+
+/** Every token of the sources: the candidates the compiler keeps when they are classes. */
 function candidates(): string[] {
   const found = new Set<string>();
   for (const file of sourceDirs.flatMap(sourceFiles)) {
-    for (const token of readFileSync(file, 'utf8').match(/[^\s"'`<>{}=;,]+/g) ?? []) {
+    for (const token of readFileSync(file, 'utf8').match(CANDIDATE) ?? []) {
       found.add(token);
     }
   }

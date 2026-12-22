@@ -20,14 +20,17 @@ import { DENIED } from './support.ts';
 const words = (s: string): string[] => s.trim().split(/\s+/);
 const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_template
   signup_create signup_create_staff signup_get signup_mark_paid provision_tenant
-  billing_set_past_due handoff_create handoff_redeem branding_set usage_add funnel_track
-  sweep_tenants job_cursor_get job_cursor_set`).sort();
+  billing_set_past_due handoff_create handoff_redeem branding_set usage_add usage_now funnel_track
+  sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
+  plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
+  signup_set_offer signup_mark_trial billing_subscription_attach`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
-  template_versions staff_audit job_cursors`);
+  template_versions staff_audit job_cursors billing_policy trial_offers trial_uses
+  billing_notices`);
 // The platform rows of one tenant, `table:key` (key tenant_id when not given).
 const OWN = words(`tenants:id tenant_domains tenant_billing tenant_overrides signups
-  funnel_events handoffs usage_daily`);
+  funnel_events handoffs usage_daily trial_uses billing_notices`);
 const CATALOG = `
   select p.proname::text as name, p.prosecdef as definer, pg_get_userbyid(p.proowner)::text as owner,
          replace(replace(array_to_string(p.proconfig, ';'), ' ', ''), '"', '') as config,
@@ -374,6 +377,89 @@ describe('platform_api (§3, R30)', () => {
       expect(await pa().signup_get(s.id)).toEqual({ ...s, status: 'provisioned', tenantId });
     });
 
+    it('provisions a paid signup with a card offer: trial offer on the billing row, one trial_uses row, uses + 1, once', async () => {
+      const offer = uuid();
+      const code = `c-${RUN}-card`;
+      await sql(
+        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
+         values ($1::uuid, 'campaign', $2, $3, 14, true, $4::uuid)`,
+        [offer, code, PLAN, uuid()],
+      );
+      const started = await pa().signup_create(input());
+      expect(await pa().trial_offer_resolve(PLAN, code.toUpperCase(), started.email)).toEqual({
+        id: offer,
+        days: 14,
+        cardRequired: true,
+      });
+      expect(await pa().signup_set_offer(started.id, offer)).toEqual(started);
+      await pa().signup_mark_paid(started.id);
+      const [tenantId, owner] = [uuid(), uuid()];
+      const host = `${started.subdomain}.${DOMAIN}`;
+      expect(await pa().provision_tenant(started.id, tenantId, owner, host)).toBe(tenantId);
+      const read = async () =>
+        (
+          await sql(
+            `select (select trial_offer_id::text from platform.tenant_billing where tenant_id = $1::uuid) as offer,
+                  (select uses from platform.trial_offers where id = $2::uuid) as uses,
+                  (select json_agg(json_build_array(offer_id, email_hash, ip_hash, card_required))
+                     from platform.trial_uses where tenant_id = $1::uuid)::text as used`,
+            [tenantId, offer],
+          )
+        ).map((r) => ({ ...r, used: JSON.parse(String(r.used)) }));
+      const want = [{ offer, uses: 1, used: [[offer, sha256(started.email), null, true]] }];
+      expect(await read()).toEqual(want);
+      expect(await pa().provision_tenant(started.id, uuid(), uuid(), host)).toBe(tenantId);
+      expect(await read()).toEqual(want);
+    });
+
+    it('provisions a trial signup without payment: trial end and offer on the billing row, its trial_uses row gets the tenant, once', async () => {
+      const offer = uuid();
+      const code = `c-${RUN}-free`;
+      await sql(
+        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
+         values ($1::uuid, 'campaign', $2, $3, 21, false, $4::uuid)`,
+        [offer, code, PLAN, uuid()],
+      );
+      // An address of its own: one card-less trial per address ever.
+      const started = await pa().signup_create(input({ email: `trial-${RUN}@example.test` }));
+      await pa().signup_set_offer(started.id, offer);
+      const [tenantId, owner] = [uuid(), uuid()];
+      const host = `${started.subdomain}.${DOMAIN}`;
+      // Still started: not paid, not a trial.
+      expect(await failure(pa().provision_tenant(started.id, tenantId, owner, host))).toBe(
+        'SIGNUP_NOT_PAID',
+      );
+      const ip = sha256(`ip-${RUN}`);
+      expect(await pa().signup_mark_trial(started.id, ip)).toBe(true);
+      expect(await pa().signup_get(started.id)).toEqual({ ...started, status: 'trial' });
+      const before = Date.now();
+      expect(await pa().provision_tenant(started.id, tenantId, owner, host)).toBe(tenantId);
+      const read = async () =>
+        (
+          await sql(
+            `select b.trial_offer_id::text as offer, b.billing_user_id::text as owner,
+                    extract(epoch from b.trial_ends_at) * 1000 as ends,
+                    (select uses from platform.trial_offers where id = $2::uuid) as uses,
+                    (select json_agg(json_build_array(offer_id, email_hash, ip_hash, card_required))
+                       from platform.trial_uses where tenant_id = $1::uuid)::text as used
+               from platform.tenant_billing b where b.tenant_id = $1::uuid`,
+            [tenantId, offer],
+          )
+        ).map((r) => ({ ...r, ends: Number(r.ends), used: JSON.parse(String(r.used)) }));
+      const [row] = await read();
+      const used = [[offer, sha256(started.email), ip, false]];
+      expect(row).toMatchObject({ offer, owner, uses: 1, used });
+      expect(row?.ends).toBeGreaterThanOrEqual(before + 21 * 86_400_000 - 5_000);
+      expect(row?.ends).toBeLessThanOrEqual(Date.now() + 21 * 86_400_000 + 5_000);
+      expect(await pa().signup_get(started.id)).toEqual({
+        ...started,
+        status: 'provisioned',
+        tenantId,
+      });
+      expect(await pa().provision_tenant(started.id, uuid(), uuid(), host)).toBe(tenantId);
+      expect(await read()).toEqual([row]);
+    });
+
     it('is idempotent per signup: again it returns the tenant id and changes nothing', async () => {
       const { signup, tenantId } = await provisioned();
       const [before, other] = [await snapshot(tenantId), uuid()];
@@ -456,6 +542,129 @@ describe('platform_api (§3, R30)', () => {
     });
     it('TENANT_NOT_FOUND', async () => {
       expect(await failure(pa().billing_set_past_due(uuid(), ago(1)))).toBe('TENANT_NOT_FOUND');
+    });
+  });
+
+  describe('billing_state, billing_stage, tenant_set_plan and plans_public (§3)', () => {
+    const DAYS = (n: number): number => n * 86_400_000;
+    it('the stage of a trial that ended: restricted, then shut (closed) after the read-only days; paid: ok', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const trial = async (end: Date) =>
+        sql(
+          `insert into platform.tenant_billing (tenant_id, trial_ends_at) values ($1::uuid, $2)
+           on conflict (tenant_id) do update set trial_ends_at = excluded.trial_ends_at`,
+          [tenantId, end],
+        );
+      const running = new Date(Date.now() + DAYS(2));
+      await trial(running);
+      expect(await pa().billing_stage(tenantId)).toEqual({
+        stage: 'ok',
+        restrictedAt: running,
+        shutAt: new Date(running.getTime() + DAYS(30)),
+      });
+      expect((await pa().billing_state(tenantId)).state).toBe('trialing');
+      const ended = ago(1);
+      await trial(ended);
+      const restricted = { restrictedAt: ended, shutAt: new Date(ended.getTime() + DAYS(30)) };
+      expect(await pa().billing_stage(tenantId)).toEqual({ stage: 'restricted', ...restricted });
+      expect(await pa().billing_state(tenantId)).toMatchObject({
+        state: 'restricted',
+        stage: 'restricted',
+        trialEndsAt: ended,
+        closeAt: restricted.shutAt,
+        policyKey: 'default',
+      });
+      const long = ago(31);
+      await trial(long);
+      expect((await pa().billing_stage(tenantId)).stage).toBe('shut');
+      expect((await pa().billing_state(tenantId)).state).toBe('closed');
+      await sql(
+        `insert into auth.organization (id, name, slug, created_at) values ($1::uuid, 'C', $2, now())`,
+        [tenantId, `contract-${tenantId}`],
+      );
+      // A checkout whose first payment never came (`incomplete_expired`) leaves the trial unpaid.
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, status) values ($1::uuid, $2, $3::uuid, 'incomplete_expired')`,
+        [uuid(), PLAN, tenantId],
+      );
+      expect((await pa().billing_state(tenantId)).state).toBe('closed');
+      // Any other subscription row (here a paid one, cancelled since) ends the card-less trial's rule.
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, status) values ($1::uuid, $2, $1::uuid, 'canceled')`,
+        [tenantId, PLAN],
+      );
+      expect(await pa().billing_stage(tenantId)).toEqual({
+        stage: 'ok',
+        restrictedAt: null,
+        shutAt: null,
+      });
+      expect((await pa().billing_state(tenantId)).state).toBe('active');
+    });
+
+    it('billing_state and billing_stage: TENANT_NOT_FOUND', async () => {
+      expect(await failure(pa().billing_state(uuid()))).toBe('TENANT_NOT_FOUND');
+      expect(await failure(pa().billing_stage(uuid()))).toBe('TENANT_NOT_FOUND');
+    });
+
+    it('tenant_set_plan: sets the plan; UNKNOWN_PLAN; TENANT_NOT_FOUND', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      await pa().tenant_set_plan(tenantId, PLAN);
+      expect((await pa().tenant_runtime(tenantId))?.planKey).toBe(PLAN);
+      expect(await failure(pa().tenant_set_plan(tenantId, `${PLAN}_none`))).toBe('UNKNOWN_PLAN');
+      expect(await failure(pa().tenant_set_plan(uuid(), PLAN))).toBe('TENANT_NOT_FOUND');
+    });
+
+    it('billing_advance and billing_notices_claim: INVALID_LIMIT; billing_notice_sent: an unknown notice changes nothing', async () => {
+      expect(await failure(pa().billing_advance(-1))).toBe('INVALID_LIMIT');
+      expect(await failure(pa().billing_notices_claim(-1))).toBe('INVALID_LIMIT');
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const before = await snapshot(tenantId);
+      await pa().billing_notice_sent(tenantId, `past_due:${DAY}:d0`);
+      expect(await snapshot(tenantId)).toEqual(before);
+    });
+
+    it('billing_subscription_attach: the first current subscription of a tenant is saved, another is not, the same one again is', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      await sql(
+        `insert into auth.organization (id, name, slug, created_at)
+         values ($1::uuid, 'Contract', $2, now())`,
+        [tenantId, `ct-${tenantId}`],
+      );
+      const attach = (sub: string, status: string) =>
+        sql(
+          'select r from platform_api.billing_subscription_attach($1::jsonb) as r',
+          [
+            JSON.stringify({
+              id: uuid(),
+              plan: PLAN,
+              reference_id: tenantId,
+              stripe_subscription_id: sub,
+              status,
+              seats: 1,
+            }),
+          ],
+          'client',
+        );
+      const [first, second] = [`sub_ct_${uuid()}`, `sub_ct_${uuid()}`];
+      expect(await attach(first, 'active')).toHaveLength(1);
+      expect(await attach(second, 'active')).toEqual([]);
+      const [again] = await attach(first, 'past_due');
+      expect(again?.r).toMatchObject({ stripe_subscription_id: first, status: 'past_due' });
+      const rows = await sql(
+        'select stripe_subscription_id as s from auth.subscription where reference_id = $1::uuid',
+        [tenantId],
+      );
+      expect(rows).toEqual([{ s: first }]);
+    });
+
+    it('plans_public: only active public plans, never a private one', async () => {
+      const keys = (await pa().plans_public()).map((p) => p.key);
+      expect(keys).not.toContain(PLAN);
+      const hidden = await sql(
+        `select key from platform.plans where key = any($1::text[]) and not (status = 'active' and public)`,
+        [keys],
+      );
+      expect(hidden).toEqual([]);
     });
   });
 
@@ -579,6 +788,81 @@ describe('platform_api (§3, R30)', () => {
     });
   });
 
+  describe('usage_now (§3)', () => {
+    const utcDay = (offset: number): string =>
+      new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+    const monthStart = `${new Date().toISOString().slice(0, 7)}-01`;
+    const put = (tenantId: string, offset: number, metric: string, value: number) =>
+      sql(
+        `insert into platform.usage_daily (tenant_id, day, metric, value)
+         values ($1::uuid, $2::date, $3, $4::bigint)`,
+        [tenantId, utcDay(offset), metric, value],
+      );
+    const now = async (tenantId: string) =>
+      (await pa().usage_now(tenantId)).filter((r) => r.metric.endsWith(RUN));
+    it('gives the newest value and its day, and the sum from the first UTC day of the month', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const metric = `records_${RUN}`;
+      const days: [number, number][] = [
+        [0, 7],
+        [3, 4],
+        [20, 10],
+        [34, 100],
+      ];
+      for (const [offset, value] of days) await put(tenantId, offset, metric, value);
+      const month = days
+        .filter(([offset]) => utcDay(offset) >= monthStart)
+        .reduce((sum, [, value]) => sum + value, 0);
+      expect(await now(tenantId)).toEqual([
+        { metric, latest: 7, latestDay: utcDay(0), monthSum: month },
+      ]);
+    });
+    it('the newest day need not be today, and the month sum counts only days of this month', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const metric = `storage_${RUN}`;
+      await put(tenantId, 34, metric, 9);
+      await put(tenantId, 33, metric, 8);
+      const [row] = await now(tenantId);
+      expect(row).toMatchObject({ metric, latest: 8, latestDay: utcDay(33) });
+      const month = [
+        [33, 8],
+        [34, 9],
+      ] as const;
+      expect(row?.monthSum).toBe(
+        month.filter(([o]) => utcDay(o) >= monthStart).reduce((n, [, v]) => n + v, 0),
+      );
+    });
+    it('leaves out days older than 35 days; a metric with only such days gives no row', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const kept = `kept_${RUN}`;
+      const old = `old_${RUN}`;
+      await put(tenantId, 35, kept, 5);
+      await put(tenantId, 36, kept, 500);
+      await put(tenantId, 36, old, 1);
+      await put(tenantId, 90, old, 1);
+      expect(await now(tenantId)).toEqual([
+        {
+          metric: kept,
+          latest: 5,
+          latestDay: utcDay(35),
+          monthSum: utcDay(35) >= monthStart ? 5 : 0,
+        },
+      ]);
+    });
+    it("never counts another tenant's rows; an unknown tenant gives no row", async () => {
+      const a = await createTestTenant({ planKey: PLAN });
+      const b = await createTestTenant({ planKey: PLAN });
+      const metric = `shared_${RUN}`;
+      await put(a.tenantId, 0, metric, 1);
+      await put(b.tenantId, 0, metric, 1000);
+      await put(b.tenantId, 1, `only_b_${RUN}`, 3);
+      expect(await now(a.tenantId)).toEqual([
+        { metric, latest: 1, latestDay: utcDay(0), monthSum: 1 },
+      ]);
+      expect(await pa().usage_now(uuid())).toEqual([]);
+    });
+  });
+
   describe('funnel_track (§3)', () => {
     const events = (signupId: string) => {
       const text = `select event, tenant_id from platform.funnel_events
@@ -611,9 +895,19 @@ describe('platform_api (§3, R30)', () => {
       expect(await pa().funnel_track(s.id, tenantId, 'payment_completed')).toBe(false);
       expect(await events(s.id)).toEqual([{ event: 'payment_completed', tenant_id: tenantId }]);
     });
+    it('accepts the trial events trial_started and trial_refused', async () => {
+      const s = await pa().signup_create(input());
+      expect(await pa().funnel_track(s.id, null, 'trial_started')).toBe(true);
+      expect(await pa().funnel_track(s.id, null, 'trial_refused')).toBe(true);
+      expect(await pa().funnel_track(s.id, null, 'trial_refused')).toBe(false);
+      const rows = ['trial_refused', 'trial_started'].map((event) => ({ event, tenant_id: null }));
+      expect(await events(s.id)).toEqual(rows);
+    });
     it('UNKNOWN_EVENT', async () => {
       const call = pa().funnel_track(fx.paid.id, null, 'signup_finished' as 'signup_started');
       expect(await failure(call)).toBe('UNKNOWN_EVENT');
+      const trial = pa().funnel_track(fx.paid.id, null, 'trial_ended' as 'trial_started');
+      expect(await failure(trial)).toBe('UNKNOWN_EVENT');
     });
   });
 
@@ -680,7 +974,12 @@ describe('platform_api (§3, R30)', () => {
       ['signup_get', (a) => pa().signup_get(a.signup.id)],
       ['signup_mark_paid', (a) => pa().signup_mark_paid(a.signup.id)],
       ['provision_tenant', (a) => pa().provision_tenant(a.signup.id, uuid(), uuid(), a.host)],
+      ['trial_offer_resolve', (a) => pa().trial_offer_resolve(PLAN, null, a.signup.email)],
+      ['signup_set_offer', (a) => failure(pa().signup_set_offer(a.signup.id, uuid()))],
       ['billing_set_past_due', (a) => pa().billing_set_past_due(a.tenantId, ago(1))],
+      ['billing_state', (a) => pa().billing_state(a.tenantId)],
+      ['billing_stage', (a) => pa().billing_stage(a.tenantId)],
+      ['tenant_set_plan', (a) => pa().tenant_set_plan(a.tenantId, PLAN)],
       ['handoff_create', (a) => pa().handoff_create(a.owner, a.tenantId)],
       ['handoff_redeem', redeem],
       // granted to erp_admin only: the client role is refused (nothing of B is answered or changed)
@@ -695,6 +994,7 @@ describe('platform_api (§3, R30)', () => {
         },
       ],
       ['usage_add', (a) => pa().usage_add(use(a.tenantId, 1))],
+      ['usage_now', (a) => pa().usage_now(a.tenantId)],
       ['funnel_track', (a) => pa().funnel_track(null, a.tenantId, 'workspace_first_opened')],
     ];
     it.each(CROSS)('%s', async (_fn, call) => {

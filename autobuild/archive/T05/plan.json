@@ -1,0 +1,1818 @@
+{
+  "version": 1,
+  "project": "erp-final-T05",
+  "branch": "claude/final-build-t05",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 3,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3uxz24tnDYcJnwiMn",
+  "requirements": {
+    "Q5.1": "@better-auth/passkey 1.7.29 and @simplewebauthn/browser 13 in the catalog and pins.mjs (MIT); a test proves facts L1-L16 of design 9.1 or names the fallback taken; result and adapter calls in docs/research/sign-in-methods.md",
+    "Q5.2": "The migrations of design section 3, additive, db:migrate twice and the migration check pass; no table privilege for erp_client on auth.two_factor, auth.passkey, staff.passkey; every function tested as erp_client; signin_policy keyed by tenant_id, protected, with a row factory",
+    "Q5.3": "With SIGNIN_METHODS unset and no tenant holding a new key, page, routes and session length are as before; old sessions stay valid, total limit set at first use; old code with the new database and new code with old hand-offs work (signin-release-order.test.ts, the legacy hand-off test; K4 stays 0 failed)",
+    "Q5.4": "SIGNIN_METHODS (unknown name a start-up error, providers only with id and secret, unbuilt methods refused via BUILT_METHODS), feature keys signin.methods and signin.policy held by no plan; effectivePolicy equals the table of design 2.5 with both fallbacks",
+    "Q5.5": "authRouter passes a request only when the three conditions of design 4.4 hold, else 404 without the library; every registered route in exactly one list; platform-only routes 404 on tenant hosts; new routes 404 while dormant; a method the tenant's policy refuses 404 on its host",
+    "Q5.6": "Each new session has methods, authenticated_at, remember, idle_seconds, absolute_expires_at, pending from the route or the hand-off row, no request input but the stay-signed-in choice; a method the host's policy refuses creates no session; AuthSession fields and assertFreshSignIn",
+    "Q5.7": "Library renewal off; only signin_session_touch extends (least(now()+idle, total end), only under 90 % idle left, never support); fake-clock tests; no extra statement per ordinary request",
+    "Q5.8": "x-erp-remember selects the remembered idle limit (default 30 days) or the plain one (12 hours) where the policy offers it, ignored elsewhere",
+    "Q5.9": "tenants.handoff {tenantId, host?, next?} carries methods, time and choice through signin_handoff_create; redeem accepts only within the policy and limits, keeps methods and authenticated_at; SIGNIN_REQUIRED pre-check; host resolves to the tenant; next a plain path; legacy hand-offs as email-code; support hand-offs unchanged",
+    "Q5.10": "A person with an open, unexpired invitation for their own verified address gets and redeems a hand-off; otherwise NOT_FOUND; an invited person without an account joins a passkeys-only workspace (API test)",
+    "Q5.11": "signin.policyGet and signin.policySet (feature signin.policy, grant manageMembers) as design 4.6: fresh sign-in, version, own_session, commitChange with audit signin.policy_set and event signin.policy_changed; FORBIDDEN without grant, NOT_FOUND without key",
+    "Q5.12": "After policySet the tenant's sessions that no longer satisfy are gone, others get the smaller limits, a looser policy lengthens none, other tenants and the platform untouched, caller survives; dryRun counts only; a racing sign-in leaves no old-policy session; the outbox handler applies after a crash",
+    "Q5.13": "signin.sessionsEnd({userId}) (core, manageMembers, lockExempt) ends that member's sessions of this tenant only, audits, NOT_FOUND for a non-member",
+    "Q5.14": "Password: set or reset only with an emailed code, 12-128 characters, not the address or its local part, ends every session; sign-in on accepting tenant hosts and the platform; equal answers; silent reset for unknown addresses; 10 tries an hour; /sign-up/email and /change-password 404",
+    "Q5.15": "Authenticator enrolment (fresh full session or enrolment-only), ten backup codes once; challenge after email code or password; 5 wrong end the challenge, 10 lock 15 minutes; backup code once; trust-device refused; methods name both steps",
+    "Q5.16": "Rule R-A: a person with an authenticator never holds a usable session without passkey, totp or backup-code: none created, hand-off refused, existing treated as absent, others deleted at enrolment; Google and Microsoft refused with a message; support excepted",
+    "Q5.17": "Rule R-B: on a tenant requiring a second factor, email-code or password without authenticator gives an enrolment-only session (SIGNIN_REQUIRED second-factor everywhere, invitation refused, enrolment only, full after the first code); hand-off refused before a link; required policy cannot list google or microsoft",
+    "Q5.18": "Passkeys on the platform address only: add in a fresh full session, sign in, user verification required, 404 on tenant hosts, registering session gains passkey; other origin or rpID, no UV, counter back refused; a person removes only their own",
+    "Q5.19": "Google and Microsoft on the platform address with callbacks there; the six rules of design 2.13 and every takeover-matrix row; unverified address creates nothing; subject id lookup; no provider token stored",
+    "Q5.20": "tools/idp-mock/server.mjs on 12112 with the Google, Microsoft and control endpoints of design 8, started by the dev stack; GOOGLE_OIDC_DISCOVERY_URL and MICROSOFT_AUTHORITY only in development or test, else the client API refuses to start",
+    "Q5.21": "GET /api/signin/options answers per design 4.5; a sign-in started for workspace=<host>&method=<m> on the platform ends back on that host and path (API tests); a tenant without keys sees the page as before; the page's controls are deferred (UI_DEFERRED)",
+    "Q5.22": "signin.account, signin.devices, signin.deviceEnd, signin.devicesEndOthers: only the person's own, no token leaves the server; me.get carries signIn.accountUrl unless dormant; the /account page is deferred",
+    "Q5.23": "Staff add a passkey (marked full session no older than 15 minutes) and sign in with it instead of code plus authenticator, marked as second-factor verified; an unmarked session cannot list, add or remove; the emailed-code path still works",
+    "Q5.24": "Admin signin.authenticatorRemove({tenantId,userId}) with tenants.write removes the authenticator, ends sessions, writes a staff audit row, emails the person; refused for a non-member; no tenant-admin action",
+    "Q5.25": "Notice emails after password set, authenticator added or removed (by self or support), passkey added or removed; texts from the catalogs; start/end layout; the shell does not grow (K6)",
+    "Q5.26": "Added lines only: ARCHITECTURE, HOWTO (add a sign-in route, require a fresh sign-in), RUNBOOK, THREAT_MODEL, HUMAN_TODO (design 8), the E1 answer (OPEN_QUESTIONS is not edited by a step: research file and DECISIONS), .env.example"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; one more tenant table and three more tenant procedures covered; the 16 signin: attack cases",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "T05S15"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (no case added)",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "T05S15"
+    },
+    {
+      "id": "K3",
+      "name": "List page and per-request cost",
+      "target": "not worse than at the start; 0 extra statements per ordinary request",
+      "how": "pnpm kpi:k3 with k3-compare against the plan commit; pnpm test packages/server/test/auth/signin-session.test.ts",
+      "step": "T05S15"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "T05S15"
+    },
+    {
+      "id": "K5",
+      "name": "K5 as on main",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k5",
+      "step": "T05S15"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6",
+      "step": "T05S15"
+    },
+    {
+      "id": "K7",
+      "name": "K7 as on main",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k7",
+      "step": "T05S15"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped (existing files only)",
+      "how": "pnpm test:e2e through pnpm accept:run",
+      "step": "T05S15"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings on existing screens",
+      "how": "pnpm test:a11y through pnpm accept:run",
+      "step": "T05S15"
+    },
+    {
+      "id": "KS1",
+      "name": "Takeover matrix",
+      "target": "100 % of rows; 0 sessions issued in a refusal row",
+      "how": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts (suite signin:takeover)",
+      "step": "T05S15"
+    },
+    {
+      "id": "KS2",
+      "name": "Route containment",
+      "target": "every registered route in exactly one list; 0 new routes reachable while dormant or on the wrong host",
+      "how": "pnpm test:contract; pnpm test packages/server/test/auth/signin-routes.test.ts",
+      "step": "T05S03b"
+    },
+    {
+      "id": "KS3",
+      "name": "Nobody signed out by the release",
+      "target": "100 % of sessions shaped as before the release stay valid",
+      "how": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
+      "step": "T05S04"
+    },
+    {
+      "id": "KS4",
+      "name": "Library facts",
+      "target": "16 of 16 hold, or the fallback is built and named",
+      "how": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
+      "step": "T05S01"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Foundation: library facts, data, switches, allow-list, session rule"
+    },
+    {
+      "id": "M2",
+      "title": "Hand-off, policy and every method"
+    },
+    {
+      "id": "M3",
+      "title": "Hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T05S01",
+      "title": "Prove the library: passkey package, sixteen facts, research file",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Each fact decides which fallback later steps build, and judging a fact the library half-holds needs judgment, so opus at high; an independent opus-high review checks that each test really proves its fact (the spec's setting) because every sign-in step leans on the result.",
+      "depends_on": [],
+      "covers": [
+        "Q5.1"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/pins.mjs && node tools/checks/licences.mjs",
+        "grep -q '\"@better-auth/passkey\": 1.7.29' pnpm-workspace.yaml && grep -q '\"@simplewebauthn/browser\": 13\\.' pnpm-workspace.yaml",
+        "for n in $(seq 1 16); do grep -Eq \"^\\| L$n \\| (holds|fails) \\|\" docs/research/sign-in-methods.md || { echo \"docs/research/sign-in-methods.md misses the row of L$n\"; exit 1; }; done",
+        "grep -q '^## Adapter calls' docs/research/sign-in-methods.md && grep -q '^- T05S01:' docs/DECISIONS.md && test -f packages/server/test/auth/webauthn-fake.ts"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S02",
+      "title": "Tables, columns and functions of sign-in (migrations 0500-0502, tenant 0500)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Definer functions on sign-in data are the isolation boundary of the client role (a body that reaches past its key is a leak no other step would notice), so opus at high, with an independent opus-high review (REQUIREMENTS section 12; Fable owed) that also covers the frozen allow-list and tenancy §1.3 change.",
+      "depends_on": [
+        "T05S01"
+      ],
+      "covers": [
+        "Q5.2",
+        "Q5.3"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test packages/db/test/signin-functions.test.ts packages/db/test/signin-release-order.test.ts packages/server/test/isolation/sign-in-tables.test.ts packages/server/test/isolation/client-functions.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/auth/schema.test.ts packages/db/test/security",
+          "timeout_s": 1500
+        },
+        "for n in 15 16; do grep -q \"signin: $n\\.\" packages/server/test/isolation/sign-in-tables.test.ts || { echo \"packages/server/test/isolation/sign-in-tables.test.ts has no case signin: $n.\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        "grep -q '^- CONTRACT .*client-role.allow.json.*T05S02.review.md' docs/DECISIONS.md && grep -q '^- CONTRACT .*docs/contracts/tenancy.md.*T05S02.review.md' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "packages/server/test/contract",
+        "packages/server/test/auth/signin-library-facts.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S03a",
+      "title": "Switches and the effective policy (signin-methods, signin-policy, start-up checks)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Pure functions fully determined by the table of design 2.5, its two fallbacks and the start-up rules, with a test per combination, so sonnet at high is enough; the effective policy decides who may sign in where, so an independent opus-high review checks every test case against the table and both fallbacks (Fable owed).",
+      "depends_on": [
+        "T05S02"
+      ],
+      "covers": [
+        "Q5.4",
+        "Q5.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-policy.test.ts packages/server/test/auth/signin-methods.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/env-example.mjs && node tools/checks/feature-keys.mjs",
+        "pnpm exec tsx -e \"import('./packages/server/src/auth/signin-methods.ts').then((m) => { if (m.BUILT_METHODS.length !== 0) { console.error('BUILT_METHODS must stay empty here'); process.exit(1); } })\"",
+        "grep -q '^SIGNIN_METHODS=' .env.example && grep -q '^GOOGLE_OIDC_DISCOVERY_URL=' .env.example && grep -q '^MICROSOFT_AUTHORITY=' .env.example"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S03b",
+      "title": "Plugins, keys and the allow-list by host and switch",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The router is the only door to the library and a wrong list or condition opens a sign-in route on the wrong host or while dormant; registering four plugins without changing today's behaviour needs judgment, so opus at high, with an independent opus-high review of the containment and the frozen auth-routes change (Fable owed).",
+      "depends_on": [
+        "T05S03a"
+      ],
+      "covers": [
+        "Q5.3",
+        "Q5.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-routes.test.ts packages/server/test/auth/census.test.ts packages/server/test/auth/two-factor-widen.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract/auth-routes.test.ts",
+          "timeout_s": 900
+        },
+        "for n in 10; do grep -q \"signin: $n\\.\" packages/server/test/isolation/cross-cutting.test.ts || { echo \"packages/server/test/isolation/cross-cutting.test.ts has no case signin: $n.\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/admin/signin.spec.ts",
+          "timeout_s": 1200
+        },
+        "node tools/research/sign-in-library.mjs --check",
+        "grep -q '^- CONTRACT .*packages/server/test/contract/auth-routes.test.ts.*T05S03b.review.md' docs/DECISIONS.md && grep -q '^- CONTRACT .*docs/contracts/tenancy.md.*T05S03b.review.md' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract/auth-hooks.test.ts",
+        "packages/server/test/contract/session-handoff.test.ts",
+        "packages/server/test/contract/session-tenant.test.ts",
+        "packages/server/test/contract/support.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S04",
+      "title": "The session rule: methods, limits, touch, renewal off, R-A second layer",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The session hooks decide what every sign-in path writes and how long a session lives; the invariants (no request input reaches a column, renewal off, no extra statement per request, old sessions valid) must be decided together, so one opus-high step, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S03b"
+      ],
+      "covers": [
+        "Q5.3",
+        "Q5.6",
+        "Q5.7",
+        "Q5.8",
+        "Q5.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-session.test.ts packages/server/test/auth/signin-existing-sessions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/support.spec.ts",
+          "timeout_s": 1200
+        },
+        "grep -q '^- CONTRACT .*docs/contracts/tenancy.md.*T05S04.review.md' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S04i",
+      "title": "Integrate the foundation and correct the upcoming briefs and checks",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seams between the library facts, the functions, the router and the session hooks need judgment across all four, and only this step can tell which later briefs, checks and covers the fallbacks of T05S01 invalidate; it may touch sign-in code, so an independent opus-high review follows.",
+      "depends_on": [
+        "T05S04"
+      ],
+      "covers": [
+        "Q5.3"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-library-facts.test.ts packages/server/test/auth/signin-policy.test.ts packages/server/test/auth/signin-methods.test.ts packages/server/test/auth/signin-routes.test.ts packages/server/test/auth/signin-session.test.ts packages/server/test/auth/signin-existing-sessions.test.ts packages/server/test/auth/census.test.ts packages/db/test/signin-functions.test.ts packages/server/test/isolation/sign-in-tables.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        "pnpm exec tsx -e \"import('./packages/server/src/auth/signin-methods.ts').then((m) => { if (m.BUILT_METHODS.length !== 0) { console.error('BUILT_METHODS must stay empty here'); process.exit(1); } })\"",
+        "grep -q '^Plan changes needed:' autobuild/reports/T05S04i.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S05",
+      "title": "The hand-off carries the sign-in; invited people; host and next",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The hand-off is the only bridge from the platform address to a tenant host and the acceptance rule, the invitation match and the redirect target are each a way in when wrong, so opus at high, with an independent opus-high review (Fable owed) that checks the frozen hand-off tests still prove what they proved.",
+      "depends_on": [
+        "T05S04i"
+      ],
+      "covers": [
+        "Q5.3",
+        "Q5.9",
+        "Q5.10"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-handoff.test.ts packages/server/test/handoff.test.ts packages/server/test/signup",
+          "timeout_s": 1200
+        },
+        "for n in 6 7 8 9; do grep -q \"signin: $n\\.\" packages/server/test/isolation/cross-cutting.test.ts || { echo \"packages/server/test/isolation/cross-cutting.test.ts has no case signin: $n.\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/picker.spec.ts e2e/signup.spec.ts e2e/support.spec.ts",
+          "timeout_s": 1800
+        },
+        "grep -q '^- CONTRACT .*docs/contracts/tenancy.md.*T05S05.review.md' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S06",
+      "title": "The tenant's policy: policyGet, policySet, sessionsEnd, apply, options route",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Grant plus step-up, the own-session lock-out guard, the race with a sign-in and 'a looser policy lengthens nothing' are permission and isolation decisions, so opus at high, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S04i"
+      ],
+      "covers": [
+        "Q5.11",
+        "Q5.12",
+        "Q5.13",
+        "Q5.21"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/signin.test.ts packages/server/test/auth/signin-options.test.ts packages/server/test/jobs/registry.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/tables.test.ts",
+          "timeout_s": 1800
+        },
+        "test -f packages/server/test/isolation-jobs/signin.ts && test -f packages/server/test/isolation-inputs/signin.ts",
+        "for n in 2 3 4 5 14; do grep -q \"signin: $n\\.\" packages/server/test/isolation/cross-cutting.test.ts || { echo \"packages/server/test/isolation/cross-cutting.test.ts has no case signin: $n.\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 2400
+        },
+        "grep -q '^- CONTRACT .*docs/contracts/tenancy.md.*T05S06.review.md' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S07a",
+      "title": "Password: set only by emailed code, equal answers, limits, first notice email; dormancy tests no longer pin BUILT_METHODS",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Account enumeration and a password set without proof of the address are the classic takeovers; making three answers indistinguishable and the limits exact needs judgment, so opus at high, with an independent opus-high review (Fable owed); it also rewrites 11 dormancy assertions (one in a frozen contract test) that pinned BUILT_METHODS to [], which needs the same judgment to keep every guarantee.",
+      "depends_on": [
+        "T05S04i"
+      ],
+      "covers": [
+        "Q5.14",
+        "Q5.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-password.test.ts packages/server/test/auth/signin-takeover.test.ts packages/server/test/auth/census.test.ts packages/server/test/auth/emails.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-methods.test.ts packages/server/test/auth/signin-routes.test.ts packages/server/test/auth/signin-policy.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract/auth-routes.test.ts",
+          "timeout_s": 900
+        },
+        "if grep -rnE \"expect\\(BUILT_METHODS\\)\\.toEqual\" packages/server/test; then echo \"a test still pins BUILT_METHODS to a fixed list (T05S07a)\"; exit 1; fi",
+        "grep -q '^- CONTRACT .*packages/server/test/contract/auth-routes.test.ts.*T05S07a.review.md' docs/DECISIONS.md || { echo 'docs/DECISIONS.md: no CONTRACT line for auth-routes.test.ts naming autobuild/reports/T05S07a.review.md'; exit 1; }",
+        "n=$(grep -c \"takeover: password: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 6 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: password: rows, design 5.4 has 6\"; exit 1; }",
+        "pnpm exec tsx -e \"import('./packages/server/src/auth/signin-methods.ts').then((m) => { if (!m.BUILT_METHODS.includes('password')) { console.error('BUILT_METHODS lacks password'); process.exit(1); } })\"",
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract/auth-hooks.test.ts",
+        "packages/server/test/contract/session-handoff.test.ts",
+        "packages/server/test/contract/session-tenant.test.ts",
+        "packages/server/test/contract/support.ts",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S08a",
+      "title": "Authenticator: challenge, step cookie, enrolment, backup codes",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The step cookie carries the first factor between two requests and the challenge counts must be exact; a gap is a bypass of the second factor, so opus at high, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S07a",
+        "T05S05"
+      ],
+      "covers": [
+        "Q5.15",
+        "Q5.16",
+        "Q5.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-second-factor.test.ts packages/server/test/auth/signin-takeover.test.ts packages/server/test/auth/census.test.ts",
+          "timeout_s": 1200
+        },
+        "n=$(grep -c \"takeover: second-factor: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 5 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: second-factor: rows, design 5.4 has 5\"; exit 1; }",
+        "pnpm exec tsx -e \"import('./packages/server/src/auth/signin-methods.ts').then((m) => { if (!m.BUILT_METHODS.includes('totp')) { console.error('BUILT_METHODS lacks totp'); process.exit(1); } })\""
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S08b",
+      "title": "Enrolment-only sessions and gateSession (R-B), hand-off refusals",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A pending session must reach nothing but enrolment on every route and procedure, and R-A/R-B must hold at the hand-off; this is the gate every later route sits behind, so opus at high, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S08a",
+        "T05S05"
+      ],
+      "covers": [
+        "Q5.16",
+        "Q5.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-pending.test.ts packages/server/test/auth/signin-second-factor.test.ts",
+          "timeout_s": 1200
+        },
+        "for n in 11 12; do grep -q \"signin: $n\\.\" packages/server/test/isolation/cross-cutting.test.ts || { echo \"packages/server/test/isolation/cross-cutting.test.ts has no case signin: $n.\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/picker.spec.ts e2e/support.spec.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S09",
+      "title": "Passkeys on the platform address",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Origin, rpID, user verification, the counter and our own freshness gate are each a takeover when wrong and the WebAuthn fake must produce the bad responses exactly, so opus at high, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S08b",
+        "T05S05"
+      ],
+      "covers": [
+        "Q5.10",
+        "Q5.18",
+        "Q5.21",
+        "Q5.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-passkey.test.ts packages/server/test/auth/signin-takeover.test.ts packages/server/test/auth/census.test.ts",
+          "timeout_s": 1200
+        },
+        "n=$(grep -c \"takeover: passkey: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 8 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: passkey: rows, design 5.4 has 8\"; exit 1; }",
+        "pnpm exec tsx -e \"import('./packages/server/src/auth/signin-methods.ts').then((m) => { if (!m.BUILT_METHODS.includes('passkey')) { console.error('BUILT_METHODS lacks passkey'); process.exit(1); } })\""
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S10",
+      "title": "Staff: passkeys, and removing a person's authenticator",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The staff router gate must stop an unmarked session before the library, and removing a person's authenticator is a recovery path that must not become a takeover, so opus at high, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S02",
+        "T05S07a"
+      ],
+      "covers": [
+        "Q5.23",
+        "Q5.24",
+        "Q5.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/auth/passkey.test.ts packages/server-admin/test/auth/routes.test.ts packages/server-admin/test/auth/sign-in.test.ts packages/server-admin/test/support/authenticator-remove.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles",
+          "timeout_s": 1500
+        },
+        "n=$(grep -c \"takeover: staff: \" packages/server-admin/test/auth/passkey.test.ts); [ \"$n\" -ge 1 ] || { echo \"packages/server-admin/test/auth/passkey.test.ts: $n takeover: staff: rows, design 5.4 has 1\"; exit 1; }",
+        "pnpm check:auth-imports",
+        {
+          "cmd": "pnpm test:e2e e2e/admin/signin.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S11",
+      "title": "Account and devices procedures; me.get signIn",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Read-mostly procedures over keyed functions with one rule that matters (a person reaches only their own sessions and credentials, no token or secret leaves the server), so opus at medium as the spec says, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S04i",
+        "T05S06"
+      ],
+      "covers": [
+        "Q5.22"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/signin.test.ts packages/server/test/procedures/me.test.ts packages/server/test/auth/signin-account.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts",
+          "timeout_s": 1800
+        },
+        "for n in 13; do grep -q \"signin: $n\\.\" packages/server/test/isolation/cross-cutting.test.ts || { echo \"packages/server/test/isolation/cross-cutting.test.ts has no case signin: $n.\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S12",
+      "title": "Stand-in identity provider (tools/idp-mock) on port 12112",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A test tool fully specified by design section 8 on the model of tools/stripe-mock, proven by its own always-run test (endpoints, faults, localhost binding), so sonnet at high without a review: T05S13's takeover rows and its independent review exercise every token it issues.",
+      "depends_on": [],
+      "covers": [
+        "Q5.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/idp-mock/test/server.test.ts",
+          "timeout_s": 600
+        },
+        "node tools/checks/licences.mjs && node tools/checks/pins.mjs",
+        "grep -q 'idpMock: 12112' tools/dev/lib.mjs && grep -q 'idp-mock/server.mjs' tools/dev/stack.mjs"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/server/src",
+        "packages/server-admin",
+        "apps",
+        ".env.e2e"
+      ],
+      "review": null
+    },
+    {
+      "id": "T05S13",
+      "title": "Google and Microsoft sign-in against the stand-in",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first integration with two identity providers, where trusting an unverified address or a work account's plain email claim is a takeover; the six rules and the takeover rows need judgment, so opus at high, with an independent opus-high review (Fable owed).",
+      "depends_on": [
+        "T05S08a",
+        "T05S08b",
+        "T05S12",
+        "T05S05"
+      ],
+      "covers": [
+        "Q5.19",
+        "Q5.20",
+        "Q5.21"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-social.test.ts packages/server/test/auth/signin-takeover.test.ts packages/server/test/auth/census.test.ts",
+          "timeout_s": 1200
+        },
+        "n=$(grep -c \"takeover: google: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 13 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: google: rows, design 5.4 has 13\"; exit 1; }",
+        "n=$(grep -c \"takeover: microsoft: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 2 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: microsoft: rows, design 5.4 has 2\"; exit 1; }",
+        "pnpm exec tsx -e \"import('./packages/server/src/auth/signin-methods.ts').then((m) => { if (!m.BUILT_METHODS.includes('google') || !m.BUILT_METHODS.includes('microsoft')) { console.error('BUILT_METHODS lacks google/microsoft'); process.exit(1); } })\"",
+        "grep -q 'packages/server/src/auth/signin-providers.ts' tools/checks/egress-allow.json && node tools/checks/egress-only.mjs",
+        "test -f packages/server/test/live/signin-google.live.test.ts && test -f packages/server/test/live/signin-microsoft.live.test.ts && grep -q 'pnpm test:live signin-google' docs/HUMAN_TODO.md && grep -q 'pnpm test:live signin-microsoft' docs/HUMAN_TODO.md",
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:live signin-google",
+          "needs_env": [
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET"
+          ],
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:live signin-microsoft",
+          "needs_env": [
+            "MICROSOFT_CLIENT_ID",
+            "MICROSOFT_CLIENT_SECRET"
+          ],
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/db/test/signin-functions.test.ts",
+        "packages/server/test/auth/signin-policy.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "tools/idp-mock/test"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S14a",
+      "title": "Threat-model pass over the finished flows; findings and plan changes",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what twelve reviewed steps still leave open across the flows (design 5.5 'the whole') is judgment over the finished system and is the threat-model work Fable was to do, so opus at high; it writes no code (its findings are repaired in T05S14b under an independent review), so no review of its own and no verify run.",
+      "depends_on": [
+        "T05S05",
+        "T05S06",
+        "T05S07a",
+        "T05S08a",
+        "T05S08b",
+        "T05S09",
+        "T05S10",
+        "T05S11",
+        "T05S13"
+      ],
+      "covers": [
+        "Q5.5",
+        "Q5.16",
+        "Q5.19"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "grep -q '^## Sign-in methods (track T05)' docs/THREAT_MODEL.md && grep -q 'signin-takeover.test.ts' docs/THREAT_MODEL.md && grep -q 'signin-providers.ts' docs/THREAT_MODEL.md",
+        "grep -q '^Findings:' autobuild/reports/T05S14a.md && grep -q '^Plan changes needed:' autobuild/reports/T05S14a.md",
+        "git diff --quiet HEAD -- packages apps tools e2e templates"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example"
+      ],
+      "review": null
+    },
+    {
+      "id": "T05S14b",
+      "title": "Harden: repair every finding, complete the attack cases and the takeover matrix",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Each repair touches sign-in, isolation or permissions code across the track and must come with a test, so opus at high, with an independent opus-high review of the repairs (Fable owed).",
+      "depends_on": [
+        "T05S14a"
+      ],
+      "covers": [
+        "Q5.5",
+        "Q5.16",
+        "Q5.19"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts packages/db/test/signin-functions.test.ts",
+          "timeout_s": 1500
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "for n in 2 3 4 5 6 7 8 9 10 11 12 13 14; do grep -q \"signin: $n\\.\" packages/server/test/isolation/cross-cutting.test.ts || { echo \"packages/server/test/isolation/cross-cutting.test.ts has no case signin: $n.\"; exit 1; }; done && for n in 15 16; do grep -q \"signin: $n\\.\" packages/server/test/isolation/sign-in-tables.test.ts || { echo \"packages/server/test/isolation/sign-in-tables.test.ts has no case signin: $n.\"; exit 1; }; done && grep -q signin_policy packages/db/test/tenant-rows.ts",
+        "n=$(grep -c \"takeover: password: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 6 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: password: rows, design 5.4 has 6\"; exit 1; } && n=$(grep -c \"takeover: second-factor: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 5 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: second-factor: rows, design 5.4 has 5\"; exit 1; } && n=$(grep -c \"takeover: passkey: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 8 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: passkey: rows, design 5.4 has 8\"; exit 1; } && n=$(grep -c \"takeover: google: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 13 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: google: rows, design 5.4 has 13\"; exit 1; } && n=$(grep -c \"takeover: microsoft: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 2 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: microsoft: rows, design 5.4 has 2\"; exit 1; } && n=$(grep -c \"takeover: staff: \" packages/server-admin/test/auth/passkey.test.ts); [ \"$n\" -ge 1 ] || { echo \"packages/server-admin/test/auth/passkey.test.ts: $n takeover: staff: rows, design 5.4 has 1\"; exit 1; }",
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts",
+          "timeout_s": 1200
+        },
+        "grep -q '^Findings:' autobuild/reports/T05S14b.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/0500_signin_tables.sql",
+        "packages/db/migrations/platform/0501_signin_functions.sql",
+        "packages/db/migrations/platform/0502_signin_session_index.sql",
+        "packages/db/migrations/tenant/0500_signin_policy.sql",
+        "packages/server/test/auth/signin-library-facts.test.ts",
+        "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
+        "packages/server/test/auth/signin-routes.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/test/auth/signin-handoff.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T05S15",
+      "title": "Acceptance: the track's suites and KPI readings (run by the gate)",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The builder only adds four suite entries and runs the short checks; the long suites (accept:run, test:contract, K3 compare, K5 to K7) run in the gate, which has no ten-minute limit, and record their readings in docs/acceptance and autobuild/kpi.json; every source and test is protected, so sonnet at medium without a review (the spec's setting); skip_verify because accept:run runs verify itself.",
+      "depends_on": [
+        "T05S14b"
+      ],
+      "covers": [
+        "Q5.1",
+        "Q5.2",
+        "Q5.3",
+        "Q5.4",
+        "Q5.5",
+        "Q5.6",
+        "Q5.7",
+        "Q5.8",
+        "Q5.9",
+        "Q5.10",
+        "Q5.11",
+        "Q5.12",
+        "Q5.13",
+        "Q5.14",
+        "Q5.15",
+        "Q5.16",
+        "Q5.17",
+        "Q5.18",
+        "Q5.19",
+        "Q5.20",
+        "Q5.21",
+        "Q5.22",
+        "Q5.23",
+        "Q5.24",
+        "Q5.25"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node -e \"const s=require('./tools/accept/suites.json').suites;for(const id of ['signin:takeover','signin:routes','signin:existing-sessions','signin:library-facts']){if(!s.some(x=>x.id===id)){console.error('suite '+id+' missing');process.exit(1)}}\"",
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,signin:takeover,signin:routes,signin:existing-sessions,signin:library-facts --strict",
+          "timeout_s": 7200
+        },
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+        {
+          "cmd": "pnpm test:contract",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-session.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T05\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
+          "timeout_s": 3600
+        },
+        "node tools/research/sign-in-library.mjs --check && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/accept/run.mjs --floor",
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages",
+        "apps",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "tools/idp-mock",
+        "tools/dev",
+        "tools/research",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "T05S16",
+      "title": "Documents: architecture, how-to, runbook, owner lines, build report",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections and lines in named places of shared documents, every fact taken from the code as built and every reading from the files the acceptance gate recorded; checks prove each named section exists and that no line of another track was removed, and a sonnet-medium review reads the text against the code (the spec's setting); docs only, so pnpm check replaces verify.",
+      "depends_on": [
+        "T05S14b"
+      ],
+      "covers": [
+        "Q5.26"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "pnpm check",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T05\" | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 > 3 { bad = 1 } END { exit bad }'",
+        "grep -q '^## Every sign-in method (track T05)' docs/ARCHITECTURE.md && for w in SIGNIN_METHODS BUILT_METHODS effectivePolicy signin_session_touch signin_handoff_create AUTH_PLATFORM_ONLY AUTH_ROUTE_METHOD SIGNIN_REQUIRED signin.policySet tools/idp-mock signin-release-order.test.ts; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
+        "grep -q '^## Add a sign-in route' docs/HOWTO.md && grep -q '^## Require a fresh sign-in' docs/HOWTO.md && grep -q 'assertFreshSignIn' docs/HOWTO.md",
+        "sec=$(awk '/^## Switch sign-in methods on, and what a secret or domain change breaks$/{f=1;next} /^## /{f=0} f' docs/RUNBOOK.md); [ -n \"$sec\" ] || { echo 'RUNBOOK has no section \"Switch sign-in methods on, and what a secret or domain change breaks\"'; exit 1; }; for w in AUTH_SECRET APP_DOMAIN passkey SIGNIN_METHODS totp; do printf '%s' \"$sec\" | grep -q \"$w\" || { echo \"runbook section misses $w\"; exit 1; }; done",
+        "grep -q 'api/auth/callback/google' docs/HUMAN_TODO.md && grep -q 'verified_primary_email' docs/HUMAN_TODO.md && grep -q 'SIGNIN_METHODS=password,passkey,totp,google,microsoft' docs/HUMAN_TODO.md",
+        "grep -q '^- T05S16: E1' docs/DECISIONS.md && grep -q '^## E1' docs/research/sign-in-methods.md",
+        "grep -q '^## Final build, track T05' docs/BUILD_REPORT.md && for l in 'Suites:' 'K1:' 'K2:' 'K3:' 'K4:' 'K5:' 'K6:' 'K7:' 'KS1:' 'KS2:' 'KS3:' 'KS4:' 'Browser:' 'UI_DEFERRED:' 'FABLE_OWED:'; do grep -q \"$l\" autobuild/reports/T05S16.md || { echo \"report misses $l\"; exit 1; }; done",
+        "node tools/checks/owner-docs.mjs && node tools/checks/runbook.mjs && node tools/checks/env-example.mjs"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json"
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      }
+    }
+  ]
+}
