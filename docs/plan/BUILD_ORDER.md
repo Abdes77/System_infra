@@ -193,7 +193,6 @@ Smaller items, corrected in the same pass:
 - **S1 and S5 replace a table, which the migration checker forbids** (it stops a rename or a drop). The allowed way: a new table beside the old one, and a reviewed online step that copies, switches, and can be stopped and resumed, rehearsed under load. The build does not drop the old table.
 - **Two rules disagree with two groups.** `CLAUDE.md` says any copy of record data is returned only after the record store re-checked the ids. The 60-second shared memory of totals in S3 and the pre-computed totals of S9 return figures from a copy. They stay inside the rule this way: a total is shared only between users whose access rule and hidden fields are the same, and it is kept per tenant, record type and access rule. The parts that build S3 and S9 record the change to `docs/contracts/permissions.md` §5.2 and have it independently reviewed.
 
-
 ## Part 37 and the part 36 split (10 December 2026, owner)
 
 The unified inbox (TINB, TINB2, TINB3, TINB4; `docs/design/part-36.md`) runs at priority 2. Part 37 ports the other useful packages of Abdes77/customer-support as separate modules (`docs/design/part-37.md`): TKNW (priority 3), TKNW2, TSCH, TSCH2, TOAU, TINT, TINT2, TEVL, TEVL2, TSET, TWEM (priority 4), TOBX (priority 6). The remaining channels of TCH stay last. Order and needs: `autobuild/tracks.json`.

@@ -4,6 +4,7 @@
 import './http.ts';
 import './slack.ts';
 import './calendly.ts';
+import './pipedrive.ts';
 
 export {
   type ConnectionView,

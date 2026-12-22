@@ -1,0 +1,386 @@
+// The kit of the sources, tested on itself: the made-up source passes every case, each broken one
+// is caught by the case it breaks, for the reason it was made for, and the kit's own parts (the
+// faults, the judge of requests, the counting, the clock) do what they say.
+import { readFileSync, rmSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { callConnector } from '../../../src/connectors/index.ts';
+import { getIntakeSource, intakeSources } from '../../../src/intake/sources/index.ts';
+import { startFakeVendor } from '../../connectors/oauth-fake.ts';
+import { BREAKERS } from './breakers.ts';
+import { BREAKER_CASES, SOURCE_CASES } from './cases.ts';
+import { sample, sampleFake, sampleWith } from './fakes/sample.ts';
+import {
+  badRequest,
+  type Fault,
+  Figures,
+  faults,
+  figuresFile,
+  kitClock,
+  prepareKit,
+  repeatedIn,
+  runCase,
+  SourceCaseError,
+  type SourceFake,
+  type StartedSource,
+  sourceCases,
+  startSource,
+  writeFigures,
+} from './kit.ts';
+
+sourceCases(sample, sampleFake);
+
+describe('kit breakers', () => {
+  beforeAll(prepareKit, 60_000);
+
+  it.each(BREAKER_CASES)('[$id] is caught by $breaks', async ({ id, breaks }) => {
+    const { source, fake, because, figure } = BREAKERS[id];
+    const figures = new Figures();
+    try {
+      await runCase(breaks, source, fake, figures);
+    } catch (error) {
+      if (!(error instanceof SourceCaseError) || error.caseId !== breaks) throw error;
+      expect(error.message).toMatch(because);
+      if (figure !== undefined) expect(figures.counts[figure]).toBeGreaterThan(0);
+      return;
+    }
+    throw new Error(`${breaks} passes with ${id}`);
+  });
+});
+
+describe('kit harness', () => {
+  beforeAll(prepareKit, 60_000);
+
+  /** Runs `work` on a started sample, for the entry with this number. */
+  async function on<T>(work: (s: StartedSource) => Promise<T>, entry = 0): Promise<T> {
+    const s = await startSource(sample, sampleFake, { entry: sampleFake.entries[entry] });
+    try {
+      return await work(s);
+    } finally {
+      await s.close();
+    }
+  }
+
+  /** One operation of the sample through `callConnector`, without the runner. */
+  const call = (s: StartedSource, operation: string, input = {}) =>
+    callConnector(s.db, s.actor, {
+      connectionId: s.connectionId,
+      operation,
+      input,
+      source: 'test',
+      features: s.features,
+    });
+  const people = { object: 'people', limit: 3, areas: 'north,south' };
+  const [first] = sampleFake.objects;
+  if (first === undefined) throw new Error('the sample has no object');
+
+  it('has unique ids, a breaker for every case, and only known cases broken', () => {
+    const cases = SOURCE_CASES.map((c) => c.id);
+    expect(new Set(cases).size).toBe(cases.length);
+    expect(new Set(BREAKER_CASES.map((b) => b.id)).size).toBe(BREAKER_CASES.length);
+    expect(new Set(BREAKER_CASES.map((b) => b.breaks))).toEqual(new Set(cases));
+    expect(Object.keys(BREAKERS).sort()).toEqual(BREAKER_CASES.map((b) => b.id).sort());
+    for (const { id, breaks, needsRunner } of BREAKER_CASES) {
+      expect([id, needsRunner]).toEqual([
+        id,
+        SOURCE_CASES.find((c) => c.id === breaks)?.needsRunner,
+      ]);
+    }
+  });
+
+  it('registers the sample and none of the broken sources', () => {
+    expect(getIntakeSource('sample')).toBe(sample);
+    expect(intakeSources().filter((s) => s.key === 'sample')).toHaveLength(1);
+    for (const { source } of Object.values(BREAKERS)) expect(intakeSources()).not.toContain(source);
+  });
+
+  it('passes an error that is not about the source on as it is', async () => {
+    const mine = new Error('of the test');
+    const fake: SourceFake = {
+      ...sampleFake,
+      world: () => {
+        throw mine;
+      },
+    };
+    await expect(runCase('complete', sample, fake)).rejects.toBe(mine);
+  });
+
+  it('a wrong source is a SourceCaseError with its case', async () => {
+    const source = { ...sample, pace: { ...sample.pace, timeoutMs: 1 } };
+    await expect(runCase('policies', source, sampleFake)).rejects.toMatchObject({
+      name: 'SourceCaseError',
+      caseId: 'policies',
+    });
+  });
+
+  it('reads the sample through the gate with a pasted token and with a signed-in one', async () => {
+    for (const entry of [0, 1]) {
+      await on(async (s) => {
+        const answer = await call(s, 'import_page', people);
+        expect(answer).toMatchObject({ ok: true, status: 200 });
+        const { items } = (answer.ok ? answer.output : {}) as { items: { id: string }[] };
+        expect(items.map((row) => row.id)).toEqual(['p1', 'p2', 'p3']);
+        expect(s.requests.map((r) => r.path)).toEqual(['/v1/people']);
+        expect(Object.keys(s.planted)).toEqual(
+          entry === 0 ? ['token'] : ['oauthAccessToken', 'oauthRefreshToken'],
+        );
+        expect(s.requests[0]?.headers.authorization).toBe(
+          `Bearer ${s.planted.token ?? s.planted.oauthAccessToken}`,
+        );
+        expect(s.badRequests()).toEqual([]);
+      }, entry);
+    }
+  });
+
+  it('makes every fault arrive as what it is named for', async () => {
+    const tried: [string, Fault, object][] = [
+      ['401', faults.status(401), { ok: false, code: 'http_401', status: 401 }],
+      ['hang', faults.hang(), { ok: false, code: 'timeout', transient: true }],
+      ['cut', faults.cutTransfer(), { ok: false, code: 'connect_failed', transient: true }],
+      ['large', faults.tooLargeOver(sampleFake, 2), { ok: false, code: 'response_too_large' }],
+      ['not large', faults.tooLargeOver(sampleFake, 3), { ok: true, output: { mark: null } }],
+      ['half', faults.halfText(), { ok: true, output: { error: 'bad_answer' } }],
+      ['html', faults.notJson(), { ok: true, output: { error: 'bad_answer' } }],
+      ['deep', faults.deep(sampleFake, first), { ok: true, output: { error: 'bad_answer' } }],
+      ['204', faults.empty(204), { ok: true, status: 204, output: { items: [], next: null } }],
+      ['304', faults.empty(304), { ok: true, status: 304, output: { items: [], next: null } }],
+      ['empty 200', faults.empty(200), { ok: true, output: { error: 'bad_answer' } }],
+      [
+        'no rows',
+        faults.edit(sampleFake, { noRows: true, next: '1001' }),
+        { ok: true, output: { items: [], next: '1001' } },
+      ],
+    ];
+    await on(async (s) => {
+      for (const [name, fault, want] of tried) {
+        s.fault = fault;
+        s.timeoutMs = name === 'hang' ? 300 : null;
+        expect([name, await call(s, 'import_page', people)]).toMatchObject([name, want]);
+      }
+    });
+  });
+
+  it('writes 10,000 levels into a good answer', async () => {
+    await on(async (s) => {
+      let body = '';
+      s.fault = async (req, real) => {
+        const reply = await faults.deep(sampleFake, first)(req, real);
+        body = 'hang' in reply ? '' : String(reply.body);
+        return reply;
+      };
+      await call(s, 'import_page', people);
+      expect(body).toContain(`"note":${'['.repeat(10_000)}${']'.repeat(10_000)}`);
+      expect(body.match(/"note"/g)).toHaveLength(3);
+      expect(body).toContain('"note":"about Bo"');
+    });
+  });
+
+  it('echoes planted values in the forms the gate cleans, and the gate cleans them', async () => {
+    for (const entry of [0, 1]) {
+      await on(async (s) => {
+        const values = Object.values(s.planted);
+        const sent: string[] = [];
+        const echo = faults.echo(sampleFake, values);
+        s.fault = async (req, real) => {
+          const reply = await echo(req, real);
+          if (!('hang' in reply)) sent.push(JSON.stringify(reply.headers), String(reply.body));
+          return reply;
+        };
+        const text = JSON.stringify(await call(s, 'import_page', people));
+        for (const value of values) {
+          const json = JSON.stringify(value).slice(1, -1);
+          expect(sent[1]).toContain(encodeURIComponent(value));
+          expect(sent[1]).toContain(json);
+          expect(sent[1]).toContain(json.replaceAll('/', '\\/'));
+          expect(sent[0]).toContain(json);
+          expect(text).not.toContain(json);
+          expect(text).not.toContain(encodeURIComponent(value));
+        }
+        expect(text).toContain('about Ada [secret]');
+      }, entry);
+    }
+  });
+
+  it('tells reading from everything else', () => {
+    const fake: SourceFake = {
+      ...sampleFake,
+      posts: [{ path: '/v1/query', allows: (body) => body === '{"q":"all"}' }],
+    };
+    const base = 'https://api.sample.example.test/v1';
+    const why = (method: string, url: string, body = '') => badRequest(fake, { method, url, body });
+    expect(why('GET', `${base}/people?limit=3`)).toBeNull();
+    expect(why('GET', `${base}/objects/people/fields`)).toBeNull();
+    expect(why('POST', `${base}/query`, '{"q":"all"}')).toBeNull();
+    expect(why('POST', `${base}/query`, '{"q":"delete"}')).toContain('POST that is not allowed');
+    expect(why('POST', `${base}/people`)).toContain('POST that is not allowed');
+    for (const method of ['PUT', 'PATCH', 'DELETE', 'HEAD']) {
+      expect(why(method, `${base}/people`)).toBe(`is a ${method}`);
+    }
+    expect(why('GET', `${base}/people`, 'x')).toBe('is a GET with a body');
+    expect(why('GET', `${base}/objects/../../admin/fields`)).toBe('asks for /admin/fields');
+    expect(why('GET', `${base}/people/p1`)).toBe('asks for /v1/people/p1');
+    expect(why('GET', 'https://foreign.example.test/v1/people')).toContain('foreign.example.test');
+    expect(why('GET', 'http://api.sample.example.test/v1/people')).toBe('is not plain https');
+    expect(why('GET', 'https://a:b@api.sample.example.test/v1/people')).toBe('is not plain https');
+    expect(why('GET', `${base}/people#x`)).toContain('fragment');
+    expect(why('GET', `${base}/people?a=x\r\ny`)).toContain('control character');
+    expect(why('GET', 'people')).toBe('has no address');
+    const headers = { 'x-filter': 'x\r\nx-sent-by: attacker' };
+    const split = { method: 'GET', url: `${base}/people`, body: '', headers };
+    expect(badRequest(fake, split)).toBe('has a line break in a header');
+  });
+
+  it('writes down a request the gate refuses, and counts it as bad', async () => {
+    const { source, fake } = BREAKERS['follows-next'];
+    const s = await startSource(source, fake);
+    try {
+      const cursor = 'https://foreign.example.test/v1/people';
+      const answer = await call(s, 'import_page', { ...people, cursor });
+      expect(answer).toMatchObject({ ok: false, code: 'host_not_allowed' });
+      expect(s.requests).toEqual([]);
+      expect(s.handed).toMatchObject([{ url: cursor, sent: false }]);
+      expect(s.badRequests()).toEqual(['a request goes to the host foreign.example.test']);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it('judges an import_* operation the source does not name', async () => {
+    const { source, fake } = sampleWith({
+      connector: (def) => ({
+        operations: def.operations.flatMap((op) =>
+          op.key !== 'import_users'
+            ? [op]
+            : [
+                op,
+                {
+                  ...op,
+                  key: 'import_purge',
+                  build: (connection, input) => ({
+                    ...op.build(connection, input),
+                    method: 'DELETE',
+                  }),
+                },
+              ],
+        ),
+      }),
+    });
+    expect(source.operations).not.toContain('import_purge');
+    await expect(runCase('only-reading-operations', source, fake)).rejects.toThrow(
+      /the fake has no sample input for import_purge/,
+    );
+    const inputs = { ...fake.inputs, import_purge: [{}] };
+    await expect(runCase('only-reading-operations', source, { ...fake, inputs })).rejects.toThrow(
+      /import_purge of sample_\d+ builds a request that is a DELETE/,
+    );
+  });
+
+  it('refuses a fake that leaves the cells of a column unwritten', async () => {
+    const bare = { ...first, rows: first.rows.map(({ id, changedAt }) => ({ id, changedAt })) };
+    const objects = [bare, ...sampleFake.objects.slice(1)];
+    await expect(runCase('complete', sample, { ...sampleFake, objects })).rejects.toThrow(
+      /the fake writes no cell of people in id,name,note/,
+    );
+  });
+
+  it('spoils one request only, also when it never reaches the vendor', async () => {
+    await on(async (s) => {
+      s.once = { fault: faults.hang(), timeoutMs: 1 };
+      expect(await call(s, 'import_page', people)).toMatchObject({ ok: false, code: 'timeout' });
+      expect(await call(s, 'import_page', people)).toMatchObject({ ok: true, status: 200 });
+    });
+  });
+
+  it('counts ids committed more than once, each once', () => {
+    const log = ['a', 'b', 'a', 'c', 'a', 'c'].map((id, i) => ({ page: i, id }));
+    expect(repeatedIn(log)).toEqual(['a', 'c']);
+    expect(repeatedIn(log.slice(0, 2))).toEqual([]);
+  });
+
+  it('writes figures that nobody counted as null, never as 0', () => {
+    const figures = new Figures();
+    figures.add('rows', 2);
+    figures.add('rows', 3);
+    figures.add('missing', 0);
+    writeFigures('kit_harness', figures);
+    const file = figuresFile('kit_harness');
+    const read = JSON.parse(readFileSync(file, 'utf8'));
+    rmSync(file);
+    expect(read).toMatchObject({ rows: 5, missing: 0, repeated: null, found: null, notes: {} });
+  });
+
+  it('has a clock that only moves when it is told to, or by a request', async () => {
+    const clock = kitClock(1_000);
+    expect(clock.now().getTime()).toBe(1_000);
+    await clock.sleep(500);
+    clock.advance(86_400_000);
+    expect(clock.now().getTime()).toBe(86_401_500);
+    await on(async (s) => {
+      const before = s.clock.now().getTime();
+      await call(s, 'import_account');
+      expect(s.clock.now().getTime() - before).toBe(200);
+    });
+  });
+
+  it('the fake vendor answers its own list in pages, and moves rows as told', async () => {
+    await on(async (s) => {
+      const read = async (operation: string, input: object) => {
+        const answer = await call(s, operation, input);
+        if (!answer.ok) return { ids: [answer.code], next: null };
+        const { items, next } = answer.output as { items: { id: string }[]; next: string | null };
+        return { ids: items.map((row) => row.id), next };
+      };
+      const one = await read('import_page', people);
+      expect(await read('import_page', { ...people, cursor: one.next })).toMatchObject({
+        ids: ['p4', 'p5', 'p6'],
+      });
+      s.world.expireCursors();
+      expect(await read('import_page', { ...people, cursor: one.next })).toMatchObject({
+        ids: ['http_400'],
+      });
+      s.world.deleteRow('visits', 'v1');
+      const start = { start: 2, limit: 4 };
+      expect(await read('import_page_by_start', start)).toMatchObject({
+        ids: ['v4', 'v5', 'v6', 'v7'],
+      });
+      s.world.deleteRow('files', 'f1');
+      expect(await read('import_files', { start: 0, limit: 2 })).toMatchObject({
+        ids: ['f2', 'f3'],
+      });
+      s.world.change('orders');
+      const orders = { object: 'orders', limit: 3, mark: 'm0-0' };
+      expect(await read('import_page', orders)).toMatchObject({ ids: ['o2', 'o5'] });
+      s.world.expireMarks();
+      expect(await read('import_page', orders)).toMatchObject({ ids: ['http_410'] });
+      s.world.addField('people');
+      const fields = await call(s, 'import_fields', { object: 'people' });
+      expect(fields).toMatchObject({ ok: true, output: { items: [{ key: 'added' }, {}, {}] } });
+    });
+  });
+
+  it('the OAuth fake answers a path it does not know with 404, or by the handler given', async () => {
+    const asked = async (other?: Parameters<typeof startFakeVendor>[0]['other']) => {
+      const vendor = await startFakeVendor({
+        host: 'id.kit.example.test',
+        ...(other && { other }),
+      });
+      try {
+        const url = 'https://id.kit.example.test/v1/people';
+        const policy = { hosts: ['id.kit.example.test'] };
+        const res = await vendor.gate.request({ method: 'GET', url }, policy);
+        const me = await vendor.gate.request(
+          { method: 'GET', url: 'https://id.kit.example.test/api/me' },
+          policy,
+        );
+        return [res.status, Buffer.from(res.body).toString('utf8'), me.status];
+      } finally {
+        await vendor.close();
+      }
+    };
+    expect(await asked()).toEqual([404, '{"error":"not_found"}', 401]);
+    expect(await asked((req) => ({ status: 200, body: req.path }))).toEqual([
+      200,
+      '/v1/people',
+      401,
+    ]);
+  });
+});
