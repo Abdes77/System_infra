@@ -1,0 +1,20 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The first page. The page's samples ask for `count=10`; it names no greatest `count`.",
+  "ctx": {},
+  "input": {
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&state=APPROVED&count=100&start=0",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

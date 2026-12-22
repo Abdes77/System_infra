@@ -1,7 +1,9 @@
 // The object `wire`: the parts that exist, checked by a type and not by stand-ins. An operation
 // is added here when it is built.
 import { accountOf } from './account-of.ts';
+import { getAccount, listAccounts } from './accounts.ts';
 import { constants } from './constants.ts';
+import { listIdentities } from './identities.ts';
 import type { AdsWire, WireManager, WireOperations } from './wire.ts';
 
 type Unfinished = Partial<Omit<AdsWire, 'operations' | 'manager'>> & {
@@ -11,7 +13,7 @@ type Unfinished = Partial<Omit<AdsWire, 'operations' | 'manager'>> & {
 
 export const wire = {
   ...constants,
-  operations: {},
+  operations: { listAccounts, getAccount, listIdentities },
   manager: null,
   leadHook: null,
   accountOf,

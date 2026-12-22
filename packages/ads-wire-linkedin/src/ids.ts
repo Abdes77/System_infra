@@ -1,4 +1,5 @@
 // Ids at our side are bare ('123'); the wire adds and removes the URN prefix (Q41.1007).
+import words from './vendor/words.json' with { type: 'json' };
 
 const DIGITS = /^[0-9]{1,30}$/;
 
@@ -9,6 +10,8 @@ const FORMS = {
   sponsoredCampaign: DIGITS,
   sponsoredCreative: DIGITS,
   organization: DIGITS,
+  /** A brand page. It is read to be left out, never sent. */
+  organizationBrand: DIGITS,
   image: /^[A-Za-z0-9_-]{1,100}$/,
   person: /^[A-Za-z0-9_-]{1,64}$/,
   /** A lead. */
@@ -55,4 +58,13 @@ export function idOf(text: unknown, kind: UrnKind): string | null {
 export function idOrUrn(text: unknown, kind: UrnKind): string | null {
   const plain = decoded(text);
   return plain !== null && FORMS[kind].test(plain) ? plain : idOf(text, kind);
+}
+
+/** The bare id of an organization, from its URN or from the older form of it (Q41.1006). */
+export function organizationIdOf(text: unknown): string | null {
+  const plain = decoded(text);
+  const older = words.legacyOrganizationPrefix;
+  if (plain === null || !plain.startsWith(older)) return idOf(text, 'organization');
+  const id = plain.slice(older.length);
+  return FORMS.organization.test(id) ? id : null;
 }

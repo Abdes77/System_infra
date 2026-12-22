@@ -28,6 +28,23 @@ export function isObject(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x);
 }
 
+/** The rows of a list. An answer without them throws, which `parsing` makes class unknown. */
+export function elementsOf(answer: unknown): unknown[] {
+  if (isObject(answer) && Array.isArray(answer.elements)) return answer.elements;
+  throw new TypeError('The answer has no elements');
+}
+
+/**
+ * New paging (`pageSize`, `pageToken`): `metadata.nextPageToken`; absent, null or empty is null.
+ * Anything else that is no text throws, so a list never ends early in silence.
+ */
+export function nextPageToken(answer: unknown): string | null {
+  const metadata = (isObject(answer) ? answer.metadata : null) ?? {};
+  const token = isObject(metadata) ? (metadata.nextPageToken ?? '') : metadata;
+  if (typeof token !== 'string') throw new TypeError('The token of the next page is no text');
+  return token === '' ? null : token;
+}
+
 /**
  * Old paging (`start`, `count`; page roles, lead forms, leads): the next `start`, or null at the
  * end. LinkedIn may give fewer rows than asked, so its own `paging` decides too.

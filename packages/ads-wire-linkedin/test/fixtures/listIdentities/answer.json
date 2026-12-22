@@ -1,0 +1,67 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Both names of the organization's member, a role that may not advertise, and an organization that comes with two roles.",
+  "ctx": {},
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "role": "ADMINISTRATOR",
+          "organization": "urn:li:organization:2414183",
+          "roleAssignee": "urn:li:person:aBcD12",
+          "state": "APPROVED"
+        },
+        {
+          "role": "DIRECT_SPONSORED_CONTENT_POSTER",
+          "organizationTarget": "urn:li:organization:2414184",
+          "roleAssignee": "urn:li:person:aBcD12",
+          "state": "APPROVED"
+        },
+        {
+          "role": "ANALYST",
+          "organization": "urn:li:organization:2414185",
+          "roleAssignee": "urn:li:person:aBcD12",
+          "state": "APPROVED"
+        },
+        {
+          "role": "DIRECT_SPONSORED_CONTENT_POSTER",
+          "organization": "urn:li:organization:2414183",
+          "roleAssignee": "urn:li:person:aBcD12",
+          "state": "APPROVED"
+        }
+      ],
+      "paging": {
+        "start": 0,
+        "count": 100,
+        "links": []
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "2414183",
+          "name": "2414183",
+          "kind": "organization"
+        },
+        {
+          "id": "2414184",
+          "name": "2414184",
+          "kind": "organization"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}
