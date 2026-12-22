@@ -2,7 +2,13 @@
 // the cells by the condition of design part 40, 14.3. No implementation is measured here.
 import { describe, expect, it } from 'vitest';
 import { assertTable, type ColumnKind } from '../src/index.ts';
-import { FIXTURES, type FixtureColumn, HELD_OUT, toTable } from './fixtures/index.ts';
+import {
+  FIXTURES,
+  type FixtureColumn,
+  type FixtureTable,
+  HELD_OUT,
+  toTable,
+} from './fixtures/index.ts';
 import { TARGETS } from './fixtures/targets.ts';
 
 interface Case {
@@ -18,6 +24,7 @@ const CASES: Case[] = FIXTURES.flatMap((fixture) => {
     cells: rows.flatMap((row) => row[c]?.trim() || []),
   }));
 });
+const GROUPS: FixtureTable['group'][] = ['english', 'swedish', 'mixed'];
 const english = FIXTURES.filter((fixture) => fixture.group === 'english');
 
 // ---- the conditions on the cells
@@ -166,6 +173,9 @@ function checkNumber({ where, expected }: Case, numbers: string[]): void {
   const sign = thousands === ' ' ? '[ \\u00a0]' : `\\${thousands}`;
   const grouped = new RegExp(`^\\d{1,3}(?:${sign}\\d{3})*${fraction}$`);
   expect(mostly(bare, matching(grouped)), where).toBe(true);
+  expect(bare.some(matching(new RegExp(sign))), where).toBe(true);
+  // No cell shows a decimal sign: `.`, as for whole numbers without grouping.
+  if (thousands === ' ' && !bare.some(matching(/[.,]/))) expect(decimal, where).toBe('.');
   // Something settles which sign is which.
   const settled = new RegExp(`${sign}\\d{3}(?:${sign}|\\${decimal})\\d`);
   expect(thousands === ' ' || bare.some(matching(settled)), where).toBe(true);
@@ -224,6 +234,145 @@ describe('the fixture tables', () => {
       expect(expected[columns.indexOf('Name')]?.field, id).toBeNull();
     }
     expect(english.filter(({ type }) => type === null).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('count: tables', () => {
+    expect(FIXTURES.length).toBeGreaterThanOrEqual(60);
+    expect(HELD_OUT.length).toBeGreaterThanOrEqual(20);
+    for (const group of GROUPS) {
+      const inGroup = (fixture: FixtureTable) => fixture.group === group;
+      expect(FIXTURES.filter(inGroup).length, group).toBeGreaterThanOrEqual(20);
+      expect(HELD_OUT.filter(inGroup).length, group).toBeGreaterThanOrEqual(6);
+    }
+    expect(FIXTURES.filter(({ type }) => type === null).length).toBeGreaterThanOrEqual(5);
+    for (const { key } of TARGETS) {
+      const ofType = FIXTURES.filter(({ type }) => type === key);
+      expect(ofType.length, key).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it('count: columns', () => {
+    expect(CASES.length).toBeGreaterThanOrEqual(480);
+  });
+
+  it('count: columns with a field', () => {
+    const withField = (tables: FixtureTable[]) =>
+      tables.flatMap((fixture) => fixture.expect).filter(({ field }) => field !== null).length;
+    expect(withField(FIXTURES)).toBeGreaterThanOrEqual(250);
+    expect(withField(HELD_OUT)).toBeGreaterThanOrEqual(80);
+    for (const group of GROUPS) {
+      const inGroup = FIXTURES.filter((fixture) => fixture.group === group);
+      expect(withField(inGroup), group).toBeGreaterThanOrEqual(70);
+    }
+    for (const [key, least] of [
+      ['person', 60],
+      ['organisation', 60],
+      ['sale', 50],
+    ] as const) {
+      const ofType = FIXTURES.filter(({ type }) => type === key);
+      expect(withField(ofType), key).toBeGreaterThanOrEqual(least);
+    }
+  });
+
+  it('count: fields', () => {
+    for (const { key, fields } of TARGETS) {
+      const expected = FIXTURES.filter(({ type }) => type === key).flatMap((one) => one.expect);
+      for (const field of fields) {
+        if (!field.writable || field.type === 'reference' || field.type === 'user') continue;
+        const times = expected.filter((column) => column.field === field.key).length;
+        expect(times, `${key}.${field.key}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('count: kinds', () => {
+    for (const kind of ['text', ...Object.keys(READS)]) {
+      const times = CASES.filter(({ expected }) => expected.kind === kind).length;
+      expect(times, kind).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('count: formats', () => {
+    // The formats, and the cells of the columns that have them.
+    const formatted = CASES.flatMap(({ expected: { kind, format }, cells }) =>
+      format === undefined ? [] : [{ kind, format, cells }],
+    );
+    type Formatted = (typeof formatted)[number];
+    const has = (what: string, test: (one: Formatted) => boolean) =>
+      expect(formatted.some(test), what).toBe(true);
+    const pattern = (what: string, re: RegExp) =>
+      has(
+        what,
+        ({ format }) => format.dateAlternatives === undefined && re.test(format.date ?? ''),
+      );
+    const shows = (what: string, kinds: ColumnKind[], re: RegExp) =>
+      has(what, ({ kind, cells }) => kinds.includes(kind) && cells.some(matching(re)));
+
+    pattern('day first', /^dd.MM/);
+    pattern('month first', /^MM.dd/);
+    pattern('year first', /^yyyy.MM.dd/);
+    for (const sign of ['/', '.', '-']) {
+      has(`dates with ${sign}`, ({ format }) => (format.date ?? '').split(sign).length === 3);
+    }
+    // Only words that the other language writes in another way.
+    shows('Swedish months', ['date'], /\b(?:maj|okt|oktober|mars|juni|juli|januari|februari)\b/);
+    shows('English months', ['date'], /\b(?:May|Oct|October|March|June|July|January|February)\b/);
+    pattern('a two-digit year', /(?<!y)yy(?!y)/);
+    has('a date with a time', ({ kind }) => kind === 'dateTime');
+    has('an order that cannot be told', ({ format }) => format.dateAlternatives?.length === 2);
+
+    const amounts: ColumnKind[] = ['number', 'money'];
+    for (const sign of ['.', ',']) {
+      has(
+        `decimal ${sign}`,
+        ({ kind, format, cells }) =>
+          amounts.includes(kind) &&
+          format.decimal === sign &&
+          cells.some(matching(new RegExp(`\\${sign}\\d{1,2}(?!\\d)`))),
+      );
+    }
+    for (const sign of [' ', '.', ',']) {
+      has(`grouping by "${sign}"`, ({ format }) => format.thousands === sign);
+    }
+    const open = CASES.filter(
+      ({ expected: { kind, format }, cells }) =>
+        amounts.includes(kind) &&
+        format?.decimal === undefined &&
+        cells.some(matching(/\d,\d{3}(?!\d)/)),
+    );
+    expect(open.length, 'an open comma').toBeGreaterThanOrEqual(1);
+    shows('an ISO code', ['money'], /[A-Z]{3}/);
+    shows('a euro sign', ['money'], /€/);
+    shows('kr', ['money'], /\bkr\b/);
+    for (const separator of [';', '|', ',']) {
+      has(`separator ${separator}`, ({ format }) => format.separator === separator);
+    }
+    for (const [yes, no] of [
+      ['yes', 'no'],
+      ['ja', 'nej'],
+    ]) {
+      has(`${yes} and ${no}`, ({ cells }) =>
+        [yes, no].every((word) => cells.some((cell) => cell.toLowerCase() === word)),
+      );
+    }
+  });
+
+  it('count: full names', () => {
+    // People under a bare `Name` or `Namn`; what is in the column is a full name, so no field.
+    const listsUnder = (header: string) =>
+      FIXTURES.filter(({ type, columns }) => type === 'person' && columns.includes(header));
+    const lists = [...listsUnder('Name'), ...listsUnder('Namn')];
+    expect(lists.length).toBeGreaterThanOrEqual(6);
+    expect(listsUnder('Name').length).toBeGreaterThanOrEqual(3);
+    expect(lists.filter((fixture) => HELD_OUT.includes(fixture)).length).toBeGreaterThanOrEqual(2);
+    for (const { id, columns, expect: expected } of lists) {
+      const c = columns.findIndex((name) => name === 'Name' || name === 'Namn');
+      expect(expected[c]?.field, id).toBeNull();
+    }
+    const swedish = listsUnder('Namn').filter(({ group }) => group === 'swedish');
+    expect(swedish).toHaveLength(3);
+    expect(swedish.filter((fixture) => HELD_OUT.includes(fixture))).toHaveLength(1);
+    expect(swedish.filter(({ columns }) => columns.includes('Företag'))).toHaveLength(1);
   });
 
   it('rows: every table has the shape a reader gives', () => {
