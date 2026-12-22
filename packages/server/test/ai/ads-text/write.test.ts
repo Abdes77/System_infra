@@ -817,6 +817,51 @@ describe('through the adapter with a stubbed provider', () => {
     expect(sent).toHaveLength(1);
   });
 
+  /** As Node's fetch fails: the SDK makes an error of it that has no status. */
+  const noNetwork = () =>
+    new TypeError('fetch failed', {
+      cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+    });
+
+  it('takes a provider that cannot be reached for one that is unavailable', async () => {
+    live();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(noNetwork()));
+    const error = await thrownBy(write());
+    expect(error).toBeInstanceOf(ModelUnavailableError);
+    expect(error).toMatchObject({ reason: 'provider' });
+    expect(heldBy(error)).not.toContain('qz-');
+    expect(used()).toEqual({ ai_requests: 1 });
+  });
+
+  it('keeps the right texts when the provider cannot be reached for a repair', async () => {
+    live();
+    const first = message(JSON.stringify({ texts: [one, wrong] }));
+    const fetching = vi.fn().mockResolvedValueOnce(first).mockRejectedValue(noNetwork());
+    vi.stubGlobal('fetch', fetching);
+    expect(textsOf(await write()).map(({ text }) => text)).toEqual([named(one)]);
+    expect(fetching).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the right texts when the connection breaks inside the answer to a repair', async () => {
+    live();
+    const first = message(JSON.stringify({ texts: [one, wrong] }));
+    const broken = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"id":'));
+          controller.error(
+            new TypeError('terminated', {
+              cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }),
+            }),
+          );
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(first).mockResolvedValue(broken));
+    expect(textsOf(await write()).map(({ text }) => text)).toEqual([named(one)]);
+  });
+
   it('reads a refusal that wrote some text as one', async () => {
     live();
     provider(message('I would rather not', 'refusal'));

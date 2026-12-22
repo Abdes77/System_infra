@@ -8,7 +8,12 @@
 //
 // Like every model call it takes seconds and holds no lock: never call it inside a transaction.
 import type { Actor, TenantDb } from '@erp/db';
-import { type LanguageModelUsage, NoObjectGeneratedError, NoOutputGeneratedError } from 'ai';
+import {
+  APICallError,
+  type LanguageModelUsage,
+  NoObjectGeneratedError,
+  NoOutputGeneratedError,
+} from 'ai';
 import {
   type AiRoute,
   type AskModelInput,
@@ -136,6 +141,14 @@ async function askOnce(
       return {
         kind: 'unavailable',
         error: new ModelUnavailableError('provider', 'model: the provider took too long'),
+      };
+    }
+    // A failure of the network, or a status that is worth another call. The adapter knows these by the
+    // `RetryError` of the SDK, which never comes with `maxRetries: 0`.
+    if (APICallError.isInstance(error) && error.isRetryable) {
+      return {
+        kind: 'unavailable',
+        error: new ModelUnavailableError('provider', 'model: the provider is out of reach'),
       };
     }
     throw withoutContent(error);
