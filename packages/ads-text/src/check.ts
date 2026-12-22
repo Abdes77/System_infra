@@ -67,6 +67,11 @@ const WORD_RULES = ([wordsEn, wordsEs].flat() as WordsRule[]).map((rule) => ({
 }));
 /** The id of a rule for `businessName` alone begins so: `TextRule` has no member for a field. */
 const NAME_RULE = 'style.name.';
+/**
+ * The word rules that a `businessName` is checked for (Q41.309). Not the others: a legal name may
+ * hold a claim ("Best Roofing") or say whom a business serves.
+ */
+const NAME_CODES: ReadonlySet<TextIssueCode> = new Set(['platform_name', 'shocking']);
 
 const isFor = ({ platforms }: { platforms: AdsPlatform[] | 'all' }, platform: AdsPlatform) =>
   platforms === 'all' || platforms.includes(platform);
@@ -137,12 +142,14 @@ const style: LineCheck = ({ field, text }, { platform, capitalWords }) => {
   );
 };
 
-/** Claims. A name is not checked for them: a legal name may hold one ("Best Roofing"). */
+/** Claims and forbidden content. The other fields have every code; a name has `NAME_CODES`. */
 const words: LineCheck = ({ field, text }, { platform, language, categories }) => {
-  if (field === 'businessName') return [];
   const line = foldLine(text);
   return WORD_RULES.filter(
     ({ rule }) =>
+      (field !== 'businessName' || NAME_CODES.has(rule.code)) &&
+      // `political` below refuses the whole text of that category, once.
+      (rule.code !== 'political' || !categories.includes('political')) &&
       isFor(rule, platform) &&
       rule.languages.includes(language) &&
       (rule.categories === 'all' || rule.categories.some((one) => categories.includes(one))),
@@ -229,6 +236,19 @@ const lineCount: TextCheck = ({ lines, lengths }) =>
     return [];
   });
 
+/** "sh*t", "f***": what stands behind the asterisks is not known, so it is taken as a swear word. */
+const HIDDEN_WORD = /(?<![\p{L}*])(?:\p{L}+\*+\p{L}[\p{L}*]*|\p{L}{1,2}\*{2,})/gu;
+const hiddenWord: LineCheck = ({ text }) =>
+  [...text.matchAll(HIDDEN_WORD)].map(({ 0: word, index }) =>
+    coreError('shocking', index, index + word.length, { word }),
+  );
+
+/** Political ads are never written, so a text of that category is refused whatever it says. */
+const political: TextCheck = ({ categories }) =>
+  categories.includes('political')
+    ? [{ ...coreError('political', 0, 0), field: 'businessName', index: 0 }]
+    : [];
+
 const LINE_CHECKS: readonly LineCheck[] = [
   tooLong,
   empty,
@@ -236,8 +256,9 @@ const LINE_CHECKS: readonly LineCheck[] = [
   controlCharacter,
   style,
   words,
+  hiddenWord,
 ];
-const TEXT_CHECKS: readonly TextCheck[] = [lineCount, duplicate];
+const TEXT_CHECKS: readonly TextCheck[] = [lineCount, duplicate, political];
 
 /** By UTF-16 code unit, the same on every machine. */
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

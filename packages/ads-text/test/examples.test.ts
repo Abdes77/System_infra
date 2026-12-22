@@ -29,12 +29,12 @@ import {
 
 /**
  * The codes whose rules are not finished. A bad line of such a code may still pass; every other code
- * may let none through. A code leaves the list with the step that finishes its rules: TADWS06 and
- * TADWS07, which leaves the list empty.
+ * may let none through. All of them are for TADWS07, which leaves the list empty.
  *
  * `superlative_unproven`, `price_unproven` and `number_unproven` have their words since TADWS05, but
  * nothing lifts them yet: a line with a proven claim or an own brand is refused as well, and figures
- * are not seen. TADWS07 builds both.
+ * are not seen. The same holds for `credit_terms_missing` since TADWS06 ("Loans at 9.5%"). TADWS07
+ * builds both.
  */
 const OPEN_CODES: TextIssueCode[] = [
   'phone_in_text',
@@ -42,15 +42,8 @@ const OPEN_CODES: TextIssueCode[] = [
   'superlative_unproven',
   'price_unproven',
   'number_unproven',
-  'health_claim',
-  'personal_attribute',
-  'discrimination',
   'credit_terms_missing',
-  'political',
-  'forbidden_product',
   'other_brand',
-  'platform_name',
-  'shocking',
 ];
 
 const PAIRS: [AdsPlatform, TextKind][] = [

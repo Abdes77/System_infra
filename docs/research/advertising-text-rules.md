@@ -366,3 +366,30 @@ pages to cite" has the platforms' pages. Read on 22 December 2026 (FTC-ads: WebF
 | `words.*.price_unproven.*` | conditions for an offer of something "free", and proof before the ad runs | FTC-ads | yes |
 | `words.*.number_unproven.*` | "The law requires that advertisers have proof before the ad runs." | FTC-ads | yes |
 | `words.*.money_claim.*` | sellers must "be able to substantiate any earnings claims"; G-claims forbids "Get rich quick". That the words are refused also with proof is ours | FTC-ads | yes |
+
+## Restricted categories and forbidden content (`words.en.json`, `words.es.json`)
+
+Opened again on 22 December 2026 for TADWS06: with curl HUD-booklet, HUD-manual, EEOC, CFPB-terms, CFPB-equal,
+L-policy, T-politics, T-shock, T-danger, T-marks, G-shock, G-danger and G-health; with WebFetch FTC-health (its first
+100,000 characters), M-attributes, M-brand, M-shock and M-finance. One list for all platforms, so each rule names
+one page: that of the authority where a law is behind it, else a platform's page that asks for it. All are errors;
+`confirmed: true` means that the page asks for what the rule checks. The page says what is forbidden, the words are
+ours.
+
+| Rule | What the page says | Page | Confirmed |
+| --- | --- | --- | --- |
+| `words.*.health_claim.*` | health benefits "require substantiation in the form of competent and reliable scientific evidence". The checker cannot see such proof, so the claim is refused also when it is listed as proven; that is ours | FTC-health | yes |
+| `words.*.personal_attribute.phrase` | no "Text referencing or alluding to personal attributes"; refused are "Are you bankrupt?" and "Meet other seniors", allowed is "New diabetes treatment available". Only Meta says so; on the other platforms the rule is ours, out of doubt | M-attributes | **no** (not for all) |
+| `words.*.discrimination.group.*`, `.people.*`, `.family.*`, `.children.*`, `.housing.*` | no statement that "indicates a preference, limitation, or discrimination based on race, color, religion, sex, disability, familial status, or national origin". HUD-manual names "adults only", "empty-nesters" and "quiet, mature tenants". The same words are refused for jobs and credit (EEOC, CFPB-equal) | HUD-booklet | yes |
+| `words.*.discrimination.age.*`, `.job.*` | illegal is an advertisement that "shows a preference for or discourages someone"; its examples are "females" and "recent college graduates". The law protects from the age of 40; that words of age are refused for homes too is ours | EEOC | yes |
+| `words.*.discrimination.credit.*` | no statement "in advertising or otherwise" from which a person would believe that a loan would be refused, or be worse, for a prohibited reason. The page does not list the reasons; that income from public assistance is one stands in 12 CFR 1002.2(z), which was not opened | CFPB-equal | yes |
+| `words.*.credit_terms_missing.*` | the down payment, the number and amount of payments, the period of repayment and the finance charge call for the full terms: "Only 5% down", "30-year mortgage". Not a trigger are "regular monthly payments", "no downpayment" and the annual percentage rate alone; the last two are refused all the same, which is ours (Q41.308) | CFPB-terms | yes |
+| `words.*.political.*`, `core.political` | not allowed: "Referencing, promoting, or opposing" officials, candidates and parties, and advocacy about elections, ballot measures and policy. S-politics and L-policy forbid it too; Google and Meta allow it after a verification that nobody here has | T-politics | yes |
+| `words.*.forbidden_product.weapon.*`, `.drug.*` | explosives, guns and their parts, other weapons, recreational drugs, tobacco | G-danger | yes |
+| `words.*.forbidden_product.medicine.*` | "Google doesn't allow the use of prescription drug terms in ad text", with exceptions for certified sellers; so "Botox" and "Ozempic" are refused | G-health | yes |
+| `words.*.forbidden_product.other.*` | prohibited: adult content, gambling, counterfeit goods, fake documents, fortune telling, hacking | L-policy | yes |
+| `words.*.forbidden_product.finance.*` | not allowed: payday loans, short-term loans, bail bonds, binary options, initial coin offerings; crypto only with permission. Credit repair and title loans are not on the page and are ours | M-finance | yes |
+| `words.*.platform_name.*` | Meta allows "limited reference" to Facebook or Instagram to say where the ad leads, and nothing else; T-marks forbids "TikTok Bestseller", L-policy the use of "LinkedIn". No page forbids every platform's name; refusing all is ours | M-brand | **no** (not for all) |
+| `words.*.shocking.*`, `core.shocking` | not allowed: "violent language", "obscene or profane language" with "variations and misspellings", promotions that "suggest you may be in danger" | G-shock | yes |
+
+- `core.shocking` is a word with asterisks among its letters ("sh*t", "f***"). M-profanity says that hidden swear words count.
