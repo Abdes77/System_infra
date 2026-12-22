@@ -1,0 +1,37 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: \"A value of 0 means no spending-cap\". Without a payment method nothing certain is known about paying.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "act_1001",
+      "account_id": "1001",
+      "name": "Example Plumbing",
+      "currency": "USD",
+      "timezone_name": "America/New_York",
+      "account_status": 1,
+      "business": {
+        "id": "2001",
+        "name": "Example"
+      },
+      "spend_cap": "0",
+      "amount_spent": "12345"
+    }
+  },
+  "value": {
+    "accountId": "1001",
+    "managerId": "2001",
+    "name": "Example Plumbing",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "usable": true,
+    "payable": null,
+    "cap": null
+  }
+}

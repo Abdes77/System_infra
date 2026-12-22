@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page shows the read of a lead by its id. adset_id stands on no page, campaign_id only in the text and is_organic only for the file one can download.",
+  "input": {
+    "id": "910000000000001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/910000000000001?fields=id%2Ccreated_time%2Cad_id%2Cadset_id%2Ccampaign_id%2Cform_id%2Cfield_data%2Cis_organic&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

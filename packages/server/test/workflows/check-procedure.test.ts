@@ -14,7 +14,13 @@ import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { workflowCheck } from '../../src/procedures/workflows.ts';
 import type { PublishHolder } from '../../src/workflows/publish-check.ts';
-import { type GrantSet, type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
+import {
+  type GrantSet,
+  type GrantWorkspace,
+  grantWorkspace,
+  pageIdsOf,
+  pageOp,
+} from '../permissions/support.ts';
 import { AMOUNT, COMPANY, DEAL, LIMITED_ROLE, objectOf, STAGE } from '../procedures/support.ts';
 
 const CORE = 'workflows.core';
@@ -293,13 +299,14 @@ describe('workflows.check: the answer', () => {
     expect(issues.length).toBeGreaterThan(0);
   });
 
-  it('is the same with a preview header that shows a wider draft role', async () => {
+  it('is the same with a preview header over a draft with a wider role', async () => {
     await hold(g, ['config.edit.workflows', 'config.publish']);
     await g.discard();
     const step = newId();
     const body = recordBody({ step, fields: [AMOUNT], when: 'amount > 0' });
     const plain = await answered(body);
-    // The draft gives the caller's own role every right on deals and companies.
+    // The draft gives the caller's own role every right on deals and companies, and has a page.
+    const pageId = newId();
     const all = { allow: true };
     const rule = { read: all, create: all, update: all, delete: all };
     await seedDraft([
@@ -308,16 +315,19 @@ describe('workflows.check: the answer', () => {
         id: LIMITED_ROLE,
         body: { name: { en: 'Limited' }, grants: {}, rules: { [DEAL]: rule, [COMPANY]: rule } },
       },
+      pageOp(pageId, 'x_check_page'),
     ]);
     try {
-      // The control: the preview really is in effect and widens the request's policy (companies
-      // can be read with the header, not without), so the equal answers below prove something.
+      // The control: the preview really is in effect (the draft's page is given with the header,
+      // not without). The draft's role widens nothing in it: companies stay unread (§8.3).
       const companies = { typeId: COMPANY };
-      expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
+      expect(await pageIdsOf(g, g.ws.mover)).not.toContain(pageId);
+      expect((await g.call(g.ws.mover, 'records.list', companies)).status).toBe(403);
       for (const value of ['1', 'live']) {
         const headers = { [PREVIEW_HEADER]: value };
         const list = await g.call(g.ws.mover, 'records.list', companies, headers);
-        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
+        expect(await pageIdsOf(g, g.ws.mover, headers), value).toContain(pageId);
+        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(403);
       }
       for (const value of ['1', 'live']) {
         const previewed = await answered(body, { headers: { [PREVIEW_HEADER]: value } });

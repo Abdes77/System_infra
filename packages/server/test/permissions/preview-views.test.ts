@@ -150,7 +150,7 @@ afterAll(async () => {
 });
 
 describe('a preview as roles', () => {
-  it('gives the views of the previewed roles; a read through one naming a field hidden from the previewer is refused', async () => {
+  it('gives the views of the previewed roles the previewer sees too; a read through one naming a field hidden from the previewer is refused', async () => {
     // The mover publishes and holds the limited role (deals without their amount) and views the
     // app as sales, who see the amount.
     await hold(g.roleOf['config.publish'], LIMITED_ROLE);
@@ -161,16 +161,19 @@ describe('a preview as roles', () => {
     const previewed = await resolvedAs(mover(), headers);
     expect(previewed.heldRoleIds).toEqual([ROLE_IDS.sales]);
     const sales = await resolvedAs(g.ws.members.sales);
-    expect(previewed.views).toEqual(sales.views);
-    expect(previewed.views?.map((v) => v.id)).toEqual([V_AMOUNT, V_NAME, V_STAGE, V_SUM]);
+    expect(sales.views?.map((v) => v.id)).toEqual([V_AMOUNT, V_NAME, V_STAGE, V_SUM]);
+    // Of the views of sales, those that name no field hidden from the mover.
+    expect(previewed.views).toEqual(
+      sales.views?.filter((v) => v.id === V_NAME || v.id === V_STAGE),
+    );
 
-    // The records calls of those views, as the browser makes them in this preview.
+    // The records calls of the other two are refused if the browser made them in this preview.
     refusedUnknownField(
-      await g.call(mover(), 'records.list', listOf(viewOf(previewed, V_AMOUNT)), headers),
+      await g.call(mover(), 'records.list', listOf(viewOf(sales, V_AMOUNT)), headers),
       'list through the amount view',
     );
     refusedUnknownField(
-      await g.call(mover(), 'records.totals', totalsOf(viewOf(previewed, V_SUM)), headers),
+      await g.call(mover(), 'records.totals', totalsOf(viewOf(sales, V_SUM)), headers),
       'totals through the sum view',
     );
     // A view that names only what the previewer sees reads, without the amount.
@@ -180,12 +183,12 @@ describe('a preview as roles', () => {
     expect(names.rows.map((r) => r.id)).toContain(amountDeal.id);
     expect(JSON.stringify(names.rows)).not.toContain(AMOUNT);
 
-    // Control: the admin, who sees the amount, previewing as sales reads through the same view.
+    // Control: the admin, who sees the amount, previewing as sales gets all four views and reads
+    // through the same one.
+    const adminView = await resolvedAs(admin(), headers);
+    expect(adminView.views).toEqual(sales.views);
     const asAdmin = await ok<{ rows: Row[] }>(
-      g.call(admin(), 'records.list', listOf(viewOf(previewed, V_AMOUNT)), {
-        ...READ_ONLY,
-        ...asRoles(ROLE_IDS.sales),
-      }),
+      g.call(admin(), 'records.list', listOf(viewOf(adminView, V_AMOUNT)), headers),
     );
     expect(asAdmin.rows.find((r) => r.id === amountDeal.id)?.values[AMOUNT]).toEqual({
       amount: 900,
@@ -195,7 +198,7 @@ describe('a preview as roles', () => {
 });
 
 describe('a pages and a full preview of a draft that changes views and a role', () => {
-  it('gives the published views to a pages preview and the draft views, by the draft policy, to a full one', async () => {
+  it('gives the published views to a pages preview and the draft views, by the published policy, to a full one', async () => {
     // The draft: the limited role sees the amount but no longer the stage, the name view is
     // renamed, a view and a page are added.
     await g.discard();
@@ -263,24 +266,23 @@ describe('a pages and a full preview of a draft that changes views and a role', 
       // Its records follow the published policy: the stage view reads, the amount stays hidden.
       await ok(g.call(mover(), 'records.list', listOf(viewOf(pages, V_STAGE)), READ_ONLY));
 
-      // `full` (a publisher): the draft's views, judged with the draft's limited role.
+      // `full` (a publisher): the draft's views, judged with the published limited role.
       await hold(g.roleOf['config.publish'], LIMITED_ROLE);
       const full = await resolvedAs(mover(), READ_ONLY);
       expect(full.pages.map((p) => p.id)).toContain(DRAFT_PAGE);
-      expect(full.views?.map((v) => v.id)).toEqual([V_AMOUNT, V_DRAFT, V_NAME, V_SUM]);
+      expect(full.views?.map((v) => v.id)).toEqual([V_DRAFT, V_NAME, V_STAGE]);
       expect(viewOf(full, V_NAME).name).toEqual({ en: 'Draft name' });
-      // Its reads follow the same draft policy: the amount view reads with the amount, and the
-      // published stage view, which the draft no longer gives, is refused.
-      const amounts = await ok<{ rows: Row[] }>(
-        g.call(mover(), 'records.list', listOf(viewOf(full, V_AMOUNT)), READ_ONLY),
+      // Its reads follow the same published policy: the stage view reads, without the amount, and
+      // the amount view, which only the draft's limited role would give, is refused.
+      const stages = await ok<{ rows: Row[] }>(
+        g.call(mover(), 'records.list', listOf(viewOf(full, V_STAGE)), READ_ONLY),
       );
-      expect(amounts.rows.find((r) => r.id === amountDeal.id)?.values[AMOUNT]).toEqual({
-        amount: 900,
-        currency: 'EUR',
-      });
+      expect(stages.rows.map((r) => r.id)).toContain(amountDeal.id);
+      expect(JSON.stringify(stages.rows)).not.toContain(AMOUNT);
+      const amountView = viewOf(await resolvedAs(admin()), V_AMOUNT);
       refusedUnknownField(
-        await g.call(mover(), 'records.list', listOf(viewOf(published, V_STAGE)), READ_ONLY),
-        'the stage view in the full preview',
+        await g.call(mover(), 'records.list', listOf(amountView), READ_ONLY),
+        'the amount view in the full preview',
       );
       // Outside the preview nothing of the draft counts.
       expect((await resolvedAs(mover())).views).toEqual(published.views);

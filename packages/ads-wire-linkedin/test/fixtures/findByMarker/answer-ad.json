@@ -1,0 +1,63 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A list never has the landing address, so an ad is found by its name; one without a name is not ours.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "parentId": "140000001",
+    "marker": "ef56",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "metadata": {},
+      "elements": [
+        {
+          "id": "urn:li:sponsoredCreative:120000002",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaign": "urn:li:sponsoredCampaign:140000001",
+          "intendedStatus": "ACTIVE"
+        },
+        {
+          "id": "urn:li:sponsoredCreative:120000001",
+          "name": "Text 1 [ef56]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaign": "urn:li:sponsoredCampaign:140000001",
+          "intendedStatus": "ACTIVE",
+          "review": {
+            "status": "PENDING"
+          },
+          "servingHoldReasons": ["UNDER_REVIEW"]
+        }
+      ]
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "120000001",
+          "parentId": "140000001",
+          "name": "Text 1 [ef56]",
+          "status": "active",
+          "review": "pending",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}
