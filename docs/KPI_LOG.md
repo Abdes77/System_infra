@@ -928,3 +928,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TS9AS06 | KR2 | main p50 10089.8 ms; reporting p50 9527.8 ms; -6 % | recorded; target at most 20 % slower: met |
 | 2026-12-18 | TS9AS06 | KR2 | main p50 9146.3 ms; reporting p50 8815.4 ms; -4 % | recorded; target at most 20 % slower: met |
 | 2026-12-18 | TS9AS06 | KR2 | main p50 8875.3 ms; reporting p50 8519.2 ms; -4 % | recorded; target at most 20 % slower: met |
+| 2026-12-18 | TS9AS07 | KR2 | main p50 7911.1 ms; reporting p50 7920 ms; 0 % | recorded; target at most 20 % slower: met |
+| 2026-12-22 | TS9AS07 | KR2 | main p50 10162.6 ms; reporting p50 9893.8 ms; -3 % | recorded; target at most 20 % slower: met |
