@@ -355,8 +355,9 @@ describe('groups', () => {
     fake.seen = [];
     const removal = writes(await replay(changed));
     expect(removal).toHaveLength(1);
+    // Entra ID removes with path "members" and the members as the value
     expect(removal[0]?.body?.Operations).toEqual([
-      { op: 'Remove', path: `members[value eq "${ada}"]` },
+      { op: 'Remove', path: 'members', value: [{ value: ada }] },
     ]);
     expect(group?.members).toEqual([{ value: grace }]);
     fake.seen = [];
@@ -368,15 +369,41 @@ describe('groups', () => {
     // Okta
     fake.seen = [];
     const oktaRemoval = writes(await replay(changed, { style: 'okta' }));
+    // Okta removes one member per operation with a filter path and no value
     expect(oktaRemoval[0]?.body?.Operations).toEqual([
-      { op: 'remove', path: 'members', value: [{ value: ada }] },
+      { op: 'remove', path: `members[value eq "${ada}"]` },
     ]);
+    expect(group?.members).toEqual([{ value: grace }]);
     fake.seen = [];
     const oktaAdd = writes(await replay(sample, { style: 'okta' }));
     expect(oktaAdd[0]?.body?.Operations).toEqual([
       { op: 'add', path: 'members', value: [{ value: ada }] },
     ]);
     expect(group?.members).toHaveLength(2);
+  });
+
+  it('removes several members: Entra ID in one operation with a list, Okta one filter path per member', async () => {
+    await replay(sample);
+    const [group] = [...fake.groups.values()];
+    const ada = user('ada@corp.example.test').id;
+    const grace = user('grace@corp.example.test').id;
+    const emptied = { users: sample.users, groups: [{ ...sample.groups[0], members: [] }] };
+    fake.seen = [];
+    const entra = writes(await replay(emptied));
+    expect(entra.map((r) => r.body?.Operations)).toEqual([
+      [{ op: 'Remove', path: 'members', value: [{ value: ada }, { value: grace }] }],
+    ]);
+    expect(group?.members).toEqual([]);
+    await replay(sample);
+    fake.seen = [];
+    const okta = writes(await replay(emptied, { style: 'okta' }));
+    expect(okta.map((r) => r.body?.Operations)).toEqual([
+      [
+        { op: 'remove', path: `members[value eq "${ada}"]` },
+        { op: 'remove', path: `members[value eq "${grace}"]` },
+      ],
+    ]);
+    expect(group?.members).toEqual([]);
   });
 
   it('removes a deactivated-by-absence user from its groups first, and deletes groups the file drops', async () => {

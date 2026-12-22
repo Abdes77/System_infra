@@ -40,6 +40,8 @@ const GROUP_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:Group';
 const PATCH_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
 const PAGE = 100;
 
+/** A resource id as one path segment. */
+const enc = (id) => encodeURIComponent(String(id));
 const lower = (value) => String(value ?? '').toLowerCase();
 const present = (value) => value !== undefined && value !== null && value !== '';
 
@@ -155,19 +157,23 @@ function userPatch(style, changes) {
   );
 }
 
+/** A SCIM filter string literal (RFC 7644 3.4.2.2: a JSON string). */
+const filterString = (value) => JSON.stringify(String(value));
+
+/**
+ * The PATCH body that adds or removes group members. Both vendors add with `path: "members"` and
+ * a list value. Entra ID removes the same way (`{"op":"Remove","path":"members","value":[{"value":
+ * id}]}`); Okta removes one member per operation with a filter path and no value
+ * (`{"op":"remove","path":"members[value eq \"id\"]"}`).
+ */
 function memberPatch(style, op, ids) {
+  const list = ids.map((value) => ({ value }));
+  if (op === 'add')
+    return patchBody([{ op: style === 'okta' ? 'add' : 'Add', path: 'members', value: list }]);
   const operations =
-    op === 'add'
-      ? [
-          {
-            op: style === 'okta' ? 'add' : 'Add',
-            path: 'members',
-            value: ids.map((value) => ({ value })),
-          },
-        ]
-      : style === 'okta'
-        ? [{ op: 'remove', path: 'members', value: ids.map((value) => ({ value })) }]
-        : ids.map((id) => ({ op: 'Remove', path: `members[value eq "${id}"]` }));
+    style === 'okta'
+      ? ids.map((id) => ({ op: 'remove', path: `members[value eq ${filterString(id)}]` }))
+      : [{ op: 'Remove', path: 'members', value: list }];
   return patchBody(operations);
 }
 
@@ -252,7 +258,7 @@ export async function replayDirectory({
     idOf.set(lower(user.userName), resource.id);
     const changes = changesOf(user, resource);
     if (Object.keys(changes).length > 0)
-      await call('PATCH', `/Users/${resource.id}`, userPatch(style, changes));
+      await call('PATCH', `/Users/${enc(resource.id)}`, userPatch(style, changes));
   }
 
   // ---------- groups ----------
@@ -279,21 +285,21 @@ export async function replayDirectory({
     const toAdd = ids.filter((id) => !current.includes(id));
     const toRemove = current.filter((id) => !ids.includes(id));
     if (toAdd.length > 0)
-      await call('PATCH', `/Groups/${resource.id}`, memberPatch(style, 'add', toAdd));
+      await call('PATCH', `/Groups/${enc(resource.id)}`, memberPatch(style, 'add', toAdd));
     if (toRemove.length > 0)
-      await call('PATCH', `/Groups/${resource.id}`, memberPatch(style, 'remove', toRemove));
+      await call('PATCH', `/Groups/${enc(resource.id)}`, memberPatch(style, 'remove', toRemove));
   }
   for (const resource of serverGroups) {
-    if (!keptGroups.has(resource)) await call('DELETE', `/Groups/${resource.id}`);
+    if (!keptGroups.has(resource)) await call('DELETE', `/Groups/${enc(resource.id)}`);
   }
 
   // ---------- users the file no longer lists ----------
   for (const resource of serverUsers) {
     if (matched.has(resource)) continue;
     if (remove === 'delete') {
-      await call('DELETE', `/Users/${resource.id}`);
+      await call('DELETE', `/Users/${enc(resource.id)}`);
     } else if ((resource.active ?? true) !== false) {
-      await call('PATCH', `/Users/${resource.id}`, userPatch(style, { active: false }));
+      await call('PATCH', `/Users/${enc(resource.id)}`, userPatch(style, { active: false }));
     }
   }
   return requests;
