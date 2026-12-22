@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T12:14:03Z",
   "runner": "01Mqro95gP4B5JzgWEUWapHv",
   "lean": true,
-  "current": {
-    "id": "TIMPAS01A",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bc71ca0b8b2234c5d5c629b85054166469aaf2e1",
-    "issued": false,
-    "issued_at": "2026-12-22T21:19:13Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPAS01": {
       "status": "todo",
@@ -57,9 +48,13 @@
       "attempts": 0
     },
     "TIMPAS01A": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-22T21:57:56Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
