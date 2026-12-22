@@ -87,6 +87,7 @@ export {
 } from './store.ts';
 export { connectorText } from './text.ts';
 export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
+export { googleAds } from './types/google-ads.ts';
 export {
   buildUrl,
   convertOutput,
@@ -97,4 +98,8 @@ export {
   readDeclared,
   readPointer,
 } from './types/http.ts';
+export { linkedinAds } from './types/linkedin-ads.ts';
+export { metaAds } from './types/meta-ads.ts';
+export { microsoftAds } from './types/microsoft-ads.ts';
 export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';
+export { tiktokAds } from './types/tiktok-ads.ts';

@@ -72,6 +72,12 @@ describe('connectorTypes.list', () => {
       expect(slack?.operations).toEqual([
         { key: 'post_message', labelKey: 'connectors:slack.operations.post_message.label' },
       ]);
+      for (const platform of ['google', 'meta', 'microsoft', 'tiktok', 'linkedin']) {
+        const ads = types.find((t) => t.key === `${platform}_ads`);
+        expect(ads?.feature).toBe(`advertising.${platform}`);
+        expect(ads?.operations).toEqual([]);
+        expect(ads?.hosts).toHaveProperty('fixed');
+      }
       for (const t of types) expect(t.nameKey).toMatch(/^connectors:/);
 
       const json = JSON.stringify(res.data);

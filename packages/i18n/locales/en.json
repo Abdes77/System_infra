@@ -2364,6 +2364,22 @@
         }
       }
     },
+    "google_ads": {
+      "name": "Google Ads"
+    },
+    "meta_ads": {
+      "name": "Meta Ads"
+    },
+    "microsoft_ads": {
+      "name": "Microsoft Advertising",
+      "secondFactor": "Microsoft asks you for a second sign-in factor when you connect. You give it on Microsoft's page."
+    },
+    "tiktok_ads": {
+      "name": "TikTok Ads"
+    },
+    "linkedin_ads": {
+      "name": "LinkedIn Ads"
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

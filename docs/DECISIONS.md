@@ -5317,3 +5317,10 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS04: `vendorCode` ends at `readTokenAnswer`: the finish neither shows, stores nor logs it, because the brief lets the finish answer `oauth_vendor_error` as today.
 - TADHS04: the app secret of the JSON body is not handed to the gate as a secret, as for `clientAuth: 'body'`: the gate records no body, and only the token, scope numbers and digit-only ids are read of the answer.
 - TADHS04: the fixtures of the three refusals join the code and message of TikTok's page "Return codes" with the envelope of its page "HTTP Status Codes", for no page prints a refusal of the token call; each says so.
+- TADHS05: `ADS_MICROSOFT_DEVELOPER_TOKEN` does not stop a Microsoft sign-in: the token request has no place for it and only sending needs it, so `platformAvailable` names it while `connections.oauth.start` answers the address; "each missing variable gives `oauth_not_configured`" holds for the variables of a sign-in (id, secret, Meta's configuration id).
+- TADHS05: `platformAvailable` counts a blank variable as missing, as `oauthClient` does; a platform it does not hold (`amazon`, or a name such as `constructor`) is `not_built`.
+- TADHS05: `platforms.ts` writes the download host of Microsoft as the text `*.blob.core.windows.net` of the spec; what `*` matches is decided where a request is checked (TADHS12).
+- TADHS05: the test plans of `packages/server` leave the seven `advertising.*` keys off (`testing.ts`, `test/billing/support.ts`), as for every key added later.
+- TADHS05: `ads-fake.ts` answers only the registered connectors; its own copy of the sign-in table went, and `ads-connectors.test.ts` holds the table of the spec instead, written apart from the code.
+- TADHS05: the hosts and operations cells of the admin app's Connectors page wrap: with the long host names of the advertising connectors the table scrolled sideways and the accessibility scan of `e2e/admin/connectors.spec.ts` failed.
+- TADHS05: Microsoft's second-factor sentence is the key `connectors:microsoft_ads.secondFactor`; no screen shows it yet (builder rule 16).

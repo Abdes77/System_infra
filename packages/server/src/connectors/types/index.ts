@@ -4,6 +4,11 @@
 import './http.ts';
 import './slack.ts';
 import './calendly.ts';
+import './google-ads.ts';
+import './meta-ads.ts';
+import './microsoft-ads.ts';
+import './tiktok-ads.ts';
+import './linkedin-ads.ts';
 
 export {
   type ConnectionView,
