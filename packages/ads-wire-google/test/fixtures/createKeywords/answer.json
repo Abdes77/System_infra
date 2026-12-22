@@ -13,7 +13,7 @@
         "match": "exact"
       },
       {
-        "text": "roof repair!",
+        "text": "roof repair near me",
         "match": "phrase"
       },
       {
@@ -49,7 +49,7 @@
         "error": null
       },
       {
-        "text": "roof repair!",
+        "text": "roof repair near me",
         "id": "222~556",
         "error": null
       },

@@ -6,7 +6,7 @@
   "context": {},
   "input": {
     "campaignId": "111~777~S",
-    "texts": ["jobs", "free!", "second hand"]
+    "texts": ["jobs", "free", "second hand"]
   },
   "status": 200,
   "headers": {
@@ -34,7 +34,7 @@
         "error": null
       },
       {
-        "text": "free!",
+        "text": "free",
         "error": null
       },
       {
