@@ -17,6 +17,8 @@ export interface ListField {
   /** Undefined for a system field: its label comes from the catalog. */
   name?: Readonly<Record<string, string>>;
   system: boolean;
+  /** A field only the draft has (a preview): shown empty, never sorted or filtered by. */
+  unpublished?: true;
 }
 
 /** The field a column names, or `undefined` when the type has no such field (or hides it). */
@@ -26,25 +28,41 @@ export function fieldOf(type: ResolvedRecordType, ref: string): ListField | unde
   }
   const f: ResolvedField | undefined = type.fields.find((x) => x.id === ref);
   if (!f) return undefined;
-  return { ref, system: false, name: f.name, field: f };
+  return {
+    ref,
+    system: false,
+    name: f.name,
+    field: f,
+    ...(f.unpublished ? { unpublished: true } : {}),
+  };
 }
 
-/** The fields the user may filter on: every field of the type the user sees. */
+/**
+ * The fields the user may filter on: every field of the type the user sees, without those only
+ * the draft has (a preview).
+ */
 export function filterableFields(type: ResolvedRecordType): ListField[] {
-  return type.fields.map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
+  return type.fields
+    .filter((f) => !f.unpublished)
+    .map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
 }
 
 /**
  * The sort a list asks the record store for: the entries whose field the type has, in their
- * order. A stored sort may name a field that is gone, one hidden from the user, or no field at
- * all; the record store refuses a sort on a field it does not know. The list block reads with
+ * order. A stored sort may name a field that is gone, one hidden from the user, one only the
+ * draft has (a preview), or no field at all; the record store refuses a sort on a field it does
+ * not know. The list block reads with
  * this sort and the prefetch of a page (`@erp/runtime`) warms the same query, so both use it.
  */
 export function knownSort(type: ResolvedRecordType, sort: readonly RecordSort[]): RecordSort[] {
-  return sort.filter((s) => fieldOf(type, s.field) !== undefined);
+  return sort.filter((s) => {
+    const field = fieldOf(type, s.field);
+    return field !== undefined && !field.unpublished;
+  });
 }
 
 export function isSortable(field: ListField): boolean {
+  if (field.unpublished) return false;
   return field.ref === 'id' || FIELD_TYPES[field.field.type].sortable;
 }
 

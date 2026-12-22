@@ -1,9 +1,10 @@
 # Part 40, moving over time (tracks TIMPD*) and learned profiles (tracks TIMPL*)
 
 The detailed design of two tracks of `docs/design/part-40.md` section 5 ("the part design"). It
-builds on `docs/design/part-40-core.md` ("the core") as repaired by its independent review
-(`docs/design/part-40-core-review.md`, `be69d02a`), and on `docs/design/part-40-sources.md` ("the
-sources design", `e7dbefe7`, with its review at `54c24965`). Checked against `main` at
+builds on `docs/design/part-40-core.md` ("the core", as reviewed: `faa835cf` of
+`claude/part-40-review-core`) and on `docs/design/part-40-sources.md` ("the sources design", as
+reviewed: `54c24965` of `claude/part-40-review-sources`). Reviewed independently:
+`docs/design/part-40-changes-review.md`. Checked against `main` at
 `25c73fd5`, which holds T06C. Specs: `autobuild/specs/TIMPDW`, `TIMPD1`, `TIMPD2`, `TIMPD`,
 `TIMPL1` and `TIMPL`. Requirement ids `Q40.600` to `Q40.699`; migrations tenant `4040` to `4049`,
 platform `4030` to `4039`.
@@ -46,7 +47,7 @@ schedules. Read against the core, neither can carry it:
 What TIMPD **uses** of T09F: its rules and words, so that people meet one behaviour (none creates,
 one updates, two is `ambiguous_match`; the grant `config.edit.workflows` to make the platform call
 outside on a schedule), and, once T09F is in `main`, one entry in the registry of D17 that says a
-connection is used by a scheduled import. Whichever of the two merges second adds that entry. What
+connection is used by a scheduled import. TIMPDW, which lands after T09F, adds that entry. What
 TIMPD **never builds**: the match branch, `import_schedules`, `connectorRows`, matching for
 `records.importStart`. The writer still has no matcher of part 40 (M7): it gets ids.
 Before T09F is in `main`: everything in this document. Rejected: passing T09F's match field for
@@ -141,12 +142,17 @@ points at it; the others are not touched, not even read again. Rows of the sourc
 of **one** record here: all of them are held as `several_rows`, because an address such as
 `info@` often stands on four people. Rows of the source that share a key nobody has here create
 one record each, counted as `sameKeyInSource`. A record that already has a link of the same object
-of this project is no holder for another row of that object.
+of this project is no candidate for another row of that object. It still counts as a holder: when a
+key has two or more holders and at least one of them is free, the row is `ambiguous_match` with the
+free ones as candidates. Otherwise the one person typed in by hand who shares `info@` with imported
+colleagues would get the next colleague's data. When every holder is taken, the row is new.
 
 *A file without ids is the exception.* There a row's key is made from its content (core C12), so a
 corrected row in a newer file has a new key and no link, and the rule above would double its record.
 For an object without `sourceId`, a record counts as taken only when the row it is linked to is in
-the staging of this run. Otherwise it is a holder: the link moves to the new key and keeps its bases,
+the staging of this run. This holds only for a run that staged the whole object from the file; in a
+run of decisions (D15), which stages held rows alone, every linked record is taken. A record that is
+not taken by this rule is a holder: the link moves to the new key and keeps its bases,
 so D5 judges the row like any changed one. Without a match field nothing changes: a corrected row is
 new, and the preview says so.
 
@@ -158,7 +164,11 @@ hexadecimal characters of the SHA-256 over project id, field id and the stored f
 value. It tells "changed" on both sides without keeping a value. Rejected: the record's history
 (records.md §6.13): after the intake writes one field, "changed here since the last write" is lost
 for the others, and a person's work would be overwritten at the next change there; keeping the
-values (a second copy of the customer's data). A link from before TIMPD2 has no hashes and follows
+values (a second copy of the customer's data). A hash of a phone number or a yes can be guessed by
+trying, so a hash is treated as personal data: `field_hashes` and `content_hash` are set to null
+together with the raw rows (D18). Once a link has `field_hashes`, `content_hash` is no shortcut to
+`unchanged` any more: a decision or an open question would be passed over. A link from before TIMPD2
+has no hashes and follows
 the rows "without a base".
 
 **D9. Holders are found by reading the type once, not by asking per row.** The app's own store can
@@ -166,7 +176,8 @@ look up an indexed field, but the e-mail field of the template is not indexed, p
 stored as typed, and 10,000 lookups are slow. So the preview has a phase `holders` between `keys`
 and `check`: when an object has a row without a link and a field match, it reads all records of that
 type with `store.list` of the person's store (sorted by id, 200 a page) and writes
-`intake_match_keys`: record id and the hash of the key, no value. A holder found there is read
+`intake_match_keys`: record id and the hash of the key, no value. The preview's last phase empties the
+table again, 20,000 rows a commit. A holder found there is read
 again with `getMany` before it is used, and its key compared again, so a changed, deleted or hidden
 record is no holder. Because of this the issue `match_field_not_indexed` of `planIssues` is
 dropped by the server's `checkPlan`. Records the person cannot read are never found and never
@@ -183,14 +194,19 @@ would be overwritten, seconds to minutes later. TIMPDW lets a stored line of an 
 `version`; the job then passes it as `expectedVersion`. The store merges when other fields were
 changed since and refuses when the same field was (§6.9). A refused row (`conflict`) is
 decided again with the next batch, at most 3 times, then held. A line with `version` whose record is
-gone is refused (`not_found`) and never creates one. `records.importStart` writes no such member, so
-nothing changes for it. It closes the window the core
-states in C11: with `intake.matching` on, `changed_during` stays 0. This changes about ten lines in `procedures/csv-import.ts` and
+gone is refused (`not_found`) and never creates one; a line with `version` and no id, or in an import
+of mode `create`, is `invalid_row`. `records.importStart` writes no such member, so
+nothing changes for it. It closes the window the core states in C11: with `intake.matching` on,
+`changed_during` stays 0. This changes about ten lines in `procedures/csv-import.ts` and
 `jobs/records-import.ts`: T06C is merged, no unmerged branch changes either file on 21 December
-2026, and T09F, which will add its branch there, merges with added lines.
+2026. Chain B builds T09F since 22 December, and its steps S06 to S08 add its match branch to both
+files: TIMPDW lands after it, with added lines beside T09F's unchanged code.
 
 *Fields that stay.* A batch has one header (core C2). For a field a row does not change, its cell
-is the value of the version it was decided on: the store then sees no change of it. If that value
+is the value of the version it was decided on. The store compares a sent value with the one stored
+now, not with the one of that version (`mergePlan`, `packages/records/src/store/merge.ts`): when a
+person changed that field meanwhile, the row is refused as `conflict` and decided again. So such a
+cell never overwrites an edit, and without `version` it would overwrite every one. If that value
 does not come back from T06C's own `readRow` as it is stored, or the type would refuse it today (an
 option that no longer exists), the row goes into a batch whose header leaves that column out.
 
@@ -205,7 +221,7 @@ project with a connection has a watch; a project of files gets its changes by a 
 section 3).
 
 It ends by itself: `ends_at` is 90 days after the start, with a notice 7 days before; the person
-may move it by up to 90 days as often as they like. Otherwise a forgotten trial would read a
+may move it as often as they like, never to more than 90 days from that day. Otherwise a forgotten trial would read a
 company's old system for years.
 
 **D12. A run of changes is the core's run, chained.** One run of kind `changes` passes the phases
@@ -219,6 +235,10 @@ the same preview rules hold. Three modes (`intake_runs.mode`):
 | `full` | every object; unchanged rows are not staged but their links are marked as seen | once a week by the watch, and when columns changed or a mark expired; the only way to see deletions where the vendor does not tell them |
 | `last` | every object, every row staged | the cut-over (D16) |
 
+`phase` belongs to the core's jobs (`keys`, `check`, `sum` and so on), so the phase of the chain is a
+column of its own, `intake_runs.stage`. The core lets the sweep and `runs.cancel` find a run's topic by
+its kind; for kind `changes` they ask `topicOf(run)` of `intake/next.ts`, which goes by `stage`.
+
 *The mark.* `since` of the next read is the start of the last run that ended with everything written
 or held, less five minutes (sources design section 4). It moves only in the commit that ends such a
 run, in `intake_watches.marks`. While a run reads, its position is in `intake_runs.progress`
@@ -227,8 +247,8 @@ again.
 
 *Before the first page.* `beginObject` empties staging, and `settleRun` needs staging for the
 hashes of a link and for holds. So a run of changes calls `settleRun` for every ended run of the
-project with rows not settled, before anything is emptied. Where staging was already gone, the link
-has no bases: that record is judged as in lines 7 to 9 of D5, and nothing typed here is lost.
+project with rows not settled, before anything is emptied. Where staging was already gone, the
+bases stay as they were (5.2), and nothing typed here is lost.
 
 *A value that was not taken.* When a field could not be read, needs an option that is not here, or
 its row was refused, the link's `source_changed_at` is not moved. A `full` read then stages that row
@@ -243,13 +263,13 @@ cannot be watched.
 they loaded the first time and again when they started the watch. Under the same plan these go
 through unseen:
 
-- a new row becomes a record (also: a row with exactly one holder by a field that is no name gets
-  its link and fills empty fields);
+- a new row without a holder becomes a record;
 - a field changed there and not here is taken, also when it was emptied;
 - a contradiction for which the plan says `source` or `here`.
 
-These wait as holds, and the rest of the run goes on: a contradiction with `ask`; `ambiguous_match`,
-`several_rows`, `suggested`; a deletion in the source (D14); a row that could not be written
+These wait as holds, and the rest of the run goes on: a contradiction with `ask`; a first match by any
+field (held as `suggested`, whatever the field); `ambiguous_match`, `several_rows`, `suggested`; a
+deletion in the source (D14); a row that could not be written
 (reason `retry`: a reference that is not here yet, a refusal of the store).
 
 These stop the whole run at the *gate*, before anything is written, and the watch waits
@@ -258,27 +278,42 @@ These stop the whole run at the *gate*, before anything is written, and the watc
 | Reason | Rule |
 | --- | --- |
 | `many_updates` | more than 200 records and more than a quarter of the object's links would change |
-| `many_cleared` | more than 50 values and more than a tenth of all values to write would be emptied |
+| `many_cleared` | more than 50 values and more than a tenth of all values to write would be emptied; or at least 10 values and more than half of them |
 | `many_new` | more than 500 new records and more than a quarter of the object's links |
 | `many_problems` | more than 50 rows and more than a fifth of the rows have a problem |
 | `many_questions` | the project would have more than 20,000 open holds; `load.start` refuses the same way (`too_many_questions`), and the person sets `wins` or another match field first |
 | `plan_changed` | the plan has an error now (a column is gone, a field here was removed, a right was lost), or was saved after the watch was started or confirmed |
+| `quota_exceeded` | the new records do not fit `records.count` (`checkQuota`, as `load.start` asks it) |
 | `needs_new` | a new field, type or option is needed that was not needed before; the unknown value alone is an issue of its row and its base stays |
 
-A vendor's fault often looks like "everything is empty now"; a person sees such a run before it does
-harm. The run's preview is then the project's preview: `load.start` with it applies it, and the
-watch goes on. `changes.resume` drops it instead.
+A first match waits because the old system may be fed by strangers: whoever fills in a public form
+there with a customer's address would else get a link to that customer's record, fill its empty fields
+(a phone number, a bank account) and go on changing them, with nobody looking. In a preview a person
+sees matches before they load; here nobody does.
 
-**D14. Something was deleted there.** Known from the vendor (`deleted` of a page) or from a `full`
-read that reached its end: a link whose id was not seen. An id that comes both as deleted and as a
-row in one run is a row (TIMPVW, Q40.340). Never guessed from a `delta`, and never for an object
-without `sourceId`, where a changed row looks like a missing one. A deletion is
+The counts given to `judgeRun` are those of this run plus what runs of this watch applied unseen in the
+last 24 hours; hourly runs would else each stay just under the limits. `quota_exceeded`, `plan_changed`,
+`needs_new` and `many_questions` are asked by the job, not by `judgeRun`.
+
+A vendor's fault often looks like "everything is empty now"; a person sees such a run before it does
+harm. The run's preview is then the project's preview: `load.start` with it applies it. The commit
+that ends that load takes the marks from the stopped run's `progress` and the loaded plan's version into
+the watch, sets it `active` and arms it. `changes.resume` drops it instead.
+
+**D14. Something was deleted there.** Known from the vendor (the ids the collector kept in
+`intake_source_info`, kind `deleted`, with this
+run's id) or from a `full`
+read that reached its end: a link whose id was not seen. Never guessed from a `delta`, and never for an object
+without `sourceId`, where a changed row looks like a missing one. It is judged after the object was
+read to its end: an id that also came as a row in the run is a row (a contact moved between folders is
+reported as both). A deletion is
 never followed unseen, whatever the plan says: rights narrowed in the old system look the same as
 deletions, and a deleted record cannot be brought back in our store. The link gets `gone_at`, and a
 hold `gone` waits, unless the project's `onGone` is `keep` (then it is only counted). The person
 decides: keep the record (nothing changes, never asked again) or remove it. Removing goes through the
 store with the person's rights, at the version that was shown, and only when no live record points
-at it (`isPointedAt`, core 5.6); else it stays with the reason. The answer says before that it
+at it (`isPointedAt`, core 5.6); else it stays with the reason. `remove` takes named items only, at
+most 200 a call, never "all of a kind". The answer says before that it
 cannot be undone. A row that comes back clears `gone_at` and the hold.
 The deletion has a ledger row with the new action `remove`, committed before the write, so that it
 is as quiet as the rest of the import (C5) and `writtenBy` can settle it after a stop.
@@ -290,10 +325,17 @@ source.
 keeps the raw row, because staging is emptied before the next read. A newer version of the row
 replaces the older one in the hold. `holds.decide` stores decisions; `holds.apply` starts a run
 of kind `changes` that reads nothing: it stages the held rows with their decisions and goes through
-preview and load. One way to write, one report, one undo. Holds of reason `retry` join every run by
+preview and load. It keeps the hold's `source_key` and does not make it again: a row known by its
+content would else be counted from 1 anew and take the link of its twin. A decision counts for the
+record as it was shown: when its version is no longer the hold's `record_version`, nothing is written
+and the hold stays open with the present values. One way to write, one report, one undo.
+
+*A question must be able to come back.* A `full` read passes over a row whose `source_changed_at` is the
+link's. So the link's `source_changed_at` moves only when nothing of the row waits. Else a question whose
+hold was closed by a restore would never be asked again. Holds of reason `retry` join every run by
 themselves, at most 10 times, then stay for the person. Raw rows in holds go with staging, 30 days
 after the last activity of the project (core C20); an active watch is activity. Erasing one person
-(T12I) calls `markStagingStale`, which also empties `row` of the workspace's open holds.
+(T12I) calls `markStagingStale` (section 3).
 
 **D16. Cut-over has two calls with a look in between.** `cutover.start` stops the watch and starts a
 run of mode `last`. When it is done the server compares both sides (section 5.4) and keeps the
@@ -304,9 +346,16 @@ watch can be resumed until `finish`.
 
 **D17. The connection goes unless something else uses it.** `connections.remove` deletes a
 connection whatever uses it. TIMPDW adds a registry, `packages/server/src/connectors/uses.ts`: each
-module registers a function that counts its uses of a connection (workflows by their
-`callConnector` steps in the published configuration and the draft; the scheduling link; other
-intake projects from TIMPD; T09F's schedules and data sources when they exist). With `end: 'remove'`
+module registers a function that counts its uses of a connection: workflows by their
+`callConnector` steps in the published configuration and the draft, enabled or not (a body that fails
+its shape gives no references, so there the id is looked for in its text); the scheduling link
+(`tenant.schedule_calendly`); inbox channels (`tenant.inbox_channels.connection_id`); open intake
+projects from TIMPD, where the caller takes its own project off the number. TINT's
+`integration_sync_rules` is added by whichever side merges second, T09F's schedules and data sources by
+TIMPDW, which lands after it. A use nobody registered would be cut off without a word, so a test reads the catalog and fails
+for a tenant table with a column `connection_id` that is neither registered nor on its list of
+exceptions (`connector_calls`, `integration_oauth`). Uses are answered only to a person with
+`config.edit.workflows`. With `end: 'remove'`
 (the default) and no use, `finish` calls `revokeTokens` and `removeConnection` of the connector
 code, as `connections.remove` does, with the same grant. With a use, or with `end: 'keep'`, it
 stays, and the answer names the kinds and numbers of uses. A pasted token cannot be taken back from
@@ -318,14 +367,15 @@ that the person ends it in the old system.
 | What | How long |
 | --- | --- |
 | Imported records | they are ordinary records |
-| Links | until the project is removed: they stop a later import or the export part from doubling a record (part design section 9) |
+| Links | until the project is removed, but without `field_hashes` and `content_hash`, which go with the raw rows (a later file then follows the rows "without a base"): they stop a later import or the export part from doubling a record (part design section 9) |
 | Runs, counts, the comparison | until the project is removed; numbers and names of columns only |
 | Raw rows, files, holds, match keys | 30 days after `finish`; holds left open are dropped at `finish`, after the person confirmed their number |
 | The ledger, and with it undo | 30 days after each run (core C20) |
 | Tokens and secrets | gone at `finish`; the call log keeps codes only |
 
 **D19. Undo of a run of changes.** `undo.start` (TIMPS2) takes runs of kind `changes` too, newest
-first as for loads; its rules stay, new ids after a restore among them. Besides: fields put back get their base set to the source's
+first as for loads; its rules stay, new ids after a restore among them. Besides: fields put back get
+their base set to the source's
 value, so the next run does not write them again; the watch is paused (`undone`), because a full
 read would bring removed records back; a record removed at the person's word (D14) is listed as
 `removed_on_request`.
@@ -369,9 +419,11 @@ each `holders` phase and by the sweep.
 | `run_id` | `uuid not null` | the run that wrote it last |
 | `created_at`, `updated_at` | `timestamptz not null default now()` | |
 
-`alter table tenant.intake_links add column field_hashes jsonb`: `{ [fieldId]: 16 hex }`.
-The core's `intake_links.source_owner` stays the only place for a source's owner; matching does not
-read it. `alter table tenant.intake_rows add column decision jsonb`: `{ by: 'link' | fieldId, version, take:
+`alter table tenant.intake_links add column field_hashes jsonb`: `{ [fieldId]: 16 hex }`. The core's
+`intake_links.source_owner` stays the only place for a source's owner; matching does not read it. The
+core's `markStagingStale` (used when a person is erased) also closes open holds, empties their `row` and
+sets `field_hashes` to null: a hold keeps a raw row for as long as a watch runs.
+`alter table tenant.intake_rows add column decision jsonb`: `{ by: 'link' | fieldId, version, take:
 [], ask: [], differs: [], cleared: [] }`, field ids and numbers only.
 
 **`4041_intake_changes.sql` (TIMPD)**
@@ -384,7 +436,7 @@ read it. `alter table tenant.intake_rows add column decision jsonb`: `{ by: 'lin
 | `state` | `text not null default 'active'` | check in `('active','waiting','paused','ended')` |
 | `reason` | `text` | why it waits or is paused: a gate reason, `owner_gone`, `no_right`, `signed_out`, `connection_off`, `failing`, `expired`, `undone`, `restored`, `by_person`, `cutover` |
 | `plan_version` | `int not null` | the plan the person agreed to |
-| `marks` | `jsonb not null default '{}'` | per object `{ at, mark?, fullAt }` |
+| `marks` | `jsonb not null default '{}'` | per object `{ at, mark?, fullAt }`; at most 1,048,576 bytes, the core's rule for `progress`; a mark may have 65,536 characters |
 | `next_at`, `outbox_id`, `last_fired_at` | `timestamptz`, `uuid`, `timestamptz` | |
 | `last_run_id` | `uuid` | |
 | `failures` | `int not null default 0` | failed runs in a row |
@@ -392,7 +444,8 @@ read it. `alter table tenant.intake_rows add column decision jsonb`: `{ by: 'lin
 | `created_at`, `updated_at` | `timestamptz not null default now()` | |
 
 `alter table tenant.intake_runs add column mode text` (check null or in `('delta','full','last',
-'decisions')`). `alter table tenant.intake_links add column seen_run_id uuid, add column gone_at
+'decisions')`), `add column stage text` (check null or in `('collect','preview','gate','load','verify')`).
+`alter table tenant.intake_links add column seen_run_id uuid, add column gone_at
 timestamptz`. `alter table tenant.intake_projects add column cut_over_at timestamptz, add column
 connection_end text` (check null or in `('pending','removed','kept')`).
 
@@ -458,10 +511,9 @@ holds the numbers of D13 as constants. `compareObject` is section 5.4.
 
 ### 4.3 Procedures
 
-Meta as the core's: scope `tenant`, not public, anything not of a project of the caller is
-`NOT_FOUND`. Every procedure with the effect "change" refuses a preview of a draft configuration and
-a preview as roles (`readOnlyPreview`), as in the core. "W" needs the grant
-`config.edit.workflows`.
+Meta as the core's: scope `tenant`, not public, every changing procedure `FORBIDDEN` in a read-only
+preview or a preview as roles (`readOnlyPreview`), anything not of a project of the caller is
+`NOT_FOUND`. "W" needs the grant `config.edit.workflows`.
 
 | Procedure | Effect | Input | Output and refusals | Track |
 | --- | --- | --- | --- | --- |
@@ -499,9 +551,9 @@ only applied changes send nothing. The subject holds ids and codes.
 
 **What TIMPVW's collector gets from TIMPD** (its file, one call each): `readFrom(project)` gives
 `since`, mark and mode per object from the watch instead of the last run; `markSeen(tx, …)` after
-each page of a `full` or `last` read; `markGone(tx, …)` with a page's `deleted`, which sets `gone_at` on
-the links in the commit of the page, so no list of deleted ids is kept anywhere; in mode `last` it
-stages unchanged rows too. All write with `commitChange(ctx.db, …)`, never `ctx.commit`.
+each page of a `full` or `last` read, the rows it did not stage among them; in mode `last` it stages
+unchanged rows too. Both write with `commitChange(ctx.db, …)`, never `ctx.commit`. The ids in `deleted`
+it keeps already (sources Q40.340); TIMPD reads them at the gate.
 
 ## 5. How it runs
 
@@ -509,7 +561,8 @@ stages unchanged rows too. All write with `commitChange(ctx.db, …)`, never `ct
 
 `keys` as in the core, then `holders` (D9; 200 records a page, slices of `SLICE_MS`; at most 500,000
 records of a type, else the plan error `type_too_large_to_match`), then `check` per 1,000 rows:
-links; for rows without one `matchRows`; the linked and matched records with `getMany`;
+links; for rows without one `matchRows` (the limit of 500,000 counts records the person can read, so
+that the error tells of no others); the linked and matched records with `getMany`;
 `prepareRow`; `decideRecord` against the stored forms (`validateValues` of `@erp/records/model`
 gives them); the outcome of D6 and `decision` on the row. Decisions of holds that joined the run
 come before the rules: a chosen `recordId` is the match, a field's `source` or `here` is its `wins`,
@@ -517,14 +570,15 @@ come before the rules: a chosen `recordId` is the match, a field's `source` or `
 
 ### 5.2 Writing (TIMPD2)
 
-The hand-over makes lines `{ commandId, cells, version }` for updates. The turn keeps the core's
-two commits. *Settling* (`commitChange(ctx.db, …)`, `settleRun` with `writtenBy`): a written row's
-link gets its version and the new bases of all fields that did not ask, computed from the staged row
-and its `decision`; its asking fields become a hold; a hold whose question is answered is `closed` and
-its `row` set to null. A row refused with `conflict` goes back to `open` with its command id, which was
-never used, and is decided again when it is next prepared; `decision.tries` counts, and the third
-refusal makes a hold. *Preparing* (`ctx.commit`): rows that write nothing are settled there, with
-their holds, and with their links when they matched and were the same.
+The hand-over makes lines `{ commandId, cells, version }` for updates. The turn keeps the core's two
+commits. *Settling* (`commitChange(ctx.db, …)`, `settleRun` with `writtenBy`): `written` sets the link
+with version and the new bases of all fields that did not ask; asking fields become a hold in the same
+commit; a hold whose question is answered is `closed` and its `row` set to null. `settleRun` does the
+same for a run that was cut off; where staging is gone it leaves the bases as they were, which can only
+make a later run ask once more. A row refused with `conflict` goes back to `open` with its command id,
+which was never used, and is decided again when it is next prepared; `decision.tries` counts, and the
+third refusal makes a hold. *Preparing* (`ctx.commit`): rows that write nothing are settled there, with
+their holds. A first match that is `same` writes no record but does make the link.
 
 ### 5.3 A run of changes (TIMPD)
 
@@ -532,7 +586,8 @@ their holds, and with their links when they matched and were the same.
 rows unless the same row came again; `gate` (`judgeRun`); then `load`, or the end of the run with
 `counts.gate` and `preview_run_id` set, the watch `waiting`; at the end `verify`, the marks, the
 notice. Five failed runs in a row pause the watch (`failing`); a run paused for a new sign-in for 7
-days is cancelled and pauses it (`signed_out`); without a watch the core's 30 days hold. While the billing stage is `restricted` or `shut`
+days is cancelled and pauses it (`signed_out`); without a watch the core's 30 days hold. While the
+billing stage is `restricted` or `shut`
 nothing is fetched.
 
 ### 5.4 The comparison (TIMPD)
@@ -540,11 +595,12 @@ nothing is fetched.
 Per object, from the run of mode `last`, all counts as the person can see them:
 
 ```
-read in the source = linked and here + linked and deleted here + held as new or unclear
+read in the source = linked and here + linked and not here for this person + held as new or unclear
                      + skipped, per reason + unexplained
 ```
 
-`unexplained` is the difference and must be 0; it is shown, never rounded away. Beside it, for
+A row counts in the first group it fits, in this order; the second group does not say whether a record
+was deleted or cannot be read. `unexplained` is the difference and must be 0; it is shown, never rounded away. Beside it, for
 information: the vendor's own count when it tells one; `goneThere` (records here whose row is
 deleted there); `onlyHere` (records of the type without a link of this project); open fields; and
 for at most 10 money fields the sum per currency in the source and in the linked records. A sum
@@ -558,21 +614,26 @@ closed with their rows removed, `connection_end` `pending` or `kept`. After it, 
 transaction: `connectionUses` once more, `revokeTokens`, `removeConnection`, then a commit that sets
 `removed` with the vendor's code in the audit entry. If the process dies in between, calling
 `finish` again goes on, and the sweep does it after an hour as the system, since the person's word
-is recorded. A vendor that refuses to revoke never keeps the token here.
+is recorded. Both ask `connectionUses` first: a use that came in between means `kept`. A vendor that
+refuses to revoke never keeps the token here.
 
 ## 6. Decisions on learned profiles
 
 **L1. Three hands.** The workspace's administrator allows sharing with a setting
 (`intake` / `profiles.share`, `off` by default, grant `customize`). The person who made the import
 offers it, seeing exactly the text that will leave. Staff publish it, or not. No hand can do another's
-part. Rejected: letting an administrator open a colleague's project (core C17); offering by itself.
+part. Staff can sign in to a workspace as one of its people (L10), so `intake.profiles.offer` answers
+`FORBIDDEN` in such a session (`actor.staffId` is set): else one member of staff could switch sharing on,
+offer and publish. Rejected: letting an administrator open a colleague's project (core C17); offering by itself.
 
 **L2. What can be offered.** The plan of a project of files whose load ended with at least one
 record written, table by table, if the table came neither from a profile nor from a connected
 source: tables of Airtable or Notion are a company's own design and nobody else has them.
 
 **L3. A closed format, made up of known words.** `learnedBodySchema`
-(`packages/server/src/intake/learned/format.ts`, strict zod, unknown members refused):
+(`packages/server/src/intake/learned/format.ts`, strict zod, unknown members refused; `template`,
+`typeKey` and `fieldKey` match `^[a-z][a-z0-9_]{0,39}$`; every member that names a column is a header in
+its normalized form):
 
 ```ts
 interface LearnedBody { version: 1; template: string; tables: LearnedTable[] }          // 1 to 20
@@ -609,7 +670,8 @@ own status); words for yes and no outside the fixed pairs; new types and new fie
 labels; fields the tenant added to a type (only keys of the published template version pass);
 currency, country and time zone (the next workspace has its own); `wins`; the project's name and
 people; a choice's `other` and a text's `maxLength` (the rules set them anew). A column that goes
-nowhere is not listed.
+nowhere is not listed, neither in the body nor among the unfamiliar headers; it is only in the
+signature, a hash over all headers of the table.
 
 **L4. The one free text is a header, and headers are checked.** Stored after `normalizeHeader`,
 and found again in the next file by its normalized form. The rules look at the header **as the file
@@ -620,13 +682,17 @@ harmless words. A file without a header row would give its first person as "head
 1. is longer than 60 characters, or reads as an e-mail address, a web address, a phone number, a
    date, or holds five digits or more, in a row or not;
 2. is not a familiar word (the dictionary of `@erp/intake`, the labels and keys of the template) and
-   equals a cell of that table, or the name of a member or of the workspace;
+   equals a cell of any staged table of the project (a sheet with one column per customer has their
+   names as headers, and the customers are cells of another sheet), or holds, as whole words, the full
+   name of a member or the name of the workspace; both sides are compared after `normalizeHeader`;
 3. becomes equal to another after normalizing.
 
 Every column of the table is checked, also those that are not used, because all of them are in the
 signature.
 
-**L5. Staff confirm what is not familiar.** The offer marks each unfamiliar header. `publish` takes
+**L5. Staff confirm what is not familiar.** The offer marks each unfamiliar header. The staff side works
+the list out again from the body (dictionary of `@erp/intake`, labels and keys of the template) and joins
+both, so that it does not rest on what a workspace's server sent. `publish` takes
 the exact list of them that the staff member confirms as names of columns; a missing or extra one
 refuses. Nothing is published without staff.
 
@@ -650,7 +716,11 @@ gets into a *profile* only when a member of staff says it is the name of a colum
 
 **L7. Two tables, so that a profile knows no tenant.** Offers name their workspace; profiles do
 not, and no answer to a tenant says that others use the same system. Staff see an offer without its
-workspace's name: they judge the columns, not the customer.
+workspace's name: they judge the columns, not the customer. The staff audit keeps the input of every
+changing procedure (`summarizeInput`, `packages/server-admin/src/audit.ts`), lists of up to 20 texts word
+for word, for ever. `confirmHeaders` is therefore in `REDACTED_INPUT`; else a withdrawn header would
+stand there. The name of a profile is written by staff, answered to every workspace that uses it, and
+must name the system, never a customer (RUNBOOK).
 
 **L8. The same signature, nothing less.** A learned table is used when its signature equals the
 staged table's. A profile holds all tables of its offer; the profile with the most tables found
@@ -662,7 +732,10 @@ mapping and nothing else.
 
 **L9. A tenant can withdraw, also after publishing.** The offer's text is deleted at once. A profile
 that came from it is taken back (state `withdrawn`, its text deleted) unless another workspace's
-offer that was not withdrawn stands behind it too. Plans already made from it belong to the
+offer that was not withdrawn stands behind it too **and has the same body**. Two offers can share a
+signature and differ in the text, and `replace: true` puts the newer one's text into the profile, so
+another offer alone proves nothing about whose text it holds. When the profile goes, the other
+offers behind it return to `offered`, for staff to publish again. Plans already made from it belong to the
 workspaces that made them. Switching the setting off stops new offers and withdraws nothing;
 deleting a workspace deletes its offers, and what is published stays, as it holds nothing of it.
 
@@ -699,18 +772,23 @@ Definer functions, for `erp_client` and `erp_admin`, by the rules of `docs/HOWTO
 | `platform_api.intake_profile_withdraw(p_tenant_id, p_offer_id)` | L9 in one statement; an offer of another tenant: nothing |
 | `platform_api.intake_profiles_by_signature(p_signatures)` | published profiles with one of them: id, name, version, signatures, body; at most 20; no tenant, no count |
 
-One line each: `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`),
-`RESTORE_OUTSIDE` (`platform.intake_profile_offers`: `keep`; a restore must not undo a withdrawal).
+One line each: `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`, before the row of
+`platform.tenants`, which the
+offers reference), `RESTORE_OUTSIDE` (`platform.intake_profile_offers`: `keep`; a restore must not undo a withdrawal).
 
 **Staff side (TIMPL1)**, permission `intake.profiles` (new in `STAFF_PERMISSIONS`; `owner` has it,
 `support` does not get it): `staff.intakeProfiles.offers` `{ state?, cursor? }`, `.offer` `{ offerId
 }` (body, unfamiliar headers, published profiles with the same signature), `.publish` `{ offerId,
 name, confirmHeaders, profileId? }` (with `profileId`: the offer stands behind that profile too; its
 text is replaced only with `replace: true`, version + 1), `.reject` `{ offerId, reason }`, `.list`,
-`.get`, `.rename`, `.retire`. Contract in `packages/api-contract-admin/src/intake-profiles.ts` with
+`.get`, `.rename`, `.retire`. `.offers`, `.offer`, `.list` and `.get` are added to `READ_ONLY_PROCEDURES`, `.publish` with
+`confirmHeaders` to `REDACTED_INPUT` (both in `audit.ts`); the permission gets its label and description
+in the catalog, namespace `admin`, in every language. Contract in `packages/api-contract-admin/src/intake-profiles.ts` with
 one line in `contract.ts`; handlers in `packages/server-admin/src/procedures/intake-profiles.ts`.
 Every change writes its `platform.staff_audit` row with ids and codes in the same transaction.
 `publish` checks the body against the schema and every key against the template's published version.
+Unmerged branches add to `packages/db/src/schema/platform.ts` and `packages/db/src/platform-api.ts` too
+(TS6A and five others): one added block in each.
 
 **Tenant side (TIMPL)**, feature key `intake.profiles` (off), files
 `packages/server/src/intake/learned/{make,use}.ts`, `procedures/intake/profiles.ts`:
@@ -718,7 +796,7 @@ Every change writes its `platform.staff_audit` row with ids and codes in the sam
 | Procedure | Effect | Input | Output and refusals |
 | --- | --- | --- | --- |
 | `intake.profiles.check` | read | `{ projectId }` | what would be sent, word for word, per table; unfamiliar headers; refused tables with code and column |
-| `intake.profiles.offer` | change | `{ projectId, tables: string[], bodyHash }` | `{ offerId }`; `CONFLICT` `sharing_off`, `changed` (the hash is not that of the text now), `nothing_to_offer`, `too_many` |
+| `intake.profiles.offer` | change | `{ projectId, tables: string[], bodyHash }` | `{ offerId }`; `FORBIDDEN` in a support session; `CONFLICT` `sharing_off`, `changed` (the hash is not that of the text now), `nothing_to_offer`, `too_many` |
 | `intake.profiles.list` | read, `customize` | `{}` | the workspace's offers: who, when, state, the text while open |
 | `intake.profiles.withdraw` | change | `{ offerId }` | `{}`; the person who offered, or `customize`; else `NOT_FOUND` |
 
@@ -772,7 +850,7 @@ intake.changes.fire`, `intake.changes`, `intake.profiles.send`; the four platfor
 `ACROSS_TENANTS` with a case of its own).
 
 **Attack cases**, each its own test (`packages/server/test/isolation/intake-changes.test.ts` for 1 to
-17, 27 and 28, `intake-profiles.test.ts` for 18 to 26):
+17, `intake-profiles.test.ts` for 18 to 26):
 
 1. A match value held only by a record of another workspace: the row is new; nothing tells of it.
 2. A match value held by a record the person may not read: the row is new; preview, holds and
@@ -817,9 +895,37 @@ intake.changes.fire`, `intake.changes`, `intake.profiles.send`; the four platfor
 25. After a withdrawal the text is in no row of the platform, a backup restore of the tenant does
     not bring it back, and the next import with that signature gets the rules.
 26. No procedure and no function of the client role can publish.
-27. A person who previews a draft configuration, or previews as other roles, calls each procedure of
-    4.3 and 7 that changes something: `FORBIDDEN`; no watch, run, decision or offer comes of it.
-28. A restore to a moment inside a run of changes and inside a removal: the watch is paused, nothing is
+
+Cases 27 to 38 were added by the review; 27 to 35 and 39 stand in the first file, 36 to 38 in the second.
+
+27. A stranger's row: during a watch the source brings a new row whose e-mail address is that of a record
+    here, then changes to that row. Unseen: no link, no field filled, one hold `suggested`; nothing of
+    the later changes reaches the record until a person has said yes.
+28. An address held by a taken and a free record: `ambiguous_match`; never a link to the free one.
+29. The preview's limit of records, its counts, `noKeyHere` and `onlyHere` are the same with and without
+    records the person cannot read.
+30. A decision taken on version 3 of a record, applied when it is at version 5: nothing is written and the
+    question is asked again.
+31. A run of decisions in an object without ids, with twins and shared addresses: no link of a row that
+    is not in the run moves.
+32. Hourly runs, each just under the limits of D13: the gate stops the one that passes them for the
+    last 24 hours. New records beyond `records.count`: stopped, none written.
+33. Every changing procedure in a read-only preview and in a preview as roles: `FORBIDDEN`. `ends_at`
+    moved ten times on one day: never past 90 days from it.
+34. After an erasure (`markStagingStale`), a restore, `finish`, and 30 days without activity: no raw row in
+    a hold, no `field_hashes`, no `content_hash`; after the restore every open question is asked again by
+    the next full read.
+35. `cutover.finish` on a connection an inbox channel uses, or a workflow draft whose body is broken:
+    `kept`. A use added between `finish` and the sweep: `kept`. Uses for a person without
+    `config.edit.workflows`: not answered.
+36. `profiles.offer` in a support session: `FORBIDDEN`, whatever the person's rights.
+37. Two offers behind one profile with different text; the one whose text it holds is withdrawn: the
+    text is in no row of the platform, `platform.staff_audit` included.
+38. Hostile headers and names: markup, a formula, a line break, invisible and right-to-left characters,
+    look-alike letters, an instruction to an AI, a sheet named after a customer: only the normalized
+    header can appear, no sheet name does, and nothing of it reaches the plan of another workspace, whose
+    plan is made with its own headers.
+39. A restore to a moment inside a run of changes and inside a removal: the watch is paused, nothing is
     fetched until a person resumes, nothing is created twice, no hold still has a raw row.
 
 **K2, the permission matrix.** `packages/permissions/test/matrix/part-40-changes.test.ts` with its
@@ -849,36 +955,34 @@ each of the grants of 4.3 and 7 every procedure.
 
 | KPI | Target | Command | Track |
 | --- | --- | --- | --- |
-| KIMP30 matching | 5,000 rows against 5,000 records with known pairs (addresses in other spellings, numbers with and without a country code, shared addresses): 100 % of the certain pairs found, 0 wrong links | `pnpm test packages/server/test/intake/match.test.ts` | TIMPD2; its pure half in TIMPD1 |
-| KIMP31 nothing lost | 10,000 seeded histories of changes on both sides and runs: 0 values typed here overwritten without `wins: 'source'` or a decision; with nothing asking, both sides equal at the end | `pnpm test packages/server/test/intake/decide` | TIMPD1; over the store in TIMPD: `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes.slow.test.ts` |
-| KIMP32 once | a run of changes stopped at 100 seeded points: 0 doubled, 0 lost, the mark never ahead of what was applied or held | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes-once.slow.test.ts` | TIMPD |
-| KIMP33 comparison | 200 seeded projects with skipped, held, deleted and kept rows: `unexplained` is 0 in all; with a row planted outside every group it is 1 | `pnpm test packages/server/test/intake/cutover.test.ts` | TIMPD |
-| KIMP34 no value | L6, points 1 to 3 | `pnpm test packages/server/test/intake/learned` | TIMPL1 (the shape), TIMPL |
-| KIMP35 speed | holders of 100,000 records read within 3 minutes of job time; a delta of 1,000 rows from fetched to written within 3 minutes | `pnpm kpi:intake --gate` (two new readings) | TIMPD2, TIMPD |
-| KIMP36 learned | the second workspace with the same file: at least 95 % of the first one's mapped columns, no question to the AI | `pnpm test packages/server/test/intake/learned-path.test.ts` | TIMPL |
+| KIMP50 matching | 5,000 rows against 5,000 records with known pairs (addresses in other spellings, numbers with and without a country code, shared addresses): 100 % of the certain pairs found, 0 wrong links | `pnpm test packages/server/test/intake/match.test.ts` | TIMPD2; its pure half in TIMPD1 |
+| KIMP51 nothing lost | 10,000 seeded histories of changes on both sides and runs: 0 values typed here overwritten without `wins: 'source'` or a decision; with nothing asking, both sides equal at the end | `pnpm test packages/server/test/intake/decide` | TIMPD1; over the store in TIMPD: `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes.slow.test.ts` |
+| KIMP52 once | a run of changes stopped at 100 seeded points: 0 doubled, 0 lost, the mark never ahead of what was applied or held | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/changes-once.slow.test.ts` | TIMPD |
+| KIMP53 comparison | 200 seeded projects with skipped, held, deleted and kept rows: `unexplained` is 0 in all; with a row planted outside every group it is 1 | `pnpm test packages/server/test/intake/cutover.test.ts` | TIMPD |
+| KIMP54 no value | L6, points 1 to 3 | `pnpm test packages/server/test/intake/learned` | TIMPL1 (the shape), TIMPL |
+| KIMP55 speed | holders of 100,000 records read within 3 minutes of job time; a delta of 1,000 rows from fetched to written within 3 minutes | `pnpm kpi:intake --gate` (two new readings) | TIMPD2, TIMPD |
+| KIMP56 learned | the second workspace with the same file: at least 95 % of the first one's mapped columns, no question to the AI | `pnpm test packages/server/test/intake/learned-path.test.ts` | TIMPL |
 | K1, K2, K3, K6 | whole; not worse than at the start | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` | all that touch them |
 
 ## 11. Tracks
 
 | Track | Name | Needs in `main` | Starts | Steps |
 | --- | --- | --- | --- | ---: |
-| TIMPDW | The writer keeps a version; who uses a connection | T06C, T08A, TOAU, TSCH: all in `main` | **today** | 5 |
+| TIMPDW | The writer keeps a version; who uses a connection | to build: T06C, T08A, TOAU, TSCH, all in `main`; its pull request: T09F in `main` (chain B builds it since 22 December 2026) | **today** | 5 |
 | TIMPD1 | Deciding matches and fields, pure | nothing unmerged | **today** | 6 |
 | TIMPD2 | Importing into a workspace that has records | TIMPDW, TIMPD1, TIMPS (with TIMPS1), TIMPK | then | 10 |
 | TIMPD | Fetching changes, and the cut-over | TIMPD2, TIMPVW, TIMPS2 | then | 13 |
-| TIMPL1 | The shelf of learned profiles: format, tables, staff side | nothing unmerged | **today** | 7 |
+| TIMPL1 | The shelf of learned profiles: format, tables, staff side | TIMPK | then | 7 |
 | TIMPL | Offering and using learned profiles | TIMPL1, TIMPS (with TIMPS1), TIMPP (with TIMPK, TIMPR) | then | 7 |
 
-48 steps. The three that start today share no file with each other or with TIMPK, TIMPR, TIMPV1.
+48 steps. The two that start today share no file with each other or with TIMPK, TIMPR, TIMPV1.
 TIMPL and TIMPD2 can run beside each other: both add to `intake/plan.ts`, TIMPL one call in
 `plan.propose`, TIMPD2 in `checkPlan`. TIMPD is one track because the cut-over is a run of changes
 and could not be proven before it.
 
 ## 12. What other tracks may rely on
 
-- **TIMPVW** and **TIMPS1**: the four calls at the end of 4.3. Deleted ids need no kind `deleted` in
-  `intake_source_info` (sources review, finding 21): until TIMPD they are only counted, then
-  `markGone` writes them on the links. Until TIMPD, `since` comes from the last complete
+- **TIMPVW**: `readFrom` and `markSeen` at the end of 4.3. Until TIMPD, `since` comes from the last complete
   run, as its spec says.
 - **TIMPS**: once TIMPDW is in `main`, `hand-over.ts` may pass `version` for updates and so close the
   window of C11 without matching; TIMPD2 does it if TIMPS did not.
@@ -889,13 +993,13 @@ and could not be proven before it.
 - **T09F**: `defineConnectionUse` for its schedules and data sources; `version` on a line of
   `records.import` stays as it is when its match branch is added: a line has one or the other.
 
-Assumed: the core as at `be69d02a`, the sources design as at `e7dbefe7`. The first step of TIMPD2,
+Assumed: the core as at `faa835cf`, the sources design as at `54c24965`. The first step of TIMPD2,
 TIMPD and TIMPL reads the merged code; where a name differs, the code is right.
 
 ## 13. Corrections, for the chain session
 
 1. **Part design section 5, 13.1 and M7; core section 10**: TIMPD does not need T09F (D1).
-   `hand-over.ts` does not pass `match_field_id`.
+   `hand-over.ts` does not pass `match_field_id`. Applied, in the core's sections 1 and 10 too.
 2. **Part design section 5**: TIMPD (9 steps) becomes TIMPDW, TIMPD1, TIMPD2 and TIMPD (34);
    TIMPL (6) becomes TIMPL1 and TIMPL (14). TIMPD needs TIMPVW and TIMPS2, not TIMPV1 alone.
 3. **Part design section 13.3 and core C3**: T06C's `csv-import.ts` and `records-import.ts` get added
@@ -911,8 +1015,7 @@ TIMPD and TIMPL reads the merged code; where a name differs, the code is right.
    groups of 4.3.
 9. **Part design M11**: "the same fingerprint" is the exact signature (L8), and profiles learned
    from customers live in the platform schema only, never in the repository.
-10. **Core section 10, TIMPD**: not "by passing T09F's `match_field_id`" (D1); and section 1's "on
-    T09F" goes. **Core 5.3**: a preview of kind `changes` settles before `beginObject` (D12).
-11. **Sources review, finding 21**: no kind `deleted` (section 12).
+10. **Core 5.3**: a preview of kind `changes` settles before `beginObject` (D12).
+11. **Sources review, finding 21**: the kind `deleted` of `intake_source_info` stays and is used (D14).
 12. **Sources design, TIMPVW**: `markSeen` is needed because an unchanged row of a `full` object is
     not staged, so "not seen" could not be told from "not changed".

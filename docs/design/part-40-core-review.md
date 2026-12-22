@@ -3,7 +3,8 @@
 What was reviewed: `docs/design/part-40-core.md` and the specs of TIMPS1, TIMPS2 and TIMPS, at
 `54216c67`. The reviewer did not write them. The code was read on `main` at `25c73fd5`, which holds
 T06C; file and line numbers are of that commit. Sister designs: `part-40-sources.md` at `e7dbefe7`,
-`part-40-documents.md` at `65ff3c6b`. Only documents were changed. No test was run: there is no code
+`part-40-documents.md` at `65ff3c6b`; in a second pass `part-40-sources.md` as reviewed
+(`54c24965`) and `part-40-settings.md` (preferences, people, files) at `e8772893`. Only documents were changed. No test was run: there is no code
 yet, and every statement below comes from reading.
 
 **Verdict.** The shape of the design holds: T06C's import job is reused without a changed line, the
@@ -106,7 +107,7 @@ person's real rights, whatever roles were previewed. Workflows refuse this
 (4.3; attack case 16).
 
 **16. Documents did not fit staging.** Their design assumed cells keyed by column name, a place
-beside each value and run kinds of their own, and offered migration 4050 otherwise. Changed: section
+beside each value and run kinds of their own. Changed: section
 2 below. One trap: with `source_key` always following `read_id`, the first row of two different
 documents would have been one record. Now only a connected source's `read_id` decides identity.
 
@@ -120,13 +121,38 @@ command that proves it: each spec has a table now. `packages/db/test/tenant-tabl
 refuses a change without an event (`packages/db/src/write-path.ts:168`). C3 still counted T06C among
 the unmerged branches that change `csv.ts`; they are T12D and TS9A.
 
+**19. Nothing let a paused run go on.** The core left it to TIMPVW, and TIMPVW's spec has no procedure
+for it. Changed: `intake.collect.start` on a project with a paused run lets that run go on under its
+own id (4.3, 5.1; Q40.115).
+
+**20. Asked for by the sister designs, checked and right.** Kind `deleted` in `intake_source_info`;
+the vendor account in `source_config.account`, set once; run kinds `people` and `files`. The last two
+write ledger rows without an import, which `settleRun` would have passed over: a cut run would have
+left the link at an old version, and undo would have kept the record as `changed`. `settleRun` now
+covers them (3, 5.4, 10; Q40.100, Q40.115, Q40.116). `stagePage` writes inside the caller's
+transaction, so TIMPVW's page and cursor in one `commitChange(ctx.db, …)` fit it as it is.
+
+**21. The AI's turn could not have finished.** 5.2 gave it 60 s in the request; the hosted functions end
+after 30 (`tools/build/functions.mjs:61`). Changed: one turn a call of at most 20 s, `goOn`, and
+`intake_projects.plan_to_ask` for TIMPA's `stillToAsk` (3, 4.3, 5.2; Q40.108).
+
+**22. From the reviewed documents design (`dcec5295`).** `places` is an array beside `cells`; `read_id`
+stays null for documents; the reading's state is in TIMPU's own table. The run kind `document`, added
+in this review's first pass, is gone: exact reading is part of `intake.collect`. `extract` stays a kind of its own,
+because the sweep and a cancel find the job by it. One rule now says what `cursor`, `progress` and
+`counts` may hold, one that every long job yields the queue, and one that `ai.sends` is the master of
+`documents.sends` (3, 4.4, 4.5, 10). In the last, `names` forbids documents as `off` does: it promises
+that no value leaves.
+
 ## 2. The point left open: a record's owner
 
 The store sets `owner_id` to whoever writes (`packages/records/src/store/write.ts:293`, §6.8).
 Settled: the source's owner stays on `intake_links.source_owner` and nowhere else; a mapped field of
-type `user` works. Setting the real owner needs a changed frozen clause and its own independent
-review, and belongs to TIMPC. The cost: until then a role that sees only its own records sees no
-imported one, and the customer must be told (C13, section 8).
+type `user` works. The settings design then hands records over after the load with a new store
+function, `setRecordOwner` (TIMPCO, a frozen clause with its own independent review; not judged
+here). It fits the core: its writes carry command ids of the ledger. Two costs: until the hand-over a
+role that sees only its own records sees no imported one, and the customer must be told (C13,
+section 8); after it, an importer who may delete only their own records can no longer undo them.
 
 ## 3. What stays open
 
@@ -171,7 +197,10 @@ For `docs/design/part-40-sources.md` and TIMPVW:
 | Pausing on `signed_out`, `connection_off` | run state `paused`, code in `error_code`; still the project's one active run; cancelled after 30 days |
 | Rows once | `stagePage(tx, …)`, upsert by `intake_rows.read_id` within project and object, not by run; `source_changed_at` |
 | Start and end of an object | `beginObject(db, …)`, called until done, never on resuming; `endObject(tx, …)` |
-| Commits | page and cursor in one `commitChange(ctx.db, …)`. Q40.337 of TIMPVW says `ctx.commit`: that closes the event after the first page and must be corrected |
+| Commits | page and cursor in one `commitChange(ctx.db, …)`; `ctx.commit` only for the last write, as the reviewed Q40.337 says |
+| Ids gone at the vendor | `intake_source_info`, `kind = 'deleted'` |
+| Vendor account | `source_config.account`, `{ id, label }` or null |
+| Going on after a pause | `intake.collect.start`, which answers the same run id |
 | Limits | `too_many_rows` at `intake.rows`, `too_many_bytes` at `intake.staged_bytes`, both per project |
 
 For `docs/design/part-40-documents.md` and TIMPU:
@@ -179,15 +208,27 @@ For `docs/design/part-40-documents.md` and TIMPU:
 | Need | Name in the core |
 | --- | --- |
 | Stored-file kind | `file_objects.kind = 'intake_source'`; the file's row is in `tenant.intake_sources` |
-| Accepted types | `SOURCE_TYPES` in `intake/uploads.ts`, with `reader: 'documents'` |
-| Adding a file from the server | `addSource(db, actor, { projectId, name, bytes })`; scanning with `scanSource(ctx, source)` |
-| Values | `intake_rows.cells`, an array in the order of `intake_objects.columns`, not keyed by name; a shorter array ends in empty cells |
-| Places | `intake_rows.places jsonb`, `RowPlaces` as designed; argument `places` of `stagePage` |
-| Row id | `read_id` = `<source_id>:<piece id>:<n>`. It only prevents double staging; a record's identity is the plan's `sourceId` or the content |
-| `ExtractState` | `intake_runs.progress`, not `cursor` |
-| Run kinds | `document` and `extract`, in the check from the start; one active run per project |
+| Accepted types | `SOURCE_TYPES` in `intake/uploads.ts`, with `reader: 'documents'`; the project's `source_kind` is `files` |
+| Adding a file from the server | `addSource(db, actor, { projectId, name, bytes })` |
+| Values | `intake_rows.cells`, an array in the order of `intake_objects.columns`; a shorter array ends in empty cells |
+| Places | `intake_rows.places jsonb`, an array in the order of `cells`, each null or `{ place, from, unsure? }`; in `4002`, so it leaves `4050` |
+| Row id | `read_id` null; identity is the plan's `sourceId` or the content |
+| State, lines, estimate | `tenant.intake_documents` in `4050`, TIMPU's own |
+| Run kind | `extract` for the job `intake.extract`, not `collect` with a phase; exact reading is in `intake.collect` |
+| Setting | `documents.sends`, asked through `mayLeave`; `ai.sends` `off` and `names` act as `none` (D16 says `off` only) |
 | Bundle | `SourceBundle.kind` `'document'`, added by TIMPU2; staging does not store it |
-| Migration 4050 | not needed |
 
-Both: KPI ids KIMP17 (silence) and KIMP1b are the core's; KIMP11 to 16 stay with the documents and
-KIMP20 to 22 with the sources. `intake_links.source_owner` is the one place for a source's owner.
+For `docs/design/part-40-settings.md`, TIMPCP and TIMPF:
+
+| Need | Name in the core |
+| --- | --- |
+| Run kinds | `people` and `files` in `4000`, constraint `intake_runs_kind_check`. `4012` and the first lines of `4020` fall away; if they stay, their list must hold all eight kinds, else they would take `extract` away |
+| Ledger | `pass` 3 and 4, `import_id` null; the same states |
+| The added call at settling | `intake/settle.ts`, in the commit that settles; also reached by `settleRun` |
+| Users, fields, pipelines, files of a platform | `tenant.intake_source_info` |
+| Stored files | `intake_source` is the uploaded source; `intake_file` stays TIMPF's own kind |
+
+All: KPI ids KIMP17 (silence) and KIMP1b are the core's; KIMP20 to 22 stay with the sources and
+KIMP31 to 36 with the documents (as reviewed). The settings design (KIMP30 to 33) and the design of
+changes (KIMP30 to 36, `part-40-changes.md`) use the same numbers for other things: they take KIMP40
+to 43 and KIMP50 to 56. `intake_links.source_owner` is the one place for a source's owner.

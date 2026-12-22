@@ -48,6 +48,33 @@ export interface GrantWorkspace {
 
 const actor = { userId: null, staffId: null, requestId: 'server-permissions-seed' };
 
+/** The draft operation that adds a page with one text block: what shows that a preview is drawn. */
+export const pageOp = (id: string, key: string) => ({
+  op: 'add',
+  object: {
+    id,
+    kind: 'page',
+    key,
+    body: {
+      title: { en: key },
+      params: [],
+      vars: [],
+      root: { id: newId(), type: 'text', v: 1, settings: { text: { en: key } } },
+    },
+  },
+});
+
+/** The ids of the pages `config.resolved` gives a member with these headers. */
+export async function pageIdsOf(
+  g: Pick<GrantWorkspace, 'call'>,
+  m: Member,
+  headers: Record<string, string> = {},
+): Promise<string[]> {
+  const res = await g.call(m, 'config.resolved', undefined, headers);
+  if (res.status !== 200) throw new Error(`config.resolved answered ${res.status}`);
+  return (res.data as { config: { pages: { id: string }[] } }).config.pages.map((x) => x.id);
+}
+
 /** Sets features of a tenant by override; an app made afterwards reads them. */
 export async function overrideFeatures(
   tenantId: string,

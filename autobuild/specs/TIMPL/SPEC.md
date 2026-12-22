@@ -22,10 +22,10 @@ in `main`: TIMPL1, TIMPS (with TIMPS1), TIMPP (with TIMPK, TIMPR). Not TIMPD. Th
   `customize`; its text says in plain words what leaves (names of columns) and what does not.
 - **Q40.676 Making the body.** `intake/learned/make.ts`: L2 and L3; every left-out thing of L3 has a
   test; the result passes `learnedBodySchema` or the table is refused with a code.
-- **Q40.677 Headers.** The three rules of L4 on every column of a table, on the text of the file before
+- **Q40.677 Headers.** Unfamiliar headers of columns that are not in the body are not sent. The three rules of L4 on every column of a table, on the text of the file before
   normalizing and on the stored form; the unfamiliar ones listed.
 - **Q40.678 Check and offer.** `intake.profiles.check` shows exactly what is sent; `offer` only for
-  the hash that was shown; project's owner only, setting on, load ended with a record written, tables
+  the hash that was shown; project's owner only, never in a support session (`actor.staffId`), setting on, load ended with a record written, tables
   that came from no profile and no connected source.
 - **Q40.679 The job.** `intake.profiles.send` as section 7: makes the body again, compares the hash,
   asks the setting and the membership again; the event holds ids and the hash; twice is once.
@@ -35,20 +35,21 @@ in `main`: TIMPL1, TIMPS (with TIMPS1), TIMPP (with TIMPK, TIMPR). Not TIMPD. Th
   normalized form; the body read through
   `readLearnedBody` (an invalid one is ignored and logged by id); the workspace's template must be
   the body's; after TIMPP's profiles, before the rules; then `checkPlan`.
-- **Q40.682 The lists are the same.** The fixed lists of TIMPL1 equal those of `@erp/intake`.
+- **Q40.682 The lists fit.** Every date format and pair of words that the rules and TIMPP's profiles
+  propose is in the fixed lists of TIMPL1, or its table is refused with a code (a test over the fixtures).
 - **Q40.683 No value, proven.** L6 points 2 and 3.
 - **Q40.684 Feature key.** `intake.profiles`, off, needs `intake.core`: covers `check`, `offer` and
   using.
 - **Q40.685 Isolation and permissions.** K1 rows for the four procedures and the job; attack cases
-  19, 20, 21, 23, 25 and 27 of section 9; K2 for `customize`.
+  19, 20, 21, 23, 25, 33 (its procedures), 36 and 38 of section 9; K2 for `customize`.
 - **Q40.686 Documents.** The lines of the acceptance step.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP34 no value | 2,000 generated imports with planted words: 0 found in body, event, audit, call, platform tables; 40 files without headers: 0 offered | `pnpm test packages/server/test/intake/learned` |
-| KIMP36 learned | the second workspace: at least 95 % of the first one's mapped columns, 0 calls to the model | `pnpm test packages/server/test/intake/learned-path.test.ts` |
+| KIMP54 no value | 2,000 generated imports with planted words: 0 found in body, event, audit, call, platform tables; 40 files without headers: 0 offered | `pnpm test packages/server/test/intake/learned` |
+| KIMP56 learned | the second workspace: at least 95 % of the first one's mapped columns, 0 calls to the model | `pnpm test packages/server/test/intake/learned-path.test.ts` |
 | K1, K2 | whole | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -80,8 +81,8 @@ L1, L2, L4, L6, L8 to L10 of the design, with their reasons there.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TIMPLS01 | What exists, key and setting | build | A report comparing the merged code with the design's names; the feature key; the setting with texts and `pnpm settings:docs`; the test of the equal lists | sonnet, high | opus, high | Q40.675, Q40.682, Q40.684 |
-| TIMPLS02 | Attack cases and planted values first | test | Cases 19 to 25 and 27 in `test/isolation/intake-profiles.test.ts`, inputs for procedures and the job, the generator of L6 and the 40 files; they fail | opus, high | opus, high | Q40.683, Q40.685 |
+| TIMPLS01 | What exists, key and setting | build | A report comparing the merged code with the design's names; the feature key; the setting with texts and `pnpm settings:docs`; the test of the lists | sonnet, high | opus, high | Q40.675, Q40.682, Q40.684 |
+| TIMPLS02 | Attack cases and planted values first | test | The cases of Q40.685 in `test/isolation/intake-profiles.test.ts`, inputs for procedures and the job, the generator of L6 and the 40 files; they fail | opus, high | opus, high | Q40.683, Q40.685 |
 | TIMPLS03 | Making the body | build | `learned/make.ts` | opus, high | opus, high | Q40.676, Q40.677 |
 | TIMPLS04 | Check, offer, withdraw | build | `procedures/intake/profiles.ts` and contract, `jobs/intake-profiles.ts` | opus, high | opus, high | Q40.678 to Q40.680 |
 | TIMPLS05 | Using | build | `learned/use.ts`, one call in `plan.propose`; `learned-path.test.ts` through the staff procedures | opus, high | opus, high | Q40.681 |
@@ -92,11 +93,11 @@ What proves each step, beside the gates below (`T` is `packages/server/test`):
 
 | Step | Command |
 | --- | --- |
-| S01 | `pnpm check`; the test of the equal lists |
+| S01 | `pnpm check`; the test of the lists |
 | S02 | `node tools/verify.mjs --only typecheck`; the cases run and fail, listed in the report |
-| S03 | `pnpm test T/intake/learned/make.test.ts`; case 21 |
-| S04 | `pnpm test T/intake/learned/offer.test.ts`; cases 19, 20, 25 and 27 |
-| S05 | the command of KIMP36; case 23 |
+| S03 | `pnpm test T/intake/learned/make.test.ts`; cases 21 and 38 |
+| S04 | `pnpm test T/intake/learned/offer.test.ts`; cases 19, 20, 25, 33 and 36 |
+| S05 | the command of KIMP56; case 23 |
 | S06 | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
 | S07 | the commands in its row |
 
