@@ -35,7 +35,8 @@ export async function readText({ bytes, limits, resume, emit }: ReadContext): Pr
   if (guessed) collect.notice({ code: 'encoding_guessed', page, detail: guessed });
 
   // A block is lines with no blank one between them. One that is longer than all that a document may
-  // give is not gathered to its end: the document is cut there.
+  // give is not gathered to its end: the document is cut there. Separators are no characters of the
+  // document, and a row in a frame has more of them than cells, at most three for two.
   let block: string[] = [];
   let chars = 0;
   let any = false;
@@ -54,7 +55,7 @@ export async function readText({ bytes, limits, resume, emit }: ReadContext): Pr
     }
     block.push(line);
     chars += line.length;
-    if (block.length > MAX_ITEMS + MAX_CELLS || chars > limits.maxChars + MAX_CELLS) {
+    if (block.length > MAX_ITEMS + MAX_CELLS || chars > limits.maxChars + 2 * MAX_CELLS) {
       await readBlock(block, collect);
       collect.leaveOut(page, 0);
       block = [];
@@ -159,7 +160,9 @@ function isTable(run: Run, block: string[]): boolean {
 function hasColumns({ separator, from, to }: Run, block: string[]): boolean {
   let known: number | null = null;
   for (let i = from; i < to; i++) {
-    for (const [column, part] of (block[i] as string).split(separator).entries()) {
+    const line = block[i] as string;
+    if (isRule(line)) continue;
+    for (const [column, part] of line.split(separator).entries()) {
       if (column === known || part.trim() === '') continue;
       if (known !== null) return true;
       known = column;
@@ -193,14 +196,19 @@ function withoutFrame(run: Run, block: string[]): Table {
   return table;
 }
 
+/** A comma in a line under the header that can be the one of a price: "Bulle 2,50", "Soffa 1234,50",
+ * "Kaka kr3,-", and "2,50 Bulle" at the start. "2,50" alone can be two cells. */
+const PRICE_COMMA =
+  /(?:[\s£€$¥]|\bkr)\d+,(?:\d{1,3}(?!\d)|[-–—])|^\d+,(?:\d\d|[-–—])\s*[\p{L}£€$¥]/iu;
+
 /** A comma also stands in sentences and in numbers, so all lines of the block have to agree, with
- * no space or line end after any comma and none that can belong to a price such as 2,50. */
+ * no space or line end after any comma and none that can belong to a price such as 2,50 or 2,-. */
 function commaTable(block: string[]): Table | null {
   const count = countParts(block[0] as string, ',');
   if (count < 2) return null;
   for (const [i, line] of block.entries()) {
     if (countParts(line, ',') !== count || /,(?:\s|$)/.test(line)) return null;
-    if ((i === 0 ? /\d,\d/ : /[\s£€$¥]\d{1,3},\d{1,3}(?!\d)/).test(line)) return null;
+    if ((i === 0 ? /\d,[\d–—-]/ : PRICE_COMMA).test(line)) return null;
   }
   const run = { separator: ',', from: 0, to: block.length, count };
   return isTable(run, block) ? withoutFrame(run, block) : null;

@@ -33,6 +33,12 @@ const TEXTS = {
   'comma, a line ends with one': lines('Hello,', 'see the list,', 'best wishes,'),
   'decimal commas': lines('Bulle 2,50', 'Kaka 3,00', 'Limpa 41,50'),
   'decimal commas under a header': lines('Fika,pris', 'Bulle 2,50', 'Kaka 3,00'),
+  'decimal commas, thousands': lines('Möbel,pris', 'Soffa 1234,50', 'Stol 2450,00'),
+  'decimal commas after kr': lines('Fika,pris', 'Bulle kr2,50', 'Kaka kr3,00'),
+  'decimal commas first': lines('Pris,fika', '2,50 Bulle', '3,00 Kaka'),
+  'commas and dashes': lines('Bulle 2,-', 'Kaka 3,-', 'Limpa 41,-'),
+  'commas and dashes under a header': lines('Fika,pris', 'Bulle 2,-', 'Kaka 3,-'),
+  'comma and two numbers': lines('Count,Size', '2,50', '12,75'),
   'comma and numbers': lines('Item,Date,Count,Price', 'Hose,2026-01-05,12,3.50', 'Rake,,2,7'),
   'two lines': lines('Item;Price', 'Hose;5'),
   'three lines, one blank between': lines('Item;Price', 'Hose;5', '', 'Rake;7'),
@@ -49,6 +55,7 @@ const TEXTS = {
   ),
   'uneven before a table': lines('Item;Price', 'Hose;5;new', 'Rake;7;old', 'Spade;9;old'),
   'uneven in one separator, even in another': lines('a\tb', 'c\td\te;f', 'g\th\ti;j', 'k\tl\tm;n'),
+  'one column over a rule': lines('bread|', '-|-', 'milk|'),
   'one column': lines('- bread;', '- milk;', '- cheese;'),
   'two tables': lines('A;B', '1;2', '3;4', '', 'C\tD', '5\t6', '7\t8'),
   'quotes around separators': lines('Item;Price', '"Hose; green";5', 'Rake;7'),
@@ -186,9 +193,24 @@ describe('a text', () => {
   });
 
   it('has no table where a comma can be the one of a price', () => {
-    for (const name of ['decimal commas', 'decimal commas under a header'] as const) {
+    for (const name of [
+      'decimal commas',
+      'decimal commas under a header',
+      'decimal commas, thousands',
+      'decimal commas after kr',
+      'decimal commas first',
+      'commas and dashes',
+      'commas and dashes under a header',
+    ] as const) {
       expect(got(name), name).toEqual(onlyLines(name));
     }
+    expect(got('comma and two numbers').tables).toEqual([
+      [
+        ['Count', 'Size'],
+        ['2', '50'],
+        ['12', '75'],
+      ],
+    ]);
     expect(got('comma and numbers').tables).toEqual([
       [
         ['Item', 'Date', 'Count', 'Price'],
@@ -204,6 +226,7 @@ describe('a text', () => {
       'three lines, one blank between',
       'uneven',
       'one column',
+      'one column over a rule',
     ] as const) {
       expect(got(name), name).toEqual(onlyLines(name));
     }
@@ -365,6 +388,16 @@ describe('a text with a limit', { timeout: SPAWN_TIMEOUT }, () => {
     expect(first).toEqual([['1234'], undefined, cut(8)]);
   });
 
+  it('is not cut for its separators, which are no characters of the document', async () => {
+    const count = 190_000;
+    const text = '|a|b|\n'.repeat(count);
+    // 380,000 characters in cells and two of the names, in lines of 950,000.
+    const [result] = await readMany([{ bytes: encode(text) }], { limits: { maxChars: 400_000 } });
+    if (!result?.ok) throw new Error('not read');
+    expect(result.document.tables[0]?.table.rows).toHaveLength(count - 1);
+    expect([result.document.lines, result.document.notices]).toEqual([[], []]);
+  });
+
   it('of 5,000,000 characters comes back while the event loop goes on', async () => {
     const row = 'A row of the list\t12345\tand a longer text to describe it\t1.50\n';
     const text = row.repeat(Math.ceil(5_000_000 / row.length)).slice(0, 5_000_000 - 1);
@@ -475,6 +508,14 @@ describe('the collector', () => {
     await next.collect.send();
     expect(next.parts).toEqual([
       { lines: [], tables: [], notices: [{ code: 'text_cut', page: 3, count: 1 }] },
+    ]);
+
+    // This call has a smaller limit than what the calls before gave.
+    const less = collector(state({ numbers: { line: 4, table: 1, chars: 8 } }), 5);
+    less.collect.line({ page: 2, text: 'abcdefghij' });
+    await less.collect.send();
+    expect(less.parts).toEqual([
+      { lines: [], tables: [], notices: [{ code: 'text_cut', page: 2, count: 1 }] },
     ]);
 
     const cells = collector({ ...state(), cells: 499_999 });

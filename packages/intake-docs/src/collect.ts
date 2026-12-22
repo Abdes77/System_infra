@@ -118,7 +118,8 @@ export class Collector {
       this.leaveOut(page, 1);
       return number;
     }
-    const room = this.#maxChars - this.#numbers.chars;
+    // A later call can have a smaller limit than the characters given so far.
+    const room = Math.max(0, this.#maxChars - this.#numbers.chars);
     const kept = text.length <= room ? text : head(text, room);
     if (kept !== '' || text === '') {
       this.#lines.push({ role: 'text', ...line, line: number, text: kept });
