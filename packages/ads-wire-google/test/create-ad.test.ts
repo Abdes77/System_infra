@@ -613,6 +613,16 @@ describe('failureOf for links alone', () => {
     expect(compared).toBeGreaterThanOrEqual(3);
   });
 
+  it.each([
+    ['a number', 7],
+    ['an object', {}],
+    ['an empty text', ''],
+  ])('takes %s for no name of a link', (_what, resourceName) => {
+    const operations = [leadFormLink(CONTEXT, '111', '666')];
+    const json = { mutateOperationResponses: [{ campaignAssetResult: { resourceName } }] };
+    expect(failureOf(operations, json)).toMatchObject({ class: 'unknown', outcome: 'unknown' });
+  });
+
   it('knows a link that is there by its one code', () => {
     const error = { code: 'mutateError.RESOURCE_ALREADY_EXISTS' } as WireError;
     expect(isLinkThere(error)).toBe(true);

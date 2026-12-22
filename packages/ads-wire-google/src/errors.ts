@@ -133,6 +133,10 @@ export function unknownError(message: string): WireError {
   });
 }
 
+/** Of several errors of one operation the first that is not only our wrong input. */
+export const decidingOf = (errors: readonly WireError[]): WireError | null =>
+  errors.find((error) => error.class !== 'invalid') ?? errors[0] ?? null;
+
 // ---------- reading, without throwing ----------
 
 const text = (o: unknown, key: string): string => {

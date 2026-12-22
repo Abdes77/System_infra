@@ -1,6 +1,8 @@
 // The cursor of a list (Q41.611): `g1.<stage>.<token>` in base64url, opaque to the caller. It is
 // not signed, so a token that comes back is not trusted: whoever puts it into a query checks it
 // again with `digits` (ids.ts).
+import { digits } from './ids.ts';
+import { type JsonObject, optText, Unreadable } from './read.ts';
 
 const STAGE = /^[a-z][a-z_]*$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
@@ -45,4 +47,23 @@ export function readCursor(
     throw new TypeError('cursor is not one of this list');
   }
   return { stage, token };
+}
+
+/** The last id given of a list of one stage, `0` at its start. */
+export const lastIdOf = (cursor: string | null, stage: string): string =>
+  cursor === null ? '0' : digits(readCursor(cursor, [stage]).token, 'cursor');
+
+/** The ids must rise from `last` on, else a page could come back for ever or leave a row out. */
+export function risen(id: string, last: string): string {
+  if (BigInt(id) <= BigInt(last)) throw new Unreadable('results is out of order');
+  return id;
+}
+
+/** Google's token of the next page, or null. `sent` again would give the same page for ever. */
+export function nextPageToken(json: JsonObject, sent: string | null): string | null {
+  const token = optText(json, 'nextPageToken') || null;
+  if (token !== null && token === sent) {
+    throw new Unreadable('nextPageToken is the one that was sent');
+  }
+  return token;
 }

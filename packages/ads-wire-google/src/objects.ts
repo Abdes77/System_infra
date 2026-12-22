@@ -1,7 +1,7 @@
 // What runs in an account, in the common form, and finding an object again by its marker (Q41.611,
 // with C4 of docs/research/advertising-wire-google.md). The spending guard counts from this, so a
 // page that would lose an object is an answer that cannot be read, never a shorter list.
-import { readCursor, writeCursor } from './cursor.ts';
+import { nextPageToken, readCursor, risen, writeCursor } from './cursor.ts';
 import { contains, quoted, select } from './gaql.ts';
 import {
   checkMarker,
@@ -14,7 +14,7 @@ import {
 import { type Found, foundIn } from './objects/rows.ts';
 import { fieldsOf, SOURCES, type Stage } from './objects/sources.ts';
 import { operation } from './operation.ts';
-import { flagAt, type JsonObject, listAt, objectAt, optText, Unreadable } from './read.ts';
+import { flagAt, type JsonObject, listAt, objectAt, Unreadable } from './read.ts';
 import { refusalRequest } from './refuse.ts';
 import { BIG_ANSWER_BYTES, search } from './request.ts';
 import type { Paged, WireObject, WireObjectKind, WireOperations } from './wire.ts';
@@ -80,27 +80,15 @@ function nextStage({ stages }: Scope, stage: Stage): string | null {
   return next === undefined ? null : writeCursor(next, '0');
 }
 
-/** The ids must rise from the cursor on, else a page could come back for ever or leave one out. */
-function lastNumber(found: readonly Found[], after: string): string {
-  let last = after;
-  for (const { number } of found) {
-    if (BigInt(number) <= BigInt(last)) throw new Unreadable('results is out of order');
-    last = number;
-  }
-  return last;
-}
-
 function idPage(scope: Scope, { stage, token }: Turn, found: readonly Found[]): string | null {
-  const last = lastNumber(found, token);
+  const last = found.reduce((before, { number }) => risen(number, before), token);
   return found.length >= ROWS ? writeCursor(stage, last) : nextStage(scope, stage);
 }
 
 /** The ids of keywords are unique only inside an ad group, so Google's own pages are used. */
 function keywordPage(json: JsonObject, sent: string | null): string | null {
-  const token = optText(json, 'nextPageToken');
-  if (!token) return null;
-  if (token === sent) throw new Unreadable('nextPageToken is the one that was sent');
-  return writeCursor('keyword', token);
+  const token = nextPageToken(json, sent);
+  return token === null ? null : writeCursor('keyword', token);
 }
 
 // ---------- the operations ----------

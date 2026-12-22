@@ -21,7 +21,7 @@ const PATH = /^(?:\/[A-Za-z]+)?:[A-Za-z]+$/;
 
 type Accounts = Pick<WireContext, 'accountId' | 'managerId'>;
 
-export interface PostOptions {
+interface PostOptions {
   /** The account in the address. Default `ctx.accountId`. */
   account?: string;
   /** `login-customer-id`. Default `ctx.managerId`; null: no header. Wins over `manager`. */

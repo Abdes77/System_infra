@@ -1,10 +1,10 @@
 // Changes of what exists (Q41.616): status, budget, end day and bid. Each names in `updateMask` only
 // what it changes, and counts as done only when the answer names the object that was changed.
 import { bidOf, checkBid } from './create/bid.ts';
+import { dailyMicros } from './create/campaign.ts';
 import { accepted } from './create/criteria.ts';
 import { failureOf } from './create/links.ts';
 import { readAdId, readCampaignId, readGroupId, readKeywordId, resource } from './ids.ts';
-import { toMicros } from './money.ts';
 import { operation } from './operation.ts';
 import { type JsonObject, listAt, member, Unreadable } from './read.ts';
 import { type Refusal, refusal } from './refuse.ts';
@@ -148,10 +148,9 @@ export const setBudget: WireOperations['setBudget'] = changing({
     if (kind !== 'campaign') throw new TypeError('kind is not campaign: it alone has a budget');
     const { campaign, budget } = readCampaignId(id);
     if (budget === '0') throw new TypeError('the campaign id names no budget');
-    if (dailyMinor < 1) throw new TypeError('dailyMinor is not above 0');
     const object: Changed = { type: 'campaignBudget', id: budget };
     return [
-      changeOf(object, { amountMicros: toMicros(dailyMinor, ctx.currencyDigits) }),
+      changeOf(object, { amountMicros: dailyMicros(ctx, dailyMinor) }),
       changeOf({ type: 'campaign', id: campaign }, { campaignBudget: nameOf(ctx, object) }),
     ];
   },

@@ -13,7 +13,13 @@ import { type JsonObject, listAt, objectAt } from '../read.ts';
 import { type Refusal, refusal } from '../refuse.ts';
 import { mutate } from '../request.ts';
 import type { CreateAdGroupInput, WireCampaignKind, WireContext, WireOperations } from '../wire.ts';
-import { accepted, ageExclusions, checkTargeting, genderExclusions } from './criteria.ts';
+import {
+  accepted,
+  ageExclusions,
+  checkTargeting,
+  genderExclusions,
+  targetsRefusal,
+} from './criteria.ts';
 import { madeIn } from './links.ts';
 
 /** A number for the ad group, which does not exist yet; its limits name it by this. */
@@ -68,17 +74,8 @@ function check(_ctx: WireContext, input: CreateAdGroupInput): void {
 
 function refuse(_ctx: WireContext, input: CreateAdGroupInput): Refusal | null {
   const { campaignKind, targeting } = input;
-  const kind = kindRefusal(campaignKind);
-  if (kind !== null) return kind;
-  // Also interests on Demand Gen: no page says that its ad groups take them (OP6).
-  if (targeting.targets.length > 0) {
-    return refusal(
-      'target_not_supported',
-      'targeting.targets',
-      'These targets are not supported for this kind of campaign.',
-    );
-  }
-  if (campaignKind !== 'demand_gen') return null;
+  const refused = kindRefusal(campaignKind) ?? targetsRefusal(targeting);
+  if (refused !== null || campaignKind !== 'demand_gen') return refused;
   const ages = ageExclusions(targeting.ageMin, targeting.ageMax);
   return 'code' in ages ? ages : null;
 }

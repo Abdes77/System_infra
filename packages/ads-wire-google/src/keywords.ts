@@ -1,8 +1,8 @@
 // Keywords of an ad group and excluded keywords of a campaign (Q41.617). Google carries out each
 // one by itself (`partialFailure`), so every text of the input gets its own result or error.
-import { isKeyword } from './create/criteria.ts';
+import { excludedKeywordRefusal, isKeyword, keywordRefusal } from './create/criteria.ts';
 import { madeIn } from './create/links.ts';
-import { failuresOf, unknownError } from './errors.ts';
+import { decidingOf, failuresOf, unknownError } from './errors.ts';
 import { readCampaignId, readGroupId, resource } from './ids.ts';
 import { operation } from './operation.ts';
 import { type JsonObject, listAt, member, Unreadable } from './read.ts';
@@ -74,9 +74,8 @@ function outcomesOf(
   const failures = failuresOf(json.partialFailureError);
   const outcomes = Array.from({ length: count }, (_, i): Outcome => {
     const errors = failures.filter(({ index }) => index === i).map(({ error }) => error);
-    // Of several errors the first that is not only our wrong input, as in errors.ts.
-    const error = errors.find((one) => one.class !== 'invalid') ?? errors[0];
-    if (error !== undefined) {
+    const error = decidingOf(errors);
+    if (error !== null) {
       const isCertain =
         member(results[i], 'resourceName') === undefined &&
         errors.every(({ outcome }) => outcome === 'not_applied');
@@ -98,11 +97,7 @@ const NOTHING: WireResponse = { status: 200, headers: {}, body: new TextEncoder(
 
 function adding<I, E>(parts: KeywordParts<I, E>): WireOperation<I, E[]> {
   const { collection, field, textsOf, parentOf, entry } = parts;
-  const notValid = failed(
-    refusalError(
-      refusal('keyword_not_valid', field, 'A keyword has 1 to 80 characters and at most 10 words.'),
-    ),
-  );
+  const notValid = failed(refusalError(keywordRefusal(field)));
   const isNothingSent = (input: I): boolean => {
     try {
       return sentPlaces(textsOf(input)).length === 0;
@@ -183,15 +178,8 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
   check({ campaignId }) {
     readCampaignId(campaignId);
   },
-  // Google Ads Help: Demand Gen has excluded keywords on the account only (OP19).
   refuse: ({ campaignId }) =>
-    readCampaignId(campaignId).letter === 'D'
-      ? refusal(
-          'keyword_not_supported',
-          'texts',
-          'Excluded keywords are not supported for this kind of campaign.',
-        )
-      : null,
+    readCampaignId(campaignId).letter === 'D' ? excludedKeywordRefusal('texts') : null,
   // No `status`: Google refuses one on an exclusion (C8).
   create: (ctx, { campaignId, texts }, i) => ({
     campaign: resource(ctx, 'campaigns', readCampaignId(campaignId).campaign),

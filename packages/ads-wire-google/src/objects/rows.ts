@@ -1,15 +1,14 @@
 // Reads one row of an answer as an object in the common form (Q41.611). What is not known is read so
 // that the spending guard still counts it; what is missing or has another form is an error.
 import { joinAddress } from '../create/address.ts';
+import { idOfCampaign } from '../figures.ts';
 import {
   adGroupId,
   adId,
   assetGroupAdId,
   assetGroupId,
-  campaignId,
   keywordId,
-  lastId,
-  letterOf,
+  readCampaignId,
 } from '../ids.ts';
 import { toMinor } from '../money.ts';
 import {
@@ -74,19 +73,6 @@ function objectOf(
   };
 }
 
-/** The number of the campaign's budget; `0` when Google names none. */
-function budgetOf(campaign: JsonObject): string {
-  const name = optText(campaign, 'campaignBudget');
-  return name ? digitsAt({ campaignBudget: lastId(name) }, 'campaignBudget') : '0';
-}
-
-const idOfCampaign = (campaign: JsonObject): string =>
-  campaignId({
-    campaign: digitsAt(campaign, 'id'),
-    budget: budgetOf(campaign),
-    letter: letterOf(optText(campaign, 'advertisingChannelType') ?? ''),
-  });
-
 /**
  * Null for an amount that is not there or cannot be read. Also for 0, which Google takes for no
  * budget: whoever counts must not take it for a campaign that cannot spend.
@@ -115,11 +101,12 @@ function endDayOf(campaign: JsonObject): string | null {
 function campaignFrom(ctx: WireContext, row: JsonObject): Found {
   const campaign = objectAt(row, 'campaign');
   const budget = optObject(row, 'campaignBudget') ?? {};
-  const budgetNumber = budgetOf(campaign);
+  const id = idOfCampaign(row);
+  const { campaign: number, budget: budgetNumber } = readCampaignId(id);
   const shared = flagAt(budget, 'explicitlyShared') || numberOr0(budget, 'referenceCount') > 1;
   const item = objectOf({
     kind: 'campaign',
-    id: idOfCampaign(campaign),
+    id,
     parentId: null,
     name: textAt(campaign, 'name'),
     status: statusOf(campaign),
@@ -129,7 +116,7 @@ function campaignFrom(ctx: WireContext, row: JsonObject): Found {
     sharedBudgetId: shared && budgetNumber !== '0' ? budgetNumber : null,
     endDay: endDayOf(campaign),
   });
-  return { number: digitsAt(campaign, 'id'), item, suffix: null };
+  return { number, item, suffix: null };
 }
 
 function adGroupFrom(row: JsonObject): Found {
@@ -139,7 +126,7 @@ function adGroupFrom(row: JsonObject): Found {
   const item = objectOf({
     kind: 'ad_group',
     id: adGroupId(number),
-    parentId: idOfCampaign(campaign),
+    parentId: idOfCampaign(row),
     name: textAt(adGroup, 'name'),
     status: statusOf(adGroup, campaign),
   });
@@ -162,7 +149,7 @@ function assetGroupFrom(row: JsonObject, kind: WireObjectKind): Found {
   const ids =
     kind === 'ad'
       ? { kind, id: assetGroupAdId(number), parentId: assetGroupId(number) }
-      : { kind, id: assetGroupId(number), parentId: idOfCampaign(campaign) };
+      : { kind, id: assetGroupId(number), parentId: idOfCampaign(row) };
   const item = objectOf({
     ...ids,
     name: textAt(assetGroup, 'name'),

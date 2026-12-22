@@ -137,6 +137,12 @@ export function lastId(resourceName: string): string {
   return resourceName.slice(resourceName.lastIndexOf('/') + 1);
 }
 
+/** The number in `customers/<number>`, the name of an account itself; null for anything else. */
+export function accountIn(resourceName: unknown): string | null {
+  if (typeof resourceName !== 'string') return null;
+  return /^customers\/([1-9]\d{0,18})$/.exec(resourceName)?.[1] ?? null;
+}
+
 export function checkMarker(marker: string): string {
   return partsOf(marker, MARKER, 'marker')[0];
 }

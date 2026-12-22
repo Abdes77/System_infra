@@ -88,6 +88,28 @@ export function isKeyword(text: string): boolean {
 
 // ---------- checks and refusals ----------
 
+/** Also interests on Demand Gen: no page says that its ad groups take them (OP6). */
+export const targetsRefusal = ({ targets }: WireTargeting): Refusal | null =>
+  targets.length === 0
+    ? null
+    : refusal(
+        'target_not_supported',
+        'targeting.targets',
+        'These targets are not supported for this kind of campaign.',
+      );
+
+/** `field` is the member of the input that holds the keywords. */
+export const keywordRefusal = (field: string): Refusal =>
+  refusal('keyword_not_valid', field, 'A keyword has 1 to 80 characters and at most 10 words.');
+
+/** Demand Gen has excluded keywords on the account only (OP19). */
+export const excludedKeywordRefusal = (field: string): Refusal =>
+  refusal(
+    'keyword_not_supported',
+    field,
+    'Excluded keywords are not supported for this kind of campaign.',
+  );
+
 function checkPlace(place: WirePlace): void {
   if (place.kind === 'platform') {
     digits(place.id, 'place');
@@ -127,15 +149,9 @@ export function targetingRefusal(letter: CampaignLetter, targeting: WireTargetin
     );
   if (letter !== 'S' && places.some(isRadius)) return badRadius('places');
   if (excludedPlaces.some(isRadius)) return badRadius('excludedPlaces');
-  // Also interests on Demand Gen: no page confirms them on its ad group (OP6), which refuses them,
-  // and a campaign without an ad group would be left over.
-  if (targeting.targets.length > 0) {
-    return refusal(
-      'target_not_supported',
-      'targeting.targets',
-      'These targets are not supported for this kind of campaign.',
-    );
-  }
+  // The ad group refuses them too, and a campaign without an ad group would be left over.
+  const targets = targetsRefusal(targeting);
+  if (targets !== null) return targets;
   // On Demand Gen the ad group has the ages and the gender, but they are refused here already.
   const ages = ageExclusions(targeting.ageMin, targeting.ageMax);
   if ('code' in ages) return ages;
@@ -155,18 +171,9 @@ export function negativeKeywordsRefusal(
   negativeKeywords: readonly string[],
 ): Refusal | null {
   if (letter === 'D' && negativeKeywords.length > 0) {
-    return refusal(
-      'keyword_not_supported',
-      'negativeKeywords',
-      'Excluded keywords are not supported for this kind of campaign.',
-    );
+    return excludedKeywordRefusal('negativeKeywords');
   }
-  if (negativeKeywords.every(isKeyword)) return null;
-  return refusal(
-    'keyword_not_valid',
-    'negativeKeywords',
-    'A keyword has 1 to 80 characters and at most 10 words.',
-  );
+  return negativeKeywords.every(isKeyword) ? null : keywordRefusal('negativeKeywords');
 }
 
 // ---------- the criteria ----------

@@ -2,7 +2,7 @@
 // and OP20 in docs/research/advertising-wire-google.md). The spending guard and the invoice rest on
 // this: a cost that is missing or cannot be read makes the whole answer unreadable, never a 0, and
 // no query has a condition on a status, because what is removed has cost money too.
-import { readCursor, writeCursor } from './cursor.ts';
+import { nextPageToken, readCursor, writeCursor } from './cursor.ts';
 import { dayText, select } from './gaql.ts';
 import {
   adGroupId,
@@ -78,12 +78,8 @@ function nextCursor<S extends string>(
   { stage, token }: Turn<S>,
   json: JsonObject,
 ): string | null {
-  const nextToken = optText(json, 'nextPageToken');
-  if (nextToken) {
-    // The same page again would count its spending twice, and for ever.
-    if (nextToken === token) throw new Unreadable('nextPageToken is the one that was sent');
-    return writeCursor(stage, nextToken);
-  }
+  const nextToken = nextPageToken(json, token);
+  if (nextToken !== null) return writeCursor(stage, nextToken);
   const next = stages[stages.indexOf(stage) + 1];
   return next === undefined ? null : writeCursor(next, '');
 }

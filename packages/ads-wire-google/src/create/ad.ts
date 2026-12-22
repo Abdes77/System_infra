@@ -9,7 +9,15 @@ import words from '../vendor/words.json' with { type: 'json' };
 import type { CreateAdInput, WireContext, WireMedia, WireOperations } from '../wire.ts';
 import { campaignOfKind, kindRefusal, newStatus } from './ad-group.ts';
 import { splitAddress } from './address.ts';
-import { callAsset, callLinks, failureOf, leadFormLink, madeIn } from './links.ts';
+import {
+  callAsset,
+  callLinks,
+  demandGenLinkRefusal,
+  failureOf,
+  leadFormLink,
+  madeIn,
+} from './links.ts';
+import { optedOut } from './settings.ts';
 
 /** The words Google takes on the button of a Demand Gen ad; no others, only their translations. */
 const BUTTONS: Readonly<Record<CreateAdInput['callToAction'], string>> = {
@@ -32,13 +40,22 @@ const IMAGE_LISTS: Readonly<Record<WireMedia['ratio'], string | null>> = {
 };
 
 /** Pictures and videos Google would make by itself and nobody checked: each is switched off (C2). */
-const NOT_MADE_BY_GOOGLE = [
+const NOT_MADE_BY_GOOGLE = optedOut([
   'GENERATE_DESIGN_VERSIONS_FOR_IMAGES',
   'GENERATE_VIDEOS_FROM_OTHER_ASSETS',
   'GENERATE_ANIMATED_IMAGES_FROM_OTHER_ASSETS',
-].map((assetAutomationType) => ({ assetAutomationType, assetAutomationStatus: 'OPTED_OUT' }));
+]);
 
 // ---------- checks and refusals ----------
+
+export function checkMedia(media: readonly WireMedia[]): void {
+  for (const { platformId, ratio } of media) {
+    digits(platformId, 'image');
+    if (!Object.hasOwn(IMAGE_LISTS, ratio)) {
+      throw new TypeError('the ratio of an image is not known');
+    }
+  }
+}
 
 function check(_ctx: WireContext, input: CreateAdInput): void {
   checkNamed(input.name, input.marker);
@@ -49,17 +66,13 @@ function check(_ctx: WireContext, input: CreateAdInput): void {
   }
   newStatus(input.status);
   splitAddress(input.finalUrl, input.marker);
-  for (const { platformId, ratio } of [...input.images, ...input.logos]) {
-    digits(platformId, 'image');
-    if (!Object.hasOwn(IMAGE_LISTS, ratio))
-      throw new TypeError('the ratio of an image is not known');
-  }
+  checkMedia([...input.images, ...input.logos]);
   if (!Object.hasOwn(BUTTONS, input.callToAction)) throw new TypeError('callToAction is not known');
   if (input.leadFormId !== null) digits(input.leadFormId, 'leadFormId');
   if (input.phone !== null) callAsset(input.phone);
 }
 
-const isBetween = (list: readonly unknown[], least: number, most: number): boolean =>
+export const isBetween = (list: readonly unknown[], least: number, most: number): boolean =>
   list.length >= least && list.length <= most;
 
 /** The first member that is not complete, or null. */
@@ -84,45 +97,41 @@ function incompleteDemandGen(input: CreateAdInput): string | null {
   return fits ? null : 'images';
 }
 
+/** `field` is the first member that is not complete, or null: then nothing is refused. */
+export const notComplete = (field: string | null): Refusal | null =>
+  field === null
+    ? null
+    : refusal(
+        'ad_not_complete',
+        field,
+        'The ad has too few or too many parts, or an image of a ratio Google has no place for.',
+      );
+
 function refuse(_ctx: WireContext, input: CreateAdInput): Refusal | null {
   const kind = kindRefusal(input.campaignKind);
   if (kind !== null) return kind;
-  const isDemandGen = input.campaignKind === 'demand_gen';
-  if (isDemandGen && input.leadFormId !== null) {
-    return refusal(
-      'lead_form_not_supported',
-      'leadFormId',
-      'A lead form cannot be linked to a Demand Gen campaign.',
-    );
-  }
-  if (isDemandGen && input.phone !== null) {
-    return refusal(
-      'phone_not_supported',
-      'phone',
-      'A phone number cannot be linked to a Demand Gen campaign.',
-    );
-  }
-  const field = isDemandGen ? incompleteDemandGen(input) : incompleteSearch(input);
-  if (field === null) return null;
-  return refusal(
-    'ad_not_complete',
-    field,
-    'The ad has too few or too many parts, or an image of a ratio Google has no place for.',
-  );
+  if (input.campaignKind !== 'demand_gen') return notComplete(incompleteSearch(input));
+  return demandGenLinkRefusal(input) ?? notComplete(incompleteDemandGen(input));
 }
 
 // ---------- the ad ----------
 
 const textsOf = (texts: readonly string[]): JsonObject[] => texts.map((text) => ({ text }));
 
+/** The parts of the shown address, as far as there are any. */
+export function pathFields([path1, path2]: readonly string[]): JsonObject {
+  return {
+    ...(path1 === undefined ? {} : { path1 }),
+    ...(path2 === undefined ? {} : { path2 }),
+  };
+}
+
 function searchAd({ headlines, descriptions, paths }: CreateAdInput): JsonObject {
-  const [path1, path2] = paths;
   return {
     responsiveSearchAd: {
       headlines: textsOf(headlines),
       descriptions: textsOf(descriptions),
-      ...(path1 === undefined ? {} : { path1 }),
-      ...(path2 === undefined ? {} : { path2 }),
+      ...pathFields(paths),
     },
   };
 }

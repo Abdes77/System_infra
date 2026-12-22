@@ -1,16 +1,9 @@
 // A new campaign (Q41.613): its budget, the campaign and whom it reaches in one request, all or
 // nothing. It is always paused and always has an end.
-import {
-  type CampaignLetter,
-  campaignId,
-  checkNamed,
-  lastId,
-  letterOfKind,
-  resource,
-} from '../ids.ts';
+import { type CampaignLetter, campaignId, checkNamed, letterOfKind, resource } from '../ids.ts';
 import { toMicros } from '../money.ts';
 import { operation } from '../operation.ts';
-import { type JsonObject, listAt, objectAt, textAt, Unreadable } from '../read.ts';
+import { type JsonObject, listAt, objectAt } from '../read.ts';
 import { type Refusal, refusal } from '../refuse.ts';
 import { mutate } from '../request.ts';
 import { dayEnd, dayStart, daysBetween } from '../time.ts';
@@ -23,6 +16,7 @@ import {
   negativeKeywordsRefusal,
   targetingRefusal,
 } from './criteria.ts';
+import { madeIn } from './links.ts';
 import { IN_THE_PLACES, kindFields, NOT_POLITICAL } from './settings.ts';
 
 // Numbers for objects that do not exist yet; the rest of the request names them by these.
@@ -30,7 +24,7 @@ const NEW_BUDGET = '-1';
 const NEW_CAMPAIGN = '-2';
 
 /** The day's amount in millionths. */
-function dailyMicros(ctx: WireContext, dailyMinor: number | null): string {
+export function dailyMicros(ctx: WireContext, dailyMinor: number | null): string {
   if (dailyMinor === null || !Number.isSafeInteger(dailyMinor) || dailyMinor < 1) {
     throw new TypeError('dailyMinor is not a whole amount above 0');
   }
@@ -106,16 +100,6 @@ function campaignOf(
   };
 }
 
-/** The number in the resource name of a made object, which must be one of this account. */
-function madeId(ctx: WireContext, response: unknown, result: string, collection: string): string {
-  const name = textAt(objectAt(response as JsonObject, result), 'resourceName');
-  const id = lastId(name);
-  if (!/^\d+$/.test(id) || name !== resource(ctx, collection, id)) {
-    throw new Unreadable(`${result} does not name an object of this account`);
-  }
-  return id;
-}
-
 export const createCampaign: WireOperations['createCampaign'] = operation({
   effect: 'change',
   check,
@@ -134,10 +118,12 @@ export const createCampaign: WireOperations['createCampaign'] = operation({
   },
   read(ctx, input, json) {
     // One answer for each operation, in the same order.
-    const [budget, campaign] = listAt(json, 'mutateOperationResponses');
+    const [budget, campaign] = listAt(json, 'mutateOperationResponses') as JsonObject[];
+    const madeOf = (response: JsonObject | undefined, result: string, collection: string): string =>
+      madeIn(ctx, objectAt(response ?? {}, result), collection);
     const id = campaignId({
-      campaign: madeId(ctx, campaign, 'campaignResult', 'campaigns'),
-      budget: madeId(ctx, budget, 'campaignBudgetResult', 'campaignBudgets'),
+      campaign: madeOf(campaign, 'campaignResult', 'campaigns'),
+      budget: madeOf(budget, 'campaignBudgetResult', 'campaignBudgets'),
       letter: letterOfKind(input.kind) as CampaignLetter,
     });
     return { ok: true, value: { id } };

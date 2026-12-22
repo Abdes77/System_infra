@@ -1,5 +1,6 @@
 // What is asked per kind of object, `FROM` where, and with which fields (Q41.611, and `listObjects` in
 // docs/research/advertising-wire-google.md).
+import { CAMPAIGN_FIELDS } from '../figures.ts';
 import type { WireObjectKind } from '../wire.ts';
 
 /** What one request reads. An asset group is read for the kind `ad_group` and for `ad`. */
@@ -87,11 +88,7 @@ export const SOURCES: Readonly<Record<Stage, Source>> = {
 };
 
 /** Our id of a campaign holds its budget and its kind, so every query reads both. */
-const CAMPAIGN_ID = ['id', 'campaign_budget', 'advertising_channel_type'].map(
-  (field) => `campaign.${field}`,
-);
-
 export function fieldsOf(stage: Stage, withParents = false): string[] {
   const { fields, status, parentStatus } = SOURCES[stage];
-  return [...CAMPAIGN_ID, ...fields, status, ...(withParents ? parentStatus : [])];
+  return [...CAMPAIGN_FIELDS, ...fields, status, ...(withParents ? parentStatus : [])];
 }

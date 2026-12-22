@@ -1,7 +1,7 @@
 // Which advertising accounts a sign-in reaches, and one account (Q41.610).
-import { readCursor, writeCursor } from './cursor.ts';
+import { readCursor, risen, writeCursor } from './cursor.ts';
 import { select } from './gaql.ts';
-import { digits } from './ids.ts';
+import { accountIn, digits } from './ids.ts';
 import { operation } from './operation.ts';
 import {
   digitsAt,
@@ -54,6 +54,38 @@ export function accountOfClient(row: JsonObject, managerId: string): WireAccount
   return accountFrom(objectAt(row, 'customerClient'), managerId);
 }
 
+/**
+ * The query for a page of the accounts below a manager, on all levels and without managers:
+ * those after the id `after`.
+ */
+export const clientsQuery = (after: string, where: readonly string[] = []): string =>
+  select({
+    fields: [...FIELDS, 'level'].map((field) => `customer_client.${field}`),
+    from: 'customer_client',
+    where: ['customer_client.manager = FALSE', ...where, `customer_client.id > ${after}`],
+    orderBy: 'customer_client.id',
+    limit: CLIENT_ROWS,
+  });
+
+/** The accounts of such a page. `last` is the last id when a further page may come, else null. */
+export function clientsIn(
+  json: JsonObject,
+  managerId: string,
+  after: string,
+): { accounts: WireAccount[]; last: string | null } {
+  const rows = listAt(json, 'results') as JsonObject[];
+  const accounts: WireAccount[] = [];
+  let last = after;
+  for (const row of rows) {
+    const account = accountOfClient(row, managerId);
+    // Reached through two managers below this one, a client may have two rows.
+    if (accounts.length > 0 && account.accountId === last) continue;
+    last = risen(account.accountId, last);
+    accounts.push(account);
+  }
+  return { accounts, last: rows.length >= CLIENT_ROWS ? last : null };
+}
+
 export const getAccount: WireOperations['getAccount'] = operation({
   effect: 'read',
   build: (ctx) => search(ctx, CUSTOMER_QUERY),
@@ -102,30 +134,19 @@ const clientsCursor = (manager: string, after: string, left: readonly string[]):
 /** The ids of the first turn, in Google's order. */
 function accessibleIds(json: JsonObject): string[] {
   return listAt(json, 'resourceNames').map((name) => {
-    const id = typeof name === 'string' ? /^customers\/([1-9]\d{0,18})$/.exec(name)?.[1] : null;
-    if (!id) throw new Unreadable('resourceNames holds a name that is not of an account');
+    const id = accountIn(name);
+    if (id === null) throw new Unreadable('resourceNames holds a name that is not of an account');
     return id;
   });
 }
 
-/** One page of clients. The ids must rise from `after` on, else a page could come back for ever. */
 function clientsPage(
   json: JsonObject,
   { manager, after, left }: Extract<Turn, { stage: 'clients' }>,
 ): Paged<WireAccount> {
-  const rows = listAt(json, 'results');
-  const items: WireAccount[] = [];
-  let last = after;
-  for (const row of rows) {
-    const account = accountOfClient(row as JsonObject, manager);
-    // Reached through two managers below this one, a client may have two rows.
-    if (items.length > 0 && account.accountId === last) continue;
-    if (BigInt(account.accountId) <= BigInt(last)) throw new Unreadable('results is out of order');
-    items.push(account);
-    last = account.accountId;
-  }
-  const full = rows.length >= CLIENT_ROWS;
-  return { items, nextCursor: full ? clientsCursor(manager, last, left) : accountsCursor(left) };
+  const { accounts, last } = clientsIn(json, manager, after);
+  const nextCursor = last === null ? accountsCursor(left) : clientsCursor(manager, last, left);
+  return { items: accounts, nextCursor };
 }
 
 /**
@@ -141,16 +162,11 @@ export const listAccounts: WireOperations['listAccounts'] = operation({
         return accessibleCustomers();
       case 'account':
         return search(ctx, CUSTOMER_QUERY, { account: turn.id, login: turn.id });
-      case 'clients': {
-        const query = select({
-          fields: [...FIELDS, 'level'].map((field) => `customer_client.${field}`),
-          from: 'customer_client',
-          where: ['customer_client.manager = FALSE', `customer_client.id > ${turn.after}`],
-          orderBy: 'customer_client.id',
-          limit: CLIENT_ROWS,
+      case 'clients':
+        return search(ctx, clientsQuery(turn.after), {
+          account: turn.manager,
+          login: turn.manager,
         });
-        return search(ctx, query, { account: turn.manager, login: turn.manager });
-      }
     }
   },
   read(_ctx, { cursor }, json) {

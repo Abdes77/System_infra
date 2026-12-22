@@ -3,10 +3,16 @@
 import { digits, readCampaignId } from '../ids.ts';
 import { operation } from '../operation.ts';
 import type { JsonObject } from '../read.ts';
-import { type Refusal, refusal } from '../refuse.ts';
 import { mutate } from '../request.ts';
 import type { WireContext, WireOperation } from '../wire.ts';
-import { callAsset, callLinks, failureOf, isOnlyLinkThere, leadFormLink } from './links.ts';
+import {
+  callAsset,
+  callLinks,
+  demandGenLinkRefusal,
+  failureOf,
+  isOnlyLinkThere,
+  leadFormLink,
+} from './links.ts';
 
 export interface LinkCampaignAssetsInput {
   campaignId: string;
@@ -29,21 +35,6 @@ function check(_ctx: WireContext, input: LinkCampaignAssetsInput): void {
   if (phone !== null) callAsset(phone);
 }
 
-function refuse(_ctx: WireContext, input: LinkCampaignAssetsInput): Refusal | null {
-  if (readCampaignId(input.campaignId).letter === 'P') return null;
-  return input.leadFormId !== null
-    ? refusal(
-        'lead_form_not_supported',
-        'leadFormId',
-        'A lead form cannot be linked to a Demand Gen campaign.',
-      )
-    : refusal(
-        'phone_not_supported',
-        'phone',
-        'A phone number cannot be linked to a Demand Gen campaign.',
-      );
-}
-
 function operationsOf(ctx: WireContext, input: LinkCampaignAssetsInput): JsonObject[] {
   const { campaignId, leadFormId, phone } = input;
   const { campaign } = readCampaignId(campaignId);
@@ -56,7 +47,8 @@ function operationsOf(ctx: WireContext, input: LinkCampaignAssetsInput): JsonObj
 export const linkCampaignAssets: WireOperation<LinkCampaignAssetsInput, { ok: true }> = operation({
   effect: 'change',
   check,
-  refuse,
+  refuse: (_ctx, input) =>
+    readCampaignId(input.campaignId).letter === 'P' ? null : demandGenLinkRefusal(input),
   build(ctx, input) {
     const operations = operationsOf(ctx, input);
     // With more than one: a form that is linked already must not keep the number out.

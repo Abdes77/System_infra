@@ -2,7 +2,7 @@
 // `listLeads` and OP16 in docs/research/advertising-wire-google.md). Google keeps a lead for 60 days,
 // so a lead that cannot be read makes the page unreadable: one left out without a word is lost.
 import { madeIn } from './create/links.ts';
-import { readCursor, writeCursor } from './cursor.ts';
+import { lastIdOf, nextPageToken, readCursor, risen, writeCursor } from './cursor.ts';
 import { CAMPAIGN_FIELDS, idOfCampaign } from './figures.ts';
 import { dayText, quoted, select } from './gaql.ts';
 import { adGroupId, checkNamed, digits, lastId, readAdId, resource } from './ids.ts';
@@ -27,10 +27,6 @@ import type { CreateLeadFormInput, WireContext, WireLead, WireOperations } from 
 const FORM_ROWS = 500;
 const FORM_STAGE = 'lead_form';
 
-/** The last id given, `0` at the start. The cursor is not signed: its id is checked again. */
-const formsAfter = (cursor: string | null): string =>
-  cursor === null ? '0' : digits(readCursor(cursor, [FORM_STAGE]).token, 'cursor');
-
 /** The name is optional at Google, the headline is not. */
 function nameOfForm(asset: JsonObject): string {
   const form = optObject(asset, 'leadFormAsset') ?? {};
@@ -43,22 +39,19 @@ export const listLeadForms: NonNullable<WireOperations['listLeadForms']> = opera
     const query = select({
       fields: ['asset.id', 'asset.name', 'asset.lead_form_asset.headline'],
       from: 'asset',
-      where: [`asset.type = ${quoted('LEAD_FORM')}`, `asset.id > ${formsAfter(cursor)}`],
+      where: [`asset.type = ${quoted('LEAD_FORM')}`, `asset.id > ${lastIdOf(cursor, FORM_STAGE)}`],
       orderBy: 'asset.id',
       limit: FORM_ROWS,
     });
     return search(ctx, query);
   },
   read(_ctx, { cursor }, json) {
-    let last = formsAfter(cursor);
+    let last = lastIdOf(cursor, FORM_STAGE);
     const items = (listAt(json, 'results') as JsonObject[]).map((row) => {
       const asset = objectAt(row, 'asset');
-      const id = digitsAt(asset, 'id');
-      // The ids must rise, else a page could come back for ever or leave a form out.
-      if (BigInt(id) <= BigInt(last)) throw new Unreadable('results is out of order');
-      last = id;
+      last = risen(digitsAt(asset, 'id'), last);
       // An asset has no status and cannot be removed.
-      return { id, name: nameOfForm(asset), active: true };
+      return { id: last, name: nameOfForm(asset), active: true };
     });
     const nextCursor = items.length >= FORM_ROWS ? writeCursor(FORM_STAGE, last) : null;
     return { ok: true, value: { items, nextCursor } };
@@ -256,12 +249,10 @@ export const listLeads: NonNullable<WireOperations['listLeads']> = operation({
   read(ctx, { cursor }, json) {
     const sent = leadPage(cursor);
     const items = (listAt(json, 'results') as JsonObject[]).map((row) => leadOf(ctx, row));
-    const token = optText(json, 'nextPageToken');
-    // The same page again would never end, and the leads after it would never come.
-    if (token && token === sent) throw new Unreadable('nextPageToken is the one that was sent');
+    const token = nextPageToken(json, sent);
     return {
       ok: true,
-      value: { items, nextCursor: token ? writeCursor(LEAD_STAGE, token) : null },
+      value: { items, nextCursor: token === null ? null : writeCursor(LEAD_STAGE, token) },
     };
   },
 });

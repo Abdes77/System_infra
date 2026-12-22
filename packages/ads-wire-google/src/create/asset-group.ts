@@ -1,7 +1,7 @@
 // A new asset group (Q41.614): in a Performance Max campaign it is ad group and ad in one. Google
 // takes it only together with all its texts and images, so everything goes in one request, all or
 // nothing. A lead form and a phone number are linked to the campaign by `linkCampaignAssets`.
-import { assetGroupAdId, assetGroupId, checkNamed, digits, resource } from '../ids.ts';
+import { assetGroupAdId, assetGroupId, checkNamed, resource } from '../ids.ts';
 import { operation } from '../operation.ts';
 import { type JsonObject, listAt, objectAt } from '../read.ts';
 import { type Refusal, refusal } from '../refuse.ts';
@@ -13,6 +13,7 @@ import type {
   WireMedia,
   WireOperation,
 } from '../wire.ts';
+import { checkMedia, isBetween, notComplete, pathFields } from './ad.ts';
 import { campaignOfKind, newStatus } from './ad-group.ts';
 import { splitAddress } from './address.ts';
 import { failureOf, madeIn } from './links.ts';
@@ -56,12 +57,7 @@ function check(_ctx: WireContext, { group, ad }: CreateAssetGroupInput): void {
     throw new TypeError('dailyMinor is set, but the budget is on the campaign');
   }
   splitAddress(ad.finalUrl, ad.marker);
-  for (const { platformId, ratio } of [...ad.images, ...ad.logos]) {
-    digits(platformId, 'image');
-    if (!Object.hasOwn(IMAGE_FIELDS, ratio)) {
-      throw new TypeError('the ratio of an image is not known');
-    }
-  }
+  checkMedia([...ad.images, ...ad.logos]);
 }
 
 /** Google takes one link of a thing in one role, so what stands twice is sent and counted once. */
@@ -70,30 +66,28 @@ const distinct = (values: readonly string[]): string[] => [...new Set(values)];
 const idsOf = (media: readonly WireMedia[]): string[] =>
   distinct(media.map(({ platformId }) => platformId));
 
-const isBetween = (values: readonly string[], least: number, most: number): boolean => {
-  const { length } = distinct(values);
-  return length >= least && length <= most;
-};
+const hasBetween = (values: readonly string[], least: number, most: number): boolean =>
+  isBetween(distinct(values), least, most);
 
 /** The first member that is not complete by Google's page "Asset requirements", or null. */
 function incomplete(ad: CreateAdInput): string | null {
   const { headlines, longHeadlines, descriptions, businessName, logos, images, paths } = ad;
-  if (!isBetween(headlines, 3, 15)) return 'ad.headlines';
-  if (!isBetween(longHeadlines, 1, 5)) return 'ad.longHeadlines';
+  if (!hasBetween(headlines, 3, 15)) return 'ad.headlines';
+  if (!hasBetween(longHeadlines, 1, 5)) return 'ad.longHeadlines';
   // Characters, not the units of a JavaScript text: an emoji is one.
   const hasShort = descriptions.some((text) => [...text].length <= SHORT_DESCRIPTION);
-  if (!isBetween(descriptions, 2, 5) || !hasShort) return 'ad.descriptions';
+  if (!hasBetween(descriptions, 2, 5) || !hasShort) return 'ad.descriptions';
   if (businessName.trim() === '') return 'ad.businessName';
-  if (!isBetween(idsOf(logos), 1, 5) || logos.some(({ ratio }) => ratio !== '1:1')) {
+  if (!hasBetween(idsOf(logos), 1, 5) || logos.some(({ ratio }) => ratio !== '1:1')) {
     return 'ad.logos';
   }
   const imagesOf = (ratio: WireMedia['ratio']): string[] =>
     idsOf(images.filter((image) => image.ratio === ratio));
   const fits =
     images.every(({ ratio }) => IMAGE_FIELDS[ratio] !== null) &&
-    isBetween(imagesOf('1.91:1'), 1, MOST_IMAGES) &&
-    isBetween(imagesOf('1:1'), 1, MOST_IMAGES) &&
-    isBetween(imagesOf('4:5'), 0, MOST_IMAGES);
+    hasBetween(imagesOf('1.91:1'), 1, MOST_IMAGES) &&
+    hasBetween(imagesOf('1:1'), 1, MOST_IMAGES) &&
+    hasBetween(imagesOf('4:5'), 0, MOST_IMAGES);
   if (!fits) return 'ad.images';
   return paths.length <= 2 ? null : 'ad.paths';
 }
@@ -106,13 +100,7 @@ function refuse(_ctx: WireContext, { ad }: CreateAssetGroupInput): Refusal | nul
       'In Performance Max a lead form or phone number is linked to the campaign by a request of its own.',
     );
   }
-  const field = incomplete(ad);
-  if (field === null) return null;
-  return refusal(
-    'ad_not_complete',
-    field,
-    'The ad has too few or too many parts, or an image of a ratio Google has no place for.',
-  );
+  return notComplete(incomplete(ad));
 }
 
 // ---------- the asset group ----------
@@ -125,7 +113,6 @@ function operationsOf(ctx: WireContext, { group, ad }: CreateAssetGroupInput): J
   const assetGroup = resource(ctx, 'assetGroups', NEW_GROUP);
   const { campaign } = campaignOfKind(group.campaignId, group.campaignKind);
   const { finalUrl, suffix } = splitAddress(ad.finalUrl, ad.marker);
-  const [path1, path2] = ad.paths;
   const isActive = newStatus(group.status) === 'ENABLED' && newStatus(ad.status) === 'ENABLED';
 
   const texts: [fieldType: string, texts: readonly string[]][] = [
@@ -170,8 +157,7 @@ function operationsOf(ctx: WireContext, { group, ad }: CreateAssetGroupInput): J
           finalUrls: [finalUrl],
           finalUrlSuffix: suffix,
           status: isActive ? 'ENABLED' : 'PAUSED',
-          ...(path1 === undefined ? {} : { path1 }),
-          ...(path2 === undefined ? {} : { path2 }),
+          ...pathFields(ad.paths),
         },
       },
     },

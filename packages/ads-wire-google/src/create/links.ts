@@ -2,21 +2,42 @@
 // operation of a request that has them. Such a request is sent with `partialFailure`: status 200
 // alone then does not say that anything was made.
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import { failuresOf, unknownError } from '../errors.ts';
+import { decidingOf, failuresOf, unknownError } from '../errors.ts';
 import { digits, lastId, resource } from '../ids.ts';
 import { type JsonObject, listAt, member, textAt, Unreadable } from '../read.ts';
-import type { WireContext, WireError } from '../wire.ts';
+import { type Refusal, refusal } from '../refuse.ts';
+import type { CreateAdInput, WireContext, WireError } from '../wire.ts';
 
 /** The call asset does not exist yet; its link names it by this number. */
 const NEW_CALL_ASSET = '-1';
 
 /** `id` is Google's number of the campaign or ad group. */
-export interface LinkOwner {
+interface LinkOwner {
   kind: 'campaign' | 'ad_group';
   id: string;
 }
 
 // ---------- sending ----------
+
+/** Demand Gen takes neither of the two (C1); null when none is asked for. */
+export function demandGenLinkRefusal({
+  leadFormId,
+  phone,
+}: Pick<CreateAdInput, 'leadFormId' | 'phone'>): Refusal | null {
+  if (leadFormId !== null) {
+    return refusal(
+      'lead_form_not_supported',
+      'leadFormId',
+      'A lead form cannot be linked to a Demand Gen campaign.',
+    );
+  }
+  if (phone === null) return null;
+  return refusal(
+    'phone_not_supported',
+    'phone',
+    'A phone number cannot be linked to a Demand Gen campaign.',
+  );
+}
 
 /** Google links a lead form to a campaign only, never to an ad group. */
 export function leadFormLink(ctx: WireContext, campaign: string, leadFormId: string): JsonObject {
@@ -77,10 +98,6 @@ export function isOnlyLinkThere(error: WireError, json: JsonObject | null): bool
   return failures.length > 0 && failures.every((failure) => isLinkThere(failure.error));
 }
 
-/** Of several errors of one operation the first that is not only our wrong input. */
-const decidingOf = (errors: readonly WireError[]): WireError | null =>
-  errors.find((error) => error.class !== 'invalid') ?? errors[0] ?? null;
-
 /**
  * The error of the first operation that was not carried out, or null when each one was or its link
  * was there already. `operations` are those that were sent. The outcome is `not_applied` only when
@@ -92,10 +109,13 @@ export function failureOf(operations: readonly JsonObject[], json: JsonObject): 
   const parts = operations.map((operation, i) => {
     const [name = ''] = Object.keys(operation);
     const result = member(responses[i], name.replace(/Operation$/, 'Result'));
+    const made = member(result, 'resourceName');
     const errors = failures.filter(({ index }) => index === i).map(({ error }) => error);
     const isLink = LINK_OPERATIONS.includes(name);
     return {
-      isMade: Boolean(member(result, 'resourceName')),
+      isMade: typeof made === 'string' && made !== '',
+      // Anything there may stand for an object, also what is no name.
+      isEmpty: !made,
       errors,
       // What is wrong with it: that a link is there already is not.
       faults: errors.filter((error) => !(isLink && isLinkThere(error))),
@@ -115,8 +135,8 @@ export function failureOf(operations: readonly JsonObject[], json: JsonObject): 
     decidingOf(unplaced) ??
     unknownError('The answer of Google has neither a result nor an error for an operation.');
   const nothingMade = parts.every(
-    ({ isMade, errors }) =>
-      !isMade && errors.length > 0 && errors.every(({ outcome }) => outcome === 'not_applied'),
+    ({ isEmpty, errors }) =>
+      isEmpty && errors.length > 0 && errors.every(({ outcome }) => outcome === 'not_applied'),
   );
   return { ...error, outcome: nothingMade ? 'not_applied' : 'unknown' };
 }

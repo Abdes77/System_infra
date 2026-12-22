@@ -14,7 +14,7 @@ export const IN_THE_PLACES = {
 } as const;
 
 /** Only Google's own search pages: no partner sites and no other websites. */
-export const GOOGLE_SEARCH_ONLY = {
+const GOOGLE_SEARCH_ONLY = {
   targetGoogleSearch: true,
   targetSearchNetwork: false,
   targetContentNetwork: false,
@@ -30,7 +30,7 @@ const WRITTEN_BY_GOOGLE = [
  * The texts, pages, pictures and videos Google would make by itself, all that a campaign of the
  * kind takes. Demand Gen has none here: there they are switched off on the ad.
  */
-export const MADE_BY_GOOGLE = {
+const MADE_BY_GOOGLE = {
   S: WRITTEN_BY_GOOGLE,
   P: [
     ...WRITTEN_BY_GOOGLE,
@@ -44,7 +44,7 @@ export const MADE_BY_GOOGLE = {
 /** Political advertising is refused, so this declaration holds for every campaign we make. */
 export const NOT_POLITICAL = 'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING';
 
-const optedOut = (types: readonly string[]): JsonObject[] =>
+export const optedOut = (types: readonly string[]): JsonObject[] =>
   types.map((assetAutomationType) => ({
     assetAutomationType,
     assetAutomationStatus: 'OPTED_OUT',
