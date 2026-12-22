@@ -393,6 +393,23 @@
         "the skipped place is kept with its two instants and alarm lead_unreadable, without a value",
         "the place is tried again once a day; when the wire can read g5, g1 to g5 arrive once"
       ]
+    },
+    {
+      "id": "answers-29",
+      "title": "The confirmation of a form is taken back between the request and its answer",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds LinkedIn account 520001 since 2026-03-01T08:00:00Z; forms 630001 and 630002 are confirmed and not ours",
+        "a request for the leads of the account leaves at 2026-03-10T12:00:00Z; its answer holds l1 of form 630001 and l2 of form 630002, both of 2026-03-10T11:00:00Z"
+      ],
+      "attempt": [
+        "form 630001 gets reading false at 2026-03-10T12:00:02Z",
+        "the answer arrives at 2026-03-10T12:00:10Z"
+      ],
+      "expect": [
+        "one receipt at T1: l2",
+        "l1 is not stored and no job is queued for it: what holds when the answer arrives decides"
+      ]
     }
   ]
 }

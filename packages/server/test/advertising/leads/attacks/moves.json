@@ -243,16 +243,19 @@
       "title": "Leads are off at T1 while its Page goes to T2 and comes back",
       "step": "TADIS14a",
       "given": [
-        "T1 reads Page 510001 until 2026-03-02T00:00:00Z, then its own switch for leads is off",
+        "T1 reads Page 510001 through a connected account until 2026-03-02T00:00:00Z, then its own switch for leads is off",
         "the Page is given up at 2026-03-05T10:00:00Z, held by T2 from 2026-03-05T10:10:00Z to 2026-04-01T10:00:00Z, and named anew by T1 at 2026-04-02T10:00:00Z",
-        "the platform still holds leads of the confirmed form 610001 of 2026-03-10T12:00:00Z (b1), 2026-04-01T12:00:00Z (x1) and 2026-04-02T11:00:00Z (a1)"
+        "while the switch is off nobody asks the platform with the token of the Page, so the last proof is that of the naming",
+        "form 610001 is confirmed and not ours; it holds leads b1 of 2026-03-10T12:00:00Z, x1 of 2026-04-01T12:00:00Z, c1 of 2026-04-05T12:00:00Z and a1 of 2026-04-10T08:30:00Z",
+        "form 610009, made by a plan of T1, holds o1 of 2026-04-05T12:00:00Z with an ad of T1"
       ],
       "attempt": [
-        "the switch of T1 is turned on at 2026-04-10T08:00:00Z and the sweep and the read run"
+        "the switch of T1 is turned on at 2026-04-10T08:00:00Z; the sweep runs at 08:05:00Z and the reads run as they are due until 09:00:00Z"
       ],
       "expect": [
-        "T1 has a receipt of a1",
-        "b1 and x1 are in no row of T1, although the last complete read of T1 was on 2026-03-02"
+        "T1 has one receipt each of a1 and o1",
+        "b1 and x1 are in no row of T1, although the last complete read of T1 was on 2026-03-02",
+        "c1 is not stored: 8 days without a proof are a gap, so its time is not signed, and its form is not ours"
       ]
     },
     {
@@ -424,7 +427,8 @@
       "title": "A process is killed between claiming a route and writing its row",
       "step": "TADIS09c",
       "given": [
-        "T1 connects Page 510001: the route is claimed at 2026-03-10T12:00:00Z and the process is killed before the row of the account names the Page"
+        "T1 connects Page 510001: the route is claimed at 2026-03-10T12:00:00Z and the process is killed before the row of the account names the Page",
+        "a port of the test stands for the side that manages accounts and names no holder of a Page"
       ],
       "attempt": [
         "the sweep runs at 2026-03-10T12:59:00Z",
@@ -443,7 +447,8 @@
       "step": "TADIS09c",
       "given": [
         "the account of T1 changes from Page 510001 (held since 2026-03-01T08:00:00Z, claimed last at that time) to Page 510002 at 2026-03-10T12:00:00Z",
-        "the row names Page 510002, then the process is killed; the route of Page 510001 is still there"
+        "the row names Page 510002, then the process is killed; the route of Page 510001 is still there",
+        "a port of the test stands for the side that manages accounts and names no holder of a Page"
       ],
       "attempt": ["the sweep runs at 2026-03-10T12:30:00Z, twice"],
       "expect": [
@@ -548,6 +553,39 @@
       "expect": [
         "the running read ends as stale and does not write last_complete_at",
         "the next read of the account begins at 2026-03-01T08:00:00Z, so l1 is asked for"
+      ]
+    },
+    {
+      "id": "moves-36",
+      "title": "Two Pages of one tenant are read, each with its own token",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the connected Meta account 310001 with Page 510001 and account 310002 with Page 510002; both routes are held since 2026-03-01T08:00:00Z with unbroken proofs",
+        "form 610001 of Page 510001 and form 610002 of Page 510002 are confirmed; each holds one lead of 2026-03-10T11:00:00Z: a1 and a2"
+      ],
+      "attempt": [
+        "T1 reads form 610001, form 610002 and form 610001 again at 2026-03-10T12:00:00Z"
+      ],
+      "expect": [
+        "every request for leads names the form of its own Page and carries the token of that Page, never that of the other",
+        "a1 has one receipt with scope 510001, a2 one with scope 510002"
+      ]
+    },
+    {
+      "id": "moves-37",
+      "title": "The account loses its access between the request and its answer, and the route stays",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds Google accounts 1112223333 and 7778889999 since 2026-03-01T08:00:00Z; the forms 620001 and 620003 are confirmed",
+        "a request for each account leaves at 2026-03-10T12:00:00Z; the answers hold g1 (form 620001) and g2 (form 620003), both of 2026-03-10T11:00:00Z"
+      ],
+      "attempt": [
+        "while the requests wait: account 1112223333 goes to the state lost_access and account 7778889999 begins to close; both routes stay with T1",
+        "both answers arrive at 2026-03-10T12:00:10Z"
+      ],
+      "expect": [
+        "no receipt of g1 and no job for it; last_complete_at of that read is unchanged",
+        "one receipt of g2: an account that is closing still takes its last leads"
       ]
     }
   ]

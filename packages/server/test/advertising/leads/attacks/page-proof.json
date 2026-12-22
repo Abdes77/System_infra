@@ -781,6 +781,22 @@
         "account 310002 still names Page 510002",
         "T2 still holds Page 510003, not lost, with its old held_since"
       ]
+    },
+    {
+      "id": "page-proof-49",
+      "title": "The proof reaches further back than the hold of the route",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001; staff released the Page as lost at 2026-03-05T10:00:00Z, T2 held it from 2026-03-05T10:10:00Z to 2026-03-20T09:00:00Z, T1 holds it again since 2026-03-20T09:30:00Z",
+        "a port of the test stands for the side that manages accounts and has not noticed the release: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-03-01T08:00:00Z, until: 2026-03-20T10:00:00Z }",
+        "form 610001 is confirmed at T1 and not ours; it holds b1 of 2026-03-10T12:00:00Z, x1 of 2026-03-20T09:29:59Z and a1 of 2026-03-20T09:30:00Z",
+        "form 610009, made by a plan of T1, holds o1 of 2026-03-10T12:00:00Z with an ad of T1"
+      ],
+      "attempt": ["T1 reads both forms at 2026-03-20T10:05:00Z"],
+      "expect": [
+        "one receipt at T1: a1",
+        "b1, x1 and o1 are not stored, although the proof covers their times: no lead is older than the hold of the route"
+      ]
     }
   ]
 }
