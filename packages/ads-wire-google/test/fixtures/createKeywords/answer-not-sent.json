@@ -1,0 +1,144 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/partial-failures",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Three of five were sent and the last of them failed. Place 2 counts the sent ones, so the error belongs to the fifth input; its `field` stays as Google wrote it. The page describes the shape in words, the definition gives the names; no page shows the JSON.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "keywords": [
+      {
+        "text": "roof ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "match": "exact"
+      },
+      {
+        "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "match": "exact"
+      },
+      {
+        "text": "one two three four five six seven eight nine ten",
+        "match": "phrase"
+      },
+      {
+        "text": "one two three four five six seven eight nine ten eleven",
+        "match": "phrase"
+      },
+      {
+        "text": "new roof",
+        "match": "broad"
+      }
+    ]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00168"
+  },
+  "body": {
+    "partialFailureError": {
+      "code": 3,
+      "message": "Request contains an invalid argument.",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "policyViolationError": "POLICY_ERROR"
+              },
+              "message": "A policy was violated. See PolicyViolationDetails for more detail.",
+              "details": {
+                "policyViolationDetails": {
+                  "externalPolicyName": "Trademarks",
+                  "key": {
+                    "policyName": "trademarks"
+                  },
+                  "isExemptible": false
+                }
+              },
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "operations",
+                    "index": 2
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "keyword"
+                  },
+                  {
+                    "fieldName": "text"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00168"
+        }
+      ]
+    },
+    "results": [
+      {
+        "resourceName": "customers/1234567890/adGroupCriteria/222~555"
+      },
+      {
+        "resourceName": "customers/1234567890/adGroupCriteria/222~556"
+      },
+      {}
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "text": "roof ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "id": "222~555",
+        "error": null
+      },
+      {
+        "text": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "id": null,
+        "error": {
+          "class": "invalid",
+          "code": "keyword_not_valid",
+          "message": "A keyword has 1 to 80 characters and at most 10 words.",
+          "retryAfterMs": null,
+          "field": "keywords",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "one two three four five six seven eight nine ten",
+        "id": "222~556",
+        "error": null
+      },
+      {
+        "text": "one two three four five six seven eight nine ten eleven",
+        "id": null,
+        "error": {
+          "class": "invalid",
+          "code": "keyword_not_valid",
+          "message": "A keyword has 1 to 80 characters and at most 10 words.",
+          "retryAfterMs": null,
+          "field": "keywords",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "new roof",
+        "id": null,
+        "error": {
+          "class": "policy",
+          "code": "policyViolationError.POLICY_ERROR",
+          "message": "A policy was violated. See PolicyViolationDetails for more detail. (trademarks)",
+          "retryAfterMs": null,
+          "field": "operations[2].create.keyword.text",
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

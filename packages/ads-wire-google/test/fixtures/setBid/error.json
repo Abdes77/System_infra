@@ -1,0 +1,70 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/campaigns/bidding/assign-strategies",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The campaign cannot change to this strategy. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    }
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00193"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "biddingError": "BIDDING_STRATEGY_TRANSITION_NOT_ALLOWED"
+              },
+              "message": "Cannot transition to new bidding strategy.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "update"
+                  },
+                  {
+                    "fieldName": "maximize_conversions"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00193"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "biddingError.BIDDING_STRATEGY_TRANSITION_NOT_ALLOWED",
+      "message": "Cannot transition to new bidding strategy.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_operation.update.maximize_conversions",
+      "outcome": "not_applied"
+    }
+  }
+}

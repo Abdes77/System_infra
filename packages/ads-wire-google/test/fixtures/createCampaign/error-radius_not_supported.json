@@ -1,0 +1,69 @@
+{
+  "page": "https://developers.google.com/google-ads/api/performance-max/create-campaign-criteria",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The refusal of `build-refused-radius_not_supported`, whatever came back (Q41.606). Code, field and message are the wire's own.",
+  "context": {},
+  "input": {
+    "name": "Spring everywhere [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "performance_max",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "radius",
+          "latitude": 40.7128,
+          "longitude": -74.006,
+          "km": 10
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00113"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "radius_not_supported",
+      "message": "A radius is possible only as a chosen place of a search campaign.",
+      "retryAfterMs": null,
+      "field": "targeting.places",
+      "outcome": "not_applied"
+    }
+  }
+}

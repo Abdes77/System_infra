@@ -1,0 +1,70 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/campaigns/create-ad-groups",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Search: one operation. Places, languages, ages, gender and the bid stand on the campaign and are not sent again.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "name": "Roof repair [mnopqrstuvwx]",
+    "marker": "mnopqrstuvwx",
+    "status": "active",
+    "campaignKind": "search",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["fr"],
+      "ageMin": 25,
+      "ageMax": 54,
+      "gender": "female",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "adGroupOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/adGroups/-1",
+              "campaign": "customers/1234567890/campaigns/111",
+              "name": "Roof repair [mnopqrstuvwx]",
+              "status": "ENABLED",
+              "type": "SEARCH_STANDARD"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

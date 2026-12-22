@@ -1,0 +1,127 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/demand-gen/create-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Demand Gen, 1.20 USD at most for a click. Places and language stand on the campaign, because `upgradedTargeting` is false (OP17); ages and gender are left to the ad group. No `assetAutomationSettings`: this kind has them on the ad (C2). Only Google Ads Help, no API page, says that `PRESENCE` holds on this kind (OP5); it is sent all the same and never dropped.",
+  "context": {},
+  "input": {
+    "name": "Spring stories [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "demand_gen",
+    "goal": "visits",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 120
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["de"],
+      "ageMin": 25,
+      "ageMax": 54,
+      "gender": "female",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "campaignBudgetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/campaignBudgets/-1",
+              "name": "Spring stories [abcdefghijkl]",
+              "amountMicros": "50000000",
+              "period": "DAILY",
+              "deliveryMethod": "STANDARD",
+              "explicitlyShared": false
+            }
+          }
+        },
+        {
+          "campaignOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/campaigns/-2",
+              "name": "Spring stories [abcdefghijkl]",
+              "status": "PAUSED",
+              "advertisingChannelType": "DEMAND_GEN",
+              "campaignBudget": "customers/1234567890/campaignBudgets/-1",
+              "startDateTime": "2027-01-05 00:00:00",
+              "endDateTime": "2027-02-05 23:59:59",
+              "containsEuPoliticalAdvertising": "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
+              "geoTargetTypeSetting": {
+                "positiveGeoTargetType": "PRESENCE",
+                "negativeGeoTargetType": "PRESENCE"
+              },
+              "targetSpend": {
+                "cpcBidCeilingMicros": "1200000"
+              },
+              "demandGenCampaignSettings": {
+                "upgradedTargeting": false
+              }
+            }
+          }
+        },
+        {
+          "campaignCriterionOperation": {
+            "create": {
+              "campaign": "customers/1234567890/campaigns/-2",
+              "location": {
+                "geoTargetConstant": "geoTargetConstants/9040011"
+              }
+            }
+          }
+        },
+        {
+          "campaignCriterionOperation": {
+            "create": {
+              "campaign": "customers/1234567890/campaigns/-2",
+              "negative": true,
+              "location": {
+                "geoTargetConstant": "geoTargetConstants/9040012"
+              }
+            }
+          }
+        },
+        {
+          "campaignCriterionOperation": {
+            "create": {
+              "campaign": "customers/1234567890/campaigns/-2",
+              "language": {
+                "languageConstant": "languageConstants/1001"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

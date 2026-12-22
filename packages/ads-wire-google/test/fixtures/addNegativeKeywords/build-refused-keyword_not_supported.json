@@ -1,0 +1,23 @@
+{
+  "page": "https://support.google.com/google-ads/answer/14509385",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The id says Demand Gen; Google Ads Help says that it has excluded words on the account only (OP19). The harmless read of Q41.606, on the same account.",
+  "context": {},
+  "input": {
+    "campaignId": "113~779~D",
+    "texts": ["jobs"]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}

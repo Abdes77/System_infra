@@ -1,0 +1,150 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/assets/asset-automation-settings",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Each image stands in the list of its ratio, in the order of the input. All three things Google would make by itself on this ad are switched off (OP4, C2). An address without other parameters keeps no `?`.",
+  "context": {},
+  "input": {
+    "campaignId": "113~779~D",
+    "adGroupId": "223",
+    "name": "Spring story [yz234567abcd]",
+    "marker": "yz234567abcd",
+    "status": "active",
+    "campaignKind": "demand_gen",
+    "finalUrl": "https://www.example.com/spring?utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd",
+    "businessName": "Example Roofs",
+    "headlines": ["Roof repair in Lyon", "Free quote in one day", "Open on Saturdays"],
+    "longHeadlines": [],
+    "descriptions": [
+      "We repair roofs in and around Lyon.",
+      "Send a photo and get a quote within one day."
+    ],
+    "primaryTexts": [],
+    "paths": [],
+    "callToAction": "get_quote",
+    "images": [
+      {
+        "platformId": "701",
+        "ratio": "1:1"
+      },
+      {
+        "platformId": "702",
+        "ratio": "1.91:1"
+      },
+      {
+        "platformId": "703",
+        "ratio": "4:5"
+      },
+      {
+        "platformId": "704",
+        "ratio": "9:16"
+      },
+      {
+        "platformId": "705",
+        "ratio": "1.91:1"
+      }
+    ],
+    "logos": [
+      {
+        "platformId": "706",
+        "ratio": "1:1"
+      }
+    ],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "adGroupAdOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/223",
+              "status": "ENABLED",
+              "ad": {
+                "name": "Spring story [yz234567abcd]",
+                "finalUrls": ["https://www.example.com/spring"],
+                "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd",
+                "demandGenMultiAssetAd": {
+                  "headlines": [
+                    {
+                      "text": "Roof repair in Lyon"
+                    },
+                    {
+                      "text": "Free quote in one day"
+                    },
+                    {
+                      "text": "Open on Saturdays"
+                    }
+                  ],
+                  "descriptions": [
+                    {
+                      "text": "We repair roofs in and around Lyon."
+                    },
+                    {
+                      "text": "Send a photo and get a quote within one day."
+                    }
+                  ],
+                  "businessName": "Example Roofs",
+                  "callToActionText": "Get Quote",
+                  "logoImages": [
+                    {
+                      "asset": "customers/1234567890/assets/706"
+                    }
+                  ],
+                  "marketingImages": [
+                    {
+                      "asset": "customers/1234567890/assets/702"
+                    },
+                    {
+                      "asset": "customers/1234567890/assets/705"
+                    }
+                  ],
+                  "squareMarketingImages": [
+                    {
+                      "asset": "customers/1234567890/assets/701"
+                    }
+                  ],
+                  "portraitMarketingImages": [
+                    {
+                      "asset": "customers/1234567890/assets/703"
+                    }
+                  ],
+                  "tallPortraitMarketingImages": [
+                    {
+                      "asset": "customers/1234567890/assets/704"
+                    }
+                  ]
+                }
+              },
+              "adGroupAdAssetAutomationSettings": [
+                {
+                  "assetAutomationType": "GENERATE_DESIGN_VERSIONS_FOR_IMAGES",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "GENERATE_VIDEOS_FROM_OTHER_ASSETS",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "GENERATE_ANIMATED_IMAGES_FROM_OTHER_ASSETS",
+                  "assetAutomationStatus": "OPTED_OUT"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

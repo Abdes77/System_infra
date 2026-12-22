@@ -1,0 +1,66 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/campaigns/budgets/restrictions-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The budget was removed. All or nothing: the amount did not change. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "dailyMinor": 6235
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00188"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "campaignBudgetError": "CAMPAIGN_BUDGET_REMOVED"
+              },
+              "message": "The requested campaign budget no longer exists.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_budget_operation"
+                  },
+                  {
+                    "fieldName": "update"
+                  },
+                  {
+                    "fieldName": "resource_name"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00188"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "campaignBudgetError.CAMPAIGN_BUDGET_REMOVED",
+      "message": "The requested campaign budget no longer exists.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_budget_operation.update.resource_name",
+      "outcome": "not_applied"
+    }
+  }
+}

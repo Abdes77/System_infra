@@ -1,0 +1,112 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/partial-failures",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Every operation failed: the first error, and nothing was made. No page shows the JSON of a partial failure of `googleAds:mutate`: the empty entry and the name of the first path element are read from the definition (OP14).",
+  "context": {},
+  "input": {
+    "campaignId": "112~778~P",
+    "leadFormId": "666",
+    "phone": "+12025550123"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00159"
+  },
+  "body": {
+    "partialFailureError": {
+      "code": 3,
+      "message": "Request contains an invalid argument.",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "assetLinkError": "CUSTOMER_NOT_VERIFIED"
+              },
+              "message": "Customer is not verified.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  }
+                ]
+              }
+            },
+            {
+              "errorCode": {
+                "assetError": "CALL_INVALID_PHONE_NUMBER"
+              },
+              "message": "The input phone number is not a valid phone number.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "call_asset"
+                  },
+                  {
+                    "fieldName": "phone_number"
+                  }
+                ]
+              }
+            },
+            {
+              "errorCode": {
+                "newResourceCreationError": "TEMP_ID_RESOURCE_HAD_ERRORS"
+              },
+              "message": "Parent resource with specified temp ID failed validation, so no validation will be done for this child resource.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 2
+                  },
+                  {
+                    "fieldName": "campaign_asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "asset"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00159"
+        }
+      ]
+    },
+    "mutateOperationResponses": [{}, {}, {}]
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "assetLinkError.CUSTOMER_NOT_VERIFIED",
+      "message": "Customer is not verified.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_asset_operation.create",
+      "outcome": "not_applied"
+    }
+  }
+}

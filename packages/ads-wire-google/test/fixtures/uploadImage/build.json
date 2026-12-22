@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/assets/working-with-assets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The bytes in base64. Neither `type` nor `mimeType` is needed (OP15). The only operation that asks for a bigger body.",
+  "context": {},
+  "input": {
+    "name": "House in spring",
+    "mime": "image/png",
+    "bytes": {
+      "$base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    },
+    "url": null,
+    "uploadUrl": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/assets:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operations": [
+        {
+          "create": {
+            "name": "House in spring",
+            "imageAsset": {
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+            }
+          }
+        }
+      ]
+    },
+    "maxRequestBytes": 6291456
+  }
+}

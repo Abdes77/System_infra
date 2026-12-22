@@ -1,0 +1,81 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/responsive-search-ads/create-responsive-search-ads",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Search. Parameters that begin with `utm_` stand in the suffix, the others and the `#` part stay in the address. Name, business name and button have no field in this ad.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "name": "Roof repair ad [yz234567abcd]",
+    "marker": "yz234567abcd",
+    "status": "active",
+    "campaignKind": "search",
+    "finalUrl": "https://www.example.com/spring?city=lyon&utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd#offer",
+    "businessName": "Example Roofs",
+    "headlines": ["Roof repair in Lyon", "Free quote in one day", "Open on Saturdays"],
+    "longHeadlines": [],
+    "descriptions": [
+      "We repair roofs in and around Lyon.",
+      "Send a photo and get a quote within one day."
+    ],
+    "primaryTexts": [],
+    "paths": ["roofs", "lyon"],
+    "callToAction": "get_quote",
+    "images": [],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "adGroupAdOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/222",
+              "status": "ENABLED",
+              "ad": {
+                "finalUrls": ["https://www.example.com/spring?city=lyon#offer"],
+                "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd",
+                "responsiveSearchAd": {
+                  "headlines": [
+                    {
+                      "text": "Roof repair in Lyon"
+                    },
+                    {
+                      "text": "Free quote in one day"
+                    },
+                    {
+                      "text": "Open on Saturdays"
+                    }
+                  ],
+                  "descriptions": [
+                    {
+                      "text": "We repair roofs in and around Lyon."
+                    },
+                    {
+                      "text": "Send a photo and get a quote within one day."
+                    }
+                  ],
+                  "path1": "roofs",
+                  "path2": "lyon"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
