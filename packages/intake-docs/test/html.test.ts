@@ -44,6 +44,7 @@ const HIDING = [
   'opacity:0',
   'height:0;overflow:hidden',
   'max-height:1px;overflow:hidden',
+  'height:0;min-height:1px;overflow:hidden',
   // As browsers read it: numbers for letters, comments, the last one that is right.
   'display:n\\6fne',
   '/* a;b */display:/* ; */none',
@@ -63,6 +64,8 @@ const SHOWING = [
   'color:#123456;background-color:#ffffff',
   'opacity:0.5',
   'height:0',
+  'height:0;min-height:20px;overflow:hidden',
+  'width:0;min-width:100%;overflow:hidden',
   'display:none;display:block',
   'content:"display:none"',
   'color:#fff;color:#000',
@@ -100,6 +103,11 @@ const HIDDEN: Record<string, string> = {
   'a cell': `seen<table><tr><td style="visibility:hidden">${SECRET}</table>`,
   'inside of size 0': `seen<div style="font-size:0"><b><i>${SECRET}</i></b></div>`,
   'what scripts replace': `seen<noscript>${SECRET}</noscript>`,
+  'a paragraph without its end in <noscript>': `<noscript><p>${SECRET}</noscript>seen`,
+  'a rule after two <noscript>': `<noscript><noscript></noscript><style>p{display:none}</style>seen<p>${SECRET}`,
+  'an <option> without its end': `<select hidden><option>SEC<option>RET</select>seen`,
+  'a link in a drawing on white': `seen<div style="color:#fff"><svg><a href=x><path/></a></svg>${SECRET}</div>`,
+  'an end tag that does not reach over <button>': `seen<b><button hidden></b>${SECRET}</button>`,
   'a frame': `seen<iframe>${SECRET}</iframe>`,
   'a class said in other capitals': `<style>.Pre{display:none}</style>seen<p class=pre>${SECRET}`,
 };
@@ -134,6 +142,7 @@ const PAGES = {
     `<table>${TABLE}<tr hidden><td>${SECRET}<td>1<tr><td hidden>${SECRET}<td>Spade<td>9` +
     `<tr><td style="color:white">${SECRET}<td>11</table>`,
   'a hidden table in a cell': `<table>${TABLE}<table hidden><tr><td>${SECRET}</table></table>`,
+  'a <noscript> between rows': `<table><noscript><tr><td>${SECRET}</noscript>${TABLE}</table>`,
   'an empty table in a cell': `<table>${TABLE}<table><tr><td>&nbsp;</table></table>`,
   'a table in a table': `<table><tr><td>Hello<td><table>${TABLE}</table><td>there<tr><td colspan=2><h2>Bye</h2></table>`,
   'a layout table': `<table><tr><td>Menu<td>News<tr><td>Home<td>${'word '.repeat(101)}<tr><td>a<td>b</table>`,
@@ -158,12 +167,19 @@ const PAGES = {
   'text between cells': `<table>one<tr>two${TABLE}</table>`,
   'an end that is missing': 'a <b title="x>y</b> <p',
   'a drawing': '<p>seen<svg><title>x</title><path/><text>Logo</text></svg><svg><path/></svg> too',
+  'a drawing whose <title/> ends itself':
+    '<svg><title/><style/><script/><path/></svg>seen<title>x</title><p>too<style>b{}</style><script>x</script>',
+  'a drawing without its end': `<div><svg><path></div>seen<table>${TABLE.replace('<th>Item', '<td><svg><g></td>')}</table>`,
+  'a font in a template': '<template><font color=white>x</font><b>y</template>seen',
   'only hidden': `<p hidden>${SECRET}</p>`,
   blank: '<html><head><title>x</title></head><body><p>&nbsp;</p><br><img src=x></body></html>',
   nested: `${'<div><b><table><tr><td>'.repeat(NESTED / 5)}deep${'</div>'.repeat(9)}`,
   'nested and closed': `${'<font color=red><p>'.repeat(NESTED / 2)}deep${'</font>'.repeat(NESTED)}`,
+  'nested, ended outside in': `${'<b><div>'.repeat(NESTED / 2)}deep${'</b>'.repeat(NESTED / 2)}`,
+  'a million empty declarations': `<style>p{${';'.repeat(1_000_000)}display:none}</style><p>${SECRET}</p>deep`,
   '299,999 elements': '<i>a</i>'.repeat(299_999),
   '300,001 elements': '<p>a'.repeat(300_001),
+  '300,001 elements after a drawing': `<svg><title/></svg>${'<p>a'.repeat(300_000)}`,
 } satisfies Record<string, string>;
 type Name = keyof typeof PAGES;
 
@@ -462,6 +478,11 @@ describe('an HTML page', () => {
       tables: [[...PRICES, ['Spade', '9'], [null, '11']]],
       notices: [hidden(19)],
     });
+    expect(got('a <noscript> between rows')).toEqual({
+      lines: [],
+      tables: [PRICES],
+      notices: [hidden(6)],
+    });
     expect(got('a hidden table in a cell')).toEqual({
       lines: [],
       tables: [PRICES],
@@ -482,6 +503,26 @@ describe('an HTML page', () => {
       tables: [],
       notices: [notice('pictures_skipped', 1)],
     });
+  });
+
+  it('goes on after a drawing and a template', () => {
+    expect(got('a drawing whose <title/> ends itself')).toEqual({
+      lines: ['seen', 'too'],
+      tables: [],
+      notices: [],
+    });
+    expect(got('a drawing without its end')).toEqual({
+      lines: ['seen'],
+      tables: [
+        [
+          ['column_1', 'Price'],
+          ['Hose', '5'],
+          ['Rake', '7'],
+        ],
+      ],
+      notices: [notice('header_renamed', 1)],
+    });
+    expect(got('a font in a template')).toEqual({ lines: ['seen'], tables: [], notices: [] });
   });
 
   // ---------- broken and large pages ----------
@@ -508,11 +549,19 @@ describe('an HTML page', () => {
   it('is read with 100,000 elements in each other', () => {
     expect(got('nested')).toEqual({ lines: ['deep'], tables: [], notices: [] });
     expect(got('nested and closed')).toEqual({ lines: ['deep'], tables: [], notices: [] });
+    expect(got('nested, ended outside in')).toEqual({ lines: ['deep'], tables: [], notices: [] });
+    expect(got('a million empty declarations')).toEqual({
+      lines: ['deep'],
+      tables: [],
+      notices: [hidden(6)],
+    });
   });
 
   it('is too large with more than 300,000 elements', () => {
     expect(got('299,999 elements').lines).toEqual(['a'.repeat(299_999)]);
-    expect(read.get('300,001 elements')).toEqual({ ok: false, code: 'too_large' });
+    for (const name of ['300,001 elements', '300,001 elements after a drawing']) {
+      expect(read.get(name), name).toEqual({ ok: false, code: 'too_large' });
+    }
   });
 
   it('is read in its encoding, with a notice for a guess', () => {

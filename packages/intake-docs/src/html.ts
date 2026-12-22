@@ -36,8 +36,8 @@ export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Pr
 
 /**
  * Gives the lines, tables and notices of `html`, a page or a piece of one, to `collect`; the last
- * of them wait there for a `send`. Null, and nothing given, when it has more than `maxElements`
- * elements.
+ * of them wait there for a `send`. Null when it has more than `maxElements` elements: then what was
+ * given so far does not count (`visit`).
  */
 export async function giveHtml(
   html: string,

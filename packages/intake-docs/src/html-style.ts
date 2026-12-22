@@ -46,6 +46,8 @@ interface Values {
   'max-width': boolean;
   'max-height': boolean;
   /** True when it gives room. */
+  'min-width': boolean;
+  'min-height': boolean;
   'padding-top': boolean;
   'padding-bottom': boolean;
   /** True when it takes the element out of the line of text. */
@@ -134,11 +136,11 @@ function declarations(css: string): Declaration[] {
       at = until(css, end + 1, '}') + 1;
       continue;
     }
-    const colon = css.indexOf(':', at);
-    if (colon < 0) break;
-    if (colon < end) {
-      const name = withoutEscapes(css.slice(at, colon)).trim().toLowerCase();
-      const said = withoutEscapes(css.slice(colon + 1, end))
+    const one = css.slice(at, end);
+    const colon = one.indexOf(':');
+    if (colon >= 0) {
+      const name = withoutEscapes(one.slice(0, colon)).trim().toLowerCase();
+      const said = withoutEscapes(one.slice(colon + 1))
         .trim()
         .toLowerCase();
       const value = said.replace(/\s*!\s*important$/, '');
@@ -236,6 +238,13 @@ function understand(name: string, value: string, important: boolean, into: Decla
     case 'max-height': {
       const size = sizeOf(value);
       add(name, size !== undefined && size.value < (size.of === 'points' ? MIN_POINTS : 1e-9));
+      break;
+    }
+    case 'min-width':
+    case 'min-height': {
+      // A part of a height that nobody said is nothing.
+      const { value: least, of } = sizeOf(value) ?? points(0);
+      add(name, of === 'points' ? least >= MIN_POINTS : name === 'min-width' && least >= 0.1);
       break;
     }
     case 'padding': {
@@ -606,9 +615,9 @@ export function lookOf(
   const clipped =
     isBox &&
     own.overflow?.value &&
-    (own.width?.value ||
-      own['max-width']?.value ||
+    (((own.width?.value || own['max-width']?.value) && !own['min-width']?.value) ||
       ((own.height?.value || own['max-height']?.value) &&
+        !own['min-height']?.value &&
         !own['padding-top']?.value &&
         !own['padding-bottom']?.value));
   const opacity = around.opacity * (own.opacity?.value ?? 1);
