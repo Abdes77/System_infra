@@ -5,7 +5,7 @@
 // through `ssoFetch`, the gate for outgoing calls.
 import * as client from 'openid-client';
 import type { ClaimMap, SsoConnection } from './connections.ts';
-import { SSO_FETCH_TIMEOUT_MS, ssoFetch } from './fetch.ts';
+import { namesOneIssuer, SSO_FETCH_TIMEOUT_MS, ssoFetch } from './fetch.ts';
 import type { SsoClaims, SsoContext, SsoProtocol } from './protocol.ts';
 import { SsoRefused } from './refusal.ts';
 import { openClientSecret } from './secrets.ts';
@@ -37,8 +37,8 @@ async function configurationOf(
   const { oidc } = connection;
   if (!oidc?.clientSecret) throw new Error('sso: the connection has no OpenID Connect settings');
   const secret = openClientSecret(tenantId, connection.id, oidc.clientSecret);
-  return step('sso_provider_unavailable', () =>
-    client.discovery(
+  return step('sso_provider_unavailable', async () => {
+    const config = await client.discovery(
       new URL(oidc.issuer),
       oidc.clientId,
       undefined,
@@ -48,8 +48,11 @@ async function configurationOf(
         execute: [client.enableNonRepudiationChecks],
         timeout: SSO_FETCH_TIMEOUT_MS / 1000,
       },
-    ),
-  );
+    );
+    // Else the library's issuer check passes a token of any Microsoft directory.
+    if (!namesOneIssuer(config)) throw new Error('the discovery document names no single issuer');
+    return config;
+  });
 }
 
 const textOf = (value: unknown): string | undefined =>

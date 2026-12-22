@@ -50,6 +50,8 @@ let strict: Tenant;
 let n: Tenant;
 let acme: SsoConnection;
 let warnings: string[] = [];
+/** Discovery documents the test answers itself, for an issuer the stand-in cannot be. */
+const documents = new Map<string, Record<string, unknown>>();
 
 // ---------- the identity provider ----------
 
@@ -211,9 +213,12 @@ beforeAll(async () => {
   });
   setEgressForTests({
     check: (url, policy) => real.check(url, policy),
-    request: (req, policy) => {
+    request: async (req, policy) => {
       asked.push(`${req.method} ${req.url}`);
-      return real.request(req, policy);
+      const document = documents.get(req.url);
+      if (!document) return real.request(req, policy);
+      const answer = await idp('GET', `${ISSUER}/.well-known/openid-configuration`);
+      return { ...answer, body: new TextEncoder().encode(JSON.stringify(document)) };
     },
   });
   const [sso, policy, none] = await Promise.all([
@@ -488,6 +493,46 @@ describe('refusals', () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(reason);
     expect(warnings[0]).not.toContain(who.email);
+    expect(await userOf(who.email)).toBeUndefined();
+  });
+
+  it("Microsoft's address for every directory: any directory's admin could name an address of ours", async () => {
+    const issuer = 'https://login.microsoftonline.com/common/v2.0';
+    const at = `${IDP}/microsoft/common`;
+    documents.set(`${issuer}/.well-known/openid-configuration`, {
+      issuer: `${IDP}/microsoft/{tenantid}/v2.0`,
+      authorization_endpoint: `${at}/oauth2/v2.0/authorize`,
+      token_endpoint: `${at}/oauth2/v2.0/token`,
+      jwks_uri: `${at}/discovery/v2.0/keys`,
+      id_token_signing_alg_values_supported: ['RS256'],
+    });
+    const c = await connect(a, { name: 'Any directory' });
+    const oidc = { issuer, clientId: CLIENT_ID, clientSecret: SECRET };
+    await expect(change(a, c, { oidc })).rejects.toMatchObject({
+      issues: [{ path: 'oidc.issuer', code: 'oidc_discovery_failed' }],
+    });
+    // Stored all the same: neither the start nor an answer already on its way signs anyone in.
+    await rows(
+      a,
+      `update tenant.sso_connections set oidc_issuer = $3
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [c.id, issuer],
+    );
+    await refused('sso_provider_unavailable', () =>
+      get(a.host, `/api/sso/start?connection=${c.id}`),
+    );
+    const who = { ...person(), tid: '99999999-0000-4000-8000-000000000000' };
+    const set = await idp('POST', `${IDP}/control/next`, { provider: 'microsoft', ...who });
+    expect(set.status).toBe(200);
+    const { url, cookie } = await start();
+    const own = readSsoState(cookie, a.host);
+    if (!own) throw new Error('no state');
+    const to = new URL(`${at}/oauth2/v2.0/authorize${url.search}`);
+    const theirs = encodeSsoState({ ...own, connectionId: c.id, version: c.version });
+    const path = await authorize(to);
+    await refused('sso_provider_unavailable', () =>
+      get(a.host, path, `${SSO_STATE_COOKIE}=${theirs}`),
+    );
     expect(await userOf(who.email)).toBeUndefined();
   });
 

@@ -101,11 +101,20 @@ const isHttps = (value: unknown): boolean =>
   typeof value === 'string' && URL.canParse(value) && new URL(value).protocol === 'https:';
 
 /**
+ * Whether the discovery document names one issuer. Microsoft's addresses for every directory
+ * (`/common/v2.0`, `/organizations/v2.0`) name a pattern, `…/{tenantid}/v2.0`, and the library then
+ * accepts a token of any directory. The admin of any directory can write any address into its
+ * `email` claim, so such a token proves nothing about a tenant's verified domain.
+ */
+export const namesOneIssuer = (config: client.Configuration): boolean =>
+  !config.serverMetadata().issuer.includes('{');
+
+/**
  * Whether the issuer's discovery works: the document is read through the gate, names the issuer
- * itself, and has the endpoints a sign-in needs, those the server calls at addresses the gate
- * allows. No client secret is involved. An address of the discovery document in place of the
- * issuer is refused: the library would then not compare the issuer. Why it failed is not told
- * (a tenant's admin must not learn what the network of the platform answers).
+ * itself (one issuer, `namesOneIssuer`), and has the endpoints a sign-in needs, those the server
+ * calls at addresses the gate allows. No client secret is involved. An address of the discovery
+ * document in place of the issuer is refused: the library would then not compare the issuer. Why it
+ * failed is not told (a tenant's admin must not learn what the network of the platform answers).
  */
 export async function discoveryWorks(issuer: string, clientId: string): Promise<boolean> {
   try {
@@ -118,6 +127,7 @@ export async function discoveryWorks(issuer: string, clientId: string): Promise<
     });
     const meta = config.serverMetadata();
     return (
+      namesOneIssuer(config) &&
       isHttps(meta.authorization_endpoint) &&
       callable(meta.token_endpoint) &&
       callable(meta.jwks_uri)
