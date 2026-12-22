@@ -1,0 +1,70 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adsets",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: WEBSITE with LINK_CLICKS under OUTCOME_TRAFFIC. The table of goals on the campaign's page leaves the destination of that pair empty; the ad set's page only lists \"Website\" for traffic. Sales run as traffic, so this is the same request as for visits. Only the lower age is limited, so no age_max is sent.",
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring sales [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "sales",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:US",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": 30,
+      "ageMax": null,
+      "gender": "male",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000003"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000003"
+    },
+    "body": {
+      "name": "Spring sales [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "WEBSITE",
+      "optimization_goal": "LINK_CLICKS",
+      "start_time": "2027-01-04T00:00:00-0500",
+      "end_time": "2027-01-31T23:59:59-0500",
+      "targeting": {
+        "geo_locations": {
+          "countries": ["US"]
+        },
+        "age_min": 30,
+        "user_age_unknown": false,
+        "genders": [1],
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
