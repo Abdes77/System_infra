@@ -3,6 +3,7 @@
 export type { Capability, EditRule, SpendRule, TextField } from './capabilities.ts';
 export { CAPABILITIES } from './capabilities.ts';
 export type { Change, ChangeAction, ChangeBasis, LiveObject } from './change.ts';
+export { changeKey, objectMarker } from './change.ts';
 export type { PlanDiff } from './diff.ts';
 export type {
   GuardAccount,
@@ -13,6 +14,7 @@ export type {
   WorstCase,
 } from './guard.ts';
 export type { ClickIdName, Landing } from './landing.ts';
+export { landingUrl, parseLanding } from './landing.ts';
 export type {
   AccountOrigin,
   AdPlan,

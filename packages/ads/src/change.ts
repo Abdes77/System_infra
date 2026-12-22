@@ -1,3 +1,6 @@
+// The changes to an account (design 14.5; Q41.107), and the two names that keep a repeat from making a
+// thing twice: a change's key and a created object's marker. Both are hashes of what they stand for.
+import { hashHex } from './hash.ts';
 import type { AdsPlatform, PlanAd, PlanAdGroup, PlanCampaign, PlanLeadForm } from './model.ts';
 
 export interface LiveObject {
@@ -75,4 +78,79 @@ export interface Change {
   basis: ChangeBasis;
   /** A text code and the figures behind it. */
   reason: { code: string; figures: Readonly<Record<string, string | number>> };
+}
+
+type Keyword = PlanAdGroup['keywords'][number];
+
+/**
+ * The path of an object of a plan, its `planKey`: `c1`, `c1/g1`, `c1/g1/a1`, and for a keyword
+ * `c1/g1/<match>:<text>`. A lead form's is its key alone. Keys have no `/` and no `:`, so two objects
+ * of one kind never share a path. Internal.
+ */
+export function planPath(key: string, groupKey?: string, last?: string | Keyword): string {
+  const leaf = typeof last === 'object' ? `${last.match}:${last.text}` : last;
+  return [key, groupKey, leaf].filter((step) => step !== undefined).join('/');
+}
+
+/** The `contentHash` of an ad's marker: a new text is a new ad (A7). Internal. */
+export function adContentHash(ad: PlanAd): string {
+  return hashHex(ad);
+}
+
+/** By code unit, never by locale: the order must be the same on every machine. */
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * What of an action its key is made of. Of a create only what names the object: the content may
+ * differ in a new version of the plan, and the object must still not be made again.
+ */
+function hashedAction(action: ChangeAction): unknown {
+  switch (action.kind) {
+    case 'create_campaign':
+    case 'create_lead_form':
+      return { kind: action.kind, planKey: action.planKey, marker: action.marker };
+    case 'create_ad_group':
+    case 'create_ad':
+      return {
+        kind: action.kind,
+        planKey: action.planKey,
+        parentKey: action.parentKey,
+        marker: action.marker,
+      };
+    case 'create_keywords':
+      return {
+        kind: action.kind,
+        parentKey: action.parentKey,
+        keywords: action.keywords
+          .map(({ text, match }) => ({ text, match }))
+          .sort((a, b) => compare(a.match, b.match) || compare(a.text, b.text)),
+      };
+    default:
+      return action;
+  }
+}
+
+/** 64 hex characters: SHA-256 of canonicalJson([1, accountId, basisId, action]). */
+export function changeKey(accountId: string, basis: ChangeBasis, action: ChangeAction): string {
+  // Without the version: a create of the next version of the plan is the same create.
+  const basisId =
+    basis.kind === 'plan' && action.kind.startsWith('create_') ? ['plan', basis.planId] : basis;
+  return hashHex([1, accountId, basisId, hashedAction(action)]);
+}
+
+/** RFC 4648, section 6, in lower case. */
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
+
+/** 12 characters of a-z2-7: SHA-256 of canonicalJson([1, accountId, planId, path, contentHash]). */
+export function objectMarker(
+  accountId: string,
+  planId: string,
+  path: string,
+  contentHash: string | null,
+): string {
+  // The first 8 bytes are 64 bits; 12 characters of 5 bits are the first 60 of them.
+  const bits = BigInt(`0x${hashHex([1, accountId, planId, path, contentHash]).slice(0, 16)}`);
+  let marker = '';
+  for (let shift = 59n; shift >= 4n; shift -= 5n) marker += BASE32[Number((bits >> shift) & 31n)];
+  return marker;
 }

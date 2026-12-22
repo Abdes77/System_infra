@@ -1,0 +1,757 @@
+{
+  "about": "Q41.107. `hashed` is the canonical JSON the rule names, written out by a script that does not use the package; `key` is its SHA-256, `marker` the first 12 characters in base 32 of the first 8 bytes.",
+  "changes": [
+    {
+      "name": "campaign from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "marker": "abcdefghijkl",
+        "endDay": "2027-01-31",
+        "campaign": {
+          "key": "c1",
+          "accountId": "acc-1",
+          "platform": "google",
+          "kind": "search",
+          "name": "Roofs",
+          "dailyMinor": 2000,
+          "startDay": "2027-01-11",
+          "endDay": null,
+          "bid": {
+            "strategy": "max_clicks",
+            "targetMinor": null,
+            "maxClickMinor": 250
+          },
+          "targeting": {
+            "places": [
+              {
+                "country": "NL",
+                "region": null,
+                "city": null,
+                "postalCode": null,
+                "radiusKm": null,
+                "latitude": null,
+                "longitude": null
+              }
+            ],
+            "excludedPlaces": [],
+            "languages": ["nl"],
+            "ageMin": null,
+            "ageMax": null,
+            "gender": "all",
+            "targets": []
+          },
+          "categories": [],
+          "localServices": false,
+          "negativeKeywords": ["jobs"]
+        }
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"kind\":\"create_campaign\",\"marker\":\"abcdefghijkl\",\"planKey\":\"c1\"}]",
+      "key": "86217304d5965be5a3c72e1d43c6c553d38c9d0e60564fc2b3863e94a3214976"
+    },
+    {
+      "name": "campaign, the next version with another budget and end day: the same key",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 2
+      },
+      "action": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "marker": "abcdefghijkl",
+        "endDay": "2027-02-28",
+        "campaign": {
+          "key": "c1",
+          "accountId": "acc-1",
+          "platform": "google",
+          "kind": "search",
+          "name": "Roofs",
+          "dailyMinor": 9900,
+          "startDay": "2027-01-11",
+          "endDay": null,
+          "bid": {
+            "strategy": "max_clicks",
+            "targetMinor": null,
+            "maxClickMinor": 250
+          },
+          "targeting": {
+            "places": [
+              {
+                "country": "NL",
+                "region": null,
+                "city": null,
+                "postalCode": null,
+                "radiusKm": null,
+                "latitude": null,
+                "longitude": null
+              }
+            ],
+            "excludedPlaces": [],
+            "languages": ["nl"],
+            "ageMin": null,
+            "ageMax": null,
+            "gender": "all",
+            "targets": []
+          },
+          "categories": [],
+          "localServices": false,
+          "negativeKeywords": ["jobs"]
+        }
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"kind\":\"create_campaign\",\"marker\":\"abcdefghijkl\",\"planKey\":\"c1\"}]",
+      "key": "86217304d5965be5a3c72e1d43c6c553d38c9d0e60564fc2b3863e94a3214976"
+    },
+    {
+      "name": "campaign for a test",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "test",
+        "testId": "test-1"
+      },
+      "action": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "marker": "abcdefghijkl",
+        "endDay": "2027-01-31",
+        "campaign": {
+          "key": "c1",
+          "accountId": "acc-1",
+          "platform": "google",
+          "kind": "search",
+          "name": "Roofs",
+          "dailyMinor": 2000,
+          "startDay": "2027-01-11",
+          "endDay": null,
+          "bid": {
+            "strategy": "max_clicks",
+            "targetMinor": null,
+            "maxClickMinor": 250
+          },
+          "targeting": {
+            "places": [
+              {
+                "country": "NL",
+                "region": null,
+                "city": null,
+                "postalCode": null,
+                "radiusKm": null,
+                "latitude": null,
+                "longitude": null
+              }
+            ],
+            "excludedPlaces": [],
+            "languages": ["nl"],
+            "ageMin": null,
+            "ageMax": null,
+            "gender": "all",
+            "targets": []
+          },
+          "categories": [],
+          "localServices": false,
+          "negativeKeywords": ["jobs"]
+        }
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"test\",\"testId\":\"test-1\"},{\"kind\":\"create_campaign\",\"marker\":\"abcdefghijkl\",\"planKey\":\"c1\"}]",
+      "key": "209d62bb0f1c3e4fb4eff0603fa1b55b52a0e914b73b731661a2cff47ca87599"
+    },
+    {
+      "name": "ad group from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "create_ad_group",
+        "planKey": "c1/g1",
+        "marker": "mnopqrstuvwx",
+        "parentKey": "c1",
+        "endDay": "2027-01-31",
+        "group": {
+          "key": "g1",
+          "name": "Roof repair"
+        }
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"kind\":\"create_ad_group\",\"marker\":\"mnopqrstuvwx\",\"parentKey\":\"c1\",\"planKey\":\"c1/g1\"}]",
+      "key": "00252d35b13e04f7d04ad1eeacd23a09c02a19ed6266f6a5a8448b420ae3822b"
+    },
+    {
+      "name": "ad from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "marker": "yz234567abcd",
+        "parentKey": "c1/g1",
+        "ad": {
+          "key": "a1",
+          "finalUrl": "https://www.example.com/roofs",
+          "businessName": "Example Roofs",
+          "headlines": ["New roof", "Roof repair", "Dak lekt? Wij komen"],
+          "longHeadlines": [],
+          "descriptions": ["We repair roofs.", "Überdachung ✓"],
+          "primaryTexts": [],
+          "paths": [],
+          "callToAction": "learn_more",
+          "images": [],
+          "logos": [],
+          "videos": [],
+          "leadFormKey": null,
+          "phone": null,
+          "productIds": []
+        }
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"kind\":\"create_ad\",\"marker\":\"yz234567abcd\",\"parentKey\":\"c1/g1\",\"planKey\":\"c1/g1/a1\"}]",
+      "key": "b1acfbeca01cae4aa40b39da563695d749e6176c6beba85ca5dd8dd8dd280cbf"
+    },
+    {
+      "name": "ad asked for by staff: the whole basis",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "staff",
+        "requestId": "req-1"
+      },
+      "action": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "marker": "yz234567abcd",
+        "parentKey": "c1/g1",
+        "ad": {
+          "key": "a1",
+          "finalUrl": "https://www.example.com/roofs",
+          "businessName": "Example Roofs",
+          "headlines": ["New roof", "Roof repair", "Dak lekt? Wij komen"],
+          "longHeadlines": [],
+          "descriptions": ["We repair roofs.", "Überdachung ✓"],
+          "primaryTexts": [],
+          "paths": [],
+          "callToAction": "learn_more",
+          "images": [],
+          "logos": [],
+          "videos": [],
+          "leadFormKey": null,
+          "phone": null,
+          "productIds": []
+        }
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"staff\",\"requestId\":\"req-1\"},{\"kind\":\"create_ad\",\"marker\":\"yz234567abcd\",\"parentKey\":\"c1/g1\",\"planKey\":\"c1/g1/a1\"}]",
+      "key": "5da91a25ca619e573fcd1e32969bb7c2984ad96996dd09ffefc4bd2f2a4e54ef"
+    },
+    {
+      "name": "lead form from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "create_lead_form",
+        "planKey": "f1",
+        "marker": "qrstuvwxyz23",
+        "form": {
+          "key": "f1",
+          "accountId": "acc-1",
+          "name": "Quote",
+          "headline": "Get a quote",
+          "description": "We call you.",
+          "privacyUrl": "https://www.example.com/privacy",
+          "thankYouUrl": "https://www.example.com/thanks",
+          "fields": ["full_name", "email"]
+        }
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"kind\":\"create_lead_form\",\"marker\":\"qrstuvwxyz23\",\"planKey\":\"f1\"}]",
+      "key": "9d9628d695628f55a8ff46dcd8dccdb83059a95981db1c58e3bc9a781dca8097"
+    },
+    {
+      "name": "keywords from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "create_keywords",
+        "parentKey": "c1/g1",
+        "keywords": [
+          {
+            "text": "roof repair",
+            "match": "phrase"
+          },
+          {
+            "text": "roof",
+            "match": "exact"
+          },
+          {
+            "text": "zinc roof",
+            "match": "broad"
+          },
+          {
+            "text": "Dak",
+            "match": "phrase"
+          },
+          {
+            "text": "über dach",
+            "match": "phrase"
+          }
+        ]
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"keywords\":[{\"match\":\"broad\",\"text\":\"zinc roof\"},{\"match\":\"exact\",\"text\":\"roof\"},{\"match\":\"phrase\",\"text\":\"Dak\"},{\"match\":\"phrase\",\"text\":\"roof repair\"},{\"match\":\"phrase\",\"text\":\"über dach\"}],\"kind\":\"create_keywords\",\"parentKey\":\"c1/g1\"}]",
+      "key": "96a5feeefd4c06809ca1a5be9f75829d247d15af16944b4ae6e94ae06545a0ae"
+    },
+    {
+      "name": "keywords in another order: the same key",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 2
+      },
+      "action": {
+        "kind": "create_keywords",
+        "parentKey": "c1/g1",
+        "keywords": [
+          {
+            "text": "über dach",
+            "match": "phrase"
+          },
+          {
+            "text": "Dak",
+            "match": "phrase"
+          },
+          {
+            "text": "zinc roof",
+            "match": "broad"
+          },
+          {
+            "text": "roof",
+            "match": "exact"
+          },
+          {
+            "text": "roof repair",
+            "match": "phrase"
+          }
+        ]
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"keywords\":[{\"match\":\"broad\",\"text\":\"zinc roof\"},{\"match\":\"exact\",\"text\":\"roof\"},{\"match\":\"phrase\",\"text\":\"Dak\"},{\"match\":\"phrase\",\"text\":\"roof repair\"},{\"match\":\"phrase\",\"text\":\"über dach\"}],\"kind\":\"create_keywords\",\"parentKey\":\"c1/g1\"}]",
+      "key": "96a5feeefd4c06809ca1a5be9f75829d247d15af16944b4ae6e94ae06545a0ae"
+    },
+    {
+      "name": "keywords, one fewer: another key",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "create_keywords",
+        "parentKey": "c1/g1",
+        "keywords": [
+          {
+            "text": "roof",
+            "match": "exact"
+          },
+          {
+            "text": "zinc roof",
+            "match": "broad"
+          },
+          {
+            "text": "Dak",
+            "match": "phrase"
+          },
+          {
+            "text": "über dach",
+            "match": "phrase"
+          }
+        ]
+      },
+      "hashed": "[1,\"acc-1\",[\"plan\",\"plan-1\"],{\"keywords\":[{\"match\":\"broad\",\"text\":\"zinc roof\"},{\"match\":\"exact\",\"text\":\"roof\"},{\"match\":\"phrase\",\"text\":\"Dak\"},{\"match\":\"phrase\",\"text\":\"über dach\"}],\"kind\":\"create_keywords\",\"parentKey\":\"c1/g1\"}]",
+      "key": "cdb4a34f9257533877049e862ce7b77212ee0a1a8abb16016412716b7238a6f6"
+    },
+    {
+      "name": "keywords from a policy",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "policy",
+        "policyKey": "budget_shift",
+        "policyVersion": 4,
+        "day": "2027-01-12"
+      },
+      "action": {
+        "kind": "create_keywords",
+        "parentKey": "c1/g1",
+        "keywords": [
+          {
+            "text": "roof repair",
+            "match": "phrase"
+          },
+          {
+            "text": "roof",
+            "match": "exact"
+          },
+          {
+            "text": "zinc roof",
+            "match": "broad"
+          },
+          {
+            "text": "Dak",
+            "match": "phrase"
+          },
+          {
+            "text": "über dach",
+            "match": "phrase"
+          }
+        ]
+      },
+      "hashed": "[1,\"acc-1\",{\"day\":\"2027-01-12\",\"kind\":\"policy\",\"policyKey\":\"budget_shift\",\"policyVersion\":4},{\"keywords\":[{\"match\":\"broad\",\"text\":\"zinc roof\"},{\"match\":\"exact\",\"text\":\"roof\"},{\"match\":\"phrase\",\"text\":\"Dak\"},{\"match\":\"phrase\",\"text\":\"roof repair\"},{\"match\":\"phrase\",\"text\":\"über dach\"}],\"kind\":\"create_keywords\",\"parentKey\":\"c1/g1\"}]",
+      "key": "e95825460a367ddeaa71373ddc4094251063fc2fde1a2adb246e3cf93b866d3f"
+    },
+    {
+      "name": "negative keywords from a plan: with the version",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "add_negative_keywords",
+        "objectId": "obj-1",
+        "texts": ["jobs", "free"]
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"plan\",\"planId\":\"plan-1\",\"version\":1},{\"kind\":\"add_negative_keywords\",\"objectId\":\"obj-1\",\"texts\":[\"jobs\",\"free\"]}]",
+      "key": "6d3bd257483ab0fe7f8e39d3f360412488d90f0c99964de39712418d8ccba1a9"
+    },
+    {
+      "name": "negative keywords from a policy",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "policy",
+        "policyKey": "budget_shift",
+        "policyVersion": 4,
+        "day": "2027-01-12"
+      },
+      "action": {
+        "kind": "add_negative_keywords",
+        "objectId": "obj-1",
+        "texts": ["diy"]
+      },
+      "hashed": "[1,\"acc-1\",{\"day\":\"2027-01-12\",\"kind\":\"policy\",\"policyKey\":\"budget_shift\",\"policyVersion\":4},{\"kind\":\"add_negative_keywords\",\"objectId\":\"obj-1\",\"texts\":[\"diy\"]}]",
+      "key": "f1e378c074e76a75e038242e39793e536000c434b54cab3ab0e5facd0e280ec4"
+    },
+    {
+      "name": "start of a new campaign",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "set_status",
+        "objectId": null,
+        "planKey": "c1",
+        "status": "active"
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"plan\",\"planId\":\"plan-1\",\"version\":1},{\"kind\":\"set_status\",\"objectId\":null,\"planKey\":\"c1\",\"status\":\"active\"}]",
+      "key": "26a1393d9395a388968821493adb99fb6af9c669d00f73956c5fd7973c628b9b"
+    },
+    {
+      "name": "pause by staff",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "staff",
+        "requestId": "req-1"
+      },
+      "action": {
+        "kind": "set_status",
+        "objectId": "obj-1",
+        "planKey": null,
+        "status": "paused"
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"staff\",\"requestId\":\"req-1\"},{\"kind\":\"set_status\",\"objectId\":\"obj-1\",\"planKey\":null,\"status\":\"paused\"}]",
+      "key": "8e54ae60638e6ad96ce634fbefcf42051fcfdd608bc3bc9b86098766cc9e9fcf"
+    },
+    {
+      "name": "pause by the stop switch",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "safety",
+        "cause": "limit",
+        "at": "2027-01-12T10:00:00Z"
+      },
+      "action": {
+        "kind": "set_status",
+        "objectId": "obj-1",
+        "planKey": null,
+        "status": "paused"
+      },
+      "hashed": "[1,\"acc-1\",{\"at\":\"2027-01-12T10:00:00Z\",\"cause\":\"limit\",\"kind\":\"safety\"},{\"kind\":\"set_status\",\"objectId\":\"obj-1\",\"planKey\":null,\"status\":\"paused\"}]",
+      "key": "d1b4bda4f19fbf99dc953dee8503a8242767905e4096c5a4c2c5f4a3e5b85d78"
+    },
+    {
+      "name": "budget from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "obj-1",
+        "fromMinor": 2000,
+        "toMinor": 2500
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"plan\",\"planId\":\"plan-1\",\"version\":1},{\"fromMinor\":2000,\"kind\":\"set_budget\",\"objectId\":\"obj-1\",\"toMinor\":2500}]",
+      "key": "fe5c9cb5e8889e94cebb34058a53dc510b0f65ca4ecf898e41fe856215600855"
+    },
+    {
+      "name": "budget, the next version: another key",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 2
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "obj-1",
+        "fromMinor": 2000,
+        "toMinor": 2500
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"plan\",\"planId\":\"plan-1\",\"version\":2},{\"fromMinor\":2000,\"kind\":\"set_budget\",\"objectId\":\"obj-1\",\"toMinor\":2500}]",
+      "key": "ba1f7047f4e3a3b0247f346cf966418c8cc6bc61b19f172ffc5a44766c9f6891"
+    },
+    {
+      "name": "budget from a policy",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "policy",
+        "policyKey": "budget_shift",
+        "policyVersion": 4,
+        "day": "2027-01-12"
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "obj-1",
+        "fromMinor": 2000,
+        "toMinor": 2500
+      },
+      "hashed": "[1,\"acc-1\",{\"day\":\"2027-01-12\",\"kind\":\"policy\",\"policyKey\":\"budget_shift\",\"policyVersion\":4},{\"fromMinor\":2000,\"kind\":\"set_budget\",\"objectId\":\"obj-1\",\"toMinor\":2500}]",
+      "key": "7fb9f9e3ba4415004cbdef8b5d2fb511be720c0173e89c1bb51e4edea125db97"
+    },
+    {
+      "name": "budget put back",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "undo",
+        "changeId": "chg-1"
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "obj-1",
+        "fromMinor": 2500,
+        "toMinor": 2000
+      },
+      "hashed": "[1,\"acc-1\",{\"changeId\":\"chg-1\",\"kind\":\"undo\"},{\"fromMinor\":2500,\"kind\":\"set_budget\",\"objectId\":\"obj-1\",\"toMinor\":2000}]",
+      "key": "fca5ae1263ad0c583e1b697139877306132da4d697ffe50e1250dfdc7f639f6f"
+    },
+    {
+      "name": "end day by the runner",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "runner",
+        "day": "2027-01-12"
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "obj-1",
+        "fromDay": null,
+        "toDay": "2027-01-31"
+      },
+      "hashed": "[1,\"acc-1\",{\"day\":\"2027-01-12\",\"kind\":\"runner\"},{\"fromDay\":null,\"kind\":\"set_end_day\",\"objectId\":\"obj-1\",\"toDay\":\"2027-01-31\"}]",
+      "key": "a23122ff0f3cd6e70bba4dba8bab53892d5444a2d1664ef34ba3a58ba651ae32"
+    },
+    {
+      "name": "end day moved from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 2
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "obj-1",
+        "fromDay": "2027-01-31",
+        "toDay": "2027-02-28"
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"plan\",\"planId\":\"plan-1\",\"version\":2},{\"fromDay\":\"2027-01-31\",\"kind\":\"set_end_day\",\"objectId\":\"obj-1\",\"toDay\":\"2027-02-28\"}]",
+      "key": "79ab116bd64dbc73625498e36cb9a893e37d3e73dbe3d0cf88c46b15ceda5bd2"
+    },
+    {
+      "name": "bid from a plan",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "plan",
+        "planId": "plan-1",
+        "version": 1
+      },
+      "action": {
+        "kind": "set_bid",
+        "objectId": "obj-1",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 250
+        }
+      },
+      "hashed": "[1,\"acc-1\",{\"kind\":\"plan\",\"planId\":\"plan-1\",\"version\":1},{\"bid\":{\"maxClickMinor\":250,\"strategy\":\"max_clicks\",\"targetMinor\":null},\"kind\":\"set_bid\",\"objectId\":\"obj-1\"}]",
+      "key": "58e5151f2a5445c69a61bfd5341ee297235bc68a8454a41c21a8c52e4775bf62"
+    },
+    {
+      "name": "bid from a policy",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "policy",
+        "policyKey": "budget_shift",
+        "policyVersion": 4,
+        "day": "2027-01-12"
+      },
+      "action": {
+        "kind": "set_bid",
+        "objectId": "obj-1",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 300
+        }
+      },
+      "hashed": "[1,\"acc-1\",{\"day\":\"2027-01-12\",\"kind\":\"policy\",\"policyKey\":\"budget_shift\",\"policyVersion\":4},{\"bid\":{\"maxClickMinor\":300,\"strategy\":\"max_clicks\",\"targetMinor\":null},\"kind\":\"set_bid\",\"objectId\":\"obj-1\"}]",
+      "key": "f096e28f84e77a12f0281bca4102b92f3b369f11c3cdc04b6719479ca3f049ee"
+    },
+    {
+      "name": "account cap by the runner",
+      "accountId": "acc-1",
+      "basis": {
+        "kind": "runner",
+        "day": "2027-01-12"
+      },
+      "action": {
+        "kind": "set_account_cap",
+        "moreMinor": 50000
+      },
+      "hashed": "[1,\"acc-1\",{\"day\":\"2027-01-12\",\"kind\":\"runner\"},{\"kind\":\"set_account_cap\",\"moreMinor\":50000}]",
+      "key": "2170716547610ce5148f36f216680a495206a07c981d809004b951eb2d6a098f"
+    }
+  ],
+  "markers": [
+    {
+      "name": "campaign",
+      "accountId": "acc-1",
+      "planId": "plan-1",
+      "path": "c1",
+      "contentHash": null,
+      "hashed": "[1,\"acc-1\",\"plan-1\",\"c1\",null]",
+      "marker": "qj5yzfjbvbh4"
+    },
+    {
+      "name": "ad group",
+      "accountId": "acc-1",
+      "planId": "plan-1",
+      "path": "c1/g1",
+      "contentHash": null,
+      "hashed": "[1,\"acc-1\",\"plan-1\",\"c1/g1\",null]",
+      "marker": "iuwpntltvygu"
+    },
+    {
+      "name": "ad",
+      "accountId": "acc-1",
+      "planId": "plan-1",
+      "path": "c1/g1/a1",
+      "ad": {
+        "key": "a1",
+        "finalUrl": "https://www.example.com/roofs",
+        "businessName": "Example Roofs",
+        "headlines": ["New roof", "Roof repair", "Dak lekt? Wij komen"],
+        "longHeadlines": [],
+        "descriptions": ["We repair roofs.", "Überdachung ✓"],
+        "primaryTexts": [],
+        "paths": [],
+        "callToAction": "learn_more",
+        "images": [],
+        "logos": [],
+        "videos": [],
+        "leadFormKey": null,
+        "phone": null,
+        "productIds": []
+      },
+      "hashedAd": "{\"businessName\":\"Example Roofs\",\"callToAction\":\"learn_more\",\"descriptions\":[\"We repair roofs.\",\"Überdachung ✓\"],\"finalUrl\":\"https://www.example.com/roofs\",\"headlines\":[\"New roof\",\"Roof repair\",\"Dak lekt? Wij komen\"],\"images\":[],\"key\":\"a1\",\"leadFormKey\":null,\"logos\":[],\"longHeadlines\":[],\"paths\":[],\"phone\":null,\"primaryTexts\":[],\"productIds\":[],\"videos\":[]}",
+      "contentHash": "aa05a826913242d1288e5a010330c40d772ef1bef1b62bb21907ba54cb5573a3",
+      "hashed": "[1,\"acc-1\",\"plan-1\",\"c1/g1/a1\",\"aa05a826913242d1288e5a010330c40d772ef1bef1b62bb21907ba54cb5573a3\"]",
+      "marker": "sx3ntmz2tz4i"
+    },
+    {
+      "name": "ad with a new text: another marker",
+      "accountId": "acc-1",
+      "planId": "plan-1",
+      "path": "c1/g1/a1",
+      "ad": {
+        "key": "a1",
+        "finalUrl": "https://www.example.com/roofs",
+        "businessName": "Example Roofs",
+        "headlines": ["New roof today", "Roof repair", "Dak lekt? Wij komen"],
+        "longHeadlines": [],
+        "descriptions": ["We repair roofs.", "Überdachung ✓"],
+        "primaryTexts": [],
+        "paths": [],
+        "callToAction": "learn_more",
+        "images": [],
+        "logos": [],
+        "videos": [],
+        "leadFormKey": null,
+        "phone": null,
+        "productIds": []
+      },
+      "hashedAd": "{\"businessName\":\"Example Roofs\",\"callToAction\":\"learn_more\",\"descriptions\":[\"We repair roofs.\",\"Überdachung ✓\"],\"finalUrl\":\"https://www.example.com/roofs\",\"headlines\":[\"New roof today\",\"Roof repair\",\"Dak lekt? Wij komen\"],\"images\":[],\"key\":\"a1\",\"leadFormKey\":null,\"logos\":[],\"longHeadlines\":[],\"paths\":[],\"phone\":null,\"primaryTexts\":[],\"productIds\":[],\"videos\":[]}",
+      "contentHash": "32199651b6a49991d8cfa4c8dbf9ccd0065a15fb0efd0748c8949a2628c4ec71",
+      "hashed": "[1,\"acc-1\",\"plan-1\",\"c1/g1/a1\",\"32199651b6a49991d8cfa4c8dbf9ccd0065a15fb0efd0748c8949a2628c4ec71\"]",
+      "marker": "t7fpc4ckupcm"
+    },
+    {
+      "name": "lead form",
+      "accountId": "acc-1",
+      "planId": "plan-1",
+      "path": "f1",
+      "contentHash": null,
+      "hashed": "[1,\"acc-1\",\"plan-1\",\"f1\",null]",
+      "marker": "3g2k2vzfg5gb"
+    },
+    {
+      "name": "the same lead form in another account",
+      "accountId": "acc-2",
+      "planId": "plan-1",
+      "path": "f1",
+      "contentHash": null,
+      "hashed": "[1,\"acc-2\",\"plan-1\",\"f1\",null]",
+      "marker": "ohqas37ohtxt"
+    }
+  ]
+}

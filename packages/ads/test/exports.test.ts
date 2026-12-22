@@ -4,7 +4,15 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as index from '../src/index.ts';
 
-const VALUES: string[] = ['CAPABILITIES', 'checkPlan', 'planHash'];
+const VALUES: string[] = [
+  'CAPABILITIES',
+  'changeKey',
+  'checkPlan',
+  'landingUrl',
+  'objectMarker',
+  'parseLanding',
+  'planHash',
+];
 
 const TYPES: string[] = [
   'AccountOrigin',
