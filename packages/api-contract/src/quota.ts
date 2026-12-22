@@ -13,8 +13,8 @@ export const QUOTA_SITES = {
   'storage.bytes': ['files.uploadStart'],
   /** AI tokens of the calendar month (UTC). */
   'ai.tokens_month': ['ai.ask', 'aiBuilder.propose'],
-  /** Calls of data sources to outside systems of the calendar month (UTC). */
-  'datasources.calls_month': ['dataSources.rows'],
+  /** Calls of data sources and import previews to outside systems of the calendar month (UTC). */
+  'datasources.calls_month': ['dataSources.rows', 'importSchedules.preview'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type QuotaKey = keyof typeof QUOTA_SITES;

@@ -17,6 +17,7 @@ import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
 import { formulas } from './formulas.ts';
+import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
@@ -59,6 +60,7 @@ export const procedures = {
   config,
   connections,
   dataSources,
+  importSchedules,
   domains,
   emailDomains,
   emailSenders,
