@@ -8,7 +8,7 @@ The finished track is measured once more, the readings are written down, and the
 
 ## Read
 
-- `autobuild/SPEC.md`: "KPIs of this track", Q40.46, "Decisions taken by default"; `autobuild/steps/TIMPP-DETAILS.md` A, B, D
+- `autobuild/SPEC.md`: "KPIs of this track", Q40.46, "Decisions taken by default"; `autobuild/steps/TIMPP-DETAILS.md` A, B, D, G
 - `packages/intake/src/profile.ts`, `profile-match.ts`, `profile-plan.ts` (heads and signatures); `templates/crm/intake/README.md`; `tools/seed/template-intake.ts`
 - of the reports only: `grep -hE '^(- |## )?(STATUS|KIMP|Rows beside|Limits|Repaired|Deviations|For the chain session|Fault for the chain session)' -A6 autobuild/reports/TIMPPS*.md`
 - the TIMPK sections of `docs/ARCHITECTURE.md`, `docs/HOWTO.md` and `docs/BUILD_REPORT.md` (the shape); `docs/HUMAN_TODO.md` "Part 40: switching in (imports)"
@@ -33,9 +33,9 @@ The finished track is measured once more, the readings are written down, and the
 5. **Last, the full `pnpm verify`** (TIMPP-DETAILS A). It takes the place of `pnpm accept:run --only verify`, which stops it after 1,000 s, less than it needs here; no limit is raised.
 
 **docs/ARCHITECTURE.md**: one section `## <next free number>. Profiles of known exports (track TIMPP)` beside TIMPK's: what a profile is, the way read → recognised → planned → applied, `profileSchema`, `matchProfile`, `planFromProfile` with their rules in a sentence or two (left-out tables, alternatives, the override), `concepts.json`, `readIntake` and `targetsOf`, why the data lies in `templates/crm/intake/` (M15), the
-fixtures and the scorer, KIMP1a, the limits, and who calls it (nobody yet, or the place in TIMPS1's code).
+fixtures, the scorer and the runner, KIMP1a, the limits, and who calls it (nobody yet, or the place in TIMPS1's code).
 
-**docs/HOWTO.md**: `## Add a profile of a system's export` at the end: the note first, then the fixture with its expected values, then the profile, the README section with where each name comes from and the four reasons, the tests and the KPI command; how to correct a column name after a real export; that a new record type of the template needs its bindings.
+**docs/HOWTO.md**: `## Add a profile of a system's export` at the end: the note first, then the fixture with its expected values, then the profile that names every column the note knows, the README section with where each name comes from and the four reasons (the rules are no safety net: with the figure of TIMPP-DETAILS A), the tests and the KPI command; how to correct a column name after a real export; that a new record type of the template needs its bindings.
 
 **docs/HUMAN_TODO.md**: item 12.TIMP-2 already asks for one real export file per system. Add **one line of our own directly under it**, saying where the names are corrected (`templates/crm/intake/README.md`, "How to correct a name" of the HOWTO section), and change nothing of its text.
 
@@ -48,6 +48,7 @@ The report also has: `KIMP1a:`, `K6:`, `Deploy: nothing` (no variable, start-up 
 - the follow-up at TIMPS1's `// TIMPP` line, with its place and its owner (the track that comes second, or "the chain session assigns it" if the line is not there), and how the server gets the files under `templates/crm/intake/` at run time;
 - what the plan format cannot say, one line each with the rows it touches in the fixtures: a fallback for an empty required field (`missing-required`), a filter of rows (converted leads, private contacts), a parent file in several parts (`split-parent`), several ids in one cell (`ids-joined`), one client on several rows, ids of several types whose false `reference_not_found` notices trouble the person (`mixed-ids`), a missing currency
   column (`currency`), one table that gives two kinds of record;
+- what the reports of TIMPPS03 and later name for others: `packages/server` reads nothing from `templates/` at run time; what `concepts.json` cannot say (a whole name in one column, the name of a sale, the date of an activity);
 - every open `Fault for the chain session`.
 
 ## Done when
