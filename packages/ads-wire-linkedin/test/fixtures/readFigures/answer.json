@@ -1,0 +1,93 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Two rows with the amounts of the page. The cost is rounded up, the value of conversions down. A metric that is missing is 0; `paging` means nothing.",
+  "ctx": {},
+  "input": {
+    "cursor": null,
+    "level": "ad_group",
+    "from": "2026-12-01",
+    "to": "2026-12-20"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:140000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            }
+          },
+          "costInLocalCurrency": "19.91833",
+          "impressions": 165,
+          "clicks": 11,
+          "oneClickLeads": 1,
+          "conversionValueInLocalCurrency": "80.129"
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:140000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            }
+          },
+          "costInLocalCurrency": "0.0",
+          "impressions": 6
+        }
+      ],
+      "paging": {
+        "count": 10,
+        "links": [],
+        "start": 0
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "ad_group",
+          "id": "140000001",
+          "spendMinor": 1992,
+          "impressions": 165,
+          "clicks": 11,
+          "leads": 1,
+          "valueMinor": 8012
+        },
+        {
+          "day": "2026-12-07",
+          "level": "ad_group",
+          "id": "140000002",
+          "spendMinor": 0,
+          "impressions": 6,
+          "clicks": 0,
+          "leads": 0,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": "2026-12-08"
+    }
+  }
+}

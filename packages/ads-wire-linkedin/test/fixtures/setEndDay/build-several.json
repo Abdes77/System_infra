@@ -1,0 +1,46 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the nested patch. The page shows this form for `offsitePreferences`, not for `runSchedule`. The batch is the page's for campaign groups; the page of errors shows its answers for LinkedIn campaigns.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaigns?ids=List(140000001,140000002)",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "BATCH_PARTIAL_UPDATE"
+    },
+    "body": {
+      "entities": {
+        "140000001": {
+          "patch": {
+            "runSchedule": {
+              "$set": {
+                "end": 1799625600000
+              }
+            }
+          }
+        },
+        "140000002": {
+          "patch": {
+            "runSchedule": {
+              "$set": {
+                "end": 1799625600000
+              }
+            }
+          }
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

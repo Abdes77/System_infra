@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 389 with this text is in the page's list: Meta could not fetch the link. No page names the HTTP status.",
+  "input": {
+    "name": "Spring",
+    "url": "https://example.com/media/spring.mp4?key=a%2Bb&v=1"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Unable to fetch video file from URL.",
+        "type": "OAuthException",
+        "code": 389,
+        "fbtrace_id": "Aexample23"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "389",
+    "message": "Unable to fetch video file from URL.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}
