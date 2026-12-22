@@ -4,6 +4,7 @@
 // data, except `tenants.export`.
 import { schemas } from '@erp/api-contract';
 import { z } from 'zod';
+import { advertisingFunds } from './advertising/funds.ts';
 import { adminProcedure } from './meta.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
@@ -1438,5 +1439,6 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  advertisingFunds,
 };
 export type AdminContract = typeof adminContract;

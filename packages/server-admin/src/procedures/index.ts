@@ -3,6 +3,7 @@
 import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
+import { feesList, feesSetPlan, feesSetTenant } from './advertising/funds.ts';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
@@ -200,6 +201,9 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  advertisingFunds: {
+    fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },
+  },
 };
 
 type Implementer = {

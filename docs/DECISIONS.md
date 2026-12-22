@@ -5349,3 +5349,9 @@ Choices of the steps:
 - TADYS03: `ledgerOf` adds up in the database, as the state does, and does not load the rows; it refuses two currencies (`currency`) as `ledgerView` does.
 - TADYS03: `readState` of `book.ts` is exported besides the functions the contract names, so that the test compares the state read by SQL with `stateFor` itself.
 - TADYS03 (review): `planBooking` refuses (`bad_entry`) any entry whose day is not written `YYYY-MM-DD`, as `planSpend` does: through `bookEntry` alone the database would have booked the day `today` on the day the statement runs.
+- TADYS04: `setFeeOverride` refuses an actor without a staff id (`ForbiddenError`): only staff set the fee, so no later caller on the tenant's side can change what the tenant pays by mistake.
+- TADYS04: `feeOf` and `setFeeOverride` throw `RangeError` for a percentage that is no whole number from 0 to 10,000, and `feeOf` for an amount that is no safe integer: such a value is a mistake of the calling code, never rounded.
+- TADYS04: `fees.setPlan` answers `unknown_plan` also for a key that no plan can have (empty, capitals, a NUL character), checked by `PLAN_KEY` before the database, since the brief names one code. It has no way back to "not set", as Q41.524 has none; a retired plan can get a fee.
+- TADYS04: `fees.setTenant` works for a closed tenant too, as `overrides.*` does; no new charge is made for one, so it changes nothing that is paid.
+- TADYS04: the override and the tenant's audit row (`changes.feeBp`, before and after) are one transaction in the tenant's database; the `platform.staff_audit` row follows from the app after success, as for `tenantConfig.*`, because the two may be different databases. A plan's fee and its staff audit row are one transaction, target `plan:<key>`.
+- TADYS04: `packages/server/src/advertising/funds/index.ts` exports only the fee so far; booking stays inside the folder until a step needs it outside.

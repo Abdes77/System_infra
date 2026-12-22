@@ -282,6 +282,11 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Fees hold no record data; `setPlan` is refused (an unknown plan), so no shared plan gets a
+      // fee here, and `setTenant` succeeds.
+      'advertisingFunds.fees.list': {},
+      'advertisingFunds.fees.setPlan': { planKey: 'nr-no-such-plan', feeBp: 1 },
+      'advertisingFunds.fees.setTenant': { tenantId, feeBp: null },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);

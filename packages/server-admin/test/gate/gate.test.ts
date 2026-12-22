@@ -131,6 +131,9 @@ describe('the gate', () => {
   it('answers 501 for every procedure without a handler, owner included', async () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
+      'advertisingFunds.fees.list',
+      'advertisingFunds.fees.setPlan',
+      'advertisingFunds.fees.setTenant',
       'alerts.acknowledge',
       'alerts.list',
       'audit.list',

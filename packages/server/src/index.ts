@@ -1,5 +1,12 @@
 import type { stripeClient } from './billing/index.ts';
 
+export {
+  type FeeSource,
+  feeOf,
+  feeOfTenant,
+  resolveFee,
+  setFeeOverride,
+} from './advertising/funds/index.ts';
 export { type AppDeps, createApp } from './app.ts';
 export {
   DEFAULT_GRACE_DAYS,
