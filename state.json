@@ -9,7 +9,7 @@
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
-   "beat": "2026-12-22T18:55:26.754Z",
+   "beat": "2026-12-22T19:03:49.021Z",
    "slots": 10,
    "read": 8
   },
@@ -185,9 +185,8 @@
   "TVSP2": {
    "chain": "b",
    "at": "2026-12-22T18:55:26.754Z",
-   "branch": "claude/final-build-tvsp2-b",
-   "from": "a",
-   "order": 8
+   "session": "session_01LiNex3ADxEFTwcEbVKWKhW",
+   "branch": "claude/final-build-tvsp2-b"
   },
   "TINB4": {
    "chain": "a",
