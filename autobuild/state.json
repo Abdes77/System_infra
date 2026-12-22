@@ -103,8 +103,12 @@
       "review": "none"
     },
     "TADWS09c3": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:03:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TADWS09d": {
       "status": "todo",
