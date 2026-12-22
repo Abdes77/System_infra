@@ -127,7 +127,7 @@ From `docs/research/advertising-managed-accounts.md` (read on the vendors' own p
 | Google | Nothing to start. Later its legal documents, when Google sets a deadline for advertiser verification (we may do the steps for it), and a click to approve a link to its Business Profile | **50 active accounts** until one month reaches 10,000 dollars, then 2,500; **15 accounts a week** set up for billing without invoicing, 1,500 with it; 2,500 new accounts a week |
 | Meta | Have a Facebook Page, and accept our request for it (route A) or sign in with Facebook once (route B). We may not make a Page by API, nor charge for one. Instagram then needs nothing more | 5 by API (route A). One account in bad standing or in review blocks new ones for our whole business |
 | Microsoft | Nothing to start. If asked: business documents, proof of its web domain, a code sent to its e-mail | 20 accounts per card without invoicing; the number of linked accounts is limited but not published |
-| TikTok | Nothing: ads run under a name and picture we set. **Open:** whether Smart+ campaigns accept such an identity; TADT2 tests it first, and without it TikTok needs the tenant's TikTok account | 10,000 accounts per user; daily numbers per Business Center are not published |
+| TikTok | **Its TikTok account, linked to us once** (corrected 21 December 2026, section 11 point 13): TikTok's own pages say that advertising accounts made since 15 January 2026 cannot run under a name and picture we set where TikTok itself is a placement. TADT2 still tests it first; the wire supports both kinds | 10,000 accounts per user; daily numbers per Business Center are not published |
 | LinkedIn | Have a LinkedIn Page and give a person of ours the right to post sponsored content | none at the Standard level |
 
 Rules that hold for all:
@@ -137,8 +137,9 @@ Rules that hold for all:
 - What is missing is a **task**, never a guess: for staff (`staff`) or for the tenant (`tenant`). A
   platform with an open task, or with no free place under its growth cap, is skipped for that
   tenant; the planner spreads the budget over the others and plans again when that changes.
-- So a tenant that has nothing at all starts on Google and TikTok, on Microsoft once we are an
-  aggregator, and on Meta and LinkedIn when it has given access to its Page.
+- So a tenant that has nothing at all starts on Google, on Microsoft once we are an aggregator,
+  on TikTok when it has linked its TikTok account, and on Meta and LinkedIn when it has given
+  access to its Page.
 - An account is made only with the tenant's accepted terms (8.1), and only after the trade check
   (A25): it advertises in the tenant's name, and we pay whatever it spends.
 
@@ -637,7 +638,8 @@ funds, close or hand over. The terms say this plainly:
 
 **A25. Order of the first managed customers, and who may start.** Google and TikTok first, as the
 research advises: Google needs nothing from the customer, TikTok has the best hard limit. TikTok only
-if the identity test of 3.1 passes and the tenant has fitting video or images. Then Meta after its
+for a tenant that has linked its TikTok account (3.1, corrected) and has a fitting video with a cover
+image (TikTok refuses picture-only ads through this interface). Then Meta after its
 approvals, then Microsoft with the aggregator role, then LinkedIn. This is the order in which we open
 platforms; which open platform suits a tenant is still A15. **Trade check:** one bad customer can
 hurt all, because Google may suspend related accounts and Meta stops new accounts for our whole
@@ -871,7 +873,7 @@ still cannot be confirmed is marked in `WIRE_NOTES` and gets a line. Times are e
 | **Meta, managed way:** take every chance to get a Meta representative and ask for the **2-Tier Business Manager** solution and a **credit line**. Until then: 5 accounts by API, more by hand, our card added by hand to each | open; Meta decides |
 | **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice | 1 to 4 weeks |
 | **Microsoft:** app registration, developer token; ask an account manager or the partner program for the **aggregator** role; apply for invoicing when we qualify (one year, 5,000 dollars a month). Until then one card for at most 20 accounts | token: days; role: weeks, may be refused |
-| **TikTok:** developer app with ads, reporting, leads, events and Business Center permissions; open a Business Center, have the company verified, get the **agency** type; a person with the finance manager right; put money in; ask for repeat protection on transfers to accounts | 1 to 3 weeks |
+| **TikTok:** developer app with ads, reporting, leads, events and Business Center permissions; open a Business Center, have the company verified, get the **agency** type; a person with the finance manager right; put money in; ask for repeat protection on transfers to accounts; ask a TikTok sales representative for the approval to manage the new automatic ("Upgraded Smart+") campaigns through the interface, without which nothing can be launched there | 1 to 3 weeks |
 | **LinkedIn:** app tied to the company page; Advertising API at the **Standard** level (Development cannot create accounts), Lead Sync, Conversions; refresh tokens; a payment method added by hand in Campaign Manager to each account; a person of ours who gets the role on customers' Pages | 2 to 8 weeks per product |
 | **Set the fee** (percentage per plan) and the ceiling for the sum of all managed spending; without both nothing starts | 10 minutes |
 | Have the **terms** checked by a lawyer: we advertise in the customer's name, prepayment, carry-over, refund with fee, our right to refuse, what happens to accounts when a customer leaves (A24), the agreement to later card charges, written proof that the customer ordered the advertising, our right to accept the platforms' terms for it. Accountant: do we resell or pay on the customer's behalf; tax on the advertising and on the fee, and the Stripe tax code of each line; tax the platforms charge us on top; prepaid and never claimed money | 1 to 3 weeks |
@@ -1070,6 +1072,53 @@ invoices: our cost until the accountant answers; it never lowers a customer's fu
 fee on unspent money is refunded too, though Stripe keeps its own fee. The budget ceiling is 5,000
 dollars; unspent money is refunded after 30 days. Each is one setting or one line to change.
 
+**Found by the spec writers on the vendors' own pages (21 December 2026).** The detail is in each
+track's spec and in `autobuild/specs/part-41/NOTES.md` section 8, which the writers of the later
+specs read.
+
+13. **TikTok needs the tenant's TikTok account.** Accounts made since 15 January 2026 cannot use a
+    name-and-picture identity where TikTok itself is a placement. 3.1, A25 and the capability table
+    of 14.4 are corrected: `needsIdentity` is yes for TikTok. Managing the new automatic campaigns
+    through the interface also needs an approval through a TikTok sales representative (owner line).
+    Picture-only ads are refused: every TikTok ad needs a video and a cover image.
+14. **One contract file.** The formatter changes the two blocks of 14.1 and 14.2, so "byte for byte
+    with the design" cannot hold. `autobuild/specs/part-41/wire.ts.txt` is the two blocks, one empty
+    line between them, formatted once (SHA-256
+    `c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`). Every wire package's
+    `src/wire.ts` and TADS's copy are that file byte for byte, and the tests compare with it.
+15. **Meta's image upload takes bytes**, not a link (video goes by link). Its lead-form operations
+    need the Page's token: the wire exports `PAGE_TOKEN_OPERATIONS`, and TADH and TADF2 supply it.
+    One ad carries one headline, one text and one image or video: one ad per variant.
+16. **Microsoft takes a campaign's places in a second request**; without it a campaign advertises
+    worldwide. `applyChange` and `AdsBinding` need a place for follow-up requests (TADS, TADB2), and
+    no Microsoft campaign goes active before its places are read back.
+17. **A change is not always one request.** Meta and TikTok set an end day per ad set or ad group,
+    one per call; the bindings loop. TADS plans for several requests per change.
+18. **LinkedIn:** the version pinned is `202611` (ends 16 November 2027; the first with hashed
+    phone numbers), not `202610`. `maxResults` is 250: 5,000 do not fit the gate's body limit.
+    LinkedIn has no manager account: for `manager.*` the account id is our signed-in member's id,
+    so `managerOf('linkedin').externalId` holds it (TADH, TADM). A campaign group is created
+    `DRAFT` and read as paused. Leads are polled; no operation subscribes to notifications.
+19. **Google:** version `v26` and Data Manager `v1`; `maxResults` is 300. Campaign ids are opaque
+    (`<campaign>~<budget>~<kind>`), because a budget change needs Google's budget id. A Performance
+    Max asset group and its ad are one request. Local Services inside Performance Max is pay per
+    lead, which 4.2 forbids, so it is refused and section 3's "inside Performance Max" does not
+    hold today. `setAccountCap` and `closeAccount` refuse; the cap works through invoicing only.
+    A page of figures can reach 8 MiB, not 1 MiB.
+20. **The money rules of 4.2, 4.3 and 4.6 let limits be passed, and the kernel's spec wins where
+    they differ** (`autobuild/specs/TADK/SPEC.md`, Q41.110 to Q41.125 and "Decisions taken by
+    default" 1 to 6). The spec's writer ran a day-by-day model of one item against a greedy
+    platform: with this design's text 34 to 44 % of histories passed the worst case at Google,
+    Microsoft, Amazon and LinkedIn; with the spec's rules none did. What changes: a **lowered**
+    budget at Google or Microsoft starts the month's allowance anew, so it is judged like a raise
+    when the worst case grows (a pause always passes); `since` follows budget changes only, never
+    status changes; LinkedIn has no weekly limit once a campaign has an end day, so it counts
+    twice its budget every day and its daily budgets are about half of the others'; Amazon after
+    a budget change has the day rule only; a pause works after `effectMinutes` (up to 60), not 30;
+    the funds share that sets the watchdog's interval is this month's. Three exports are added to
+    14.5 without changing a shape: `itemAfter`, `largestBudget`, `planVersionProblems`. The model
+    was a sketch of one item; KAD1 is the proof.
+
 ## 12. Screens for later
 
 No screen is built (builder rule 16). Each track copies its lines to `autobuild/UI_DEFERRED.md`.
@@ -1165,7 +1214,8 @@ new packages `[]`. All are free of Node built-ins; a test that reads fixture fil
 ## 14. Contracts
 
 TypeScript here is normative: names, members and meanings. Every wire package holds 14.1 and 14.2
-**word for word** in `src/wire.ts` and imports no other package of this part. TADS holds the same
+**word for word** in `src/wire.ts` (as formatted by the repository's formatter: the one file to copy
+is `autobuild/specs/part-41/wire.ts.txt`, section 11 point 14) and imports no other package of this part. TADS holds the same
 file in `packages/server/src/advertising/wire.ts`, and a test of TADS compares all copies byte for
 byte. A track that finds a mistake here stops that step and reports it; it does not change its copy.
 
@@ -1530,8 +1580,8 @@ for few enough rows to stay under 1 MiB. `createKeywords` and `addNegativeKeywor
 | `subscribeLeads`, `getLead` | – | ● | – | – | – | – |
 | `leadHook` | ● | ● | null | ● | ● | null |
 | `listConversions`, `createConversion`, `sendResults` | ● | ● | ● | ● | ● | – |
-| `maxResults` | 2,000 | 1,000 | 1,000 | 1,000 | 5,000 | 0 |
-| `mediaBy` | bytes | url | bytes | url | uploadUrl | bytes |
+| `maxResults` | 300 (2,000 do not fit the gate's body limit) | 1,000 | 1,000 | 1,000 | 250 (5,000 does not fit the gate's body limit) | 0 |
+| `mediaBy` | bytes | bytes (images; video by link) | bytes | url | uploadUrl | bytes |
 | `manager.createAccount`, `findAccounts` | ● | ● | ● | ● | ● | null |
 | `requestIdentity`, `identityState` | – | ● | – | – | ● | null |
 | `readBalance`, `moveBalance` | – | – | – | ● | – | null |
@@ -1803,7 +1853,7 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>>;
 | maxBudgetEdits / perMinutes / gapSeconds | 10 / 1440 / 0 | 4 / 60 / 30 | 10 / 1440 / 0 | 1 / 1440 / 0 | 10 / 1440 / 0 | 10 / 1440 / 0 |
 | figureDelayMinutes | 180 | 60 | 180 | 1440 | 180 | 1440 |
 | leadForms, results, resultMaxAgeDays | yes, yes, 90 | yes, yes, 7 | no, yes, 90 | yes, yes, 28 | yes, yes, 90 | no, no, 0 |
-| managed: possible, needsIdentity, hardLimit | yes, no, cap | yes, yes, cap | yes, no, null | yes, no, balance | yes, yes, null | no, no, null |
+| managed: possible, needsIdentity, hardLimit | yes, no, cap | yes, yes, cap | yes, no, null | yes, yes, balance | yes, yes, null | no, no, null |
 
 Values not read on a vendor's page carry `confirmed: false`; the four edit rules with 1440 are our own
 caution. Microsoft's Performance Max is left out of the first version.

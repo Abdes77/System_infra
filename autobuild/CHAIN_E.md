@@ -49,6 +49,22 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 8. **Usage.** The account's 5-hour limit is shared with chain B's tracks. A track runs one
    builder or reviewer at a time unless its plan's steps are independent, and never more than
    two.
+9. **The contract file of a wire package.** `src/wire.ts` of every wire package, and the copy
+   TADS holds, is `autobuild/specs/part-41/wire.ts.txt` byte for byte (SHA-256
+   `c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`): design 14.1 and 14.2 as
+   the repository's formatter leaves them. Where a spec says "byte for byte with the design", it
+   means this file, and the copy test compares with it. A track that finds a mistake in the
+   contract stops that step and reports it; it does not change its copy.
+10. **A new package in the catalog.** A track that adds a line to the catalog of
+    `pnpm-workspace.yaml` also adds the package with its major version to `allowedMajor` in
+    `tools/checks/pins.mjs`, among the companions, in the same step; without it `pnpm check` fails
+    ("not in the SPEC section 4 list"). Two tracks that add the same package write the same two
+    lines (`csv-parse` 7: TADB and TADT; `fast-check` 5: TADK and TADY). The licence is one of
+    those `CLAUDE.md` allows, and `pnpm check:licences` passes.
+11. **How many results one request carries.** A wire's `maxResults` is the largest round number
+    of full entries that fits the gate's request body of 262,144 bytes, measured by a test of the
+    wire with every optional field filled, not the number the design or the spec first gave. The
+    measured number goes into `WIRE_NOTES` with the test's name.
 
 ## The chain session
 
@@ -86,25 +102,42 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   reads answers without opening a connection, so that it needs nothing unmerged and every
   outgoing call still passes the gate for outgoing calls when the server sends it (design
   section 14). This is what lets one session per platform start on the first day.
+- 22 December 2026, TADY, under difference 3: allowed. (1) One import and one line
+  `startFundsPort();` in `packages/server/src/app.ts` and in `packages/server-admin/src/app.ts`,
+  because jobs are not registered in the process that answers procedures; the call does nothing
+  and never throws while `advertising.funds` is off or a variable is missing. (2) One import, one
+  call and the `CONFLICT` answer in the tenant-deletion file, with all logic in a function of
+  `advertising/funds/`. Both files are also changed by unmerged work of chain B (TINB2, T20E):
+  the lines stand alone, at the end of what is there, and whoever merges second takes `main` in
+  and keeps both. Other tracks of part 41 that must register something at start-up follow the
+  same pattern and say so in their "ready" message.
+- 22 December 2026: `pnpm verify` was red on `main` (nine tests of
+  `packages/server/test/limits/import-start.test.ts`; a fresh database's test plan lacks
+  `records.csv`), which stops every build step of every track. The fix of chain B's pull request
+  103 (commit `511d6c20`, five test files that grant the feature themselves) was taken into the
+  chain session's branch unchanged, without its line in `docs/DECISIONS.md`; the tracks merge that
+  branch. When pull request 103 is in `main` the same lines meet and merge cleanly.
 
 ## Where chain E is
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
-| TADK | Kernel and spending guard (`@erp/ads`) | merged only | prepared |
-| TADN | Signals (`@erp/ads-signals`) | merged only | prepared |
-| TADW | Ad text: rules, checker, AI task `ads.text` | merged only | prepared |
-| TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | prepared |
-| TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | prepared |
-| TADG | Wire: Google Ads | merged only | prepared |
-| TADF | Wire: Meta | merged only | prepared |
-| TADB | Wire: Microsoft Advertising | merged only | prepared |
-| TADT | Wire: TikTok | merged only | prepared |
-| TADL | Wire: LinkedIn | merged only | prepared |
-| TADS | Server core | TADK, TADH | designed |
+| TADK | Kernel and spending guard (`@erp/ads`) | merged only | running since 21 December 2026, `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
+| TADN | Signals (`@erp/ads-signals`) | merged only | running since 21 December 2026, `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
+| TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
+| TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
+| TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
+| TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
+| TADF | Wire: Meta | merged only | running since 21 December 2026, `session_01LiNewyb5KSy22DdJd25ANu`, branch `claude/final-build-tadf` |
+| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
+| TADT | Wire: TikTok | merged only | running since 21 December 2026, `session_01LiNex2W1Jh3JbmuBrW9tF6`, branch `claude/final-build-tadt` |
+| TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
+| TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
 | TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
 | TADC, TADX | design section 5 | TADI and more | designed |
 | TADZ | Wire: Amazon Ads | question C14 | designed, held |
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
+
+The plan, the design and the ten specs are pull request 104 into `main`, opened on 21 December 2026. `verify` on `main` was red that evening (a test's setup, since pull request 71; pull request 103 of chain B fixes it): pull request 104 is merged only after that fix is in `main` and merged into its branch, and the tracks take `main` in again before they report "ready".
