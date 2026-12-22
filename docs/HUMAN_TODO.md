@@ -1065,3 +1065,8 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, createAdGroup: whether an ad group of a restricted category (`special_industries` on its campaign) may have the automatic targeting mode; the wire sends the manual mode with all adults and every gender, which TikTok's page for the older paths wants.
 - TADT-5, createAdGroup: what TikTok answers when the same `request_id` is sent twice (the wire expects 40050), and for how long the number is remembered.
 - TADT-5, findTargets: what a search for a place and for an interest answers when it finds nothing (an empty list and `null` are read as none).
+- TADT-5, createAd: whether an ad under a linked TikTok account is made with `call_to_action_list` alone (TikTok's guides require `call_to_action_id`, the id of a call-to-action portfolio, for which the contract has no member), and what `call_to_action_list` holds in the answer: an empty list means that TikTok ignored it.
+- TADT-5, createAd: whether `creative_auto_enhancement_strategy_list: []` switches the enhancements off in an account that TikTok approved for having them on by default, and whether the answer returns the field.
+- TADT-5, createAd: whether TikTok still takes a custom identity (`CUSTOMIZED_USER`) with TikTok as the placement (its page says no, for old accounts too).
+- TADT-5, uploadVideo: what the same video sent twice gives: the video that exists, or a new id each time (the page says both), and whether the same file name is then refused (40911).
+- TADT-5, videoState: whether a video that is still being worked on is missing from the answer or stands there without `displayable`, how long that lasts, and what the answer is when no video is left (an empty list and `null` are read as `running`).

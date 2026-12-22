@@ -5433,6 +5433,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS07: the label of a place also names the places it lies in, without the country: `Frankfort, Franklin County, Kentucky (district or city, US)`. Why: many places share a name, and the wrong one costs money; TikTok returns the parents in the same answer.
 - TADTS07: `findTargets` for an interest does not use `country`. Why: the path has no field for it. A country that is not two capital letters is refused for a place, and an empty `query` for both.
 - TADTS07: a search answered with an empty list or `null` under the expected name means nothing was found; without the name, or in another form, it is an error. Why: no page says what TikTok answers when it finds nothing.
+- TADTS08: an ad that TikTok returns with `creative_auto_add_toggle` true, with any entry in `creative_auto_enhancement_strategy_list`, or with `dark_post_status` `OFF` after we sent `ON`, is `unknown`, which the brief names only for the id and the status. Why: the page does not say that an empty list switches the default off, and the answer is the only place where it would show.
+- TADTS08: an ad without any text in `primaryTexts`, or with an empty one, is refused as `text_not_supported`; a file name that is empty too. Why: TikTok requires `ad_text_list` for our kind of ad and invents a file name; there is no code of its own for a missing text.
+- TADTS08: `uploadImage` with `bytes` or `uploadUrl` beside a `url` sends the link and nothing else, and a link that is not `http(s)` or holds a space is `not_supported`. Why: the link is the same picture, and TikTok fetches only links.
+- TADTS08: the length of a file name is counted in UTF-16 units, and emoji in it are not refused. Why: the pages name 1 to 100 characters and no way to count; TikTok cuts a longer picture name without an error.
+- TADTS08: the length of an ad text, emoji in it, and the ratio of a video are not checked. Why: the page of this path names no limit for the text (its neighbours say 100 characters without emoji), and texts belong to track TADW; `WIRE_NOTES` names the ratios TikTok takes.
+- TADTS08: `videoState` reads `null` in place of the list as an empty list (`running`), and an answer without `list` as an error. Why: the page shows no answer for a video that is left out; without a list nothing at all was said.
 
 ## Final build, track T11E
 

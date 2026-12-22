@@ -4,14 +4,10 @@
  */
 export const OPEN: string[] = [
   'readFigures',
-  'createAd',
   'setStatus',
   'setBudget',
   'setEndDay',
   'setBid',
-  'uploadImage',
-  'uploadVideo',
-  'videoState',
   'listLeadForms',
   'listLeads',
   'listConversions',

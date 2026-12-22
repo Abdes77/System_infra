@@ -45,6 +45,15 @@
     "zh",
     "zh-Hant"
   ],
+  "callsToAction": {
+    "learn_more": "LEARN_MORE",
+    "contact_us": "CONTACT_US",
+    "get_quote": "GET_QUOTE",
+    "book_now": "BOOK_NOW",
+    "call_now": "CALL_NOW",
+    "shop_now": "SHOP_NOW",
+    "sign_up": "SIGN_UP"
+  },
   "smartPlusTypes": ["UPGRADED_SMART_PLUS", "UPGRADED_SMART_PLUS_CREATIVE"],
   "deletedStatuses": [
     "CAMPAIGN_STATUS_DELETE",
