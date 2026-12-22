@@ -1,11 +1,14 @@
-// The most one item can still cost this month and next month (Q41.110, Q41.111, Q41.113; internal).
+// The most one item can still cost this month, next month and up to its end day (Q41.110, Q41.111,
+// Q41.113; internal). `funds.ts` makes `worstCase`, the funds needed and the totals of it.
 //
 // `readAccount` reads an account once, with its changes in flight, and answers null for malformed data
-// (Q41.116); `itemCost` works out one item over one range; `accountRange` adds the items.
+// (Q41.116); `itemCost` works out one item over one range; `accountRange` adds the items; `accountCost`
+// has the figures of an account, or why it has none.
 //
 // Budgets and figures are whole minor units, costs are thousandths of one. A group of days is at most a
 // month of twice 100,000,000,000 a day, so inside a group every sum is an exact whole number; the sums
-// over groups and items are `BigInt`. A day is a position in `Frame.days`.
+// over groups and items are `BigInt`. A day is its distance from the first of `Frame.days`, so it can be
+// below 0 or far behind the last of them.
 import {
   addDays,
   dayStart,
@@ -170,10 +173,10 @@ function isSoundAccount(input: SpendInput, account: GuardAccount): boolean {
 
 // ---------- an account, read once ----------
 
-/** The month of today, or the whole month after it. */
-export type SpendRange = 'this' | 'next';
+/** The month of today, the whole month after it, or every day since `from` up to the end day. */
+export type SpendRange = 'this' | 'next' | 'end';
 
-/** Days by their positions in `Frame.days`, both ends included. */
+/** Days by their positions, both ends included. */
 interface Span {
   first: number;
   last: number;
@@ -181,12 +184,12 @@ interface Span {
 
 /** The days a month and the next one are judged by; the same for every account and item. */
 interface Frame {
-  /** Every day of this month and the next and of the weeks they touch. */
+  /** Every day of this month and the next and of the weeks they touch; the first has position 0. */
   days: readonly string[];
   position: ReadonlyMap<string, number>;
-  ranges: Readonly<Record<SpendRange, Span>>;
-  /** Every week or every month of `days`, in order. */
-  periods: readonly Span[];
+  ranges: Readonly<Record<Exclude<SpendRange, 'end'>, Span>>;
+  /** The months found so far by their first day; null where the platform evens out over a week. */
+  months: Map<number, Span> | null;
 }
 
 /** What an item may look like with its changes in flight (Q41.113). */
@@ -194,30 +197,43 @@ interface State {
   active: boolean;
   dailyMinor: number | null;
   /** The latest end day, null being the latest of all. */
-  endDay: string | null;
+  endDay: number | null;
   /** It has an end day, or gets its first one by a change in flight. */
   ends: boolean;
   /** State B: a budget change in flight may start the week or the month anew. */
   startsAnew: boolean;
 }
 
+/** `GuardItem.since` with the position of its day. */
+interface Since {
+  day: number;
+  previousMaxMinor: number;
+  endDayMoved: boolean;
+}
+
 export interface ItemBook {
   id: string;
   lifetimeLeftMinor: number | null;
-  since: GuardItem['since'];
+  since: Since | null;
   /** State A, and state B when a change in flight may start the week or the month anew. */
   states: readonly State[];
-  /** The rows of `days` and the figures read, by position; 0 where there is none. */
-  rows: readonly number[];
-  read: readonly number[];
+  /** The rows of `days` and the figures read since `from`, by position. */
+  rows: ReadonlyMap<number, number>;
+  read: ReadonlyMap<number, number>;
+  /** The days with a row or a figure and that of `since`, in order. */
+  marks: readonly number[];
+  /** The last day with a row or a figure; -Infinity when there is none. */
+  lastRow: number;
 }
 
 export interface AccountBook extends Frame {
   platform: AdsPlatform;
+  /** A running item needs an end day: the account is managed (Q41.111, 8). */
+  needsEndDay: boolean;
   /** What was before this day is not known. */
-  from: string;
+  from: number;
   today: number;
-  /** The first day that is not settled (Q41.111, 1). */
+  /** The first day since `from` that is not settled (Q41.111, 1). */
   open: number;
   /** The last local day on which a change in flight can start to work. */
   worksBy: number;
@@ -246,20 +262,34 @@ function frameOf(monthStart: string, { period }: SpendRule): Frame {
   }
   const position = new Map(days.map((day, i) => [day, i]));
   const at = (day: string) => position.get(day) as number;
-  const periods: Span[] = [];
-  for (let first = 0; first < days.length; ) {
-    const last = first + (weekly ? 7 : daysInMonth(monthOf(days[first] as string))) - 1;
-    periods.push({ first, last });
-    first = last + 1;
-  }
   const ranges = {
     this: { first: at(monthStart), last: at(nextStart) - 1 },
     next: { first: at(nextStart), last: at(nextLast) },
   };
-  const frame = { days, position, ranges, periods };
+  const frame = { days, position, ranges, months: weekly ? null : new Map<number, Span>() };
   if (frames.size >= MAX_FRAMES) frames.clear();
   frames.set(key, frame);
   return frame;
+}
+
+/** The position of a day, also of one outside `days`. */
+function positionOf({ days, position }: Frame, day: string): number {
+  return position.get(day) ?? daysBetween(days[0] as string, day);
+}
+
+/** The week or the month a day lies in. */
+function periodAt({ days, months }: Frame, i: number): Span {
+  if (months === null) {
+    const first = Math.floor(i / 7) * 7;
+    return { first, last: first + 6 };
+  }
+  const known = months.get(i);
+  if (known !== undefined) return known;
+  const day = addDays(days[0] as string, i);
+  const first = i - daysBetween(firstDay(monthOf(day)), day);
+  const month = { first, last: first + daysInMonth(monthOf(day)) - 1 };
+  months.set(first, month);
+  return month;
 }
 
 /** The items with the campaigns in flight and with an item for every figure that has none. */
@@ -295,7 +325,12 @@ function allItems({ inFlight }: SpendInput, account: GuardAccount): GuardItem[] 
 }
 
 /** The states of an item with everything in flight on it (Q41.113); the order does not matter. */
-function statesOf({ inFlight }: SpendInput, account: GuardAccount, item: GuardItem): State[] {
+function statesOf(
+  { inFlight }: SpendInput,
+  account: GuardAccount,
+  item: GuardItem,
+  frame: Frame,
+): State[] {
   let active = item.status === 'active';
   let { endDay } = item;
   let ends = endDay !== null;
@@ -315,17 +350,22 @@ function statesOf({ inFlight }: SpendInput, account: GuardAccount, item: GuardIt
       ends = true;
     }
   }
-  const now: State = { active, dailyMinor: item.dailyMinor, endDay, ends, startsAnew: false };
+  const now: State = {
+    active,
+    dailyMinor: item.dailyMinor,
+    endDay: endDay === null ? null : positionOf(frame, endDay),
+    ends,
+    startsAnew: false,
+  };
   return startsAnew ? [now, { ...now, dailyMinor: highest, startsAnew }] : [now];
 }
 
 /** The first day that is not settled when the figures were read at `readAt` (Q41.111, 1). */
-function firstOpen(days: readonly string[], readAt: number, settleHours: number, zone: string) {
+function firstOpen(start: string, readAt: number, settleHours: number, zone: string): number {
   const settledTo = readAt - settleHours * HOUR_MS;
   // `localDayAt` says the day the clock shows, which can be one that is over (TADKS08, docs/DECISIONS.md)
-  const day = localDayAt(settledTo, zone);
-  let open = Math.max(0, daysBetween(days[0] as string, day));
-  while (dayStart(addDays(days[open] as string, 1), zone) <= settledTo) open += 1;
+  let open = daysBetween(start, localDayAt(settledTo, zone));
+  while (dayStart(addDays(start, open + 1), zone) <= settledTo) open += 1;
   return open;
 }
 
@@ -342,40 +382,53 @@ export function readAccount(input: SpendInput, account: GuardAccount): AccountBo
   // figures of this month before `from` would be missing without a sign (`GuardAccount.from`)
   if (from > monthStart) return null;
   const frame = frameOf(monthStart, rule);
-  const { days, position } = frame;
-  const at = (day: string) => position.get(day) as number;
+  const start = frame.days[0] as string;
+  const fromAt = positionOf(frame, from);
 
   const readAt = account.figuresReadAt === null ? null : instantOf(account.figuresReadAt);
-  const byDay = (rows: readonly { day: string; minor: number }[]): number[] => {
-    const list = new Array<number>(days.length).fill(0);
-    for (const { day, minor } of rows) {
-      const i = day >= from ? position.get(day) : undefined;
-      if (i !== undefined) list[i] = minor;
-    }
-    return list;
-  };
-  const figures = new Map<string, { day: string; minor: number }[]>();
-  for (const row of account.spend) {
-    const rows = figures.get(row.itemId);
-    if (rows === undefined) figures.set(row.itemId, [row]);
-    else rows.push(row);
+  const { settleHours } = rule;
+  const open =
+    readAt === null ? fromAt : firstOpen(start, Math.min(readAt, now), settleHours, timeZone);
+
+  const read = new Map<string, Map<number, number>>();
+  for (const { itemId, day, minor } of account.spend) {
+    const i = positionOf(frame, day);
+    if (i < fromAt) continue;
+    const ofItem = read.get(itemId);
+    if (ofItem === undefined) read.set(itemId, new Map([[i, minor]]));
+    else ofItem.set(i, minor);
   }
+
+  const bookOf = (item: GuardItem): ItemBook => {
+    const rows = new Map<number, number>();
+    for (const { day, maxMinor } of item.days) {
+      const i = positionOf(frame, day);
+      if (i >= fromAt) rows.set(i, maxMinor);
+    }
+    const ofItem = read.get(item.id) ?? new Map<number, number>();
+    const marks = [...rows.keys(), ...ofItem.keys()];
+    const lastRow = marks.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY);
+    const since = item.since && {
+      day: positionOf(frame, item.since.day),
+      previousMaxMinor: item.since.previousMaxMinor,
+      endDayMoved: item.since.endDayMoved === true,
+    };
+    if (since !== null) marks.push(since.day);
+    marks.sort((a, b) => a - b);
+    const { id, lifetimeLeftMinor } = item;
+    const states = statesOf(input, account, item, frame);
+    return { id, lifetimeLeftMinor, since, states, rows, read: ofItem, marks, lastRow };
+  };
 
   return {
     ...frame,
     platform,
-    from,
-    today: at(today),
-    open: readAt === null ? 0 : firstOpen(days, Math.min(readAt, now), rule.settleHours, timeZone),
-    worksBy: at(localDayAt(now + rule.effectMinutes * MINUTE_MS, timeZone)),
-    items: allItems(input, account).map((item) => ({
-      id: item.id,
-      lifetimeLeftMinor: item.lifetimeLeftMinor,
-      since: item.since,
-      states: statesOf(input, account, item),
-      rows: byDay(item.days.map(({ day, maxMinor }) => ({ day, minor: maxMinor }))),
-      read: byDay(figures.get(item.id) ?? []),
-    })),
+    needsEndDay: account.origin === 'managed',
+    from: fromAt,
+    today: positionOf(frame, today),
+    open: Math.max(fromAt, open),
+    worksBy: positionOf(frame, localDayAt(now + rule.effectMinutes * MINUTE_MS, timeZone)),
+    items: allItems(input, account).map(bookOf),
   };
 }
 
@@ -388,16 +441,28 @@ function sum(first: number, last: number, value: (i: number) => number): number 
   return total;
 }
 
+/** What was read on the days `first` to `last`. */
+function readOn({ read }: ItemBook, first: number, last: number): bigint {
+  let total = 0n;
+  for (const [i, minor] of read) if (i >= first && i <= last) total += BigInt(minor);
+  return total;
+}
+
+/** The last day an item runs on in a range; Infinity when none is known. */
+function runsTo({ today }: AccountBook, { endDay }: State, range: SpendRange): number {
+  // next month is judged as if there were no end day, unless it is past
+  if (endDay === null || (range === 'next' && endDay >= today)) return Number.POSITIVE_INFINITY;
+  return endDay;
+}
+
 /** `B(d)`: the highest budget that can be in force on a day (Q41.111, 2). */
 function budgets(book: AccountBook, item: ItemBook, state: State, range: SpendRange) {
-  const { active, dailyMinor, endDay } = state;
-  const today = book.days[book.today] as string;
-  // next month is judged as if there were no end day, unless it is past
-  const last = range === 'next' && endDay !== null && endDay >= today ? null : endDay;
+  const { active, dailyMinor } = state;
+  const last = runsTo(book, state, range);
   return (i: number): number => {
-    const row = item.rows[i] as number;
-    if (i < book.today || !active || dailyMinor === null) return row;
-    return last === null || (book.days[i] as string) <= last ? Math.max(row, dailyMinor) : row;
+    const row = item.rows.get(i) ?? 0;
+    const runs = active && i >= book.today && i <= last;
+    return runs ? Math.max(row, dailyMinor ?? 0) : row;
   };
 }
 
@@ -425,7 +490,7 @@ function byDayRule({ rule, budget }: Group, first: number, last: number): number
 
 /** The figures read on the settled days of the period, from the day `first` on. */
 function settledFrom({ book, item, period }: Group, first: number): number {
-  return 1000 * sum(first, Math.min(period.last, book.open - 1), (i) => item.read[i] as number);
+  return 1000 * sum(first, Math.min(period.last, book.open - 1), (i) => item.read.get(i) ?? 0);
 }
 
 /** Thousandths of the budget a whole period can cost when no change starts it anew. */
@@ -457,26 +522,29 @@ function withoutChange(group: Group): number {
     highest = Math.max(highest, state.dailyMinor);
   } else {
     // two budgets in one week: there was a change that `since` does not show
-    const rows = item.rows.slice(period.first, Math.min(period.last, book.today) + 1);
-    if (new Set(rows.filter((row) => row > 0)).size > 1) return byDay;
+    const seen = new Set<number>();
+    for (let i = period.first; i <= period.last && i <= book.today; i += 1) {
+      const row = item.rows.get(i) ?? 0;
+      if (row > 0) seen.add(row);
+    }
+    if (seen.size > 1) return byDay;
   }
   const rest = wholePeriod(group) * highest - settledFrom(group, period.first);
   return Math.min(byDay, Math.max(0, rest));
 }
 
 /** What a period can cost in which the budget was changed on `since.day` (Q41.111, 4c to 4e and 5c to 5e). */
-function afterChange(group: Group, since: NonNullable<GuardItem['since']>): number {
+function afterChange(group: Group, since: Since): number {
   const { book, state, rule, first, last } = group;
   const { platform } = book;
   const { dailyMinor } = state;
   if (AFTER_NEW_BUDGET[platform] === 'day_rule' || dailyMinor === null) {
     return byDayRule(group, first, last);
   }
-  const day = book.days.indexOf(since.day);
-  const before = since.previousMaxMinor;
+  const { day, previousMaxMinor: before } = since;
   // with no budget before, or the same one, `since` can stand for a change of the status, which starts
   // nothing anew: then the whole period counts, unless the member says that the end day was moved
-  const isMovedEnd = since.endDayMoved === true && endDayStartsAnew(platform);
+  const isMovedEnd = since.endDayMoved && endDayStartsAnew(platform);
   const isChange = before !== 0 && (before !== dailyMinor || isMovedEnd);
   const rest =
     rule.dayPerMille * before +
@@ -537,46 +605,85 @@ function bound(group: Group): number {
   const isWeek = rule.period.kind === 'week';
   const noLimit =
     // the budgets of its first days are not known
-    (book.days[period.first] as string) < book.from ||
+    period.first < book.from ||
     // an earlier change in this period cannot be excluded
-    (since !== null && since.day > (book.days[period.last] as string)) ||
+    (since !== null && since.day > period.last) ||
     (isWeek && state.ends && NO_WEEK_WITH_END_DAY.has(book.platform));
   if (noLimit) return byDayRule(group, first, last);
-  if (since === null || since.day < (book.days[period.first] as string))
-    return withoutChange(group);
+  if (since === null || since.day < period.first) return withoutChange(group);
   return afterChange(group, since);
 }
 
-/** The open part of a range in one state, in thousandths; null when the budget is not known. */
-function openPart(
-  book: AccountBook,
-  item: ItemBook,
-  state: State,
-  range: SpendRange,
-): bigint | null {
-  const { lifetimeLeftMinor } = item;
-  const { dailyMinor, active, endDay } = state;
-  if (active && dailyMinor === null && lifetimeLeftMinor === null) return null;
-  const { last } = book.ranges[range];
-  const open = Math.max(book.ranges[range].first, book.open);
+/** It may run with a budget that is not known (Q41.111, 7). */
+function lacksBudget({ lifetimeLeftMinor }: ItemBook, { active, dailyMinor }: State): boolean {
+  return active && dailyMinor === null && lifetimeLeftMinor === null;
+}
+
+/**
+ * It may run for ever in an account in which it may not (Q41.111, 8). A costless item (Q41.110) may, but
+ * only while its budget is 0 in this state.
+ */
+function lacksEndDay(book: AccountBook, item: ItemBook, state: State): boolean {
+  const isCostless = item.lifetimeLeftMinor === 0 && state.dailyMinor === 0;
+  return book.needsEndDay && state.active && state.endDay === null && !isCostless;
+}
+
+/** The days of a range for an item in one state. */
+function spanOf(book: AccountBook, item: ItemBook, state: State, range: SpendRange): Span {
+  if (range !== 'end') return book.ranges[range];
+  const last = state.endDay ?? book.ranges.next.last;
+  return { first: book.from, last: Math.max(last, item.lastRow) };
+}
+
+/** The open part of a range in one state, in thousandths (Q41.111, 3 to 6). */
+function openPart(book: AccountBook, item: ItemBook, state: State, range: SpendRange): bigint {
+  const { lifetimeLeftMinor, marks, since } = item;
+  const { dailyMinor, endDay } = state;
+  const span = spanOf(book, item, state, range);
+  const { last } = span;
+  const open = Math.max(span.first, book.open);
   if (open > last) return 0n;
 
-  const read = BigInt(sum(open, last, (i) => item.read[i] as number));
-  const most = lifetimeLeftMinor === null ? null : 1000n * (read + BigInt(lifetimeLeftMinor));
-  const isOver = endDay !== null && endDay < (book.days[book.today] as string);
+  const most =
+    lifetimeLeftMinor === null
+      ? null
+      : 1000n * (readOn(item, open, last) + BigInt(lifetimeLeftMinor));
+  const isOver = endDay !== null && endDay < book.today;
   // without a daily budget what is left of the lifetime budget is the open part (Q41.111, 6)
   if (dailyMinor === null && most !== null && !(range === 'next' && isOver)) return most;
 
   const { spend: rule } = CAPABILITIES[book.platform];
   const budget = budgets(book, item, state, range);
+  const runEnd = runsTo(book, state, range);
+  // An end day can be years ahead: whole periods to come without a row, a figure or `since` in them
+  // differ only in their length and in whether `since` is later, so each kind is worked out once.
+  const alike = new Map<number, bigint>();
+  let mark = 0;
   let cost = 0n;
-  for (const period of book.periods) {
-    const from = Math.max(open, period.first);
+  for (let next = open; next <= last; ) {
+    const period = periodAt(book, next);
+    const first = next;
+    next = period.last + 1;
+    while ((marks[mark] ?? Number.POSITIVE_INFINITY) < period.first) mark += 1;
+    const isEmpty = (marks[mark] ?? Number.POSITIVE_INFINITY) > period.last;
+    const isAhead = period.first > Math.max(book.today, book.worksBy);
+    // nothing ran, or can run
+    if (isEmpty && (period.last < book.today || (isAhead && period.first > runEnd))) continue;
+
     const to = Math.min(last, period.last);
-    if (from > to) continue;
-    const days = 1000 * sum(from, to, (i) => item.read[i] as number);
-    const group: Group = { book, item, state, rule, period, first: from, last: to, budget };
-    cost += BigInt(Math.max(days, bound(group)));
+    const isAlike = isEmpty && isAhead && first === period.first && period.last <= runEnd;
+    const isEarlier = since !== null && since.day > period.last;
+    const kind = isAlike && to === period.last ? 2 * (to - first) + (isEarlier ? 1 : 0) : null;
+    const known = kind === null ? undefined : alike.get(kind);
+    if (known !== undefined) {
+      cost += known;
+      continue;
+    }
+    const group: Group = { book, item, state, rule, period, first, last: to, budget };
+    const days = 1000 * sum(first, to, (i) => item.read.get(i) ?? 0);
+    const ofPeriod = BigInt(Math.max(days, bound(group)));
+    if (kind !== null) alike.set(kind, ofPeriod);
+    cost += ofPeriod;
   }
   return most !== null && most < cost ? most : cost;
 }
@@ -591,18 +698,21 @@ export interface ItemCost {
 
 /**
  * The most an item can cost over a range, with everything in flight counted: the higher of its states.
- * Null when it is or may be active and has no known budget (Q41.111, 7).
+ * Null when it is or may be active and has no known budget (Q41.111, 7), and up to the end day also when
+ * it needs one and has none (Q41.111, 8).
  */
 export function itemCost(book: AccountBook, item: ItemBook, range: SpendRange): ItemCost | null {
-  const { first, last } = book.ranges[range];
   let open = 0n;
   for (const state of item.states) {
+    if (lacksBudget(item, state)) return null;
+    if (range === 'end' && lacksEndDay(book, item, state)) return null;
     const cost = openPart(book, item, state, range);
-    if (cost === null) return null;
     if (cost > open) open = cost;
   }
-  const settledLast = Math.min(last, book.open - 1);
-  return { settled: 1000n * BigInt(sum(first, settledLast, (i) => item.read[i] as number)), open };
+  const settledLast = book.open - 1;
+  const { first, last } =
+    range === 'end' ? { first: book.from, last: settledLast } : book.ranges[range];
+  return { settled: 1000n * readOn(item, first, Math.min(last, settledLast)), open };
 }
 
 /** Whole minor units of an amount in thousandths, rounded up. */
@@ -610,23 +720,72 @@ export function roundUp(thousandths: bigint): bigint {
   return (thousandths + 999n) / 1000n;
 }
 
+// ---------- the cost of an account (Q41.114) ----------
+
 /**
- * The most an account can cost over a range, in minor units: its items with the changes in flight, each
- * rounded up. Null when it cannot be computed: malformed data, a budget that is not known, or a sum
- * outside the safe integers.
+ * The parts of `ItemCost` for a whole account, in minor units: its items with the changes in flight, each
+ * rounded up. Null when one of them has no cost.
  */
 export function accountRange(
-  input: SpendInput,
-  account: GuardAccount,
+  book: AccountBook,
   range: SpendRange,
-): bigint | null {
-  const book = readAccount(input, account);
-  if (book === null) return null;
-  let total = 0n;
+): { settled: bigint; open: bigint } | null {
+  const total = { settled: 0n, open: 0n };
   for (const item of book.items) {
     const cost = itemCost(book, item, range);
     if (cost === null) return null;
-    total += roundUp(cost.settled + cost.open);
+    // whole units were read, so only the open part has something to round
+    total.settled += roundUp(cost.settled);
+    total.open += roundUp(cost.open);
   }
-  return total <= BigInt(Number.MAX_SAFE_INTEGER) ? total : null;
+  return total;
+}
+
+/** Whole minor units of the account's currency. */
+export interface AccountFigures {
+  /** The most this month can cost. */
+  minor: number;
+  /** The most the whole next month can cost. */
+  nextMinor: number;
+  /** The most that can still be spent up to the end days; what was read on open days is in it. */
+  untilEndMinor: number;
+  /** Spent for good since the account exists: before `from`, and since then on settled days. */
+  spentMinor: number;
+}
+
+/**
+ * Why an account has no figures. `malformed`: its data are broken, or a sum is outside the safe integers
+ * (Q41.116). `unknown_budget`: an item that is or may be active has no known budget (Q41.111, 7).
+ * `no_end_day`: one in a managed account has no end day (Q41.111, 8).
+ */
+export type NoFigures = 'malformed' | 'unknown_budget' | 'no_end_day';
+
+export interface AccountCost {
+  figures: AccountFigures | null;
+  /** Every reason there is, in the order of `NoFigures`; empty exactly when there are figures. */
+  missing: readonly NoFigures[];
+}
+
+const none = (...missing: NoFigures[]): AccountCost => ({ figures: null, missing });
+
+/** The figures of one account of the input with everything in flight counted, or why it has none. */
+export function accountCost(input: SpendInput, account: GuardAccount): AccountCost {
+  const book = readAccount(input, account);
+  if (book === null) return none('malformed');
+  const isAny = (lacks: (item: ItemBook, state: State) => boolean) =>
+    book.items.some((item) => item.states.some((state) => lacks(item, state)));
+  const missing: NoFigures[] = [];
+  if (isAny(lacksBudget)) missing.push('unknown_budget');
+  if (isAny((item, state) => lacksEndDay(book, item, state))) missing.push('no_end_day');
+
+  const [month, next, end] = (['this', 'next', 'end'] as const).map((r) => accountRange(book, r));
+  if (!month || !next || !end || missing.length > 0) return none(...missing);
+  const figures = {
+    minor: Number(month.settled + month.open),
+    nextMinor: Number(next.settled + next.open),
+    untilEndMinor: Number(end.open),
+    spentMinor: Number(BigInt(account.spentBeforeMinor) + end.settled),
+  };
+  if (!Object.values(figures).every(Number.isSafeInteger)) return none('malformed');
+  return { figures, missing };
 }

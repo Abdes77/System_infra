@@ -6,6 +6,7 @@ export type { Change, ChangeAction, ChangeBasis, LiveObject } from './change.ts'
 export { changeKey, objectMarker } from './change.ts';
 export type { PlanDiff } from './diff.ts';
 export { planChanges, planVersionProblems } from './diff.ts';
+export { worstCase } from './funds.ts';
 export type {
   GuardAccount,
   GuardInput,

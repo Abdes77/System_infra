@@ -6,7 +6,7 @@ import { CAPABILITIES } from '../src/capabilities.ts';
 import type { ChangeAction } from '../src/change.ts';
 import type { GuardAccount, GuardItem } from '../src/guard.ts';
 import type { AdsPlatform } from '../src/model.ts';
-import { accountRange, type SpendInput, type SpendRange } from '../src/spend.ts';
+import { accountRange, readAccount, type SpendInput, type SpendRange } from '../src/spend.ts';
 
 export const PLATFORMS = Object.keys(CAPABILITIES) as AdsPlatform[];
 const MINUTE = 60_000;
@@ -250,7 +250,9 @@ export function madeAccount(platform: AdsPlatform, most = 3): fc.Arbitrary<Made>
 
 /** The cost of the only account of an input; null counts as more than every amount. */
 export function costOf(input: SpendInput, range: SpendRange): bigint | null {
-  return accountRange(input, input.accounts[0] as GuardAccount, range);
+  const book = readAccount(input, input.accounts[0] as GuardAccount);
+  const cost = book && accountRange(book, range);
+  return cost && cost.settled + cost.open;
 }
 
 export function isAtLeast(higher: bigint | null, lower: bigint | null): boolean {

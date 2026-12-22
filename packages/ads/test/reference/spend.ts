@@ -130,8 +130,9 @@ interface Parts {
   open: bigint;
 }
 
-const costless = (item: GuardItem): boolean =>
-  item.dailyMinor === 0 && item.lifetimeLeftMinor === 0;
+/** A costless item, as long as its budget is 0 in the state that is counted (Q41.111, 8). */
+const costless = (item: GuardItem, state: State): boolean =>
+  item.dailyMinor === 0 && item.lifetimeLeftMinor === 0 && state.daily === 0;
 
 function rangeDays(range: Range, state: State, { today, account, spend, item }: Context): string[] {
   const next = firstOfNext(today);
@@ -394,7 +395,7 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
     const context: Context = { now, today, account, spend, item };
     const states = statesOf(item, named, account.platform);
     for (const state of states) {
-      if (!state.active || costless(item)) continue;
+      if (!state.active || costless(item, state)) continue;
       // Q41.111, 7 and 8
       if (item.dailyMinor === null && item.lifetimeLeftMinor === null) return null;
       if (state.endDay === null && account.origin === 'managed') return null;

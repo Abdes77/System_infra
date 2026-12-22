@@ -15,6 +15,7 @@ const VALUES: string[] = [
   'planChanges',
   'planHash',
   'planVersionProblems',
+  'worstCase',
 ];
 
 const TYPES: string[] = [

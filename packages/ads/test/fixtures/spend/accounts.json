@@ -508,6 +508,68 @@
     "expected": { "acc": { "minor": 10000, "nextMinor": 30400, "untilEndMinor": 10000 } }
   },
   {
+    "name": "Google: a costless item without an end day, a budget in flight",
+    "why": "The campaign has an end day, 20 January, and alone 5 x 2,000 up to it. The ad has none. A budget of 1,000 is in flight on it, so in state B (Q41.113) its budget is 1,000 and no longer 0: it may run for ever, and rule 8 of Q41.111 holds for it in a managed account. No figure for the account (Q41.114). Without the change in flight the ad costs nothing and the account has 10,000; 30,400; 10,000: the case above.",
+    "tags": ["costless-budget-in-flight", "no-end-managed"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "ad",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 0,
+              "lifetimeLeftMinor": 0,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-01-20",
+              "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "fb83e918f30e29f6c43fbc937c96c2fd77524d85cbe686d1af88d6b1d13edf5f",
+          "accountId": "acc",
+          "platform": "google",
+          "action": { "kind": "set_budget", "objectId": "ad", "fromMinor": 0, "toMinor": 1000 },
+          "basis": { "kind": "runner", "day": "2027-01-16" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": null }
+  },
+  {
     "name": "Meta: rounded up once per item",
     "why": "Both have an end day, today. Each 1.75 x 950 = 1,662.5, rounded up 1,663 (Q41.111): 3,326 and not 3,325. February each 4 x 6,887.5 + 1,662.5 = 29,212.5, rounded up 29,213.",
     "tags": ["end-day"],

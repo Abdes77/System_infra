@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuardAccount, GuardItem } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
-import { accountRange, itemCost, readAccount, roundUp, type SpendInput } from '../src/spend.ts';
+import { accountCost, itemCost, readAccount, roundUp, type SpendInput } from '../src/spend.ts';
 import { runMonths } from './run/spend.ts';
 import { costOf, flying, PLATFORMS, plain, rowsOf, withItem } from './spend-items.ts';
 
@@ -13,13 +13,7 @@ runMonths((input) =>
   Object.fromEntries(
     [...input.accounts]
       .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map((account) => {
-        const [minor, nextMinor] = (['this', 'next'] as const).map((range) =>
-          accountRange(input, account, range),
-        );
-        const known = typeof minor === 'bigint' && typeof nextMinor === 'bigint';
-        return [account.id, known ? { minor: Number(minor), nextMinor: Number(nextMinor) } : null];
-      }),
+      .map((account) => [account.id, accountCost(input, account).figures]),
   ),
 );
 
