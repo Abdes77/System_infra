@@ -1485,7 +1485,7 @@ built design is `docs/ARCHITECTURE.md`, section "Part 4 (track T04): one app per
 
 ### KPIs of the track
 
-Targets from the track's spec (`autobuild/specs/T04/SPEC.md`, "KPIs of this track"); "not worse
+Targets from the track's spec (`autobuild/archive/T04/SPEC.md`, "KPIs of this track"); "not worse
 than on `main`" is read against the bounds of the plan (`docs/DECISIONS.md`, "T04 plan: K3, K5
 and K6"). K3, K5 and K6 are the readings in `autobuild/kpi.json` (the last T04S24 rows of the
 log); the others are the T04S25 rows and its report.
@@ -1832,7 +1832,7 @@ the two settings pages and the push button are not built; they are listed in
 `autobuild/UI_DEFERRED.md`. The architecture is in `docs/ARCHITECTURE.md` section 23. Steps
 T07AS10 and T07AS11 were removed by the replan of rule 16.
 
-Requirements of `autobuild/specs/T07A/SPEC.md`:
+Requirements of `autobuild/archive/T07A/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |
@@ -2334,7 +2334,7 @@ Commands after that merge:
 
 Track T07C added comments on records and the timeline behind the feature key `records.comments`, which is off and in no plan: two tenant tables (migrations `0720` and `0721`), the comment store with mentions and one level of replies, timeline entries (`defineActivityKind`, `logActivity`), the procedures `comments.list`, `create`, `edit` and `remove`, the job `comments.notify` with three notification kinds (`comment.mention`, `comment.reply`, `comment.on_owned`), `useTimeline` and the merge function `mergeTimeline`, and the permission and isolation proofs. Under owner rule 16 (no new UI until the owner's mockups) the block `timeline`, its composer and their browser suites are not built; they are listed in `autobuild/UI_DEFERRED.md`, and comments are reachable over the API only. The architecture is in `docs/ARCHITECTURE.md` section 25.
 
-Requirements of `autobuild/specs/T07C/SPEC.md`:
+Requirements of `autobuild/archive/T07C/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |

@@ -23,7 +23,7 @@ Extra reading:
   `docs/DECISIONS.md`, `node tools/checks/frozen.mjs --reviewed`), KPI commands that gate
   (`pnpm kpi:k<n> --gate` exits 1 on a miss), `pnpm accept:run --only <suites> --strict`, the
   findings check with `--closed <step id>`, the GitHub job `e2e`.
-- `autobuild/specs/T02A/SPEC.md` or `autobuild/specs/T05/SPEC.md` as examples of a finished
+- `autobuild/archive/T02A/SPEC.md` or `autobuild/archive/T05/SPEC.md` as examples of a finished
   spec with a step outline.
 
 Notes from the chain session:

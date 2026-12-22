@@ -10,7 +10,7 @@ part 18 (written at the same time, present in the tree) for what it expects of t
 
 | Track | What it builds | Needs | Steps | Numbers | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T17P | The package `@erp/purchasing`: order-line quantities, three-way matching, the clearing of goods received not invoiced, purchase VAT (self-assessed reverse charge), stated-VAT reconciliation, reorder quantities, the purchase starter codes | none | 9 | none | `autobuild/specs/T17P/SPEC.md` |
+| T17P | The package `@erp/purchasing`: order-line quantities, three-way matching, the clearing of goods received not invoiced, purchase VAT (self-assessed reverse charge), stated-VAT reconciliation, reorder quantities, the purchase starter codes | none | 9 | none | `autobuild/archive/T17P/SPEC.md` |
 | T17O | Purchase orders and goods receipts: suppliers, typed tables, placing, closing, cancelling, receipts and their reversal, the draft recalculation job, blocks, pages, roles | T15I, T17P | 24 | tenant `1700` to `1702` | `autobuild/specs/T17O/SPEC.md` |
 | T17I | Supplier invoices and payments: posting with purchase VAT and matching against orders, credit notes, the payment block and its release, supplier payments, settings, purchase tax kinds | T17O | 26 | tenant `1710` to `1713` | `autobuild/specs/T17I/SPEC.md` |
 | T17S | Purchasing and stock: receipts post stock moves, reversals take them back, warehouse checks, reorder suggestions that become draft orders | T17O, T16C | 12 | none | `autobuild/specs/T17S/SPEC.md` |

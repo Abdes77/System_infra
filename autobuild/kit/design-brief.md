@@ -60,7 +60,7 @@ technical term is explained where it first appears.
     `needs` of your tracks, the split into tracks, the sizes) that your reading shows is wrong.
 
 **B. For each track of your part, `autobuild/specs/<TRACK ID>/SPEC.md`**: the spec the track's
-planner works from. It stands on its own. Shape: as `autobuild/specs/T00/SPEC.md`, with these
+planner works from. It stands on its own. Shape: as `autobuild/archive/T00/SPEC.md`, with these
 sections: "Where the track starts"; "Requirements" (ids `Q<part>.<n>`, each one testable);
 "KPIs of this track" (a table: KPI, target, the command that measures it); "What changes for
 people using the app"; "Frozen clauses changed"; "Out of scope"; "Decisions taken by default";
