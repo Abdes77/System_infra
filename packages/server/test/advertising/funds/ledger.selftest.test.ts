@@ -2,6 +2,7 @@
  * Proves the expected results of the ledger right and sharp: the slow reference passes all of
  * them, and each wrong variant of it is caught.
  */
+import { AssertionError } from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import {
   type LedgerApi,
@@ -210,6 +211,18 @@ const wrong: Record<string, Partial<LedgerApi>> = {
       return { ...view, spentMinor: -(0 - view.spentMinor) };
     },
   },
+  'the absorbed row repeats the note': {
+    planBooking: (state, entry) =>
+      right.planBooking(state, entry).map((row) => ({ ...row, note: entry.note })),
+  },
+  'a correction may carry a fee': {
+    planBooking(state, entry) {
+      if (entry.kind !== 'corrected') return right.planBooking(state, entry);
+      const { feeMinor } = entry;
+      const [first, ...more] = right.planBooking(state, { ...entry, feeMinor: 0 });
+      return first ? [{ ...first, feeMinor }, ...more] : [];
+    },
+  },
   'signs are not checked': {
     planBooking(state, entry) {
       try {
@@ -236,14 +249,22 @@ const wrong: Record<string, Partial<LedgerApi>> = {
   },
 };
 
-/** The names of the expectations that an implementation breaks, with the messages. */
-function broken(expectations: Expectation[]): [name: string, message: string][] {
-  return expectations.flatMap(({ name, run }): [string, string][] => {
+interface Broken {
+  name: string;
+  message: string;
+  /** A property's own assertion failed, not the booking of the history it starts from. */
+  asserted: boolean;
+}
+
+/** The expectations that an implementation breaks. */
+function broken(expectations: Expectation[]): Broken[] {
+  return expectations.flatMap(({ name, run }): Broken[] => {
     try {
       run();
       return [];
     } catch (error) {
-      return [[name, String(error)]];
+      const asserted = error instanceof Error && error.cause instanceof AssertionError;
+      return [{ name, message: String(error), asserted }];
     }
   });
 }
@@ -269,11 +290,13 @@ describe('ledger expectations: wrong variants', () => {
     expect(cases.length + properties.length).toBeGreaterThan(0);
   });
 
-  it('no property is empty: each one catches a variant, and names its seed', () => {
+  it('no property is empty: the assertion of each one catches a variant, and names its seed', () => {
     const all = ledgerProperties(right, VARIANT_RUNS);
     expect(broken(all)).toEqual([]);
     const found = Object.keys(wrong).flatMap((variant) => resultOf(variant).properties);
-    expect(new Set(found.map(([name]) => name))).toEqual(new Set(all.map(({ name }) => name)));
-    for (const [, message] of found) expect(message).toContain(`seed ${SEED}`);
+    // Some variants refuse every history, which would fail a property that asserts nothing too.
+    const caught = new Set(found.filter(({ asserted }) => asserted).map(({ name }) => name));
+    expect(caught).toEqual(new Set(all.map(({ name }) => name)));
+    for (const { message } of found) expect(message).toContain(`seed ${SEED}`);
   });
 });

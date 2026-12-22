@@ -516,6 +516,15 @@ export function ledgerCases(api: LedgerApi): Expectation[] {
     withAbsorbed(refund('r1', 'c1', [-1000, -100, -231]), 300),
     [300, 300, 0, 300, 0, 0],
   );
+  // the same sum; the note is about the refund, so the absorbed row has none
+  const noted = { ...refund('r1', 'c1', [-1000, -100, -231]), note: 'Asked by phone' };
+  books(
+    'refund: its note is not repeated on what we absorbed',
+    [...PAID, day('a1', 1, -300)],
+    noted,
+    withAbsorbed(noted, 300),
+    [300, 300, 0, 300, 0, 0],
+  );
   const PART_REFUNDED: Rows = [...PAID, refund('r1', 'c1', [-400, -40, -92])];
   // rest 600 / 60 / 139
   books(
@@ -880,6 +889,7 @@ export function ledgerCases(api: LedgerApi): Expectation[] {
   refused('a payment below 0', paid('c2', [-1]));
   refused('spending above 0', day('a1', 1, 1));
   refused('a fee on spending', { ...day('a1', 1, -10), feeMinor: -1 });
+  refused('a fee on a correction', { ...day('a1', 2, -10), feeMinor: -1 });
   refused('a tax on an adjustment', { ...adjust('q1', 10), taxMinor: 2 });
   refused('a refund with parts of both signs', refund('r1', 'c1', [-10, 1, 0]));
   // deepStrictEqual tells -0 from 0, in the rows and in the view
