@@ -149,8 +149,8 @@ const onPlatform = <T>(sql: string, params: unknown[] = []) =>
 
 /**
  * Every row of every tenant table of a tenant, as text, table by table, in the order of that text:
- * without an order the database answers in the order of the plan it picks, and the plan of a table
- * changes while other files fill it, so two reads of the same rows would differ (`fingerprint` of
+ * without an order the database answers in the order of the plan it picks, and that plan can change
+ * while other files fill the table, so two reads of the same rows could differ (`fingerprint` of
  * `./world.ts` orders them too).
  */
 async function rowsOf(tenantId: string, label: string): Promise<{ where: string; text: string }[]> {
