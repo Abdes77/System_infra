@@ -1,0 +1,177 @@
+// The reader of HTML (docs/design/part-40-documents.md 10.1, "Word and HTML tables", and D8): the
+// lines and the tables a person sees on the page. Text nobody sees is left out and counted.
+import { Collector } from './collect.ts';
+import { type Given, Giver, page, SEEN, UNSEEN } from './give.ts';
+import { Grid, type Line } from './html-table.ts';
+import { type Element, type Visitor, visit } from './html-tree.ts';
+import { decodeText } from './kind.ts';
+import type { DocLimits } from './limits.ts';
+import type { Outcome } from './process/entry.ts';
+import type { ReadContext } from './reader.ts';
+
+export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Promise<Outcome> {
+  const { text, guessed } = decodeText(bytes);
+  const collect = new Collector({ emit, limits, resume });
+  if (guessed) collect.notice({ code: 'encoding_guessed', page, detail: guessed });
+  const given = await giveHtml([text], collect, limits);
+  if (!given) return { code: 'too_large' };
+  const isEmpty = given.lines + given.tables === 0;
+  if (isEmpty && given.hidden === 0) return { code: 'empty' };
+  await collect.send();
+  await emit.page({ page, kind: isEmpty ? 'empty' : 'text', width: 0, height: 0 }, null);
+}
+
+/**
+ * Gives the lines, tables and notices of `pages` to `collect`; the last of them wait there for a
+ * `send`. Each page, or piece of one, ends for itself: what is left open in it, and its styles, do
+ * not reach the next. Null when they have more than `maxElements` elements together: then what was
+ * given so far does not count (`visit`).
+ */
+export async function giveHtml(
+  pages: readonly string[],
+  collect: Collector,
+  { maxElements }: Pick<DocLimits, 'maxElements'>,
+): Promise<Given | null> {
+  const reading = new Reading(collect);
+  for (const html of pages) {
+    if (!(await visit(html, maxElements - reading.elements, reading))) return null;
+  }
+  return reading.finish();
+}
+
+class Reading implements Visitor {
+  readonly #collect: Collector;
+  readonly #give: Giver;
+  /** Opened so far, in all pages. */
+  elements = 0;
+  /** The open drawing has text in it. */
+  #drawn = false;
+
+  /** The open line: its text, who said it, and whether a space comes before what follows. */
+  #text = '';
+  #role: Line['role'] = 'text';
+  #space = false;
+
+  /** The open tables, from the outermost. The first `#plain` of them are given as lines. */
+  readonly #grids: Grid[] = [];
+  #plain = 0;
+
+  #inCaption = false;
+
+  constructor(collect: Collector) {
+    this.#collect = collect;
+    this.#give = new Giver(collect);
+  }
+
+  get full(): boolean {
+    return this.#collect.full;
+  }
+
+  rest(): Promise<void> {
+    return this.#collect.send();
+  }
+
+  finish(): Given {
+    return this.#give.finish();
+  }
+
+  open(element: Element): void {
+    this.elements++;
+    const { name, attributes, look } = element;
+    if (look.none || element.text !== 'page') return;
+    if (element.isBlock) this.lineEnd();
+    else if (element.isApart) this.#space = true;
+    const grid = this.#grids.at(-1);
+    if (name === 'table') this.#grids.push(new Grid());
+    else if (name === 'caption') this.#inCaption = true;
+    else if (name === 'tr') grid?.beginRow();
+    else if (name === 'td' || name === 'th') {
+      grid?.beginCell(name === 'th', attributes.colspan, attributes.rowspan);
+    } else if (name === 'thead' || name === 'tbody' || name === 'tfoot') grid?.beginGroup(name);
+  }
+
+  close(element: Element): void {
+    const { name, look } = element;
+    if (look.none) return;
+    if (name === 'svg' && this.#drawn) {
+      this.#give.given.pictures++;
+      this.#drawn = false;
+    }
+    if (element.text !== 'page') return;
+    if (element.isBlock) this.lineEnd();
+    else if (element.isApart) this.#space = true;
+    const grid = this.#grids.at(-1);
+    if (name === 'table') this.#endTable();
+    else if (name === 'caption') this.#inCaption = false;
+    else if (name === 'tr') grid?.endRow();
+    else if (name === 'td' || name === 'th') grid?.endCell();
+    else if (name === 'thead' || name === 'tbody' || name === 'tfoot') grid?.endGroup();
+  }
+
+  text(text: string, { look, role, text: kind }: Element): void {
+    if (kind === 'dropped') return;
+    if (look.hidden) {
+      this.#give.given.hidden += text.replace(UNSEEN, '').length;
+      // It leaves its room on the page.
+      if (!look.none) this.#space = true;
+      return;
+    }
+    if (kind === 'svg') {
+      this.#drawn ||= /\S/.test(text);
+      return;
+    }
+    if (look.breaks) {
+      const [first = '', ...others] = text.split(/\r\n|[\r\n]/);
+      this.#add(first, role);
+      for (const other of others) {
+        this.lineEnd();
+        this.#add(other, role);
+      }
+      return;
+    }
+    const words = text.replace(/\s+/g, ' ');
+    if (words.startsWith(' ')) this.#space = true;
+    if (words === ' ' || words === '') return;
+    this.#add(words.trim(), role);
+    this.#space = words.endsWith(' ');
+  }
+
+  lineEnd(): void {
+    const text = this.#text.trim();
+    this.#text = '';
+    this.#space = false;
+    if (!SEEN.test(text)) return;
+    const line: Line = { text, role: this.#role };
+    // A table with a table in it is there for the layout, but only when something stands in the
+    // inner one.
+    while (this.#plain < this.#grids.length - 1) this.#giveUp();
+    const inner = this.#grids.at(-1);
+    if (this.#inCaption && inner) inner.caption ||= text;
+    const grid = this.#grids[this.#plain];
+    if (!grid?.inCell) this.#give.line(line);
+    else if (!grid.line(line)) this.#giveUp();
+  }
+
+  #add(text: string, role: Line['role']): void {
+    if (text === '') return;
+    if (this.#text === '') this.#role = role;
+    else if (this.#space) this.#text += ' ';
+    this.#text += text;
+    this.#space = false;
+  }
+
+  /** The outermost table that could still be one is given as lines, as is what follows in it. */
+  #giveUp(): void {
+    this.#give.grid(this.#grids[this.#plain] as Grid);
+    this.#plain++;
+  }
+
+  #endTable(): void {
+    const grid = this.#grids.pop();
+    if (this.#plain > this.#grids.length) {
+      this.#plain = this.#grids.length;
+      return;
+    }
+    if (grid) this.#give.table(grid);
+  }
+}

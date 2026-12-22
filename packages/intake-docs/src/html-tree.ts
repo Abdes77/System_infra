@@ -1,0 +1,624 @@
+// The elements of an HTML page as a browser would nest them, also when their ends are missing or
+// stand in the wrong place. `htmlparser2` finds the tags; its own nesting is not used, because it
+// lets `</div>` in a cell end the table and a `<td>` stand in the hidden `<span>` of the cell
+// before. After https://html.spec.whatwg.org/multipage/parsing.html, "The rules for parsing
+// tokens in HTML content", without what makes no difference for text.
+import { Tokenizer, type TokenizerCallbacks } from 'htmlparser2';
+import {
+  ATTRIBUTES,
+  type Attributes,
+  isForScreens,
+  type Look,
+  lookOf,
+  PAGE,
+  StyleSheet,
+} from './html-style.ts';
+
+const set = (names: string): ReadonlySet<string> => new Set(names.split(' '));
+
+/** They begin and end a line, unless their style says other. */
+const BLOCKS = set(
+  'html body address article aside blockquote center dd details dialog dir div dl dt fieldset ' +
+    'figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr legend li listing main ' +
+    'menu nav ol optgroup option p plaintext pre search section summary ul xmp ' +
+    'table caption thead tbody tfoot tr td th br',
+);
+/** Their beginning ends an open paragraph. */
+const ENDS_P = set(
+  'address article aside blockquote center details dialog dir div dl dd dt fieldset figcaption ' +
+    'figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p ' +
+    'plaintext pre search section summary table ul xmp',
+);
+const SECTIONS = set('thead tbody tfoot');
+/** What stands in a table outside of its cells. */
+const TABLE_PARTS = set('caption colgroup col thead tbody tfoot tr td th');
+/** What a cell can stand in. */
+const ROWS = set('tr thead tbody tfoot');
+const NOTHING: ReadonlySet<string> = new Set();
+const isTerm = (name?: string): boolean => name === 'dt' || name === 'dd';
+/** Blocks that an end tag of something around them ends too: `</select>` ends its last `<option>`. */
+const LOOSE = set('option optgroup legend dialog');
+const HEADINGS = set('h1 h2 h3 h4 h5 h6');
+/** An end tag inside of one of these ends nothing around it. */
+const BOUNDARIES = set('table caption td th object select template');
+const VOID = set('area base br col embed hr img input link meta param source track wbr');
+/** They go on in the next block when a block ended them. */
+const FORMATTING = set('a b big code em font i nobr s small strike strong tt u');
+/** Not text of the page, so nobody misses it. */
+const DROPPED = set('script style title template');
+/** Their tag in a drawing ends the drawing. */
+const ENDS_SVG = set(
+  'b big blockquote br center code dd div dl dt em embed font h1 h2 h3 h4 h5 h6 hr i img li ' +
+    'listing menu nobr ol p pre ruby s small span strong strike sub sup table tt u ul var',
+);
+/** Open formatting elements that are remembered in one cell or outside of all cells. */
+const MAX_FORMATTING = 1_000;
+
+/** A formatting element whose end tag did not come yet. */
+interface Format {
+  name: string;
+  attributes: Attributes;
+  /** Two with the same key are equal. */
+  key: string;
+  open: boolean;
+}
+
+export interface Element {
+  readonly name: string;
+  readonly attributes: Attributes;
+  readonly look: Look;
+  /** Its own `display`, '' when its style says none. */
+  readonly display: string;
+  readonly isBlock: boolean;
+  /** Stands beside its neighbours with a gap, not in a line of text with them. */
+  readonly isApart: boolean;
+  readonly role: 'text' | 'heading' | 'item';
+  /** Its text is dropped without a word; `svg`: it is part of a drawing. */
+  readonly text: 'page' | 'dropped' | 'svg';
+  /** Places in the stack of what is nearest around it, or itself; -1 for none. */
+  readonly boundary: number;
+  readonly block: number;
+  /** The nearest block that is no `address`, `div` or `p`. */
+  readonly wall: number;
+  readonly table: number;
+  readonly cell: number;
+  readonly svg: number;
+  readonly format: Format | null;
+}
+
+/** What is told of a page, in its order. */
+export interface Visitor {
+  open(element: Element): void;
+  close(element: Element): void;
+  text(text: string, element: Element): void;
+  /** A tag that stands for nothing but the end of a line. */
+  lineEnd(): void;
+  /** True when it is time to `rest`. */
+  readonly full: boolean;
+  rest(): Promise<void>;
+}
+
+/** Thrown when a page has more elements than are read. */
+class TooLarge extends Error {}
+
+const nothing = () => {};
+const SILENT: TokenizerCallbacks = {
+  onattribdata: nothing,
+  onattribentity: nothing,
+  onattribend: nothing,
+  onattribname: nothing,
+  oncdata: nothing,
+  onclosetag: nothing,
+  oncomment: nothing,
+  ondeclaration: nothing,
+  onend: nothing,
+  onopentagend: nothing,
+  onopentagname: nothing,
+  onprocessinginstruction: nothing,
+  onselfclosingtag: nothing,
+  ontext: nothing,
+  ontextentity: nothing,
+};
+
+interface Tags {
+  open(name: string, attributes: Attributes, closesItself: boolean): void;
+  close(name: string): void;
+  text(text: string): void;
+}
+
+/** Which part of the page the next tag stands in: in a drawing `<title>` and `<style>` are elements
+ * like others, and `<title/>` ends itself. Else all that follows would be taken as their text. */
+class Drawings {
+  /** From the outermost: true for a drawing, false for a piece of page in it. */
+  readonly #open: boolean[] = [];
+
+  get inside(): boolean {
+    return this.#open.at(-1) === true;
+  }
+
+  begin(name: string, closesItself: boolean): void {
+    if (this.inside && ENDS_SVG.has(name)) while (this.inside) this.#open.pop();
+    if (closesItself) return;
+    if (name === 'svg') this.#open.push(true);
+    else if (name === 'foreignobject' && this.inside) this.#open.push(false);
+  }
+
+  end(name: string): void {
+    if (name !== 'svg' && name !== 'foreignobject') return;
+    const place = this.#open.lastIndexOf(name === 'svg');
+    if (place >= 0) this.#open.length = place;
+  }
+}
+
+/** The tags of `html` with the attributes that matter. */
+function tagsOf(html: string, to: Tags): Tokenizer {
+  let name = '';
+  let attributes: Attributes = {};
+  let attribute = '';
+  let value = '';
+  const drawings = new Drawings();
+  const end = (slash: boolean) => {
+    const given = attributes;
+    attributes = {};
+    const closesItself = slash && (drawings.inside || name === 'svg');
+    drawings.begin(name, closesItself);
+    to.open(name, given, closesItself);
+  };
+  return new Tokenizer(
+    { decodeEntities: true },
+    {
+      ...SILENT,
+      isInForeignContext: () => drawings.inside,
+      onopentagname(start, stop) {
+        name = html.slice(start, stop).toLowerCase();
+        attributes = {};
+      },
+      onattribname(start, stop) {
+        attribute = html.slice(start, stop).toLowerCase();
+        value = '';
+      },
+      onattribdata(start, stop) {
+        value += html.slice(start, stop);
+      },
+      onattribentity(code) {
+        value += String.fromCodePoint(code);
+      },
+      onattribend() {
+        // Of two with the same name the first one counts.
+        if (ATTRIBUTES.has(attribute)) attributes[attribute as keyof Attributes] ??= value;
+      },
+      onopentagend: () => end(false),
+      onselfclosingtag: () => end(true),
+      onclosetag(start, stop) {
+        const closed = html.slice(start, stop).toLowerCase();
+        drawings.end(closed);
+        to.close(closed);
+      },
+      ontext: (start, stop) => to.text(html.slice(start, stop)),
+      ontextentity: (code) => to.text(String.fromCodePoint(code)),
+    },
+  );
+}
+
+/** Counts the opening tags of `html` and keeps none; false when there are more than `max`. */
+function isWithin(html: string, max: number): boolean {
+  let count = 0;
+  const tokens = tagsOf(html, {
+    open() {
+      count++;
+      if (count > max) tokens.pause();
+    },
+    close: nothing,
+    text: nothing,
+  });
+  tokens.write(html);
+  return count <= max;
+}
+
+/** The rules of the `<style>` elements, wherever they stand: a rule also holds for what is above
+ * it. Those in a `<template>` or `<noscript>` do not hold. */
+function styleSheetOf(html: string): StyleSheet {
+  const sheet = new StyleSheet();
+  if (!/<style/i.test(html)) return sheet;
+  let asleep = 0;
+  let inNoscript = false;
+  let text: string | null = null;
+  const tokens = tagsOf(html, {
+    open(name, { media = '', type = '' }, closesItself) {
+      if (closesItself) return;
+      if (name === 'template') asleep++;
+      if (name === 'noscript') inNoscript = true;
+      if (name === 'style' && asleep === 0 && !inNoscript && isForScreens(media)) {
+        if (/^\s*(?:text\/css\s*)?$/i.test(type)) text = '';
+      }
+    },
+    close(name) {
+      if (name === 'template' && asleep > 0) asleep--;
+      if (name === 'noscript') inNoscript = false;
+      if (name !== 'style' || text === null) return;
+      sheet.add(text);
+      text = null;
+    },
+    text(more) {
+      if (text !== null) text += more;
+    },
+  });
+  tokens.write(html);
+  tokens.end();
+  if (text !== null) sheet.add(text);
+  return sheet;
+}
+
+/** Tells `to` what stands in `html`; false when it has more than `maxElements` opening tags. Then
+ * nothing was told, unless only the formatting elements that are opened again were too many. */
+export async function visit(html: string, maxElements: number, to: Visitor): Promise<boolean> {
+  if (!isWithin(html, maxElements)) return false;
+  const tree = new Tree(styleSheetOf(html), maxElements, to);
+  const tokens = tagsOf(html, {
+    open(name, attributes, closesItself) {
+      tree.open(name, attributes, closesItself);
+      if (to.full) tokens.pause();
+    },
+    close: (name) => tree.close(name),
+    text: (text) => tree.text(text),
+  });
+  try {
+    tokens.write(html);
+    while (!tokens.running) {
+      await to.rest();
+      tokens.resume();
+    }
+    tokens.end();
+    tree.end();
+  } catch (error) {
+    if (error instanceof TooLarge) return false;
+    throw error;
+  }
+  return true;
+}
+
+class Tree {
+  readonly #sheet: StyleSheet;
+  readonly #to: Visitor;
+  readonly #stack: Element[] = [];
+  /** Where the open elements of a name stand in the stack. */
+  readonly #places = new Map<string, number[]>();
+  /** Formatting elements to open again; null begins those of a cell. */
+  readonly #formats: (Format | null)[] = [];
+  /** How many more may be opened again. */
+  #again: number;
+  /** Something of the page has begun. */
+  #begun = false;
+  /** Where the table stands that rows without one were given, or -1. */
+  #lent = -1;
+
+  constructor(sheet: StyleSheet, maxElements: number, to: Visitor) {
+    this.#sheet = sheet;
+    this.#to = to;
+    this.#again = maxElements;
+    this.#push('html', {});
+    this.#push('body', {});
+  }
+
+  get #top(): Element {
+    return this.#stack.at(-1) as Element;
+  }
+
+  open(name: string, attributes: Attributes, closesItself: boolean): void {
+    if (name === 'html' || name === 'body') {
+      this.#page(name, attributes);
+      return;
+    }
+    if (name === 'head' || name === 'frameset' || name === 'frame') return;
+    if (this.#top.text === 'dropped') {
+      this.#push(name, attributes);
+      if (VOID.has(name)) this.#pop();
+      return;
+    }
+    if (this.#top.text === 'svg') {
+      if (!ENDS_SVG.has(name)) {
+        this.#push(name, attributes);
+        if (closesItself) this.#pop();
+        return;
+      }
+      // One drawing can stand in another.
+      while (this.#top.text === 'svg') this.#popTo(this.#top.svg - 1);
+    }
+    if (this.#inNoscript) {
+      if (name === 'noscript') return;
+      this.#push(name, attributes);
+      if (VOID.has(name)) this.#pop();
+      return;
+    }
+    if (TABLE_PARTS.has(name)) {
+      // The rows of a table copied without the table.
+      if (this.#top.table < 0 && !this.#begun) {
+        this.#lent = this.#stack.length;
+        this.#push('table', {});
+      }
+      if (this.#top.table < 0) this.#to.lineEnd();
+      else this.#tablePart(name, attributes);
+      return;
+    }
+    if (!DROPPED.has(name) && name !== 'meta' && name !== 'link' && name !== 'base') {
+      this.#begun = true;
+    }
+    this.#endLent();
+    this.#endBefore(name);
+    if (!BLOCKS.has(name) && !DROPPED.has(name)) this.#openAgain();
+    this.#push(name, attributes);
+    if (VOID.has(name) || (name === 'svg' && closesItself)) this.#pop();
+  }
+
+  close(name: string): void {
+    if (name === 'html' || name === 'body' || name === 'head') return;
+    const { table, boundary, block, svg } = this.#top;
+    let place = this.#place(name);
+    if (this.#top.text === 'dropped') {
+      if (place >= Math.max(0, this.#place('template'))) this.#popTo(place - 1);
+      return;
+    }
+    // An end tag of something around a drawing ends the drawing too.
+    if (this.#top.text === 'svg' && place >= svg) {
+      this.#popTo(place - 1);
+      return;
+    }
+    if (this.#inNoscript) {
+      if (place >= this.#place('noscript')) this.#popTo(place - 1);
+      return;
+    }
+    if (name === 'br') {
+      this.open(name, {}, false);
+      return;
+    }
+    if (name === 'table' || TABLE_PARTS.has(name)) {
+      if (table >= 0 && place >= table) this.#popTo(place - 1);
+      return;
+    }
+    if (HEADINGS.has(name)) for (const one of HEADINGS) place = Math.max(place, this.#place(one));
+    if (FORMATTING.has(name)) {
+      this.#endFormatting(name);
+      return;
+    }
+    if (name === 'li' && Math.max(this.#place('ul'), this.#place('ol')) > place) return;
+    // A tag that is no block does not end the blocks in it.
+    const least = BLOCKS.has(name) || BOUNDARIES.has(name) || name === 'button';
+    if (
+      place > (least ? boundary : block) ||
+      (place === boundary && (name === 'object' || name === 'select'))
+    ) {
+      this.#popTo(place - 1);
+    } else if (name === 'p') this.#to.lineEnd();
+  }
+
+  text(text: string): void {
+    if (this.#top.text === 'page' && !this.#inNoscript && /\S/.test(text)) {
+      this.#begun = true;
+      this.#endLent();
+      this.#openAgain();
+    }
+    this.#to.text(text, this.#around as Element);
+  }
+
+  end(): void {
+    this.#popTo(-1);
+  }
+
+  /** The element a text or an element that comes now stands in. What stands in a table outside of
+   * its cells is shown above the table. */
+  get #around(): Element | undefined {
+    const top = this.#stack.at(-1);
+    const isBetween =
+      top && (top.name === 'table' || top.name === 'tr' || SECTIONS.has(top.name)) && top.table > 0;
+    return isBetween ? this.#stack[top.table - 1] : top;
+  }
+
+  /** To a browser that runs scripts a `<noscript>` is one text up to its end tag: no tag in it
+   * begins or ends anything around it. */
+  get #inNoscript(): boolean {
+    return this.#place('noscript') >= 0;
+  }
+
+  /** Rows without a table end where something else begins. */
+  #endLent(): void {
+    const { table, cell } = this.#top;
+    if (table >= 0 && table === this.#lent && cell < table) this.#popTo(table - 1);
+  }
+
+  /** The place of the innermost open element of a name, or -1. */
+  #place(name: string): number {
+    return this.#places.get(name)?.at(-1) ?? -1;
+  }
+
+  /** The page has one `html` and one `body`, which are there without a tag. What stands above the
+   * tag keeps the look it has. */
+  #page(name: 'html' | 'body', given: Attributes): void {
+    const [html, body] = this.#stack as [Element, Element];
+    const change = (element: Element, more: Attributes, around: Look): Element => {
+      const attributes = { ...more, ...element.attributes };
+      const { look } = lookOf(around, element.name, attributes, this.#sheet, true);
+      return { ...element, attributes, look };
+    };
+    const newHtml = name === 'html' ? change(html, given, PAGE) : html;
+    this.#stack[0] = newHtml;
+    this.#stack[1] = change(body, name === 'body' ? given : {}, newHtml.look);
+  }
+
+  /** Ends what cannot go on when `name` begins. */
+  #endBefore(name: string): void {
+    const { boundary, table, cell, wall } = this.#top;
+    const end = (other: string) => {
+      if (this.#place(other) > boundary) this.#popTo(this.#place(other) - 1);
+    };
+    // Between the cells of a table another one does not stand in it.
+    if (name === 'table' && table > cell) this.#popTo(table - 1);
+    const item = this.#stack[wall]?.name;
+    if (name === 'li' ? item === 'li' : isTerm(name) && isTerm(item)) this.#popTo(wall - 1);
+    if (ENDS_P.has(name)) end('p');
+    if (HEADINGS.has(name) && HEADINGS.has(this.#top.name)) this.#pop();
+    if (name === 'button') end('button');
+    if (name === 'option' || name === 'optgroup') end('option');
+    if (name === 'optgroup') end('optgroup');
+    if (name === 'a') this.#endFormatting('a');
+  }
+
+  #tablePart(name: string, attributes: Attributes): void {
+    if (name === 'col') return;
+    const { table } = this.#top;
+    const isIn = (parts: ReadonlySet<string>) =>
+      this.#stack.length - 1 === table || parts.has(this.#top.name);
+    const wanted = name === 'td' || name === 'th' ? ROWS : name === 'tr' ? SECTIONS : NOTHING;
+    while (!isIn(wanted)) this.#pop();
+    this.#push(name, attributes);
+  }
+
+  #push(name: string, attributes: Attributes, format: Format | null = null): void {
+    const top = this.#stack.at(-1);
+    const around = TABLE_PARTS.has(name) ? top : this.#around;
+    const place = this.#stack.length;
+    const isTag = BLOCKS.has(name);
+    const isWall = (isTag && !LOOSE.has(name)) || BOUNDARIES.has(name) || name === 'button';
+    const { look, display } = lookOf(around?.look ?? PAGE, name, attributes, this.#sheet, isTag);
+    const isCell = name === 'td' || name === 'th' || name === 'caption';
+    let own = format;
+    // One in a template, a drawing or a `<noscript>` does not go on after it.
+    if (!own && FORMATTING.has(name) && top?.text === 'page' && !this.#inNoscript) {
+      own = this.#remember(name, attributes);
+    }
+    const element: Element = {
+      name,
+      attributes,
+      look,
+      isBlock:
+        TABLE_PARTS.has(name) ||
+        (isTag
+          ? display !== 'inline' && display !== 'contents'
+          : /^(?:block|flow|flex|grid|table|list-item|-webkit-box|-webkit-flex)/.test(display)),
+      isApart: /flex|grid|box/.test(top?.display ?? ''),
+      display,
+      role: isCell
+        ? 'text'
+        : HEADINGS.has(name)
+          ? 'heading'
+          : name === 'li'
+            ? 'item'
+            : (around?.role ?? 'text'),
+      text: DROPPED.has(name)
+        ? 'dropped'
+        : name === 'foreignobject' && top?.text === 'svg'
+          ? 'page'
+          : name === 'svg' && top?.text === 'page'
+            ? 'svg'
+            : (top?.text ?? 'page'),
+      boundary: BOUNDARIES.has(name) ? place : (top?.boundary ?? 1),
+      block: isWall ? place : (top?.block ?? 1),
+      wall:
+        isWall && !(name === 'address' || name === 'div' || name === 'p')
+          ? place
+          : (top?.wall ?? 1),
+      table:
+        name === 'table'
+          ? place
+          : name === 'template' || name === 'noscript'
+            ? -1
+            : (top?.table ?? -1),
+      cell: isCell ? place : (top?.cell ?? -1),
+      svg: name === 'svg' ? place : (top?.svg ?? -1),
+      format: own,
+    };
+    if (isCell) this.#formats.push(null);
+    this.#stack.push(element);
+    const places = this.#places.get(name);
+    if (places) places.push(place);
+    else this.#places.set(name, [place]);
+    this.#to.open(element);
+  }
+
+  #pop(): void {
+    const element = this.#stack.pop() as Element;
+    this.#places.get(element.name)?.pop();
+    if (this.#stack.length === this.#lent) this.#lent = -1;
+    if (element.format) element.format.open = false;
+    if (element.name === 'td' || element.name === 'th' || element.name === 'caption') {
+      while (this.#formats.length > 0 && this.#formats.pop() !== null);
+    }
+    this.#to.close(element);
+  }
+
+  /** Ends all elements after the one at `place`. */
+  #popTo(place: number): void {
+    while (this.#stack.length - 1 > place) this.#pop();
+  }
+
+  /** A formatting element, so that it is opened again. */
+  #remember(name: string, attributes: Attributes): Format {
+    const format = { name, attributes, key: JSON.stringify([name, attributes]), open: true };
+    const first = this.#formats.lastIndexOf(null) + 1;
+    if (this.#formats.length - first >= MAX_FORMATTING) throw new TooLarge();
+    // Of equal ones at most three are kept, so that a page that never ends its fonts stays small.
+    let equal = 0;
+    for (let i = this.#formats.length - 1; i >= first; i--) {
+      if (this.#formats[i]?.key !== format.key) continue;
+      equal++;
+      if (equal === 3) this.#formats.splice(i, 1);
+    }
+    this.#formats.push(format);
+    return format;
+  }
+
+  /** The end tag of a formatting element, which may be one that a block has ended already. */
+  #endFormatting(name: string): void {
+    const place = this.#place(name);
+    const { boundary, block } = this.#top;
+    const open = place > boundary ? this.#stack[place] : undefined;
+    let isKnown = false;
+    for (let i = this.#formats.length - 1; i >= 0; i--) {
+      const format = this.#formats[i];
+      if (!format) break;
+      if (open ? format !== open.format : format.name !== name) continue;
+      this.#formats.splice(i, 1);
+      isKnown = true;
+      break;
+    }
+    if (open && block < place) this.#popTo(place - 1);
+    // One of more than three equal ones is forgotten, and stays as it is around its blocks.
+    else if (open && isKnown) this.#takeOut(place);
+  }
+
+  /** Takes a formatting element away from around the blocks in it, which go on: what comes in
+   * `<i><div hidden></i>` is hidden. */
+  #takeOut(place: number): void {
+    const open = this.#stack[place] as Element;
+    this.#places.get(open.name)?.pop();
+    let { look } = this.#stack[place - 1] as Element;
+    const attributes = {};
+    this.#stack[place] = {
+      ...open,
+      name: '',
+      attributes,
+      look,
+      display: '',
+      isBlock: false,
+      format: null,
+    };
+    for (let i = place + 1; i < this.#stack.length; i++) {
+      const element = this.#stack[i] as Element;
+      const isTag = BLOCKS.has(element.name);
+      look = lookOf(look, element.name, element.attributes, this.#sheet, isTag).look;
+      this.#stack[i] = { ...element, look };
+    }
+  }
+
+  /** Opens the formatting elements that a block has ended before their end tag. */
+  #openAgain(): void {
+    let first = this.#formats.length;
+    while (first > 0 && this.#formats[first - 1]?.open === false) first--;
+    if (first === this.#formats.length) return;
+    for (const format of this.#formats.slice(first)) {
+      if (this.#again-- === 0) throw new TooLarge();
+      if (!format) continue;
+      format.open = true;
+      this.#push(format.name, format.attributes, format);
+    }
+  }
+}

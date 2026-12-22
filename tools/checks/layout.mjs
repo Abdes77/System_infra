@@ -10,6 +10,7 @@ const expected = {
     'ads-signals',
     'ui',
     'i18n',
+    'intake-docs',
     'db',
     'jobs',
     'records',

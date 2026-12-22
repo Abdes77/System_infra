@@ -140,6 +140,10 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Word files of @erp/intake-docs (TIMPU1S01; MIT), its text recognition left out by an override.
+  officeparser: '8',
+  // Draws PDF pages and re-encodes pictures in @erp/intake-docs (TIMPU1S01; MIT).
+  '@napi-rs/canvas': '1',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
   // Zone offsets (only tzOffset) of @erp/intake (TIMPKS01; MIT, no dependencies).

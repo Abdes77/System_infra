@@ -1,0 +1,436 @@
+{
+  "id": "clean-02",
+  "group": "clean",
+  "language": "en",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": ["page numbers and a running head between the parts of a table", "landscape"],
+  "style": {
+    "look": "striped",
+    "size": "9pt",
+    "landscape": true,
+    "pageHead": "Brindle Lane Catering, customer list",
+    "pageNumbers": "Page {n} of {m}"
+  },
+  "content": [
+    {
+      "title": "Customers"
+    },
+    {
+      "table": {
+        "name": "Customers",
+        "columns": [
+          {
+            "name": "Number",
+            "width": "9%"
+          },
+          {
+            "name": "Name",
+            "width": "19%"
+          },
+          {
+            "name": "Street",
+            "width": "17%"
+          },
+          {
+            "name": "Town",
+            "width": "12%"
+          },
+          {
+            "name": "Postcode",
+            "width": "9%"
+          },
+          {
+            "name": "Phone",
+            "width": "14%"
+          },
+          {
+            "name": "E-mail",
+            "width": "20%"
+          }
+        ],
+        "rows": [
+          [
+            "2005",
+            "Amelia Pemberton",
+            "55 Ferry Lane",
+            "Saltmarsh",
+            "ZX9 2AT",
+            "020 7946 0549",
+            "amelia.pemberton@example.com"
+          ],
+          [
+            "2012",
+            "Copperleaf Bakery",
+            "13 Church Walk",
+            "Saltmarsh",
+            "ZX9 4BS",
+            "020 7946 0164",
+            "hello@copperleafbakery.example"
+          ],
+          [
+            "2015",
+            "Oliver Ashcroft",
+            "139 Church Walk",
+            "Eastwick",
+            "ZZ7 2ER",
+            "020 7946 0764",
+            "oliver.ashcroft@example.com"
+          ],
+          [
+            "2018",
+            "The Harbour Kitchen",
+            "22 Church Walk",
+            "Kingsferry",
+            "QZ1 8BU",
+            "020 7946 0395",
+            "hello@theharbourkitchen.example"
+          ],
+          [
+            "2019",
+            "Priya Raman",
+            "54 Station Approach",
+            "Harrowdale",
+            "ZX2 8ER",
+            "020 7946 0994",
+            "priya.raman@example.com"
+          ],
+          [
+            "2020",
+            "Marcus Whitlock",
+            "99 Orchard Close",
+            "Saltmarsh",
+            "ZX9 6DQ",
+            "+44 20 7946 0357",
+            "marcus.whitlock@example.com"
+          ],
+          [
+            "2027",
+            "Greaves & Sons Joinery",
+            "9 Orchard Close",
+            "Kingsferry",
+            "QZ1 4EN",
+            "020 7946 0449",
+            "hello@greavessonsjoinery.example"
+          ],
+          [
+            "2034",
+            "Hannah Dunmore",
+            "33 Station Approach",
+            "Saltmarsh",
+            "ZX9 2FP",
+            "020 7946 0793",
+            "hannah.dunmore@example.com"
+          ],
+          [
+            "2035",
+            "Meadowside Nursery School",
+            "128 Tanner Street",
+            "Harrowdale",
+            "ZX2 6JT",
+            "+44 20 7946 0927",
+            "hello@meadowsidenurseryschool.example"
+          ],
+          [
+            "2038",
+            "Declan O'Hara",
+            "46 Station Approach",
+            "Eastwick",
+            "ZZ7 2ET",
+            "020 7946 0907",
+            "declan.ohara@example.com"
+          ],
+          [
+            "2045",
+            "Sophie Lindqvist",
+            "116 Station Approach",
+            "Marlow Bridge",
+            "ZZ4 7GL",
+            "+44 20 7946 0838",
+            "sophie.lindqvist@example.com"
+          ],
+          [
+            "2048",
+            "Quill and Ink Stationers",
+            "77 Ferry Lane",
+            "Kingsferry",
+            "QZ1 9HS",
+            "020 7946 0210",
+            "hello@quillandinkstationers.example"
+          ],
+          [
+            "2049",
+            "Tariq Rahmani",
+            "96 Mill Lane",
+            "Harrowdale",
+            "ZX2 9DR",
+            "020 7946 0546",
+            "tariq.rahmani@example.com"
+          ],
+          [
+            "2050",
+            "Northgate Cycles",
+            "1 Foundry Yard",
+            "Saltmarsh",
+            "ZX9 4GS",
+            "020 7946 0983",
+            "hello@northgatecycles.example"
+          ],
+          [
+            "2057",
+            "Eleanor Fairbrother",
+            "98 Wren Street",
+            "Saltmarsh",
+            "ZX9 5DR",
+            "+44 20 7946 0218",
+            "eleanor.fairbrother@example.com"
+          ],
+          [
+            "2059",
+            "Joseph Tennant",
+            "122 Tanner Street",
+            "Kingsferry",
+            "QZ1 3HQ",
+            "+44 20 7946 0913",
+            "joseph.tennant@example.com"
+          ],
+          [
+            "2062",
+            "Bluebell Veterinary Practice",
+            "53 Mill Lane",
+            "Eastwick",
+            "ZZ7 2BS",
+            "020 7946 0789",
+            "hello@bluebellveterinarypractice.example"
+          ],
+          [
+            "2063",
+            "Naomi Okafor",
+            "116 Harbour Road",
+            "Kingsferry",
+            "QZ1 7JS",
+            "020 7946 0584",
+            "naomi.okafor@example.com"
+          ],
+          [
+            "2070",
+            "Ferry Lane Garage",
+            "72 Station Approach",
+            "Eastwick",
+            "ZZ7 2ET",
+            "+44 20 7946 0467",
+            "hello@ferrylanegarage.example"
+          ],
+          [
+            "2071",
+            "Callum Mackay",
+            "7 Station Approach",
+            "Kingsferry",
+            "QZ1 4BU",
+            "020 7946 0870",
+            "callum.mackay@example.com"
+          ],
+          [
+            "2072",
+            "Beatrice Hollis",
+            "109 Foundry Yard",
+            "Eastwick",
+            "ZZ7 6JT",
+            "+44 20 7946 0625",
+            "beatrice.hollis@example.com"
+          ],
+          [
+            "2074",
+            "Stonebridge Dental Care",
+            "144 Ferry Lane",
+            "Kingsferry",
+            "QZ1 2ET",
+            "020 7946 0770",
+            "hello@stonebridgedentalcare.example"
+          ],
+          [
+            "2081",
+            "Samuel Greaves",
+            "14 Station Approach",
+            "Kingsferry",
+            "QZ1 9HS",
+            "020 7946 0816",
+            "samuel.greaves@example.com"
+          ],
+          [
+            "2088",
+            "Old Mill Brewery",
+            "77 Wren Street",
+            "Kingsferry",
+            "QZ1 3DP",
+            "020 7946 0878",
+            "hello@oldmillbrewery.example"
+          ],
+          [
+            "2090",
+            "Ingrid Solberg",
+            "118 Foundry Yard",
+            "Kingsferry",
+            "QZ1 6ET",
+            "020 7946 0733",
+            "ingrid.solberg@example.com"
+          ],
+          [
+            "2092",
+            "Leon Marchetti",
+            "33 Beacon Hill",
+            "Harrowdale",
+            "ZX2 3AN",
+            "020 7946 0762",
+            "leon.marchetti@example.com"
+          ],
+          [
+            "2094",
+            "Larkfield Farm Shop",
+            "146 Wren Street",
+            "Kingsferry",
+            "QZ1 2GL",
+            "+44 20 7946 0529",
+            "hello@larkfieldfarmshop.example"
+          ],
+          [
+            "2096",
+            "Martha Winslow",
+            "32 Harbour Road",
+            "Eastwick",
+            "ZZ7 9AR",
+            "020 7946 0152",
+            "martha.winslow@example.com"
+          ],
+          [
+            "2099",
+            "Beacon Hill Hostel",
+            "117 Foundry Yard",
+            "Saltmarsh",
+            "ZX9 6JQ",
+            "020 7946 0734",
+            "hello@beaconhillhostel.example"
+          ],
+          [
+            "2100",
+            "Kieran Doyle",
+            "128 Harbour Road",
+            "Harrowdale",
+            "ZX2 4DT",
+            "020 7946 0593",
+            "kieran.doyle@example.com"
+          ],
+          [
+            "2107",
+            "Yasmin Haddad",
+            "45 Station Approach",
+            "Saltmarsh",
+            "ZX9 7HU",
+            "020 7946 0576",
+            "yasmin.haddad@example.com"
+          ],
+          [
+            "2108",
+            "Wren Street Studio",
+            "110 Wren Street",
+            "Kingsferry",
+            "QZ1 1HP",
+            "020 7946 0787",
+            "hello@wrenstreetstudio.example"
+          ],
+          [
+            "2115",
+            "Edwin Thackeray",
+            "138 Orchard Close",
+            "Saltmarsh",
+            "ZX9 8AN",
+            "020 7946 0168",
+            "edwin.thackeray@example.com"
+          ],
+          [
+            "2117",
+            "Tidewater Boat Hire",
+            "123 Ferry Lane",
+            "Eastwick",
+            "ZZ7 4ET",
+            "020 7946 0895",
+            "hello@tidewaterboathire.example"
+          ],
+          [
+            "2118",
+            "Clara Novak",
+            "134 Wren Street",
+            "Kingsferry",
+            "QZ1 2HL",
+            "+44 20 7946 0340",
+            "clara.novak@example.com"
+          ],
+          [
+            "2120",
+            "Rowan Birch",
+            "140 Tanner Street",
+            "Marlow Bridge",
+            "ZZ4 8AL",
+            "020 7946 0223",
+            "rowan.birch@example.com"
+          ],
+          [
+            "2122",
+            "Ashdown Flooring",
+            "42 Foundry Yard",
+            "Kingsferry",
+            "QZ1 2AN",
+            "020 7946 0144",
+            "hello@ashdownflooring.example"
+          ],
+          [
+            "2125",
+            "Fiona Cavanagh",
+            "69 Wren Street",
+            "Marlow Bridge",
+            "ZZ4 4AQ",
+            "020 7946 0979",
+            "fiona.cavanagh@example.com"
+          ],
+          [
+            "2126",
+            "Kestrel Print Works",
+            "53 Wren Street",
+            "Saltmarsh",
+            "ZX9 6EN",
+            "020 7946 0532",
+            "hello@kestrelprintworks.example"
+          ],
+          [
+            "2127",
+            "Hugo Lambert",
+            "91 Beacon Hill",
+            "Kingsferry",
+            "QZ1 3AU",
+            "020 7946 0590",
+            "hugo.lambert@example.com"
+          ],
+          [
+            "2128",
+            "Alice Prescott",
+            "68 Tanner Street",
+            "Kingsferry",
+            "QZ1 3DQ",
+            "020 7946 0805",
+            "alice.prescott@example.com"
+          ],
+          [
+            "2129",
+            "Lanternlight Theatre",
+            "134 Foundry Yard",
+            "Saltmarsh",
+            "ZX9 4EN",
+            "020 7946 0453",
+            "hello@lanternlighttheatre.example"
+          ]
+        ],
+        "pages": [1, 2]
+      }
+    }
+  ]
+}
