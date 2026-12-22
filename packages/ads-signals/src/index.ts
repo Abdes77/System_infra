@@ -8,6 +8,7 @@ export { DEFAULTS } from './defaults.ts';
 export { fatigue } from './fatigue.ts';
 export { pacing } from './pacing.ts';
 export { rates, smoothedRate, totals } from './rates.ts';
+export { splitBudget } from './split.ts';
 export type {
   DayPoint,
   Metric,
