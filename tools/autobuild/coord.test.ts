@@ -7,17 +7,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  ACCOUNTS,
   AWAY_H,
+  accountOf,
   board,
   emptyState,
+  gone,
   LANE_HOLD_H,
+  measure,
   next,
   ops,
   parse,
+  progress,
+  progressText,
   prune,
   Refused,
   readme,
+  resets,
   rows,
+  SOON_H,
   seed,
   store,
 } from '../../autobuild/coord.mjs';
@@ -26,7 +34,17 @@ const COORD = join(import.meta.dirname, '..', '..', 'autobuild', 'coord.mjs');
 const T0 = Date.parse('2026-12-22T00:00:00.000Z');
 const at = (h: number) => new Date(T0 + h * 3_600_000).toISOString();
 
-const track = (id: string, part: number, needs: string[] = [], owner?: string) => ({
+type Track = {
+  id: string;
+  part: number;
+  name: string;
+  needs: string[];
+  branch: string;
+  owner?: string;
+  owner_answer?: string;
+  steps_estimate?: number;
+};
+const track = (id: string, part: number, needs: string[] = [], owner?: string): Track => ({
   id,
   part,
   name: `track ${id}`,
@@ -46,7 +64,8 @@ const catalog = [
 ];
 type View = {
   now: string;
-  catalog: typeof catalog;
+  catalog: Track[];
+  parts?: { names: Record<string, string>; usage: Record<string, number | string> } | null;
   merged: Set<string>;
   branches: Record<string, string>;
   progress?: Record<string, { done: number; total: number }>;
@@ -60,7 +79,12 @@ const view = (h = 0, extra: Partial<View> = {}): View => ({
   landed: new Set(),
   ...extra,
 });
-const fresh = () => seed(view());
+/** The first state, without accounts: no weekly reset plays a part unless a test sets one. */
+const fresh = () => {
+  const state = seed(view());
+  state.accounts = {};
+  return state;
+};
 /** Every chain has joined at hour 0. */
 const joined = () => {
   const state = fresh();
@@ -406,6 +430,230 @@ describe('orders, features and part numbers', () => {
   });
 });
 
+describe('accounts and their weekly limit', () => {
+  // Hour 0 is Tuesday 22 December 2026, 00:00 UTC. The first account (chain a) resets on
+  // Tuesday at 16:00, the second (chains b and e) on Thursday at 21:00, the third (c and d) on
+  // Tuesday at 21:00.
+  it('knows the account of a chain and its last and next reset', () => {
+    const state = seed(view());
+    expect(state.accounts).toEqual(ACCOUNTS);
+    expect(accountOf(state, 'e')).toBe('second');
+    expect(accountOf(state, 'd')).toBe('third');
+    expect(accountOf(state, 'x')).toBeNull();
+    expect(resets(state, 'a', at(0))).toEqual({ last: at(-152), next: at(16) });
+    expect(resets(state, 'a', at(16))).toEqual({ last: at(16), next: at(184) });
+    expect(resets(state, 'e', at(0))).toEqual({ last: at(-99), next: at(69) });
+  });
+
+  it('leaves the work of a silent chain alone when its reset is near or just behind', () => {
+    const state = seed(view());
+    for (const chain of ['a', 'b']) ops.beat(state, { chain }, view(-40));
+    ops.claim(state, { chain: 'a', track: 'A1' }, view(-40));
+    const old = { 'claude/final-build-a1': at(-40) };
+    const b = (h: number) => {
+      ops.beat(state, { chain: 'b' }, view(h));
+      return view(h, { branches: old });
+    };
+    // Silent for 20 hours with the reset 36 hours off: gone, its work is taken on a copy.
+    expect(gone(state, 'a', at(-20))).toBe(true);
+    expect(next(state, b(-20), 'b').map((x: { id: string }) => x.id)).toContain('A1');
+    // Within SOON_H hours of its reset: it will be back, nothing of it is taken.
+    expect(SOON_H).toBe(12);
+    expect(gone(state, 'a', at(5))).toBe(false);
+    expect(next(state, b(5), 'b').map((x: { id: string }) => x.id)).toEqual(['B1']);
+    expect(() =>
+      ops.claim(state, { chain: 'b', track: 'A1', branch: 'claude/final-build-a1-b' }, b(5)),
+    ).toThrow(/silent, but its account's weekly limit resets in 11\.0 h: its work waits for it/);
+    expect(() => ops.claim(state, { chain: 'b', track: 'A2' }, b(5))).toThrow(
+      /belongs to chain a, which is silent, but its account's weekly limit resets in 11\.0 h/,
+    );
+    expect(board(state, b(5))).toContain(
+      "a  heard from 45.0 h ago (silent over 6 h, but its account's weekly limit resets in 11.0 h: its work waits for it)",
+    );
+    // After the reset it has AWAY_H hours to come back.
+    expect(gone(state, 'a', at(16 + AWAY_H - 1))).toBe(false);
+    expect(() =>
+      ops.claim(state, { chain: 'b', track: 'A1', branch: 'claude/final-build-a1-b' }, b(21)),
+    ).toThrow(/reset 5\.0 h ago and it has 6 h to come back/);
+    // It did not come back: what it left is taken.
+    expect(gone(state, 'a', at(16 + AWAY_H))).toBe(true);
+    expect(
+      ops.claim(state, { chain: 'b', track: 'A1', branch: 'claude/final-build-a1-b' }, b(22)),
+    ).toBe('A1 taken over from chain a by chain b');
+  });
+
+  it('lets only an order of the owner change an account', () => {
+    const state = seed(view());
+    ops.beat(state, { chain: 'b' }, view());
+    expect(() =>
+      ops.account(state, { chain: 'b', name: 'first', reset: 'wed 09:00' }, view()),
+    ).toThrow(/only by an owner order/);
+    ops.order(state, { chain: 'b', text: 'chain d moves to the first account' }, view());
+    expect(() =>
+      ops.account(state, { chain: 'b', name: 'first', reset: 'wed 9am', order: 1 }, view()),
+    ).toThrow(/--reset is a day and a full hour/);
+    expect(
+      ops.account(
+        state,
+        { chain: 'b', name: 'first', chains: 'a,d', reset: 'wed 09:00', order: 1 },
+        view(),
+      ),
+    ).toBe('account first: chain a and d, weekly limit resets wed 09:00 UTC');
+    expect(state.accounts.third.chains).toEqual(['c']);
+    expect(accountOf(state, 'd')).toBe('first');
+    expect(board(state, view())).toContain(
+      'first  chain a and d, weekly limit resets wed 09:00 UTC, next in 33.0 h',
+    );
+  });
+});
+
+describe("the owner's own conversations", () => {
+  it('record orders and act on them without ever counting as a chain', () => {
+    const state = fresh();
+    expect(ops.order(state, { chain: 'owner', text: 'everything joins the board' }, view())).toBe(
+      'order 1 recorded for every chain',
+    );
+    expect(state.chains).toEqual({});
+    expect(state.orders[0]).toMatchObject({ n: 1, by: 'owner' });
+    ops.away(state, { chain: 'owner', targets: ['a'], until: at(16), order: 1 }, view());
+    ops.home(state, { chain: 'owner', targets: ['part:2'], to: 'b', order: 1 }, view());
+    expect(status(state, view(), 'A1').home).toBe('b');
+    expect(state.chains).toEqual({ a: { away: { until: at(16), by: 'owner', order: 1 } } });
+    for (const run of [
+      () => ops.beat(state, { chain: 'owner' }, view()),
+      () => ops.claim(state, { chain: 'owner', track: 'A1' }, view()),
+      () => ops.ack(state, { chain: 'owner' }, view()),
+      () => ops.part(state, { chain: 'owner', name: 'Loyalty' }, view()),
+    ])
+      expect(run).toThrow(/a command of a chain/);
+    expect(() => ops.home(state, { chain: 'owner', targets: ['A1'], to: 'b' }, view())).toThrow(
+      /only it or an owner order/,
+    );
+    expect(() =>
+      ops.home(state, { chain: 'owner', targets: ['A1'], to: 'owner', order: 1 }, view()),
+    ).toThrow(/name the chain that gets them/);
+  });
+});
+
+describe('a track that waits for an answer of the owner', () => {
+  it('is not offered and not claimed until the order that answers it', () => {
+    const state = joined();
+    const asked = [...catalog, { ...track('A3', 2), owner_answer: 'question C14' }];
+    const v = view(0, { catalog: asked });
+    expect(status(state, v, 'A3')).toMatchObject({ status: 'answer', answer: 'question C14' });
+    // A2 first: chain b's B2 waits for it.
+    expect(next(state, v, 'a').map((x: { id: string }) => x.id)).toEqual(['A2', 'A1']);
+    expect(() => ops.claim(state, { chain: 'a', track: 'A3' }, v)).toThrow(
+      /waits for the owner's answer: question C14/,
+    );
+    expect(board(state, v)).toContain("A3     answer   waits for the owner's answer: question C14");
+    ops.order(state, { chain: 'a', text: 'C14: Amazon first' }, v);
+    expect(ops.claim(state, { chain: 'a', track: 'A3', order: 1 }, v)).toBe("A3 is chain a's");
+  });
+});
+
+describe('progress for the owner', () => {
+  const parts = {
+    names: { '2': 'Solid ground', '5': 'Sign-in' },
+    usage: { steps_per_week: 20, low: 10, high: 40, measured: 'Measured in a test.' },
+  };
+  const sized = [
+    { ...track('M1', 1), steps_estimate: 9 },
+    { ...track('A1', 2), steps_estimate: 8 },
+    { ...track('A2', 2), steps_estimate: 6 },
+    { ...track('B1', 5, [], 'chain-b'), steps_estimate: 12 },
+    { ...track('B2', 5, ['A2', 'M1'], 'chain-b') },
+    { ...track('C1', 14, ['B1']), steps_estimate: 4, owner_answer: 'the terms' },
+  ];
+
+  it('counts what is left per part and per account, in steps and in weeks of usage', () => {
+    const state = seed(view());
+    for (const chain of ['a', 'b']) ops.beat(state, { chain }, view());
+    ops.claim(state, { chain: 'a', track: 'A2' }, view());
+    const v = view(1, {
+      catalog: sized,
+      parts,
+      branches: { 'claude/final-build-a2': at(0) },
+      progress: { 'claude/final-build-a2': { done: 5, total: 7 } },
+    });
+    const p = progress(state, v);
+    // A1 8 (its estimate), A2 2 (7 planned, 5 done), B1 12, B2 10 (no estimate), C1 4; M1 is in main.
+    expect(p.total).toMatchObject({
+      tracks: 6,
+      merged: 1,
+      stepsLeft: 36,
+      weeks: 1.8,
+      weeksLow: 0.9,
+      weeksHigh: 3.6,
+    });
+    expect(
+      p.parts.map((x: { part: number; name: string; stepsLeft: number }) => [
+        x.part,
+        x.name,
+        x.stepsLeft,
+      ]),
+    ).toEqual([
+      [1, 'part 1', 0],
+      [2, 'Solid ground', 10],
+      [5, 'Sign-in', 22],
+      [14, 'part 14', 4],
+    ]);
+    expect(p.parts[1]).toMatchObject({ tracks: 2, merged: 0, building: 1, weeks: 0.5 });
+    expect(
+      p.accounts.map((a: { account: string; stepsLeft: number; working: boolean }) => [
+        a.account,
+        a.stepsLeft,
+        a.working,
+      ]),
+    ).toEqual([
+      ['first', 10, true],
+      ['second', 22, true],
+      ['third', 4, false],
+    ]);
+    expect(p.waiting).toEqual([{ id: 'C1', part: 14, steps: 4, why: 'the terms' }]);
+    const text = progressText(state, v);
+    expect(text).toContain(
+      "Unit: one week of one account's usage builds about 20 steps (10 to 40). Measured in a test.",
+    );
+    expect(text).toContain(
+      "In main: 1 of 6 tracks. Left: 36 steps, about 1.8 weeks of one account's usage (0.90 to 3.6).",
+    );
+    expect(text).toContain('With 3 accounts at full speed: about 0.60 calendar weeks');
+    expect(text).toContain(
+      '   2  Solid ground                                      2        0         1          10   0.50',
+    );
+    expect(text).toContain('C1      part 14, 4 steps: the terms');
+    expect(text).toContain('Not counted: screens put off until the mock-ups');
+  });
+
+  it('says so when no usage figure is known', () => {
+    const state = seed(view());
+    const text = progressText(state, view(0, { catalog: sized }));
+    expect(text).toContain('No usage figure in autobuild/tracks/parts.json');
+    expect(text).toContain('weeks of one account');
+    expect(progress(state, view(0, { catalog: sized })).total.weeks).toBeNull();
+  });
+
+  it('counts the finished steps per account and week of its limit', () => {
+    const state = seed(view());
+    const text = measure(
+      state,
+      [
+        { at: at(-30), account: 'first' },
+        { at: at(-2), account: 'first' },
+        { at: at(17), account: 'first' },
+        { at: at(1), account: 'second' },
+        { at: at(1), account: 'unknown' },
+      ],
+      at(20),
+    );
+    expect(text).toContain(`week from ${at(-152).slice(0, 16)}Z  account first      2 steps`);
+    expect(text).toContain(`week from ${at(16).slice(0, 16)}Z  account first      1 steps`);
+    expect(text).toContain(`week from ${at(-99).slice(0, 16)}Z  account second     1 steps`);
+    expect(text).not.toContain('unknown');
+  });
+});
+
 describe('the board', () => {
   it('names what one chain waits for from another, and the chain that is away', () => {
     const state = joined();
@@ -521,6 +769,16 @@ function chains() {
   mkdirSync(join(one, 'autobuild', 'archive', 'M1'), { recursive: true });
   writeFileSync(join(one, 'autobuild', 'archive', 'M1', 'plan.json'), '{}\n');
   writeFileSync(join(one, 'autobuild', 'tracks.json'), `${JSON.stringify({ tracks: catalog })}\n`);
+  // A part designed later keeps its tracks in a file of its own.
+  mkdirSync(join(one, 'autobuild', 'tracks'));
+  writeFileSync(
+    join(one, 'autobuild', 'tracks', 'part-41.json'),
+    `${JSON.stringify({ tracks: [{ ...track('E1', 41), steps_estimate: 5 }, track('A1', 41)] })}\n`,
+  );
+  writeFileSync(
+    join(one, 'autobuild', 'tracks', 'parts.json'),
+    `${JSON.stringify({ names: { 41: 'Advertising' }, usage: { steps_per_week: 10 } })}\n`,
+  );
   sh(one, 'add', '.');
   sh(one, 'commit', '--quiet', '-m', 'catalog');
   sh(one, 'push', '--quiet', 'origin', 'HEAD:main');
@@ -555,17 +813,30 @@ describe('two chains on one repository', () => {
     expect(coord(one, 'orders', '--chain', 'a', '--ack').out).toContain(
       'finish the launch items first',
     );
-    expect(coord(one, 'part', 'Loyalty', '--chain', 'a', '--order', '1').out).toMatch(/^part 41 /);
+    expect(coord(one, 'part', 'Loyalty', '--chain', 'a', '--order', '1').out).toMatch(/^part 42 /);
+    // The owner's own conversation records an order and is not a chain.
+    expect(coord(two, 'order', 'chain e builds advertising', '--chain', 'owner').out).toBe(
+      'order 2 recorded for every chain',
+    );
+    expect(coord(two, 'beat', '--chain', 'e').code).toBe(0);
+    // E1 comes from the part's own file; the A1 in that file is a second A1 and is left out.
+    expect(coord(two, 'claim', 'E1', '--chain', 'e').out).toBe("E1 is chain e's");
+    const report = coord(one, 'progress').out;
+    expect(report).toContain('In main: 1 of 7 tracks. Left: 55 steps');
+    expect(report).toMatch(/41 {2}Advertising +1 +0 +1 +5 +0\.50/);
+    expect(report).toMatch(/second +chain b and e +25 steps left, 2\.5 weeks of its usage/);
+    expect(coord(one, 'measure').out).toContain('Steps finished per account and week of its limit');
     expect(
       coord(two, 'lane', 'join', '5', '--chain', 'b', '--track', 'B1', '--deploy', 'nothing').code,
     ).toBe(0);
     const text = coord(one, 'board').out;
     expect(text).toContain('1. pull request 5  B1  chain b');
-    expect(text).toContain('a  heard from 0.0 h ago; orders read 1 of 1');
+    expect(text).toContain('a  heard from 0.0 h ago; orders read 1 of 2');
+    expect(text).toContain('second  chain b and e, weekly limit resets thu 21:00 UTC, next in ');
     expect(text).toContain('A1     claimed  no branch yet');
     // The working trees were never touched, and the branch shares nothing with main.
     expect(sh(one, 'status', '--porcelain')).toBe('');
-    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('8');
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('11');
     expect(() => sh(one, 'merge-base', 'origin/main', 'origin/claude/coord')).toThrow();
   });
 
