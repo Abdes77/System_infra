@@ -1131,6 +1131,13 @@ specs read.
     below `largestDaily` (about 89 % with even spending), because the routine move of the end day
     of 4.5 is otherwise refused; end days are moved as rarely as possible, best on the 1st of the
     month; and `since` is written only with the kernel's `itemAfter`.
+22. **A second change of the kernel's contract, decided by the chain session on 22 December 2026**
+    (asked by TADK at its step 7): `LiveObject` gains `platform: Platform`. Without it, a plan
+    version that drops the last campaign of an account leaves `planChanges` unable to plan the
+    pause (it could only answer `account_unknown`), and the campaign would spend until its end
+    day unless the caller remembered to pause it. With it the kernel plans the pause itself. The
+    server (TADS) fills the member from the account's row when it builds the live state. The type
+    is not part of the wires' contract file, so no wire changes.
 
 ## 12. Screens for later
 
@@ -1875,7 +1882,7 @@ caution. Microsoft's Performance Max is left out of the first version.
 
 ```ts
 export interface LiveObject {
-  id: string; accountId: string; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
+  id: string; accountId: string; platform: Platform; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
   externalId: string; parentId: string | null;
   /** Made by the automation. */
   ours: boolean; marker: string | null;
