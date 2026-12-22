@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+4. 2026-12-22T15:42Z, to all, heard by chain owner: make sure the way you organized things is the optimal to make all the chains be fully coordinated and avoid mistakes, then tell me how to make all sessions running on all accounts aware of the new rule and how to comunicate new plans or change in plans without having to do that on all accounts but just from a single session
 3. 2026-12-22T14:04Z, to all, heard by chain owner: make sure now that the chains are fully coordinated not to create conflicting versions or redo the same work twice, that they understand their weekly limits and can pass work efficiently without problems, that they all follow the same rules of asking questions first when planning and then never asking for permission for anything or interupting again, that everything they build follows the same exigence as specified in the documents and to be able to give me anytime I ask progress how much is left to do in each part of the code in terms of a ultra subscription weekly usage. In force for every chain: autobuild/COORDINATION.md on main; join at your next check-in.
 2. 2026-12-22T14:04Z, to all, heard by chain owner: chain A resets tuesday 4pm gmt, chain B(this account) thursday 9pm and chain C tuesday 9pm
 1. 2026-12-22T14:04Z, to all, heard by chain owner: a coordinator is not needed as long as the 3 accounts are always well coordinated and can pass work to each other to make sure the accounts that didn't reach the weekly limit are all working at full speed
@@ -37,8 +38,8 @@ Empty.
 
 ## Chains
 
-- b: last heard from 2026-12-22T15:32Z, orders read 3 of 3; 10 places
-- e: last heard from 2026-12-22T15:34Z, orders read 3 of 3; 10 places
+- b: last heard from 2026-12-22T15:32Z, orders read 3 of 4; 10 places
+- e: last heard from 2026-12-22T15:34Z, orders read 3 of 4; 10 places
 
 ## Part numbers given out
 

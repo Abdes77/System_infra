@@ -198,6 +198,14 @@
    "scope": "all",
    "kind": "order",
    "text": "make sure now that the chains are fully coordinated not to create conflicting versions or redo the same work twice, that they understand their weekly limits and can pass work efficiently without problems, that they all follow the same rules of asking questions first when planning and then never asking for permission for anything or interupting again, that everything they build follows the same exigence as specified in the documents and to be able to give me anytime I ask progress how much is left to do in each part of the code in terms of a ultra subscription weekly usage. In force for every chain: autobuild/COORDINATION.md on main; join at your next check-in."
+  },
+  {
+   "n": 4,
+   "at": "2026-12-22T15:42:59.292Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "make sure the way you organized things is the optimal to make all the chains be fully coordinated and avoid mistakes, then tell me how to make all sessions running on all accounts aware of the new rule and how to comunicate new plans or change in plans without having to do that on all accounts but just from a single session"
   }
  ],
  "parts": {
