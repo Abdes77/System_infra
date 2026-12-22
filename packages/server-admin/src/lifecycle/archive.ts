@@ -279,7 +279,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     const databaseIds = configuredOf(seams, ctx);
     if (databaseIds.length === 0) return { ran: false, units: 0 };
 
-    // The tick's time moves with its budget; the hourly parts after this one keep a share of it.
+    // The tick's time moves with its budget; a slice leaves a quarter of what it found.
     const startLeft = ctx.left();
     const at = () => new Date(ctx.now.getTime() + Math.max(0, startLeft - ctx.left()));
     const floor = Math.max(RESERVE_MS, startLeft / 4);

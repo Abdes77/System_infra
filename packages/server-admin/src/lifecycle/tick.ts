@@ -10,9 +10,10 @@
 //     2.9, and runs one slice of its kind's runner, which leaves a quarter of the tick (at most
 //     LIFECYCLE_PARTS_RESERVE_MS) to the parts below, so an operation that takes many ticks does
 //     not hold back the notices, the expiries and the archive copies until it ends;
-//   2 runs each part of LIFECYCLE_PER_TICK;
-//   3 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
-//     `<prefix>.hourly.<name>`, one per part).
+//   2 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
+//     `<prefix>.hourly.<name>`, one per part): before the archive copy, which takes nearly all it
+//     finds and goes on at the next tick, while an hourly part cut short waits an hour;
+//   3 runs each part of LIFECYCLE_PER_TICK.
 //
 // The lease fences the holder: every write of a holder (checkpoint, end of slice, end of the
 // operation) is one statement `where id = $1 and lease_until = <its lease> and state = 'running'`.
@@ -446,18 +447,7 @@ export async function runLifecycleTick(
     }
   }
 
-  // 2. the parts of every tick
-  for (const part of seams.perTick ?? LIFECYCLE_PER_TICK) {
-    if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {
-      summary.perTick[part.name] = { ...STOPPED, detail: { ...STOPPED.detail } };
-      summary.stoppedEarly = true;
-      continue;
-    }
-    summary.perTick[part.name] = await runPart(run, `part.${part.name}`, () => part.run(ctx));
-    if (summary.perTick[part.name]?.detail?.stopped === 'budget') summary.stoppedEarly = true;
-  }
-
-  // 3. the hourly parts, each on its own hour slot
+  // 2. the hourly parts, each on its own hour slot
   const hour = hourOf(ctx.now);
   for (const [name, partRun] of Object.entries(seams.hourly ?? LIFECYCLE_HOURLY)) {
     if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {
@@ -471,6 +461,17 @@ export async function runLifecycleTick(
       return partRun(ctx);
     });
     if (summary.hourly[name]?.detail?.stopped === 'budget') summary.stoppedEarly = true;
+  }
+
+  // 3. the parts of every tick
+  for (const part of seams.perTick ?? LIFECYCLE_PER_TICK) {
+    if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {
+      summary.perTick[part.name] = { ...STOPPED, detail: { ...STOPPED.detail } };
+      summary.stoppedEarly = true;
+      continue;
+    }
+    summary.perTick[part.name] = await runPart(run, `part.${part.name}`, () => part.run(ctx));
+    if (summary.perTick[part.name]?.detail?.stopped === 'budget') summary.stoppedEarly = true;
   }
 
   summary.elapsedMs = run.elapsed();

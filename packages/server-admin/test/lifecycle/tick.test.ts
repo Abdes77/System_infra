@@ -647,6 +647,61 @@ describe('runLifecycleTick: the parts', () => {
     expect(s.stoppedEarly).toBe(false);
     await cancelOperation(op.id, 'test');
   });
+
+  it('gives the hourly parts room for a notice while an operation and an archive copy both fill the tick', async () => {
+    const t = tenant();
+    const op = await createOperation(t, 'delete');
+    const fake = fakeClock();
+    // Stops as the deletion does (DELETE_SLICE_RESERVE_MS).
+    const runner: LifecycleRunner = {
+      async run(_operation, ctx) {
+        while (ctx.left() >= 1_500) {
+          fake.advance(500);
+          await ctx.checkpoint({}, {});
+        }
+        return { more: true };
+      },
+      cleanup: async () => {},
+    };
+    // Stops as `archiveSlice` does: 2.5 s, or a quarter of what it found.
+    const copied = vi.fn(async (ctx: LifecyclePartContext) => {
+      const floor = Math.max(2_500, ctx.left() / 4);
+      let units = 0;
+      while (ctx.left() > floor) {
+        fake.advance(500);
+        units += 1;
+      }
+      return { ran: true, units };
+    });
+    let leftForHourly = 0;
+    const s = await runLifecycleTick({
+      budgetMs: LIFECYCLE_WORKER_BUDGET_MS,
+      now: soon(),
+      clock: fake.clock,
+      seams: seamsOf(
+        [t],
+        { delete: runner },
+        {
+          cursorPrefix: `${PREFIX}.room`,
+          perTick: [{ name: 'copy', run: copied }],
+          hourly: {
+            h: async (ctx) => {
+              leftForHourly = ctx.left();
+              return { ran: true, units: 1 };
+            },
+          },
+        },
+      ),
+    });
+    expect(s.operation).toEqual({ kind: 'delete', outcome: 'more' });
+    // A notice is not sent with less than 3 s left (`notice.ts`), and the hour is used up then.
+    expect(leftForHourly).toBeGreaterThanOrEqual(3_000);
+    // The copy goes on in the same tick.
+    expect(s.perTick.copy?.units).toBeGreaterThan(0);
+    await withConn('admin', 'platform', (c) =>
+      c.query(`update platform.tenant_operations set state = 'cancelled' where id = $1`, [op.id]),
+    );
+  });
 });
 
 describe('runOperationInline', () => {
