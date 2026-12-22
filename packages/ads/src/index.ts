@@ -29,4 +29,5 @@ export type {
   PlanTargeting,
 } from './model.ts';
 export type { PlanContext, PlanProblem, PlanProblemCode } from './plan.ts';
+export { checkPlan, planHash } from './plan.ts';
 export type { WatchVerdict } from './watch.ts';
