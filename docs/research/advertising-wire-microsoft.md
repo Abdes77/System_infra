@@ -1865,3 +1865,11 @@ Notes for the steps after this one, no contradiction:
 - Q41.813 and Q41.814: an answer `{}` without the list of errors is not "done"; see "Open: answer of a change" for the exact rule.
 - Q41.815: two of our calls make two extensions, because nothing marks an extension as ours. Whoever repeats `createPhone` after an outcome `unknown` leaves one behind; without an association it is never shown.
 - For TADB2: the account property `AutoApplyRecommendations` (`campaign-management-service/accountproperty`) can let Microsoft change the ads of an account by itself after 7 or 14 days. It is managed in another service (Ad Insight), which this track does not use. The guard should know that a change it did not make can come from there.
+
+## Found while building
+
+Added by TADBS15b. Nothing here was tried against Microsoft.
+
+- `sendResults`: "at most 1,000" is Microsoft's limit; the body limit of the gate allows less. The wire takes 350 (measured, TADBS11).
+- `getAccount`, `listAccounts`: the pages above say nothing of a `PauseReason` other than 1, 2 and 4 beside `ClearFinancialStatus`. The wire gives `payable` true only for no reason, 0 and 1, and null for one it does not know (TADBS05).
+- `createKeywords`, `addNegativeKeywords`: an answer without the list of errors is decided by the ids, as "Values in JSON" and "Open: answer of a change" say; the strict rule is for changes only (TADBS07b).

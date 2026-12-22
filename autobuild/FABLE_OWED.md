@@ -352,3 +352,14 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+
+## Track TADB: Microsoft wire
+
+Each ran on Opus at high.
+
+- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan).
+- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb.
+- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520.
+- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3.
+- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178.
+- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84.

@@ -1587,3 +1587,22 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Raise the API version of an advertising wire (`ads-wire-microsoft`)
+
+`packages/ads-wire-microsoft` speaks version 13 of Microsoft Advertising's REST interface. Microsoft names no
+end for it (`API_VERSION_SUNSET` is null).
+
+1. **Release notes.** Read Microsoft's release notes and migration guide of the new version on
+   learn.microsoft.com.
+2. **Research document.** Change `docs/research/advertising-wire-microsoft.md` first: per operation its page,
+   the day read, the request and `Confirmed:`; also the error codes, time zones, languages and open points.
+3. **Fixtures.** Change the version in the addresses of the `build` fixtures, and for every shape that changed
+   write the fixture from the new page, with the new `page`, `read` day and `confirmed`. See it fail. No
+   fixture is deleted.
+4. **Code.** Change the operations, the tables in `src/vendor/`, the codes in `src/errors.ts` and the notes
+   (page, day, `confirmed`, text) until the fixtures pass.
+5. **Version.** Then `API_VERSION` and `API_VERSION_SUNSET` in `src/constants.ts`.
+6. **Proof.** `pnpm test packages/ads-wire-microsoft` and `pnpm verify`. Add a line to `docs/DECISIONS.md`.
+   Both prove that the code fits the fixtures, not that Microsoft accepts the requests: see `docs/HUMAN_TODO.md`,
+   TADB-1.

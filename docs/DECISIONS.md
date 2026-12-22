@@ -6008,3 +6008,20 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS13b: a line of more than 65,536 bytes makes a report or the places file unreadable before `csv-parse` sees it; its own limit does not count commas. What the package gives out (`wire`, `WIRE_NOTES`, `IMAGE_LIMITS`, both side operations) is frozen.
 - TADBS13b: `findByMarker` still reads an ad of our kind without a landing address as "not ours": the fixture `answer-ad.json` says so on purpose, and no page contradicts it.
 - TADBS13b (review): the seven operations that read no list of errors (accounts, reports, address of the places file) take an entry in any such list, `PartialErrors` too, for `unreadable`; every row of a file ends at any of the three line breaks outside quotation marks, for the length check and for `csv-parse` alike, so a file with mixed line breaks is read whole instead of refused.
+- TADBS15b: places go in a second request (`setTargets`) and the intent in a third (`setIntent`), after `createCampaign`; a campaign may never be set active before `readTargets` shows a wanted place in force and the intent `PeopleIn`. The order is `setTargets`, `readTargets`, `setIntent`, `readTargets`.
+- TADBS15b: excluded places alone leave the rest of the world open, so `setTargets` asks for `hasPlace` before it takes them.
+- TADBS15b: `setStatus`, `setBudget`, `setEndDay`, `setBid`, `setIntent`, `attachPhone` and `sendResults` count as done only when the answer has the list of errors; a create and `createKeywords`, `addNegativeKeywords` and `setTargets` are decided by the ids.
+- TADBS15b: the end day is on the ad groups, so `set_end_day` names all of them and the mirror reads the end from them.
+- TADBS15b: no cap per click (Microsoft refuses it, 611274) and no age or gender limits (they only change bids in search campaigns); TADK should refuse them for Microsoft. Ads run on Microsoft's own search pages only.
+- TADBS15b: an error code 0 is `transient`; 401, 403 and 429 decide by the status, and under any other status, 5xx too, a code the wire knows decides.
+- TADBS15b: requests for ad groups, ads and keywords name the account only in the header, so TADS always passes its own check of the object too.
+- TADBS15b: the download host list is closed (`*.blob.core.windows.net`); another host shows as `unexpected_host`, not as empty figures.
+- TADBS15b: `leads` is `ConversionsQualified` without a fallback to `Conversions`; whose day a report row is (UTC or the campaign's zone) is open, so a daily limit is judged by two days together; a spending that cannot be read makes the whole report unreadable.
+- TADBS15b: `listAccounts` starts with an empty page, so a caller follows `nextCursor` even when `items` is empty.
+- TADBS15b: a goal's name is its id and must be unique in the whole customer, not only in the account.
+- TADBS15b: an e-mail address is prepared before hashing as Microsoft's guide on website events says (lower case, no `+` part, no dots before the `@`, every domain), and a telephone number as E.164 with `+`; `maxResults` is 350 as measured, not the 1,000 of the design; a repeat of a result that has only hashes may count twice (unconfirmed), so it is not repeated after the outcome `unknown`.
+- TADBS15b: auto-tagging (`MSCLKIDAutoTaggingEnabled`) is TADB2's to read and set for an account that has it off.
+- TADBS15b: Microsoft allows no targeting by personal traits, place among them, for housing, employment, financial services, insurance and education; the wire does not see the category, so TADK and TADA decide which places these may use.
+- TADBS15b: Microsoft's account property `AutoApplyRecommendations` can change ads without us; TADB2's guard must allow for a change it did not make.
+- TADBS15b: a refusal of `build` is a `TypeError` with a `WireError` as `cause`; `src/wire.ts` of the package is `autobuild/specs/part-41/wire.ts.txt` byte for byte.
+- TADBS15b: the acceptance gate ran the phases of `pnpm verify` one by one, the tests in two halves, because the whole passes the 1,000 s limit on this machine; no limit was raised and no test left out.
