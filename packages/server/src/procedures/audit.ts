@@ -8,6 +8,9 @@
 // `@erp/records`): fields hidden from the reader now are cut, a record or type the reader cannot
 // read now gives `{}`. The hold of a booking (`schedule.book`) repeats times and source of the
 // booking record, so it passes the same re-check (`auditDetails`, for every reader of a tenant).
+// The rows of legal entities and manual rates repeat what `money.entities.list` and
+// `money.rates.list` answer only with the grant `customize` (tax numbers, addresses, notes):
+// without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`).
 import {
   type AuditCursor,
   type AuditLogRow,
@@ -32,13 +35,45 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BOOK_ACTION = 'schedule.book';
 
 /**
+ * By object kind of the money settings: the members of `changes` a reader without the grant
+ * `customize` sees. They are what every member reads anyway (`money.context`, `money.rates.table`);
+ * any other member of such a row, a later one too, is cut for that reader.
+ */
+const MONEY_SHOWN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  [
+    'legal_entity',
+    new Set([
+      'id',
+      'code',
+      'name',
+      'baseCurrency',
+      'timeZone',
+      'fiscalYearStartMonth',
+      'isDefault',
+      'archivedAt',
+    ]),
+  ],
+  ['exchange_rate', new Set(['rate'])],
+]);
+
+/** The detail of a money settings row, its `changes` cut to `shown`. */
+function shownChanges(detail: Json, shown: ReadonlySet<string>): Json {
+  const changes = (detail as { changes?: unknown } | null)?.changes;
+  if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) return {};
+  return {
+    changes: Object.fromEntries(Object.entries(changes).filter(([key]) => shown.has(key))),
+  };
+}
+
+/**
  * The details of `rows` as the member of `t` may see them now (`auditDetailsFor`). A
  * `schedule.book` row has the booking record's id as its object and repeats three of its values;
  * the stored schedule binding names their fields (read only when the page has such a row). When
- * the binding is gone or names another type now, those values are not shown.
+ * the binding is gone or names another type now, those values are not shown. The rows of money
+ * settings are cut to `MONEY_SHOWN` for a reader without `customize`.
  */
 export async function auditDetails(
-  t: Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor'>,
+  t: Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor' | 'grants'>,
   rows: readonly Pick<AuditLogRow, 'action' | 'object_kind' | 'object_id' | 'detail'>[],
 ): Promise<Json[]> {
   const isBooking = (r: (typeof rows)[number]) =>
@@ -55,7 +90,7 @@ export async function auditDetails(
       source: fields?.source ?? null,
     };
   };
-  return auditDetailsFor(
+  const details = await auditDetailsFor(
     { db: t.db, schema: t.schema, policy: t.policy, actor: t.actor },
     rows.map((r) => ({
       objectKind: r.object_kind,
@@ -64,6 +99,11 @@ export async function auditDetails(
       ...(isBooking(r) ? { copies: copiesOf(r) } : {}),
     })),
   );
+  if (t.grants.customize) return details;
+  return details.map((detail, i) => {
+    const shown = MONEY_SHOWN.get(rows[i]?.object_kind ?? '');
+    return shown ? shownChanges(detail, shown) : detail;
+  });
 }
 
 /** What a reader of the log may filter by, as the caller sent it (`audit.list`, the export). */
@@ -111,7 +151,7 @@ export function auditFilterOf(given: AuditFilterInput): AuditPageFilter {
  * answer with it.
  */
 export async function auditItems(
-  t: Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor'>,
+  t: Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor' | 'grants'>,
   filter: AuditPageFilter,
   cursor: AuditCursor | null,
   limit: number,

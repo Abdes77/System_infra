@@ -180,7 +180,11 @@ beforeAll(async () => {
   ws = await crmWorkspace('standard', [auditorRole, narrowRole]);
   await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
   auditor = ws.mover;
-  await overrideFeatures(ws.tenantId, { 'audit.log': true });
+  await overrideFeatures(ws.tenantId, {
+    'audit.log': true,
+    'money.entities': true,
+    'money.currencies': true,
+  });
   app = testApp();
   equal = await seedRows([
     { table: 'tenant.audit_log', action: 'audit.test.equal', at: AT },
@@ -520,6 +524,95 @@ describe('audit.list: record values outside the plain record writes', () => {
       expect(detailOf(bookingId, 'schedule.book')).toEqual({});
     } finally {
       await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
+    }
+  });
+});
+
+describe('audit.list: money settings only `customize` reads', () => {
+  const SECRETS = [
+    'Private Person AB',
+    '8001011234',
+    'SE800101123401',
+    'Hidden Street 1',
+    'Bank A',
+  ];
+
+  it('cuts tax numbers, address and notes for a reader without customize, in the list and the export', async () => {
+    const admin = app.as(ws.members.admin.session, ws.host);
+    const made = await answer<{ id: string; version: number }>(
+      admin.call('money.entities.create', {
+        code: 'AUD',
+        name: 'Audited entity',
+        baseCurrency: 'SEK',
+        legalName: SECRETS[0],
+        country: 'SE',
+        registrationNumber: SECRETS[1],
+        vatNumber: SECRETS[2],
+        address: { line1: SECRETS[3] },
+      }),
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const id = made.data.id;
+    const updated = await answer(
+      admin.call('money.entities.update', {
+        id,
+        expectedVersion: made.data.version,
+        patch: { name: 'Renamed entity', address: {} },
+      }),
+    );
+    expect(updated.status, JSON.stringify(updated.data)).toBe(200);
+    const rate = await answer(
+      admin.call('money.rates.set', {
+        base: 'EUR',
+        quote: 'SEK',
+        day: '2026-03-02',
+        rate: '11.5',
+        note: SECRETS[4],
+      }),
+    );
+    expect(rate.status, JSON.stringify(rate.data)).toBe(200);
+
+    // The auditor reads none of it from the entities or the rates.
+    const own = app.as(auditor.session, ws.host);
+    expect((await own.call('money.entities.list', {})).status).toBe(403);
+    expect((await own.call('money.rates.list', {})).status).toBe(403);
+
+    const rowsOf = async (member: Member) => [
+      ...(await walk({ objectKind: 'legal_entity' }, 100, member)).filter((i) => i.objectId === id),
+      ...(await walk({ objectKind: 'exchange_rate' }, 100, member)),
+    ];
+    const asAdmin = JSON.stringify(await rowsOf(ws.members.admin));
+    for (const text of SECRETS) expect(asAdmin).toContain(text);
+
+    const cut = await rowsOf(auditor);
+    const changesOf = (action: string) =>
+      cut.find((i) => i.action === action)?.detail.changes as Record<string, unknown>;
+    expect(changesOf('money.entity.create')).toEqual({
+      id: [null, id],
+      code: [null, 'AUD'],
+      name: [null, 'Audited entity'],
+      baseCurrency: [null, 'SEK'],
+      fiscalYearStartMonth: [null, 1],
+      timeZone: [null, 'UTC'],
+      isDefault: [null, expect.any(Boolean)],
+    });
+    expect(changesOf('money.entity.update')).toEqual({
+      name: ['Audited entity', 'Renamed entity'],
+    });
+    expect(Object.keys(changesOf('money.rate.set'))).toEqual(['rate']);
+
+    const window = new URLSearchParams({
+      from: new Date(Date.now() - 3_600_000).toISOString(),
+      to: new Date(Date.now() + 3_600_000).toISOString(),
+      format: 'jsonl',
+    });
+    const file = await own.get(`/api/audit/export?${window}`);
+    expect(file.status).toBe(200);
+    const text = await file.text();
+    expect(text).toContain('Renamed entity');
+    for (const secret of SECRETS) {
+      expect(JSON.stringify(cut)).not.toContain(secret);
+      expect(text).not.toContain(secret);
     }
   });
 });
