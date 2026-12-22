@@ -60,6 +60,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TEVL2: chain a, since 2026-12-22T21:17Z
 - TIMPK: chain d, since 2026-12-22T21:19Z
 - TIMPR: chain d, since 2026-12-22T21:19Z
+- TIMPV1: chain d, since 2026-12-22T21:19Z
 - TINB2: chain a, since 2026-12-22T16:12Z
 - TINB4: chain a, since 2026-12-22T16:13Z
 - TKNW2: chain a, since 2026-12-22T16:13Z
