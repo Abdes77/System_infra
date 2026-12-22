@@ -1725,3 +1725,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T13E | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | TIMPDWS04 | K3 | list p95 65.9 ms; total 808.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | TIMPDWS04 | K3 | list p95 71.5 ms; total 911.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPDW | K3 vs base | branch median total 686.2 ms, base 726.4 ms (ratio 0.945); list p95 median 67.8 ms | not worse than aa4710f4; 3 rounds each; absolute 1000 ms met |
+| 2026-12-22 | TIMPDWS04 | K3 | list p95 67.4 ms; total 678.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

@@ -445,6 +445,24 @@ describe('a patch that applies no more', () => {
     expect(await liveIds(db)).not.toContain(patch.id);
     expect(await usesOf(db, conn)).toEqual(workflows(1));
   });
+
+  it('U-08 U-09 counts the patch whose object below is of another kind, published and in the draft', async () => {
+    const page = crm.doc.objects.find((o) => o.kind === 'page');
+    if (!page) throw new Error('the CRM template has no page');
+    const conn = newId();
+    const patch = { ...stale(conn), id: page.id } as ConfigObject;
+    const published = await workspace([], 2);
+    await plantVersion(published, 2, [entryOf(patch)]);
+    resetLoaderCaches();
+    const drafted = await workspace([], 2);
+    await plantDraft(drafted, 2, [], [patch]);
+    for (const db of [published, drafted]) {
+      expect(await usesOf(db, conn)).toEqual(workflows(1));
+      expect(await usesOf(db, newId())).toEqual([]);
+    }
+    // The page of the template stays live below it.
+    expect(await liveIds(published)).toContain(page.id);
+  });
 });
 
 describe('a configuration that cannot be read', () => {
