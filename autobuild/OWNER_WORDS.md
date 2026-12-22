@@ -173,3 +173,8 @@ Question put: which mode should everything start in before staff touch the setti
 "Show staff first except for automation."
 
 My reading (mine, not his words): prices, plans, offers, websites and text start on "the AI tests and shows staff, staff decide". Automations start on "the AI applies the winning version by itself" (as in message 16: guards, and the previous version put back as soon as a problem is seen). Staff can switch either one to the other mode. He did not object to the two points taken for settled.
+
+## Message 20 (verbatim) — the go-ahead to correct the plan
+"I want you to correct the plan and to make sure the coordinator session knows about it, not to create any problems. And then to have it make sure that all accounts available are working on this at full speed with all their available sessions. If you have any questions while making the plan, you can ask me."
+
+My reading (mine): listening mode is over. Correct docs/REQUIREMENTS.md and docs/DECISIONS.md, sort the tracks, add the missing parts, decide the model rules, write the board rules into COORDINATION.md, bring it into main through the lane, put the plan on the board as his order. Tell the coordinator conversation before and after; it then gets every available account working on the plan with all its sessions. Questions to him are still allowed while the plan is being made.
