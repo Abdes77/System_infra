@@ -29,6 +29,10 @@ no run hangs for ever; and nothing the undo or the mark still needs is deleted e
 
 ## Interfaces
 
+- From the review of TIMPS1S06a (its report, "For S10a"): a run cut off at 20 s on its last attempt stays `running` until the
+  sweep sends its event again; and a run that waited in a `restricted` or `shut` workspace for more than 8 days has an old
+  `progress_at` with its next slice still to come. So the sweep sends the event of a stuck run again first, and fails it as
+  `stalled` only when that brought no progress. Test both.
 - As TIMPS1S05 built it, a source file goes in two calls: `dropSourceFile(tx, fileId, status?)` inside the commit and
   `removeSourceBytes(db, actor, fileId)` after it (`packages/server/src/intake/uploads.ts`). Use both; neither alone is enough.
 `intake.sweep`: queue `bulk`, feature **`core`** (a workspace that lost the module is cleaned too), a daily schedule, and

@@ -303,6 +303,11 @@ export const FEATURES = [
       'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
   },
   {
+    key: 'ai.builder',
+    description:
+      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
+  },
+  {
     key: 'intake.core',
     description:
       'Bringing data in from files: collect, plan, preview, load and undo an import; off unless granted',

@@ -3,6 +3,7 @@
 // admin app passes another source for a template draft.
 import type { TenantContract } from '@erp/api-contract';
 import {
+  type BuilderFocus,
   type ConfigDoc,
   type ConfigLayer,
   type ConfigLimits,
@@ -16,7 +17,20 @@ import { noGrants } from './access.ts';
 type TenantApi = ContractRouterClient<TenantContract>;
 
 /** The part of the tenant API the builder calls. */
-export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> & Partial<Pick<TenantApi, 'members'>>;
+export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
+  Partial<Pick<TenantApi, 'members' | 'aiBuilder'>>;
+
+type ProposeOutput = Awaited<ReturnType<TenantApi['aiBuilder']['propose']>>;
+
+/** What the person asks the builder's help for; the draft's `rev` is added from the state. */
+export interface ProposeRequest {
+  description: string;
+  focus: BuilderFocus;
+  pageId?: string;
+}
+
+/** Proposed operations, a summary, the issues left and the draft after them; never applied. */
+export type Proposal = ProposeOutput;
 
 export interface DraftIssue {
   path: string;
@@ -86,11 +100,18 @@ export interface DraftSource {
   versions?(): Promise<VersionEntry[]>;
   /** Writes a new version that copies `toVersion`; an open draft is rebased onto it. */
   rollback?(toVersion: number, note?: string): Promise<void>;
+  /**
+   * Proposes operations for the state's draft; applies nothing (applying is `apply`). Absent when
+   * the source does not offer it (the workspace lacks `ai.builder`).
+   */
+  propose?(state: DraftState, request: ProposeRequest): Promise<Proposal>;
 }
 
 export interface TenantSourceOptions {
   /** The grants to use instead of the ones `api.me.get()` answers (staff: every key). */
   grants?: Grants;
+  /** The features of the workspace (`me.features`); `propose` exists only with `ai.builder`. */
+  features?: readonly string[];
 }
 
 /**
@@ -99,7 +120,7 @@ export interface TenantSourceOptions {
  * read on every load, unless `options.grants` names them; without either, none.
  */
 export function tenantSource(
-  api: Pick<BuilderApi, 'builder' | 'members'> & Partial<Pick<BuilderApi, 'me'>>,
+  api: Pick<BuilderApi, 'builder' | 'members' | 'aiBuilder'> & Partial<Pick<BuilderApi, 'me'>>,
   options: TenantSourceOptions = {},
 ): DraftSource {
   const view = (
@@ -128,6 +149,8 @@ export function tenantSource(
     if (!api.me) return noGrants();
     return { ...noGrants(), ...(await api.me.get()).grants };
   };
+  const aiBuilder = api.aiBuilder;
+  const proposes = options.features?.includes('ai.builder') === true && aiBuilder !== undefined;
   return {
     async load() {
       const [{ draft, layers }, grants] = await Promise.all([api.builder.draftGet(), grantsNow()]);
@@ -176,5 +199,18 @@ export function tenantSource(
     async rollback(toVersion, note) {
       await api.builder.rollback({ toVersion, ...(note ? { note } : {}) });
     },
+    ...(proposes
+      ? {
+          async propose(state: DraftState, request: ProposeRequest): Promise<Proposal> {
+            const { ops, summary, issues, doc } = await aiBuilder.propose({
+              description: request.description,
+              focus: request.focus,
+              ...(request.pageId ? { pageId: request.pageId } : {}),
+              draftRev: state.rev,
+            });
+            return { ops, summary, issues, doc };
+          },
+        }
+      : {}),
   };
 }
