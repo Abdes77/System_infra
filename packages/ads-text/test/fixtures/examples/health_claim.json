@@ -523,5 +523,188 @@
       "otherBrands": []
     },
     "expect": null
+  },
+  {
+    "id": "health_claim.health.bad.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Burn calories while you sleep",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Fades scars",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.03",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Speeds up healing",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.04",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Helps with autism",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Whiten teeth overnight",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Alivia la artritis en días",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.07",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Baja la presión naturalmente",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.08",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Detén la caída del cabello",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.09",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Previene resfriados",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.laundry.near.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Steam removes wrinkles from shirts",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "cloth, not skin"
+  },
+  {
+    "id": "health_claim.laundry.near.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "La plancha que quita arrugas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "cloth, not skin"
+  },
+  {
+    "id": "health_claim.it.near.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Faster recovery of lost data",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "data, not a patient"
   }
 ]

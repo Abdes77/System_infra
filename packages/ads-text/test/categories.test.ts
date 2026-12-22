@@ -311,6 +311,8 @@ const LINES: Record<Exclude<Code, 'discrimination'>, Record<Language, Lines>> = 
         'Holy shit, new shoes',
         'Our espresso is the sh*t',
         'Our wings are f***ing hot',
+        'F@cking hot wings',
+        'A sh!tty winter',
         'What the f*** is in your water',
         'Burned alive in his truck',
         'Your computer is infected',
@@ -520,6 +522,13 @@ describe('restricted and forbidden content', () => {
         params: { word: 'f**k' },
       },
     ]);
+  });
+
+  it('takes a word that ends in asterisks as hidden too, but not a footnote', () => {
+    const hidden = (line: string) => issues(line).map(({ params }) => params.word);
+    expect(hidden('Fuc** the cold')).toEqual(['Fuc**']);
+    expect(hidden('Bast*** of a winter')).toEqual(['Bast***']);
+    expect(hidden('Fresh bread* and cakes**')).toEqual([]);
   });
 });
 

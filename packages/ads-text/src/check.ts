@@ -236,8 +236,11 @@ const lineCount: TextCheck = ({ lines, lengths }) =>
     return [];
   });
 
-/** "sh*t", "f***": what stands behind the asterisks is not known, so it is taken as a swear word. */
-const HIDDEN_WORD = /(?<![\p{L}*])(?:\p{L}+\*+\p{L}[\p{L}*]*|\p{L}{1,2}\*{2,})/gu;
+/**
+ * "sh*t", "f***", "fuc**", "bast***": what stands behind the asterisks is not known, so it is taken
+ * as a swear word. A longer word with one or two behind it is one with a footnote.
+ */
+const HIDDEN_WORD = /(?<![\p{L}*])(?:\p{L}+\*+\p{L}[\p{L}*]*|\p{L}{1,3}\*{2,}|\p{L}+\*{3,})/gu;
 const hiddenWord: LineCheck = ({ text }) =>
   [...text.matchAll(HIDDEN_WORD)].map(({ 0: word, index }) =>
     coreError('shocking', index, index + word.length, { word }),

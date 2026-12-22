@@ -545,5 +545,81 @@
       "otherBrands": []
     },
     "expect": null
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.17",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Deferred interest",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.18",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Quarterly payments",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.19",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Paga después",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.20",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Quincenas cómodas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.31",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Pregunta por tu préstamo",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "no term is stated"
   }
 ]
