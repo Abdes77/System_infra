@@ -14,8 +14,9 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 - `docs/ARCHITECTURE.md`: a section "## Knowledge in AI answers and industry playbooks (track
   TKNW2)" after "## Knowledge base (track TKNW)": the facts in the reply prompt (`coreFacts` in the
-  business block when `knowledge.core` is on, the read-only tool `look_up_facts` on
-  `retrieveKnowledge` with the job's tenant, the guard's added amounts, render version 3); the
+  business block when `knowledge.core` is on, the guard's added amounts, render version 3); the fact look-up
+  of every automation (`packages/server/src/knowledge/look-up.ts`: `lookUpFactsTool` on `retrieveKnowledge`
+  with the run's tenant, its options and limits, `factsBlock`; the inbox is its first caller); the
   package `@erp/knowledge/playbooks` and its exports (schema moved from TINB3, rules,
   completeness, diff, search ledger, starter, overrides); the tables (tenant `3710`, platform
   `3711`) and `platform_api.knowledge_playbook_published`; T13C's task
@@ -34,10 +35,14 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `staff.playbooks.edit`, then `staff.playbooks.publish`; what a tenant then does: the feature
   `knowledge.playbooks`, the trade in the AI settings (`playbook.trade`, which names the segment),
   replacing or resetting sections with `knowledge.playbook.override` and `.reset`; what the inbox shows the model and when price norms reach a customer
-  (`usePriceNorms`).
+  (`usePriceNorms`); how it is switched off without a deployment (one tenant `overrides.setFeature`, all
+  `plans.setFeature`; the research runner `FLEET_TICKS=off`). In "Use the knowledge base from a module": check the item
+  of TKNW2S01 on `lookUpFactsTool` against the code, and add one line on `playbookFor(tenantId, segment)` for any
+  automation (the segment is `tradeSegment` of the trade, today the inbox setting `playbook.trade`).
 - `docs/BUILD_REPORT.md`: "## Final build, track TKNW2": what was built, the readings of TKNW2S09
   (`autobuild/reports/TKNW2S09.md`), what is not verified (no live model call or live search: the
-  `docs/HUMAN_TODO.md` item of TKNW2S05b), the reviews done on Opus with Fable owed, the deviations
+  `docs/HUMAN_TODO.md` item of TKNW2S05b), the reviews (every step on Opus at high; the whole track on Fable at high, or its row in
+  `autobuild/FABLE_OWED.md`), the deviations
   (the generation in the staff worker's runner instead of a staff job; the segment from
   `playbook.trade` instead of an override row).
 - `autobuild/UI_DEFERRED.md`: a part "### Track TKNW2 (knowledge in AI answers, playbooks), added
@@ -47,7 +52,7 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   the AI settings' trade, `knowledge.playbook.*`, `inbox.ai.settings.*`) and any further line a step report of the track wrote.
 - `THIRD_PARTY.md`: complete; one row per ported file of the track (compare with the files whose
   header or report says "ported" or "port"), no empty cell.
-- `docs/DECISIONS.md`: check that the reuse lines of TKNW2S01, S03, S05, S05b, S06 and S07 exist;
+- `docs/DECISIONS.md`: check that the order-14 line of TKNW2S01 and the reuse lines of TKNW2S01, S03, S05, S05b, S06 and S07 exist;
   add a line only for a reuse or port choice a step report names that has none.
 
 - The step report `autobuild/reports/TKNW2S10.md` holds one line `Deploy:` for the closing message: what a merge does

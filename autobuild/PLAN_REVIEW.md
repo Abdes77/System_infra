@@ -90,3 +90,84 @@ code as it is now; what is required did not change. Where this section and round
 - The commit trailer names Claude Opus 5.6.
 
 `node autobuild/ab.mjs validate`: valid, 10 steps, no errors, no warnings.
+
+## Round 3: order 14, 22 December 2026
+
+The owner's order: "TKNW2 released as designed, with one change: its fact look-up is written for every automation, not
+the inbox only." Where this section and rounds 1 and 2 differ, this section holds.
+
+### The look-up
+
+- TKNW2S01 puts it in the knowledge module: `packages/server/src/knowledge/look-up.ts` with `lookUpFactsTool(tenantId,
+  seen, options)`, `LookUpFactsOptions`, `LookUpFactsInput`, `lookUpFactsResult`, `factsBlock`, `PromptFact`,
+  `LOOK_UP_FACTS`, `MAX_FACT_LOOKUPS`, `LOOK_UP_FACTS_LIMIT`, exported from the module's index. Texts and limits are
+  options with neutral defaults; the tenant is never an option. An automation without a model loop calls the existing
+  `retrieveKnowledge` and `coreFacts`: no second retriever.
+- The inbox is the first caller and keeps only its wording. `dataText` and `dataLine` move to the neutral
+  `packages/server/src/ai/prompt-data.ts`; the inbox's `prompt/text.ts` re-exports them, so its other files and TINB3's
+  tests stay as they are. Rejected: putting them in the knowledge module (the inbox uses them for customer text) and the
+  cleaning functions of `@erp/knowledge` (other bytes, so another prompt).
+- The patch `autobuild/failed/TKNW2S01-paused.wip.patch` has the older shape (tool in the inbox): the brief says what is
+  moved and that the rest is checked and kept. The hash of render version 3 is taken again after the move.
+- TKNW2S07: `playbookFor(tenantId, segment)` is read from the knowledge module by any automation; its first caller, the
+  inbox, gives the segment from its own setting. TKNW2S08 has attack 13 for the look-up without the inbox. HOWTO: TKNW2S01
+  writes the item on the look-up, TKNW2S10 checks it and adds the line on `playbookFor`.
+- `docs/design/part-37.md` still says the tool is in `inbox/ai`; designs are not edited by a track, a DECISIONS line of
+  TKNW2S01 quotes the order.
+
+### Models (`autobuild/COORDINATION.md` section 13 of 22 December, on the owner's plan branch; order 14 puts it in force)
+
+| Work | Model | Steps |
+| --- | --- | --- |
+| Written spec, one package (or measurements and documents), named tests | sonnet, medium | S01, S09, S10 |
+| Across packages, on the database, on concurrency | opus, high | S02, S03, S05, S05b, S06, S07, S08 |
+| Every step review, by an agent that did not see the work | opus, high | all |
+| The one independent review before the merge: tenant isolation and permissions | fable, high | whole track, below |
+
+This replaces "Models" of round 1, its "TKNW2S09 on sonnet: kept on opus", and for this track the section "Fable reviews
+wait for the owner" of `autobuild/CHAIN.md`. TKNW2S01, S02, S06 and S07 write no `FABLE_OWED.md` row any more.
+
+### The Fable review of the whole track (the orchestrator starts it; the plan cannot)
+
+`ab.mjs` refuses a review on `fable` while `plan.models` lacks it (`review model "fable" is not in plan.models`), and
+with it in the list the retry ladder sends every third and fourth build attempt to Fable. So `models` stays `haiku`,
+`sonnet`, `opus`, TKNW2S08's planned review is opus at high over the whole track, and the orchestrator adds one agent:
+
+1. **When.** In TKNW2S08's review phase: the opus reviewer has written `autobuild/reports/TKNW2S08.review.md`, and
+   `gate` has not been run yet. So the same gate proves the Fable reviewer's repairs and the same commit holds them.
+   Not after that gate: it issues TKNW2S09 at once, whose protected paths would undo a repair.
+2. **Usage first.** Read the account's Fable usage of the week from the session's rate-limit events. Under 70 %: start
+   the agent (`subagent_type` as printed for the review, `model` `fable`, `effort` `high`), wait for it, then run the gate.
+3. **At 70 % or more, or when no agent can be started on Fable or it ends on a usage limit:** do not wait. The opus
+   review stands, and only then write this row at the end of the table of `autobuild/FABLE_OWED.md`, then run the gate:
+   `| TKNW2 | TKNW2S08 (review) | independent whole-track review (look_up_facts for every automation, playbook tables, tenant and staff procedures, generation runner) done on Opus at high; Fable at high owed: <usage n % / no Fable agent> | autobuild/reports/TKNW2S08.review.md |`
+4. If the gate later drops the review's changes (two failed tries), the Fable reviewer's went with them: start it again
+   in the next try, by the same rules.
+
+TKNW2S09 checks that the report or the row exists. The prompt:
+
+> You are the independent reviewer of a whole track of an unattended software build, before its merge. You saw none of
+> the work; nobody can answer a question. The repository root is /home/user/System_infra; work there. 1. Read
+> `autobuild/RULES.md`, "Rules for reviewers", and follow it. 2. Read `autobuild/SPEC.md` (Requirements, Order 14) and, in
+> `autobuild/steps/TKNW2S08.md`, the outcome and "For the reviewer": that section's scope and checks are yours. 3. The
+> changes are `git diff origin/main...HEAD` and what `git diff HEAD` shows (the last reviewer's repairs). Look for ways one
+> tenant's data or wording reaches another, a person or tenant does what its permissions do not allow, or a model's input
+> or a web page changes what the code does: the general fact look-up as the inbox and as any other automation would call it,
+> the two tables and the definer function, `playbookFor` and `knowledge.playbook.*`, `staff.playbooks.*`, the generation
+> runner. 4. Form your own findings before you read anything in `autobuild/reports/`. 5. Repair each defect in the working
+> tree with a test that fails without the repair, record it as the brief's builder does (`docs/security/findings.json`, ids
+> of the block `F-3710` on, `"step": "TKNW2S08"`), weaken no test or limit, run the tests of the brief's "Done when" that
+> touch what you changed and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. No commit, no
+> `ab.mjs`, no edit of the plan or the briefs. 6. Last, write `autobuild/reports/TKNW2-fable.review.md`: each finding, how
+> serious, what you changed, or `No changes needed.` and what you checked.
+
+### Scale and reliability (section 15, only where a line was missing)
+
+- TKNW2S05b had the lease, the restart from the brief and the stale holder that writes nothing. Added: a process killed
+  in its third attempt leaves a row that the next pass fails (test); `FLEET_TICKS=off` with a restart turns the runner
+  off without a new build, open rows wait; there is no switch per tenant because it works for none.
+- TKNW2S07: added that `overrides.setFeature` (one tenant) and `plans.setFeature` (all) switch the playbooks off without
+  a deployment, stored overrides stay, and a turn killed or run twice only reads. The facts hang on `knowledge.core` the
+  same way.
+
+`node autobuild/ab.mjs validate`: valid, 10 steps, no errors, no warnings.

@@ -109,13 +109,12 @@ your report, then go on; nothing is raised or repaired for it.
 ## For the reviewer (independent review: permissions)
 
 You did not see this work; this is the independent review of a change to permissions
-(`docs/REQUIREMENTS.md` section 12; it would have run on Fable and runs on Opus at high). Check:
+(`docs/REQUIREMENTS.md` section 12; Opus at high). Check:
 each procedure names the right staff permission; nothing of it is reachable from the tenant API
 or imported outside the four staff packages; only a checked draft publishes; audit rows exist and
 hold no document; answers carry no brief text. Flag as MUST any duplicate of code main already
 has (builder rule 15). Do not read `autobuild/reports/TKNW2S06.md` before you have formed your own
-findings. As your last change, append to the table of `autobuild/FABLE_OWED.md`:
-`| TKNW2 | TKNW2S06 | independent review of staff.playbooks.* (staff permissions, publishing to every tenant of a segment) done on Opus at high; Fable second look owed | autobuild/reports/TKNW2S06.review.md |`
+findings.
 
 ## Out of scope
 

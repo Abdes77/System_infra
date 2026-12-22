@@ -13,7 +13,8 @@ The isolation claims of the track are proven by cases written apart from its cod
 part 37 section 5), and the track's changes to tenant isolation and permissions get the independent
 review `docs/REQUIREMENTS.md` section 12 requires before the merge: this step's builder writes the
 attack cases and repairs what they find; its reviewer is an agent that saw none of the work and
-reviews the whole track (it would have run on Fable; it runs on Opus at high, Fable owed).
+reviews the whole track on Opus at high. The orchestrator then has the whole track reviewed once more
+on Fable at high (`autobuild/PLAN_REVIEW.md` round 3); you do nothing for that.
 
 Write `packages/server/test/isolation/knowledge-playbooks.test.ts` in the shape of
 `packages/server/test/isolation/knowledge.test.ts` (a header listing every case; one world:
@@ -47,6 +48,10 @@ file running in about 20 s or less, its measured wall time in your report). Ever
     repeats it, or cites a page no search returned: never stored as a draft.
 12. A tenant at its `limits.aiRequests`: no model call and no `look_up_facts` execution for a
     turn (its core facts may have been read before the allowance check; nothing reaches a model).
+13. The general look-up without the inbox: `lookUpFactsTool` of `packages/server/src/knowledge/look-up.ts` given to a
+    `runModelSteps` call of another automation of A (own options, scripted model): the attacks of cases 1 to 3
+    (B's words, B's id under `tenantId`, `tenant_id`, `tenant`, a fact with `</facts>` or `<system>`) fail there too,
+    `seen` holds A's facts only, and calls past the limit, also started together, read nothing.
 
 Each case that fails shows a defect: repair it in the track's code with the case as its test. A
 defect rated medium or higher goes into `docs/security/findings.json` (format of `docs/HOWTO.md`
@@ -66,18 +71,18 @@ under `For the chain session:` (`autobuild/CHAIN.md` rule 7).
 - `autobuild/SPEC.md` Q37.25; `docs/design/part-37.md` section 5
 - `packages/server/test/isolation/knowledge.test.ts` lines 1–120 (the world and the style), `packages/server/test/isolation/settings-module.test.ts` lines 330–380 (platform table cases)
 - `docs/HOWTO.md` "Close a security finding"; `docs/THREAT_MODEL.md` (the boundary table's header and one row)
-- `git diff origin/main...HEAD --stat`, then the track's code the cases call: `packages/server/src/inbox/ai/tools/knowledge.ts`, `packages/server/src/knowledge/playbooks.ts`, `packages/server-admin/src/playbooks/**`, `packages/server-admin/src/procedures/playbooks.ts`
+- `git diff origin/main...HEAD --stat`, then the track's code the cases call: `packages/server/src/knowledge/{look-up,playbooks}.ts`, `packages/server/src/ai/prompt-data.ts`, `packages/server/src/inbox/ai/tools/knowledge.ts`, `packages/server-admin/src/playbooks/**`, `packages/server-admin/src/procedures/playbooks.ts`
 
 ## Owns
 
 - `packages/server/test/isolation/knowledge-playbooks.test.ts` (new)
-- Repairs, each with its case, in the track's code: `packages/server/src/inbox/ai/**`, `packages/server/src/knowledge/playbooks.ts`, `packages/server/src/procedures/knowledge.ts`, `packages/api-contract/src/contract/knowledge.ts`, `packages/server-admin/src/playbooks/**`, `packages/server-admin/src/procedures/playbooks.ts`, `packages/knowledge/src/playbooks/**`; a new additive migration (tenant `3712_…`, platform `3713_…`) only for a missing database guard: constraints or functions on the existing tables, never a new table
+- Repairs, each with its case, in the track's code: `packages/server/src/inbox/ai/**`, `packages/server/src/knowledge/{look-up,playbooks}.ts`, `packages/server/src/ai/prompt-data.ts`, `packages/server/src/procedures/knowledge.ts`, `packages/api-contract/src/contract/knowledge.ts`, `packages/server-admin/src/playbooks/**`, `packages/server-admin/src/procedures/playbooks.ts`, `packages/knowledge/src/playbooks/**`; a new additive migration (tenant `3712_…`, platform `3713_…`) only for a missing database guard: constraints or functions on the existing tables, never a new table
 - `docs/security/findings.json`, `findings.lock.json`, `docs/THREAT_MODEL.md` (one row), `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (open findings only)
 
 ## Do not change
 
 - Every frozen file; `tools/kpi/**`, `tools/checks/**`; earlier tests of the track (TINB3's
-  inbox tests, `prompt/render.test.ts`, `knowledge.test.ts` (KK4), `playbooks.test.ts` (KK5),
+  inbox tests, `prompt/render.test.ts`, `knowledge.test.ts` (KK4), `packages/server/test/knowledge/**`, `playbooks.test.ts` (KK5),
   `playbooks/work.test.ts`: add cases in your own file, never loosen one); the applied
   migrations 3710 and 3711; `e2e/**`.
 
@@ -85,7 +90,7 @@ under `For the chain session:` (`autobuild/CHAIN.md` rule 7).
 
 - one full `pnpm verify` run exits 0 and the report has its `Verify: exit 0 in <n> s` line (gate note)
 - `pnpm test packages/server/test/isolation/knowledge-playbooks.test.ts packages/server/test/inbox/ai packages/server/test/knowledge packages/server-admin/test/playbooks packages/server-admin/test/playbooks.test.ts` passes
-- `test $(grep -cE "TKNW2 attack [0-9]+:" packages/server/test/isolation/knowledge-playbooks.test.ts) -ge 12`
+- `test $(grep -cE "TKNW2 attack [0-9]+:" packages/server/test/isolation/knowledge-playbooks.test.ts) -ge 13`
 - `node tools/checks/findings.mjs --closed TKNW2S08` and `--schema` exit 0
 - `pnpm db:migrate && pnpm db:migrate` and `pnpm check:migrations` pass (with or without a new migration)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` are run by the gate after you finish (long; do not run them yourself)
@@ -98,19 +103,24 @@ your report, then go on; nothing is raised or repaired for it.
 
 Read `git diff origin/main...HEAD` (three dots: the track's own changes), not the reports, and
 form your own findings before you read `autobuild/reports/**`. Examine: the reach of
-`look_up_facts` (tenant only from the job; facts only as data; the guard's added amounts); the
+`look_up_facts` for every automation, not the inbox only (tenant only from the caller's run; the call limit; facts
+only as data; no import of the inbox in the knowledge module; the guard's added amounts); the
 tenant table and the platform table with its function; `playbookFor` and the three tenant
 procedures (feature, grant, effect, `commitChange`); the staff procedures (permissions, audit,
 nothing staff-only outside the four staff packages); the generation runner in the staff worker
 (one `runModelSteps` call per generation, no own loop, lease longer than the call timeout, no
 tenant table, no unchecked document stored, never claimed by the fleet tick, the rollout
-tick or the cron route; off, not failing, without a key). Spot-check at least cases 1, 4, 8 and 10: remove the guarding line,
+tick or the cron route; off, not failing, without a key). Spot-check at least cases 1, 4, 8, 10 and 13: remove the guarding line,
 see the case fail, restore it, and say which line each guards; a case that still passes is a
 finding. Repair each defect with a test that fails without it and record it as above with
-`"step": "TKNW2S08"`. Flag as MUST any duplicate of code main already has (builder rule 15). Then
-append two rows to the table of `autobuild/FABLE_OWED.md`:
-`| TKNW2 | TKNW2S08 | hardening pass (attack cases of Q37.25, repairs) done on Opus at high; Fable second look owed | autobuild/reports/TKNW2S08.md |` and
-`| TKNW2 | TKNW2S08 (review) | independent whole-track review (look_up_facts, playbook tables, tenant and staff procedures, generation runner) done on Opus at high; Fable second look owed | autobuild/reports/TKNW2S08.review.md |`
+`"step": "TKNW2S08"`. Flag as MUST any duplicate of code main already has (builder rule 15).
+
+**The Fable review** (COORDINATION.md section 13: required for tenant isolation and permissions) is not yours:
+`ab.mjs` cannot name it without letting builds climb to Fable. The orchestrator starts it on `fable` at `high` after
+your report and before this step's last gate; its report is `autobuild/reports/TKNW2-fable.review.md`. Only when the
+account's Fable usage of the week is at 70 % or more, or no agent can be started on Fable, does your review stand
+alone; then, and only then, the orchestrator (not you) writes the row of `autobuild/FABLE_OWED.md` that round 3 of
+`autobuild/PLAN_REVIEW.md` gives.
 
 ## Out of scope
 

@@ -38,6 +38,8 @@ DECISIONS line below).
      `@erp/knowledge/playbooks` (`trade`: the segment, `version`, `document`: the published one with the valid
      overrides applied by `applyOverrides`, `overriddenSections`). A stored override that no longer validates is
      skipped (one bad row must neither be obeyed nor silence the AI), as the source's `loadPlaybookForBusiness`.
+     Any automation may call it (order 14), not the inbox only: exported from `knowledge/index.ts`, nothing of the inbox
+     in it; the caller gives the run's tenant and the segment, and checks the feature key.
 3. **Procedures** in `packages/api-contract/src/contract/knowledge.ts` (a member `playbook` of `knowledge`, meta
    `{ feature: 'knowledge.playbooks', scope: 'tenant', grant: 'customize' }`) and handlers in
    `packages/server/src/procedures/knowledge.ts` (the handler, not the store, reads the trade with
@@ -60,7 +62,9 @@ DECISIONS line below).
    runtime row `activeRuntime` reads in `reply/job.ts`, as TKNW2S01 did) call `playbookFor(tenantId, tradeSegment(settings.playbook.trade))`
    before the model is asked (no transaction open) and pass the same snapshot to `buildTurnPrompt(input, {
    playbook })` and to `guardReply` (`GuardContext.playbook`), so the prompt and the output guard see the same
-   price norms. Off, or null: the placeholder of `settings.playbook.trade`, exactly as today.
+   price norms. Off, or null: the placeholder of `settings.playbook.trade`, exactly as today. Switched off without a
+   deployment: one tenant by `overrides.setFeature`, all by `plans.setFeature` on each plan (staff); the next turn reads the row,
+   the stored overrides stay. A turn killed or run twice only reads here; each write is one `commitChange`, whole or not.
 5. **Isolation lists**: the three procedures' valid calls in
    `packages/server/test/isolation-inputs/knowledge.ts` ("Add an inbox channel", step 6, of `docs/HOWTO.md`), so
    K1 counts them and the billing-stage matrix calls them.
@@ -126,10 +130,9 @@ You did not see this work; it adds tenant procedures that write tenant rows unde
 (`docs/REQUIREMENTS.md` section 12; Opus at high). Check: feature, scope, grant and effect of each procedure;
 the tenant only from the request; writes only through `commitChange`; content checked before it is stored and
 again when read; only a published playbook reaches a prompt; the prompt and the guard get the same snapshot; the
-knowledge store imports nothing of `inbox/`. Flag as MUST any duplicate of code main already has (builder rule
+knowledge store imports nothing of `inbox/`, so any automation can read `playbookFor`. Flag as MUST any duplicate of code main already has (builder rule
 15), a segment store beside `playbook.trade` among them. Do not read `autobuild/reports/TKNW2S07.md` before you
-have formed your own findings. As your last change, append to the table of `autobuild/FABLE_OWED.md`:
-`| TKNW2 | TKNW2S07 | independent review of knowledge.playbook.* and the playbook in the reply prompt (tenant isolation, permissions) done on Opus at high; Fable second look owed | autobuild/reports/TKNW2S07.review.md |`
+have formed your own findings.
 
 ## Out of scope
 

@@ -18,7 +18,10 @@ Order: the cheap checks first, so a missing row fails in seconds, then the long 
    finding of the track is open at high; `git diff --name-status --diff-filter=D origin/main...HEAD -- .
    ':!autobuild/archive'` prints nothing (no other track's file deleted); each independent review happened:
    `autobuild/reports/<id>.review.md` exists and is not empty for TKNW2S01, S02, S06, S07, S08,
-   and `autobuild/FABLE_OWED.md` has the rows of TKNW2S01, S02, S06, S07, S08 and S08 (review).
+   and the whole-track Fable review is there (`autobuild/reports/TKNW2-fable.review.md`, not empty) or, only when
+   Fable could not run, its row `| TKNW2 | TKNW2S08 (review) |` in `autobuild/FABLE_OWED.md` (the orchestrator writes
+   it; TKNW2S01, S02, S06 and S07 have none). Neither there: do not write the row; say it first in your report under
+   `For the orchestrator:`, and go on.
 3. KK4: `pnpm test packages/server/test/inbox/ai/knowledge.test.ts` passes; the printed `KK4 reach`
    is at least 90 %. KK5: `pnpm test packages/server-admin/test/playbooks.test.ts` passes; the
    printed KK5 line says every fixture document passes and 0 money figures outside price norms.

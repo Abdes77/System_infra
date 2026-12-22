@@ -122,14 +122,13 @@ your report, then go on; nothing is raised or repaired for it.
 ## For the reviewer (independent review: tenant isolation)
 
 You did not see this work; this is the independent review of a change to tenant isolation
-(`docs/REQUIREMENTS.md` section 12; it would have run on Fable and runs on Opus at high). Check:
+(`docs/REQUIREMENTS.md` section 12; Opus at high). Check:
 `tenant_id` first in the primary key and `tenant_fn.protect`; no foreign key; the client role
 reaches the platform table only through the function, which answers the published row's version
 and document and nothing else; both definer rules; the checks match this brief; the restore kind.
 Flag as MUST any duplicate of a table or function main already has (builder rule 15). Leave K1 and
 K4 to the gate. Do not read `autobuild/reports/TKNW2S02.md` before you have formed your own
-findings. As your last change, append to the table of `autobuild/FABLE_OWED.md`:
-`| TKNW2 | TKNW2S02 | independent review of tenant.knowledge_playbook_overrides, platform.knowledge_playbooks and platform_api.knowledge_playbook_published (tenant isolation) done on Opus at high; Fable second look owed | autobuild/reports/TKNW2S02.review.md |`
+findings.
 
 ## Out of scope
 

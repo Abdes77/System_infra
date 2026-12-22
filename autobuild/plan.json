@@ -12,12 +12,12 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmLwnyxet4GLjQL6Qy",
   "requirements": {
-    "Q37.20": "Knowledge in replies: the inbox business block gets coreFacts and the engine the read-only tool look_up_facts({ question }) -> retrieveKnowledge for the turn's tenant (from the job, never the model); facts enter the prompt as data; TINB3's tests keep passing; KK4 in packages/server/test/inbox/ai/knowledge.test.ts",
+    "Q37.20": "Knowledge for every automation, the inbox first (owner, order 14): the general read-only tool look_up_facts({ question }) -> retrieveKnowledge in packages/server/src/knowledge/look-up.ts (tenant from the caller's run, never the model; call limit; facts as data; neutral defaults, the caller's wording as options); the inbox's business block gets coreFacts and its engine the tool with its own wording; TINB3's tests keep passing; KK4 in packages/server/test/inbox/ai/knowledge.test.ts, the look-up's own cases in packages/server/test/knowledge/look-up.test.ts",
     "Q37.21": "Tables: tenant 3710_knowledge_playbook_overrides; platform 3711_knowledge_playbooks with platform_api.knowledge_playbook_published(p_segment) (read); staff writes only from the staff side",
     "Q37.22": "Playbook documents in @erp/knowledge/playbooks (document, diff, sources, starter; TINB3's schema reused): schema, rules (money only in price norms, distinct sources), completeness, diff; tests ported",
     "Q37.23": "Staff generation and procedures staff.playbooks.list/.generate/.publish/.edit in the staff packages: one research conversation with web search as one runModelSteps call of the merged model adapter (T13C's task table, task knowledge.playbook), strict submit_playbook, document checks before a draft is stored, run by the staff worker; scripted model and recorded searches in tests",
     "Q37.24": "Tenant overrides knowledge.playbook.get/.override/.reset (grant customize, feature knowledge.playbooks), the segment from the inbox setting playbook.trade; the inbox's playbook block reads the published playbook with the overrides instead of the placeholders when present",
-    "Q37.25": "Isolation: look_up_facts never reads another tenant; overrides of A never reach B; a tenant cannot reach a staff procedure; generation runs only on the staff side as platform work",
+    "Q37.25": "Isolation: look_up_facts never reads another tenant, whichever automation gives it to a model; overrides of A never reach B; a tenant cannot reach a staff procedure; generation runs only on the staff side as platform work",
     "Q37.26": "No screen and no browser test; every ported file recorded in THIRD_PARTY.md; screens recorded in autobuild/UI_DEFERRED.md"
   },
   "kpis": [
@@ -92,12 +92,12 @@
   "steps": [
     {
       "id": "TKNW2S01",
-      "title": "Knowledge in replies: core facts in the business block, the tool look_up_facts",
+      "title": "The fact look-up for every automation (look_up_facts) in the knowledge module; core facts and the tool in the inbox's replies as its first caller",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Changes the reply prompt, the tool set and the output guard of the existing engine and must keep TINB3's tests and the prompt-as-data boundary intact; opus at high, with the independent isolation review on opus at high (Fable owed) because the tool reads tenant data. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): a written spec inside one package (packages/server) with named tests, and most of it is written in the patch already in the tree, so sonnet at medium; the tool reads tenant data, so its independent isolation review is opus at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [],
       "covers": [
         "Q37.20",
@@ -105,7 +105,9 @@
       ],
       "checks": [
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S01.md",
-        "grep -q 'TKNW2S01: reuse existing reply engine' docs/DECISIONS.md && grep -q 'TKNW2S01: reuse existing coreFacts and retrieveKnowledge' docs/DECISIONS.md",
+        "grep -q 'TKNW2S01: owner, order 14' docs/DECISIONS.md && grep -q 'TKNW2S01: reuse existing reply engine' docs/DECISIONS.md && grep -q 'TKNW2S01: reuse existing coreFacts and retrieveKnowledge' docs/DECISIONS.md",
+        "! grep -rnE \"from '[^']*inbox\" packages/server/src/knowledge packages/server/src/ai && ! grep -niE 'inbox|customer|reply' packages/server/src/knowledge/look-up.ts && ! grep -rnE 'function (factsBlock|lookUpFactsTool|dataText|dataLine)' packages/server/src/inbox",
+        "grep -q 'lookUpFactsTool' docs/HOWTO.md && grep -q 'look-up.ts' packages/server/src/knowledge/index.ts && test -s packages/server/test/knowledge/look-up.test.ts",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -118,7 +120,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "pnpm test packages/server/test/inbox/ai packages/server/test/knowledge/retrieve.test.ts"
+        "pnpm test packages/server/test/inbox/ai packages/server/test/knowledge"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -144,7 +146,16 @@
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
         "packages/knowledge",
-        "packages/server/src/knowledge",
+        "packages/server/src/knowledge/crawl-job.ts",
+        "packages/server/src/knowledge/crawl.ts",
+        "packages/server/src/knowledge/errors.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/server/src/knowledge/items.ts",
+        "packages/server/src/knowledge/jobs.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/knowledge/retrieve.ts",
+        "packages/server/src/knowledge/site.ts",
+        "packages/server/src/knowledge/sources.ts",
         "packages/server/src/adapters",
         "packages/server/test/inbox/ai/conversations.ts",
         "packages/server/test/inbox/ai/fixtures.ts",
@@ -179,7 +190,21 @@
         "packages/server/test/inbox/send",
         "packages/server/test/inbox/support.ts",
         "packages/server/test/inbox/sweep.test.ts",
-        "packages/server/src/ai"
+        "packages/server/src/ai/block-catalogue.json",
+        "packages/server/src/ai/builder-help.ts",
+        "packages/server/src/ai/prices.ts",
+        "packages/server/src/ai/route.ts",
+        "packages/server/src/ai/tasks.ts",
+        "packages/server/src/ai/usage.ts",
+        "packages/server/test/knowledge/crawl.test.ts",
+        "packages/server/test/knowledge/extract.test.ts",
+        "packages/server/test/knowledge/items.test.ts",
+        "packages/server/test/knowledge/model.test.ts",
+        "packages/server/test/knowledge/retrieval-set.ts",
+        "packages/server/test/knowledge/retrieve.test.ts",
+        "packages/server/test/knowledge/site.ts",
+        "packages/server/test/knowledge/sources.test.ts",
+        "packages/server/test/knowledge/support.ts"
       ],
       "review": {
         "model": "opus",
@@ -193,8 +218,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Two tables whose shapes, checks and function are fixed in the brief on the pattern of TSET's 3790/3791; opus at medium builds them, and the independent isolation review on opus at high (Fable owed) plus K1, K4 and the client-role contract tests catch what it misses. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "effort": "high",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): a step on the database (two tables and a definer function) is opus at high; independent isolation review on opus at high, with K1, K4 and the client-role contract tests. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [],
       "covers": [
         "Q37.21"
@@ -263,8 +288,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "A port of pure code plus a move of TINB3's schema behind re-exports; the ported tests, the unchanged inbox tests and fingerprint, and an opus review at medium catch what opus at medium would get wrong. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "effort": "high",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): a move and a port across two packages (packages/knowledge, packages/server) is opus at high; every step review is opus at high, with the ported tests, the unchanged inbox tests and the fingerprint as checks. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [],
       "covers": [
         "Q37.22"
@@ -345,7 +370,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true
     },
@@ -356,7 +381,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Ports the source's prompts, tool and checks onto one runModelSteps call of main's adapter (T13C, T13E), adding only the task row and the provider's web search tool; opus at high, KK5 and the strict-subset test as checks with every other AI and inbox test protected, and an opus review at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): across two packages (packages/server, packages/server-admin) on one runModelSteps call of main's adapter, so opus at high; KK5 and the strict-subset test are checks, every other AI and inbox test is protected; review opus at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S03"
       ],
@@ -433,7 +458,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A leased work row with a version allocated under races and a loop (main's startFleetTicks) whose lease must outlive a minutes-long model call and which must stay off without a key; opus at high with database tests for every race and an opus review at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): concurrency on the database (a leased work row, versions allocated under races, a lease that must outlive a minutes-long call), so opus at high; database tests for every race; review opus at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S02",
         "TKNW2S05"
@@ -508,8 +533,8 @@
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Four staff procedures on the exact pattern of TSET's staff.settingPresets with existing permissions; opus at medium builds them and the independent permissions review on opus at high (Fable owed) plus the staff matrix tests catch the rest. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "effort": "high",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): across two packages (packages/api-contract-admin, packages/server-admin) and staff permissions, so opus at high; independent permissions review on opus at high, with the staff matrix tests. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S05b"
       ],
@@ -577,7 +602,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Three tenant procedures, a store and the reply engine's read of the playbook, with the segment taken from the inbox's existing trade setting; opus at high, and the independent review on opus at high (owner rule) because they write tenant rows under a grant. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): across packages (config, api-contract, server) with tenant rows written under a grant, so opus at high; independent review on opus at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S01",
         "TKNW2S02",
@@ -672,7 +697,9 @@
         "packages/server/test/inbox/records.test.ts",
         "packages/server/test/inbox/send",
         "packages/server/test/inbox/support.ts",
-        "packages/server/test/inbox/sweep.test.ts"
+        "packages/server/test/inbox/sweep.test.ts",
+        "packages/server/src/knowledge/look-up.ts",
+        "packages/server/test/knowledge/look-up.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -682,12 +709,12 @@
     },
     {
       "id": "TKNW2S08",
-      "title": "Hardening: the attack cases of Q37.25 and the independent whole-track review",
+      "title": "Hardening: the attack cases of Q37.25, the general look-up included, and the independent whole-track review",
       "milestone": "M3",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding what the earlier steps missed across the tool, the tables, both APIs and the tick is judgment work; its reviewer is the independent whole-track review on opus at high (Fable owed) that the rules require before the merge. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): attack cases and repairs across the track's packages, so opus at high; its reviewer is the independent whole-track review on opus at high, and the orchestrator adds the one required Fable review at high (autobuild/PLAN_REVIEW.md round 3), which the plan cannot name because builds would then climb to Fable. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S06",
         "TKNW2S07"
@@ -697,7 +724,7 @@
       ],
       "checks": [
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S08.md",
-        "test $(grep -cE \"TKNW2 attack [0-9]+:\" packages/server/test/isolation/knowledge-playbooks.test.ts) -ge 12",
+        "test $(grep -cE \"TKNW2 attack [0-9]+:\" packages/server/test/isolation/knowledge-playbooks.test.ts) -ge 13",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -770,7 +797,8 @@
         "packages/server-admin/test/playbooks.test.ts",
         "packages/server-admin/test/playbooks/work.test.ts",
         "packages/db/migrations/tenant/3710_knowledge_playbook_overrides.sql",
-        "packages/db/migrations/platform/3711_knowledge_playbooks.sql"
+        "packages/db/migrations/platform/3711_knowledge_playbooks.sql",
+        "packages/server/test/knowledge"
       ],
       "review": {
         "model": "opus",
@@ -783,9 +811,9 @@
       "title": "Acceptance: accept suites (verify, e2e, selftest, frozen, e2e gate, K1, K2, K4), K3-K7, KK4, KK5, e2e untouched",
       "milestone": "M4",
       "kind": "accept",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "medium",
-      "why": "Runs every measurement once and records the readings, repairing nothing of the track's protected code; skip_verify because the accept run includes verify; opus at medium (spec) with an opus review at medium that compares the readings with the targets without running them again.",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): runs named measurements by a written brief, writes the readings and no product code, so sonnet at medium; review opus at high compares the readings with the targets without running them again; skip_verify because the accept run includes verify.",
       "depends_on": [
         "TKNW2S08"
       ],
@@ -803,10 +831,10 @@
         "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
         "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive')\"",
         "node tools/checks/findings.mjs --schema",
-        "for i in 01 02 06 07 08; do test -s autobuild/reports/TKNW2S$i.review.md && grep -qF \"| TKNW2 | TKNW2S$i |\" autobuild/FABLE_OWED.md || { echo \"missing review or FABLE_OWED row of TKNW2S$i\"; exit 1; }; done; grep -qF '| TKNW2 | TKNW2S08 (review) |' autobuild/FABLE_OWED.md",
+        "for i in 01 02 06 07 08; do test -s autobuild/reports/TKNW2S$i.review.md || { echo \"missing review of TKNW2S$i\"; exit 1; }; done; test -s autobuild/reports/TKNW2-fable.review.md || grep -qF '| TKNW2 | TKNW2S08 (review) |' autobuild/FABLE_OWED.md || { echo 'neither the Fable review of the track nor its FABLE_OWED row (PLAN_REVIEW.md round 3)'; exit 1; }",
         "grep -q 'TKNW2S09' docs/KPI_LOG.md && grep -q 'TKNW2-KK4' docs/KPI_LOG.md && grep -q 'TKNW2-KK5' docs/KPI_LOG.md",
         "node tools/checks/frozen.mjs --reviewed",
-        "pnpm test packages/server/test/inbox/ai/knowledge.test.ts packages/server-admin/test/playbooks.test.ts",
+        "pnpm test packages/server/test/inbox/ai/knowledge.test.ts packages/server/test/knowledge/look-up.test.ts packages/server-admin/test/playbooks.test.ts",
         {
           "cmd": "K4_STEP=TKNW2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
           "timeout_s": 5400
@@ -876,11 +904,13 @@
         "packages/server/test/inbox/ai/knowledge.test.ts",
         "packages/server/test/inbox/ai/knowledge-set.ts",
         "packages/server-admin/test/playbooks.test.ts",
-        "packages/server-admin/test/playbooks/work.test.ts"
+        "packages/server-admin/test/playbooks/work.test.ts",
+        "packages/server/src/ai",
+        "packages/server/test/knowledge"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true
     },
@@ -891,7 +921,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections in shared documents from code and reports that exist, the two screen rows and a check of the THIRD_PARTY rows; sonnet at medium (spec) with an opus review at medium and greps that the sections exist and nothing was deleted. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): added sections in shared documents from code and reports that exist, by a written brief with greps, so sonnet at medium; review opus at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S09"
       ],
@@ -950,7 +980,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true
     }

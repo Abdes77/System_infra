@@ -37,7 +37,8 @@ tick (`fleet/rollouts/`) or the admin cron route. No job is defined.
    - `finishDraft` (status `draft`, the document and the cited sources, `tokens` added) and
      `failGeneration(code)`, each guarded by the lease it holds, so a holder whose lease was lost
      writes nothing. A lost lease means the generation starts again from its brief; after 3
-     attempts the row fails `playbook_model_failed`.
+     attempts the row fails `playbook_model_failed`, also when the process died in the third: an expired
+     lease with 3 attempts is failed by the next pass, never claimed a fourth time and never left waiting.
    - `saveEdited({ segment, document, basedOn, staffId })` for TKNW2S06: a new `draft` row
      (`origin 'edited'`, version allocated the same way), the document checked by
      `parsePlaybookDocument` first. Reads for TKNW2S06: the segments with their published version,
@@ -54,7 +55,9 @@ tick (`fleet/rollouts/`) or the admin cron route. No job is defined.
    `callTimeoutMs + 60_000` is refused with an error (a programming error, never read from a variable).
    It logs codes and counts only, never document text, and touches no tenant table. Exported from
    `packages/server-admin/src/index.ts`; `apps/admin/server/worker.ts` adds it to its list of loops, so
-   `FLEET_TICKS=off` turns it off with the others; no new variable.
+   `FLEET_TICKS=off` and a restart of the worker (no new build) turn it off with the others; no new variable.
+   Open rows then wait and go on when it is on again. It works for no tenant, so nothing is switched off per
+   tenant here: what a tenant reads hangs on `knowledge.playbooks` (TKNW2S07).
    **A missing key never stops the worker** (`autobuild/COORDINATION.md` section 7): without a model
    (`stepsModelReady()` false) the runner makes no model call, writes one line at start (`playbook
    research is off: ANTHROPIC_API_KEY or AI_MODEL is not set`) and ends a waiting row
@@ -72,7 +75,7 @@ tick (`fleet/rollouts/`) or the admin cron route. No job is defined.
    second open for the segment refused while one generates, a fourth at once refused busy; two
    parallel `openGeneration` and `saveEdited` calls get distinct versions; two parallel claims take
    one row once; an expired lease is taken over and the stale holder writes nothing; a thrown call
-   counts an attempt and the third fails the row; the runner refuses `leaseMs < callTimeoutMs +
+   counts an attempt and the third fails the row, as does a lease that ran out in the third; the runner refuses `leaseMs < callTimeoutMs +
    60_000`; `runFleetTick` and `runRolloutTick` with a generating row present leave it untouched; without
    `ANTHROPIC_API_KEY` or `AI_MODEL` the runner starts, says it is off once, asks no model and ends the
    row `playbook_search_unavailable`; `stop()` aborts a running call; `saveEdited` refuses a money figure
