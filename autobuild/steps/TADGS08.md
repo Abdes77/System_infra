@@ -109,6 +109,7 @@ The landing address keeps its tracking parameters apart, so that the marker find
 
 ## From earlier reviews
 
+- The fixtures of TADGS03c win over this brief: an image of a shape the kind does not take is `ad_not_complete`, not `not_supported`; the phone number is sent in national form beside `countryCode`. See `autobuild/reports/TADGS03c.md`.
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 
 ## Done when

@@ -101,6 +101,7 @@ and a phone number to the campaign.
 
 ## From earlier reviews
 
+- The fixtures of TADGS03c win over this brief: an image of a shape the kind does not take is `ad_not_complete`; `linkCampaignAssets` with a Demand Gen campaign id is a refusal, not a `TypeError`; with the lead form alone it has no `partialFailure`. See `autobuild/reports/TADGS03c.md`.
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 
 ## Done when

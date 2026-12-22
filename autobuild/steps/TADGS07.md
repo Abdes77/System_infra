@@ -113,6 +113,8 @@ safe, is refused with a reason before anything is sent. This request decides wha
 
 ## From earlier reviews
 
+- Decided by the orchestrator: while OP6 (`userInterest` on a Demand Gen ad group) is unconfirmed, `createCampaign` refuses `interest` targets on Demand Gen too, `target_not_supported`, so that no paused campaign is left whose ad group is then refused. If a TADGS03c fixture says otherwise, the fixture is corrected and named in the report. Write one line in `docs/DECISIONS.md`.
+- The fixtures of TADGS03c win over this brief: a gender limit also excludes people of unknown gender (see "Later briefs" in `autobuild/reports/TADGS03c.md`). No input leads to `gender_not_supported`, so it needs no code path.
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 
 ## Done when
