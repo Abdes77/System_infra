@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:16:21Z",
   "runner": "01LiNex2pyKuECfmqtrWKvp9",
   "lean": true,
-  "current": {
-    "id": "TADGS15c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7a6764142953ade8479bc4e4ebcb2259080d859e",
-    "issued": false,
-    "issued_at": "2026-12-22T18:59:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADGS01a": {
       "status": "done",
@@ -196,8 +187,12 @@
       "attempts": 0
     },
     "TADGS15c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T20:16:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

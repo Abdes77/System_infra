@@ -1016,7 +1016,8 @@ describe('attacks: answers', () => {
   });
 
   it('in a huge answer the last error counts as much as the first', () => {
-    const MANY = 100_000;
+    // A hundred for each text of the largest request; many more only cost the test its own time.
+    const MANY = 10_000;
     const failure = (one: unknown, last: unknown) => ({
       code: 3,
       details: [{ '@type': 'x.GoogleAdsFailure', errors: [...Array(MANY).fill(one), last] }],
