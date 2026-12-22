@@ -408,7 +408,10 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
 - **Keep `main` whole.** After every merge, `main`'s own `verify` check must be green. If it is
   red, the next thing that runs is a repair track.
 - **Check-in.** A scheduled task fires into the chain session every hour. On a check-in:
-  `git pull --no-rebase`, `node autobuild/tracks.mjs`. For a running track with no commit for
+  `git pull --no-rebase`, `git fetch origin main`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  `node autobuild/tracks.mjs`. For a running track with no commit for
   three hours, or whose session is idle with a failed last turn (`get_session`):
   look at its session (`get_session`, `list_events` with kinds `["result"]`); send it one
   message asking it to continue from `autobuild/CHAIN.md`; if it is dead, start a new session
