@@ -5466,3 +5466,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS02: a city with a special category throws: Meta wants a 25 km radius, which a city place does not have.
 - TADFS02: the shop is opted out on the creative, not on the ad set (departs from Q41.718): the plan settled it after reading Meta's pages.
 - TADFS02: a lead form's open question has the constant label `Message`: the contract carries no label for it.
+- TADFS03a: 22 other IANA names of places Meta has under one name only (Europe/Kyiv, Asia/Saigon and like) get that name's number; names of a region or country (US/Eastern, Japan) and of merged neighbour places stay null: a zone cannot be corrected at Meta, so only a plain renaming is followed.
+- TADFS03a: `digitsOf` also answers for currencies Meta does not list when the table of `packages/money` holds them (KWD 3); any other code Meta does not list gives null: 2 is never guessed.
+- TADFS03a: the fixture runner is strict where the brief is silent: header names must be in lower case, a member that is undefined in an answer is a difference, a JSON member named twice, an unknown member of a fixture and a fragment fail, and the KAD14 percentage is rounded down so that 100 % means all.

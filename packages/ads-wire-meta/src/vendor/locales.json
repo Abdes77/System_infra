@@ -1,0 +1,12 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/multi-language-ads",
+  "read": "2026-12-22",
+  "note": "No page of Meta holds the whole list (GET /search?type=adlocale gives it), so this one is short on purpose: only numbers that stand on a page. The page above has 6 English (US), 24 English (UK), and 9 with 44 together under the label \"french\", without saying which is which. 5 for German stands on https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/advanced-targeting. Left out: 51, English (Upside Down), a joke language. A language that is not here has no known number.",
+  "entries": {
+    "de": [5],
+    "en": [6, 24],
+    "en-gb": [24],
+    "en-us": [6],
+    "fr": [9, 44]
+  }
+}
