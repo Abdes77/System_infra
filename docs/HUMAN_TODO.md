@@ -1118,6 +1118,10 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, listConversions: what `/crm/list/` and `/offline/get/` answer for an account without event sets (an empty list and `null` are read as none; an answer without the list is an error).
 - TADT-5, createConversion: which code TikTok answers for a name that exists already.
 - TADT-5, sendResults: how old an event may be (no page names an age; results over 28 days old are not sent), whether 20001 (partially successful) ever comes and whether it then names the events, and whether an event named `won` in a CRM event set can be chosen for optimisation (its pages disagree on standard events there).
+- TADT-5, manager.createAccount: whether a new account starts with a monthly spending limit or with none (TikTok's pages disagree; read `budget_mode` and `budget` of the account in `/advertiser/balance/get/`), what Business Centers of type `NORMAL` and `SELF_SERVICE` do with `qualification_info`, and which code an exhausted quota has.
+- TADT-5, manager.findAccounts: how the keyword matches (whole words, parts, brackets), and how many seconds after its creation an account shows.
+- TADT-5, manager.readBalance: whether searching for the account id brings exactly that account, how soon a transfer shows in `account_balance`, whether a `NON_SHARED` portfolio still states the account's own balance, and what `total_page` is for an empty list.
+- TADT-5, manager.moveBalance: with the smallest amount TikTok takes, once in and once back: whether `request_id` is accepted as a decimal number of 31 bits, whether TikTok refuses or ignores it without its approval, whether a repeat answers 40050, how a `RECHARGE` names its two sides in `transaction_infos`, and the codes for too little money in the Business Center and for less than the smallest amount.
 
 ## Part 40: switching in (imports)
 

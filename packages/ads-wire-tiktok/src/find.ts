@@ -17,7 +17,7 @@ const STAGES = { found: ['whole'] } as const;
 const pageOf = (cursor: string | null): number =>
   cursor === null ? 1 : checkPage(readCursor(cursor, STAGES).values[0]);
 
-function checkMarker(marker: string): string {
+export function checkMarker(marker: string): string {
   if (typeof marker !== 'string' || marker.trim() === '') refuse('marker_missing', 'marker');
   return marker;
 }

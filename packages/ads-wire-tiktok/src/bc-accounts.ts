@@ -3,6 +3,7 @@
 // named here are read, and nothing else leaves this file.
 import { at, idAt, textAt } from './answer.ts';
 import { missing } from './errors.ts';
+import { holds } from './find.ts';
 import { checkPage, readRows } from './paging.ts';
 import { checkId, refuse } from './refuse.ts';
 import { get } from './request.ts';
@@ -51,7 +52,8 @@ export function buildBcAccounts(
 
 /**
  * How TikTok matches a keyword is not documented, so with one only the rows stay whose name holds
- * exactly that text. Who searched for an id reads with null and compares the ids.
+ * exactly that text, and not as a part of a longer word. Who searched for an id reads with null
+ * and compares the ids.
  */
 export function parseBcAccounts(
   _ctx: WireContext,
@@ -72,7 +74,7 @@ export function parseBcAccounts(
     if (name === undefined) return { ok: false, error: missing('advertiser_name') };
     if (!currency) return { ok: false, error: missing('currency') };
     if (!timeZone) return { ok: false, error: missing('timezone') };
-    if (keyword !== null && !name.includes(keyword)) continue;
+    if (keyword !== null && !holds(name, keyword)) continue;
     const usable = at(row, 'advertiser_status') === 'SHOW_ACCOUNT_STATUS_APPROVED';
     rows.push({
       account: {

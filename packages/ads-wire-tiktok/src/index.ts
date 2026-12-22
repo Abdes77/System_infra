@@ -14,8 +14,8 @@ import { listIdentities } from './identities.ts';
 import { listLeadForms } from './lead-forms.ts';
 import { leadHook } from './lead-hook.ts';
 import { listLeads } from './leads.ts';
+import { createAccount, findAccounts, moveBalance, readBalance } from './manager.ts';
 import { uploadImage, uploadVideo, videoState } from './media.ts';
-import { notBuilt } from './not-built.ts';
 import { getObject, listObjects } from './objects.ts';
 import { MAX_RESULTS, sendResults } from './results.ts';
 import type { AdsWire } from './wire.ts';
@@ -56,12 +56,7 @@ export const wire: AdsWire = {
     createConversion,
     sendResults,
   },
-  manager: {
-    createAccount: notBuilt('manager.createAccount'),
-    findAccounts: notBuilt('manager.findAccounts'),
-    readBalance: notBuilt('manager.readBalance'),
-    moveBalance: notBuilt('manager.moveBalance'),
-  },
+  manager: { createAccount, findAccounts, readBalance, moveBalance },
   leadHook,
   accountOf,
 };
