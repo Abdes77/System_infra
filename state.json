@@ -3,8 +3,8 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-22T21:34:40.207Z",
-   "slots": 10,
+   "beat": "2026-12-22T21:36:39.902Z",
+   "slots": 14,
    "read": 17
   },
   "b": {
@@ -148,11 +148,6 @@
    "chain": "e",
    "at": "2026-12-22T14:06:48.285Z",
    "session": "session_01LiNex1EhHMYJobptab1jmU"
-  },
-  "TADL": {
-   "chain": "e",
-   "at": "2026-12-22T14:06:50.759Z",
-   "session": "session_01LiNex3cw3y2ucirpZDiMUS"
   },
   "T12F": {
    "chain": "b",
@@ -419,14 +414,6 @@
  },
  "lane": [
   {
-   "pr": 116,
-   "track": "TADL",
-   "branch": "claude/final-build-tadl",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-22T15:51:29.975Z"
-  },
-  {
    "pr": 115,
    "what": "repair of main's red verify (board selftest); rules of the board in each check-in",
    "branch": "claude/adoring-mendel-vby2j0",
@@ -476,7 +463,7 @@
    "at": "2026-12-22T21:33:05.981Z"
   }
  ],
- "laneHeadSince": "2026-12-22T21:10:59.780Z",
+ "laneHeadSince": "2026-12-22T21:36:39.902Z",
  "orders": [
   {
    "n": 1,

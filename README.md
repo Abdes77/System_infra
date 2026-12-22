@@ -24,13 +24,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 116, TADL, chain e. Deploy: nothing
-2. Pull request 115, repair of main's red verify (board selftest); rules of the board in each check-in, chain owner. Deploy: nothing
-3. Pull request 117, TADT, chain e. Deploy: nothing
-4. Pull request 119, repository clean-up (documents only), order 12, chain owner. Deploy: nothing
-5. Pull request 120, chain A: K1 names failed cases, finding of order 9, CHAIN.md tidied (order 13), chain a. Deploy: nothing
-6. Pull request 121, The owner's plan of 22 December 2026 (documents and catalog, no code), chain owner. Deploy: nothing
-7. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+1. Pull request 115, repair of main's red verify (board selftest); rules of the board in each check-in, chain owner. Deploy: nothing
+2. Pull request 117, TADT, chain e. Deploy: nothing
+3. Pull request 119, repository clean-up (documents only), order 12, chain owner. Deploy: nothing
+4. Pull request 120, chain A: K1 names failed cases, finding of order 9, CHAIN.md tidied (order 13), chain a. Deploy: nothing
+5. Pull request 121, The owner's plan of 22 December 2026 (documents and catalog, no code), chain owner. Deploy: nothing
+6. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -55,7 +54,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADG: chain e, since 2026-12-22T14:06Z
 - TADH: chain e, since 2026-12-22T14:06Z
 - TADK: chain e, since 2026-12-22T14:07Z
-- TADL: chain e, since 2026-12-22T14:06Z
 - TADT: chain e, since 2026-12-22T14:06Z
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain e, since 2026-12-22T14:06Z
@@ -97,7 +95,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 17; 10 places
 - c: last heard from 2026-12-22T21:25Z, orders read 17 of 17; 14 places
 - d: last heard from 2026-12-22T21:33Z, orders read 17 of 17; 14 places
-- e: last heard from 2026-12-22T21:34Z, orders read 17 of 17; 10 places
+- e: last heard from 2026-12-22T21:36Z, orders read 17 of 17; 14 places
 
 ## Held by the owner
 
