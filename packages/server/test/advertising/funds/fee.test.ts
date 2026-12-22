@@ -4,6 +4,7 @@ import {
   AUDIT_LOG_SOURCE,
   ForbiddenError,
   getTenantDb,
+  OUTBOX_SOURCE,
   type PlatformApi,
   platformApi,
 } from '@erp/db';
@@ -133,6 +134,18 @@ describe('fee: resolving', () => {
       detail: { changes: { feeBp: [before, after] } },
     });
     expect(await auditOf(tenantId)).toEqual([row(first, null, 0), row(second, 0, null)]);
+    // The event names what changed, never the percentage.
+    const events = await db.read((tx) =>
+      tx.query(
+        `select o.payload from ${OUTBOX_SOURCE} o
+          where o.tenant_id = $1::uuid and o.topic = 'advertising.funds.updated'`,
+        [tenantId],
+      ),
+    );
+    expect(events).toEqual([
+      { payload: { what: 'fee_override' } },
+      { payload: { what: 'fee_override' } },
+    ]);
   });
 
   it('an override by a user, or with a bad number, is refused and writes nothing', async () => {

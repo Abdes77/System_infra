@@ -110,6 +110,34 @@ describe('advertisingFunds.fees', () => {
     expect(await staffAudit(`plan:${planKey}`)).toEqual([row(1500), row(10_000)]);
   });
 
+  it('keeps who set a plan’s fee last', async () => {
+    const planKey = await newPlan();
+    await ok('setPlan', { planKey, feeBp: 1500 });
+    const second = await signInStaff('owner');
+    await ok('setPlan', { planKey, feeBp: 1400 }, second);
+    expect(await feeRows(planKey)).toEqual([{ fee_bp: 1400, set_by: second.staffId }]);
+  });
+
+  it('a plan’s fee and its staff audit row are one transaction', async () => {
+    const planKey = await newPlan();
+    let inside: unknown;
+    const app = adminTestApp({
+      session: { staffId: owner.staffId, roleKey: 'owner', secondFactor: true },
+      audit: async (_entry, conn) => {
+        inside = await conn?.query('select fee_bp from platform.ads_fees where plan_key = $1', [
+          planKey,
+        ]);
+        throw new Error('the audit row cannot be written');
+      },
+      reportError: () => {},
+    });
+    const res = await app.call('advertisingFunds.fees.setPlan', { planKey, feeBp: 1500 });
+    expect(res.status).toBe(500);
+    // The writer was given the transaction of the change, and the change went with it.
+    expect(inside).toEqual([{ fee_bp: 1500 }]);
+    expect(await feeRows(planKey)).toEqual([]);
+  });
+
   it('gives one tenant its own fee, 0 too, and takes it back, with both audit rows', async () => {
     const planKey = await newPlan();
     const { tenantId } = await createTestTenant({ planKey });
