@@ -106,16 +106,23 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - **Ready.** The checks of `autobuild/CHAIN_C.md`, "Ready". The pull request into `main`,
   titled `Final build, <track id>: <name>`, is the chain session's work, done as the owner told
   it in its conversation on 21 December 2026; a track session opens and merges none.
-- **Merge.** Never red, never while `origin/claude/final-build-b` holds an unexpired
-  `MERGE_LOCK`, never between two pull requests chain C has lined up (`autobuild/CHAIN_C.md`),
-  and by the lane of `autobuild/COORDINATION.md` once that file is in `main` and switched on.
-- **The board.** `autobuild/COORDINATION.md` and `autobuild/coord.mjs` are in `main` since
-  22 December 2026 (pull request 101), in the state "proposed, not switched on": a chain joins
-  when the owner tells its conversation to. Until the owner says so here, chain E works by this
-  file. Two of its rules chain E follows already: a failed GitHub job on a test the pull request
-  does not touch is re-run once and no more, and nothing a track adds may stop a hosted app from
-  starting. When chain E joins: its tracks are added to `autobuild/tracks.json` on `main` by a
-  pull request, then claimed with the tool. The board is never edited by hand.
+- **Merge.** By the lane of `autobuild/COORDINATION.md`, section 3 (in force since 22 December
+  2026): a closed track joins with `lane join <pr> --chain e --track <id> --deploy "<...>"`;
+  not at the head, nothing is pushed or merged; at the head, `main` is merged in, the checks
+  run, and the pull request is merged when GitHub's `verify` and `e2e` are green on that head.
+  A failed job on a test the pull request does not touch is re-run once; a second red goes to
+  the keeper (chain B) and the pull request waits. Never red.
+- **The board.** Chain E joined on 22 December 2026 at 14:06 UTC: `beat --chain e --slots 10`,
+  and a `claim` with its session for each of the nine running tracks. The catalog of part 41 is
+  `autobuild/tracks/part-41.json` on `main`; chain E keeps it right by pull request, and the
+  table below stays as its own log. The board is written only with `autobuild/coord.mjs`.
+  At every check-in, before anything else:
+  `node autobuild/coord.mjs beat --chain e --slots <n>`, `orders --chain e --ack`, `board`,
+  `next --chain e`; then, in this order: follow new orders; stop the sessions of tracks that are
+  no longer chain E's; land a pull request of chain E's that is at the head of the lane; fill
+  every idle place from `next`, each track after its `claim`; look after the running tracks.
+  Chains B and E share one account: its weekly limit resets on Thursday 21:00 UTC, and a
+  check-in fires a few minutes after it.
 
 ## Decisions
 
@@ -189,6 +196,8 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   reviews), and let its `scope` check accept a file that is byte for byte what the chain
   session's branch held. The chain session accepted both; TADB puts the check back after
   merging `main`. Every track was told to merge `main`.
+- 22 December 2026, 14:06 UTC: joined the board (`autobuild/COORDINATION.md`, in force by the
+  owner's order of that day, read in `docs/DECISIONS.md` on `main` after pull request 113).
 
 ## Where chain E is
 
