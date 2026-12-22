@@ -1435,6 +1435,19 @@
     "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
   },
   {
+    "id": "twice-runs-last",
+    "about": "The first delivery takes the last run of the month; the second is not counted as over the limit.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 1
+    },
+    "deliveries": 2,
+    "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
     "id": "twice-two-workflows",
     "about": "One run for each workflow, not two.",
     "event": {
