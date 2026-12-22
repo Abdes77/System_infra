@@ -208,6 +208,54 @@ describe('the order of lines', () => {
     ]);
   });
 
+  it('numbered lists from right to left in two columns stay with their marks', () => {
+    const words = 'كلمات في سطر من النص';
+    const list = (x: number, from: number, mark: (n: number) => string) =>
+      Array.from({ length: 6 }, (_, i) => [
+        run(words, x, 100 + 12 * i),
+        run(mark(from + i), x + 130, 100 + 12 * i),
+      ]).flat();
+    const numbered = (sign: string) => names('', 12).map((n) => `${n}${sign} ${words}`);
+    const dots = (n: number) => `.${n}`;
+    const brackets = (n: number) => `(${n}`;
+    expect(texts([...list(50, 7, dots), ...list(320, 1, dots)])).toEqual(numbered('.'));
+    expect(texts([...list(50, 7, brackets), ...list(320, 1, brackets)])).toEqual(numbered(')'));
+  });
+
+  it('headings of their own stay with their columns, also with a wide gap under them', () => {
+    const columns = [...prose('A', 6, 50), ...prose('B', 6, 320)];
+    const [as, bs] = [names('A', 6), names('B', 6)];
+    const heads = [run('Delivery', 50, 70, 15), run('Returns', 320, 70, 15)];
+    expect(firsts([...heads, ...columns])).toEqual(['Delivery', ...as, 'Returns', ...bs]);
+    // In the middle of their columns, under a line of the page.
+    const middle = [run('Shop', 50, 30), run('Delivery', 80, 70, 15), run('Returns', 354, 70, 15)];
+    expect(firsts([...middle, ...columns])).toEqual(['Shop', 'Delivery', ...as, 'Returns', ...bs]);
+    // From right to left they end where their columns do.
+    const words = 'كلمات في سطر من النص';
+    const right = [...prose('A', 6, 50, 100, words), ...prose('B', 6, 320, 100, words)];
+    const [one, two] = [run('تسليم', 402, 70, 15), run('إرجاع', 132, 70, 15)];
+    expect(firsts([one, two, ...right])).toEqual([one.text, ...bs, two.text, ...as]);
+    // A large line of the page with a part at each side is none of them.
+    const title = [run('Harbour', 50, 70, 15), run('2026', 510, 70, 15)];
+    expect(firsts([...title, ...columns])).toEqual(['Harbour 2026', ...as, ...bs]);
+  });
+
+  it('scripts written without spaces: columns of prose are read as such, a table is not', () => {
+    const two = (left: string[], right: string[]) => [
+      ...left.map((text, i) => run(text, 50, 100 + 12 * i)),
+      ...right.map((text, i) => run(text, 320, 100 + 12 * i)),
+    ];
+    const thai = ['ร้านของเราขายสายยาง', 'รดน้ำต้นไม้และสีทาบ้าน', 'สำหรับทุกฤดูกาลและให้เช่า'];
+    const left = [...thai, ...thai].map((text) => `ก${text}`);
+    const right = [...thai, ...thai].map((text) => `ข${text}`);
+    expect(texts(two(left, right))).toEqual([...left, ...right]);
+    const chinese = Array.from({ length: 6 }, (_, i) => `${i}本店出售花园软管锤子和油漆`);
+    expect(texts(two(chinese, chinese))).toEqual([...chinese, ...chinese]);
+    const goods = ['花园软管', '羊角锤子', '油漆刷子', '不锈钢钉', '木工锯条'];
+    const places = ['存放仓库', '门市陈列', '接受预订', '下周到货', '暂时缺货'];
+    expect(texts(two(goods, places))).toEqual(goods.map((one, i) => `${one} ${places[i]}`));
+  });
+
   it('text that is turned on the page comes last, each run as a line', () => {
     const turned = { ...run('Printed in 2026', 20, 100), baseline: 200 };
     turned.box = { x0: 20, y0: 100, x1: 30, y1: 200 };

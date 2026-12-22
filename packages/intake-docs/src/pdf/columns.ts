@@ -21,6 +21,10 @@ export const LINE_RULES = Object.freeze({
   /** Prose: half of its lines have so many words or more, and fill this part of the column. */
   proseWords: 3,
   proseFill: 0.6,
+  /** In scripts written without spaces up to so many signs are a word: Chinese and Japanese ones,
+   * and those of Thai, Lao, Khmer and Burmese. */
+  shortWord: 2,
+  longWord: 6,
   /** So many rows or fewer at the head or the foot of columns that stand apart from them, by this
    * many heights of the usual text, belong to the page. */
   edgeRows: 3,
@@ -43,9 +47,16 @@ const BULLET = '[•‣◦●○▪■\\uf0b7\\uf0a7]';
 const OTHER_MARK = '(?:[*–-]|\\p{Nd}{1,3}[.)]|\\p{L}\\))';
 export const LIST_MARK = new RegExp(`^(?:${BULLET}|${OTHER_MARK}(?=\\s))`, 'u');
 const ONLY_MARK = new RegExp(`^(?:${BULLET}|${OTHER_MARK})$`, 'u');
+/** The number of a list as it stands on the page before a text from right to left: `.1`, `(1`. */
+export const TURNED_MARK = /^([.(])(\p{Nd}{1,3})$/u;
 
-/** A word with letters; scripts written without spaces count each sign. */
-const WORD = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]|\p{L}[\p{L}\p{M}]*/gu;
+/** A word with letters. */
+const WORD = new RegExp(
+  `[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}]{1,${LINE_RULES.shortWord}}|` +
+    `[\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}]{1,${LINE_RULES.longWord}}|` +
+    '\\p{L}[\\p{L}\\p{M}]*',
+  'gu',
+);
 
 /** The value in the middle when each counts as often as its weight. */
 export function weightedMiddle(values: readonly (readonly [value: number, weight: number])[]) {
@@ -252,7 +263,9 @@ function columnsOf(rows: readonly Row[], rtl: boolean, height: number): TextRun[
 
   // The marks of a list are no column: they belong to the text behind them.
   const isMarks = ({ rows: own }: Column) =>
-    own.every(({ runs }) => runs.every(({ text }) => ONLY_MARK.test(text)));
+    own.every(({ runs }) =>
+      runs.every(({ text }) => ONLY_MARK.test(text) || (rtl && TURNED_MARK.test(text))),
+    );
   const marks = between().map(isMarks);
   for (let i = strips.length - 1; i >= 0; i--) if (marks[rtl ? i + 1 : i]) strips.splice(i, 1);
 
@@ -306,6 +319,50 @@ function columnsOf(rows: readonly Row[], rtl: boolean, height: number): TextRun[
   }
 }
 
+/** Puts rows of large letters right above row `first` into `columns`, whose headings they are: they
+ * have a part over two of them or more, and each part begins where its column does or stands in the
+ * middle of it. Answers the first row that belongs to the columns then. */
+function takeHeadings(
+  rows: readonly Row[],
+  from: number,
+  first: number,
+  columns: TextRun[][],
+  rtl: boolean,
+  height: number,
+): number {
+  const spanOf = (runs: readonly TextRun[]): Span => [
+    runs.reduce((least, { box }) => Math.min(least, box.x0), Number.POSITIVE_INFINITY),
+    runs.reduce((most, { box }) => Math.max(most, box.x1), Number.NEGATIVE_INFINITY),
+  ];
+  const spans = columns.map(spanOf);
+  let top = first;
+  for (; top > from; top--) {
+    const { runs } = rows[top - 1] as Row;
+    if (usualHeight(runs) < LINE_RULES.heading * height - 0.01) break;
+    const parts = columns.map((_, i) =>
+      runs.filter(({ box }) => {
+        // A heading can be wider than its column, but not reach the one beside it.
+        const least = rtl ? (spans[i - 1]?.[1] ?? Number.NEGATIVE_INFINITY) : spans[i]?.[0];
+        const most = rtl ? spans[i]?.[1] : (spans[i + 1]?.[0] ?? Number.POSITIVE_INFINITY);
+        return box.x0 >= (least as number) - height && box.x1 <= (most as number) + height;
+      }),
+    );
+    const isOver = parts.map((part, i) => {
+      if (part.length === 0) return true;
+      const [[x0, x1], [start, end]] = [spanOf(part), spans[i] as Span];
+      const off = rtl ? x1 - end : x0 - start;
+      return Math.min(Math.abs(off), Math.abs(x0 + x1 - start - end) / 2) <= height;
+    });
+    const placed = parts.reduce((sum, part) => sum + part.length, 0);
+    const isHeadings = parts.filter((part) => part.length > 0).length > 1;
+    if (!isHeadings || placed !== runs.length || !isOver.every(Boolean)) break;
+    parts.forEach((part, i) => {
+      columns[i]?.unshift(...part);
+    });
+  }
+  return top;
+}
+
 /** The runs of level text as rows in reading order, each from left to right. `rtl`: the page is
  * read from right to left, so its right column comes first. */
 export function readingOrder(runs: readonly TextRun[], rtl: boolean): TextRun[][] {
@@ -337,6 +394,7 @@ export function readingOrder(runs: readonly TextRun[], rtl: boolean): TextRun[][
       }
       const columns = last > first ? columnsOf(rows.slice(first, last + 1), rtl, height) : null;
       if (columns) {
+        first = takeHeadings(rows, from, first, columns, rtl, height);
         for (const row of rows.slice(from, first)) out.push(row.runs);
         for (const column of rtl ? columns.reverse() : columns) {
           for (const row of readingOrder(column, rtl)) out.push(row);

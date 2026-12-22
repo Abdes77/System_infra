@@ -1,7 +1,14 @@
 // The lines of a PDF's page (design 10.1, "PDF lines"): which runs each has, its text, its place and
 // its role. They have no numbers yet: a table is taken out of a page's runs before this is called.
 import type { Box, DocLine } from '../types.ts';
-import { LINE_RULES, LIST_MARK, readingOrder, runsRightToLeft, usualHeight } from './columns.ts';
+import {
+  LINE_RULES,
+  LIST_MARK,
+  readingOrder,
+  runsRightToLeft,
+  TURNED_MARK,
+  usualHeight,
+} from './columns.ts';
 import type { PageRead, TextRun } from './runs.ts';
 
 export { LINE_RULES };
@@ -45,7 +52,7 @@ function inOrder(runs: readonly TextRun[], rtl: boolean): TextRun[] {
 /** The number of a list before a text from right to left stands on the page as `.1` or `(1`. */
 function withItsMark(runs: TextRun[]): TextRun[] {
   const [first, ...rest] = runs;
-  const [, sign, digits] = /^([.(])(\p{Nd}{1,3})$/u.exec(first?.text ?? '') ?? [];
+  const [, sign, digits] = TURNED_MARK.exec(first?.text ?? '') ?? [];
   if (!first || rest.length === 0 || !sign) return runs;
   return [{ ...first, text: `${digits}${sign === '.' ? '.' : ')'}` }, ...rest];
 }
