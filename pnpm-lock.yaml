@@ -201,6 +201,9 @@ catalogs:
     nodemailer:
       specifier: 10.6.1
       version: 10.6.1
+    numfmt:
+      specifier: 4.1.5
+      version: 4.1.5
     papaparse:
       specifier: 5.7.1
       version: 5.7.1
@@ -975,6 +978,9 @@ importers:
       iconv-lite:
         specifier: 'catalog:'
         version: 0.7.3
+      numfmt:
+        specifier: 'catalog:'
+        version: 4.1.5
       papaparse:
         specifier: 'catalog:'
         version: 5.7.1
@@ -5285,6 +5291,9 @@ packages:
   numeric-quantity@3.3.9:
     resolution: {integrity: sha512-BwcAE196+lJOjIBc3+eI1phbnJOIwrBNPKdwn+6jmqGn1yrL0y1pU0yVBEzQlUxqvwnjxlyIECzEX8LoGPP7pg==}
     engines: {node: '>=16'}
+
+  numfmt@4.1.5:
+    resolution: {integrity: sha512-HyDWFRtOUz0QiBhFJBIJ8y+9VHHSI1cT+zn/f/vctvdGuPX5NMq8G3aaIMoGC932WPzoC4w0CbLQtqpMRBrCWg==}
 
   nypm@0.6.6:
     resolution: {integrity: sha512-vRyr0r4cbBapw07Xw8xrj9Teq3o7MUD35rSaTcanDbW+aK2XHDgJFiU6ZTj2GBw7Q12ysdsyFss+Vdz4hQ0Y6Q==}
@@ -10165,6 +10174,8 @@ snapshots:
       - supports-color
 
   numeric-quantity@3.3.9: {}
+
+  numfmt@4.1.5: {}
 
   nypm@0.6.6:
     dependencies:

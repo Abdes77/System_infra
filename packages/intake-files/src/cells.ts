@@ -6,9 +6,10 @@
  */
 export function numberText(value: number): string | null {
   if (!Number.isFinite(value)) return null;
+  const text = String(value);
+  if (!text.includes('e')) return text;
   const [, sign = '', whole = '', fraction = '', exponent] =
-    /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value)) ?? [];
-  if (exponent === undefined) return String(value);
+    /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text) ?? [];
   // With an exponent `whole` is one digit, and the point moves past all other digits.
   const digits = whole + fraction;
   const point = 1 + Number(exponent);

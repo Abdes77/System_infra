@@ -153,6 +153,8 @@ const allowedMajor = {
   papaparse: '5',
   // Reads the cells of an Excel workbook.
   'read-excel-file': '9',
+  // Tells a number format of Excel that shows a date or elapsed time (TIMPRS04; MIT, no dependencies).
+  numfmt: '4',
   // Scans the XML of a workbook against the limits before it is read.
   saxen: '11',
   // Reads the properties of a vCard.
