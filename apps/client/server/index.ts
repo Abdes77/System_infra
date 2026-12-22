@@ -24,9 +24,8 @@ const isEntry =
 // refused start never loads `@erp/server` (track TVSP2, step TVSP2S03).
 if (isEntry) await refuseUnsafeDbRole();
 
-const { brandingOf, createApp, designChoiceOf, platformDesignPack, routes } = await import(
-  '@erp/server'
-);
+const serverModule = await import('@erp/server');
+const { brandingOf, createApp, designChoiceOf, platformDesignPack, routes } = serverModule;
 const { assertEgressConfig } = await import('@erp/server/adapters');
 const { assertSigninConfig } = await import('@erp/server/auth');
 
