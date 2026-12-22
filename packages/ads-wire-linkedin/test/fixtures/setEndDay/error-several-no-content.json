@@ -1,0 +1,27 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: whether LinkedIn campaigns answer a batch with 204, as this page says for campaign groups. It names no id, so it proves nothing for any of them.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "message": "The answer to the batch does not name its ad groups",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

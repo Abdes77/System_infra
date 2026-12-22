@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"A successful response returns a 204 code.\" The id is the one of the input.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "id": "120000001",
+    "parentId": "140000001",
+    "status": "active"
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "120000001"
+    }
+  }
+}

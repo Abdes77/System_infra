@@ -2,11 +2,12 @@
 // Q41.1020: the token goes to the address of the upload, so most of this file is addresses that must
 // be refused, by both operations; then the bytes, and the errors by their status alone.
 import { describe, expect, it } from 'vitest';
+import { startImageUpload } from '../src/images.ts';
 import { WIRE_NOTES, wire } from '../src/index.ts';
 import type { WireContext, WireErrorClass } from '../src/wire.ts';
 import { BASE_CONTEXT, buildFixture, fixtureFile } from './fixtures.ts';
 
-const { startImageUpload, uploadImage } = wire.operations;
+const { uploadImage } = wire.operations;
 type Upload = Parameters<typeof uploadImage.build>[1];
 const { input: IMAGE } = buildFixture<Upload>(fixtureFile('uploadImage', 'build'));
 

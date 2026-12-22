@@ -1,0 +1,38 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The goal was guessed wrongly. Status, code and message are the page's; it shows no body with this code, and details may be absent.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "ObjectiveType WEBSITE_VISIT, CampaignFormat STANDARD_UPDATE, CampaignType SPONSORED_UPDATES, OptimizationTargetType MAX_LEAD, CostType CPM, OffsiteDeliveryEnabled false, audienceExpansionEnabled false is not a valid CampaignConfiguration",
+      "status": 400,
+      "code": "INVALID_CAMPAIGN_CONFIGURATION"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "INVALID_CAMPAIGN_CONFIGURATION",
+      "message": "ObjectiveType WEBSITE_VISIT, CampaignFormat STANDARD_UPDATE, CampaignType SPONSORED_UPDATES, OptimizationTargetType MAX_LEAD, CostType CPM, OffsiteDeliveryEnabled false, audienceExpansionEnabled false is not a valid CampaignConfiguration",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

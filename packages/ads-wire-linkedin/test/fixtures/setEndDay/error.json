@@ -1,0 +1,61 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the status 200, which the page does not name. The body is its partial success of a BATCH_PARTIAL_UPDATE, with the error of an end that has passed.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {
+        "140000001": {
+          "status": 204
+        }
+      },
+      "errors": {
+        "140000002": {
+          "serviceErrorCode": 10007,
+          "code": "DATE_IMMUTABLE_WHEN_PASSED",
+          "message": "/Campaign/runSchedule/end can't be updated when it has already passed",
+          "status": 400,
+          "errorDetailType": "com.linkedin.common.error.BadRequest",
+          "errorDetails": {
+            "inputErrors": [
+              {
+                "code": "DATE_IMMUTABLE_WHEN_PASSED",
+                "description": "/Campaign/runSchedule/end can't be updated when it has already passed",
+                "input": {
+                  "inputPath": {
+                    "fieldPath": "/Campaign/runSchedule/end"
+                  },
+                  "value": {
+                    "decimalValue": "1799625600000"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "DATE_IMMUTABLE_WHEN_PASSED",
+      "message": "/Campaign/runSchedule/end can't be updated when it has already passed",
+      "retryAfterMs": null,
+      "field": "140000002",
+      "outcome": "unknown"
+    }
+  }
+}

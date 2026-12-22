@@ -63,6 +63,13 @@ const pathTo = (ctx: WireContext, kind: Kind) => [
   COLLECTION[kind],
 ];
 
+/** The address of one object, without a query. Only a creative is named by its URN. */
+export function objectPath(ctx: WireContext, kind: WireObjectKind, id: string) {
+  const one = known(kind);
+  const name = one === 'ad' ? urn(URN_OF.ad, id) : bareId(URN_OF[one], id);
+  return [...pathTo(ctx, one), value(name)];
+}
+
 function filters(kind: Kind, parentId: string | null): [string, Written][] {
   if (kind === 'ad') {
     const parents = parentId === null ? [] : [value(urn(URN_OF.ad_group, parentId))];
@@ -215,10 +222,9 @@ export const getObject: WireOperations['getObject'] = {
   effect: 'read',
   build: (ctx, input) => {
     const kind = known(input.kind);
-    const id = kind === 'ad' ? urn(URN_OF.ad, input.id) : bareId(URN_OF[kind], input.id);
     return restRequest({
       method: 'GET',
-      path: [...pathTo(ctx, kind), value(id)],
+      path: objectPath(ctx, kind, input.id),
       query: kind === 'ad' ? [['fields', AD_FIELDS]] : [],
     });
   },

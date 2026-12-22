@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An ad group in a draft campaign. Status, code and message are the page's; it shows no body with this code, and details may be absent.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "parentId": "610000001",
+    "status": "paused"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Only draft campaigns are allowed in draft campaign groups",
+      "status": 400,
+      "code": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS",
+      "message": "Only draft campaigns are allowed in draft campaign groups",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

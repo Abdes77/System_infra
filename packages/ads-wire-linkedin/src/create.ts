@@ -20,7 +20,7 @@ import type {
 } from './wire.ts';
 
 /** Epoch milliseconds: from the later of `startDay` and now up to the end of `endDay`, in UTC. */
-function runSchedule(
+export function runSchedule(
   ctx: WireContext,
   { startDay, endDay }: { startDay: string; endDay: string },
 ): { start: number; end: number } {

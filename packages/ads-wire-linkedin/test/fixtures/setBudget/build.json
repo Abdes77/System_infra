@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The sample sends `totalBudget` too; an ad group of ours has none.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "dailyMinor": 3000
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaigns/140000001",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "PARTIAL_UPDATE"
+    },
+    "body": {
+      "patch": {
+        "$set": {
+          "dailyBudget": {
+            "amount": "30.00",
+            "currencyCode": "USD"
+          }
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

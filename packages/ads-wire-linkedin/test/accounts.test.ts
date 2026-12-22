@@ -1,11 +1,12 @@
 // @vitest-environment node
 // Q41.1010 and Q41.1011: accounts and Pages, beyond what the fixtures show.
 import { describe, expect, it } from 'vitest';
+import { listIdentities } from '../src/identities.ts';
 import { wire } from '../src/index.ts';
 import type { WireAnswer, WireResponse } from '../src/wire.ts';
 import { BASE_CONTEXT as ctx } from './fixtures.ts';
 
-const { listAccounts, getAccount, listIdentities } = wire.operations;
+const { listAccounts, getAccount } = wire.operations;
 const answer = (body: unknown, status = 200): WireResponse => {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
   return { status, headers: {}, body: new TextEncoder().encode(text) };

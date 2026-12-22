@@ -81,6 +81,30 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     confirmed: false,
     note: 'Not confirmed: no sample of createInline shows distribution (required by the schema of the post; always NONE, so the ad is never a post on the page) or leadgenCallToAction (required for the goal leads). A refusal is a 400 that creates nothing. One image, the first primary text and the first headline are sent; further ones, videos, logos, descriptions, businessName, paths, phone, productIds and requestId are not. The first text is plain: mentions and hashtags are escaped. contact_us, book_now and call_now have no button of their own and are LEARN_MORE.',
   },
+  setStatus: {
+    page: CAMPAIGNS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'removed is PENDING_DELETION, for an ad too. The input does not say whether the object is a draft, so three cases are sent that LinkedIn refuses, with nothing changed. removed on a draft, or on an ad in a draft LinkedIn campaign: the pages ask for DELETE there, which this wire cannot choose; that the refusal is a 400 is likely, not confirmed, and the draft that is left spends nothing. paused or active on an ad group inside a draft campaign: 400; it does not run there. paused on an ad that LinkedIn still reviews: 400; pause its ad group instead. To start: setStatus active for the campaign, then for its ad groups, then for the ads.',
+  },
+  setBudget: {
+    page: CAMPAIGNS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'The daily budget of an ad group; the budget of a campaign throws. The smallest budget depends on the audience: below it LinkedIn answers 400 FIELD_VALUE_TOO_LOW and nothing changes.',
+  },
+  setBid: {
+    page: CAMPAIGNS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: no page shows a patch of costType. The goal is guessed, because the input has none: max_clicks takes the bids of the goals visits, calls and sales, max_conversions and target_cost those of the goal leads. A wrong guess is a 400 (INVALID_CAMPAIGN_CONFIGURATION) with nothing changed; then replace the ad group.',
+  },
+  setEndDay: {
+    page: CAMPAIGNS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: the nested patch that sends the end without the start; the page shows it for offsitePreferences, not for runSchedule. Nor does a page name the status of the answer for several ad groups: a 200 is read by its entries, and a 204, which names no ad group, is class unknown. When one ad group fails or is missing, the outcome is unknown and field is its id: the others may have the new end, so read them back. The end is 00:00 UTC of the day after endDay. No page shows that a new end alone starts a COMPLETED ad group again.',
+  },
   startImageUpload: {
     page: IMAGES,
     read: '2026-12-22',

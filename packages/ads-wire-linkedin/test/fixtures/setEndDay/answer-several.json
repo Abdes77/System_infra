@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversion-tracking?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the status 200. This page shows it, with `errors` empty, for another batch; the page of errors shows the same body for LinkedIn campaigns without its status.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {
+        "140000001": {
+          "status": 204
+        },
+        "140000002": {
+          "status": 204
+        }
+      },
+      "errors": {}
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "610000001"
+    }
+  }
+}
