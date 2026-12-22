@@ -491,10 +491,11 @@ function afterChange(group: Group, since: NonNullable<GuardItem['since']>): numb
 /**
  * What a period can cost with a change in flight that may start it anew (Q41.113, state B).
  *
- * Stricter than the text of Q41.113 in three places (TADKS10, docs/DECISIONS.md): Amazon has only the
+ * Stricter than the text of Q41.113 in four places (TADKS10, docs/DECISIONS.md): Amazon has only the
  * day rule in the month in which the change may work, as after the change (Q41.111, 5e); a change that
- * can work on the first day of a later month can bring all its days; and one that can work after
- * midnight can follow on a day that had the old budget in full.
+ * can work on the first day of a later month can bring all its days; one that can work after midnight
+ * can follow on a day that had the old budget in full; and what the day after midnight spends before it
+ * is by the highest budget of that day, which a cut just before may have left higher than `b*`.
  */
 function withChangeInFlight(group: Group): number {
   const { book, state, rule, period, first, last, budget } = group;
@@ -506,11 +507,15 @@ function withChangeInFlight(group: Group): number {
   const isDayRule = AFTER_NEW_BUDGET[book.platform] === 'day_rule';
   if (period.last < today || (isDayRule && (isWeek || today >= period.first))) return byDay;
 
+  // what the day after midnight can spend before the change works
+  const early =
+    worksHere && worksBy > today ? rule.dayPerMille * Math.max(budget(worksBy), dailyMinor) : 0;
+
   if (today >= period.first) {
     // it worked on an earlier day, works today, or works tomorrow after a day of the old budget
-    const tomorrow = worksHere && worksBy > today ? rule.dayPerMille + leftFrom(group, worksBy) : 0;
+    const tomorrow = early > 0 ? early + leftFrom(group, worksBy) * dailyMinor : 0;
     const rest =
-      rule.dayPerMille * budget(today) + Math.max(wholeAnew(group), tomorrow) * dailyMinor;
+      rule.dayPerMille * budget(today) + Math.max(wholeAnew(group) * dailyMinor, tomorrow);
     return (
       byDayRule(group, first, Math.min(last, today - 1)) +
       Math.min(byDayRule(group, Math.max(first, today), last), rest)
@@ -521,7 +526,7 @@ function withChangeInFlight(group: Group): number {
     return Math.min(byDay, whole * dailyMinor);
   }
   const most = isDayRule ? byDay : Math.min(byDay, wholeAnew(group) * dailyMinor);
-  return most + rule.dayPerMille * dailyMinor;
+  return most + early;
 }
 
 /** `bound` of Q41.111, 3 to 5: the most the open days of a group can cost. */

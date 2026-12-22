@@ -210,6 +210,49 @@ describe('stricter than the text of Q41.113 (docs/DECISIONS.md, TADKS10)', () =>
     // 1,750 + 1,750 before the change on Monday + 6.25 x 1,000 = 9,750, not 1,750 + 7.25 x 1,000
     expect(costOf(flight, 'this')).toBe(9750n);
   });
+
+  // 9,000 is cut to 500 in the last minutes of a day, which is confirmed and works after midnight; then
+  // a raise to 1,000 is sent. The day after midnight can still have 9,000 before either works, so its
+  // own highest budget counts, not `b*`.
+  it.each([
+    // February: 2 x 9,000 on the 1st, then 28 x 1,000; not 2 x 1,000 + 28 x 1,000
+    ['microsoft', '2027-01-31', '2027-02-10', 'next', 46_000],
+    // 18,000 on the 10th, 18,000 on the 11th and 21 x 1,000; not 18,000 + 31 x 1,000
+    ['google', '2027-01-10', '2027-02-10', 'this', 57_000],
+    // Sunday 15,750, Monday 15,750 and 6.25 x 1,000; not 15,750 + 7.25 x 1,000 or 8 x
+    ['meta', '2027-01-17', '2027-01-23', 'this', 37_750],
+  ] as const)('%s: a raise in flight after a cut that works at midnight', (...given) => {
+    const [platform, day, endDay, range, cost] = given;
+    const cutAt = `${day}T23:40:00Z`;
+    const before = plain(platform, cutAt, {
+      dailyMinor: 9000,
+      endDay,
+      days: rowsOf(day, day, 9000),
+    });
+    const cut = itemAfter(
+      before.accounts[0]?.items[0] as GuardItem,
+      { ...raise, fromMinor: 9000, toMinor: 500 },
+      { sentAt: cutAt, confirmedAt: cutAt, platform, timeZone: 'UTC' },
+    );
+    const input = { ...withItem(before, cut), now: `${day}T23:45:00Z` };
+    const flight = {
+      ...input,
+      inFlight: [flying(platform, { ...raise, fromMinor: 500, toMinor: 1000 })],
+    };
+    expect(costOf(flight, range)).toBe(BigInt(cost));
+  });
+});
+
+describe('an ended item with a lifetime budget only (Q41.111, 2 with 6)', () => {
+  it.each([
+    // a change that works over the edge of the month left a row for the 1st: at most what is left
+    [[{ day: '2027-02-01', maxMinor: 1000 }], 1500],
+    [[{ day: '2027-02-01', maxMinor: 500 }], 1000],
+    [[], 0],
+  ])('costs next month what its rows say: %j: %i', (days, cost) => {
+    const item = { dailyMinor: null, lifetimeLeftMinor: 1500, endDay: '2027-01-30', days };
+    expect(costOf(plain('google', '2027-01-31T23:45:00Z', item), 'next')).toBe(BigInt(cost));
+  });
 });
 
 describe('an account that cannot be computed (Q41.116)', () => {

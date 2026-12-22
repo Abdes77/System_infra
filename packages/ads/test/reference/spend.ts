@@ -232,22 +232,23 @@ function costOf(range: Range, state: State, context: Context): Parts {
     const b2 = big(b ?? 0);
     // Stricter than the text (TADKS10, docs/DECISIONS.md): Amazon publishes nothing for the month of a
     // change (5e); a change on the 1st brings all days of the month (5d); a change after midnight can
-    // follow on a whole day of the old budget.
+    // follow on a whole day of the old budget, and that day itself can have had a higher one than b*.
     const late = worksOn >= first && worksOn <= last;
     const full = period.kind === 'week' ? 7250n : fullMonth(first);
     const anew = most(full, period.kind === 'week' ? 0n : big(1000 * daysIn(first)));
+    const early = f * most(b2, budget(worksOn));
     if (first > today) {
       if (!late) return least(byDay(open), full * b2);
-      return (platform === 'amazon' ? byDay(open) : least(byDay(open), anew * b2)) + f * b2;
+      return (platform === 'amazon' ? byDay(open) : least(byDay(open), anew * b2)) + early;
     }
     if (platform === 'amazon') return byDay(open);
     const extra = period.kind === 'week' ? 250 : 0;
     const tomorrow =
-      late && worksOn > today ? f + big(1000 * (daysFrom(worksOn, last) + 1) + extra) : 0n;
+      late && worksOn > today ? early + big(1000 * (daysFrom(worksOn, last) + 1) + extra) * b2 : 0n;
     const after = open.filter((day) => day >= today);
     return (
       byDay(open.filter((day) => day < today)) +
-      least(byDay(after), f * budget(today) + most(anew, tomorrow) * b2)
+      least(byDay(after), f * budget(today) + most(anew * b2, tomorrow))
     );
   };
 
