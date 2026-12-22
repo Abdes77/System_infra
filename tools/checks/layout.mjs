@@ -43,6 +43,7 @@ const expected = {
     'ledger',
     'ads-wire-linkedin',
     'ads-wire-meta',
+    'intake',
   ],
 };
 

@@ -1,0 +1,478 @@
+// Which column fits which field, why, and which type a table is (design part 40, 14.3). A column
+// that could be two things stays open: a question costs a person less than a wrong value.
+import leven from 'leven';
+import type {
+  ColumnKind,
+  ColumnMatch,
+  ColumnProfile,
+  Dictionary,
+  TargetField,
+  TargetType,
+} from './types.ts';
+
+type FieldType = TargetField['type'];
+
+// ---- names
+
+/** Lower case, accents folded, every run of anything but letters and digits one space, trimmed. */
+export function normalizeHeader(text: string): string {
+  return text
+    .normalize('NFKD') // first: it makes capitals of signs such as U+2121 (TEL)
+    .toLowerCase()
+    .replace(/\p{M}+/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** What two equal headers share: `firstName`, `First name` and `first_name` are one. */
+const withoutSpaces = (normalized: string) => normalized.replaceAll(' ', '');
+
+/** The name a reader gives to a column without one. */
+export const isPlaceholder = (name: string) => /^column_\d+$/.test(name);
+
+/** The entry of `key`, made on first use. */
+function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+  let entry = map.get(key);
+  if (entry === undefined) {
+    entry = make();
+    map.set(key, entry);
+  }
+  return entry;
+}
+
+// ---- kinds
+
+const EVERY_KIND: readonly ColumnKind[] = [
+  'text',
+  'longText',
+  'number',
+  'money',
+  'date',
+  'dateTime',
+  'boolean',
+  'email',
+  'phone',
+  'url',
+  'choice',
+  'multiChoice',
+  'identifier',
+];
+const SHORT_KINDS = EVERY_KIND.filter((kind) => kind !== 'longText');
+
+/** The kinds that fill a field whatever the profile says further; `kindFits` adds the others. */
+const KINDS: Record<FieldType, readonly ColumnKind[]> = {
+  text: SHORT_KINDS,
+  longText: EVERY_KIND,
+  email: ['email', 'text'],
+  phone: ['phone', 'text', 'number', 'identifier'],
+  url: ['url', 'text'],
+  number: ['number'],
+  money: ['money', 'number'],
+  date: ['date', 'dateTime'],
+  dateTime: ['date', 'dateTime'],
+  boolean: ['boolean'],
+  choice: ['choice', 'boolean'],
+  multiChoice: ['multiChoice', 'choice'],
+  reference: SHORT_KINDS,
+  user: ['email'],
+  multiReference: [],
+  attachment: [],
+  orgUnit: [],
+};
+const MAX_CHOICES = 20;
+
+/** Whether a column of this kind may fill a field of this type; an empty column fills none. */
+export function kindFits(
+  profile: Pick<ColumnProfile, 'kind' | 'distinct' | 'format'>,
+  fieldType: FieldType,
+): boolean {
+  if (KINDS[fieldType].includes(profile.kind)) return true;
+  if (fieldType === 'number' || fieldType === 'money') {
+    return profile.kind === 'identifier' && profile.format?.decimal !== undefined;
+  }
+  return fieldType === 'choice' && profile.kind === 'text' && profile.distinct <= MAX_CHOICES;
+}
+
+// ---- the dictionary
+
+interface DictionaryIndex {
+  concepts: Map<string, Set<string>>; // by header without spaces
+  words: Set<string>;
+}
+
+/** Indexes of dictionaries that cannot change any more, as `loadDictionary` gives them. */
+const frozenIndexes = new WeakMap<Dictionary, DictionaryIndex>();
+
+function indexDictionary(dictionary: Dictionary): DictionaryIndex {
+  const known = frozenIndexes.get(dictionary);
+  if (known) return known;
+  const index: DictionaryIndex = { concepts: new Map(), words: new Set() };
+  for (const [concept, headers] of Object.entries(dictionary)) {
+    for (const header of headers) {
+      const normalized = normalizeHeader(header);
+      if (normalized === '') continue;
+      entryOf(index.concepts, withoutSpaces(normalized), () => new Set<string>()).add(concept);
+      for (const word of normalized.split(' ')) index.words.add(word);
+    }
+  }
+  if (Object.isFrozen(dictionary) && Object.values(dictionary).every(Object.isFrozen)) {
+    frozenIndexes.set(dictionary, index);
+  }
+  return index;
+}
+
+/** The concepts the dictionary gives a header; none for a placeholder or an unknown header. */
+export function conceptsOf(header: string, dictionary: Dictionary): Set<string> {
+  if (isPlaceholder(header)) return new Set();
+  const key = withoutSpaces(normalizeHeader(header));
+  return new Set(indexDictionary(dictionary).concepts.get(key));
+}
+
+// ---- what is looked up: the columns and the target, each normalized once
+
+interface Column {
+  profile: ColumnProfile;
+  text: string; // the normalized header, empty for a column without one
+  key: string; // the same without spaces
+  words: string[];
+  letters: Uint16Array; // by `countLetters`
+  concepts: ReadonlySet<string>;
+}
+
+/** One key or label of a target; `fields` are the positions of the fields that have it. */
+interface Name {
+  text: string;
+  words: string[];
+  letters: Uint16Array; // by `countLetters`
+  fields: Set<number>;
+}
+
+interface TargetIndex {
+  target: TargetType;
+  exact: Map<string, Map<number, 'key' | 'label'>>; // by name without spaces, then field
+  concepts: Map<string, Set<number>>;
+  names: Map<string, Map<number, Name[]>>; // by `shapeOf`, then length
+  words: Set<string>;
+}
+
+const NO_CONCEPTS: ReadonlySet<string> = new Set();
+
+const LETTERS = 32;
+/** How often each letter occurs, letters sharing 32 places: enough to rule out most pairs. */
+function countLetters(text: string): Uint16Array {
+  const counts = new Uint16Array(LETTERS);
+  for (let i = 0; i < text.length; i++) {
+    const place = text.charCodeAt(i) % LETTERS;
+    counts[place] = (counts[place] ?? 0) + 1;
+  }
+  return counts;
+}
+
+function readColumn(profile: ColumnProfile, dictionary: DictionaryIndex): Column {
+  const text = isPlaceholder(profile.name) ? '' : normalizeHeader(profile.name);
+  const key = withoutSpaces(text);
+  const concepts = dictionary.concepts.get(key) ?? NO_CONCEPTS;
+  return { profile, text, key, words: text.split(' '), letters: countLetters(text), concepts };
+}
+
+/** What a misspelling keeps: the number of words, and the digits in their order. */
+const shapeOf = (text: string, words: readonly string[]) =>
+  `${words.length} ${text.replace(/\P{N}/gu, '')}`;
+
+function indexTarget(target: TargetType): TargetIndex {
+  const index: TargetIndex = {
+    target,
+    exact: new Map(),
+    concepts: new Map(),
+    names: new Map(),
+    words: new Set(),
+  };
+  const names = new Map<string, Name>();
+  const add = (field: number, name: string, reason: 'key' | 'label') => {
+    const text = normalizeHeader(name);
+    if (text === '') return;
+    const reasons = entryOf(index.exact, withoutSpaces(text), () => new Map());
+    if (!reasons.has(field)) reasons.set(field, reason); // the key is added first
+    entryOf(names, text, () => ({
+      text,
+      words: text.split(' '),
+      letters: countLetters(text),
+      fields: new Set(),
+    })).fields.add(field);
+  };
+  target.fields.forEach((field, f) => {
+    add(f, field.key, 'key');
+    for (const label of field.labels) add(f, label, 'label');
+    for (const concept of field.concepts ?? []) {
+      entryOf(index.concepts, concept, () => new Set<number>()).add(f);
+    }
+  });
+  for (const name of names.values()) {
+    for (const word of name.words) index.words.add(word);
+    const lengths = entryOf(index.names, shapeOf(name.text, name.words), () => new Map());
+    entryOf(lengths, name.text.length, () => [] as Name[]).push(name);
+  }
+  return index;
+}
+
+// ---- likeness
+
+const MAX_HEADER = 200;
+/** The largest distance that still is a likeness of 0.85, in whole numbers. */
+const maxDistance = (longer: number) => Math.floor((longer * 3) / 20);
+
+/**
+ * Whether the letters alone put two names further apart than `limit`: one edit removes at most one
+ * letter that the other name lacks, and adds at most one that it has more often.
+ */
+function lettersDiffer(a: Uint16Array, b: Uint16Array, limit: number): boolean {
+  let more = 0;
+  let fewer = 0;
+  for (let i = 0; i < LETTERS; i++) {
+    const difference = (a[i] as number) - (b[i] as number);
+    if (difference > 0) more += difference;
+    else fewer -= difference;
+  }
+  return more > limit || fewer > limit;
+}
+
+/**
+ * Whether two words may be one word misspelt: more than three quarters alike. In a long name the
+ * likeness of the whole hides another word: `Minimum order quantity` is not `Maximum order
+ * quantity`, `Address B` not `Address A`.
+ */
+const isMisspelling = (word: string, other: string) =>
+  leven(word, other) * 4 < Math.max(word.length, other.length);
+
+/** The fields whose key or label is most like the header, and how much; none under 0.85. */
+function mostSimilar(
+  column: Column,
+  target: TargetIndex,
+  dictionary: DictionaryIndex,
+): { likeness: number; fields: Set<number> } {
+  const best = { likeness: 0, fields: new Set<number>() };
+  const { text, words } = column;
+  if (text === '' || text.length > MAX_HEADER || column.profile.name.length > MAX_HEADER) {
+    return best;
+  }
+  const lengths = target.names.get(shapeOf(text, words));
+  if (!lengths) return best;
+  // A known word is no misspelling: a name must have the same word in its place.
+  const known = words.map((word) => dictionary.words.has(word) || target.words.has(word));
+  for (const [length, names] of lengths) {
+    const longer = Math.max(length, text.length);
+    const limit = maxDistance(longer);
+    if (limit === 0 || Math.abs(length - text.length) > limit) continue;
+    for (const name of names) {
+      if (lettersDiffer(column.letters, name.letters, limit)) continue;
+      if (words.some((word, w) => known[w] && word !== name.words[w])) continue;
+      // One more than the limit: `leven` answers `maxDistance` for everything beyond it.
+      const distance = leven(text, name.text, { maxDistance: limit + 1 });
+      if (distance > limit) continue;
+      const isOther = (word: string, w: number) => {
+        const there = name.words[w] ?? '';
+        return word !== there && !isMisspelling(word, there);
+      };
+      if (words.some(isOther)) continue;
+      const likeness = 1 - distance / longer;
+      if (likeness < best.likeness) continue;
+      if (likeness > best.likeness) {
+        best.likeness = likeness;
+        best.fields = new Set();
+      }
+      for (const field of name.fields) best.fields.add(field);
+    }
+  }
+  return best;
+}
+
+// ---- one column
+
+/** What the header of a column says; `field` is a position in the target's fields. */
+interface Choice {
+  field: number | null;
+  score: number;
+  reason: ColumnMatch['reason'];
+  /** Whether the header said something, so that the kind alone is not asked. */
+  ended: boolean;
+  /** Whether the header is a key or a label of a field. */
+  exact: boolean;
+  /** Every field the header may mean, also those that cannot take the column. */
+  means: ReadonlySet<number>;
+  tied: boolean;
+}
+
+const NOTHING: Choice = {
+  field: null,
+  score: 0,
+  reason: 'none',
+  ended: false,
+  exact: false,
+  means: new Set(),
+  tied: false,
+};
+
+function chooseByHeader(column: Column, target: TargetIndex, dictionary: DictionaryIndex): Choice {
+  const isCandidate = (f: number) => {
+    const field = target.target.fields[f];
+    return field?.writable === true && kindFits(column.profile, field.type);
+  };
+  const open = { ...NOTHING, ended: true };
+
+  const exact = column.key === '' ? undefined : target.exact.get(column.key);
+  if (exact) {
+    const [first] = exact;
+    const choice = { ...open, exact: true, means: new Set(exact.keys()), tied: exact.size > 1 };
+    if (!first || exact.size > 1 || !isCandidate(first[0])) return choice;
+    return { ...choice, field: first[0], score: 1, reason: first[1] };
+  }
+
+  if (column.concepts.size > 0) {
+    const means = new Set<number>();
+    for (const concept of column.concepts) {
+      for (const f of target.concepts.get(concept) ?? []) means.add(f);
+    }
+    const [first, second] = [...means].filter(isCandidate);
+    const choice = { ...open, means, tied: second !== undefined };
+    if (first === undefined || second !== undefined) return choice;
+    return { ...choice, field: first, score: 0.9, reason: 'concept' };
+  }
+
+  const { likeness, fields } = mostSimilar(column, target, dictionary);
+  const [first] = fields;
+  if (first === undefined) return NOTHING;
+  const choice = { ...open, means: fields, tied: fields.size > 1 };
+  if (fields.size > 1 || !isCandidate(first)) return choice;
+  return { ...choice, field: first, score: 0.8 * likeness, reason: 'similar' };
+}
+
+// ---- all columns of a table
+
+/** A column's match and what a later step needs to know about a column without one. */
+export interface ColumnResolution {
+  match: ColumnMatch;
+  hasData: boolean;
+  /** The header is a key or a label of a field. */
+  exact: boolean;
+  /** The header means several fields alike. */
+  tied: boolean;
+  /** The column chose a field that another column got, or that none got. */
+  lost: boolean;
+}
+
+/** Gives each chosen field to the column with the highest score; a shared highest gives it to none. */
+function settle(choices: readonly Choice[]): { winners: Map<number, number>; chosen: Set<number> } {
+  const best = new Map<number, { score: number; column: number | null }>();
+  choices.forEach(({ field, score }, column) => {
+    if (field === null) return;
+    const current = best.get(field);
+    if (!current || score > current.score) best.set(field, { score, column });
+    else if (score === current.score) current.column = null;
+  });
+  const winners = new Map<number, number>();
+  for (const [field, { column }] of best) if (column !== null) winners.set(field, column);
+  return { winners, chosen: new Set(best.keys()) };
+}
+
+/** Kinds that say by themselves what a column is; money, dates and text say too little. */
+const TELLING_KINDS: ReadonlySet<ColumnKind> = new Set(['email', 'phone', 'url']);
+
+/** Whether a number is written as one to call: `01234567` may be an article number. */
+const looksDialled = (example: string) => /^00|[+\s\-/.()]/.test(example.trim());
+
+/** Whether the cells alone say what the column is: a telling kind and nearly all values different. */
+function tellsByKind({ kind, filled, distinct, examples }: ColumnProfile): boolean {
+  if (!TELLING_KINDS.has(kind) || distinct * 10 < Math.min(filled, 1000) * 9) return false;
+  return kind !== 'phone' || examples.filter(looksDialled).length * 2 > examples.length;
+}
+
+function resolve(
+  columns: readonly Column[],
+  target: TargetIndex,
+  dictionary: DictionaryIndex,
+): ColumnResolution[] {
+  const { fields } = target.target;
+  const choices = columns.map((column) => chooseByHeader(column, target, dictionary));
+  const { winners, chosen } = settle(choices);
+  const kinds = new Map<ColumnKind, number>();
+  for (const { profile } of columns) kinds.set(profile.kind, (kinds.get(profile.kind) ?? 0) + 1);
+  const meant = new Set(choices.flatMap((choice) => [...choice.means]));
+
+  /** The one free field of the column's kind, unless the header of another column means it. */
+  const byKind = ({ profile }: Column): number | null => {
+    if (kinds.get(profile.kind) !== 1 || !tellsByKind(profile)) return null;
+    const free = fields.flatMap((field, f) =>
+      field.writable && field.type === profile.kind && !chosen.has(f) ? [f] : [],
+    );
+    const [only] = free;
+    return only === undefined || free.length > 1 || meant.has(only) ? null : only;
+  };
+
+  return columns.map((column, c) => {
+    const { index, kind } = column.profile;
+    const choice = choices[c] ?? NOTHING;
+    const { exact, tied } = choice;
+    const rest = { hasData: kind !== 'empty', exact, tied };
+    const match = (field: number, score: number, reason: ColumnMatch['reason']): ColumnMatch => ({
+      index,
+      fieldKey: fields[field]?.key ?? null,
+      score,
+      reason,
+    });
+    if (choice.field !== null && winners.get(choice.field) === c) {
+      return { ...rest, match: match(choice.field, choice.score, choice.reason), lost: false };
+    }
+    const field = choice.ended ? null : byKind(column);
+    if (field !== null) return { ...rest, match: match(field, 0.6, 'kind'), lost: false };
+    const none: ColumnMatch = { index, fieldKey: null, score: 0, reason: 'none' };
+    return { ...rest, match: none, lost: choice.field !== null };
+  });
+}
+
+/** `matchHeaders` with what `isContested` needs, one entry per profile, in order. */
+export function resolveHeaders(
+  profiles: readonly ColumnProfile[],
+  target: TargetType,
+  dictionary: Dictionary,
+): ColumnResolution[] {
+  const index = indexDictionary(dictionary);
+  const columns = profiles.map((profile) => readColumn(profile, index));
+  return resolve(columns, indexTarget(target), index);
+}
+
+/**
+ * Whether a column with data has no field although its header names one exactly, means several
+ * alike, or lost its field to another column. A known header without a field in the target is not.
+ */
+export function isContested({ match, hasData, exact, tied, lost }: ColumnResolution): boolean {
+  return hasData && match.fieldKey === null && (exact || tied || lost);
+}
+
+/** Which field each column fills and why, one entry per profile, in order. */
+export function matchHeaders(
+  profiles: readonly ColumnProfile[],
+  target: TargetType,
+  dictionary: Dictionary,
+): ColumnMatch[] {
+  return resolveHeaders(profiles, target, dictionary).map(({ match }) => match);
+}
+
+/** The types by the mean score of the columns with data, best first, ties in the order given. */
+export function rankTypes(
+  profiles: readonly ColumnProfile[],
+  targets: readonly TargetType[],
+  dictionary: Dictionary,
+): { typeKey: string; score: number }[] {
+  const index = indexDictionary(dictionary);
+  const columns = profiles.map((profile) => readColumn(profile, index));
+  const withData = profiles.filter(({ kind }) => kind !== 'empty').length;
+  return targets
+    .map((target) => {
+      let sum = 0;
+      for (const { match } of resolve(columns, indexTarget(target), index)) sum += match.score;
+      // Rounded, so that the order in which equal scores were added never decides a tie.
+      const score = withData === 0 ? 0 : Math.round((sum / withData) * 1e12) / 1e12;
+      return { typeKey: target.key, score };
+    })
+    .sort((a, b) => b.score - a.score);
+}
