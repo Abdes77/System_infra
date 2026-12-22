@@ -319,11 +319,19 @@ function applyDate(transform: OfKind<'date' | 'dateTime'>, text: string): Transf
 
 // ---- yes and no, options
 
+/** The two word lists of a transform as they are compared, prepared once like a `DateReader`. */
+const wordSets = new WeakMap<OfKind<'boolean'>, { yes: Set<string>; no: Set<string> }>();
+
 function applyBoolean(transform: OfKind<'boolean'>, text: string): TransformResult {
+  let words = wordSets.get(transform);
+  if (words === undefined) {
+    const setOf = (list: string[]) => new Set(list.map((word) => word.trim().toLowerCase()));
+    words = { yes: setOf(transform.trueValues), no: setOf(transform.falseValues) };
+    wordSets.set(transform, words);
+  }
   const word = text.toLowerCase();
-  const holds = (words: string[]) => words.some((other) => other.trim().toLowerCase() === word);
-  const yes = holds(transform.trueValues);
-  return yes === holds(transform.falseValues) ? refuse('invalid_boolean', text) : { value: yes };
+  const yes = words.yes.has(word);
+  return yes === words.no.has(word) ? refuse('invalid_boolean', text) : { value: yes };
 }
 
 type OptionMap = Record<string, OptionRef>;

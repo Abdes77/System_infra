@@ -507,6 +507,16 @@ describe('A7 total', () => {
     expect(applied).toEqual({ sourceId: null, values: {}, issues: [], skip: false });
     expect(applyPlan(plan, [], []).issues).toEqual([]);
   });
+
+  it('A7: an unknown default country or currency is an issue of the cells it is asked for', () => {
+    const fields = [field('p', column('P'), { kind: 'phone' }), field('m', column('M'), money)];
+    for (const wrong of ['constructor', '__proto__', 'ZZ', '']) {
+      const options = { defaultCountry: wrong, defaultCurrency: wrong };
+      const applied = apply(fields, { P: '08-123 456 78', M: '5' }, {}, options);
+      expect(applied.values).toEqual({});
+      expect(applied.issues.map(({ code }) => code)).toEqual(['invalid_phone', 'unknown_currency']);
+    }
+  });
 });
 
 // ---- A8
@@ -557,6 +567,22 @@ describe('A8 cost', () => {
       expect(applyPlan(counted, columns, [value]).values).toEqual({ a: value });
     }
     expect(reads).toBe(1);
+  });
+
+  it('A8: the words of a boolean are prepared once', () => {
+    let reads = 0;
+    const words = { kind: 'boolean' as const, trueValues: [' Yes '], falseValues: ['no'] };
+    const transform = new Proxy(words, {
+      get(target, name, receiver) {
+        if (name === 'trueValues' || name === 'falseValues') reads++;
+        return Reflect.get(target, name, receiver);
+      },
+    });
+    const plan = object([field('b', column('B'), transform)]);
+    const read = (cell: string) => applyPlan(plan, ['B'], [cell]);
+    expect(['YES', 'no', ' yes'].map((cell) => read(cell).values.b)).toEqual([true, false, true]);
+    expect(read('maybe').issues[0]?.code).toBe('invalid_boolean');
+    expect(reads).toBe(2);
   });
 
   it('A8: another columns array has its own positions', () => {

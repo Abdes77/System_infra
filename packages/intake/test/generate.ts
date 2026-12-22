@@ -465,7 +465,8 @@ const isOptionRef = (x: unknown) =>
 const isMoney = (x: unknown) =>
   hasExactly(x, 'amount', 'currency') &&
   Number.isSafeInteger(x.amount) &&
-  isCurrency(String(x.currency));
+  typeof x.currency === 'string' &&
+  isCurrency(x.currency);
 
 const isReference = (x: unknown) =>
   hasExactly(x, 'reference') &&
@@ -491,6 +492,7 @@ function isDay(x: unknown): boolean {
 const isInstant = (x: unknown) =>
   typeof x === 'string' &&
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(x) &&
+  !Number.isNaN(Date.parse(x)) && // `toISOString` throws for the hour 25
   new Date(x).toISOString() === x;
 
 const isOptions = (x: unknown) =>

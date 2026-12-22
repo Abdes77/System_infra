@@ -5212,3 +5212,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPKS08: (A8) what depends only on the object and the columns (positions, the key of each field) is prepared once and kept in `WeakMap`s keyed by the object and the `columns` array; both are read as fixed once passed.
 - TIMPKS08: (A7) `planSchema` does not check the value of an option map's key `__proto__`, so `findOption` takes only an entry with a text `optionId` or `newOption` as an option (before, a number there threw a `TypeError`).
 - TIMPKS08: `isAppliedRow` of the test generator takes the plan's object as an optional second argument, because only the transform says whether a text must be a day or an instant.
+- TIMPKS08: (review, A8) the two word lists of a `boolean` transform are prepared once per transform too: only the size of the plan limits them, and lowering 60,000 words again for every cell cost about a millisecond a row, minutes for 250,000 rows.
