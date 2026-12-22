@@ -35,6 +35,15 @@ const linkTo = (object: string, column?: string): Transform => ({
   by: column === undefined ? 'sourceId' : { column },
 });
 
+/** A table of a profile that only says what it is known by. */
+export function leftOut(id: string, required: string[][], optional: string[][] = []): ProfileTable {
+  return { id, recognise: { required, optional }, leaveOut: true, reason: 'Not imported.' };
+}
+
+export function profileOf(id: string, ...tables: ProfileTable[]): Profile {
+  return { id, version: 1, system: { name: id, kind: 'sheet' }, tables };
+}
+
 /** Three linked tables with ids, and a list of staff that must not become persons. */
 export function ledgerProfile(): Profile {
   return {

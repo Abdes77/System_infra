@@ -4,6 +4,8 @@ export { matchHeaders, normalizeHeader, rankTypes } from './headers.ts';
 export { loadOrder, planIssues, planSchema } from './plan.ts';
 export type { Profile, ProfileTable } from './profile.ts';
 export { profileSchema } from './profile.ts';
+export type { ProfileMatch } from './profile-match.ts';
+export { matchProfile } from './profile-match.ts';
 export { signatureHash, tableSignature } from './signature.ts';
 export { assertTable, type Cell, type SourceBundle, type SourceTable } from './table.ts';
 export type {
