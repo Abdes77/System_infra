@@ -13,7 +13,7 @@
 // delivery, B's and C's deliveries and endpoints, and two more deliveries of A name B's and C's
 // endpoint. The receiver gets one call: A's record, signed with A's secret. `produced` asserts
 // that and returns what was received, body and headers.
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { publishedConfig } from '../../src/workflows/principal.ts';
@@ -26,6 +26,13 @@ import type { JobInputs } from './types.ts';
 const names = new Map<string, string>();
 /** The ids the events of A name. */
 let recordIds: string[] = [];
+/** The deliveries A had before the job of a case ran: the world's own among them. */
+let earlier = new Set<string>();
+const noteEarlier = async (db: TenantDb): Promise<void> => {
+  earlier = new Set((await deliveriesOf(db)).map((d) => d.id));
+};
+const newDeliveries = async (db: TenantDb) =>
+  (await deliveriesOf(db)).filter((d) => !earlier.has(d.id));
 
 async function endpointOf(tenantId: string, mark: string, typeId: string): Promise<void> {
   const name = `${mark} endpoint`;
@@ -93,6 +100,7 @@ export const jobs: JobInputs = {
     prepare: async ({ a, b, c }) => {
       await endpointOf(a.tenantId, a.subdomain, a.sharedTypeId);
       recordIds = [a.recordId, b.recordId, c.ownerId];
+      await noteEarlier(getTenantDb(a.tenantId));
     },
     events: ({ a, b, c }) => [
       {
@@ -107,7 +115,7 @@ export const jobs: JobInputs = {
       { topic: 'record.updated', payload: { typeId: c.tenantId, id: c.ownerId, version: 1 } },
     ],
     produced: async ({ a }) => {
-      const rows = await deliveriesOf(getTenantDb(a.tenantId));
+      const rows = await newDeliveries(getTenantDb(a.tenantId));
       const got = rows.map((d) => d.recordId).sort();
       if (got.join() !== [...recordIds].sort().join()) {
         throw new Error(`webhooks.fanout: A has ${rows.length} deliveries, not one per event`);
@@ -127,6 +135,7 @@ export const jobs: JobInputs = {
       const roleId = await readingRole(a.tenantId);
       const typeId = a.sharedTypeId;
       const record = { typeId, recordId: a.recordId };
+      await noteEarlier(getTenantDb(a.tenantId));
       await deliveryOf(a.tenantId, a.subdomain, roleId, record);
       const db = getTenantDb(a.tenantId);
       // Deliveries of A that name B's and C's endpoint, or B's record: none may be sent.
@@ -162,7 +171,7 @@ export const jobs: JobInputs = {
         throw new Error("webhooks.deliver: A's own record is not in the call");
       }
       const db = getTenantDb(a.tenantId);
-      const ends = (await deliveriesOf(db)).map((d) => d.lastCode ?? d.status).sort();
+      const ends = (await newDeliveries(db)).map((d) => d.lastCode ?? d.status).sort();
       if (ends.join() !== 'delivered,endpoint_off,endpoint_off,not_visible') {
         throw new Error(`webhooks.deliver: A's deliveries ended ${ends.join()}`);
       }

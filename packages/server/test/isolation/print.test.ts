@@ -288,6 +288,9 @@ beforeAll(async () => {
   registerServerJobs();
   w = await createWorld(app);
   memberOfA = await signInAs(w.a.memberEmail, w.a.ids.host);
+  // The world's own events of A and B (records, mails, ingest) are worked off once, so a run of the
+  // jobs in case 8 is its own; the world's print outputs are rows without a job and stay queued.
+  for (const t of [w.a, w.b]) await runJobsUntilIdle({ tenantIds: [t.ids.tenantId] });
   before = await fingerprint(w.b);
 
   ws = await printWorkspace(extras());

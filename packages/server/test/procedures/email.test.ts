@@ -591,10 +591,14 @@ describe('every email procedure names the feature and the grant (T09CS13)', () =
 describe('staff email procedures stay in the staff contract (T09CS13)', () => {
   it('the tenant contract has no emailOps group and no pause or resume procedure', () => {
     expect(Object.keys(contract)).not.toContain('emailOps');
+    const found: string[] = [];
     for (const [group, procedures] of Object.entries(contract)) {
       for (const name of Object.keys(procedures as object)) {
-        expect(['pause', 'resume'], `${group}.${name}`).not.toContain(name);
+        if (['pause', 'resume'].includes(name)) found.push(`${group}.${name}`);
       }
     }
+    // The one other thing a workspace starts again: its own webhook endpoint, no mail (T09ES04).
+    expect(found).toEqual(['webhooks.resume']);
+    expect(contract.webhooks.resume['~orpc'].meta).toMatchObject({ feature: 'webhooks.core' });
   });
 });

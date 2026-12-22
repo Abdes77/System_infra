@@ -376,9 +376,12 @@ export interface DeliverBench {
   close(): Promise<void>;
 }
 
-/** A workspace with the key on, the webhook jobs registered and a receiver behind the gate. */
-export async function deliverBench(): Promise<DeliverBench> {
-  const ws = await crmWorkspace('standard', roles);
+/**
+ * A workspace with the key on, the webhook jobs registered and a receiver behind the gate; `extra`
+ * objects of its own are published with the roles.
+ */
+export async function deliverBench(extra: ConfigObject[] = []): Promise<DeliverBench> {
+  const ws = await crmWorkspace('standard', [...roles, ...extra]);
   await grantFeatures(ws.tenantId, ['webhooks.core']);
   resetJobs();
   registerWebhookJobs();

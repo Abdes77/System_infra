@@ -20,6 +20,8 @@
 // - Only an `active` endpoint is counted for or paused, so a pause gives one event and a disabled
 //   endpoint stays disabled.
 // - Audit rows and events hold ids, statuses and codes: never the address, a secret or a payload.
+// What a person changes (store.ts) follows the same rules, with `lockEndpoint`, `clockOf` and
+// `moveTo` of this file.
 import { setTimeout as delay } from 'node:timers/promises';
 import { type Change, commitChange, type Json, TenantBusyError, type TenantWriteTx } from '@erp/db';
 import { EgressError, type EgressPolicy } from '@erp/egress';
@@ -152,8 +154,10 @@ export interface DeliveryRef {
 type EndpointLock = 'update' | 'share';
 type FinalStatus = 'delivered' | 'failed' | 'skipped' | 'expired';
 
-interface LockedEndpoint {
+export interface LockedEndpoint {
   status: 'active' | 'paused' | 'disabled';
+  version: number;
+  role_id: string;
   url: string;
   host: string;
   secret_box: SecretBox;
@@ -179,13 +183,15 @@ class NothingToWrite extends Error {
   }
 }
 
-async function lockEndpoint(
+/** Locks the endpoint's row, the first lock of every change; null when it is gone. */
+export async function lockEndpoint(
   tx: TenantWriteTx,
   endpointId: string,
   lock: EndpointLock,
 ): Promise<LockedEndpoint | null> {
   const [endpoint] = await tx.query<LockedEndpoint & Record<string, unknown>>(
-    `select status, url, host, secret_box, previous_until, url_since::text as url_since
+    `select status, version, role_id::text as role_id, url, host, secret_box, previous_until,
+            url_since::text as url_since
        from tenant.webhook_endpoints
       where tenant_id = $1::uuid and id = $2::uuid for ${lock}`,
     [tx.tenantId, endpointId],
@@ -194,7 +200,7 @@ async function lockEndpoint(
 }
 
 /** A statement of its own: one that also takes a lock may read the clock before it waits. */
-async function clockOf(tx: TenantWriteTx): Promise<Date> {
+export async function clockOf(tx: TenantWriteTx): Promise<Date> {
   const [row] = await tx.query<{ now: Date | string }>('select clock_timestamp() as now');
   return new Date((row as { now: Date | string }).now);
 }
@@ -241,7 +247,7 @@ type NextState =
  * Moves locked deliveries to `next`: a `queued` one gets its job (due at `nextAt`), a `held` one
  * has neither time nor job, any other one has its end.
  */
-async function moveTo(
+export async function moveTo(
   tx: TenantWriteTx,
   ids: readonly string[],
   next: NextState,
