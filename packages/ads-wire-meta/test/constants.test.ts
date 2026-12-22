@@ -8,6 +8,8 @@ import {
   PLATFORM,
 } from '../src/constants.ts';
 import { manager, operations } from '../src/registry.ts';
+import open from './conformance/open.json' with { type: 'json' };
+import { OPERATION_NAMES } from './conformance/run.ts';
 
 describe('constants of the Meta wire', () => {
   it('names the platform, the version and its host', () => {
@@ -25,7 +27,10 @@ describe('constants of the Meta wire', () => {
 
 describe('the registry', () => {
   it('holds no operation that is not built', () => {
-    expect(operations).toEqual({});
-    expect(manager).toEqual({});
+    const built = OPERATION_NAMES.filter((name) => !open.code.includes(name));
+    const ofManager = ['createAccount', 'findAccounts', 'requestIdentity', 'identityState'];
+    const names = (list: object) => Object.keys(list).sort();
+    expect(names(operations)).toEqual(built.filter((name) => !ofManager.includes(name)).sort());
+    expect(names(manager)).toEqual(built.filter((name) => ofManager.includes(name)).sort());
   });
 });

@@ -5499,3 +5499,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS04b: `fromMeta` gives null for a currency Meta does not list, where writing throws: one account with an odd currency must not make a whole list of accounts unreadable.
 - TADFS04b: `time.ts` also exports `readInstant` (milliseconds of an instant, Meta's `+0000` form too): `localDay` needs it, and so do the times of leads and results.
 - TADFS04b: any time zone the engine knows is accepted for days; only making an account needs a zone of Meta's table (`zoneOf`).
+- TADFS05: a spending cap that is set but cannot be read makes the answer an error, because null means "no cap"; only in a currency Meta does not list it is null, as no amount can be written there and one odd account must not spoil a list.
+- TADFS05: a cap and the value of sales are rounded down and what was spent up where our currency has fewer digits than Meta's answer (PKR, or `12.345` USD): Q41.710 names only `spend`, and the others must not read as more than they are.
+- TADFS05: `paging.next` without a cursor is an error: null would pass off one page of figures or objects as the whole list.
+- TADFS05: an end of an ad set or campaign that is there but cannot be read is an error, while the time 0 is "no end"; the brief names only the absent one, and a wrong "no end" would hide a broken answer.
+- TADFS05: an action `lead` or `omni_purchase` without `value` counts as 0, as every absent number but `spend` does (Q41.715); a live check must show that Meta fills `value` when windows are named.
+- TADFS05: a row of figures whose `date_stop` is another day than `date_start` is an error: a sum of several days must not stand under one day.

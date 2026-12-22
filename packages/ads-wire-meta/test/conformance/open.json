@@ -1,14 +1,7 @@
 {
   "fixtures": [],
   "code": [
-    "listAccounts",
-    "getAccount",
-    "listIdentities",
-    "listObjects",
-    "getObject",
-    "findByMarker",
     "findTargets",
-    "readFigures",
     "createCampaign",
     "createAdGroup",
     "createAd",
