@@ -88,6 +88,11 @@ export interface UserHooks {
    * before: a repeated request finishes what a failure left.
    */
   onUserActiveChanged(ctx: ScimContext, user: DirectoryUser): Promise<void>;
+  /**
+   * After a request that wants an active user and found one: `active: true` for a user who is active,
+   * or a create of one that exists (which is refused). It finishes what a failure left undone.
+   */
+  onUserKept?(ctx: ScimContext, user: DirectoryUser): Promise<void>;
   /** `user` is inactive; called again when a deleted user is deleted again. */
   onUserDeleted(ctx: ScimContext, user: DirectoryUser): Promise<void>;
 }
@@ -134,7 +139,7 @@ const viewOf = (r: Row): DirectoryUser => ({
   updatedAt: r.updated_at,
 });
 
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 async function readUser(
   tx: TenantReadTx,
@@ -156,16 +161,18 @@ async function readUser(
 export const getUser = (db: TenantDb, id: string): Promise<DirectoryUser> =>
   db.read((tx) => readUser(tx, id));
 
-/** The row with this id, or of this person, deleted ones (inactive) included; null: none. */
+/** The row with this id, address or person, deleted ones (inactive) included; null: none. */
 export async function storedUser(
   db: TenantDb,
-  by: 'id' | 'user_id',
+  by: 'id' | 'user_id' | 'user_name',
   value: string,
 ): Promise<DirectoryUser | null> {
-  if (!UUID.test(value)) return null;
+  const type = by === 'user_name' ? 'text' : 'uuid';
+  if (type === 'uuid' && !UUID.test(value)) return null;
   const [row] = await db.read((tx) =>
     tx.query<Row>(
-      `select ${COLUMNS} from tenant.directory_users where tenant_id = $1::uuid and ${by} = $2::uuid`,
+      `select ${COLUMNS} from tenant.directory_users
+        where tenant_id = $1::uuid and ${by} = $2::${type}`,
       [tx.tenantId, value],
     ),
   );
@@ -244,7 +251,7 @@ export function userResource(user: DirectoryUser, base: string) {
 const TEXT_MAX = 256;
 
 /** A text or null (absent, null, blank); throws `invalidValue`. */
-function textOf(name: string, value: unknown): string | null {
+export function textOf(name: string, value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string') throw invalidValue(`${name} must be a text`);
   if (value.trim() === '') return null;
@@ -363,9 +370,9 @@ function patchedFields(body: unknown): Partial<UserFields> {
 }
 
 /** Throws 412 unless `ifMatch` (the header, or undefined) names the version of the row. */
-function requireMatch(ifMatch: string | undefined, user: DirectoryUser): void {
+export function requireMatch(ifMatch: string | undefined, row: { version: number }): void {
   if (ifMatch === undefined || ifMatch.trim() === '*') return;
-  const opaque = `"${user.version}"`;
+  const opaque = `"${row.version}"`;
   // Compared weakly: `W/"3"` and `"3"` are the same version.
   if (ifMatch.split(',').some((tag) => tag.trim().replace(/^W\//i, '') === opaque)) return;
   throw new ScimError(412, 'The resource was changed since that version');
@@ -440,18 +447,36 @@ async function followStored(ctx: ScimContext, userId: string, error: unknown): P
   if (stored) await ctx.hooks.onUserActiveChanged(ctx, stored);
 }
 
+/**
+ * The refusal of a create whose address or person has a row. The row may be of this same create,
+ * whose answer was lost or which failed after the row was written.
+ */
+async function refuseKnown(
+  ctx: ScimContext,
+  by: 'user_name' | 'user_id',
+  value: string,
+): Promise<never> {
+  const stored = await storedUser(ctx.db, by, value);
+  if (stored?.active) await ctx.hooks.onUserKept?.(ctx, stored);
+  throw taken();
+}
+
 /** Creates a user from a request body. Throws 400, or 409 when the address or person is known. */
 export async function createUser(ctx: ScimContext, body: unknown): Promise<DirectoryUser> {
   const { active = true, ...fields } = userOf(body);
   const { userName, givenName, familyName, displayName, externalId } = fields;
   if (!(await isVerifiedAddress(ctx.db, userName))) throw notVerified();
   // Asked before a person is made; the write asks again.
-  if (await ctx.db.read((tx) => isTaken(tx, userName, null, null))) throw taken();
+  if (await ctx.db.read((tx) => isTaken(tx, userName, null, null))) {
+    return refuseKnown(ctx, 'user_name', userName);
+  }
   const name = displayName ?? [givenName, familyName].filter((part) => part !== null).join(' ');
   if (active) await ctx.hooks.beforePersonMade?.(ctx, userName);
   const { userId } = await findOrCreatePerson({ email: userName, name }, ctx.auth);
   // The person may have a row under another address: refused before anything is done to them.
-  if (await ctx.db.read((tx) => isTaken(tx, userName, userId, null))) throw taken();
+  if (await ctx.db.read((tx) => isTaken(tx, userName, userId, null))) {
+    return refuseKnown(ctx, 'user_id', userId);
+  }
   await ctx.hooks.beforeUserWritten?.(ctx, { userId, active });
   const id = newId();
   const write = writeUser(ctx, 'create', id, async (tx) => {
@@ -571,6 +596,8 @@ async function changeUser(
   }
   if (active === false || user.active !== before?.active) {
     await ctx.hooks.onUserActiveChanged(ctx, user);
+  } else if (active === true) {
+    await ctx.hooks.onUserKept?.(ctx, user);
   }
   return user;
 }
@@ -625,6 +652,12 @@ export async function deleteUser(
       `update tenant.directory_users
           set active = false, deleted_at = now(), version = version + 1, updated_at = now()
         where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, found.id],
+    );
+    // No group names a user who is gone, nor one who may be brought back.
+    await tx.query(
+      `delete from tenant.directory_group_members
+        where tenant_id = $1::uuid and directory_user_id = $2::uuid`,
       [tx.tenantId, found.id],
     );
     return { ...found, active: false };

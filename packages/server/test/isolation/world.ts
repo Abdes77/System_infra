@@ -67,6 +67,9 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import { createGroup } from '../../src/scim/groups.ts';
+import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
+import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
@@ -1198,6 +1201,11 @@ async function buildTenant(
   );
   // A directory token (part 12): the second of the two a tenant may have is left to the calls.
   const scimToken = await createScimToken(db, actor, `${sentinel} directory`);
+  // A group of that directory. It has no members, so no map a call saves changes anybody's access.
+  const directoryGroup = await createGroup(
+    { db, tokenId: scimToken.id, auth: undefined, hooks: provisioningHooks() },
+    { schemas: [GROUP_SCHEMA], displayName: `${sentinel} directory group` },
+  );
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1277,6 +1285,7 @@ async function buildTenant(
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
     ssoConnectionId: ssoConnection.id,
     scimTokenId: scimToken.id,
+    directoryGroupId: directoryGroup.id,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1349,6 +1358,7 @@ async function buildTenant(
       ids.scheduleCalendlyConnectionId,
       ids.ssoConnectionId,
       ids.scimTokenId,
+      ids.directoryGroupId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.

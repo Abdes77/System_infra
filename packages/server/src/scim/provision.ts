@@ -9,8 +9,9 @@
 //   was, so the directory's next try does the same work again; of a removal it leaves no way in.
 // - They run again after the row is written, by what the row says then (`settle`): of two requests at
 //   once, whatever order they end in, the last write of the row decides.
+// - Last, an active user gets the roles, units and groups the tenant's map gives their directory
+//   groups (./mapping.ts).
 import { type Actor, getTenantDb, platformApi } from '@erp/db';
-import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { recordChange } from '../auth/changes.ts';
 import {
   type ClientAuth,
@@ -24,6 +25,7 @@ import { findPerson } from '../sso/identity.ts';
 import { addMembership, requireSeat } from '../sso/membership.ts';
 import { SsoRefused } from '../sso/refusal.ts';
 import { ScimError } from './errors.ts';
+import { recomputeMembers, removeAccess } from './mapping.ts';
 import { type ScimContext, scimActor, storedUser, type UserHooks } from './users.ts';
 
 export interface ProvisionOptions {
@@ -55,13 +57,6 @@ async function seated<T>(run: () => Promise<T>): Promise<T> {
     if (error instanceof SsoRefused && error.code === 'seat_limit') throw noSeat();
     throw error;
   }
-}
-
-/** Takes the person's roles, units and groups in the tenant; writes nothing when there are none. */
-async function removeAccess(tenantId: string, userId: string, actor: Actor): Promise<void> {
-  const db = getTenantDb(tenantId);
-  if ((await getUserRoleIds(db, userId)).length > 0) await setUserRoles(db, actor, userId, []);
-  await removeOrgMember(db, actor, userId);
 }
 
 /**
@@ -168,8 +163,17 @@ export function provisioningHooks({
   betweenDatabases,
 }: Pick<ProvisionOptions, 'betweenDatabases'> = {}): UserHooks {
   const optionsOf = (ctx: ScimContext): ProvisionOptions => ({ auth: ctx.auth, betweenDatabases });
-  const follow: UserHooks['onUserActiveChanged'] = (ctx, user) =>
-    settle(ctx.db.tenantId, user.id, scimActor(ctx.tokenId), optionsOf(ctx));
+  const recompute = (ctx: ScimContext, user: { id: string }) =>
+    recomputeMembers(
+      ctx.db,
+      scimActor(ctx.tokenId),
+      { by: 'id', ids: [user.id] },
+      { auth: ctx.auth },
+    );
+  const follow: UserHooks['onUserActiveChanged'] = async (ctx, user) => {
+    await settle(ctx.db.tenantId, user.id, scimActor(ctx.tokenId), optionsOf(ctx));
+    await recompute(ctx, user);
+  };
   return {
     async beforePersonMade(ctx, userName) {
       const { tenantId } = ctx.db;
@@ -183,6 +187,7 @@ export function provisioningHooks({
     },
     onUserCreated: follow,
     onUserActiveChanged: follow,
+    onUserKept: recompute,
     onUserDeleted: follow,
   };
 }

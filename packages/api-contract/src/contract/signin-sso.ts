@@ -1,6 +1,7 @@
 // `signin` company sign-on: the verified domains (docs/design/part-12.md 2.17 and 4.3, step T12ES05)
 // and the connections (2.16, 4.3; step T12ES06a) and the tokens of the directory feed (2.21, 4.3;
-// step T12ES11), the latter two at the end of this file.
+// step T12ES11), and the directory's groups with their map (2.22, 4.3; step T12ES13), at the end of
+// this file.
 // These procedures are merged into the `signin` namespace (`contract/index.ts`), so their paths
 // are `signin.domainAdd`, `signin.domainCheck` and `signin.domainRemove`. These three need the grant
 // `manageMembers` and a sign-in no older than 15 minutes (`SIGNIN_REQUIRED`, `reason: 'fresh'`).
@@ -40,6 +41,14 @@ export const scimTokenSchema = z.object({
   lastUsedAt: z.string().nullable(),
   revokedAt: z.string().nullable(),
 });
+
+/** What a directory group gives its members: a role, an org unit or a user group of the tenant. */
+export const directoryMapEntrySchema = z.object({
+  groupId: z.string(),
+  targetKind: z.enum(['role', 'org_unit', 'user_group']),
+  targetId: z.string(),
+});
+const directoryMap = z.object({ entries: z.array(directoryMapEntrySchema) });
 
 export const ssoProtocolSchema = z.enum(['oidc', 'saml']);
 /** Only an `active` connection opens the workspace. */
@@ -196,4 +205,35 @@ export const signinCompany = {
   scimTokenRevoke: procedure({ ...scim, effect: 'change' })
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string(), revokedAt: z.string() })),
+  /** The groups of the company's directory (SCIM) with the number of their members, by name. */
+  directoryGroups: procedure({ ...scim, effect: 'read' }).output(
+    z.object({
+      groups: z.array(
+        z.object({
+          id: z.string(),
+          displayName: z.string(),
+          externalId: z.string().nullable(),
+          members: z.number().int(),
+        }),
+      ),
+    }),
+  ),
+  /**
+   * What the directory's groups give their members. An entry stays when the directory deletes its
+   * group: the kind is still decided by the directory until the map is changed here.
+   */
+  directoryMapGet: procedure({ ...scim, effect: 'read' }).output(directoryMap),
+  /**
+   * Replaces the whole map, answers it as stored, and gives every member the directory manages
+   * exactly the targets of their groups, for each kind the map names. A kind it does not name (any
+   * more) is left as it is. The same map again finishes what a failure left. `VALIDATION` with the
+   * issue codes `too_many` (path `entries`, more than 500), `unknown_group`
+   * (`entries.<i>.groupId`), `unknown_target` (`entries.<i>.targetId`: a role the workspace does not
+   * define, an org unit or user group it does not have or has archived), and those of
+   * `members.setRoles` for the roles of one directory group (path `roleIds`: `out_of_range`);
+   * `SIGNIN_REQUIRED` as for `scimTokenCreate`.
+   */
+  directoryMapSet: procedure({ ...scim, effect: 'change' })
+    .input(directoryMap)
+    .output(directoryMap),
 };

@@ -29,6 +29,8 @@ import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
+// A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
+import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
 import { afterAnswer } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
@@ -790,15 +792,19 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             });
             // The invitation named tenant roles: the new member gets them, and the library's
             // own role of the member goes back to a name it knows.
+            const db = getTenantDb(member.organizationId);
             const roleIds = roleIdsOf(invitation.role);
             if (roleIds.length > 0) {
-              await setUserRoles(getTenantDb(member.organizationId), actor, user.id, roleIds);
+              // Unless the tenant's directory decides their roles (docs/design/part-12.md 2.22).
+              await setUserRoles(db, actor, user.id, await rolesOfJoining(db, user.id, roleIds));
               await (await self.instance?.$context)?.adapter.update({
                 model: 'member',
                 where: [{ field: 'id', value: member.id }],
                 update: { role: 'member' },
               });
             }
+            // What the directory gives someone it manages: nothing while they were no member.
+            await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
           },
         },
       }),

@@ -19,6 +19,7 @@ import {
 } from '../auth/index.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
+import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import { openConnection, type SsoConnection } from './connections.ts';
 import { FEATURE_SCIM } from './features.ts';
 import { SsoRefused } from './refusal.ts';
@@ -161,7 +162,10 @@ export async function ensureMembership(
   // The roles come before the membership: should either write fail (`TenantBusyError` of the cap on
   // database work, say), the next sign-on does both again. The other way round it would find a member
   // and leave them without roles, or with those an unfinished removal left behind.
-  await giveRoles(db, userId, roleIds);
+  // Someone the directory still manages (its tokens are revoked) has what its map gives instead.
+  await giveRoles(db, userId, await rolesOfJoining(db, userId, roleIds));
+  const actor: Actor = { userId, staffId: null, requestId: newId() };
+  await recomputeMembers(db, actor, { by: 'user_id', ids: [userId] }, { auth, joining: true });
   // False: a sign-on beside this one added them, and gave the roles too.
   return { added: await addMembership(tenantId, userId, auth) };
 }

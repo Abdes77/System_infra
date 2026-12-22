@@ -1,7 +1,8 @@
 // What the SCIM server says of itself (docs/design/part-12.md 2.21; RFC 7643 sections 5 to 7; step
 // T12ES12a): `ServiceProviderConfig`, `ResourceTypes` and `Schemas`. They name only what the server
-// does; a later resource adds its type and schema to the two lists. `base` is the address of the
-// SCIM server on the host the request came on.
+// does; the type and schema of `Groups` (./groups.ts) are still to be added to the two lists
+// (docs/DECISIONS.md, T12ES13). `base` is the address of the SCIM server on the host the request came
+// on.
 import { MAX_PAGE } from './list.ts';
 import { USER_SCHEMA } from './patch.ts';
 

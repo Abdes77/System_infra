@@ -202,6 +202,8 @@ export interface TenantIds {
   ssoConnectionId: string;
   /** A directory token of this tenant alone (`signin.scimToken*`), not revoked when the world is built. */
   scimTokenId: string;
+  /** A directory group of this tenant alone (`signin.directory*`), without members or an entry in the map. */
+  directoryGroupId: string;
 }
 export type IdKind = keyof TenantIds;
 

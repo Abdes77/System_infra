@@ -10,8 +10,8 @@
 // 4. the tenant's budget of requests a minute (`429`). Only requests with a valid token reach it, so a
 //    flood of bad tokens never spends it.
 //
-// The answers and the error shape are ../scim/errors.ts; the resource is ../scim/users.ts. A body
-// over 1 MB is refused by the app's body limit (../app.ts).
+// The answers and the error shape are ../scim/errors.ts; the resources are ../scim/users.ts and
+// ../scim/groups.ts. A body over 1 MB is refused by the app's body limit (../app.ts).
 import { getTenantDb, TenantBusyError } from '@erp/db';
 import type { Context } from 'hono';
 import { policyFeatures, signinDeps } from '../auth/index.ts';
@@ -30,6 +30,18 @@ import {
   tooManyScimRequests,
   unauthorized,
 } from '../scim/errors.ts';
+import {
+  createGroup,
+  type DirectoryGroup,
+  deleteGroup,
+  getGroup,
+  groupLocationOf,
+  groupResource,
+  leavesMembersOut,
+  listGroups,
+  patchGroup,
+  replaceGroup,
+} from '../scim/groups.ts';
 import { listResponse, pageOf } from '../scim/list.ts';
 import { provisioningHooks } from '../scim/provision.ts';
 import { findScimToken, touchScimToken } from '../scim/tokens.ts';
@@ -143,6 +155,15 @@ export function scimRouteWith({
           etag: etagOf(user),
           ...(status === 201 ? { location: locationOf(base, user.id) } : {}),
         });
+      const answerGroup = (group: DirectoryGroup, base: string, status = 200): Response =>
+        scimAnswer(groupResource(group, base), status, {
+          etag: etagOf(group),
+          ...(status === 201 ? { location: groupLocationOf(base, group.id) } : {}),
+        });
+      const bareOf = (c: Context<AppEnv>): boolean =>
+        leavesMembersOut(c.req.query('excludedAttributes'));
+      const noContent = (): Response =>
+        new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
       const idOf = (c: Context<AppEnv>): string => c.req.param('id') ?? '';
       const ifMatchOf = (c: Context<AppEnv>): string | undefined => c.req.header('if-match');
       /** One of a discovery list, by its id. */
@@ -220,7 +241,50 @@ export function scimRouteWith({
         `${SCIM_PATH}/Users/:id`,
         guarded(async (c, request) => {
           await deleteUser(request, idOf(c), ifMatchOf(c));
-          return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+          return noContent();
+        }),
+      );
+
+      app.get(
+        `${SCIM_PATH}/Groups`,
+        guarded(async (c, { db, base }) => {
+          const { filter, startIndex, count } = c.req.query();
+          const page = pageOf({ startIndex, count });
+          const { total, groups } = await listGroups(db, filter, page, bareOf(c));
+          const resources = groups.map((group) => groupResource(group, base));
+          return scimAnswer(listResponse(resources, total, page.startIndex));
+        }),
+      );
+      app.post(
+        `${SCIM_PATH}/Groups`,
+        guarded(async (c, request) =>
+          answerGroup(await createGroup(request, await bodyOf(c), bareOf(c)), request.base, 201),
+        ),
+      );
+      app.get(
+        `${SCIM_PATH}/Groups/:id`,
+        guarded(async (c, { db, base }) =>
+          answerGroup(await getGroup(db, idOf(c), bareOf(c)), base),
+        ),
+      );
+      for (const [method, write] of [
+        ['PUT', replaceGroup],
+        ['PATCH', patchGroup],
+      ] as const) {
+        app.on(
+          method,
+          `${SCIM_PATH}/Groups/:id`,
+          guarded(async (c, request) => {
+            const group = await write(request, idOf(c), await bodyOf(c), ifMatchOf(c), bareOf(c));
+            return answerGroup(group, request.base);
+          }),
+        );
+      }
+      app.delete(
+        `${SCIM_PATH}/Groups/:id`,
+        guarded(async (c, request) => {
+          await deleteGroup(request, idOf(c), ifMatchOf(c));
+          return noContent();
         }),
       );
 

@@ -14,6 +14,11 @@
 // 4.3; T12ES11): the world gives each tenant one token (`scimTokenId`). `scimTokenRevoke` swaps in
 // B's id: a plain NOT_FOUND, nothing of B changes. A tenant holds at most two, so a repeated
 // `scimTokenCreate` answers 422 (`too_many_tokens`).
+//
+// The directory map, `signin.directoryGroups`, `directoryMapGet` and `directoryMapSet` (2.22, 4.3;
+// T12ES13): the world gives each tenant one directory group without members (`directoryGroupId`).
+// `directoryMapSet` maps it to a role, a unit and a user group; B's group, role, unit or user group in
+// place of A's is refused (`unknown_group`, `unknown_target`) and neither map changes.
 import { setSsoTxtResolverForTests } from '../../src/sso/domains.ts';
 import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -75,5 +80,22 @@ export const procedures: ProcedureInputs = {
   'signin.scimTokenRevoke': {
     input: (t) => ({ id: t.scimTokenId }),
     swap: { scimTokenId: 'scimTokenId' },
+  },
+  'signin.directoryGroups': { input: () => undefined, swap: {} },
+  'signin.directoryMapGet': { input: () => undefined, swap: {} },
+  'signin.directoryMapSet': {
+    input: (t) => ({
+      entries: [
+        { groupId: t.directoryGroupId, targetKind: 'role', targetId: t.roleId },
+        { groupId: t.directoryGroupId, targetKind: 'org_unit', targetId: t.orgUnitId },
+        { groupId: t.directoryGroupId, targetKind: 'user_group', targetId: t.groupId },
+      ],
+    }),
+    swap: {
+      directoryGroupId: 'directoryGroupId',
+      roleId: 'roleId',
+      orgUnitId: 'orgUnitId',
+      groupId: 'groupId',
+    },
   },
 };

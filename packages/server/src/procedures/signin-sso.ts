@@ -14,8 +14,21 @@
 // T12ES11) have the feature `signin.scim` in their meta; the two writes need the same fresh
 // sign-in, and a support session makes no token (`FORBIDDEN`). The rules and the store are
 // `../scim/tokens.ts`.
+//
+// `signin.directoryGroups`, `signin.directoryMapGet` and `signin.directoryMapSet` (2.22, 4.3; step
+// T12ES13): the same feature, and a fresh sign-in for the write. The rules, the store and what a map
+// does to the members are `../scim/mapping.ts`; the roles go through the role check of
+// `members.setRoles`.
+import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import {
+  listDirectoryGroups,
+  type MapEntry,
+  readDirectoryMap,
+  recomputeMembers,
+  saveDirectoryMap,
+} from '../scim/mapping.ts';
 import {
   createScimToken,
   listScimTokens,
@@ -47,7 +60,7 @@ import {
 } from '../sso/domains.ts';
 import { DOMAIN_FEATURES, FeatureOff, requireAnyFeature } from '../sso/features.ts';
 import { impl } from './base.ts';
-import { checkRoles } from './members.ts';
+import { checkRoles, knownRoles } from './members.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -83,6 +96,7 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
       throw raise.CONFLICT?.({ data: { reason: 'version' } });
     }
     if (
+      error instanceof ValidationError ||
       error instanceof SsoDomainRefused ||
       error instanceof SsoConnectionRefused ||
       error instanceof ScimTokenRefused
@@ -91,6 +105,25 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
     }
     throw error;
   }
+}
+
+/**
+ * Refuses a map that names a role the tenant's configuration does not define (`unknown_target`), and
+ * one where the roles of a directory group may not be given to a member, by the check of
+ * `members.setRoles`.
+ */
+function checkRoleTargets(t: TenantContext, entries: readonly MapEntry[], errors: unknown): void {
+  const byGroup = new Map<string, string[]>();
+  const unknown: ValidationIssue[] = [];
+  entries.forEach(({ groupId, targetKind, targetId }, i) => {
+    if (targetKind !== 'role') return;
+    byGroup.set(groupId, [...(byGroup.get(groupId) ?? []), targetId]);
+    if (knownRoles(t, [targetId]).issues.length > 0) {
+      unknown.push({ path: `entries.${i}.targetId`, code: 'unknown_target' });
+    }
+  });
+  if (unknown.length > 0) throw new ValidationError(unknown);
+  for (const roleIds of byGroup.values()) checkRoles(t, roleIds, errors);
 }
 
 export const signinCompany = {
@@ -192,6 +225,25 @@ export const signinCompany = {
       const t = freshContext(context);
       const revoked = await revokeScimToken(t.db, t.actor, input.id);
       return { id: revoked.id, revokedAt: revoked.revokedAt.toISOString() };
+    }),
+  ),
+
+  directoryGroups: impl.signin.directoryGroups.handler(async ({ context }) => ({
+    groups: await listDirectoryGroups(tenantContext(context).db),
+  })),
+
+  directoryMapGet: impl.signin.directoryMapGet.handler(async ({ context }) => ({
+    entries: await readDirectoryMap(tenantContext(context).db),
+  })),
+
+  directoryMapSet: impl.signin.directoryMapSet.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = freshContext(context);
+      const entries = await saveDirectoryMap(t.db, t.actor, input.entries, (wanted) =>
+        checkRoleTargets(t, wanted, errors),
+      );
+      await recomputeMembers(t.db, t.actor, 'all', { auth: t.auth });
+      return { entries };
     }),
   ),
 };
