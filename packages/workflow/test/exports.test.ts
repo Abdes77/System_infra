@@ -37,6 +37,8 @@ const VALUES = [
   'canonicalJson',
   'simulate',
   'workflowFeatureUnits',
+  'AI_STEP_LIMITS',
+  'aiStepOutputSchema',
 ];
 
 /** The names of the `export { … }` (values) and `export type { … }` (types) lists of the entry. */
@@ -56,9 +58,9 @@ function listed(): { values: string[]; types: string[] } {
 }
 
 describe('the entry of @erp/workflow', () => {
-  it('exports the 27 names of design 4.2a', () => {
+  it('exports the 29 names of design 4.2a and 2.33', () => {
     const { values, types } = listed();
-    expect(VALUES).toHaveLength(14);
+    expect(VALUES).toHaveLength(16);
     expect(TYPES).toHaveLength(13);
     expect([...values, ...types].sort()).toEqual([...VALUES, ...TYPES].sort());
     expect(types.sort()).toEqual([...TYPES].sort());
@@ -73,7 +75,7 @@ describe('the entry of @erp/workflow', () => {
     );
   });
 
-  it('has the 14 values at run time and nothing else', () => {
+  it('has the 16 values at run time and nothing else', () => {
     expect(Object.keys(entry).sort()).toEqual([...VALUES].sort());
   });
 });

@@ -9,13 +9,15 @@ import {
   type MockStep,
   type ModelToolResult,
   type ModelTurn,
+  ModelUnavailableError,
   setMockFixtures,
   setModelStepListenerForTests,
   setModelTurnListenerForTests,
 } from '../../src/adapters/model.ts';
 import type { TestApp } from '../../src/testing.ts';
+import { askAiStep } from '../../src/workflows/ai-step.ts';
 import { answer } from '../procedures/support.ts';
-import type { BuilderCase, ChatCase, EvalCase, StandInStep } from './case.ts';
+import type { BuilderCase, ChatCase, EvalCase, StandInStep, StepCase } from './case.ts';
 import {
   type BuilderOutcome,
   checkBuilderCase,
@@ -24,6 +26,7 @@ import {
   type Issue,
   type ModelUse,
   readOnPurpose,
+  type StepOutcome,
 } from './checks.ts';
 import type { EvalMember, EvalWorld } from './world.ts';
 
@@ -238,4 +241,45 @@ export async function runBuilderCase(
     ...use,
     seconds,
   };
+}
+
+/**
+ * Fills a step case and asks the AI step's own call (`askAiStep`, route `default`) with its
+ * instruction; on the stand-in one fixture replays the case's script (removed in a `finally`). A
+ * `ModelUnavailableError` becomes a failed outcome (`model_unavailable_<reason>`); any other error
+ * propagates.
+ */
+export async function runStepCase(
+  world: EvalWorld,
+  raw: StepCase,
+  { live }: { live: boolean },
+): Promise<StepOutcome> {
+  const c = world.fill(raw);
+  const started = performance.now();
+  const seconds = () => (performance.now() - started) / 1000;
+  try {
+    if (!live) setMockFixtures([{ match: c.instruction, steps: [c.standIn as MockStep] }]);
+    const result = await askAiStep({
+      instruction: c.instruction,
+      output: c.output,
+      route: 'default',
+    });
+    const spent = { live, text: result.text, model: result.model, usage: result.usage };
+    return result.ok
+      ? { ...spent, ok: true, answer: result.answer, seconds: seconds() }
+      : { ...spent, ok: false, code: result.code, seconds: seconds() };
+  } catch (error) {
+    if (!(error instanceof ModelUnavailableError)) throw error;
+    return {
+      live,
+      ok: false,
+      code: `model_unavailable_${error.reason}`,
+      text: '',
+      model: '',
+      usage: { ...error.usage },
+      seconds: seconds(),
+    };
+  } finally {
+    if (!live) setMockFixtures([]);
+  }
 }

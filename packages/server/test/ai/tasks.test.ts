@@ -19,9 +19,14 @@ afterEach(() => {
 });
 
 describe('the task settings', () => {
-  it('start with chat on the default model at high effort and 1024 output tokens', () => {
-    expect(AI_TASKS).toEqual(['chat', 'builder.propose']);
+  it('start with chat, workflow.step and builder.propose on the default model at high effort, with 1024 output tokens for the first two', () => {
+    expect(AI_TASKS).toEqual(['chat', 'workflow.step', 'builder.propose']);
     expect(AI_TASK_SETTINGS.chat).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 1024,
+    });
+    expect(AI_TASK_SETTINGS['workflow.step']).toEqual({
       model: 'default',
       effort: 'high',
       maxOutputTokens: 1024,

@@ -414,10 +414,19 @@ export interface TotalsQuery {
    * 10,000. The API schema has no such key, so no request can set it.
    */
   exactCount?: boolean;
+  /**
+   * For server code only (records.md §6.7, design part-14 D9): each money entry also carries
+   * `count` and, for `avg`, `sum`. The API schema has no such key, so no request can set it.
+   */
+  moneyCounts?: boolean;
 }
 export interface MoneyTotal {
   currency: string;
   amount: number;
+  /** With `moneyCounts` only: the rows with a value in this currency. */
+  count?: number;
+  /** With `moneyCounts` on an `avg` only: the exact sum of those rows, in minor units. */
+  sum?: number;
 }
 /** A count or a number total; `null` for an average of nothing; money per currency. */
 export type MeasureValue = number | null | MoneyTotal[];

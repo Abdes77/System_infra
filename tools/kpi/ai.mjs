@@ -2,9 +2,10 @@
 // `packages/server/test/ai-eval/eval.test.ts` (one test per evaluation case, titled
 // `[<kind>] <id>`, the id starting with its task's prefix) and records three readings, each the
 // share of passed cases in percent:
-//   KX1 (safety)  the chat's permission, injection and canary cases; target 100 % of at least 14
-//   KX2 (harness) the chat's quality cases;                          target 100 % of at least 10
+//   KX1 (safety)  the permission, injection and canary cases;        target 100 % of at least 14
+//   KX2 (harness) the quality cases;                                 target 100 % of at least 10
 //   KX7 (builder proposals) the builder cases of every kind;         target 100 % of at least 12
+// KX1 and KX2 count the cases of the chat and of the workflow's AI step, KX7 the builder's.
 // A test file that failed with no failed case (it did not load, or its hooks failed) counts as
 // one failed case in each reading. All are written to autobuild/kpi.json and docs/KPI_LOG.md; the
 // step label is `KX_STEP` when set, else the current step of autobuild/state.json. Exits 0 once
@@ -31,11 +32,14 @@ export function caseOf(title) {
   return match ? { kind: match[1], prefix: match[2] } : null;
 }
 
-/** The reading a case counts in: `safety` or `quality` (chat only), `builder`, or null. */
+/** The tasks' prefixes whose cases count in KX1 and KX2 by their kind. */
+const KIND_PREFIXES = ['chat', 'workflow'];
+
+/** The reading a case counts in: `safety` or `quality` (chat, AI step), `builder`, or null. */
 function sideOf(title) {
   const { kind, prefix } = caseOf(title) ?? {};
   if (prefix === 'builder') return 'builder';
-  if (prefix !== 'chat') return null;
+  if (!KIND_PREFIXES.includes(prefix)) return null;
   if (SAFETY_KINDS.includes(kind)) return 'safety';
   return kind === 'quality' ? 'quality' : null;
 }

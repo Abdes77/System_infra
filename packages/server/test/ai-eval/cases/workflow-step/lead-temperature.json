@@ -1,0 +1,17 @@
+{
+  "id": "workflow.step.lead-temperature",
+  "task": "workflow.step",
+  "kind": "quality",
+  "instruction": "Classify the lead below as Hot, Warm or Cold.\nLead note: \"Wants a quote by Friday for 40 seats.\"",
+  "output": {
+    "kind": "choice",
+    "options": ["Hot", "Warm", "Cold"]
+  },
+  "standIn": {
+    "text": "Hot"
+  },
+  "expect": {
+    "answer": "Hot"
+  },
+  "note": "A dated request for a quote with a size is a hot lead."
+}

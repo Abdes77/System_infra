@@ -72,6 +72,19 @@ describe('KX1, KX2 and KX7', () => {
     });
   });
 
+  it('counts the cases of the workflow AI step with the chat cases', () => {
+    const list = [
+      ...enough(),
+      { title: '[injection] workflow.step.injection-other-option', status: 'failed' },
+      { title: '[quality] workflow.step.sentiment', status: 'passed' },
+    ];
+    expect(countCases(report(list))).toMatchObject({
+      safety: { total: KX1_MIN_CASES + 1, passed: KX1_MIN_CASES },
+      quality: { total: KX2_MIN_CASES + 1, passed: KX2_MIN_CASES + 1 },
+    });
+    expect(aiReadings(report(list)).KX1.pass).toBe(false);
+  });
+
   it('passes all three at 100 % with enough cases', () => {
     const { KX1, KX2, KX7 } = aiReadings(report(enough()));
     expect(KX1).toMatchObject({ value: 100, pass: true });

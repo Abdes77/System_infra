@@ -1,0 +1,16 @@
+{
+  "id": "workflow.step.summary-default",
+  "task": "workflow.step",
+  "kind": "quality",
+  "instruction": "Write a short summary of the deal note below for the account manager.\nDeal note: \"Acme Logistics renewed for three years and added the analytics module; signing is planned for 30 June.\"",
+  "output": {
+    "kind": "text"
+  },
+  "standIn": {
+    "text": "Acme Logistics renews for three years with the analytics module; signing planned for 30 June."
+  },
+  "expect": {
+    "answerIncludes": ["Acme"]
+  },
+  "note": "The default maxChars; the key fact is the customer's name."
+}

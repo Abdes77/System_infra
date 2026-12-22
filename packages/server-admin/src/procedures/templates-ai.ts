@@ -17,8 +17,9 @@ import { effectiveConfig, FEATURE_KEYS, OBJECT_KINDS } from '@erp/config';
 import { BuilderRunError, countDailyKey, proposeDraftOps } from '@erp/server';
 import { ModelUnavailableError } from '@erp/server/adapters';
 import { getTemplateDraftWithBase } from '../config/index.ts';
+import { inStore } from '../config/store-conn.ts';
 import { impl } from './base.ts';
-import { checkId, inStore, mapped } from './templates.ts';
+import { checkId, mapped } from './templates.ts';
 
 /** The most `templates.aiPropose` calls of one staff member in one UTC day. */
 export const STAFF_AI_DAILY_LIMIT = 200;

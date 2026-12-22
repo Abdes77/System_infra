@@ -10,6 +10,11 @@
 // build's jobs again: a job done already closes it (when the list is complete), a job not yet done
 // runs and closes it. With `since`, a run that leaves open an event written before that time also
 // points at it again: an older build may have sent it without a job of this build's list.
+//
+// The cap on database work (design part 6, 2.9): before a run the tenant's cap is set from its
+// limits; a run whose transaction found every place of its tenant taken for the whole wait
+// (`TenantBusyError`) is queued again after the wait the error names, like a continuation, and
+// uses no attempt. After every run the configured `afterRun` gets the tenant.
 import {
   type Change,
   commitChange,
@@ -23,10 +28,13 @@ import {
   outboxRow,
   platformApi,
   recordEventDone,
+  setTenantWorkLimit,
   settleEvents,
+  TenantBusyError,
   type TenantDb,
   TenantNotFoundError,
   type TenantWriteTx,
+  tenantWorkSettingsOf,
 } from '@erp/db';
 import {
   parseQueueData,
@@ -36,6 +44,7 @@ import {
   SETTLE_JOB,
 } from '@erp/db/queue';
 import {
+  configuredAfterRun,
   configuredReporter,
   type JobContext,
   type JobDef,
@@ -299,6 +308,7 @@ async function decide(
   }
   const runtime = await platformApi(role).tenant_runtime(tenantId);
   if (!runtime || runtime.status === 'closed') return { kind: 'skipped' };
+  setTenantWorkLimit(tenantId, tenantWorkSettingsOf(runtime.limits));
   const db = getTenantDb(tenantId, role);
   const subscribers = options.subscribersOf ?? defaultSubscribers;
   // The event is read inside the job's tenant before anything is recorded, so an outbox id of
@@ -350,6 +360,15 @@ async function decide(
   return { kind: 'done' };
 }
 
+/** The configured `afterRun` for the tenant of a run; what it throws changes nothing of the run. */
+async function afterRun(tenantId: string): Promise<void> {
+  const hook = configuredAfterRun();
+  if (!hook) return;
+  await Promise.resolve()
+    .then(() => hook(tenantId))
+    .catch(() => {});
+}
+
 /**
  * Runs one fetched queue job once inside the tenant it names, then completes it, queues its
  * continuation or fails it with `{ code, message }`. Resolves to what became of it.
@@ -364,19 +383,25 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
     // Refused before anything is touched.
   }
   const d: Decision = data
-    ? await decide(fetched, data, role, options).catch(
-        (error): Decision =>
-          // A tenant deleted meanwhile ends the job quietly, like one that was gone before; so
-          // does a run that found the job done for its event by another run.
-          error instanceof TenantNotFoundError || error instanceof DoneElsewhere
-            ? { kind: 'skipped' }
-            : { kind: 'failed', ...failureOf(error), error },
-      )
+    ? await decide(fetched, data, role, options).catch((error): Decision => {
+        // A tenant deleted meanwhile ends the job quietly, like one that was gone before; so
+        // does a run that found the job done for its event by another run.
+        if (error instanceof TenantNotFoundError || error instanceof DoneElsewhere) {
+          return { kind: 'skipped' };
+        }
+        // Every place of the tenant was taken: tried again after the wait, no attempt used.
+        const def = error instanceof TenantBusyError ? jobByName(data.job) : undefined;
+        if (def && error instanceof TenantBusyError) {
+          return { kind: 'again', afterSeconds: error.retryAfterSeconds, data, def };
+        }
+        return { kind: 'failed', ...failureOf(error), error };
+      })
     : {
         kind: 'failed',
         code: 'bad_data',
         message: 'The queue data is not exactly { v, job, tenantId, ref, n }.',
       };
+  if (data) await afterRun(data.tenantId);
   if (d.kind === 'again') {
     const next: QueueJobData = { ...d.data, n: d.data.n + 1 };
     await queue.send(
