@@ -9,7 +9,7 @@ it was. Follow `docs/HOWTO.md`, "Make an automation improvable".
 
 ## Where the track starts
 
-Facts of 22 December 2026; TINB4, TKNW2 and perhaps TSCH2 change these files before this track starts, so **step 1 reads them again**.
+Facts of 22 December 2026 (for TINB4 and TSCH2 from the step plans on their branches, `TINB4S06.md` and `TSCH2S05c.md`); TINB4, TKNW2 and perhaps TSCH2 change these files before this track starts, so **step 1 reads them again**.
 
 - `buildTurnPrompt(input, { situation?, core?, playbook? })` returns `{ system, messages, promptVersion }`
   (`packages/server/src/inbox/ai/prompt/build.ts`). The core text is `prompt/core/reply-v1.ts`, listed in `REPLY_PROMPTS`. TSCH2 adds a `schedule` part
@@ -76,7 +76,7 @@ tests stay as they are.
 characters: the middle is shortened by a hash.
 
 **Q44.605 Acts and limits.** `send_message`: `messages_per_person_day` (most, staff; the fact is counted from sent AI messages to that person in the last 24
-hours over all conversations and channels), `price_not_listed`, `after_stop_word`, `private_data` (never, fixed, from the codes of `guardReply`),
+hours over all conversations and channels), `price_not_listed` (from the code `price_not_allowed` of `guardReply`), `private_data` (its code of the same name), `after_stop_word` (from the opt-out state of the conversation, `handoff/opt-out.ts`), all never and fixed;
 `discount_percent` (never, staff). Checked before the message is written and again in `withhold`, where `stillInForce` is asked too. Refused by `most`: no message, the
 conversation goes to a person. A message held back because its version was returned: the reply is made again once by the version now in force.
 

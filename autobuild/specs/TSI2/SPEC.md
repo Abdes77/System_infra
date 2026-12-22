@@ -88,7 +88,7 @@ use, and no criterion is lower by more than 0.4. An act that a `never` limit ref
 finished units of the last 60 days from `automation_units`, calls `pastCase(db, unit)` (built from the tenant's own
 records with the automation's own role, null when something was deleted), then `runCase`, with the tenant's own route
 (`ai.route_eu`), then the judge on both answers in changing order without saying which is which. It writes `automation_replays`: codes and
-grades, no text. The platform gets counts per tenant: run, failed, touched, better, same, worse.
+grades, no text. The platform gets counts per tenant, set and not added (`automation_replay_counts`, through `automation_replay_put`): run, failed, touched, better, same, worse.
 
 **Q44.307 Passing the past.** No touch of a `never`; failures not above those of the version that ran; `worse` not above
 `better` by more than chance (`splitByChance ≤ 0.05`). Fewer than 20 past cases: recorded as `too_few_past_cases`, and the gate goes on.
@@ -97,7 +97,7 @@ grades, no text. The platform gets counts per tenant: run, failed, touched, bett
 judge's reason. The function that writes to the platform takes a type that has no free text.
 
 **Q44.309 Who pays.** Calls of this track do not count against the tenant's daily number or its usage; they are written
-to `automation_ai_use` with `costOf`. A cost of null is counted with the dearest known price. At most 2,000 calls a day for all
+to `automation_ai_use` with `costOf`, from a tenant's job through `automation_ai_use_add`. The judge is an AI task `automations.judge` (`docs/HOWTO.md`, "Add an AI task": entry, settings, a case folder). A cost of null is counted with the dearest known price. At most 2,000 calls a day for all
 gates together (`countDailyKey('automations:gate', …)`); then they wait for the next day.
 
 **Q44.310 The first automation.** `runCase` and `pastCase` for `knowledge.extract`: 60 invented web pages in five languages, among
@@ -114,7 +114,7 @@ version of the staff.
 | KSI 8 bad versions | of 200 planted: 0 that break a limit or a `must` case become `ready`; ≥ 95 % of the clearly worse are stopped; ≤ 10 % of 50 equal ones are stopped | `node tools/kpi/automations-server.mjs --only KSI8 --gate` with the stand-in model |
 | KSI 7 marks from tenants' records found outside | 0 in all platform tables, events, logs and requests of 100 tenants | `… --only KSI7 --gate` |
 | Kill the gate at every step, run each job twice | the same end as without, in 300 of 300 | `… --only KSI3 --part gate --gate` |
-| One gate of `knowledge.extract` with a real model: cost, time | recorded; no target | `pnpm ai:eval --task automations.gate --live`, needs the key |
+| One gate of `knowledge.extract` with a real model: cost, time | recorded; no target | `node tools/kpi/automations-server.mjs --only GATE --live`, needs the key; without it: "not measured" |
 | K1, K2 | pass | as always |
 
 Time, as an estimate: 40 conversations of 6 turns, three times, for two versions, is about 1,440 turns. With
@@ -134,7 +134,7 @@ Real customers (TSI3), writing versions (TSI4), cases for inbox and advertising 
 | TSI2S04 | Staff limits in every run | build | `limits.ts`, new revision, check again | Opus high | **Review F** (the check before an act) | Q44.301 |
 | TSI2S05 | A conversation in pieces | build | `stepConversation` in `packages/ai-evals`, dependency rules | Opus high | Opus high | Q44.304 |
 | TSI2S06 | The gate | build | `packages/server-admin/src/automations/gate.ts`, leases, events | Opus high | Opus high | Q44.302, Q44.305 |
-| TSI2S07 | Running invented cases | build | `staff.automations.case`, judge, limits per day, cost | Opus high | Opus high | Q44.304, Q44.309 |
+| TSI2S07 | Running invented cases | build | `staff.automations.case`, the task `automations.judge` with its case folder, limits per day, cost | Opus high | Opus high | Q44.304, Q44.309 |
 | TSI2S08 | Past cases | build | `automations.replay`, the picking of tenants, counts to the platform | Opus high | **Review F** (what leaves a tenant) | Q44.306 to Q44.308 |
 | TSI2S09 | The first automation's cases | build | 60 pages, `runCase`, `pastCase`; the check on invented data | Sonnet medium | Opus high | Q44.303, Q44.310 |
 | TSI2S10 | Staff procedures | build | Contract, handlers, matrix rows | Sonnet medium | Opus high | Q44.311 |

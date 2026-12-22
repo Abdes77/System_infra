@@ -62,8 +62,8 @@ over 8,000 characters. The returned object is frozen.
 part, a value of another kind, a number outside its range or with more decimals, a choice not in the list,
 and a content over 64 KB. In texts it refuses, each with its own code: a link or `www.`, an e-mail
 address, a telephone number (seven digits or more, with the usual signs between), an amount of money (a
-number beside a currency sign or code), `{name}` that is not declared, a name of the form of a tool that is not in
-`toolNames`, `<`, `>`, three backticks, characters that cannot be seen, and direction marks. It answers
+number beside a currency sign or code), `{name}` that is not declared, a word with an underscore that is not in
+`toolNames` (that is how tools are named), `<`, `>`, three backticks, characters that cannot be seen, and direction marks. It answers
 all problems, not the first.
 
 **Q44.104 Limits.** `mayAct`: an act not in `acts` is `unknown_act`. Every limit of that act is looked at. A

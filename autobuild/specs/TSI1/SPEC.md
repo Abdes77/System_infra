@@ -68,8 +68,8 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
 **Q44.201 Tables.** `4400_automations.sql` (platform: `automations`, `automation_versions`, `automation_events`,
 `automation_switches`), `4401_automation_api.sql` (platform: `automation_totals` and the functions),
 `4402_automation_units.sql` (tenant). Columns and rules of design section 6. Only `state` and `limits_rev` of a version can be
-updated, by column grants; events are insert only. `tenant.automation_units` is a counter like
-`workflow_usage` (restore class `counter`), so it is written without an audit row of its own.
+updated, by column grants; events are insert only. `tenant.automation_units` is a table of counts like
+`workflow_usage` (restore class `keep`), written without an audit row of its own.
 
 **Q44.202 Registering.** `registerAutomation(def, server)` at import time of the automation's module. The tick part
 `automations` compares each definition's base with the stored versions: new content becomes a version with origin
@@ -103,7 +103,7 @@ a reason of 3 to 500 characters. `switch` takes scope all, automation or tenant.
 compare-and-set on `rev`, an event, and a staff audit row. A `returned` version is put back only with `confirm: true`.
 
 **Q44.208 The first automation.** `knowledge.extract`, unit: the page. Parts: `look_for` (text), `wording` (text),
-`tool_hint` (text). The base is today's text cut into parts, so that the request built from it is **byte for byte**
+`tool_hint` (text). The names of the fact categories (`service_area` and others) go into `toolNames`, or the base would be refused. The base is today's text cut into parts, so that the request built from it is **byte for byte**
 the one of before; the rules about data and about what never to do stay in the fixed frame. Acts: `store_fact`. Limits: `facts_per_page` (most, staff),
 `fact_not_on_page` (never, fixed; `verifyFacts` gives the fact). Figures: `kept` (share, more, after 336 hours, names the
 winner): facts of the page that no person edited or archived; `readable` (share, more, after 1 hour).
@@ -112,7 +112,7 @@ winner): facts of the page that no person edited or archived; `readable` (share,
 limits, figures, the byte-for-byte test, the files; at most 60 lines. TWS4, TCH and part 39 will follow it.
 
 **Q44.210 Deletion, retention.** Units and totals older than 180 days are deleted by the daily cleanup; a deleted
-tenant leaves nothing in the three platform tables that name one.
+tenant leaves nothing in the platform tables that name one (here: totals and switches).
 
 ## KPIs
 

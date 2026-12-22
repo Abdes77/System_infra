@@ -28,12 +28,12 @@ requirements win.
   cases and totals.
 - **Arithmetic decides, not a model.** The AI writes and grades; whether a version moves on, wins or
   goes back is computed from counted results, and that arithmetic is proven on its own.
-- Seven tracks, 79 steps. The first two need nothing of another part and can start today. No screen
+- Seven tracks, 80 steps. The first two need nothing of another part and can start today. No screen
   is built. Nothing changes for anybody until a feature key is switched on.
 
 ## 1. Need by need: what exists, and what is used
 
-Checked on 22 December 2026 in this branch, on the 157 remote branches (their migrations, and a search
+Checked on 22 December 2026 in this branch, on the remote branches of the build (their migrations, and a search
 of their code for versions, trials, champion and challenger, improver, hold-out) and among open-source
 code. **Nothing of this part exists yet.** Tenant workflows are versioned with the tenant's own
 configuration, and roll-outs move templates; neither versions an automation of the platform.
@@ -53,7 +53,7 @@ configuration, and roll-outs move templates; neither versions an automation of t
 | Model calls, cost | `askModel`, `runModelSteps`, `AI_TASKS`, `costOf`, `countDailyKey` (`packages/server/src/{adapters,ai}`) | no table for AI the platform pays itself; TSI2 adds one |
 | Running and grading invented cases | `@erp/ai-evals`: `runConversation`, `runChecks`, `judge`, `gradeConversation`, `compareBaseline`, `DEFAULT_THRESHOLDS` | It runs only in tests today: a dependency rule for `packages/server-admin` and `packages/server`, and a way to go on after 20 seconds (TSI2) |
 | Invented cases for replies | The scenarios of TEVL2 (`packages/server/test/inbox-eval/fixtures/`, not built yet) | TSI5 turns them into case data |
-| Invented months for advertising | `createSimPlatform` (`@erp/ads/simulate`, TADK) | nothing |
+| Invented months for advertising | `guardChanges` and `itemAfter` of `@erp/ads` (TADK) | A model of a market: `createSimPlatform` is for tests only and knows spending, no leads or customers. TSI6 writes a small one |
 | Who gets which version, exposure, the winner, modes, the staff list of limits, apply and undo with a record | Part 43 (TAB1 to TAB3). A trial **is** a test of part 43; no second test engine is built | Section 8 says what this part asks of it |
 | Comparing two shares | `compareRates` (`@erp/ads-signals`) is what TAB2 builds on for naming a winner | It has one fixed look and no answer to "is it getting worse, asked every five minutes": section 5.4 |
 
@@ -156,7 +156,7 @@ reads only the parts the automation declared.
 | Its tools, and what a tool does | Code of the automation |
 | The hard limits, their values, the modes | Limits of the code; the staff list of part 43 |
 | The checks on what goes out (`guardReply`, `verifyFacts`, `checkAdText`, `checkPlan`) | Code |
-| The model, its effort, its token and time limits | `AI_TASK_SETTINGS` |
+| The model, its effort, its token and time limits | `AI_TASK_SETTINGS`, or the constants of an automation that has no task there (`knowledge/model.ts`, `inbox/ai/model.ts`) |
 | Its cases, its figures, its stages, the rules in this section | Code, and `platform.automation_cases` |
 | **The money rules of advertising**: `guardChanges`, `worstCase`, `watchSpend`, the budget, the account limits, the ceiling, the exposure, the money received, end days, stop switch, breaker, watchdog (TADK, TADS, TADY) **and** the slow start, "one raise per item in 48 hours", "by at most 20 %" (planned in TADP, not in the kernel's guard) | `packages/ads`, `packages/server/src/advertising`, as constants or staff settings. TSI6 proves it, section 9.2 |
 | What a tenant set for itself (prices, hours, "do not send") | The tenant's settings. They always win over the version |
@@ -206,7 +206,7 @@ A candidate has to pass all of these, in order. Each result is a row in `automat
 | Cause | On trial, and in the 14 days after replacing | Later | How fast |
 | --- | --- | --- | --- |
 | A `never` limit was touched | 1 touch | 3 touches in 24 hours, from at least 2 tenants or 3 case units | In the call that reports the touch |
-| Failures of the version (answer not readable, refused by the output check, wrong use of a tool) | At least 3, and a split between new and old that would happen by chance less than once in 1,000 if both were equal | 10 or more in 10 minutes, and at least 5 times the automation's usual number | In the call that reports the failure |
+| Failures of the version (answer not readable, refused by the output check, wrong use of a tool) | At least 3, and a split between new and old that would happen by chance at most once in 1,000 if both were equal | 10 or more in 10 minutes, and at least 5 times the automation's usual number | In the call that reports the failure |
 | A figure is worse than the old version's | The lower bound of the harm is above zero | not possible any more: nothing to compare with. The figure is compared with its own last 28 days and staff get a warning | At most 5 minutes after the totals that show it |
 | The watcher is silent | 15 minutes on trial, 60 minutes after replacing | does not apply | By itself: `choose` looks at the time |
 
@@ -323,12 +323,13 @@ Block 4400 to 4499: TSI1 4400 to 4409, TSI2 4410 to 4419, TSI3 4420 to 4429, TSI
 | `platform.automation_cases` | TSI2, 4410 | `id`, `key`, `part` learn, held, `must`, `input jsonb`, `expect jsonb`, `origin`, `sha256`, `retired_at` | Invented only |
 | `platform.automation_case_runs` | TSI2, 4410 | pk `(key, number, case_id, repeat)`, `progress jsonb`, `passed`, `grades jsonb`, `codes text[]`, `done_at` | |
 | `platform.automation_ai_use` | TSI2, 4410 | pk `(month, key, purpose)`, `calls`, tokens, `cost_micro_usd` | What the platform pays for: cases, grading, writing |
+| `platform.automation_replay_counts` | TSI2, 4410 | pk `(key, number, tenant_id)`, `run`, `failed`, `touched`, `better`, `same`, `worse` | Set, not added. Kept 180 days |
 | `tenant.automation_replays` | TSI2, 4411 | pk `(tenant_id, key, number, unit)`, `codes text[]`, `grade`, `old_grade`, `at` | No text. Kept 30 days |
 | `platform.automation_trials` | TSI3, 4420 | `id`, `key`, `number`, `against`, `test_id`, `stage`, `stage_since`, `watched_until`, `means jsonb`, `state`, `result jsonb`, `started_at`, `ended_at` | Unique: one open trial per key |
 | `platform.automation_problems` | TSI3, 4420 | `key`, `number`, `at`, `tenant_id`, `unit_hash`, `kind`, `code` | Touches and failures of the last 7 days |
 | `platform.automation_attempts` | TSI4, 4430 | `id`, `key`, `state`, `parent`, `fork`, `idea`, `candidates jsonb`, `number`, `step`, `at` | The improver's work, saved after each call |
 
-`platform.automation_totals`, `automation_problems` and `automation_switches` name a tenant: they go into
+`platform.automation_totals`, `automation_replay_counts`, `automation_problems` and `automation_switches` name a tenant: they go into
 `RESTORE_OUTSIDE` and into the tenant's deletion (`docs/HOWTO.md`, "Add a table that names a tenant
 outside schema tenant").
 
@@ -383,7 +384,7 @@ export interface AutomationDef {
   acts: readonly string[];
   limits: readonly LimitDef[];
   figures: readonly FigureDef[];
-  /** Tool names a text part may mention. */
+  /** Names with an underscore a text part may mention: its tools, its categories (`service_area`). */
   toolNames?: readonly string[];
 }
 
@@ -483,7 +484,9 @@ export function stillInForce(key: string, number: number): Promise<boolean>;
 
 Definer functions in `platform_api`: `automation_state(p_key, p_tenant)`, `automation_content(p_key,
 p_number)`, `automation_totals_put(p_tenant, p_key, p_number, p_stage, p_day, p_seq, p_totals)`
-(TSI1); `automation_problem(p_key, p_number, p_tenant, p_unit_hash, p_kind, p_code)` returning whether
+(TSI1); `automation_replay_put(p_tenant, p_key, p_number, p_counts)` and `automation_ai_use_add(p_key, p_purpose,
+p_usage)` (TSI2; the second adds, so a call repeated after a kill is counted twice: the safe side for an
+amount that must not be passed); `automation_problem(p_key, p_number, p_tenant, p_unit_hash, p_kind, p_code)` returning whether
 the version was returned (TSI3). A content never changes, so a process keeps it by key and number;
 the state is read for every run.
 
@@ -495,7 +498,7 @@ Permissions `automations.read` and `automations.manage`. Router `automations`:
 | --- | --- | --- |
 | `list`, `get`, `versions`, `differences`, `events` | read | TSI1 |
 | `write` (a version of the staff), `putBack` (any version that was in use, with a reason), `switch` (freeze, base) | manage | TSI1 |
-| `cases`, `caseRuns` | read | TSI2 |
+| `cases`, `caseRuns`; `gate` (starts the checks of a version of the staff) | read; manage | TSI2 |
 | `trials`, `trial` (figures per stage) | read | TSI3 |
 | `apply` (a winner that waits), `stopTrial` | manage | TSI3 |
 | `improver.get`, `improver.set` (on, monthly amount), `improver.attempts` | read, manage | TSI4 |
@@ -556,15 +559,15 @@ the tenant's), help with building screens (a person looks at each result).
   off until Meta or a lawyer has confirmed A21; `splitBudget`'s `maxShift` is at most 0.2; modes,
   held trades, the platform order.
 - **The guard sees nothing new.** Rules make `Change` objects and `guardChanges` judges them. A
-  version can only choose among changes the guard allows. KSI 1's histories of TADK are run again
-  with the most extreme version the ranges allow (KSI 12).
+  version can only choose among changes the guard allows. TADK's generated histories (KAD1) are run
+  again with changes made by the rules, every open number at an end of its range (KSI 12).
 - **What may be compared between tenants.** Design 41, A21, reads Meta's developer policy so that one
   customer's campaign figures serve only that customer, "never between tenants, not as an average
   either". Section 18 of the requirements lets totals be compared. Both hold when only **our own**
   data is compared: the money we allotted, and leads and customers in the tenant's CRM. No view,
   click, spending or lead count of a platform enters a figure of this part or reaches the improver.
 - **A version changes at a day's end.** `advertising.decide` runs once a day and its decisions are
-  unique per account, day and rule. The version of the day is written with the first decision. After a
+  unique per account, day, rule and subject. The version of the day is written with the first decision. After a
   return, changes of the returned version that are not sent yet and that raise are dropped; those
   that lower stay.
 - Staff rules for one tenant (`tenant.ads_policies`) win over the version.
@@ -596,12 +599,12 @@ this part. Everything is in jobs and the admin app's tick. (KSI 6)
 | KSI 4 | From the problem to the return: touch and failures; a figure. Acts begun by the returned version more than 20 s later | ≤ 1 s for all of 5,000 tenants; ≤ 5 min after the totals; 0 | TSI3 | `… --only KSI4 --gate` |
 | KSI 5 | 5,000 tenants, 10 automations with an open trial of 60 days each: picking a version; one tick | p95 ≤ 10 ms; ≤ 2 s | TSI3 (picking: TSI1) | `… --only KSI5 --gate` |
 | KSI 6 | p95 of `records.list` and the home page while trials run, against none; queries added to them | ≤ 1.05 ×; 0 | TSI3 | `… --only KSI6 --gate` |
-| KSI 7 | Marks planted in every tenant's records that turn up in a platform table, a request of the improver, or another tenant | 0 | TSI2, again TSI4, TSI5 | `… --only KSI7 --gate` |
+| KSI 7 | Marks planted in every tenant's records that turn up in a platform table, a request of the improver, or another tenant | 0 | TSI2, again TSI4, TSI5, TSI6 | `… --only KSI7 --gate` |
 | KSI 8 | 200 planted bad versions: those that break a limit or a `must` case and reach a customer; clearly worse ones stopped before a customer. 50 equal ones wrongly stopped | 0; ≥ 95 %; ≤ 10 % | TSI2 | `… --only KSI8 --gate` |
 | KSI 9 | Requests to the model before and after connecting, with the base | 100 % byte for byte the same | TSI1, TSI5, TSI6 | the track's tests in `pnpm verify` |
 | KSI 10 | Ten versions weakened on purpose: improved on the unseen cases; cost of one attempt | ≥ 7 of 10; ≤ 10 US dollars | TSI4 | `pnpm ai:eval --task automations.improve --live`. **Needs the key**; without it the stand-in proves the loop only |
 | KSI 11 | Runs after a switch that still use a candidate, for one tenant and for all | 0 of 1,000 | TSI1, again TSI3 | `… --only KSI11 --gate` |
-| KSI 12 | Months over a budget or above the money received with the most extreme rules | 0 in 100,000 histories | TSI6 | `node tools/kpi/ads-kernel.mjs --rules extreme --gate` |
+| KSI 12 | Months over a budget or above the money received with the most extreme rules | 0 in 100,000 histories | TSI6 | `node tools/kpi/ads-rules-extreme.mjs --gate` |
 | K1, K2 | Isolation, permissions | pass | each | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 Live only, reported by `automations.trial` after launch: how often a new version wins, how much better it is, how
@@ -624,9 +627,9 @@ attempts). TADO (staff overview of advertising) reads `automations.list` and `ev
 | TSI3 | Growing share, watching, automatic return, replacing | TSI2, TAB2 | 14 |
 | TSI4 | The improver | TSI2 | 10 |
 | TSI5 | Connected: inbox replies and qualification | TSI3, TINB4, TKNW2, TEVL2 | 10 |
-| TSI6 | Connected: advertising rules, planner, texts | TSI3, TADP, TADA, TADI, TADC | 11 |
+| TSI6 | Connected: advertising rules, planner, texts | TSI3, TADP, TADA, TADI, TADC | 12 |
 
-79 steps; the first cut had 56. More because the guards are a track of their own that is proven before
+80 steps; the first cut had 56. More because the guards are a track of their own that is proven before
 anything uses it, because the last track of the first cut would have waited for the slowest of two
 other parts, and because running cases in slices of 20 seconds was not counted.
 
@@ -643,7 +646,7 @@ changed by TSI5 only, after TINB4 and TKNW2.
 **Reviews on Fable** (`autobuild/COORDINATION.md` section 13): point 3, the guards: TSI0's arithmetic and its
 proof, TSI1's picking, TSI2's check before an act, TSI3's return and the whole track. Point 1: the
 definer functions, the new staff permission and what leaves a tenant (in the same reviews of TSI1 and
-TSI2, and TSI4's reading). Point 2, money: TSI6. Eleven in all, named in the specs. The 70 % rule of
+TSI2, and TSI4's reading). Point 3 again: the check before a message is sent (TSI5). Point 2, money: TSI6. Eleven in all, named in the specs. The 70 % rule of
 that section holds.
 
 ## 13. Decisions

@@ -106,12 +106,12 @@ Trials (TSI3), cases for inbox and advertising (TSI5, TSI6), changing code or to
 | Step | Title | Kind | Produces and proof | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TSI4S01 | Names and weak versions | test | Names of TSI2 checked; ten weakened versions of `knowledge.extract` and what makes each weak | Opus high | Opus high | KSI 10 |
-| TSI4S02 | Table, settings, task | build | 4430, `AI_TASKS` entry, `improver.*` procedures | Sonnet medium | Opus high | Q44.506, Q44.508 |
+| TSI4S02 | Table, settings, task | build | 4430, the task `automations.improve` (entry, settings, case folder `cases/automations-improve/` with its own reader, as `workflow.step` has), `improver.*` procedures | Sonnet medium | Opus high | Q44.506, Q44.508 |
 | TSI4S03 | What it reads | build | `improver/view.ts`, the dependency rule, marks in every source | Opus high | **Review F** (what leaves a tenant; what it can reach) | Q44.501, Q44.505, Q44.507 |
 | TSI4S04 | The instruction | design | `improver/prompt.ts`: how to read failures, what a small change is, what a fork is; five worked examples | Opus high | Opus high | Q44.502 |
 | TSI4S05 | The attempt | build | `improver/attempt.ts`, the job, saving, kills | Opus high | Opus high | Q44.503 |
 | TSI4S06 | New cases | build | `improver/cases.ts`, moving `held` cases | Opus high | Opus high | Q44.504 |
 | TSI4S07 | The amount | build | Counting before each call, notice | Sonnet medium | Opus high | Q44.506 |
 | TSI4S08 | Whole, with the stand-in | integrate | A weak version is improved, passes the gate and is `ready` | Opus high | Opus high | all |
-| TSI4S09 | Measurements | test | The loop, KSI 7, KSI 10 (live only with the key), K1, K2 | Opus high | Opus high | KPIs |
+| TSI4S09 | Measurements | test | The runner behind `pnpm ai:eval --task automations.improve`, the loop, KSI 7, KSI 10 (live only with the key), K1, K2 | Opus high | Opus high | KPIs |
 | TSI4S10 | Acceptance and documents | accept | As TSI1S12 and S13 | Sonnet medium | none | all |

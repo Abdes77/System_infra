@@ -81,7 +81,7 @@
     "TADI",
     "TADC"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 12,
    "branch": "claude/final-build-tsi6",
    "priority": 3
   }
