@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:29:58Z",
   "runner": "01LiNex3cw3y2ucirpZDiMUS",
   "lean": true,
-  "current": {
-    "id": "TADLS03b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3ff1f7cf2d2214fe8f6ae66c2012df2f64aefc3d",
-    "issued": false,
-    "issued_at": "2026-12-22T02:29:17Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADLS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TADLS03b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:07:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADLS04": {
       "status": "todo",
@@ -116,5 +111,6 @@
     "TADLS15"
   ],
   "watchdog": "trig_01FJNffUcuuYgDmcfdMgdmkJ",
-  "runner_started_at": "2026-12-22T00:30:00Z"
+  "runner_started_at": "2026-12-22T00:30:00Z",
+  "reason": "chain E difference 12"
 }
