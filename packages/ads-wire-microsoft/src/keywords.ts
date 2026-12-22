@@ -1,6 +1,6 @@
 // Keywords of an ad group and negative words of a campaign. Microsoft answers for each item by
 // itself, so each has its own entry: an id or "done" only where Microsoft said so.
-import { changeResult, faultOf, hasOwnCode, partialErrors, unreadable } from './errors.ts';
+import { faultOf, hasOwnCode, partialErrors, unreadable } from './errors.ts';
 import type { WireNote } from './note.ts';
 import { campaignRequest, idFrom, idText, isObject, readJson, refuse } from './request.ts';
 import type { WireError, WireKeyword, WireOperations, WireResponse } from './wire.ts';
@@ -54,6 +54,15 @@ const idList = (value: unknown, count: number): unknown[] | null =>
   Array.isArray(value) && value.length === count ? value : null;
 
 /**
+ * The entries of a list of errors; null when it cannot be read. A list that is missing holds none, as
+ * for the creates: here the ids say what was made, so `changeResult` is not asked.
+ */
+function errorEntries(value: unknown): unknown[] | null {
+  const list = value ?? [];
+  return Array.isArray(list) && list.every((e) => e === null || isObject(e)) ? list : null;
+}
+
+/**
  * The error of each negative word. Each entry of `NestedPartialErrors` stands for our one campaign:
  * its own code holds for every word without an error of its own, and `BatchErrors` names words by
  * `Index`. null: a list of words that cannot be read.
@@ -67,15 +76,15 @@ function wordErrors(
   let campaign: WireError | null = null;
   for (const entry of entries) {
     if (!isObject(entry)) continue;
-    const inner = entry.BatchErrors ?? [];
-    if (!Array.isArray(inner) || !inner.every((e) => e === null || isObject(e))) return null;
+    const inner = errorEntries(entry.BatchErrors);
+    if (inner === null) return null;
     if (hasOwnCode(entry)) {
       campaign ??= partialErrors([{ ...entry, Index: null }], 1, response)[0] ?? null;
     } else if (inner.every((e) => e === null)) {
       // An entry that names neither the campaign nor a word cannot be read.
       campaign ??= unreadable('NestedPartialErrors');
     }
-    partialErrors(inner, count, response).forEach((error, i) => {
+    partialErrors(inner, count, response, 'NestedPartialErrors').forEach((error, i) => {
       own[i] ??= error;
     });
   }
@@ -101,13 +110,14 @@ export const createKeywords: NonNullable<WireOperations['createKeywords']> = {
     const count = input.keywords.length;
     const ids = idList(answer.body.KeywordIds, count);
     if (ids === null) return { ok: false, error: unreadable('KeywordIds') };
-    const result = changeResult(response, 'PartialErrors', count);
-    if (!result.ok) return result;
+    const entries = errorEntries(answer.body.PartialErrors);
+    if (entries === null) return { ok: false, error: unreadable('PartialErrors') };
+    const errors = partialErrors(entries, count, response);
     return {
       ok: true,
       value: input.keywords.map(({ text }, i) => ({
         text,
-        ...itemResult(ids[i], result.errors[i] ?? null, 'KeywordIds'),
+        ...itemResult(ids[i], errors[i] ?? null, 'KeywordIds'),
       })),
     };
   },
@@ -139,11 +149,8 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
     const first = Array.isArray(collections) ? collections[0] : null;
     const ids = idList(isObject(first) ? first.Ids : null, count);
     if (ids === null) return { ok: false, error: unreadable('NegativeKeywordIds') };
-    // Refuses a list that is missing or cannot be read; the words are read from it below.
-    const result = changeResult(response, 'NestedPartialErrors', 1);
-    if (!result.ok) return result;
-    const entries = (answer.body.NestedPartialErrors ?? []) as unknown[];
-    const errors = wordErrors(entries, count, response);
+    const entries = errorEntries(answer.body.NestedPartialErrors);
+    const errors = entries === null ? null : wordErrors(entries, count, response);
     if (errors === null) return { ok: false, error: unreadable('NestedPartialErrors') };
     return {
       ok: true,

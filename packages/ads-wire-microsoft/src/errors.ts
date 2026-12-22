@@ -382,9 +382,16 @@ function byIndex(
   return own.map((error) => error ?? everywhere);
 }
 
-/** `PartialErrors` by item. With the `response`, `rate` waits as long as its header says. */
-export const partialErrors = (list: unknown, count: number, response?: WireResponse) =>
-  byIndex(list, count, 'PartialErrors', partialError, response);
+/**
+ * `PartialErrors` by item. With the `response`, `rate` waits as long as its header says. `member`:
+ * what an entry that cannot be read is blamed on, where the list stands inside another one.
+ */
+export const partialErrors = (
+  list: unknown,
+  count: number,
+  response?: WireResponse,
+  member = 'PartialErrors',
+) => byIndex(list, count, member, partialError, response);
 
 /** `NestedPartialErrors` by item. */
 export const nestedErrors = (list: unknown, count: number, response?: WireResponse) =>

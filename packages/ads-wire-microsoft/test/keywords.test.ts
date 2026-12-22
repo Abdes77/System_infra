@@ -74,6 +74,14 @@ describe('createKeywords', () => {
     expect(keywordFates(json)).toEqual(Array(3).fill('null unknown unknown'));
   });
 
+  it('lets the ids decide when the list of errors is missing', () => {
+    expect(keywordFates({ KeywordIds: ['9000000701', null, '9000000703'] })).toEqual([
+      '9000000701',
+      'null unknown unknown',
+      '9000000703',
+    ]);
+  });
+
   it('refuses to read a list of ids of another length', () => {
     const json = { KeywordIds: ['9000000701'], PartialErrors: [] };
     expect(keywordFates(json)).toEqual(['whole unknown KeywordIds']);
@@ -143,8 +151,34 @@ describe('addNegativeKeywords', () => {
     }
   });
 
-  it('puts the whole answer in error without the list of errors', () => {
-    expect(wordFates({ NegativeKeywordIds: done })).toEqual(['whole unknown NestedPartialErrors']);
+  it('lets the ids decide when the list of errors is missing', () => {
+    expect(wordFates({ NegativeKeywordIds: done })).toEqual(['done', 'done', 'done']);
+    expect(wordFates({ NegativeKeywordIds: ids('9000000801', null, '9000000803') })).toEqual([
+      'done',
+      'unreadable unknown unknown',
+      'done',
+    ]);
+  });
+
+  it('puts the whole answer in error for a list of errors that cannot be read', () => {
+    for (const NestedPartialErrors of ['refused', {}, ['refused']]) {
+      const json = { NegativeKeywordIds: done, NestedPartialErrors };
+      expect(wordFates(json)).toEqual(['whole unknown NestedPartialErrors']);
+    }
+  });
+
+  it('names the list of the answer for a word whose error cannot be read', () => {
+    const json = {
+      NegativeKeywordIds: ids('9000000801', null, '9000000803'),
+      NestedPartialErrors: [collection({ BatchErrors: [{ Index: 1 }] })],
+    };
+    const input = { campaignId: IDS.campaignId, texts: ['free', 'jobs', 'cheap'] };
+    const answer = addNegativeKeywords.parse(BASE_CONTEXT, input, answered(json));
+    expect(answer.ok && answer.value.map(({ error }) => error?.field ?? null)).toEqual([
+      null,
+      'NestedPartialErrors',
+      null,
+    ]);
   });
 });
 
