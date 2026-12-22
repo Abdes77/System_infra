@@ -1202,7 +1202,7 @@
       ]
     },
     {
-      "id": "TIMPV1S05",
+      "id": "TIMPV1S05a",
       "title": "The Pipedrive fake and connector",
       "milestone": "M2",
       "kind": "build",
@@ -1249,7 +1249,11 @@
           "timeout_s": 300
         },
         {
-          "cmd": "node -e \"const fs=require('fs');const r=fs.readFileSync('autobuild/reports/TIMPV1S05.md','utf8');const j=JSON.parse(fs.readFileSync('.tmp/timpv1-verify-TIMPV1S05.json','utf8'));const bad=[];const known='packages/server/test/limits/import-start.test.ts';const failed=j.testResults.filter((f)=>f.status!=='passed'||f.assertionResults.some((a)=>a.status==='failed')).map((f)=>String(f.name));const other=failed.filter((n)=>n.endsWith(known)===false);const ok=/^Verify: exit 0 in [0-9.,]+ s/m.test(r);const only=new RegExp('^Verify: exit [1-9][0-9]* in [0-9.,]+ s, only '+known.split('.').join('[.]')+' failed','m').test(r);if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(other.length)bad.push('failed: '+other.join(', '));if(failed.length===0&&j.success!==true)bad.push('success is not true');if(failed.length===0&&ok===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(failed.length>0&&(ok||only===false))bad.push('the report must say Verify: exit <code> in <s> s, only '+known+' failed');const e=j.testResults.find((f)=>String(f.name).endsWith('packages/server/test/intake/sources/pipedrive-connector.test.ts'));if(e===undefined||e.status!=='passed')bad.push('no passing entry for packages/server/test/intake/sources/pipedrive-connector.test.ts');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "base=$(git merge-base origin/main HEAD); test \"$(git diff --numstat $base -- packages/api-contract/test/contract.test.ts | cut -f1,2 | tr '\\t' ' ')\" = '2 1' && for f in packages/server/test/billing/support.ts packages/server/src/testing.ts; do grep -qF \"startsWith('intake.')\" $f && test \"$(git diff --numstat $base -- $f | cut -f2)\" -le 2 && test \"$(git diff --numstat $base -- $f | cut -f1)\" -le 3 || exit 1; done || { echo 'the three key lists: more or less than the one key'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const r=fs.readFileSync('autobuild/reports/TIMPV1S05a.md','utf8');const j=JSON.parse(fs.readFileSync('.tmp/timpv1-verify-TIMPV1S05a.json','utf8'));const bad=[];const known='packages/server/test/limits/import-start.test.ts';const failed=j.testResults.filter((f)=>f.status!=='passed'||f.assertionResults.some((a)=>a.status==='failed')).map((f)=>String(f.name));const other=failed.filter((n)=>n.endsWith(known)===false);const ok=/^Verify: exit 0 in [0-9.,]+ s/m.test(r);const only=new RegExp('^Verify: exit [1-9][0-9]* in [0-9.,]+ s, only '+known.split('.').join('[.]')+' failed','m').test(r);if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(other.length)bad.push('failed: '+other.join(', '));if(failed.length===0&&j.success!==true)bad.push('success is not true');if(failed.length===0&&ok===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(failed.length>0&&(ok||only===false))bad.push('the report must say Verify: exit <code> in <s> s, only '+known+' failed');const e=j.testResults.find((f)=>String(f.name).endsWith('packages/server/test/intake/sources/pipedrive-connector.test.ts'));if(e===undefined||e.status!=='passed')bad.push('no passing entry for packages/server/test/intake/sources/pipedrive-connector.test.ts');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         },
         {
@@ -1295,7 +1299,17 @@
         ".env.e2e",
         ".env.test.split",
         "packages/ai-evals",
-        "packages/api-contract",
+        "packages/api-contract/openapi",
+        "packages/api-contract/package.json",
+        "packages/api-contract/src",
+        "packages/api-contract/tsconfig.json",
+        "packages/api-contract/test/access-rules.test.ts",
+        "packages/api-contract/test/body-members.test.ts",
+        "packages/api-contract/test/json.test.ts",
+        "packages/api-contract/test/portal-contract.test.ts",
+        "packages/api-contract/test/public.test.ts",
+        "packages/api-contract/test/totals-schema.test.ts",
+        "packages/api-contract/test/types.ts",
         "packages/api-contract-admin",
         "packages/blocks",
         "packages/blocks-staff",
@@ -1369,7 +1383,6 @@
         "packages/server/src/sql-like.ts",
         "packages/server/src/staff-access.ts",
         "packages/server/src/tenant-admins.ts",
-        "packages/server/src/testing.ts",
         "packages/server/src/totals",
         "packages/server/src/usage-sweep.ts",
         "packages/server/src/usage.ts",
@@ -1381,7 +1394,19 @@
         "packages/server/test/ai-eval",
         "packages/server/test/auth",
         "packages/server/test/background",
-        "packages/server/test/billing",
+        "packages/server/test/billing/advance-notices.slow.test.ts",
+        "packages/server/test/billing/advance-notices.test.ts",
+        "packages/server/test/billing/advance-support.ts",
+        "packages/server/test/billing/checkout-tax.test.ts",
+        "packages/server/test/billing/checkout-tenant.test.ts",
+        "packages/server/test/billing/environment.test.ts",
+        "packages/server/test/billing/nonpayment.test.ts",
+        "packages/server/test/billing/plan-follows.slow.test.ts",
+        "packages/server/test/billing/plan-follows.test.ts",
+        "packages/server/test/billing/procedures.test.ts",
+        "packages/server/test/billing/self-service.test.ts",
+        "packages/server/test/billing/stripe-calls.test.ts",
+        "packages/server/test/billing/webhooks.test.ts",
         "packages/server/test/billing-stage",
         "packages/server/test/binding",
         "packages/server/test/branding",
@@ -1511,7 +1536,7 @@
       "effort": "high",
       "why": "Two API versions, archived lists, options, labels, lines of deals two calls deep, and silent loss as the failure mode: a row nobody reads is noticed by nobody. It is the example every vendor track copies.",
       "depends_on": [
-        "TIMPV1S05"
+        "TIMPV1S05a"
       ],
       "covers": [
         "Q40.207"

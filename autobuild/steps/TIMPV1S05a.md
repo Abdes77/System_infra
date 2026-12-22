@@ -1,4 +1,4 @@
-# TIMPV1S05 · The Pipedrive fake and connector
+# TIMPV1S05a · The Pipedrive fake and connector
 
 ## Gate note (chain C, differences 5 and 8)
 
@@ -7,7 +7,7 @@ The gate runs the step's own checks and `node tools/verify.mjs --only typecheck`
 
 - Run it **once, last**, in the background, after everything else passes (`pg_ctlcluster 16 main start`
   first). Run it again only if a file changed after it. A failing test is not `exit 0`.
-- Right after it ends: `cp .tmp/verify/vitest.json .tmp/timpv1-verify-TIMPV1S05.json`. The gate reads the
+- Right after it ends: `cp .tmp/verify/vitest.json .tmp/timpv1-verify-TIMPV1S05a.json`. The gate reads the
   copy: no failed test, and a passing entry for `packages/server/test/intake/sources/pipedrive-connector.test.ts`.
 - Write `Verify: exit 0 in <s> s` at the start of a line of your report, with the file and test counts.
 - One known failure is not this track's: `packages/server/test/limits/import-start.test.ts` can fail 9 of 9
@@ -22,6 +22,24 @@ The gate runs the step's own checks and `node tools/verify.mjs --only typecheck`
   `call.ts`, `connectors/types`, features.ts, the catalogs, `registry.test.ts` or `oauth-fake.ts`: a new full
   run, with a new copy and a new line in the step's report.
 - Leave no vitest or verify process running that you started.
+
+## Take over first (why this step replaces TIMPV1S05)
+
+TIMPV1S05 built everything and stopped, because its plan protected three files that every new feature key
+must touch. Its work is kept: `git apply autobuild/failed/<the TIMPV1S05 patch>` (look in autobuild/failed/)
+puts it back into the tree; its lines in docs/DECISIONS.md are already there. Its report is
+autobuild/failed/TIMPV1S05.blocked-report.md: read it, and carry what still holds into yours. Then make the
+three changes it names, as other tracks do for their keys, and nothing else in those files:
+
+1. packages/api-contract/test/contract.test.ts: one line `'intake.pipedrive',` after `'ai.route_eu',`, and
+   the key named in the test's title (2 lines added, 1 removed).
+2. packages/server/test/billing/support.ts and 3. packages/server/src/testing.ts: leave out keys that start
+   with `intake.` (`!k.startsWith('intake.')`, `!key.startsWith('intake.')`), and name `intake.*` of part 40
+   in the comment above. This keeps the key off; it loosens no assertion.
+
+Rebuild `erp_test` before the full run (drop it, `pnpm db:setup`, `pnpm db:migrate --target test` and
+`--target split`), and run it with nothing else running, with `taskset -c 0-2 pnpm verify` (same tests and
+limits; this machine is slow, and tests outside the track fail under load).
 
 ## Outcome
 
@@ -51,8 +69,9 @@ a table with one row per V line this step carries: `| V1 | where it is, and the 
 - one entry in packages/config/src/features.ts; texts at `connectors.pipedrive` in
   packages/i18n/locales/en.json, then `pnpm i18n:test-language` for ar-XB.json
 - one line, `'pipedrive',`, in `KEYS` of packages/server/test/connectors/registry.test.ts (V10)
+- the three files named under "Take over first", only the changes named there
 - kit.ts, only to add what this fake needs, each addition under `Kit changes:` in the report
-- docs/DECISIONS.md: `- TIMPV1S05:` lines in the track's section
+- docs/DECISIONS.md: `- TIMPV1S05a:` lines in the track's section
 
 ## Do not change
 

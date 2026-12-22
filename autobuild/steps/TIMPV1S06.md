@@ -37,7 +37,7 @@ a table with one row per V line this step carries: `| V1 | where it is, and the 
 
 - autobuild/SPEC.md Q40.207; docs/design/part-40-sources.md sections 4, 7 (Pipedrive, "Choices that need a
   word"), S10, S11; docs/design/part-40-sources-review.md section 1 (V1, V6, V8, V9, V11)
-- autobuild/reports/TIMPV1S01.md, section "Pipedrive facts", and TIMPV1S05.md
+- autobuild/reports/TIMPV1S01.md, section "Pipedrive facts", and TIMPV1S05a.md
 - packages/server/src/intake/sources/ (all files); packages/server/src/connectors/types/pipedrive.ts
 - packages/server/test/intake/sources/: fakes/pipedrive.ts, fakes/sample.ts, kit.ts, cases.ts
 

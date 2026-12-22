@@ -40,7 +40,8 @@
     },
     "TIMPV1S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TIMPV1S06": {
       "status": "todo",
@@ -61,6 +62,11 @@
     "TIMPV1S10": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIMPV1S05a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -68,7 +74,7 @@
     "TIMPV1S02",
     "TIMPV1S03",
     "TIMPV1S04",
-    "TIMPV1S05",
+    "TIMPV1S05a",
     "TIMPV1S06",
     "TIMPV1S07",
     "TIMPV1S08",
@@ -76,5 +82,13 @@
     "TIMPV1S10"
   ],
   "watchdog": "trig_01RhT52rDm5E6kYagXFsReXi",
-  "runner_started_at": "2026-12-22T02:13:52Z"
+  "runner_started_at": "2026-12-22T02:13:52Z",
+  "last_failure": {
+    "id": "TIMPV1S05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPV1S05.md) says:\n# TIMPV1S05: the Pipedrive fake and connector\n\nThe connector, the fake, the feature key, the texts and the tests are built and pass. The full verify cannot pass, because adding the feature key needs one line in each of three files this step's plan protects. I did not change them.\n\nVerify: exit 1 in 1874 s. 1,435 test files: 1,407 passed, 2 failed, 26 skipped. 51,284 tests: 51,235 passed, 3 failed, 46 skipped. Copy in `.tmp/timpv1-verify-TIMPV1S05.json`.\n\nOne full run was made, with `taskset -c 0-2`. No code or test file changed after it, only one more line in `docs/DECISIONS.md`. All 3 failures come from the new key, none from load, so a second run would fail in the same way.\n\n## What blocks it\n\n| Protected file | What is wrong | Change needed |\n| --- | --- | --- |\n| `packages/api-contract/test/contract.test.ts` | \"feature keys\" compares `FEATURES` with a written list of 59 keys; there are 60 now | after `'ai.route_eu',` in that list add `'intake.pipedrive',` (and name it in the test's title) |\n| `packages/server/test/billing/support.ts` | its helper gives the shared plan `standard` every key it does not leave out by name. `tools/seed/platform.test.ts` then finds `intake.pipedrive`",
+    "log": null,
+    "at": "2026-12-22T12:08:46Z"
+  }
 }
