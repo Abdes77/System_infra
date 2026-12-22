@@ -1640,15 +1640,15 @@ The functions (`p` is the whole set of parameters or absent):
 | `waste` | Does this spend money without enough leads? | spend, leads, target cost; `p` | λ = spend / (target cost × `tolerance`); probability = P(Poisson(λ) ≤ whole leads), summed from ratios of neighbouring terms without `Math.exp`; wasteful when spend ≥ `minSpendMinor` and probability < `alpha` |
 | `anomaly` | Does a day stand out from the days before it? | series, metric (`spend`, `clicks`, `leads`, `costPerClick`, `clickRate`), day; `p` | score = 0.6745 × (value − median) / MAD over the `window` days before; `high` at `threshold` or above, `low` at minus `threshold` or below; with a MAD of 0 the score is the threshold when the value is more than half the median away, else 0; `insufficient_data` without a value or below `minPoints` points |
 | `fatigue` | Has the click rate of an ad dropped for real? | series, today; `p` | the `recent` days before today against the `before` days before those; tired when both windows have `minImpressions`, the recent rate is at most (1 − `drop`) × the earlier one and z is at most −`z`; today is left out |
-| `compareRates` | Which of two shares is better, or is it too early to say? | two `{ tries, hits }`, days running; `p` | in this order: below `minTries`, `minHits` or `minDays`: `insufficient_data` (also after `maxDays`); z ≥ `z`: `b_better`; z ≤ −`z`: `a_better`; days < `maxDays`: `insufficient_data`; difference (against the pooled share) below `sameWithin`: `no_difference`; else `inconclusive` |
-| `splitBudget` | How to share a budget among items? | items (daily, min, max, locked, clicks, leads, customers, spend), total; `p` | score = smoothed (leads + `customerWeight` × customers) per click × clicks per spend; wishes rank: total, locked items, min and max, `maxShift`, shares; no share below `floor`; 0 means no room; without anything to learn from the present proportions stay; locked items above the total throw |
+| `compareRates` | Which of two shares is better, or is it too early to say? | two `{ tries, hits }`, days running; `p` | in this order: below `minTries`, `minHits` or `minDays`: `insufficient_data` (also after `maxDays`); z ≥ `z`: `b_better`; z ≤ −`z`: `a_better`; days < `maxDays`: `insufficient_data`; size of the difference (against the pooled share) below `sameWithin`: `no_difference`; else `inconclusive` |
+| `splitBudget` | How to share a budget among items? | items (daily, min, max, locked, clicks, leads, customers, spend), total; `p` | score = smoothed (leads + `customerWeight` × customers) per click × clicks per spend; wishes rank: total, locked items, min and max, `maxShift`, shares; no share below `floor` (or an even part, when that is less); an item there is no room for gets 0; when there is nothing to learn from, the present proportions stay and no floor applies; locked items above the total throw |
 
 Rules for every function (Q41.203):
 
 - Bad input throws `TypeError`: the function name, then the path of the first bad value, never the value
   itself (`anomaly: series.days[3].clicks`). Inputs are never changed. Unknown members are ignored in
-  inputs and refused in `p`, whose members must be its own. Limits include 10^12 per figure, 4,000 rows
-  and 1,000 items.
+  inputs and refused in `p`, whose members must be its own. Limits include 10^12 per figure
+  (`Number.MAX_SAFE_INTEGER` in a `Totals`), 4,000 rows and 1,000 items.
 - `round6` rounds to 6 decimals, halves away from zero, never `-0` (from 2^52 / 10^6 on it returns its
   input). Every returned number that is not whole by nature has passed it, at the end of a calculation.
   **Rounded values decide:** a calculated number is compared with a threshold after both sides are
@@ -1658,8 +1658,8 @@ Rules for every function (Q41.203):
   `Date.UTC`; no time zone and no clock takes part.
 
 Same bytes on every machine (Q41.210): `src` may use `+ - * / %`, comparisons, `Math.abs`, `floor`,
-`ceil`, `min`, `max`, `sqrt`, `Number.isInteger`, `isSafeInteger`, `isFinite`, and in `day.ts`
-`Date.UTC` and `new Date(n)`. It refuses every other `Math` member, `**`, the clock, `Intl`, the locale
+`ceil`, `min`, `max`, `sqrt`, `Number.isInteger`, `isSafeInteger`, `isFinite`, `MAX_SAFE_INTEGER`, and in
+`day.ts` `Date.UTC` and `new Date(n)`. `test/source.test.ts` refuses every other `Math` member, `**`, the clock, `Intl`, the locale
 methods, `toFixed`, `toPrecision`, `sort()` without a comparison, `process`, `globalThis`, `crypto` and
 module state that changes.
 
@@ -1669,7 +1669,7 @@ The tests (`pnpm test packages/ads-signals`):
 - `test/reference.ts` works the expected values out another way, without importing `src` (exact `bigint`
   fractions, `simple-statistics` for median, MAD and the Poisson sum, the promises of a split), and checks
   the cases and 1,000 generated inputs per function.
-- Generated inputs (`test/generate.ts`, seed 4106, 10,000 cases); `determinism.test.ts` repeats them in
+- Generated inputs (`test/generate.ts`, seed 4106, 10,000 cases per function); `determinism.test.ts` repeats them in
   five ways; 10,000 generated splits are held against the promises of Q41.209.
 - `test/golden.json` holds ten blocks of 1,000 cases with one SHA-256 per function; the answers are
   compared under happy-dom, under node and in two child processes with another time zone and locale.

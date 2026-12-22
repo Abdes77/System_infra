@@ -1526,7 +1526,10 @@ meanings of its contract are design `part-41.md` section 14.6. Work in this orde
    gives the expected value. See it fail.
 2. Change `src`. The parameters are in `src/defaults.ts`, their allowed ranges in `src/check.ts`.
 3. If the formula changed, change `test/reference.ts` too. It works the value out its own way and never
-   imports `src`.
+   imports `src`. If a default changed, change it there as well: the reference holds its own copy of the
+   defaults. So do the `DEFAULTS` table in `test/basics-run.ts`, the function's `test/*-run.ts` and the `P`
+   of its case file. Fixed cases that rest on the old default get a new expected value, each with its
+   calculation.
 4. Write the golden file again, in the same commit:
    `node --experimental-strip-types packages/ads-signals/test/golden-run.ts --write`. A changed default
    does not always change it: the generated inputs do not catch every small step at a threshold, the
