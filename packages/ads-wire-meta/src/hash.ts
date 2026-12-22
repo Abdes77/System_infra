@@ -23,7 +23,11 @@ function phoneDigits(phone: string | null): { digits: string; hasCountry: boolea
   const text = trimmed(phone ?? '')
     .normalize('NFKC')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) & 15));
-  return { digits: text.replace(/\D/g, '').replace(/^0+/, ''), hasCountry: text.startsWith('+') };
+  return {
+    digits: text.replace(/\D/g, '').replace(/^0+/, ''),
+    // With digits of a further script left out, the rest would be the number of somebody else.
+    hasCountry: text.startsWith('+') && !/[^\P{Nd}0-9]/u.test(text),
+  };
 }
 
 /** The digits with the country code. Null without `+`: then the country is not known. */
@@ -35,9 +39,15 @@ export function hashPhone(phone: string | null): string | null {
 
 /**
  * Whether a key or an id holds the phone number, with or without its country code and whatever
- * separates its digits. The number of another person cannot be told from any other digits.
+ * separates its digits. A field with an extension or a second number holds each of its numbers too.
+ * The number of another person cannot be told from any other digits.
  */
 export function holdsPhone(text: string, phone: string | null): boolean {
+  const field = phone ?? '';
+  return [field, ...field.split(/[\p{L},;]|(?=[+\uFF0B])/u)].some((one) => holdsNumber(text, one));
+}
+
+function holdsNumber(text: string, phone: string): boolean {
   const { digits, hasCountry } = phoneDigits(phone);
   if (digits.length < MIN_PHONE) return false;
   // A country code has one digit (1 and 7) or up to three. At least eight digits stay, so that a
@@ -51,4 +61,4 @@ export function holdsPhone(text: string, phone: string | null): boolean {
 export const withoutContacts = (text: string): string =>
   text
     .replace(/[^\s<>"]*(?:[@\uFF20]|%40|\\u0040)[^\s<>"]*/gi, '[hidden]')
-    .replace(/\+?\p{Nd}(?:[^\p{L}\p{Nd}]{0,3}\p{Nd}){6,}/gu, '[hidden]');
+    .replace(/\+?\p{Nd}(?:[^\p{L}\p{Nd}]{0,5}\p{Nd}){6,}/gu, '[hidden]');

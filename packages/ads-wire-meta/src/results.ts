@@ -6,7 +6,7 @@ import { MAX_RESULTS } from './constants.ts';
 import { parseCreated } from './create.ts';
 import { AnswerError, member, readAnswer, refused } from './errors.ts';
 import { hashEmail, hashPhone, holdsPhone, withoutContacts } from './hash.ts';
-import { bareNumber } from './json.ts';
+import { bareNumber, wellFormed } from './json.ts';
 import { toPlainDecimal } from './money.ts';
 import { actPath, digits, getRequest, postRequest } from './request.ts';
 import { digitsOf } from './tables.ts';
@@ -16,6 +16,9 @@ import type { WireError, WireOperations, WireResult } from './wire.ts';
 const HOUR = 3_600_000;
 /** Meta takes 7 days, and one event that is older spoils the whole request: an hour less. */
 const MAX_AGE = (7 * 24 - 1) * HOUR;
+
+/** The contract's limit; `[hidden]` can be longer than what it replaces. */
+const MAX_MESSAGE = 1_000;
 
 /** The names Meta gets for the stages of its own leads. */
 const LEAD_STAGES = { qualified: 'qualified', won: 'converted', lost: 'lost' } as const;
@@ -172,7 +175,7 @@ export const sendResults: NonNullable<WireOperations['sendResults']> = {
     // Meta does not say which ones it took, and it may repeat what it was sent.
     const whole: WireError = {
       ...answer.error,
-      message: withoutContacts(message),
+      message: wellFormed(withoutContacts(message).slice(0, MAX_MESSAGE)),
       field: field === null ? null : withoutContacts(field),
       outcome: 'unknown',
     };

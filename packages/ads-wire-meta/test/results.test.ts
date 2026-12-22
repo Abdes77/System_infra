@@ -445,6 +445,13 @@ describe('an answer to results', () => {
     ]);
   });
 
+  it('results-whole-error: the message keeps to 1,000 characters when something is hidden', () => {
+    const error = { code: 100, message: '@ '.repeat(500) };
+    const [answer] = answersOf([result()], { error }, 400);
+    expect(answer?.error?.message).toHaveLength(1_000);
+    expect(answer?.error?.message).toMatch(/^\[hidden\] \[hidden\]/);
+  });
+
   it.each([6200, 6202])('results-whole-error: %i of createConversion is conflict', (code) => {
     const response = respond({ error: { code, message: 'A pixel exists' } }, 400);
     const answer = createConversion.parse(ctx, { name: 'Results', kind: 'won' }, response);

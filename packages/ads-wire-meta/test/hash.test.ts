@@ -49,6 +49,12 @@ describe('hashPhone', () => {
     },
   );
 
+  it('results-hash: digits of a further script give no hash of the ones that are left', () => {
+    // Without the country code +91 in Devanagari the rest would read as a number of Iran.
+    expect(hashPhone('+\u096F\u0967 98765 43210')).toBeNull();
+    expect(hashPhone('+91 98765 4321\u0966')).toBeNull();
+  });
+
   it('results-hash: two numbers in one field are none', () => {
     expect(hashPhone('+1 650 555 1212 / +1 650 555 1213')).toBeNull();
   });
@@ -64,6 +70,9 @@ describe('holdsPhone', () => {
     ['a6505551212b', '(650) 555-1212'],
     ['16505551212', '+\u0661 650 555 1212'],
     ['x6834123x', '+683 4123'],
+    ['won:12025550143', '+1 202 555 0143 ext. 9'],
+    ['won:2025550143', '+1 202 555 0143, +1 202 555 0199'],
+    ['won:12025550199', '+1 202 555 0143 +1 202 555 0199'],
   ])('results-plain: %s holds the number %s', (text, phone) => {
     expect(holdsPhone(text, phone)).toBe(true);
   });
@@ -87,6 +96,7 @@ describe('withoutContacts', () => {
     ['em ana%40example.com', 'em [hidden]'],
     ['ph 12025550143 is plain', 'ph [hidden] is plain'],
     ['ph +1 (202) 555-0143!', 'ph [hidden]!'],
+    ['ph +49 (030) - 12 34 56 is plain', 'ph [hidden] is plain'],
     ['ph \u0661\u0662\u0660\u0662\u0665\u0665\u0665', 'ph [hidden]'],
     ['ph %2B1%20202%20555%200143', 'ph %2B[hidden]'],
   ])('results-plain: %s', (text, want) => {
