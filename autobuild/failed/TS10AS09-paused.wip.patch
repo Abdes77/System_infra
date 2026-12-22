@@ -1,0 +1,82 @@
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index 73a31e34..a3a523c1 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -213,14 +213,17 @@ tenant id the server passes (tenancy.md §3). The report checks every item befor
+ (`INVALID_BATCH`) and never names a request or confirmation column; the read answers the settings,
+ a count of generated tables per tenant database and that tenant's requests only; `erp_client`
+ holds no privilege on `platform.record_type_moves` or `platform.record_type_move_settings`.
+-Residual risk as the row says: SQL run as `erp_client` can falsify a tenant's reported move
+-state, never a staff request. Proof: `packages/server/test/isolation/record-type-moves.test.ts`
++Residual risk of the kind the row lists: SQL run as `erp_client` can, with a tenant's id, falsify
++that tenant's reported move state (never a staff request) and read its moved type ids, the times of
++its staff requests and the table count of its database. Proof: `packages/server/test/isolation/record-type-moves.test.ts`
+ (K1, cases 2 and 3), `client-functions.test.ts` (both pinned under CF-8), `platform-api.test.ts`.
+ 
+ Generated tables (track TS10A, design part 33, TS10AS09): the tables `tenant.rt_m_<40 hex>` are
+-made from data, as `erp_migrator`, by the generated-migrations phase of `pnpm db:migrate`. Only
+-checked ids and the kind enum become names (`render.ts`, with a final check of the text against
+-its templates); the name derives from the tenant id of the phase's own transaction, never from a
++made from data, as `erp_migrator`, by the generated-migrations phase of `pnpm db:migrate`. Of the
++data only checked ids become names, and the kind enum picks a column type from a fixed map; the
++system columns copied from the json records table are checked against a name pattern and fixed
++types and defaults (`render.ts`, with a final check of the text against its templates); the table
++name derives from the tenant id of the phase's own transaction, never from a
+ platform row; each table is protected by `tenant_fn.protect` (forced, one policy, `tenant_id`
+ first) with the default privileges of schema `tenant` (`erp_dispatch` none), so the isolation
+ probe and `tenant_fn.purge_tenant` reach it as any table of that schema; the app roles cannot set
+diff --git a/packages/server/test/isolation/record-type-moves.test.ts b/packages/server/test/isolation/record-type-moves.test.ts
+index 11c017f2..4abc7718 100644
+--- a/packages/server/test/isolation/record-type-moves.test.ts
++++ b/packages/server/test/isolation/record-type-moves.test.ts
+@@ -104,9 +104,17 @@ async function attempt(
+ const counted = (dml: string): string =>
+   `with x as (${dml} returning 1) select count(*)::int as n from x`;
+ 
+-const DENIED: Refusal = {
++/**
++ * Both refusals are SQLSTATE 42501, so each case names the one it means: a missing grant must not
++ * pass for row security, nor the other way round.
++ */
++const rowSecurity = (table: string): Refusal => ({
++  code: '42501',
++  message: `new row violates row-level security policy for table "${table}"`,
++});
++const NO_PRIVILEGE: Refusal = {
+   code: '42501',
+-  message: expect.stringMatching(/^(permission denied|new row violates row-level security)/),
++  message: expect.stringMatching(/^permission denied for (schema platform|table record_type_move)/),
+ };
+ 
+ // ---------------------------------------------------------------------------------------------
+@@ -157,7 +165,7 @@ describe('1. the tenant tables of 3301 are reached by the table cases through th
+           return out;
+         });
+         expect(answers, db.name).toEqual(
+-          Object.fromEntries(MOVE_TABLES.map((t) => [t, { own: 1, other: DENIED }])),
++          Object.fromEntries(MOVE_TABLES.map((t) => [t, { own: 1, other: rowSecurity(t) }])),
+         );
+       }
+     });
+@@ -449,7 +457,7 @@ describe('3. erp_client holds no privilege on platform.record_type_moves and pla
+       return out;
+     });
+     const expected: Record<string, Refusal> = {};
+-    for (const key of Object.keys(answers)) expected[key] = DENIED;
++    for (const key of Object.keys(answers)) expected[key] = NO_PRIVILEGE;
+     expect(Object.keys(answers)).toHaveLength(8);
+     expect(answers).toEqual(expected);
+   });
+@@ -1191,9 +1199,9 @@ describe('6. on moved, a generated table made by the phase is a tenant table: pr
+         updateB: 0,
+         updateBRowInA: 0,
+         deleteB: 0,
+-        moveOwnRowToB: DENIED,
+-        insertBIntoB: DENIED,
+-        insertBIntoA: DENIED,
++        moveOwnRowToB: rowSecurity(w.tableA),
++        insertBIntoB: rowSecurity(w.tableB),
++        insertBIntoA: rowSecurity(w.tableA),
+         insertOwn: 1,
+       });
+     });
