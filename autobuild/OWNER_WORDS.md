@@ -154,3 +154,15 @@ My reading (mine, not his words):
 - 2: Question not understood; asked again in simpler words.
 - 3: The customer sees the site the automation built and either accepts it or gives feedback in words; the automation makes the changes; nothing goes online without the customer's yes. The customer does not edit by hand (my reading). What the site is for: still not said.
 - 4: A file sent with no words: the assistant works out what it is and acts; when it is not sure it asks a short question that names its best guess ("Is this a customer order?").
+
+## Message 18 (verbatim) — answers to three follow-up questions
+Questions put: (1) do automations start on "AI does it itself" (way A) or does everything start on "show staff first" (way B); (2) when the AI works alone, are there things it must never do even if a test says it earns more, and who writes that list; (3) what a customer's website is for (presentation and leads, or more such as bookings or selling online).
+
+"1.Their should be both options even for automations
+2.Yes, this is from the staff
+3. It should adapt to all"
+
+My reading (mine, not his words):
+- 1: For every tested thing, automations included, staff can choose between "AI tests and shows staff, staff decide" and "AI applies the winner itself". Which of the two an automation starts on: still not said; asked once more.
+- 2: There is a list of things the AI must never do whatever a test says (for example above a customer's budget, under a price floor). Staff write and change that list in the staff settings.
+- 3: A customer's website is not for one purpose. It adapts to what the business needs: presenting the company, taking leads into the CRM, bookings, selling online. (My reading: the same pre-built parts, switched on per business.)
