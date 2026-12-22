@@ -22,6 +22,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { useLocalStore } from '../files/support.ts';
+import { cases as collect } from './intake-cases/collect.ts';
 import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
 import { cases as projects } from './intake-cases/projects.ts';
 import {
@@ -69,7 +70,12 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
 });
 
 /** The files of cases whose part of the import is built, by name. */
-const BUILT: Record<string, Cases> = { 'every-procedure': everyProcedure, projects, uploads };
+const BUILT: Record<string, Cases> = {
+  'every-procedure': everyProcedure,
+  projects,
+  uploads,
+  collect,
+};
 
 /** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */
 async function mounted(): Promise<[string, Cases][]> {

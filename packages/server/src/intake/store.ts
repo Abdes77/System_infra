@@ -170,11 +170,13 @@ export class IntakeConflictError extends Error {
   }
 }
 
+/** The job that reads a source. */
+export const COLLECT_JOB = 'intake.collect';
 /**
  * The job of each kind of run, by which a cancel and the sweep queue a run's own topic. A track
  * that builds the job of a kind adds its line; a run of a kind without one is ended at once.
  */
-export const RUN_JOBS: Partial<Record<RunKind, string>> = { collect: 'intake.collect' };
+export const RUN_JOBS: Partial<Record<RunKind, string>> = { collect: COLLECT_JOB };
 /** The job that clears a removed project away. */
 const SWEEP_JOB = 'intake.sweep';
 
@@ -569,6 +571,88 @@ export const saveCursor = (
   run: { projectId: string; runId: string; cursor: JsonObject },
 ): Promise<void> => saveState(tx, 'cursor', run, run.cursor);
 
+// ---------- a run at its job ----------
+
+/** A run its job works on, with what only the job reads: the two states it goes on from. */
+export interface RunAtWork {
+  run: IntakeRun;
+  project: IntakeProject;
+  cursor: JsonObject;
+  progress: JsonObject;
+}
+
+/**
+ * The run `runId` names, when it is one of this tenant and of `kind` that waits for its job or is
+ * at work; null for every other id, a malformed one too.
+ */
+export async function runAtWork(
+  db: TenantDb,
+  runId: unknown,
+  kind: RunKind,
+): Promise<RunAtWork | null> {
+  if (typeof runId !== 'string' || !UUID.test(runId)) return null;
+  return db.read(async (tx) => {
+    const [row] = await tx.query<RunRow & { cursor: JsonObject; progress: JsonObject }>(
+      `select ${RUN_COLUMNS}, cursor, progress from tenant.intake_runs
+        where tenant_id = $1::uuid and id = $2::uuid and kind = $3
+          and state in ('queued', 'running')`,
+      [tx.tenantId, runId, kind],
+    );
+    if (!row) return null;
+    const [project] = await tx.query<ProjectRow>(
+      `select ${PROJECT_COLUMNS} from tenant.intake_projects
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, row.project_id],
+    );
+    if (!project) return null;
+    return {
+      run: runOf(row),
+      project: projectOf(project),
+      cursor: row.cursor,
+      progress: row.progress,
+    };
+  });
+}
+
+/** Where a job brings its run; `running` also says that it is still at work. */
+export type RunMove =
+  | { state: 'running' | 'done' | 'cancelled' }
+  | { state: 'paused' | 'failed'; code: string };
+
+/**
+ * Writes where the job of a run has brought it, with `progress_at`, and answers the run. Only a
+ * run that is queued or running moves, else `run_ended` and nothing of the transaction is
+ * written. A cancel wins: a run somebody asked to end becomes `cancelled` whatever else would have
+ * ended or paused it.
+ */
+export async function moveRun(
+  tx: TenantWriteTx,
+  run: { projectId: string; runId: string },
+  to: RunMove,
+): Promise<IntakeRun> {
+  await touch(tx, run.projectId);
+  const now = await runOfProject(tx, run.projectId, run.runId, 'for update');
+  if (now.state !== 'queued' && now.state !== 'running') throw new IntakeConflictError('run_ended');
+  const move: RunMove = now.cancelRequested && to.state !== 'running' ? { state: 'cancelled' } : to;
+  const [row] = await tx.query<RunRow>(
+    `update tenant.intake_runs
+        set state = $3, error_code = $4, progress_at = now(),
+            started_at = case when $5 then coalesce(started_at, now()) else started_at end,
+            finished_at = case when $6 then now() end
+      where tenant_id = $1::uuid and id = $2::uuid
+      returning ${RUN_COLUMNS}`,
+    [
+      tx.tenantId,
+      now.id,
+      move.state,
+      'code' in move ? move.code : null,
+      move.state === 'running',
+      !isActive(move.state),
+    ],
+  );
+  return runOf(row as RunRow);
+}
+
 // ---------- events ----------
 
 export const projectChanged = (projectId: string): OutboxEvent => ({
@@ -749,6 +833,58 @@ export async function removeProject(
     audit: () => ({ projectId: seen.id }),
     events: () => [projectChanged(seen.id), jobEvent(SWEEP_JOB, { projectId: seen.id })],
   });
+}
+
+/**
+ * Starts to read the source of a project and answers the run. A paused collect goes on as the
+ * same run, from where it stands; any other active run is `run_active`. A project of files needs one that is
+ * uploaded and not read yet, else `nothing_to_collect`.
+ */
+export async function startCollect(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  projectId: string,
+): Promise<string> {
+  const seen = await ownProject(db, userId, projectId);
+  const { runId } = await commitChange(db, {
+    ...change(actor, 'collect.start', 'project', seen.id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      const project = await ownProjectForUpdate(tx, userId, seen.id);
+      refuseUnlessOpen(project);
+      const active = await activeRunOf(tx, project.id);
+      if (active?.kind === 'collect' && active.state === 'paused') {
+        await touch(tx, project.id);
+        await tx.query(
+          `update tenant.intake_runs set state = 'queued', error_code = null
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, active.id],
+        );
+        return { runId: active.id, resumed: true };
+      }
+      if (active) throw new IntakeConflictError('run_active');
+      if (project.sourceKind === 'files') {
+        const uploaded = await tx.query(
+          `select 1 from tenant.intake_sources
+            where tenant_id = $1::uuid and project_id = $2::uuid and state = 'uploaded' limit 1`,
+          [tx.tenantId, project.id],
+        );
+        if (uploaded.length === 0) throw new IntakeConflictError('nothing_to_collect');
+      }
+      const id = await startIntakeRun(tx, { projectId: project.id, kind: 'collect' });
+      // What was previewed, and what the model was still to be asked about, is of the old rows.
+      await tx.query(
+        `update tenant.intake_projects set preview_run_id = null, plan_to_ask = '[]'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, project.id],
+      );
+      return { runId: id, resumed: false };
+    },
+    audit: (started) => ({ projectId: seen.id, ...started }),
+    events: ({ runId }) => [runChanged(seen.id, runId, 'queued'), jobEvent(COLLECT_JOB, { runId })],
+  });
+  return runId;
 }
 
 /**

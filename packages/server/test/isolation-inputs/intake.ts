@@ -62,6 +62,8 @@ export const procedures: ProcedureInputs = {
   ),
   'intake.files.complete': { ...entry(bySource, SOURCE), prepare: sent },
   'intake.files.remove': entry(bySource, SOURCE),
+  // The seeded run is finished and the seeded file is uploaded: a new run starts.
+  'intake.collect.start': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

@@ -11,8 +11,14 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
+import {
+  type CollectAnswer,
+  type Collector,
+  type CollectSlice,
+  commitInSlice,
+} from '../../src/intake/collect.ts';
 import type { NewRun, RunState } from '../../src/intake/store.ts';
-import { startIntakeRun } from '../../src/intake/store.ts';
+import { change, runChanged, saveProgress, startIntakeRun } from '../../src/intake/store.ts';
 import type { TestSession } from '../../src/testing.ts';
 import { testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
@@ -124,3 +130,40 @@ export const logOf = (ws: { tenantId: string }, naming = ''): Promise<LogRow[]> 
       order by at, log, id`,
     [naming],
   );
+
+/**
+ * A made-up collector: reads numbered pages from an array and keeps the next one's number in the
+ * run's `progress`, saved in the transaction that writes the page.
+ */
+export const pagesCollector =
+  <P>(source: {
+    pages: readonly P[];
+    /** Before page `n` (from 0) is read: an answer ends the slice there; it may throw. */
+    before?: ((n: number, slice: CollectSlice) => unknown) | undefined;
+    write: (tx: TenantWriteTx, page: P, n: number, slice: CollectSlice) => Promise<unknown>;
+  }): Collector =>
+  async (slice) => {
+    const { ctx, run, clock, sliceMs } = slice;
+    const at = { projectId: run.projectId, runId: run.id };
+    const started = clock();
+    let next = Number(slice.progress.next ?? 0);
+    for (; next < source.pages.length; next++) {
+      const answer = (await source.before?.(next, slice)) as CollectAnswer | undefined;
+      if (answer) return answer;
+      const n = next;
+      await commitInSlice(ctx, {
+        ...change(ctx.actor, 'run.page', 'run', run.id),
+        authorize: async () => {},
+        apply: async (tx) => {
+          await source.write(tx, source.pages[n] as P, n, slice);
+          await saveProgress(tx, { ...at, progress: { next: n + 1 } });
+        },
+        audit: () => ({ ...at, page: n }),
+        events: () => [runChanged(at.projectId, at.runId, 'running')],
+      });
+      if (n + 1 < source.pages.length && clock() - started >= sliceMs) {
+        return { state: 'again', afterSeconds: 0 };
+      }
+    }
+    return { state: 'done' };
+  };

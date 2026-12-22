@@ -1,0 +1,7 @@
+// The jobs of the intake (docs/design/part-40-core.md section 4.5), a line for each.
+import { registerIntakeCollectJob } from '../jobs/intake-collect.ts';
+
+/** Defines the jobs of the intake, those this process does not know already. */
+export function registerIntakeJobs(): void {
+  registerIntakeCollectJob();
+}
