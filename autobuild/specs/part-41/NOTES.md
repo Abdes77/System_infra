@@ -239,3 +239,102 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - With a median absolute deviation of 0, one lead after 14 days of none reads `high`: TADP's `notify_anomaly` filters this for leads.
 - `p` must be a complete set and unknown members throw: TADP merges a policy's `params` over `DEFAULTS` first.
 - TADN uses the repository's own seeded generator, not `fast-check`. TADP adds the `packages/server` dependency line for `@erp/ads-signals` and owns `tools/kpi/ads-policies.mjs`.
+
+### From TADY (the money)
+
+- Migration 4105 is the tenant one and 4106 the platform one (one number per file). TADY adds the table `tenant.ads_refunds` and columns for the wanted budget, the agreement and `source_key`.
+- A Stripe refund, charge or dispute carries no invoice `metadata.kind`: TADY traces them through invoice payments, and its branch in `billing/events.ts` stands before `billing_event_once` and relies on the ledger's own keys.
+- Months are UTC. A higher fee waits for a new agreement. Overspending is booked as `absorbed` and never recovered from a later payment. A dispute stops renewal.
+- TADS: calls `setBudget` only after the terms are accepted, with a person as actor (no agreement throws `agreement_missing`); books days with 0 spending too; subtracts reported but unbooked spending from `leftMinor`; reads `budgetInForce(tx)` after `advertising.funds.received`; reacts to `advertising.funds.lowered`; locks `ads_settings`, `ads_months`, then `ads_funding`, in that order.
+- Permissions `advertising.read` and `advertising.money`, the same labels, and an idempotent grant to `support` are added by both TADY and TADH; whichever merges second keeps one line. TADY's staff router is `advertisingFunds`. `advertising.manage` is not TADY's.
+- TADM: connects its task list with `setFundsAlarm`, and feeds platform invoices to the staff procedure `funds.compare` per account and month.
+- `packages/server-admin/src/credits/compute.ts` counted every paid invoice as the subscription fee; TADY makes it skip advertising invoices. `delete.ts` is shared with chain B's T20E: expect a merge by hand.
+
+### The one contract file
+
+`autobuild/specs/part-41/wire.ts.txt` is design 14.1 and 14.2, one empty line between them, formatted once with the repository's formatter (SHA-256 `c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`). Every wire package's `src/wire.ts`, and TADS's copy, is that file byte for byte; the copy tests compare with it, not with the design's text. Where a spec says "byte for byte with the design", this is what it means (`autobuild/CHAIN_E.md`, difference 9).
+
+### From TADF (Meta wire)
+
+- Meta's image upload takes bytes only (`mediaBy` is `'bytes'`); video goes by link. TADF2 hands over bytes, and TADH's larger request body serves Meta too.
+- `listLeadForms`, `createLeadForm` and `subscribeLeads` need the Page's token: the wire exports `PAGE_TOKEN_OPERATIONS`; TADH and TADF2 supply the Page's token and its proof as `oauthAccessToken` and `appSecretProof`.
+- `spend_cap`: read in cents, sent in whole units, 0 means no limit so the wire never sends 0. Whether `amount_spent` restarts after a change is unclear: TADF2 reads back and sets the cap again if it fell.
+- `setEndDay` takes one ad set per call and `listLeads` one form per call: TADF2 and TADS loop.
+- One headline, one text, at most one description and one image or video per ad. TADF2, TADA and TADX make one ad per variant.
+- `sales` runs as traffic (no dataset in the input). `removed` is archived, so figures stay readable.
+- `createAccount`: `UNFOUND` for `end_advertiser` and `media_agency` is confirmed on Meta's page; Meta has no trade field. `billingId` null leaves billing out, `group:<digits>` names an invoice group, other text sends `invoice=true` only.
+- `accountOf` is null for `/search`, `/me`, Pages, forms, leads and datasets: the ownership check of TADH and TADS knows those ids and accepts an empty list for `/search`.
+
+### From TADT (TikTok wire)
+
+- Accounts made since 15 January 2026 cannot use a custom identity where TikTok itself is a placement: each tenant needs a linked TikTok account (design 3.1, A25 and 14.4's table corrected). Identity id text is `<type>:<id>[:<bc_id>]` (TADM, TADT2). TADT2 still tests first.
+- Managing Upgraded Smart+ campaigns through the interface needs an approval through a TikTok sales representative (owner line TADT-1).
+- Smart+ has no traffic objective and the input has no pixel: `visits` and `sales` both aim at page views. TADK and TADA know that `sales` is not really optimised at TikTok.
+- Every ad needs a video and a cover image; picture-only ads are refused (`video_missing`). Radius and excluded places are refused.
+- TikTok's account list needs the app secret, which `WireSecretName` lacks: the wire goes through the Business Centers, and TADH keeps `advertiser_ids` from the sign-in answer for accounts outside one.
+- `listLeads`, `listAccounts`, `listObjects`, `listIdentities` and `listConversions` have cursor stages: an empty page with a `nextCursor` is not the end, and the same cursor back means wait 5 seconds or more (TADI, TADS). Lead forms are made by hand.
+- TADM: design 4.4 needs the transaction list before a transfer and no operation reads it: add a file such as `transactions.ts`. Creating an account or an ad has no repeat key. For transfers `accountOf` returns the Business Center: TADH and TADM check the target account themselves.
+- `trade` is TikTok's numeric industry id. `setEndDay` takes one ad group per call.
+- A refusal is a `TypeError` with a `WireError` as `cause`; TADS reads `cause`. Error 40016 is `rate`. A failed pause answers `code` 0 with `error_list`, read as an error.
+- With consent `unknown` this wire sends only the lead id while Meta's sends hashed data: TADC sets one rule.
+- `tools/ads/live-tiktok.mjs` belongs to TADT2 (each live check to its binding).
+
+### From TADL (LinkedIn wire)
+
+- Version `202611` (ends 16 November 2027). `maxResults` is 250: the design's 5,000 does not fit the gate's 262,144-byte body. The writers of TADG2, TADF2, TADB2 and TADT2 check their wire's number against the body limit too.
+- A campaign group can be created only `ACTIVE` or `DRAFT`: the wire creates `DRAFT` and reads it as paused. TADL2's live check confirms that an active campaign may sit under it.
+- Contract gaps, `wire.ts` unchanged: `setEndDay` lacks the start day; `setBid` lacks the goal (a wrong guess is refused with nothing changed); no operation ties later campaigns to a conversion rule (at most 200, those existing at creation); none subscribes to lead notifications, so leads are polled (TADI). LinkedIn's challenge request is out of scope.
+- LinkedIn has no manager account: for `manager.*`, `ctx.accountId` is our signed-in member's id, so `managerOf('linkedin').externalId` holds it (TADH, TADM). The account's zone always reads `UTC`. No payment call and no account cap; `group-budget.ts` is TADL2's.
+- For the kernel's capability data: no radius places, no keywords, no video, kind `feed` only, names at most 200 bytes, landing address at most 500 characters. The goals calls, sales and visits optimise for clicks.
+- Vendor words stand only in `src/vendor/words.json`; a test proves the check would refuse each entry; `no-crm-code.mjs` is untouched.
+- LinkedIn has no consent field for results: TADC decides. 401 at the lead endpoints can mean "no right" and is read as `permission`.
+- LinkedIn wants two texts shown to advertisers ("not political advertising", non-discrimination): in the terms and on the screens for later.
+
+### From TADG (Google wire)
+
+- Google Ads API `v26` (ends November 2027, tentative) and Data Manager `v1`. TADH also requests the scope `https://www.googleapis.com/auth/datamanager`.
+- `setBudget` needs Google's budget id, which the contract lacks: campaign ids are opaque, `<campaign>~<budget>~<kind>`. The id changes if a person swaps the budget; the number before the first `~` stays (TADS, TADG2).
+- A Performance Max asset group and its ad are made in one request: side operations `createAssetGroup` and `linkCampaignAssets`; plain `createAdGroup` and `createAd` refuse there. TADS's driver lets TADG2 join the two changes.
+- `setAccountCap` refuses (it lacks the billing setup or budget id): `accountCapFor(ids)` and `readAccountBudget` do the work, with invoicing only. `closeAccount` refuses, because the account's status is read-only: TADM needs a staff task. `billing.ts` is TADG2's.
+- `maxResults` is 300, not 2,000 (the gate's body limit; TADC). One bad event fails the whole request and the others come back as `not_processed`, to be sent again.
+- Local Services inside Performance Max is pay per lead, which design 4.2 forbids: refused. TADA plans `localServices: false`.
+- For the kernel and TADA: no language on search campaigns (refused from January 2027); radius only on search; ages only on Google's steps; at least one place, else ads run worldwide.
+- `CreateLeadFormInput` lacks the business name and the call line: taken from `name` (TADI names forms `<business name> [<marker>]`) and `headline`; `message` is refused.
+- Unsupported input gives `invalid` after one harmless read; the Microsoft and TikTok wires throw a `TypeError` with a `WireError` as `cause` instead. TADS's driver handles both.
+- `listAccounts` starts with an empty page: callers follow `nextCursor`. Pages are fixed at 10,000 rows, so figures, keywords, search terms and leads may reach 8 MiB, not the design's 1 MiB (TADH's `maxResponseBytes`).
+
+### From TADH (the door)
+
+- The staff side cannot seal a secret box (the admin API refuses to run with the sealing key), so `setCredential` encrypts for a public key (`ADS_MANAGER_PUBLIC_KEY`) and only the client side opens and seals. `check` only asks; the cron entry `adsManagersJob` does the work. The staff side answers `not_available` to `sendManager`: staff procedures of TADM hand the call to a job of the client side.
+- Exports beside the contract of 14.3: `noteRate`, `registerPlatformStop`, `sendWireAsPage` (Meta's Page token), `signedInAccounts` (TikTok, at most 60 ids). Tables beside design 7: `platform.ads_holds`, `platform.ads_alarms`, three more columns in `ads_managers`.
+- TADS: calls `noteRate` on the error class `rate`; registers its stop switch with `registerPlatformStop`; passes `objects` for every Microsoft request; its `owned` knows Meta's Pages, forms, leads and datasets (an empty `ids` list passes only for Meta's `/search` and `/me`); adds the permission `advertising.manage`.
+- TADM: the feature key `advertising.managed` is TADH's, not TADM's. TADM itself checks that the target account of a TikTok transfer is the tenant's, before `sendManager`. `sendManager` is imported only from `advertising/managed/`.
+- TADF2: Meta's lead-form operations go through `sendWireAsPage`. TADT2: creating an ad at TikTok costs 2 in the pacing.
+- A second `401` comes back as `answered`: the wire's `parse` decides. TikTok sends `code` and `auth_code` together; the dialect decides. PKCE is off for Meta and LinkedIn.
+- The two staff permissions and the grant to `support` are the same lines in TADH (migration 4101) and TADY (4106); the labels of whichever merges first stand.
+
+### From TADK (the kernel and the spending guard)
+
+- **The kernel's spec wins over design 4.2, 4.3 and 4.6 where they differ** (design section 11 point 20): a lowered budget at Google or Microsoft is judged like a raise when the worst case grows; `since` follows budget changes only; LinkedIn counts twice its budget every day once a campaign has an end day; Amazon after a budget change has the day rule only; a pause works after `effectMinutes`; the watchdog's funds share is per month.
+- Exports added to 14.5, no shape changed: `itemAfter`, `largestBudget`, `planVersionProblems`.
+- TADS, state: `GuardItem.id` is the campaign's id, also at LinkedIn; `days` and `since` are kept with `itemAfter` only; `days` include changes in flight from the day they were sent; `from` starts no later than the week that holds the 1st of the month; LinkedIn accounts use the zone `UTC`.
+- TADS, calls: sets `figuresReadAt` only after a complete read; passes the higher of this and next month's rate; lists ads, ad groups and keywords being switched on as costless items; fills `objectId` before the claim; uses `largestBudget` when a cut or an end day is refused; lowers a budget to `largestBudget` when `next_month_cap` stops it from fitting.
+- `GuardInput` has no US dollar rate and no campaign kind: `below_minimum` is checked only where it can be; `checkPlan` does the rest.
+- Bindings: `set_end_day` is one change per campaign, looped over ad groups where needed; partly applied counts as in flight. Google joins the Performance Max ad group and ad. Microsoft's places are read back before any start.
+- `checkPlan` agrees with the refusals of the five wire specs; `sales` at Meta and TikTok gives a warning. TADY counts months in UTC, the guard in each account's zone.
+- Shared catalog lines, identical in every track: `fast-check` 5.0.1, `get-east-asian-width` 1.7.0.
+
+### From TADS (the server core), for the specs of the tracks after it
+
+- Migrations: 4110 to 4114 tenant, 4115 platform, 4116 the grant of `advertising.manage` to `owner`; 4117 to 4119 are free. Tables beside design 7: `ads_assets`, `platform.ads_due`, `platform.ads_failures`. One additive edit in `packages/jobs`: a schedule may name its due tenants with `due`.
+- TADS refuses `tenants.close` while advertisements may run (jobs of closed tenants are skipped), and advertising stops from read-only billing on. `start` answers `terms_not_ready` in production until `ADVERTISING_TERMS_READY=1`; the app starts without that variable.
+- `registerPlatformStop` of TADH blocks every request, pauses too: TADS uses it only for "sealed" (send nothing); the normal stop switch is in the claim.
+- Bindings: `AdsBinding` gains optional `nextStep` (pure: the next request from those done), `joins` (Google Performance Max), `checksBeforeStart` (Microsoft's places), `sameId` (Google's ids), `namesAlways`, `figureDays`, `capAvailable`. The raising request is always last. `applyChange` can also answer `again`.
+- Sending: `applyChange` is not exported. Later tracks use `readWire`, or `callWire` for `sendResults`, `createConversion` and `subscribeLeads` only. `noteAsset` makes Meta's datasets and leads known to `owned` (TADF2, TADI).
+- TADM: managed rows only through `registerManagedAccount`; its task list connects with `setAdsAlarm` and `registerNeeds`; `requestIdentity` and balances stay on `sendManager`; it reacts to `advertising.started`. A new account's limit is 0 until the budget is split.
+- TADP: changes only through `proposeChanges` (at most 200, keys checked again); limits through `setAccountLimits` (never over the budget). TADP owns the slow start and the 48-hour rule for raises. After refused cuts the runner itself lowers to `largestBudget` or pauses.
+- TADA: `savePlan` (with `facts` for the text check), `previewPlan`, `launchPlan`, `setAccountLimits`. An unclear place fails the campaign and is never dropped. No launch without `@erp/ads-text`; ad domains come from custom domains, knowledge sources and `ads_settings.domains`.
+- TADI: `ads_settings.bindings` and `run_role_id` exist for it; the routes `page` and `form` are claimed by TADS. TADI and TADC feed the report through `registerOutcomeFigures`.
+- TADV: uses `adsReport`, `figuresOf` and the events `advertising.started`, `.stopped`, `.change.applied`, `.limit.near` (ids and codes only).
+- TADO: the procedures for exposure, breaker, seal and platform stop are TADO's; until then `tools/ads/platform-switch.mjs` (made by TADS). No exposure ceiling set means no managed spending.
+- TADY: TADS calls `setBudget` only for the managed part, by a person, after the terms; funds are locked third, after `ads_settings` and `ads_months`.
