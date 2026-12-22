@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T01:27:47Z",
   "runner": "01LiNex3KJQmJK3wHsNu82VB",
   "lean": true,
-  "current": {
-    "id": "T13DS03b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f760bd9e126b320ac3cd8b5bcae6922621c1bd40",
-    "issued": false,
-    "issued_at": "2026-12-21T23:36:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T13DS01": {
       "status": "done",
@@ -40,11 +31,15 @@
       "review": "applied"
     },
     "T13DS03b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-22T02:02:53Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T13DS04": {
       "status": "todo",
@@ -94,5 +89,6 @@
     "T13DS11"
   ],
   "watchdog": "trig_01AgLT8YFR5NHwX5LLesejSR",
-  "runner_started_at": "2026-12-19T01:27:51Z"
+  "runner_started_at": "2026-12-19T01:27:51Z",
+  "reason": "replan of the step gates after T13DS03b"
 }

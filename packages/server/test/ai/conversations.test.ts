@@ -723,9 +723,25 @@ describe('ai.conversationList', () => {
   });
 
   it('gives 20 by default and accepts a limit of 1 to 50 only', async () => {
-    const res = await list(ws.members.admin);
-    expect(res.status).toBe(200);
-    expect(res.data.items.length).toBeLessThanOrEqual(20);
+    // 21 stored conversations of a member with none: the default page holds exactly 20.
+    const seeded = Array.from({ length: 21 }, () => newId());
+    await asTenant(
+      `insert into tenant.ai_conversations (tenant_id, id, user_id, title, access_digest, expires_at)
+       select $1::uuid, s.id, $2::uuid, 'Seeded ' || s.n, repeat('0', 64), now() + interval '7 days'
+         from unnest($3::uuid[]) with ordinality as s(id, n)`,
+      [ws.tenantId, ws.members.viewer.userId, seeded],
+    );
+    const res = await list(ws.members.viewer);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.items.length).toBe(20);
+    expect(res.data.nextCursor).not.toBeNull();
+    const rest = await list(ws.members.viewer, { cursor: res.data.nextCursor ?? '' });
+    expect(rest.data.items.length).toBe(1);
+    expect(rest.data.nextCursor).toBeNull();
+    expect(new Set([...res.data.items, ...rest.data.items].map((i) => i.id))).toEqual(
+      new Set(seeded),
+    );
+    expect((await list(ws.members.viewer, { limit: 50 })).data.items.length).toBe(21);
     for (const limit of [1, 50]) {
       const ok = await list(ws.members.admin, { limit });
       expect(ok.status, JSON.stringify(ok.data)).toBe(200);
