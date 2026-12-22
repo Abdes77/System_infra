@@ -50,7 +50,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-22T16:13Z, orders read 5 of 5; 10 places
+- a: last heard from 2026-12-22T16:14Z, orders read 5 of 5; 10 places
 - b: last heard from 2026-12-22T15:32Z, orders read 3 of 5; 10 places
 - e: last heard from 2026-12-22T15:51Z, orders read 3 of 5; 10 places
 
