@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T09:03:51Z",
   "runner": "01LiNex4CBYqzKxFbhehpED6",
   "lean": true,
   "current": {
     "id": "T12FS05",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "678bddfbd14a1f4bbe4ee41e3955c06f62892c56",
-    "issued": true,
-    "issued_at": "2026-12-22T16:14:56Z"
+    "issued": false,
+    "issued_at": "2026-12-22T16:14:56Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T12FS01": {
@@ -79,6 +81,5 @@
     "T12FS08"
   ],
   "watchdog": "trig_015DVck81DRS3uaan25Zr7vH",
-  "runner_started_at": "2026-12-22T09:03:53Z",
-  "reason": "owner order of 22 December 2026 (coord order 6), relayed by chain B"
+  "runner_started_at": "2026-12-22T09:03:53Z"
 }
