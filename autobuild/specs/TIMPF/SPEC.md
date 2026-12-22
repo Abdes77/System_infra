@@ -48,8 +48,8 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 | KPI | Target | Command |
 | --- | --- | --- |
 | K1, K2 | whole; cases 64 to 68, 81 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
-| KIMP32 files | 100 % attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` |
-| KIMP33 speed | 1,000 files of 200 KB from ten bundles (a bundle has at most 25 MB) within 20 minutes of job time | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/attachments.slow.test.ts` |
+| KIMP42 files | 100 % attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` |
+| KIMP43 speed | 1,000 files of 200 KB from ten bundles (a bundle has at most 25 MB) within 20 minutes of job time | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/attachments.slow.test.ts` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app
@@ -88,7 +88,7 @@ P18, P19, P21, P22, P23 and P25 of the design, with their reasons there. Files r
 | TIMPFS06 | Procedures and listing | build | `intake/attachments.ts`, contract, procedures, the first phase of the job | opus, high | opus, high | Q40.563, Q40.566, Q40.576 |
 | TIMPFS07 | The run | build | `jobs/intake-files.ts`: keep, scan, attach | opus, high | opus, high | Q40.564, Q40.566, Q40.567, Q40.569 |
 | TIMPFS08 | Again, undone, left over | build | Second run, new load, `files.sweep` in between, the call in `intake.sweep` | opus, high | opus, high | Q40.568 to Q40.570 |
-| TIMPFS09 | Stops and speed | test | KIMP32 and KIMP33 | opus, high | opus, high | Q40.565 |
+| TIMPFS09 | Stops and speed | test | KIMP42 and KIMP43 | opus, high | opus, high | Q40.565 |
 | TIMPFS10 | Harden: independent review | harden | Findings repaired, each with a test | opus, high | opus, high | Q40.557 to Q40.571, Q40.576 |
 | TIMPFS11 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE, BUILD_REPORT, HUMAN_TODO, UI_DEFERRED, DECISIONS; the "ready" message with its `Deploy:` line (one additive migration, no variable) and the deleted-files reading | sonnet, medium | opus, medium | Q40.572 |
 

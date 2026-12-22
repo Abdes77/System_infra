@@ -648,8 +648,9 @@ unsafe database role). Order of middleware:
    `configVersion` 0). The header `x-config-preview` (`1` or `live`) asks for a preview, honoured
    only for a tenant with the feature `builder` whose user holds one of the five `config.*`
    grants in the published configuration (`previewOptions`, T04S03): a holder of
-   `config.publish` gets the whole draft, anyone else the published configuration with the
-   draft's pages and navigation items (`previewDoc`); `policy` and `store` are read-only
+   `config.publish` sees the whole draft drawn, anyone else the published configuration with the
+   draft's pages and navigation items (`previewDoc`); `schema`, `policy` and `store` are those of
+   the published version in every preview, and read-only
    (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the header is `live` and the
    user holds `config.publish`. `grants` is the user's own
    grants of the access loaded without preview (the published configuration; all `false`
@@ -1402,6 +1403,19 @@ sources by type stripping, so only erasable TypeScript is used.
   environment; they fail when the two disagree), 37 condition tests, 161 lookup tests (rate-change days
   included) and 48 hand-computed report cases (55 tests) in each environment.
 
+### Sweden pack and the EU layer (track T14S)
+
+Files: `packs/eu/pack.json` and `tax.json` (the layer); `packs/se/pack.json`, `tax.json`, `chart.json` and
+`reports.json`. `src/registry.ts` imports them with `with { type: 'json' }` and assembles each into one
+pack in the `PACKS` line (deep-frozen); the registry then merges `eu` into `se`.
+
+- `eu` is a layer, not a country pack: `se` has `extends: ['eu']`, so `listPacks()` answers `['se']` and the layer's mentions and reports (`ec-sales-list`) come with it. Its `tax.json` is `{ regime, foreign }`: the foreign member states' dated rates, with rate classes `standard`, `reduced`, `reduced2` and `super_reduced`. It holds no codes of its own; `findTaxCode` synthesizes the one-stop-shop codes `OSS_<CC>_<ABBR>` from `foreign`.
+- Codes of `se`: sales `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O`; fourteen purchase codes such as `PEG25` (kind `eu_goods`), with the kinds `eu_goods`, `eu_services`, `non_eu_services`, `domestic_reverse_goods`, `domestic_reverse_services` and `import`. Each has one row from 2000-01-01. The temporary food VAT cut is a re-coding of products by part 15 and T14K, not a rate row.
+- `se-bas`: 96 accounts for limited companies, roles, tax accounts, the OSS accounts (2619 output VAT, 3106 sales) and the class report lines. Names are ours; numbers and groups are BAS's.
+- `se-vat-return`: the 23 boxes of SKV 4700, `whole_units_toward_zero`, box 49 a formula. OSS figures are outside it; T18V leaves `OSS_*` out. `ec-sales-list` comes from the layer.
+- Mentions: the layer's `eu-reverse-charge`, `eu-intra-goods` and two more, then `se-f-skatt` and `se-reverse-charge`.
+- `packFor('SE')` answers the merged pack.
+- A pack may name a code of its layer: `createRegistry` leaves `unknown_tax_code` of a layered pack to stage 3, after the merge (the T14C note), proven by `test/layer-codes.test.ts`.
 ## 6g. Ledger library (track T18P)
 
 The design is `docs/design/part-18.md` (D8: the result lines are computed, there are no closing
@@ -1839,13 +1853,17 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   give one of the five `config.*` grants in the published configuration; the caller checks
   these (`previewOptions` in `packages/server/src/context.ts`), otherwise the header is
   ignored. `full` is the whole draft, for a holder of `config.publish`; `pages` is the
-  published stack with `previewDoc(published, draft)` as its document, so roles, record types
-  and fields stay the published ones. With `readOnly`, `loadAccess` returns
+  published stack with `previewDoc(published, draft)` as its document. Either is only what is
+  drawn (pages, navigation, home page, views): `schema`, `policy`, `attributes` and the record
+  types, roles and grants of `config` come from the published version (`resolvePreview` in
+  `packages/config/src/resolve.ts`). `drawn`, given for a preview only and used by
+  `config.resolved` only, is `config` with the fields only the draft has, marked `unpublished`,
+  and the views that name them. With `readOnly`, `loadAccess` returns
   `readOnlyPolicy(policy)`; only `live` with `config.publish` is not read-only. A preview as roles
   (`preview.asRoles`, from the header `x-config-preview-roles` with the feature
   `builder.role_preview`, T04S04) resolves the configuration as the live roles named and
-  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both on the
-  preview stack, whatever `live` says.
+  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both as published
+  (a role only the draft has allows nothing), whatever `live` says.
 - **Builder.** `packages/builder` is browser code that the client app loads lazily for
   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
   `me.get` lists the feature `builder` and one of the five `config.*` grants
@@ -2146,6 +2164,10 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
+| `money` | `context` (any member: `entities` with `id`, `code`, `name`, `baseCurrency`, `timeZone`, `fiscalYearStartMonth`, `isDefault`, `archived`; `defaultEntityId`, `baseCurrency`, `currencies`; design part 14, 4.3) |
+| `money` (feature `money.entities`, grant `customize`) | `entities.list`, `entities.create`, `entities.update`, `entities.setArchived`, `entities.setDefault` |
+| `money` (feature `money.currencies`) | `currencies.list`, `rates.table` (any member, read; design part 14, 4.3) |
+| `money` (feature `money.currencies`, grant `customize`) | `currencies.set`, `rates.list`, `rates.set`, `rates.remove` (`rates.list` reads, the others change; design part 14, 4.3) |
 | `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
 | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
 | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
@@ -4056,8 +4078,8 @@ caller: `create` neither reports it missing nor refuses a caller whose policy lo
 `packages/server/test/csv/csv-dry-numbered.test.ts`.
 
 `records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
-which they load themselves (`packages/server/src/procedures/records-unique.ts`): the schema of a
-request with `x-config-preview` is the open draft. A state row for a field only a draft marks
+which they load themselves (`packages/server/src/procedures/records-unique.ts`), with its version.
+A state row for a field only a draft marks
 would be found by the reconcile of the later publish as known, so no build would ever start. For
 the same reason the recheck takes the row of `tenant.config_state` `for share` in its change and
 compares the published version with the one it read the schema from; a publish that landed in
@@ -4407,10 +4429,9 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
 
 ### 24.15 Known limits
 
-- A request with `x-config-preview` builds the store on the open draft, so a builder's own saves in
-  the preview judge `unique`, `onDelete: 'block'` and `autoNumber` by the draft. Not a tenant or
-  permission boundary (only a holder of `customize` can preview); recorded in `docs/DECISIONS.md`
-  (T03S13) for a later decision.
+- A request with `x-config-preview` builds the store on the published version (since the repair of
+  22 December 2026), so a builder's own saves in the preview judge `unique`, `onDelete: 'block'`
+  and `autoNumber` as published, and what the draft changes of them shows only after publishing.
 - If removing the bytes of an unattached or detached file fails after `deleted_at` is set, the bytes
   stay in the private bucket and no later sweep removes them; an upload link lasts 10 minutes, so
   the uploader could put the bytes of a just-removed infected file back (nobody can download them).
@@ -4471,8 +4492,17 @@ the code does; where it differs from the design, the code is described and the l
 - Two stacks (`PreviewOptions.stack` of `packages/config/src/server/loader.ts`): `full`, the
   whole draft, for a holder of `config.publish`; `pages` for anyone else: the published stack
   with `previewDoc(published, draft)` (`packages/config/src/preview.ts`), which takes from the
-  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`), so
-  roles, record types and fields stay the published ones.
+  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`).
+- The stack is only what is drawn. Records are read and written with the published roles, record
+  types and fields in both, so a record type only the draft has shows no records until it is
+  published, and a role or a rule only the draft has grants nothing (configuration.md §8.3;
+  `packages/server/test/contract/preview-rights.test.ts`).
+- A field only the draft has is drawn empty and read-only until it is published: `config.resolved`
+  marks it `unpublished` where the draft's rules show it to the drawn roles. The record store does
+  not know it and refuses a call that names it, so `AppRuntime` wraps the API client of such a
+  configuration (`withoutUnpublished`, `packages/runtime/src/data/unpublished.ts`): a condition on
+  the field is decided as for an empty value, and it is left out of sorts, groupings, measures,
+  exports and saves. The list block offers no sort and no filter on it.
 - Every preview is read-only (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the
   header is `live` and the user holds `config.publish`. The builder's preview bar
   (`packages/builder/src/preview/`) has "Live actions", off each time the preview opens, shown
@@ -4482,9 +4512,9 @@ the code does; where it differs from the design, the code is described and the l
 - Header `x-config-preview-roles` (1 to 50 lower-case role ids, comma-separated; anything else
   makes the whole header ignored) counts only in a preview and with the feature
   `builder.role_preview`. Ids that name no live role of the preview stack are ignored. The
-  configuration is resolved as those roles and record access is
-  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both on the preview
-  stack; `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
+  pages are resolved as those roles and record access is
+  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both as published (a
+  role only the draft has allows nothing); `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
   `readOnlyPolicy` are pure functions of `@erp/permissions` (`policy.ts`; permissions.md §2.9
   and §2.10); a condition that reads a field the other side hides gives `{ allow: false }` for
   its action unless both sides have the same condition.
@@ -7288,3 +7318,52 @@ The screens are listed in `autobuild/UI_DEFERRED.md`.
 `packages/server-admin/test/rollouts/stack.slow.test.ts` runs a change set, two rollouts, a pause,
 a resume and a rollback through the cron route; KF3 (section 17) read 0 broken conditions at 1,000
 tenants; see `docs/BUILD_REPORT.md`, "Final build, track T11E".
+
+## The AI step in workflows (track T13F)
+
+**The format.** `packages/workflow/src/steps/ai.ts` defines the step type `ai`: `instruction` (a template, so `{{ field }}` placeholders are checked like every template), `output` and `saveAs` (required). `output` is one of `{ kind: 'text', maxChars? }` (1 to 4,000, run-time default 2,000), `{ kind: 'choice', options }` (1 to 20 distinct options of 1 to 80 characters) or `{ kind: 'number' }`; the shapes are strict and the bounds are `AI_STEP_LIMITS` in `packages/workflow/src/limits.ts` (rendered input at most 20,000 characters, checked at run time). The step `declares` `<saveAs>.answer` (a number for `number`, else a text), so the steps below read the answer through the formula check. The feature key is `workflows.ai`; it is in no plan, so a workspace has it only when granted. The task is `workflow.step` in `packages/server/src/ai/tasks.ts`: model `'default'`, effort `high`, 1,024 output tokens.
+
+**The call.** `askAiStep` in `packages/server/src/workflows/ai-step.ts` makes one `askText` turn (the adapter of section 26, no second harness) on the tenant's route, with no tools. The system text is fixed English: the frame, then the rule of the output kind (the options word for word, a plain number, or at most `maxChars` characters). The rendered instruction goes to the model as data between `<instruction>` tags, and every such tag inside it (any letter case, spacing or attributes) is turned into `&lt;`. The answer must meet the rule: a choice equals an option exactly, a number is digits with an optional minus sign and decimal point, a text is non-empty and cut to `maxChars`; an answer cut by the output limit is invalid for every kind. A text step asks for the task's limit plus `maxChars / 2` tokens. Outcomes: `too_large` (input over the cap, no call), `ai_declined` (the model refused), `ai_invalid_output`, `ai_request_refused` (a 4xx other than 408, 409 and 429); a provider error (5xx, 408, 409, 429) is thrown and the job retries it. The seams are `aiStepHooks` (`ask`, `ready`, `writeUsage`, `now`).
+
+**The runner.** `packages/server/src/workflows/steps/ai.ts` (`defineStepRunner('ai', …)`) renders the instruction as the run's principal (`renderTemplate`): a placeholder naming a field hidden from the principal no longer plans, so the step ends `definition_stale` before any model call and the field never reaches the model. Then, in order: the readiness test `textModelReady` through `aiStepHooks.ready` (no model on the tenant's route: `ai_unavailable_route`; the stand-in counts as not ready), the input cap (`too_large`), the daily allowance (`countDaily`, the counter of `ai.ask` and the inbox; past it `ai_daily_limit`), then `askAiStep` once. A `ModelUnavailableError` with reason `route` is `ai_unavailable_route`. Each attempt that called the model writes its usage in a `finally`: `ai_requests` 1 and the tokens through `countModelUsage` with task `workflow.step`; a retried attempt counts again. The call is cancelled with the job's signal, and on the job's last attempt also after `LAST_ATTEMPT_MS` (15 s, equal to the job's `LAST_ATTEMPT_RUNNER_MS`; a test holds the two equal). `ai` is in `WRITING_STEP_TYPES`, so its run waits `paused` while billing is `restricted` or `shut`. The result is `vars[saveAs] = { answer }` and the step output `{ answer, model, tokens }`; the runner writes nothing itself. `workflows.runGet` shows `{}` for an `ai` step (`reducedOutput` has no `ai` case): the answer is not shown there. The codes are in `packages/server/src/workflows/codes.ts` with catalog texts in `packages/i18n/locales`.
+
+**Part 6's quota.** Not called yet. `packages/server/src/workflows/steps/ai.ts` is the site a later track adds to `QUOTA_SITES` with `checkQuota('ai.tokens_month')`, after the daily allowance and before `askAiStep`, so a refused quota makes no call and writes no usage.
+
+**The evaluation.** The cases of the task are in `packages/server/test/ai-eval/cases/workflow-step/` (`stepCaseSchema`, nine cases: quality and injection), run by the same set as `chat`: `pnpm ai:eval --task workflow.step`. The stand-in checks the code (the same `askAiStep` as the runner); the live run is a line of `docs/HUMAN_TODO.md`.
+
+## Legal entities, currencies and rates (track T14E)
+
+Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 10) gives a workspace legal entities, a list of usable currencies and manual exchange rates, a rate source for every later part, and totals converted to one currency. This section says what the code does; where the design and the code differ, the code is described.
+
+**Tables** (tenant schema, migrations `1410` to `1412`, each key starts with `tenant_id`, each protected with `tenant_fn.protect`). `tenant.legal_entities` (code, name, legal name, base currency, country, `vat_number`, address, time zone, fiscal year start month, `is_default`, `archived_at`, `currency_locked_at`, `version`) has no `DELETE` grant: an entity is archived, never deleted, so a record that names it keeps a row to read (`docs/contracts/tenancy.md` §1.4, the exception with its record line in `docs/DECISIONS.md`). `tenant.currencies` holds the tenant's enabled currencies in order. `tenant.exchange_rates` holds manual rates (base, quote, day, rate type, a `numeric(24,12)` rate, note; every check is a named table-level constraint). Entities are a tenant table and not records or configuration (D3) because later parts key their own tables by `(tenant_id, legal_entity_id, ...)`, because the restore manifest lists them as `restore`, and because a foreign key can only point at a table. Every change goes through `commitChange` (audit row and `money.entity.updated`, `money.rate.set` and similar events in one transaction).
+
+**The default entity.** Code `MAIN`, base currency `USD`, January, `UTC`. `provision` (`packages/server/src/provision.ts`) calls `ensureDefaultEntity` for a new workspace and names it after the company. Online step `1415_money_default_entity` (`packages/db/online`, work in `tools/money/default-entities.ts`) does the same for every existing active tenant with an empty name, which the screens show as the workspace name; a tenant that has a `MAIN` row and no default has that row made default. A closed tenant is not visited. Until a tenant has one, `money.context` answers `defaultEntityId: null` and base currency `USD`. The first entity created while there is no default becomes the default; there is never more than one.
+
+**`@erp/records/entities`** (`packages/records/src/store/entities.ts`) is the one reader and its helpers: `listEntities(db)` (all, archived too, by code), `getEntity(db, id)`, `defaultEntity(db)`, `entitiesIn(tx, ids)` (one statement in the caller's transaction; ids of another tenant are absent), `lockEntityCurrency(tx, id)` (sets `currency_locked_at` in the caller's transaction; from then on the base currency cannot change), `ensureDefaultEntity(db, actor, init)` (the default, created when missing; a lost race returns the winner's row) and the type `LegalEntity`. The writes of the procedures are in `packages/server/src/money/entities.ts`, under a per-tenant advisory lock so the limit, the free code and the one default are judged on committed rows.
+
+**The rate rule** (`packages/server/src/money/rates.ts`). `rateSourceFor(tenantId, deps?)` from `@erp/server` returns a source whose `rateOn({ from, to, day, rateType? })` answers `{ rate, day, source: 'same' | 'manual' | 'ecb', stale }` or `null`. Candidates: the tenant's manual rate of the pair, its manual rate of the reversed pair (inverted) and, for rate type `spot` only, the ECB reference rate of the day (direct when one side is EUR, otherwise crossed through EUR with both rates of one day). `pickRate` of `@erp/money` chooses (a manual rate wins over a reference rate; the nearest day on or before the asked day), and `stale` is true when the rate is more than 7 days older than the asked day. Rates are strings and `@erp/money` computes in `BigInt`; no JS number. Manual rates are read through the tenant handle and never cached. Reference rates are public platform data (`fx_rates_on`); their rows are cached in the process for ten minutes, at most 300 asked days, keyed `ecb|<day>` with no tenant key, so no tenant's manual rate can enter the cache. `rateSourceFor(tenantId, { db })` throws when `db.tenantId` is not `tenantId`. The job `money-rates-fetch` (`money/fx-fetch.ts`) loads the reference rates.
+
+**Conversion in totals.** The record store gains one option, `moneyCounts` (`docs/contracts/records.md` §6.7, record line in `docs/DECISIONS.md`): per-currency sums also carry `count` and `sum` so an average converts exactly. `records.totals` takes `convert: { currency?, day?, rateType? }` (default: the default entity's base currency, or `USD`; today's UTC day; `spot`) and answers `conversion` (`currency`, `day`, `rateType`, the rate used per currency with its day, source and `stale`, and `missing`, the currencies without a rate, which stay unconverted). `convertedTotals` (`money/convert-totals.ts`) runs after the caller's own store has applied the policy and hidden fields, asks the rate source once per currency, and rewrites each money measure with `convertEntries` of `@erp/money`; it is exact and does no arithmetic of its own, strips `count` and `sum` from the answer, and refuses an out-of-range result as `VALIDATION` `convert` `out_of_range`. Without `money.currencies`, `convert` is dropped. A converted figure is for dashboards and mixed views, not a ledger.
+
+**Procedures** (`packages/api-contract/src/contract/money.ts`, handlers `packages/server/src/procedures/money.ts`). Admin procedures need the grant `customize`, else `FORBIDDEN`; a feature off answers `NOT_FOUND`.
+
+| Procedure | Feature | Grant | Effect |
+| --- | --- | --- | --- |
+| `money.context` | `core` | none | read: entity names, default entity id, base currency, usable currencies (never a tax number or address) |
+| `money.entities.list` | `money.entities` | `customize` | read: full entities and the limit |
+| `money.entities.create` | `money.entities` | `customize` | change: new entity (limit 50 by default) |
+| `money.entities.update` | `money.entities` | `customize` | change: patch with `expectedVersion` (`CONFLICT` `version`) |
+| `money.entities.setArchived` | `money.entities` | `customize` | change: archive or restore |
+| `money.entities.setDefault` | `money.entities` | `customize` | change: move the default flag |
+| `money.currencies.list` | `money.currencies` | none | read: enabled and usable currencies |
+| `money.currencies.set` | `money.currencies` | `customize` | change: replace the enabled list (at most 50) |
+| `money.rates.list` | `money.currencies` | `customize` | read: manual rates, newest day first, cursor |
+| `money.rates.table` | `money.currencies` | none | read: one day's rate of each usable currency against a base, with source and `stale` |
+| `money.rates.set` | `money.currencies` | `customize` | change: write a manual rate |
+| `money.rates.remove` | `money.currencies` | `customize` | change: remove one (`NOT_FOUND` when the tenant has none) |
+
+**Keys.** Feature keys `money.entities` and `money.currencies`, both off. Limit key `money.entities` (default 50; staff raise it per tenant with a limit override; the plan tab of the staff app does not list it). The limit of enabled currencies is 50 and fixed.
+
+**Client data.** `BlockRuntime.useMoney?(opts?)` and the wrapper `useMoney` of `@erp/blocks` return `MoneyState` (`status`, `context`, `rates`); the wrapper answers `{ status: 'ready', context: null, rates: null }` when the runtime has none. `@erp/runtime` has two queries: `money.context` (asked the first time a block calls `useMoney`, fresh five minutes) and `money.rates.table` (only with `rates: true` and `money.currencies`, fresh one hour), both without the 30-second poll; a successful mutation whose key starts with `money` invalidates them (`invalidateMoney`, `watchMoneyChanges`). `minorDigits` of `packages/blocks/src/fields/format.ts` returns `currencyDigits` of `@erp/money`, so browser and server agree. The shell loads none of it; K6's shell grew by 1.29 kB for the digit table (see `docs/DECISIONS.md`, `T14ES11: K6`).
+
+**Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
