@@ -94,11 +94,13 @@ export {
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
   FEATURE_SIGNIN_POLICY,
+  type PolicyFacts,
   type PolicyOf,
   policyOf,
   type SigninPolicy,
   type SigninPolicyRow,
   satisfies,
+  ssoActive,
   survivesMethodCut,
 } from './signin-policy.ts';
 export { assertSigninConfig } from './signin-providers.ts';

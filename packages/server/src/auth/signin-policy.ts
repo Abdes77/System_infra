@@ -1,8 +1,12 @@
 // The effective sign-in policy of docs/design/part-05.md sections 2.5 and 2.8: one pure function
 // says, for a host, which methods are accepted, whether a second factor is required and what the
-// session limits are. `policyOf` reads its inputs; nothing else in this file touches a database.
+// session limits are. `policyOf` and `ssoActive` read its inputs; nothing else in this file touches
+// a database. Company sign-on (`sso`, docs/design/part-12.md 2.20) is accepted while the tenant holds
+// `signin.sso` and has an active connection: the connection's status is its switch, not the row.
 import { SIGNIN_FIRST_FACTORS, SIGNIN_SECOND_FACTORS } from '@erp/api-contract';
 import { getTenantDb, platformApi } from '@erp/db';
+import { activeConnections, SSO_METHOD } from '../sso/connections.ts';
+import { FEATURE_SSO } from '../sso/features.ts';
 import { deployedMethods } from './signin-methods.ts';
 import type { AuthDeps } from './types.ts';
 
@@ -25,9 +29,12 @@ export interface SigninPolicy {
   absoluteSeconds: number;
 }
 
-/** What a tenant with a key and no row gets, and the platform address when not dormant (decision 014). */
+/**
+ * What a tenant with a key and no row gets, and the platform address when not dormant (decision
+ * 014). Without `sso`, which `effectivePolicy` adds for a tenant with an active connection.
+ */
 export const DEFAULT_POLICY: SigninPolicy = {
-  methods: [...SIGNIN_FIRST_FACTORS],
+  methods: SIGNIN_FIRST_FACTORS.filter((m) => m !== SSO_METHOD),
   secondFactor: 'optional',
   idleSeconds: 12 * HOUR,
   rememberIdleSeconds: 30 * DAY,
@@ -56,6 +63,16 @@ export type SigninPolicyRow = {
 const FIRST_FACTORS: readonly string[] = SIGNIN_FIRST_FACTORS;
 const SECOND_FACTORS: readonly string[] = SIGNIN_SECOND_FACTORS;
 
+/** The first factors among the deployed methods; `sso` is never a deployed one. */
+const deployedFirstFactors = (deployed: readonly string[]): string[] =>
+  deployed.filter((m) => m !== SSO_METHOD && FIRST_FACTORS.includes(m));
+
+/** What `effectivePolicy` is told besides the row, the features and the deployed methods. */
+export interface PolicyFacts {
+  /** The tenant has an active single sign-on connection (`ssoActive`). */
+  ssoActive: boolean;
+}
+
 const unique = (list: readonly string[]): string[] => [...new Set(list)];
 
 /**
@@ -68,25 +85,30 @@ const unique = (list: readonly string[]): string[] => [...new Set(list)];
  * empty result becomes `email-code`. Platform address: dormant is legacy; otherwise
  * `email-code` plus the deployed first factors with the default limits. `required` falls back to
  * `optional` unless `totp` or `passkey` is deployed.
+ *
+ * `sso`: accepted by a tenant that holds `signin.sso` and has an active connection
+ * (`facts.ssoActive`), whatever the row says and also with neither key (the legacy limits);
+ * otherwise never, also when the row names it. Never on the platform address.
  */
 export function effectivePolicy(
   row: SigninPolicyRow | null,
   features: readonly string[] | null,
   deployed: readonly string[],
+  facts: PolicyFacts = { ssoActive: false },
 ): SigninPolicy {
-  const deployedFirst = deployed.filter((m) => FIRST_FACTORS.includes(m));
   if (features === null) {
     if (deployed.length === 0) return { ...LEGACY_POLICY, methods: [...LEGACY_POLICY.methods] };
     return {
       ...DEFAULT_POLICY,
-      methods: unique(['email-code', ...deployedFirst]),
+      methods: unique(['email-code', ...deployedFirstFactors(deployed)]),
       secondFactor: 'optional',
     };
   }
   const withMethods = features.includes(FEATURE_SIGNIN_METHODS);
   const withPolicy = features.includes(FEATURE_SIGNIN_POLICY);
+  const sso = facts.ssoActive && features.includes(FEATURE_SSO) ? [SSO_METHOD] : [];
   if (!withMethods && !withPolicy) {
-    return { ...LEGACY_POLICY, methods: [...LEGACY_POLICY.methods] };
+    return { ...LEGACY_POLICY, methods: [...LEGACY_POLICY.methods, ...sso] };
   }
   const base: SigninPolicy =
     withPolicy && row !== null
@@ -100,8 +122,11 @@ export function effectivePolicy(
         }
       : { ...DEFAULT_POLICY, methods: [...DEFAULT_POLICY.methods] };
   const allowed = new Set<string>(acceptableFirstFactors(features, deployed));
+  if (sso.length === 0) allowed.delete(SSO_METHOD);
   let methods = base.methods.filter((m) => allowed.has(m));
+  // Before `sso` is added: a row whose methods are all cut keeps the emailed code beside it.
   if (methods.length === 0) methods = ['email-code'];
+  methods = unique([...methods, ...sso]);
   const canRequire = deployed.includes('totp') || deployed.includes('passkey');
   return {
     ...base,
@@ -114,14 +139,21 @@ export function effectivePolicy(
  * The method cut of `effectivePolicy`: the first factors a host can accept at all, whatever the
  * tenant's stored row says. `features` null is the platform address: `email-code` plus the deployed
  * first factors. A tenant: `email-code`, plus the deployed first factors only while it holds
- * `signin.methods` (a tenant with neither key accepts the emailed code only, as `LEGACY_POLICY`).
+ * `signin.methods` (a tenant with neither key accepts the emailed code only, as `LEGACY_POLICY`),
+ * plus `sso` while it holds `signin.sso`. Whether a connection is active is not asked here (no
+ * statement is sent): the sessions of a connection switched off are ended by the outbox handler of
+ * `sso.connection.disabled`, and a new one is refused by the effective policy.
  */
 export function acceptableFirstFactors(
   features: readonly string[] | null,
   deployed: readonly string[],
 ): string[] {
   const open = features === null || features.includes(FEATURE_SIGNIN_METHODS);
-  return unique(['email-code', ...(open ? deployed.filter((m) => FIRST_FACTORS.includes(m)) : [])]);
+  return unique([
+    'email-code',
+    ...(open ? deployedFirstFactors(deployed) : []),
+    ...(features?.includes(FEATURE_SSO) ? [SSO_METHOD] : []),
+  ]);
 }
 
 /**
@@ -197,10 +229,19 @@ async function runtimeFeatures(tenantId: string): Promise<readonly string[]> {
 }
 
 /**
+ * Whether the tenant holds `signin.sso` and has an active connection: one statement, and none for
+ * a tenant without the key.
+ */
+export async function ssoActive(tenantId: string, features: readonly string[]): Promise<boolean> {
+  if (!features.includes(FEATURE_SSO)) return false;
+  return (await activeConnections(getTenantDb(tenantId))).length > 0;
+}
+
+/**
  * The effective policy of a host: `null` for the platform address. The features come from
  * `deps.tenantFeatures` (default: `tenant_runtime`); the row is read through `getTenantDb` only
- * when the tenant has `signin.policy`. `deps.builtMethods` is the instance's built list (default
- * `BUILT_METHODS`).
+ * when the tenant has `signin.policy`, its active connections only when it has `signin.sso`.
+ * `deps.builtMethods` is the instance's built list (default `BUILT_METHODS`).
  */
 export async function policyOf(
   tenantId: string | null,
@@ -221,5 +262,6 @@ export async function policyOf(
       return rows[0] ?? null;
     });
   }
-  return { policy: effectivePolicy(row, features, deployed), version: row?.version ?? 0 };
+  const facts = { ssoActive: await ssoActive(tenantId, features) };
+  return { policy: effectivePolicy(row, features, deployed, facts), version: row?.version ?? 0 };
 }

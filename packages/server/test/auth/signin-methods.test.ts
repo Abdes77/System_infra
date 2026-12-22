@@ -43,6 +43,8 @@ describe('the names', () => {
       'passkey',
       'google',
       'microsoft',
+      // T12ES06b: company sign-on, offered by a workspace's active connection.
+      'sso',
     ]);
     expect([...SIGNIN_SECOND_FACTORS]).toEqual(['totp', 'backup-code']);
   });

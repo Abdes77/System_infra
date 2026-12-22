@@ -29,12 +29,14 @@ import {
   findMember,
   MemberError,
   NULL_METHODS,
+  type PolicyFacts,
   SIGNIN_FRESH_SECONDS,
   type SigninDeps,
   type SigninPolicy,
   type SigninPolicyRow,
   satisfies,
   signinDeps,
+  ssoActive,
 } from '../auth/index.ts';
 import { resolveWorkspace } from '../domain.ts';
 import {
@@ -110,31 +112,36 @@ function fromEffective(policy: SigninPolicy): PolicyInput {
   };
 }
 
-/** What the policy depends on besides the row: the tenant's features and the deployed methods. */
+/** What the policy depends on besides the row: the features, the deployed methods, the connection. */
 interface Situation {
   deps: SigninDeps;
   features: readonly string[];
   deployed: string[];
+  facts: PolicyFacts;
   available: { methods: string[]; secondFactor: boolean };
 }
 
 /**
  * The tenant's features (the instance's `tenantFeatures` when it has one, else the request's),
  * the deployed methods, and what may be chosen: the emailed code plus, with `signin.methods`,
- * the deployed first factors; a second factor when `totp` is deployed or a passkey can be chosen.
+ * the deployed first factors, and `sso` with `signin.sso` and an active connection; a second factor
+ * when `totp` is deployed or a passkey can be chosen.
  */
 async function situationOf(t: TenantContext): Promise<Situation> {
   const deps = signinDeps(t.auth);
   const features = deps.tenantFeatures ? await deps.tenantFeatures(t.tenant.id) : t.features;
   const deployed = deployedMethods(process.env, deps.builtMethods);
   const withMethods = features.includes(FEATURE_SIGNIN_METHODS);
-  const methods = SIGNIN_FIRST_FACTORS.filter(
-    (m) => m === 'email-code' || (withMethods && deployed.includes(m)),
-  );
+  const facts = { ssoActive: await ssoActive(t.tenant.id, features) };
+  const methods = SIGNIN_FIRST_FACTORS.filter((m) => {
+    if (m === 'sso') return facts.ssoActive;
+    return m === 'email-code' || (withMethods && deployed.includes(m));
+  });
   return {
     deps,
     features,
     deployed,
+    facts,
     available: {
       methods,
       secondFactor: deployed.includes('totp') || methods.includes('passkey'),
@@ -158,10 +165,10 @@ const whole = (value: number, [min, max]: readonly [number, number]): boolean =>
 
 /**
  * The issues of a policy (design 4.6): `no_method`, `method_unavailable` (not a first factor, not
- * deployed, or the tenant lacks `signin.methods`), `needs_second_factor` (`required` with Google
- * or Microsoft, which could never work: rules R-A and R-B), `second_factor_unavailable`
- * (`required` while nobody could give a second factor: no `totp` deployed and no passkey
- * accepted), `limits` (outside the ranges of design 3.4, an idle limit longer than the total).
+ * deployed, the tenant lacks `signin.methods`, or `sso` without an active connection),
+ * `needs_second_factor` (`required` with Google or Microsoft, which could never work: rules R-A
+ * and R-B), `second_factor_unavailable` (`required` while nobody could give a second factor: no
+ * `totp` deployed and no passkey accepted), `limits` (outside the ranges of design 3.4, an idle limit longer than the total).
  */
 export function policyIssues(
   policy: PolicyInput,
@@ -332,7 +339,9 @@ export const signin = {
     const [situation, row] = await Promise.all([situationOf(t), storedRow(t)]);
     const policy = row
       ? fromRow(row)
-      : fromEffective(effectivePolicy(null, situation.features, situation.deployed));
+      : fromEffective(
+          effectivePolicy(null, situation.features, situation.deployed, situation.facts),
+        );
     return {
       policy,
       isDefault: row === null,
@@ -356,7 +365,8 @@ export const signin = {
       const wanted: PolicyInput = { ...input.policy, methods: [...new Set(input.policy.methods)] };
       const issues = policyIssues(wanted, situation.available, situation.deployed);
       if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
-      const next = effectivePolicy(toRow(wanted), situation.features, situation.deployed);
+      const { features, deployed, facts } = situation;
+      const next = effectivePolicy(toRow(wanted), features, deployed, facts);
       // The caller's own session must satisfy the new policy (support sessions are outside it):
       // an administrator signs in the new way first and cannot lock themselves out.
       if (!t.session.supportStaffId && !satisfies(next, t.session.methods ?? NULL_METHODS)) {
