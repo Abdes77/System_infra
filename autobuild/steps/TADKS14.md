@@ -9,7 +9,7 @@ and the guard agrees to the unit.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 451 to 475 (Q41.124, Q41.125) and 392 to 404 (case E4)
+- autobuild/SPEC.md lines 482 to 509 (Q41.124, Q41.125) and 422 to 435 (case E4)
 - docs/design/part-41.md lines 256 to 264 and 2002 to 2006
 - packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/item.ts; the lines `Provides:` of
   autobuild/reports/TADKS11.md and TADKS12.md
@@ -28,6 +28,9 @@ and the guard agrees to the unit.
 
 - `largestDaily`, `fundedUntil`: signatures of design 14.5. `largestBudget(input, accountId, objectId)`:
   signature of Q41.124.
+- `largestDaily` is for an item with an end day: Meta 1,751 and 1,951, not 1,804 and 2,016.
+- `fundedUntil` at Google counts what moving the end day itself costs (`itemAfter`), or the guard would refuse
+  the day it gives; the need can fall when `D` is the present end day, so look from the latest day down.
 - All three ask the functions of TADKS10 to TADKS12. No second formula. If halving needs the cost to
   grow with the budget and somewhere it does not (a changed budget starts a new allowance), prove the
   answer is still the largest that fits, or search so that it is; a budget too high is the mistake
@@ -50,7 +53,8 @@ and the guard agrees to the unit.
   `node autobuild/steps/tadk-checks.mjs hardlimit` passes
 - the report has the line `Plan changes needed: ` (this step closes the money half: which later brief no
   longer fits the code, or `none`)
-- `fundedUntil`: the need on its day is covered and on the next is not; each null of Q41.125 has a case;
+- the guard finds no `funds` for a `set_end_day` to the day `fundedUntil` gives, at Google too
+- `fundedUntil`: the need on its day is covered and on no later one; each null of Q41.125 has a case;
   no answer is later than 35 days; several accounts in different zones
 - `... kept spend item guard watch` pass
 - `pnpm test packages/ads/`, typecheck, lint and check pass; the report lines of TADK-common.md

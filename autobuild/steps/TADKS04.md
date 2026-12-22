@@ -9,7 +9,7 @@ advertising. The cases are written first, then the code.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 122 to 158 (Q41.105, Q41.106) and 664 to 678
+- autobuild/SPEC.md lines 122 to 158 (Q41.105, Q41.106) and 705 to 719
 - docs/design/part-41.md lines 1792 to 1797 (restricted categories)
 - packages/ads/src/plan.ts, src/capabilities.ts, test/plans.ts
 - packages/money/src/convert.ts and rates.ts (how a rate is scaled; `convertAmount` rounds half away

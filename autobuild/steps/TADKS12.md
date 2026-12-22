@@ -9,7 +9,7 @@ the same input. No person approves changes in this product, so this function is 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 288 to 307 and 328 to 413 (Q41.113 to Q41.122); 611 to 662
+- autobuild/SPEC.md lines 306 to 328 and 357 to 444 (Q41.113 to Q41.122); 652 to 703
 - docs/design/part-41.md lines 221 to 227 and 1939 to 2032 (where 4.3 says a lowering is never refused
   for money, the spec is stricter: Q41.120, last line of `set_budget`)
 - packages/ads/src/spend.ts, src/funds.ts, src/item.ts, src/guard.ts, test/run/guard.ts;
@@ -32,6 +32,9 @@ the same input. No person approves changes in this product, so this function is 
   `no_figures`), whether a change is raising (Q41.120), the four caps and the funds for a given state
   (`largestBudget` asks exactly these).
 - The guard finds items by id or by `planKey`; it never computes a key again.
+- Raising is asked with one function for `set_budget` and `set_end_day`: also when the cost in a range is
+  higher after the change (Q41.120). At Google that catches an end day moved nearer; such a change is no
+  lowering for rules 1, 2 and 5. In state B at Google an end day in flight counts like a budget.
 - Each allowed change counts from then on both as applied and as not applied, the higher per range.
 
 ## Done when

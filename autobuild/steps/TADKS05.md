@@ -9,7 +9,7 @@ are read back without ever throwing.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 159 to 166 (Q41.107) and 564 to 573 (Q41.133)
+- autobuild/SPEC.md lines 159 to 166 (Q41.107) and 605 to 614 (Q41.133)
 - docs/design/part-41.md lines 1864 to 1922 (`Change`, keys, markers) and 2044 to 2056 (landing)
 - packages/ads/src/change.ts, src/landing.ts, src/hash.ts
 

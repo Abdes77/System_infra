@@ -8,7 +8,7 @@ TADKS13 are judged by answers their builders did not choose.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 220 to 326, 328 to 413 (Q41.116 to Q41.122), 417 to 450 (Q41.123)
+- autobuild/SPEC.md lines 220 to 355, 357 to 444 (Q41.116 to Q41.122), 448 to 481 (Q41.123)
 - docs/design/part-41.md lines 1939 to 2042
 - packages/ads/test/reference/spend.ts, test/run/spend.ts, src/change.ts, src/capabilities.ts
 
@@ -25,6 +25,10 @@ TADKS13 are judged by answers their builders did not choose.
 ## Interfaces
 
 - Keep `days` and `spend` as short as each case allows.
+- Among the cases: at Google an end day moved nearer and one moved later, each refused and, one unit of
+  limit more, allowed (E8: 46,000); the same change at Microsoft, not raising when nearer; a safety
+  `set_end_day` at Google that costs more (`not_lowering`); a small cut at Meta that costs more than the
+  week before it; a second change of one item after an end day in flight at Google (state B).
 - The same form as TADKS09: `{ name, why, tags, input, expected }`. `guard`: `input` is the full
   `GuardInput`, `expected` the full list of `GuardVerdict`, `worstCase` figures included. `watch`: `input`
   is `Omit<GuardInput, 'changes' | 'approved'>`, `expected` the list of `WatchVerdict`. Change keys are

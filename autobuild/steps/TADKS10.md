@@ -9,7 +9,8 @@ included. This is the figure every later decision rests on.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 212 to 299 (Q41.110 to Q41.113) and 611 to 645
+- autobuild/SPEC.md lines 212 to 320 (Q41.110 to Q41.113) and 652 to 686
+- the marks **[corrected: ...]** there and decisions 23 to 28 of the spec (lines 720 to 747)
 - docs/design/part-41.md lines 175 to 220 (the spec is stricter; see below)
 - packages/ads/src/calendar.ts, src/capabilities.ts, src/guard.ts, test/run/spend.ts
 
@@ -34,11 +35,13 @@ worth more than one.
   function `accountRange(input, account, range): bigint | null` that adds the items of an account with
   the changes in flight. Amounts in thousandths, whole numbers or `BigInt`, rounded up once per item
   and range. Fix the exact names in the file and list them in the report under `Provides:`.
-- Which platforms start their month anew at a budget change (Google, Microsoft) and which lose the
-  week's cap with an end day (LinkedIn): two private constants with their source page.
+- What starts anew at which change (month: Google at a budget or end-day change, Microsoft at a budget
+  change; week: Meta with a limit, TikTok and LinkedIn with none), Meta's 7.25 with an end day, and
+  LinkedIn's lost week: private constants, each with its source page and the sentence. The comments in
+  `capabilities.ts` are not enough.
 - **Stricter than the design**: 5b to 5e (what a changed budget costs, Amazon's day rule only), the
-  week that begins before `from`, LinkedIn with an end day, `since` for budget changes only. The spec
-  holds.
+  week that begins before `from`, LinkedIn with an end day, 4a to 4e (a week after a changed budget), a moved end day at Google. The
+  spec holds.
 
 ## Done when
 
@@ -53,7 +56,9 @@ worth more than one.
   and when `days` gets a row with the budget in force for each day that passed**
 - a test shows the jump the spec wants (Q41.111, 5c and 5d): Google, 1,000 a day read to the 18th, `since`
   20 January with `p` 1,000: a budget of 999 costs 33,988, of 1,000 costs 44,000, of 1,001 costs 34,012.
-  Do not smooth it; TADKS14 has to live with it
+  Do not smooth it; TADKS14 has to live with it. The same jump stands at Meta (4c, 4d)
+- tests of their own: `itemAfter` with an end day at Google and at the other five; over midnight into a new
+  week; a week that began in the month before `since`'s month and one after it
 - `node autobuild/steps/tadk-checks.mjs kept spend item guard watch` and
   `exports TADKS10` pass; the report has the line `Provides: `
 - `pnpm test packages/ads/`, typecheck, lint and check pass; the report lines of TADK-common.md

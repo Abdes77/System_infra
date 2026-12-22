@@ -224,8 +224,12 @@ range.
   - `days` holds the highest budget in force on each local day since `from`, **with every change
     sent, also one in flight, from the day it was sent**. A row for tomorrow is allowed (an effect
     that crosses midnight) and counts.
-  - `since` is the last change of the **daily budget** as `itemAfter` writes it. A status change
-    does not move it (a caller that writes one anyway falls under Q41.111, 5d).
+  - `since` is the last change that starts the platform's allowance anew, as `itemAfter` writes it: a
+    change of the **daily budget** on every platform, and at Google also a change of the **end day**,
+    nearer or later **[corrected: G1]**. A status change does not move it (a caller that writes one
+    anyway falls under Q41.111, 5d).
+  - `since` must not be set to null while the week or the month it lies in is not over: a week can
+    begin in the month before **[corrected: W]**. `itemAfter` never does it.
   - `figuresReadAt` later than `now` counts as `now`; null: no day is settled.
   - Rows before `from` are ignored. Spending of an item that is not listed counts as read. A missing
     `spend` row is 0, so a caller sets `figuresReadAt` only after a complete read.
@@ -240,10 +244,20 @@ range.
   3. `cost = 1,000 × S(settled days of the range) + Σ over groups max(1,000 × S(open days of the
      group), bound(group))`. Groups are the open days of the range, cut by the platform's week
      (`startsOn`) or by calendar month. A week across the edge of the range is cut there.
-  4. `bound` for a **week**: `min(f × ΣB, 7,000 × H − 1,000 × S(settled days of the whole week))`,
-     with `H` the highest `B` of the whole week, also outside the range. **[stricter]** Only `f ×
-     ΣB` when (i) the week begins before `from`, because its budgets are not known, or (ii) the
-     platform is LinkedIn and the item has an end day.
+  4. `bound` for a **week** `W` is `min(f × ΣB, second part)`. **[corrected: M1, M2, T, L]** `week(c)` =
+     days from `c` to the end of its week, `c` included; `q` = 7,250 at Meta for an item with an end
+     day, else 7,000. The second part, below 0 counts as 0:
+     - a. None when `W` begins before `from` (its budgets are not known), when `since.day` lies in a later
+       week than `W` (an earlier change in `W` cannot be excluded, as in 5a), or when the platform is
+       LinkedIn and the item has an end day. **[stricter]**
+     - b. `since` null or before `W`: `q × H − 1,000 × S(settled days of the whole week)`, with `H` the
+       highest `B` of the whole week, also outside the range. None when the rows of `days` in `W` up to
+       `today` hold two different budgets over 0: then there was a change that `since` does not show.
+     - c. `since.day = c` in `W` (also when `W` began in the month before), Meta, `p = previousMaxMinor`
+       neither 0 nor `b`: the open days before `c` count `f × ΣB` alone; the days from `c` on count at
+       most `f × p + (1,000 × week(c) + 250) × b − 1,000 × S(settled days of W from c on)`.
+     - d. The same with `p` 0 or equal to `b`: 7,000 in place of `1,000 × week(c)`.
+     - e. `since.day` in `W` at TikTok and LinkedIn: none, only the day rule holds.
   5. `bound` for a **month** `M` is `min(f × ΣB, second part)`. The second part:
      - a. None when `M` begins before `from`, when `since.day` lies in a later month than `M`, or
        when `b` is null.
@@ -257,9 +271,11 @@ range.
      - e. `since.day` in `M` at Amazon: none (no published rule for a changed budget).
        **[stricter]**
 
-     A second part below 0 counts as 0. Which platforms start their month anew at a budget change
-     (Google, Microsoft) and which lose the week's cap with an end day (LinkedIn) are two private
-     constants of `spend.ts`, each with its source page.
+     A second part below 0 counts as 0. At Google 5c and 5d hold for a moved end day too: `p` is then
+     equal to `b`, `since` cannot tell it from a status change, and 5d counts more than the page allows
+     (decision 27) **[corrected: G1]**. What a change starts anew on which platform, what Meta adds with an
+     end day, and which platform loses the week's cap with one (LinkedIn) are private constants of
+     `spend.ts`, each with its source page.
   6. Lifetime budget: when `lifetimeLeftMinor` is a number, the open part of every range is at most
      1,000 × (what is read on its open days + `lifetimeLeftMinor`). With `dailyMinor` null this
      **is** the open part.
@@ -280,17 +296,22 @@ range.
   `t0` = local day of `sentAt`; `t1` = local day of `confirmedAt` + `effectMinutes`. It applies the
   status, budget or end day. Every day from `t0` to `t1` gets the highest of its row, the old and
   the new budget in force (0 when not active). `edits` gets `confirmedAt` for a budget change and
-  loses what is older than 24 hours before it. Only for a **budget** change: `since = { day: t1,
-  previousMaxMinor: p + ceil(b′ × x / f) }`, where `p` is the highest old budget in force on `t1`
-  before the change, `b′` the new budget and `x` the milli-days the uncertainty may add: 0 when `t0
-  = t1`; `1,000 × (t1 − t0)` within one month; else `max(0, K(month of t1) − 1,000 × left(t1))`.
-  Other actions return the item unchanged.
+  loses what is older than 24 hours before it. For a **budget** change, and at Google also for a change
+  of the **end day** (with `b′ = b`) **[corrected: G1]**: `since = { day: t1, previousMaxMinor: p + ceil(b′ × x
+  / f) }`, where `p` is the highest old budget in force on `t1` before the change, `b′` the new budget and
+  `x` the milli-days the uncertainty may add: 0 when `t0 = t1`; `1,000 × (t1 − t0)` within one period; else
+  what the whole period has over the rest of it: month `max(0, K(month of t1) − 1,000 × left(t1))`, week
+  `7,000 − 1,000 × week(t1)` **[corrected: M1]**. A change of the end day adds nothing to `edits`. Other
+  actions return the item unchanged.
 - **Q41.113 Changes in flight** (Q41.6). For each item with changes in flight two states are
   computed, and the higher cost counts for each range; the order of `inFlight` does not matter:
   - A: the most dangerous status and end day: active if it is, or if a change in flight makes it so;
     the latest end day (null is latest).
-  - B, only when a budget is in flight: A with `b* =` the highest of `b` and all `toMinor`. Week:
-    the rule with `b*`. Month, at every platform: days before `today` count `f × ΣB`; the days from
+  - B, only when a budget is in flight, at Google also when an end day is (`b* = b` then)
+    **[corrected: G1]**: A with `b* =` the highest of `b` and all `toMinor`. Week **[corrected: M1, T, L]**: at
+    TikTok and LinkedIn only `f × ΣB`; at Meta days before `today` count `f × ΣB`, the days from `today` on
+    in its week `min(f × ΣB, f × B(today) + 7,250 × b*)`, a later week `min(f × ΣB, 7,250 × b*)`, plus `f ×
+    b*` when `now` + `effectMinutes` lies in that week. Month, at every platform: days before `today` count `f × ΣB`; the days from
     `today` on in this month `min(f × ΣB, f × B(today) + max(K(M), 1,000 × days of M) × b*)`; a
     later month `min(f × ΣB, K(M) × b*)`, plus `f × b*` when `now` + `effectMinutes` lies in that
     month.
@@ -311,17 +332,25 @@ range.
   Q41.113; each platform; both edges of a week and of a month; February; a day of 23 and one of 25
   hours; a change in the last effect minutes of a day and of a month; two uncertain days; figures
   null, late, complete. Among them these (zone `UTC`, `b` 1,000, `from` 2027-01-01, the last settled
-  day as named; the two numbers are `this` and `next`, January and February 2027):
+  day as named; the two numbers are `this` and `next`, January and February 2027). **Every case says
+  whether its item has an end day** **[corrected: M2]**; here Google and Microsoft have one (it changes
+  nothing there), Meta is given both ways (without one: a connected account, because a managed item
+  without an end day has no worst case):
 
-  | Case | Google | Microsoft | Meta | LinkedIn, with an end day |
-  | --- | --- | --- | --- | --- |
-  | E1: first active on 16 January, `since` null, nothing spent, today 16 | 30,400; 30,400 | 31,000; 28,000 | 17,500; 29,750 | 32,000; 56,000 |
-  | E2: active since 1 January, 1,000 a day read to 11, today 13 | 30,400; 30,400 | 31,000; 28,000 | 31,750; 29,750 | 51,000; 56,000 |
-  | E3: 2,000 a day read to 8, today 10 | 30,400; 30,400 | 31,000; 28,000 | 38,750; 29,750 | 62,000; 56,000 |
-  | E4: E3, then **lowered** to 950 today | **40,900**; 28,880 | **40,900**; 26,600 | 37,963; 28,263 | 59,900; 53,200 |
-  | E5: 1,000 a day read to 18, raised to 1,200 today, 20 | 36,400; 36,480 | 36,400; 33,600 | 34,900; 35,700 | 48,800; 67,200 |
-  | E6: 1,000 a day read to 18, paused today, 20 | 22,000; 0 | 22,000; 0 | 21,500; 0 | 22,000; 0 |
-  | E7: 500 a day read to 18, budget in force all month, `since` 20 January with `p` 0, today 20 | 35,000; 30,400 | 35,000; 28,000 | 23,750; 29,750 | 35,000; 56,000 |
+  | Case | Google | Microsoft | Meta, no end day | Meta, with an end day | LinkedIn, with an end day |
+  | --- | --- | --- | --- | --- | --- |
+  | E1: first active on 16 January, `since` null, nothing spent, today 16 | 30,400; 30,400 | 31,000; 28,000 | 17,500; 29,750 | 18,000; 30,750 | 32,000; 56,000 |
+  | E2: active since 1 January, 1,000 a day read to 11, today 13 | 30,400; 30,400 | 31,000; 28,000 | 31,750; 29,750 | 32,500; 30,750 | 51,000; 56,000 |
+  | E3: 2,000 a day read to 8, today 10 | 30,400; 30,400 | 31,000; 28,000 | 38,750; 29,750 | 39,500; 30,750 | 62,000; 56,000 |
+  | E4: E3, then **lowered** to 950 today | **40,900**; 28,880 | **40,900**; 26,600 | **41,350**; 28,263 | **41,825**; 29,213 | 59,900; 53,200 |
+  | E5: 1,000 a day read to 18, raised to 1,200 today, 20 | 36,400; 36,480 | 36,400; 33,600 | 37,100; 35,700 | 37,400; 36,900 | 48,800; 67,200 |
+  | E6: 1,000 a day read to 18, paused today, 20 | 22,000; 0 | 22,000; 0 | 21,500; 0 | 21,500; 0 | 22,000; 0 |
+  | E7: 500 a day read to 18, budget in force all month, `since` 20 January with `p` 0, today 20 | 35,000; 30,400 | 35,000; 28,000 | 26,500; 29,750 | 26,750; 30,750 | 35,000; 56,000 |
+  | E8: E2, then the **end day moved** (nearer or later) today, 13 | **46,000**; 30,400 | 31,000; 28,000 | as E2 | as E2 | as E2 |
+  | E9: E3, then the end day moved today, 10 | **51,000**; 30,400 | 31,000; 28,000 | as E3 | as E3 | as E3 |
+
+  **[corrected: M1, M2, G1, 22 December 2026.]** Meta's E4: 16,000 read, 1,750 for the 9th (its week lies
+  before `since`, 4a), then 1,750 + 7 × 950 + 237.5, twice 6,650 and 1,662.5 for the 31st.
 
   (E3 at Meta holds figures that break Meta's own rule on purpose: what was read always counts.)
 
@@ -384,7 +413,8 @@ range.
   earlier in the list, and the change itself, each both applied and not applied (the higher). An
   allowed or judged change counts as the item before it and as `itemAfter(item, action, { sentAt:
   now, confirmedAt: now, … })`, the higher per range. A second budget change of one item in the
-  list, or one on an item with a budget in flight, counts as in flight (state B). So a lowering in
+  list, or one on an item with a budget in flight, counts as in flight (state B); at Google a change of
+  the end day counts here like one of the budget **[corrected: G1]**. So a lowering in
   the list makes no room for a later raise: room comes only when the platform has confirmed it.
   Changes that are `suggested`, wait or are refused count nothing. `worstCase` in the verdict holds
   the figures with the change counted, in every verdict; null when one of them cannot be computed.
@@ -395,11 +425,12 @@ range.
   | --- | --- |
   | `set_status` `active` | the item is not costless |
   | `set_budget` | `toMinor` is over the **lowest** value the budget may have now (its own and every one in flight or allowed); or the budget is null; or **[stricter]** the item's cost in any range is higher after the change (`itemAfter`) than before it |
-  | `set_end_day` | `toDay` is later than the earliest end day it may have now. From null to a day is not raising |
+  | `set_end_day` | `toDay` is later than the earliest end day it may have now; or **[stricter] [corrected: G1]** the item's cost in any range that can be computed before and after is higher after the change (`itemAfter`) than before it: at Google also when the day is moved **nearer**. From null to a day only by this second test |
   | everything else | never |
 
   The last line of `set_budget` is case E4: at Google and Microsoft a changed budget starts a new
-  allowance for the rest of the month, so a campaign that spent early may spend **more** after a
+  allowance for the rest of the month, at Meta, TikTok and LinkedIn for the rest of the week **[corrected:
+  M1, T, L]**, so a campaign that spent early may spend **more** after a
   small cut. Such a cut is judged by rule 6 (not by rule 4). When it is refused, a pause or a deeper
   cut (`largestBudget`) is allowed.
 - **Q41.121 Same answer always** (Q41.5). Same input: same bytes of `JSON.stringify`. Any order of
@@ -456,10 +487,11 @@ range.
 
   | `startDay` | Google | Meta | Microsoft | TikTok | LinkedIn | Amazon |
   | --- | --- | --- | --- | --- | --- | --- |
-  | 2027-01-01 | 1,973 | 1,804 | 1,935 | 1,889 | 967 | 1,935 |
-  | 2027-01-28 | 1,973 | 2,016 | 2,142 | 2,051 | 1,071 | 2,142 |
+  | 2027-01-01 | 1,973 | 1,751 | 1,935 | 1,889 | 967 | 1,935 |
+  | 2027-01-28 | 1,973 | 1,951 | 2,142 | 2,051 | 1,071 | 2,142 |
 
-  Property: the guard allows a start with that budget and refuses it with one minor unit more
+  (Meta **[corrected: M2]**: 3.5 + 4 × 7.25 + 1.75 = 34.25 days from 1 January; February 4 × 7.25 + 1.75 =
+  30.75.) Property: the guard allows a start with that budget and refuses it with one minor unit more
   (nothing else running, `now` at noon of `startDay`, funds large).
 
   Addition, for policies, the runner and case E4: `largestBudget(input: Omit<GuardInput, 'changes' |
@@ -472,7 +504,9 @@ range.
   `receivedMinor`; null when the first is too much, when `funds` is null, or when the need is
   unknown for another cause than a missing end day. Nothing active: 35 days later, if the spending
   so far is covered. Without managed accounts: null. A caller that wants the day for campaigns that
-  do not exist yet adds them as active items.
+  do not exist yet adds them as active items. At Google an item whose end day is not `D` already is
+  counted as `itemAfter` leaves it when its end day is moved to `D` now **[corrected: G1]**, else the guard
+  would refuse the day given here. The need need not grow with `D`: look from the latest day down.
 
 ### The simulated platform and the proof
 
@@ -481,12 +515,19 @@ range.
   from `spend.ts`: of `src` it imports types, `CAPABILITIES` and `calendar.ts` only (import test).
   Amounts are whole minor units, rounded down.
   - *Day*: at most `f` × the highest budget in force that day.
-  - *Week* (Meta, TikTok; LinkedIn without an end day): at most 7 × the highest budget of that week.
-    LinkedIn with an end day: only the day rule, and budget × the days of the whole schedule.
+  - *Week* (Meta, TikTok; LinkedIn without an end day): at most 7 × the budget, while it does not change
+    in that week. **[corrected: M1, M2, T, L]** Meta with an end day: 7.25 ×. A budget change starts the week
+    anew from that instant, whatever was spent before: at Meta at most the new budget × (days left, today
+    included, + 0.25); at TikTok and LinkedIn nothing but the day rule. LinkedIn with an end day: only the
+    day rule, and budget × the days of the whole schedule.
   - *Month*: Google 30.4 × the budget, Microsoft and Amazon the days of the month × the budget,
     whole also for a campaign that starts during it. A budget change at Google and Microsoft starts
     anew: from that instant at most the new budget × the days left, today included, whatever was
-    spent before. At Amazon the higher budget goes on counting. A pause changes no allowance.
+    spent before. **[corrected: G1]** At Google a changed end day, nearer or later, does the same with an
+    unchanged budget; at Microsoft it does not. At Amazon only the day rule holds after a budget change
+    (nothing is published). A pause changes no allowance.
+  - These rules stand in the simulator's own table, each with its page and the sentence it was written
+    from. It takes none of them from `spend.ts` or from the comments of `capabilities.ts`.
   - *Greed* `max`: at every instant all that the rules allow is already spent, and until a lowering
     works, all that the old state allows. `random`: a seeded part of it, with quiet stretches
     followed by catching up.
@@ -676,6 +717,31 @@ changed):
     languages on Google `search`. `maxResults` (Google 300, LinkedIn 250) is the wire's and not in
     `Capability`.
 22. LinkedIn accounts count days in `UTC`: TADS gives the account that zone.
+
+**Corrected after TADKS02 (22 December 2026).** That step and its review read on the vendors' pages that
+more may be spent than this spec said. Each correction is stricter; the marks stand at the rules.
+
+23. **M1, Meta: a budget change starts the week anew.** `https://www.facebook.com/business/help/190490051321426`,
+    read 22 December 2026: "Meta takes the new daily budget, multiplies it by the days left in the week,
+    then adds up to 25% of the daily budget", "plus whatever was already spent".
+24. **M2, Meta: a full week with an end day may cost 7.25 ×.** Same page and day: "multiplying it by the
+    days your ad set will run that week, and adding up to 25% of the daily budget". The page also says 7 ×;
+    the higher counts.
+25. **T, TikTok: after a budget change in a week only the day rule holds.**
+    `https://ads.tiktok.com/help/article/how-to-set-up-a-daily-budget-in-tiktok-ads-manager`, read 22 December
+    2026: the days before and after are "independent of each other"; no limit is given for the rest.
+26. **L, LinkedIn: nothing is published for a budget change in a week** (`https://www.linkedin.com/help/lms/answer/a422101`,
+    read 22 December 2026), so only the day rule counts, as at Amazon (decision 5). **W:** `since` lives at
+    least as long as its week, and two budgets in one week without a `since` count as a change.
+27. **G1, Google: a changed end day starts the month anew**, also with an unchanged budget, nearer or later.
+    `https://support.google.com/google-ads/answer/10487143`, read 22 December 2026: "changing your campaign
+    end date is considered a budget change (for computing the maximum amount you'll pay within a calendar
+    month)". `since` then has `p = b`, which reads like a status change, so 5d counts a full month on top of
+    what was spent: safe, but more than the page allows (E8: 46,000, by the page 34,000). Chosen because the
+    contract has no mark for it; the chain session decides about more.
+28. A campaign at Google whose budget is `largestDaily` cannot have its end day moved on most days: the guard
+    refuses, rightly. The caller leaves room and moves it on the first day of a month
+    (`docs/DECISIONS.md`, TADK plan, 22 December 2026).
 
 ## Screens for later
 

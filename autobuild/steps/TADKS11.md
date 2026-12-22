@@ -9,7 +9,7 @@ rounded up.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 212 to 326 (above all Q41.111, 6 to 8, and Q41.114) and 330 to 337 (Q41.116)
+- autobuild/SPEC.md lines 212 to 355 (above all Q41.111, 6 to 8, and Q41.114) and 359 to 366 (Q41.116)
 - docs/design/part-41.md lines 158 to 220 and 1939 to 2006
 - packages/ads/src/spend.ts, src/item.ts, src/convert.ts, src/calendar.ts, src/guard.ts,
   test/run/spend.ts
@@ -33,6 +33,7 @@ rounded up.
   funds needed; the converted total of a month, with the accounts whose rate is missing.
 - The conversion is `src/convert.ts` (exact, rounded up per account, then added).
 - Malformed input as Q41.116 lists it: decided in one place that guard and watchdog use too.
+- The range `end` cuts weeks and months like the others; the rules 4a to 4e and 5a to 5e hold in it.
 - `untilEndMinor` is the open part only. An active item without an end day has no worst case in a
   managed account, and counts up to the last day of next month in a connected one.
 

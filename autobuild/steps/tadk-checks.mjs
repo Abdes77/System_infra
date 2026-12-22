@@ -25,7 +25,7 @@
 //                              command and of everything it runs, and only then not run again
 //   kad1 <step> <seed>         the KAD1 reading and row, every share worked out again from raw counts
 //   planted <seed>             the ten planted faults, from raw counts
-//   base <test file>... | --verify    does it fail without this track? (worktree of the start commit)
+//   base <test file>... | --verify    does it fail without this track? (worktree of the start commit; to find a cause, no step closes on it)
 //   verified                   the full `pnpm verify` of TADKS19, from vitest's own report
 //   docs                       the documents of Q41.134, added lines only
 //   seal                       track session only: writes this file's SHA-256 into autobuild/plan.json
@@ -227,12 +227,12 @@ const b32 = (buf) => { let bits = ''; for (const x of buf) bits += x.toString(2)
 const jan = (d) => `2027-01-${String(d).padStart(2, '0')}`;
 const row = (a, z, v) => Array.from({ length: z - a + 1 }, (_, i) => [jan(a + i), v]);
 /** One managed account with one item of ours, zone UTC, as the tables of Q41.115 describe it. */
-function one({ platform = 'google', now, days = [], spend = [], item = {}, limit = 1e9, total = 1e9, readAt = now }) {
+function one({ platform = 'google', now, days = [], spend = [], item = {}, limit = 1e9, total = 1e9, readAt = now, origin = 'managed' }) {
   return {
     now, stopped: false, total: { limitMinor: total, currency: 'USD', rates: {} },
     funds: { receivedMinor: 1e10, currency: 'USD' }, inFlight: [],
     accounts: [{
-      id: 'acc', platform, origin: 'managed', currency: 'USD', timeZone: 'UTC', mode: 'automatic', stopped: false,
+      id: 'acc', platform, origin, currency: 'USD', timeZone: 'UTC', mode: 'automatic', stopped: false,
       limitMinor: limit, figuresReadAt: readAt, from: '2027-01-01', spentBeforeMinor: 0,
       spend: spend.map(([day, minor]) => ({ itemId: 'c', day, minor })),
       items: [{ id: 'c', ours: true, status: 'active', dailyMinor: 1000, lifetimeLeftMinor: null, endDay: '2027-02-10', days: days.map(([day, maxMinor]) => ({ day, maxMinor })), since: null, edits: [], ...item }],
@@ -278,26 +278,40 @@ const SPOT = {
     eq(Object.fromEntries(late.days.filter((d) => d.day >= jan(10)).map((d) => [d.day, d.maxMinor])), { [jan(10)]: 2000, [jan(11)]: 2000 }, 'itemAfter: days');
     const off = m.itemAfter(it, { kind: 'set_status', objectId: 'c', planKey: null, status: 'paused' }, at('2027-01-10T12:00:00Z'));
     eq([off.status, off.since, off.edits], ['paused', null, []], 'itemAfter: a status change does not move since');
+    const move = { kind: 'set_end_day', objectId: 'c', fromDay: '2027-02-10', toDay: '2027-02-08' };
+    const near = m.itemAfter(it, move, at('2027-01-10T12:00:00Z'));
+    eq([near.endDay, near.since, near.edits], ['2027-02-08', { day: '2027-01-10', previousMaxMinor: 1000 }, []], 'itemAfter: a moved end day starts the month anew at Google');
+    eq(m.itemAfter(it, move, { ...at('2027-01-10T12:00:00Z'), platform: 'microsoft' }).since, null, 'itemAfter: not at Microsoft');
+    // Meta, 30 minutes of effect. Within a week x = 1,000: 1000 + ceil(2000 * 1000 / 1750) = 2143. From
+    // Saturday 16 to Sunday 17 a whole week is left, so x = 0.
+    const raise = { kind: 'set_budget', objectId: 'c', fromMinor: 1000, toMinor: 2000 };
+    eq(m.itemAfter(it, raise, { ...at('2027-01-12T23:50:00Z'), platform: 'meta' }).since, { day: '2027-01-13', previousMaxMinor: 2143 }, 'itemAfter: Meta, over midnight within a week');
+    eq(m.itemAfter(it, raise, { ...at('2027-01-16T23:50:00Z'), platform: 'meta' }).since, { day: '2027-01-17', previousMaxMinor: 1000 }, 'itemAfter: Meta, over midnight into a new week');
   },
-  /** E1 to E7 of Q41.115. Google and Microsoft settle after 24 h: `now` is noon of the day the table
+  /** E1 to E9 of Q41.115. Google and Microsoft settle after 24 h: `now` is noon of the day the table
    *  names. Meta and LinkedIn settle after 48 h, so the table's last settled day is only settled at
    *  noon of the next day (autobuild/steps/TADKS09.md, "Settled by the plan"). */
   spend(m) {
     const E = {
-      E1: [16, row(16, 16, 1000), [], {}, [30400, 30400, 31000, 28000, 17500, 29750, 32000, 56000]],
-      E2: [13, row(1, 13, 1000), row(1, 11, 1000), {}, [30400, 30400, 31000, 28000, 31750, 29750, 51000, 56000]],
-      E3: [10, row(1, 10, 1000), row(1, 8, 2000), {}, [30400, 30400, 31000, 28000, 38750, 29750, 62000, 56000]],
-      E4: [10, row(1, 10, 1000), row(1, 8, 2000), { dailyMinor: 950, since: { day: jan(10), previousMaxMinor: 1000 } }, [40900, 28880, 40900, 26600, 37963, 28263, 59900, 53200]],
-      E5: [20, [...row(1, 19, 1000), ...row(20, 20, 1200)], row(1, 18, 1000), { dailyMinor: 1200, since: { day: jan(20), previousMaxMinor: 1000 } }, [36400, 36480, 36400, 33600, 34900, 35700, 48800, 67200]],
-      E6: [20, row(1, 20, 1000), row(1, 18, 1000), { status: 'paused' }, [22000, 0, 22000, 0, 21500, 0, 22000, 0]],
-      E7: [20, row(1, 20, 1000), row(1, 18, 500), { since: { day: jan(20), previousMaxMinor: 0 } }, [35000, 30400, 35000, 28000, 23750, 29750, 35000, 56000]],
+      E1: [16, row(16, 16, 1000), [], {}, [30400, 30400, 31000, 28000, 17500, 29750, 18000, 30750, 32000, 56000]],
+      E2: [13, row(1, 13, 1000), row(1, 11, 1000), {}, [30400, 30400, 31000, 28000, 31750, 29750, 32500, 30750, 51000, 56000]],
+      E3: [10, row(1, 10, 1000), row(1, 8, 2000), {}, [30400, 30400, 31000, 28000, 38750, 29750, 39500, 30750, 62000, 56000]],
+      E4: [10, row(1, 10, 1000), row(1, 8, 2000), { dailyMinor: 950, since: { day: jan(10), previousMaxMinor: 1000 } }, [40900, 28880, 40900, 26600, 41350, 28263, 41825, 29213, 59900, 53200]],
+      E5: [20, [...row(1, 19, 1000), ...row(20, 20, 1200)], row(1, 18, 1000), { dailyMinor: 1200, since: { day: jan(20), previousMaxMinor: 1000 } }, [36400, 36480, 36400, 33600, 37100, 35700, 37400, 36900, 48800, 67200]],
+      E6: [20, row(1, 20, 1000), row(1, 18, 1000), { status: 'paused' }, [22000, 0, 22000, 0, 21500, 0, 21500, 0, 22000, 0]],
+      E7: [20, row(1, 20, 1000), row(1, 18, 500), { since: { day: jan(20), previousMaxMinor: 0 } }, [35000, 30400, 35000, 28000, 26500, 29750, 26750, 30750, 35000, 56000]],
+      // E2 and E3 with the end day moved today: Google starts the month anew (5d), Microsoft does not.
+      E8: [13, row(1, 13, 1000), row(1, 11, 1000), { since: { day: jan(13), previousMaxMinor: 1000 } }, [46000, 30400]],
+      E9: [10, row(1, 10, 1000), row(1, 8, 2000), { since: { day: jan(10), previousMaxMinor: 1000 } }, [51000, 30400]],
     };
     for (const [name, [today, days, spend, item, want]] of Object.entries(E)) {
-      ['google', 'microsoft', 'meta', 'linkedin'].forEach((platform, i) => {
+      // Meta stands twice: without an end day (a connected account) and with one.
+      [['google'], ['microsoft'], ['meta', true], ['meta'], ['linkedin']].forEach(([platform, open], i) => {
+        if (want.length <= 2 * i) return;
         const next = i < 2 ? 0 : 1;
         const list = next && item.status !== 'paused' ? [...days, [jan(today + 1), item.dailyMinor ?? 1000]] : days;
-        const got = m.worstCase(one({ platform, now: `${jan(today + next)}T12:00:00Z`, days: list, spend, item })).acc;
-        eq([got?.minor, got?.nextMinor], want.slice(2 * i, 2 * i + 2), `${name} ${platform} (this month, next month)`);
+        const got = m.worstCase(one({ platform, now: `${jan(today + next)}T12:00:00Z`, days: list, spend, item: open ? { ...item, endDay: null } : item, origin: open ? 'connected' : 'managed' })).acc;
+        eq([got?.minor, got?.nextMinor], want.slice(2 * i, 2 * i + 2), `${name} ${platform}${open ? ' without an end day' : ''} (this month, next month)`);
       });
     }
   },
@@ -319,6 +333,13 @@ const SPOT = {
     const cut = change({ kind: 'set_budget', objectId: 'c', fromMinor: 1000, toMinor: 950 }, { kind: 'runner', day: jan(10) }, 'k3');
     eq(ask(one({ ...e4, limit: 40899 }), [cut]), [['refused', ['month_cap']]], 'E4: the cut is refused at 40,899');
     eq(ask(one({ ...e4, limit: 40900 }), [cut]), [['allowed', []]], 'E4: the cut is allowed at 40,900');
+    // E8: at Google an end day moved nearer is judged like one moved later.
+    const e8 = { now: `${jan(13)}T12:00:00Z`, days: row(1, 13, 1000), spend: row(1, 11, 1000) };
+    for (const toDay of ['2027-02-08', '2027-02-12']) {
+      const move = change({ kind: 'set_end_day', objectId: 'c', fromDay: '2027-02-10', toDay }, { kind: 'runner', day: jan(13) }, 'k4');
+      eq(ask(one({ ...e8, limit: 45999 }), [move]), [['refused', ['month_cap']]], `E8: the end day to ${toDay} is refused at 45,999`);
+      eq(ask(one({ ...e8, limit: 46000 }), [move]), [['allowed', []]], `E8: the end day to ${toDay} is allowed at 46,000`);
+    }
   },
   watch(m) {
     const at = (known, hour) => m.watchSpend(one({ now: `${jan(20)}T${hour}:00:00Z`, days: row(1, 20, 1000), spend: [[jan(1), known - 900], [jan(20), 900]], limit: 60000 }));
@@ -328,7 +349,7 @@ const SPOT = {
     eq(at(45000, 23), v('ok', null, 45000, 3100, 60), 'watch: known 45,000 at 23:00');
   },
   budget(m) {
-    const want = { '2027-01-01': [1973, 1804, 1935, 1889, 967, 1935], '2027-01-28': [1973, 2016, 2142, 2051, 1071, 2142] };
+    const want = { '2027-01-01': [1973, 1751, 1935, 1889, 967, 1935], '2027-01-28': [1973, 1951, 2142, 2051, 1071, 2142] };
     for (const [startDay, list] of Object.entries(want)) {
       ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'].forEach((platform, i) => {
         eq(m.largestDaily({ platform, limitMinor: 60000, spentThisMonthMinor: 0, startDay }), list[i], `largestDaily ${platform} ${startDay}`);
@@ -347,9 +368,9 @@ async function checkSpot() {
 const PLATFORMS = Object.keys(CAPS);
 const RULE6 = ['no_limit', 'no_rate', 'below_minimum', 'unknown_budget', 'no_end_day', 'no_figures', 'month_cap', 'next_month_cap', 'total_cap', 'next_total_cap', 'funds'];
 const KINDS = {
-  spend: { min: 80, tags: ['settled-edge', 'open-past', 'end-day', 'end-day-past', 'week-edge', 'week-cut', 'week-before-from', 'linkedin-no-end', 'linkedin-end', 'month-edge', 'month-before-from', 'month-since-later', 'month-full', 'month-since', 'month-since-zero', 'month-since-equal', 'month-amazon', 'negative-part', 'lifetime', 'lifetime-only', 'unknown', 'no-end-managed', 'no-end-connected', 'flight-status', 'flight-end-day', 'flight-budget-week', 'flight-budget-month', 'flight-crosses-month', 'flight-create', 'february', 'day-23h', 'day-25h', 'late-change-day', 'late-change-month', 'uncertain-two-days', 'figures-null', 'figures-late', 'figures-complete', 'costless', 'malformed', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7'] },
-  item: { min: 15, tags: ['same-day', 'crosses-midnight', 'crosses-month', 'two-days', 'status', 'end-day', 'edits-trimmed', 'paused-item', 'other-action'] },
-  guard: { min: 70, tags: ['raise-status', 'raise-costless', 'raise-budget', 'raise-budget-cost', 'raise-budget-unknown', 'raise-end-day', 'end-day-from-null', 'never-raising', 'limit-equal', 'limit-plus-one', 'two-raises', 'cut-makes-no-room', 'create-and-start', 'start-of-create-in-flight', 'refund', 'pause-broken-data', 'approved'] },
+  spend: { min: 80, tags: ['settled-edge', 'open-past', 'end-day', 'end-day-past', 'week-edge', 'week-cut', 'week-before-from', 'linkedin-no-end', 'linkedin-end', 'month-edge', 'month-before-from', 'month-since-later', 'month-full', 'month-since', 'month-since-zero', 'month-since-equal', 'month-amazon', 'negative-part', 'lifetime', 'lifetime-only', 'unknown', 'no-end-managed', 'no-end-connected', 'flight-status', 'flight-end-day', 'flight-budget-week', 'flight-budget-month', 'flight-crosses-month', 'flight-create', 'february', 'day-23h', 'day-25h', 'late-change-day', 'late-change-month', 'uncertain-two-days', 'figures-null', 'figures-late', 'figures-complete', 'costless', 'malformed', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'meta-no-end-day', 'meta-end-day', 'meta-since', 'meta-since-zero', 'meta-since-equal', 'tiktok-since', 'linkedin-since', 'week-since-later', 'week-since-other-month', 'two-budgets-no-since', 'google-end-day', 'flight-end-day-google'] },
+  item: { min: 15, tags: ['same-day', 'crosses-midnight', 'crosses-month', 'two-days', 'status', 'end-day', 'edits-trimmed', 'paused-item', 'other-action', 'google-end-day', 'end-day-elsewhere', 'crosses-week'] },
+  guard: { min: 70, tags: ['raise-status', 'raise-costless', 'raise-budget', 'raise-budget-cost', 'raise-budget-unknown', 'raise-end-day', 'end-day-nearer-google', 'end-day-from-null', 'cut-meta-week', 'never-raising', 'limit-equal', 'limit-plus-one', 'two-raises', 'cut-makes-no-room', 'create-and-start', 'start-of-create-in-flight', 'refund', 'pause-broken-data', 'approved'] },
   watch: { min: 40, tags: ['ok', 'near', 'limit', 'total', 'funds', 'blind', 'malformed', 'nothing-active', 'unknown-budget', 'lifetime', 'midnight', 'month-end', 'funds-other-month', 'interval-180', 'interval-60', 'interval-15', 'missing-rate', 'null-limit', 'in-flight', 'effect-60'] },
 };
 const parseCases = (texts) => texts.flatMap((t) => JSON.parse(t));
@@ -363,6 +384,7 @@ function checkCases() {
   for (const c of list) {
     ok(typeof c.name === 'string' && typeof c.why === 'string' && c.why.length >= 30 && c.input && c.expected !== undefined && Array.isArray(c.tags), `${c.name}: name, why (its arithmetic), tags, input, expected`);
   }
+  if (kind === 'spend') for (const c of list) ok(/end day/i.test(c.why ?? ''), `${c.name}: the why says whether the item has an end day`);
   const have = new Set(list.flatMap((c) => c.tags ?? []));
   for (const t of tags) ok(have.has(t), `no case is tagged "${t}"`);
   if (kind === 'spend' || kind === 'watch') for (const p of PLATFORMS) ok(list.filter((c) => c.input.accounts.some((a) => a.platform === p)).length >= (kind === 'spend' ? 5 : 2), `too few cases of ${p}`);
@@ -448,33 +470,24 @@ function checkMended() {
 const OWED = ['TADKS02', 'TADKS09', 'TADKS09B', 'TADKS10', 'TADKS11', 'TADKS12', 'TADKS13', 'TADKS14', 'TADKS15', 'TADKS16', 'TADKS16B', 'TADKS17', 'TADKS17B', 'TADKS18'];
 const FULL_REVIEW = ['TADKS01', 'TADKS17B', 'TADKS18'];
 const owedLine = (id) => readRoot('autobuild/FABLE_OWED.md').split('\n').some((l) => new RegExp(`\\bTADK\\b.*\\b${id}[a-z]?\\b`).test(l));
-/** Is the outcome of a full verify proven by these lines? */
-function verifyLine(lines, step, where) {
-  if (lines.some((l) => /^Verify: exit 0\b/.test(l))) return;
-  const line = lines.find((l) => l.startsWith('Verify: outside failure: '));
-  if (!line) { bad.push(`${where} lacks a line "Verify: exit 0" (a full pnpm verify run to its end)`); return; }
-  if (baseId(step) === 'TADKS19') { bad.push('TADKS19 needs a green verify; an outside failure is not accepted here'); return; }
-  const files = line.slice('Verify: outside failure: '.length).split(/[,\s`]+/).filter(Boolean);
-  ok(files.length > 0, `${where}: the outside failure names no test file`);
-  const before = tmpJson('outside.json') ?? {}, run = tmpJson('verify.json');
-  for (const f of files) {
-    ok(!/^packages\/ads\/|ads-kernel|^tools\/checks\//.test(f), `${f} belongs to this track or to a file it changed; it is no outside failure`);
-    ok(before[f]?.start === START && before[f]?.failed === true, `${f} is not shown to fail without this track: run "node autobuild/steps/tadk-checks.mjs base ${f}"`);
+/** Only a full verify that ended with exit 0 closes a step (autobuild/CHAIN_E.md, difference 12). */
+function verifyLine(lines, where) {
+  ok(lines.some((l) => /^Verify: exit 0\b/.test(l)), `${where} lacks a line "Verify: exit 0" (a full pnpm verify run that ended with exit 0)`);
+  for (const l of lines.filter((x) => x.startsWith('Outside failure: '))) {
+    const id = /\bTADK-F\d+\b/.exec(l)?.[0];
+    ok(id && readRoot('autobuild/FINDINGS.md').includes(id), `${where}: "${l.slice(0, 80)}" needs a finding id TADK-F<number> that stands in autobuild/FINDINGS.md`);
   }
-  if (!run) { bad.push('.tmp/tadk/verify.json is missing (copy .tmp/verify/vitest.json there right after the full verify)'); return; }
-  ok(run.numTotalTests > 40000, `the verify behind the outside failure ran only ${run.numTotalTests} tests`);
-  for (const r of run.testResults.filter((x) => x.status === 'failed')) ok(files.some((f) => r.name.endsWith(`/${f}`)), `${r.name} failed too and is not named`);
 }
 function checkReport() {
   const [step, ...texts] = rest;
   const id = baseId(step);
   const lines = plain(readRoot(`autobuild/reports/${step}.md`));
   for (const t of texts) ok(lines.some((l) => l.startsWith(t) && l.trim().length > t.length), `autobuild/reports/${step}.md lacks a line "${t} ..."`);
-  verifyLine(lines, step, `autobuild/reports/${step}.md`);
+  verifyLine(lines, `autobuild/reports/${step}.md`);
   const review = readRoot(`autobuild/reports/${step}.review.md`);
   if (review) {
     const r = plain(review);
-    if (r.some((l) => /^Verify: (exit 0\b|outside failure: )/.test(l))) verifyLine(r, step, `${step}.review.md`);
+    if (r.some((l) => /^(Verify|Outside failure): /.test(l) && !/^Verify: none/.test(l))) verifyLine(r, `${step}.review.md`);
     else if (FULL_REVIEW.includes(id)) ok(r.some((l) => l.startsWith('No changes needed.')), `${step}.review.md needs "No changes needed." or the line "Verify: exit 0" of its own full verify`);
     else ok(r.some((l) => l.startsWith('No changes needed.') || /^Checks: exit 0\b/.test(l)), `${step}.review.md needs "No changes needed." or the line "Checks: exit 0"`);
     if (OWED.includes(id)) ok(owedLine(id), `autobuild/FABLE_OWED.md has no line "- TADK ${id}: ..."`);

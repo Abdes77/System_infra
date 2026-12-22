@@ -8,7 +8,7 @@ how to change a platform's rule, and how to read a failing history. Nothing in t
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 574 to 595 (Q41.134, KPIs) and 611 to 638 (decisions 1 to 6)
+- autobuild/SPEC.md lines 615 to 636 (Q41.134, KPIs) and 652 to 679 (decisions 1 to 6)
 - autobuild/reports/TADKS*.md and *.review.md: the lines `Settled details:`, `Mended:`, `Violations
   found:`, `Finds:`, `KAD1:`, `Planted faults:`, `Pages read:`, `Deviations:`
 - docs/ARCHITECTURE.md lines 36 to 130 (the package list) and its last two sections (the form);
@@ -64,7 +64,7 @@ outside this repository; autobuild/kpi.json, docs/KPI_LOG.md and docs/acceptance
   `Requirements: ` (Q41.101 to Q41.134, each met or what is missing) and `Deploy: nothing: no app imports
   the package, no variable, no start-up check, no migration`
 - typecheck, lint and check pass; the report lines of TADK-common.md
-- the verify is green: this step does not accept `Verify: outside failure`
+- every `Outside failure:` of a report stands in autobuild/FINDINGS.md and in "Not verified" of the section
 - (the gate also runs both KAD1 commands with seed 19, the slow calendar test, `pnpm kpi:k6 --gate` and
   `pnpm accept:run --only check:selftest --strict`)
 

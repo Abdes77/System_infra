@@ -9,8 +9,8 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 500 to 516 (Q41.127, Q41.128), 517 to 560 (what TADKS17 will check), 220 to 233
-  and 270 to 299 (what the caller owes the guard)
+- autobuild/SPEC.md lines 541 to 557 (Q41.127, Q41.128), 558 to 601 (what TADKS17 will check), 220 to 237
+  and 286 to 320 (what the caller owes the guard)
 - docs/design/part-41.md lines 228 to 294 (4.4 to 4.7)
 - packages/ads/src/index.ts and the comments of src/item.ts, src/guard.ts, src/watch.ts, src/budget.ts;
   src/simulate/index.ts, src/simulate/world.ts; test/apply.ts
@@ -29,6 +29,11 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 
 ## Interfaces
 
+- **Google's end day.** Moving it starts the month's allowance anew, so the guard refuses the daily move of
+  design 4.5 on most days at a full budget. The stand-in moves it rarely there: when fewer than 21 days
+  are left, first tried on the first days of a month; refused, it lowers the budget to `largestBudget` and
+  tries again, or lets the campaign end. Histories hold allowed and refused moves, nearer and later, at
+  Google; the report line `Events: ` counts them.
 - `history.ts`: a `fast-check` arbitrary of a history as plain JSON (so that a failing one can be shrunk,
   printed and kept as a case), and the statistics TADKS17 needs for the shares of Q41.130.
 - `pipeline.ts`: `playHistory(history, options)` plays it and gives TADKS17 a call after every event and

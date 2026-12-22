@@ -51,10 +51,15 @@ marked **[stricter]**. Every exported shape of design 14.4 and 14.5 stays word f
 
 ## The full verify
 
-Run `pnpm verify` once to its end when your work is finished. It takes 1,000 to 1,400 s here; that is
-no failure, and the gate does not repeat it (`autobuild/CHAIN_C.md`, difference 8). Right after it:
-`cp .tmp/verify/vitest.json .tmp/tadk/verify.json`. **Write `Verify: exit 0` only when it ended with exit
-0.** Change nothing afterwards but the report and docs/DECISIONS.md.
+Run `pnpm verify` to its end when your work is finished. It takes 1,000 to 1,500 s here; that is no
+failure, and the gate does not repeat it (`autobuild/CHAIN_C.md`, difference 8). **It has the machine to
+itself**: `pgrep -fa 'vitest|tools/verify|worker.ts|playwright'` shows nothing before you start it, and you run
+nothing beside it, because many tests have a limit of 5 s and fail when the processor is busy. Right after
+it: `cp .tmp/verify/vitest.json .tmp/tadk/verify.json`.
+
+**`Verify: exit 0` is written only after a full run that ended with exit 0. No step closes on a red run,
+however far the failing test is from this track** (`autobuild/CHAIN_E.md`, difference 12). Change nothing
+afterwards but the report, docs/DECISIONS.md and autobuild/FINDINGS.md.
 
 On a second attempt: if you change any file other than those two, delete the old `Verify:` lines first
 and run it again. If only the report or docs/DECISIONS.md was wrong, the earlier run stands; say so.
@@ -62,38 +67,38 @@ and run it again. If only the report or docs/DECISIONS.md was wrong, the earlier
 **A red test.** Is it yours (it is in `packages/ads`, or your change can reach it)? Repair the code.
 If your step cannot reach it, in this order:
 
-1. Compare with the known failures outside this track (`autobuild/FINDINGS.md` has the detail; each
-   passes alone or on a fresh database):
+1. Run the failing file alone: `pnpm test <file>`. These are known to fail now and then in a full run and
+   to pass alone (`autobuild/FINDINGS.md` has the detail):
 
-   | Test file | What happens | Source |
-   | --- | --- | --- |
-   | `tools/db/prune-test-tenants.test.ts` | 120 s time-out on an `erp_test` grown by many runs | T15J, chain C, 21 Dec |
-   | `packages/server/test/isolation/print.test.ts` (case 8) | 5 s time-out | chain C repair 4 |
-   | `packages/server/test/isolation/inbox.test.ts` (attack 6) | a random id ends in the forbidden digits | T15J |
-   | `packages/server/test/signup/signup-code.test.ts` | the code's row was gone, once | chain C repair 4 |
-   | `packages/server/test/request-path/route-limiter.test.ts` | a run that crosses a clock minute | T10B |
-   | `packages/server/test/inbox/ingest.test.ts` ("email threading") | once under load | TINB3 |
-   | `tools/seed/platform.test.ts`, `staff-roles.test.ts` | stale `staff.roles` rows of an old `erp_test` | T15VS08 |
+   | Test file | What happens |
+   | --- | --- |
+   | `packages/server/test/isolation/print.test.ts`, `oauth.test.ts`, `inbox.test.ts` | 5 s limit under load; `inbox`: a random id |
+   | `packages/server/test/isolation/access-scopes.test.ts` | `schedule_slot_unavailable` in its set-up (seen in the review of TADKS01) |
+   | `packages/server/test/request-path/**` | under load; `route-limiter`: a run that crosses a clock minute |
+   | `packages/server-admin/test/fleet/alert-rules.test.ts` | under load |
+   | `tools/kpi/test/kpi.test.ts` | under load |
+   | `packages/server/test/signup/signup-code.test.ts`, `inbox/ingest.test.ts` | once each |
+   | `tools/db/prune-test-tenants.test.ts` | 120 s time-out on an `erp_test` grown by many runs |
+   | `tools/seed/platform.test.ts`, `staff-roles.test.ts` | old rows of `erp_test` |
 
-   The import tests of pull request 103 are repaired on this branch; red there is a real failure.
-2. Run the failing file alone: `pnpm test <file>`.
-3. Build the local test databases again (local throwaway data only; first make sure no test run is
-   alive: `pgrep -fa vitest`), then run the full `pnpm verify` again:
+2. Write it down, known or not: a line at the end of autobuild/FINDINGS.md (you may add lines there),
+   `- <day> (TADK, <step id>), **TADK-F<next free number>**: <file>, "<test>": <what it said>; red in <n> of <m>
+   full runs; alone: <passes or fails>`, and in your report on one line
+   `Outside failure: TADK-F<number>: <file>, <test>, <runs>, <alone>`. A file that has a TADK finding already
+   gets its new runs added to that line.
+3. **Run the full verify again**, with the machine to itself. After a second red run, or for the last two
+   rows of the table, first build the local test databases again (local throwaway data only):
 
        for db in erp_test erp_test_platform erp_test_tenant erp_test_tenant_b; do
          runuser -u postgres -- psql -X -q -d postgres -c "drop database if exists $db with (force)"; done
        pnpm db:setup && pnpm db:migrate --target test && pnpm db:migrate --target split
 
-4. Still red in the same file: show that it fails without this track's change, with
-   `node autobuild/steps/tadk-checks.mjs base <test file>` (it runs the file in a worktree of the commit
-   this track is built on and records the result), or, when it fails only in a whole run,
-   `node autobuild/steps/tadk-checks.mjs base --verify` (25 minutes). If it fails there too, write in
-   place of the exit line, with every failing file named and separated by commas,
-   `Verify: outside failure: <test files>`, and a line `Outside proof: <the two commands and results>`.
-   The gate compares it with both records. Tests of `packages/ads`, `tools/checks` and `ads-kernel` can
-   never be named. TADKS19 does not accept this line.
-5. `STATUS: BLOCKED` only for a failure your step causes and cannot repair. A red run is never
-   reported as `Verify: exit 0`.
+4. Red three times in the same outside test: find out with
+   `node autobuild/steps/tadk-checks.mjs base <test file>` whether it fails without this track too (it runs the
+   file in a worktree of the commit the track is built on), add the answer to the finding, and report
+   `STATUS: BLOCKED` with it: the track session decides and starts the step again. This does not close the
+   step, and nobody writes the exit line for it.
+5. No limit is raised, no test outside the track is changed, no run is repeated in a loop to hide a cause.
 
 ## A fixed case that is wrong
 
@@ -154,6 +159,7 @@ Rule 14: <what existing code or package was looked for and used>
 Settled details: <what you decided beyond the texts, or none>
 <each further line your brief names, for example Provides: ...>
 Mended: <...> (and the other lines above, if there are any)
+Outside failure: <TADK-F1: ...> (only if there was one)
 Deviations: none
 Skipped: none
 ```

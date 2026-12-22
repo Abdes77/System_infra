@@ -8,7 +8,7 @@ that even a platform that keeps only its day rule cannot pass a limit between tw
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 360 to 382 (`tooOld`) and 417 to 450 (Q41.123); 636 to 638 and 652 to 654
+- autobuild/SPEC.md lines 389 to 411 (`tooOld`) and 448 to 481 (Q41.123); 677 to 679 and 693 to 695
 - docs/design/part-41.md lines 265 to 286 (the spec is stricter: a pause needs `effectMinutes`, not 30
   minutes; the share of the funds is this month's) and 2028 to 2042
 - packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/watch.ts, test/run/guard.ts

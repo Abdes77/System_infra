@@ -37,7 +37,7 @@ M3 without an `integrate` step) are gone: TADKS02, TADKS07, TADKS09B, TADKS14 an
 
 | # | Finding | Done |
 | --- | --- | --- |
-| 1 MUST | A red test from outside leads to BLOCKED | Applied: pull request 103 is merged into the branch; procedure, table of known failures, `base`, and the line `Verify: outside failure:` in `TADK-common.md`. TADKS19 does not accept it |
+| 1 MUST | A red test from outside leads to BLOCKED | Applied: pull request 103 is merged into the branch; procedure, table of known failures, `base`, in `TADK-common.md`. The line `Verify: outside failure:` was taken out again on 22 December 2026 (see the end) |
 | 2 MUST | Shallow clone breaks TADKS19 | Done by the track session; see "Takeover" |
 | 3 MUST | A finding of TADKS02 has no moment for repair | Applied: kind `integrate` on five steps |
 | 4 MUST | TADKS10 can deadlock on the reference | Applied, as critic 1 no. 3 |
@@ -130,12 +130,40 @@ steps that need `<id>`; `seal`, `validate`, `replan`, `resume`. The gates of TAD
 `frozen.mjs --reviewed` needs the old merges); `pnpm install`; database start, `pnpm db:setup`,
 `pnpm db:migrate --target test` and `--target split`. `.tmp/` is lost, and with it `verify.json`, `outside.json`
 and the stored passes: proofs run again by themselves, but a TADKS19 between build and gate must be **built**
-again, and so must a step whose report says `Verify: outside failure`.
+again.
 
-**A red test from outside.** `tadk-checks.mjs base` makes a worktree of the start commit at `/tmp/tadk-base`; remove
-it at the end with `git worktree remove --force /tmp/tadk-base`. If `main` is merged into the branch during
-the run, set `START` in the script to the new base commit and `seal`. Every accepted
-`Verify: outside failure:` goes into the "ready" message.
+**A red test from outside** (`autobuild/CHAIN_E.md`, difference 12). No step closes on a red run: `report` takes
+only `Verify: exit 0`. The builder writes the test to `autobuild/FINDINGS.md` as `TADK-F<n>`, names it in the
+report (`Outside failure:`), and runs again with the machine to itself. After three red runs it reports
+BLOCKED: rebuild the test databases, see that nothing else runs, then `node autobuild/ab.mjs retry`; a second
+BLOCKED of the same step would block it for good, so change something first (the cause, or the hour).
+`tadk-checks.mjs base` tells whether a test fails without this track (a worktree at `/tmp/tadk-base`; remove it at
+the end with `git worktree remove --force /tmp/tadk-base`); it closes nothing. If `main` is merged into the
+branch during the run, set `START` in the script to the new base commit and `seal`.
 
 **Closing.** `autobuild/CHAIN_C.md`, differences 6 and 9; `Deploy: nothing`. Merge `main` again before "ready"
 (`autobuild/CHAIN_E.md`).
+
+## Integrate window after TADKS02 (22 December 2026)
+
+TADKS02 and its review read on the vendors' pages that more may be spent than the spec said. Changed
+before any money step was built; every rule became stricter; done steps and their briefs are untouched.
+
+| What | Where |
+| --- | --- |
+| Meta's and TikTok's week starts anew at a budget change; Meta 7.25 × with an end day; LinkedIn's day rule after a change; `since` over a month end | Q41.110 to 41.113, 41.120, 41.124, 41.126; decisions 23 to 26 |
+| Google's month starts anew at a moved end day, nearer or later; rule 5d taken as it is | Q41.110, 41.112, 41.113, 41.119, 41.120, 41.125, 41.126; decisions 27 and 28 |
+| Table of Q41.115: Meta with and without an end day, E8 and E9 new | Q41.115, `SPOT`, tags in `KINDS` |
+| Own table of the simulated platform, from the pages | TADKS15 |
+| Rare end-day moves in the stand-in; two more planted faults; pages for the independent proof | TADKS16, 17, 18 |
+| Only `Verify: exit 0` closes a step; findings `TADK-F<n>` | `TADK-common.md`, `report` |
+
+- The planner worked every number out again with a model of its own. It agrees with both reports except for
+  Meta's E4: 41,350 and 41,825, not 39,600 and 40,075. The reports count 0 for 9 January by the cap of its
+  week; but `since` lies in a later week, and rule 4a, like 5a for months, gives no cap then.
+- `CAPS` stays: no number of `CAPABILITIES` changed. The line references to `autobuild/SPEC.md` in the briefs were
+  moved with the text.
+- Open for the chain session: a moved end day at Google with `p + 1` in `itemAfter` (rule 5c), and the room the
+  server has to leave below `largestDaily` (docs/DECISIONS.md, `TADK plan`). If it says yes: Q41.112, E8 and E9
+  (34,000 and 42,000 plus 2 for the extra unit), `SPOT` (`item`, `spend`, `guard`), the briefs of TADKS09 to TADKS12,
+  then `seal`; best before TADKS09 is issued.
