@@ -4,23 +4,17 @@
   "started_at": "2026-12-18T19:23:51Z",
   "runner": "016VpDmn71B6eCykWV8NqTL5",
   "lean": true,
-  "current": {
-    "id": "TSCH2S01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "65b6ec0158aabbc7fc8a6b1f18e6a6dc85e2baff",
-    "issued": false,
-    "issued_at": "2026-12-22T21:55:24Z",
-    "top": true,
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSCH2S01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "done_at": "2026-12-22T22:49:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TSCH2S02": {
       "status": "todo",
@@ -100,13 +94,5 @@
   ],
   "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-22T21:19:36Z",
-  "last_failure": {
-    "id": "TSCH2S01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TSCH2S01.md) says:\nEverything the step asks for is built. One \"Done when\" item cannot hold: `packages/db/test/schedule-tables.test.ts` \"must pass\nunchanged\" (it is in the step's `protect` list), and that file cannot pass once the brief's own tables and index exist.\n\n## What is wrong with the protected file\n\nThe test \"the unique keys of the schedule tables > have the indexes of the design, keys that start with tenant_id, no foreign\nkey\" reads every index and table of schema `tenant` whose table name matches `schedule\\_%` and compares them with an exact\nlist of TSCH's three tables and seven indexes. This step must add two such tables (`schedule_calendars`, `schedule_offers`)\nand an index on `schedule_holds` (`schedule_holds_caller_idx`), with the names the brief fixes. No implementation of the brief\npasses the unchanged test. I did not edit the file.\n\nThe correction, which only adds the new names and loosens nothing. I ran it as a temporary copy beside the original (29 of\n29 tests passed, biome clean) and removed the copy:\n\n```diff\n--- a/packages/db/test/schedule-tables.test.ts\t2026-12-22 21:53:09.561191022 +0000\n+++ b/packages/db/test/schedule-tables.test.ts\t2026-12-22 21:53:09.577865784 +0000\n@@ -306",
-    "log": null,
-    "at": "2026-12-22T21:55:10Z"
-  }
+  "taken_over_at": "2026-12-22T21:19:36Z"
 }
