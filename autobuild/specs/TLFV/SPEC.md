@@ -24,7 +24,7 @@ Rules quoted from other documents, so that you need not open them:
   limits, figures, … })` in `@erp/automations`; `registerAutomation(def, server)`; `withVersion({ tenantId, key, unit, signal }, async (v) => …)` with `v.content`, `v.mayAct(act)`, `v.noteRun(…)`; cases in
   `platform.automation_cases` (invented, at least 30 held and 20 to learn from, 10 of them must pass); the recipe is `docs/HOWTO.md`, "Make an automation improvable". **What TSI1 built wins over this paragraph.**
 - Limit kinds: `never` (the fact is computed by code), `output`, `most`. Figures: at most 4, one names the winner, one is early.
-- Three tasks of this part call the model: `finder.plan`, `finder.read`, `finder.letter`.
+- Four tasks of this part call the model: `finder.plan`, `finder.read`, `finder.letter`, and `finder.answer`, which hears a "no". The last is **not** registered and stays on the check's list of exceptions: no machine tries other ways of hearing a "no".
 
 ## Requirements
 
@@ -45,7 +45,7 @@ hands while a letter is written, anybody could cause a touch with them, and one 
 
 **Q39.1107 Queued letters.** A letter carries its version's label; before it goes out `stillInForce` is asked; if the version was put back, the letter is written again, once.
 
-**Q39.1108 The exceptions** of the check `automations-registered` for this part are removed.
+**Q39.1108 The exceptions** of the check `automations-registered` for this part are removed, but for `finder.answer`.
 
 ## KPIs of this track
 

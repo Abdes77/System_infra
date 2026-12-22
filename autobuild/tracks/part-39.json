@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 39, lead finding, one order with advertising (docs/design/part-39.md; docs/REQUIREMENTS.md section 15). Home: chain E. TLFR is the redesign itself: documents only, finished when its pull request is in main. The build tracks after it come from that design; the specs of the same names on branch claude/happy-bell-99l7cl (pull request 50) are void. None of them starts before the design is in main and has had its Fable review (autobuild/COORDINATION.md, section 13, point 4). TLFM needs the changes written in autobuild/specs/part-39/HANDOVER.md, in the tracks of part 41 or made by themselves. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 39, lead finding, one order with advertising (docs/design/part-39.md; docs/REQUIREMENTS.md section 15). Home: chain E. TLFR is the redesign itself: documents only, finished when its pull request is in main. The build tracks after it come from that design; the specs of the same names on branch claude/happy-bell-99l7cl (pull request 50) are void. The design had its Fable review on 22 December 2026 (autobuild/COORDINATION.md, section 13, point 4); none of them starts before it is in main. TLFM needs the changes written in autobuild/specs/part-39/HANDOVER.md, in the tracks of part 41 or made by themselves. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TLFR",
@@ -37,9 +37,10 @@
    "part": 39,
    "name": "Lead finding: approach guard in the database, stops, switches",
    "needs": [
-    "TLFK"
+    "TLFK",
+    "TLFC"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 13,
    "branch": "claude/final-build-tlfg",
    "priority": 3
   },
@@ -48,10 +49,9 @@
    "part": 39,
    "name": "Lead finding: server core",
    "needs": [
-    "TLFK",
-    "TLFC"
+    "TLFG"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 18,
    "branch": "claude/final-build-tlfs",
    "priority": 3
   },
@@ -64,7 +64,7 @@
     "TADS",
     "TADY"
    ],
-   "steps_estimate": 15,
+   "steps_estimate": 16,
    "branch": "claude/final-build-tlfm",
    "priority": 3
   },
@@ -73,7 +73,8 @@
    "part": 39,
    "name": "Lead finding: reading websites",
    "needs": [
-    "TLFS"
+    "TLFS",
+    "TLFG"
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tlfw",
@@ -100,7 +101,7 @@
     "TLFW",
     "TINB2"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 18,
    "branch": "claude/final-build-tlfe",
    "priority": 3
   },
@@ -112,7 +113,7 @@
     "TLFG",
     "TLFW"
    ],
-   "steps_estimate": 7,
+   "steps_estimate": 8,
    "branch": "claude/final-build-tlfl",
    "priority": 3
   },
@@ -125,7 +126,7 @@
     "TLFM",
     "TADI"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 11,
    "branch": "claude/final-build-tlfn",
    "priority": 3
   },
@@ -149,7 +150,8 @@
    "needs": [
     "TLFN",
     "TLFL",
-    "TLFP"
+    "TLFP",
+    "TADP"
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tlfz",

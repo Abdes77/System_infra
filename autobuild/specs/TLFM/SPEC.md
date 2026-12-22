@@ -35,18 +35,22 @@ Rules quoted from other documents, so that you need not open them:
 **Q39.501 Tables.** Migrations 3920 (tenant) and 3921 (platform) as in the design, with the checks in the database: `reserved + charged ≤ granted`,
 `booked ≤ charged`, nothing negative.
 
-**Q39.502 What advertising sees.** `view(tx, months)`: `claimedMinor` = the highest over the given months of max(wanted, granted); `openMinor` = over all months not closed max(planned, wanted, granted) − booked,
-plus this month's share for a month that `paidThrough(tx)` covers and that has no row yet. **No row and an order that starts with `finder.core` on**: 40 % of the budget, for at most 24 hours, because TADA splits
+**Q39.502 What advertising sees.** `view(tx, months)`: `months` = every UTC month that this or the next month of any account can touch (three or four). `claimedMinor` = the highest over them of max(wanted, granted), a month
+without a row with the newest `wanted`, a closed one with 0; `openMinor` = over all months not closed max(planned, wanted, granted) − booked,
+plus the newest `wanted` for a month that `paidThrough(tx)` covers and that has no row yet. A month that `paidThrough` does not cover: only reserved + charged − booked, and nothing is granted for it; when its money comes, on whatever day, `planned` and `wanted` are made anew from
+`monthMedia` and granted (`claimed` held the room all the time). Lead finding off (`isOff(tx)`): `openMinor` = reserved + charged − booked, `claimedMinor` = reserved + charged. **`finder.core` on, before `pending_until` (or no settings row yet and an order started within 24 hours), and nothing decided since**, also when a row of an earlier stop in this month exists (the first decision empties `pending_until`):
+`claimedMinor` = reserved + charged of that row (`openMinor` the same less booked), and on top of both 10 % of the budget (`ai_share_bp`), or the confirmed share, for at most 24 hours, because TADA splits
 and launches in its first run. Otherwise no row means 0.
 
-**Q39.503 Deciding the share.** `finder.share`, at order events and daily, **under the feature key `advertising.funds`**: collects `ShareFacts` and calls `shareOf`. The rule number and the facts go to the journal. When a month's
+**Q39.503 Deciding the share.** `finder.share`, at order events and daily, **under the feature key `advertising.core`**: collects `ShareFacts` and calls `shareOf`. `monthMediaMinor` from `monthMedia(tx, month)` of TADY: in a first month only what was collected for it. `channels`: adapters whose `ready` is null, or whose reason is a failed look-up or the brake and is younger than 7 days (`not_ready`); an act of a person counts at once. A channel that becomes ready for the first time within 7 days of the order's start: the share begins at once, if every advertising account is in its slow start (`ads_accounts`, the first 7 days; TADP Q41.1302 to Q41.1306) and the share is at most half; else on the first. `adPlatforms`: what TADA exports, else the number of advertising accounts in use. `staffBp`, `measuredBp`: `finder_settings`. While `sells_to_by`
+is `ai`: at most `ai_share_bp`, and the task `confirm_sells_to`. The rule number and the facts go to the journal. When a month's
 money is there its row is written at once: `planned` = the new share, `wanted` = the smaller of old and new, `usd_rate` frozen. At 12:00 UTC on the first `wanted` = `planned`. A raise inside a month waits for the next one; a lowering, and the
 share of an order that starts both, at once.
 
 **Q39.504 Granting** (design 4.3). In one transaction with the locks: `ads_settings`, `ads_months`, `ads_funding` (`for update`), `finder_shares`. A higher `wanted` first calls `budgetShareChanged(tx)`. Then the smallest of `wanted` and the two
 sums of the design, from `adsNeeds(tx)` (what each account has spent and can still spend this month, not only its limit). `unknown` grants nothing. The same sum runs when budget, ceiling or money fall and lowers `granted`, never under
-`charged + reserved`. Tried again daily. Two tests on the simulated platform: a raise at a turn of the month, with accounts in Auckland and Los Angeles, makes the watchdog pause nothing while TADP runs (without it, the number of
-pauses is a reading); and daily moving of end days between payment and the first never eats the kept share.
+`charged + reserved`. Tried again daily. Two tests on the simulated platform: a raise at a turn of the month, with accounts in Auckland and Los Angeles, makes the watchdog pause nothing while TADP runs (TADP may not be in `main` yet: then the number of
+pauses is a reading here, and TLFZ runs the test); and daily moving of end days between payment and the first never eats the kept share.
 
 **Q39.505 The port** (design 9.6). `hold`: price from `finder_prices` for plan and currency; row lock; refused with `share_used`, `price_not_set`, `not_running`. A hold that is `reserved`: the same again. `released`:
 reserved anew, in the present month at the present price. `charged` or `lost`: refused. `running(tx)` asks the state of lead finding and `advertisingStopped(tx)`; `hold` asks it too. `charge`, `release(lost)`; a lost letter is
@@ -55,30 +59,33 @@ never charged.
 **Q39.506 Booking.** Once a day, and at a stop, `charged − booked` becomes one `shared` row, negative, key `finder:<day>:<n>`, and `booked` rises in the same
 transaction. When a dispute left too little in the ledger, the ledger writes the gap as `absorbed`; booking never fails for lack of money.
 
-**Q39.507 End of a month.** After the last day in UTC and when no hold is open: booked, `granted = charged`, `closed`. An open hold older than a day is settled first by what
-`fate(tx, prospectId)` of its channel says.
+**Q39.507 Turn of a month** (design 4.3). At 12:00 UTC on the first, when no account is in the old month: one transaction books, closes the old row (`granted = charged`) and makes sure of the new one, `wanted` at least the share in force. A row not yet
+written because no renewal came is written there; nothing is granted until its money is there. A hold still open: `granted = charged + reserved`, and the row closes with it. An open hold older than a day is settled first by what
+`fate(tx, approachId)` of its channel says (no lock; sending for ten minutes: lost; the tenant closed and not sent: released), so that nothing waits for a job that no longer runs.
 
 **Q39.508 Stop, refund, deletion.** At `advertising.stopped`: no new holds; open ones settle; booked; `granted = charged` in all months, within a day. `settle(tx)` of the share port does the same for TADY, which calls it before it plans a
-refund and before it deletes a tenant (whose jobs no longer run). None of this needs `finder.core`: a test switches the key off, stops, and finds every approach booked before the refund.
+refund and before it deletes a tenant (whose jobs no longer run); the deletion is refused with `advertising_not_settled` while it says `open`. `tenant.stop` for lead finding alone and `finder.core` going off are worked off the same way, and advertising has the money the same day. None of this needs `finder.core`: a stop and a lowering set `planned`, `wanted` and `granted` of all open rows, the next month's too; after a stop the row stays open until its month ends, for a new start.
+A test switches the key off, stops, and finds every approach booked before the refund.
 
 **Q39.509 Money falls.** At `advertising.funds.lowered`: `granted` becomes the larger of charged + reserved and what is free.
 
-**Q39.510 Price and rule by staff.** `prices.*`, `rule.*` (keys `share_rule`, `cost_share_bp`, `share_by_results`, `calls_per_day`), `share.set { tenantId, shareBp | null }` with `advertising.money`, journal and staff audit. A price is at
+**Q39.510 Price and rule by staff.** `prices.*`, `rule.*` (keys `share_rule`, `ai_share_bp`, `cost_share_bp`, `share_by_results`, `calls_per_day`), `share.set { tenantId, shareBp | null }` with `advertising.money`, staff audit, and for prices and rules `finder_changes` with undo. A price is at
 least 1 minor unit. A new price holds for new approaches only. No price: share 0 with `price_not_set`.
 
-**Q39.511 What AI costs us.** One locked row per tenant, month and purpose. `mayCost('plan', …)`: at most 1 US dollar a month, share or no share. `mayCost('work', …)`: at most `cost_share_bp` (default 4,000) of the granted share at the month's
+**Q39.511 What AI costs us.** One locked row per tenant, month and purpose. `mayCost('plan', …)` and `mayCost('suggest', …)`: at most 1 US dollar a month each, share or no share. `mayCost('answer', …)`: counted, never refused. `mayCost('work', …)`: at most `cost_share_bp` (default 4,000) of the granted share at the month's
 `usd_rate`. It returns a reservation; `settle(id, real)` works once, on that reservation's own month and purpose. A reservation nobody settles stays counted. Used up: reading and writing end for the month, with a staff task.
 
 **Q39.513 What is needed from the tenant.** A provider for `registerNeeds` hands on what `finder.status` lists (`mailbox`).
 
-**Q39.512 Tenant number one.** Staff put money in with TADY's `funds.adjust`; a test runs an order that has never seen an invoice.
+**Q39.512 Tenant number one.** Staff put money in with TADY's `funds.adjust`; a test runs an order that has never seen an invoice, over two
+turns of the month, with the second month's money put in late.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
 | KLF1 | 0 in 100,000 (model), 0 in 1,000 (database, killed jobs, 20 at once) | `node tools/kpi/finder-money.mjs` |
-| KAD1, KAD2 again with a share present | 0 | `node tools/kpi/ads-kernel.mjs --share`, `node tools/kpi/ads-server.mjs --only KAD2 --share`; step 14 adds the option |
+| KAD1, KAD2 again with a share present | 0 | `node tools/kpi/ads-kernel.mjs --share`, `node tools/kpi/ads-server.mjs --only KAD2 --share`; step 15 adds the option |
 | KAD16 again | 0 minor units between ledger and payment stand-in | `node tools/kpi/ads-funds.mjs --only KAD16` |
 
 Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
@@ -98,7 +105,7 @@ The invoice, fee, tax, refund (TADY). Moving the share by results (TLFN).
 ## Decisions taken by default
 
 1. The fee stays a percentage of the whole budget: one agreement, one figure on the invoice.
-2. The price is per business approached, follow-up included, not per answer: an answer cannot be promised, and the tenant can check an approach.
+2. The price is per business approached, follow-up included, not per answer: an answer cannot be promised, and the tenant can check an approach (`finder.letters.list`). An approach that comes back stays charged.
 3. A letter whose fate is unknown is not charged.
 4. No change of any advertising limit by this track except through part 41's own functions.
 
@@ -109,22 +116,23 @@ Staff: price list, share rule, a tenant's share.
 ## Step outline
 
 "Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
-database, on concurrency, or after one failure. Reviews: Opus high. Fable: S14 once, before the merge: code that moves and limits money (COORDINATION section 13, point 2).
+database, on concurrency, or after one failure. Reviews: Opus high. Fable: S15 once, before the merge: code that moves and limits money (COORDINATION section 13, point 2).
 
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TLFMS01 | What of the hand-over is there; do the rest | build | port, kind, functions; part 41's own tests unchanged and green | Opus high | Opus high | Q39.502 |
-| TLFMS02 | Expected histories by hand, both sides together | test | `test/finder/money/histories.cases.ts` (at least 40) | Opus high | Opus high | Q39.502 to Q39.509 |
-| TLFMS03 | Migrations 3920, 3921 | build | tables with their checks | Opus high | Opus high | Q39.501 |
-| TLFMS04 | What advertising sees | build | `money/share-port.ts`; missing row, pending | Opus high | Opus high | Q39.502 |
-| TLFMS05 | Granting | build | `money/grant.ts`; lock order test | Opus high | Opus high | Q39.504 |
-| TLFMS06 | Deciding | build | `money/decide.ts`, the job | Opus high | Opus high | Q39.503 |
-| TLFMS07 | Hold, charge, release | build | `money/hold.ts`; 20 at once | Opus high | Opus high | Q39.505 |
-| TLFMS08 | Booking and end of month | build | `money/book.ts`, `money/close.ts` | Opus high | Opus high | Q39.506, Q39.507 |
-| TLFMS09 | The turn of the month | build | `money/turn.ts`; two accounts in two months, end days moved daily | Opus high | Opus high | Q39.502 to Q39.504 |
-| TLFMS10 | Stop, refund, deletion | build | `money/stop.ts`, `settle`; with the key off | Opus high | Opus high | Q39.508 |
-| TLFMS11 | Budget, ceiling or money falls | build | `money/fall.ts` | Opus high | Opus high | Q39.504, Q39.509 |
-| TLFMS12 | Staff: price, rule, share | build | procedures, permissions, audit | Sonnet medium | Opus high | Q39.510 |
-| TLFMS13 | The brake on AI cost; tenant number one | build | `money/cost.ts` | Opus high | Opus high | Q39.511, Q39.512 |
-| TLFMS14 | KLF1 with kills, and KAD1, KAD2, KAD16 again; independent review of all money code | harden | `tools/kpi/finder-money.mjs`; findings as named tests | Opus high | **Fable high** | all |
-| TLFMS15 | Acceptance and documents | accept | full verify; documents | Opus high | Opus high | all |
+| TLFMS01 | What of the hand-over is there: TADY | build | kind, `view`, `paidThrough`, `monthMedia`, `settle`, renewal; part 41's own tests unchanged and green | Opus high | Opus high | Q39.502, Q39.508 |
+| TLFMS02 | What of the hand-over is there: TADS, TADA, TADP | build | share port, `adsNeeds`, `advertisingStopped`; planner and split only where TADA and TADP are in `main` (their specs carry the rest) | Opus high | Opus high | Q39.502 |
+| TLFMS03 | Expected histories by hand, both sides together | test | `test/finder/money/histories.cases.ts` (at least 40; among them: accounts at UTC−10 and UTC+13 over a month end; a start on the 20th; a refund by staff at noon; the key switched off; a renewal that is not paid; stop and start in one month; a lowering to 0 with an account in Auckland; a renewal paid on the 10th; `tenant.start` in the middle of a month; stop with 300 charged and a new start in the same month: advertising and lead finding together never pass the budget; a mailbox connected on day 3) | Opus high | Opus high | Q39.502 to Q39.509 |
+| TLFMS04 | Migrations 3920, 3921 | build | tables with their checks | Opus high | Opus high | Q39.501 |
+| TLFMS05 | What advertising sees | build | `money/share-port.ts`; missing row, pending | Opus high | Opus high | Q39.502 |
+| TLFMS06 | Granting | build | `money/grant.ts`; lock order test | Opus high | Opus high | Q39.504 |
+| TLFMS07 | Deciding | build | `money/decide.ts`, the job | Opus high | Opus high | Q39.503 |
+| TLFMS08 | Hold, charge, release | build | `money/hold.ts`; 20 at once | Opus high | Opus high | Q39.505 |
+| TLFMS09 | Booking and end of month | build | `money/book.ts`, `money/close.ts` | Opus high | Opus high | Q39.506, Q39.507 |
+| TLFMS10 | The turn of the month | build | `money/turn.ts`; two accounts in two months, end days moved daily | Opus high | Opus high | Q39.502 to Q39.504 |
+| TLFMS11 | Stop, refund, deletion | build | `money/stop.ts`, `settle`; with the key off | Opus high | Opus high | Q39.508 |
+| TLFMS12 | Budget, ceiling or money falls | build | `money/fall.ts` | Opus high | Opus high | Q39.504, Q39.509 |
+| TLFMS13 | Staff: price, rule, share | build | procedures, permissions, audit | Sonnet medium | Opus high | Q39.510 |
+| TLFMS14 | The brake on AI cost; tenant number one | build | `money/cost.ts` | Opus high | Opus high | Q39.511, Q39.512 |
+| TLFMS15 | KLF1 with kills, and KAD1, KAD2, KAD16 again; independent review of all money code | harden | `tools/kpi/finder-money.mjs`; findings as named tests | Opus high | **Fable high** | all |
+| TLFMS16 | Acceptance and documents | accept | full verify; documents | Opus high | Opus high | all |

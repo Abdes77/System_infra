@@ -29,6 +29,9 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
+**Q39.708 The AI does not decide it alone.** `computedSide(db)`: `firms` when the trade is on that list of `trades.json`, or when at least 20 customers of the CRM are bound and four of five are organisations; `households` when four of five are persons; else none. The
+AI's answer against a computed side: `households`. It is stored with `sells_to_by = 'ai'`, and the staff task `confirm_sells_to` is raised with both reasons. The low ceiling of the share is TLFM's.
+
 **Q39.701 Whom does it sell to.** The first question of the task `finder.plan`: `businesses`, `households` or `both`, each with the id of the knowledge item it rests on. Without
 a basis: `households`, because then no stranger gets a letter. The answer is written at once to `finder_settings.sells_to`, so that the share can be
 decided; what staff set there is never overwritten. `households`: no plan is made. Each call is reserved with `mayCost('plan', …)`: planning has an allowance of its own,
@@ -54,7 +57,7 @@ not made anew.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KLF5 | ≥ 19 of 20 businesses: right side, and a valid plan where it applies | `node tools/kpi/finder-plan.mjs` |
+| KLF5 | ≥ 19 of 20 businesses: right side, and a valid plan where it applies; **0 household businesses classed as selling to businesses**, over three runs | `node tools/kpi/finder-plan.mjs` |
 | Plans with an error that were launched, 200 fed in | 0 | `node tools/kpi/finder-plan.mjs --only broken` |
 
 Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
@@ -90,7 +93,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. No Fable ste
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFPS01 | 20 businesses with the right side, expected searches and traps | test | `test/ai-eval/cases/finder.plan/` | Opus high | Opus high | KLF5 |
-| TLFPS02 | Migration 3930; gathering | build | `planner/gather.ts` | Sonnet medium | Opus high | Q39.701, Q39.706 |
+| TLFPS02 | Migration 3930; gathering; the computed side | build | `planner/gather.ts`, `planner/side.ts` | Opus high | Opus high | Q39.701, Q39.706, Q39.708 |
 | TLFPS03 | The task: prompt and output shape | design | prompt, settings, cases | Opus high | Opus high | Q39.701, Q39.702 |
 | TLFPS04 | From answer to plan | build | `planner/build.ts` | Sonnet medium | Opus high | Q39.702 |
 | TLFPS05 | Check, repair, wider | build | `planner/repair.ts` | Opus high | Opus high | Q39.703 |

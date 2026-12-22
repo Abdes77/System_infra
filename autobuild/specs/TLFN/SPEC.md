@@ -1,7 +1,7 @@
 # Spec of track TLFN: what it brought, and the monthly share
 
 Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
-this spec and, of `docs/design/part-39.md`, only: 4.2 (last part), 4.6, 5, 8 (row 3945), 9.7, 10 (end), 15. Where this spec and section 9 of the design disagree,
+this spec and, of `docs/design/part-39.md`, only: 4.2 (last part), 4.6, 4.7, 5, 8 (rows 3945), 9.7, 10 (end), 15. Where this spec and section 9 of the design disagree,
 section 9 wins. Branch `claude/final-build-tlfn`. Needs: TLFE, TLFM, TADI. Step ids `TLFNS01` and on.
 
 Rules quoted from other documents, so that you need not open them:
@@ -30,11 +30,16 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
-**Q39.1001 Linking.** `finder.link` on `inbox.message.stored` (inbound), **under the feature key `inbox.core`**, and daily from a stored place, so that nothing is missed while `finder.core` was off: finds the letter by thread key or header ids, **only of the same mailbox and
+**Q39.1001 Linking.** `finder.link` on `inbox.message.stored` (inbound), **under the feature key `inbox.core`**, and daily from a stored place (`finder_link_place`), so that nothing is missed while `finder.core` was off: finds the letter by thread key or header ids, **only of the same mailbox and
 tenant**. Found: prospect `answered`, the lead's id after the record store let the role read it. An answer from another address of the same business links too.
 
-**Q39.1002 What it means** (design 4.7). An answer ends our letters, whatever it says. The handler reads the stored text and asks `answerMeans`: `stop` or `refusal` → `recordStop(keys, 'answer')`, result `refused`; anything else → `quietBusiness(keys, 12 months)`, result `lead`. It does not
+**Q39.1002 What it means** (design 4.7). An answer ends our letters, whatever it says. **First** `quietBusiness`, in the transaction that links, so that nobody writes while it is judged. Then two readers of the text above the quoted
+letter: `answerMeans` (phrases, five languages), and the AI task `finder.answer` (one question: does the writer not want to be written to? with a quote; no tool; the text as data), whose yes counts when `quoteIsOnPage` finds the quote. **Either one** → `recordStop(keys, 'answer')`, result `refused`. The task is counted
+as `answer` and never held back. An answer not judged yet is a row in `finder_answers` (`waiting`), so a second message with a "no" is judged too. When the AI is not there it is tried for three days; then the tenant's admins are asked to read it and press `finder.answers.stop` if it
+is a "no" (staff do not see answers). Anything else → `quietBusiness(keys, 12 months)`, result `lead`. It does not
 wait for `inbox.identity.opted_out`: that knows only English words that are the whole message, and may come before the linking. If the event comes, it adds a stop.
+
+**Q39.1009 The tenant says it.** `finder.answers.stop { recordId }`: for a lead whose origin is `lead_finding`, readable by the caller: `recordStop(keys, 'answer')`. A test for a lead of another origin and of another tenant.
 
 **Q39.1003 Origin.** An entry `lead_finding` in `origins/sources.json`. `recordOrigin` with `sourceKey` = prospect id, `at` = when the answer came (for a call: when it was reached), `landedAt`, `landingUrl` and `referrer` null, `country` of the prospect, `consent: 'unknown'`. A lead the inbox made needs only this call; a lead of the call list
 is made first with its `commandId`. A lead that had an
@@ -45,7 +50,7 @@ Read once a day by record history.
 
 **Q39.1005 Results.** `finder.results` (design 9.7). No price per lead under 5 leads: shown as "too few". Money is what was charged, before fee, with the fee beside it as part 41 does.
 
-**Q39.1006 The share by results.** The outer split of design 4.2; TADP's `split_accounts` stays inside what is left. Monthly, after 28 days: two items for `splitBudget`, `advertising` and `finder`; `spendMinor` = the allotted money, `clicks` = the same in whole **euro** (so that the damping does not depend
+**Q39.1006 The share by results.** The outer split of design 4.2; TADP's `split_accounts` stays inside what is left. It writes `finder_settings.measured_share_bp`, which `shareOf` takes in place of the 40 and 20 %. Monthly, after 28 days: two items for `splitBudget`, `advertising` and `finder`; `spendMinor` = the allotted money, `clicks` = the same in whole **euro** (so that the damping does not depend
 on the currency). `leads` and `customers`: for `finder` from `finder_results` (no refusals); for `advertising` from `adsReport`, only when it says `leadsFrom: 'crm'`. **No figure of any platform.** Fewer than 10 leads on either side: no move. At most a fifth moves; capacity limits it. Ships off:
 `share_by_results` in `finder_defaults` **and** part 41's `meta_data_rule`, both after HUMAN_TODO 41-6.
 
@@ -57,6 +62,7 @@ on the currency). `leads` and `customers`: for `finder` from `finder_results` (n
 
 | KPI | Target | Command |
 | --- | --- | --- |
+| KLF15 | 0 of 500 stored stop answers missed (100 in each of five languages, with signature and quoted letter, polite, angry, short, long); of 500 others, the share wrongly taken as a stop is recorded | `node tools/kpi/finder-results.mjs --only KLF15` |
 | KLF8 | p95 ≤ 5 min from arrival to lead with origin | `node tools/kpi/finder-results.mjs --only KLF8` |
 | Answers linked to the wrong prospect, tenant or mailbox, with forged headers | 0 of 10,000 | `… --only link` |
 | Results counted twice or lost, killed and repeated | 0 of 10,000 | `… --only counts` |
@@ -94,10 +100,11 @@ database, on concurrency, or after one failure. Reviews: Opus high. No Fable ste
 | TLFNS01 | Cases: answers of all kinds, forged ones, other address, other mailbox | test | `test/finder/results/answers.cases.ts` | Opus high | Opus high | Q39.1001 |
 | TLFNS02 | Migration 3945; origin | build | table; `results/origin.ts` | Opus high | Opus high | Q39.1003 |
 | TLFNS03 | Linking | build | `results/link.ts`, daily search | Opus high | Opus high | Q39.1001 |
-| TLFNS04 | An answer ends and stops | build | `results/end.ts`; at the same second as a second letter | Opus high | Opus high | Q39.1002 |
-| TLFNS05 | Qualified and won | build | `results/won.ts` | Opus high | Opus high | Q39.1004 |
-| TLFNS06 | `finder.results`, summary | build | procedure, text | Sonnet medium | Opus high | Q39.1005, Q39.1007 |
-| TLFNS07 | The share by results | build | `results/share.ts`; a test that no platform figure can come in | Opus high | Opus high | Q39.1006 |
-| TLFNS08 | Retention, erasure | build | `results/purge.ts` | Sonnet medium | Opus high | Q39.1008 |
-| TLFNS09 | Measures | test | `tools/kpi/finder-results.mjs` | Opus high | Opus high | KPIs |
-| TLFNS10 | Acceptance and documents | accept | full verify | Opus high | Opus high | all |
+| TLFNS04 | An answer ends our letters; phrases; the tenant says stop | build | `results/end.ts`, `finder.answers.stop`; at the same second as a second letter | Opus high | Opus high | Q39.1002, Q39.1009 |
+| TLFNS05 | The task `finder.answer`, and 1,000 stored answers | design | prompt, cases (injection, canary, quality) | Opus high | Opus high | Q39.1002 |
+| TLFNS06 | Qualified and won | build | `results/won.ts` | Opus high | Opus high | Q39.1004 |
+| TLFNS07 | `finder.results`, summary | build | procedure, text | Sonnet medium | Opus high | Q39.1005, Q39.1007 |
+| TLFNS08 | The share by results | build | `results/share.ts`; a test that no platform figure can come in | Opus high | Opus high | Q39.1006 |
+| TLFNS09 | Retention, erasure | build | `results/purge.ts` | Sonnet medium | Opus high | Q39.1008 |
+| TLFNS10 | Measures | test | `tools/kpi/finder-results.mjs` | Opus high | Opus high | KPIs |
+| TLFNS11 | Acceptance and documents | accept | full verify | Opus high | Opus high | all |

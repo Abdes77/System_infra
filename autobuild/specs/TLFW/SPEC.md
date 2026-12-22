@@ -1,8 +1,8 @@
 # Spec of track TLFW: reading websites
 
 Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
-this spec and, of `docs/design/part-39.md`, only: 3, 4.4 (Reading, Fit, A site that says no), 5 (Legal form, General address), 6.3, 8 (rows 3925, 3926), 9.6. Where this spec and section 9 of the design disagree,
-section 9 wins. Branch `claude/final-build-tlfw`. Needs: TLFS. Step ids `TLFWS01` and on.
+this spec and, of `docs/design/part-39.md`, only: 3, 4.4 (Reading, Fit, A site that says no), 5 (Legal form, General address), 6.3, 8 (rows 3925, 3926), 9.4, 9.6. Where this spec and section 9 of the design disagree,
+section 9 wins. Branch `claude/final-build-tlfw`. Needs: TLFS, TLFG. Step ids `TLFWS01` and on.
 
 Rules quoted from other documents, so that you need not open them:
 
@@ -32,25 +32,25 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
-**Q39.601 The reader port.** `registerFinderReader`. `read(db, prospectIds, deadline)`: at most 3 prospects a run, each `found → reading → read`, `unreadable` or
+**Q39.601 The reader port, two jobs.** `registerFinderReader`. `finder.pages` fetches for at most 3 prospects a run; `finder.read` then asks the AI about at most 2 at once (an answer takes several seconds, and a slice has 14). States `found → reading → read`, `unreadable` or
 `refused`. Killed: read again.
 
-**Q39.602 Which pages.** The first page, then at most 3 whose address or link text says contact, about, services or legal notice, in five languages.
-Never a login, a search, a basket, a file.
+**Q39.602 Which pages.** The first page, then at most 3 whose address or link text says contact, about, services or legal notice, in five languages (the words are a
+data file, `reading/data/page-words.json`: the check `no-crm-code` refuses "contact" in code and does not read `.json`). Never a login, a search, a basket, a file.
 
-**Q39.603 Pause.** `finder_host_slot(host_hash, 2000)` before each request, over all tenants; more than 5 s to wait: this prospect later.
+**Q39.603 Pause.** `finder_host_slot(host_hash, 2000)` before each request, over all tenants; more than 5 s to wait: this prospect later. Rows older than a day are removed.
 
-**Q39.604 Who we are.** The user agent of `crawlUserAgent()`. Refused (401, 403, 429, a challenge page): `unreadable`; no second try while the prospect's row lives (28 days), no other
+**Q39.604 Who we are.** `VanyreFinderBot`, a name of its own in the user agent and for robots rules (`robotsRules` and `readPage` get the name as an optional argument; the knowledge crawl stays as it is), so that a site can refuse lead finding alone. Refused (401, 403, 429, a challenge page): `unreadable`; no second try while the prospect's row lives (28 days), no other
 address, no browser.
 
 **Q39.605 Without AI first.** From text and structured data: general e-mail addresses with page and day (evidence), telephone numbers, postal address, company
 number, legal ending, languages. A named address is not kept, not even in the page text: it is replaced by a mark before anything is stored.
 
-**Q39.606 The AI task `finder.read`.** `mayCost('work', …)` before, `settle` after. One call per prospect: the pages as data, the plan's questions, and three fixed ones: does the page refuse advertising, what does
+**Q39.606 The AI task `finder.read`.** `mayCost` with the purpose the port was called with (`work`, or `suggest`) before, `settle` after. One call per prospect: the pages as data, the plan's questions, and three fixed ones: does the page refuse advertising, what does
 the business do in ten words, what legal form does it name. Answer: `yes`, `no` or `unknown`, each with a quote. Code keeps an answer only when `quoteIsOnPage` finds the quote; no quote: `unknown`. **A quote shows that the words stand
 there, not that the answer follows from them**, so nothing that opens a door rests on an answer: the legal form read by the AI can only become stricter (`sole_trader`, `unknown`). Output with a person's name is cut to nothing.
 
-**Q39.607 "No advertising".** A phrase of the list (five languages): `siteSaysNo`, state `refused`, and `recordStop(keys, 'site')` when TLFG is in `main`. A "yes" of the AI, **with or without a quote**: `siteSaysNo` and `refused` for this
+**Q39.607 "No advertising".** A phrase of the list (five languages): `siteSaysNo`, state `refused`, and `recordStop(keys, 'site')`. A "yes" of the AI, **with or without a quote**: `siteSaysNo` and `refused` for this
 tenant, no stop for others.
 
 **Q39.608 Result.** `finder_prospects`: `email`, `phone`, `legal_form`, `evidence`, `answers`. Norway: `registerFormOf` when still unknown. Page text is

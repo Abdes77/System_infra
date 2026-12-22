@@ -1,7 +1,7 @@
 # Spec of track TLFC: the catalogue of businesses
 
 Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
-this spec and, of `docs/design/part-39.md`, only: 1.4, 4.4 (Catalogue), 8 (row 3900), 9.2, 14, 17. Where this spec and section 9 of the design disagree,
+this spec and, of `docs/design/part-39.md`, only: 1.4, 4.4 (Catalogue), 8 (rows 3900, 3901), 9.2, 9.7 (staff rows of TLFC), 9.8 (Undo), 14, 17. Where this spec and section 9 of the design disagree,
 section 9 wins. Branch `claude/final-build-tlfc`. Needs: nothing; it starts on `main`. Step ids `TLFCS01` and on.
 
 Rules quoted from other documents, so that you need not open them:
@@ -39,7 +39,8 @@ chain session; the track goes on.
 
 **Q39.202 The import** `tools/finder/places-import.mjs --release <r> [--countries …]`. Reads with DuckDB, one country at a time; writes files
 as design 9.2, then the index per country, then the row in state `ready`. It leaves out: other countries, confidence under 0.6, closed places,
-rows whose sources are AllThePlaces only, e-mail addresses. Started again after a crash it skips squares whose file has the right length and hash.
+e-mail addresses, and every row whose dataset is not on the
+list `tools/finder/datasets.json` (name and licence of each; AllThePlaces is not on it). A dataset that is new in a release is dropped, counted and shown in the report: the import runs with nobody watching. Started again after a crash it skips squares whose file has the right length and hash.
 It never touches the active release.
 
 **Q39.203 Squares.** Web-map tiles from zoom 8, cut in four while they hold more than 5,000 places, at most zoom 14; then in parts `-1`, `-2`.
@@ -52,8 +53,8 @@ and what is not mapped is counted in the report. It is exported as data for TLFK
 (partial unique index). Activating makes the one before `old`; files older than that are removed by the import's `--clean`.
 
 **Q39.206 Reading.** `packages/server/src/finder/catalogue/`: `CatalogueReader` of design 9.2 and `readShared(key)` in the object store adapter,
-which refuses every key that does not start with `p/finder/`. A file is at most 4 MiB unpacked; the last 32 files stay in memory, per
-process. `page` walks the squares of the area in the order of a hash of salt and square, so that two tenants do not start with the same
+which refuses every key that does not start with `p/finder/`. A file is at most 4 MiB unpacked; the last 8 files stay in memory, per
+process (at most 32 MiB). `page` walks the squares of the area in the order of a hash of salt and square, so that two tenants do not start with the same
 places. A missing file or release: `catalogue_missing`, never a wrong answer.
 
 **Q39.207 Places by name.** A city is found in the country's index by folded name; two of the same name: the larger one, and the plan check
@@ -62,10 +63,12 @@ warns. `radiusKm` counts from the middle of the city's places.
 **Q39.208 Norway's register.** `registerFormOf(country, { name, postalCode, number })` for `NO` only, through `egress()` to `data.brreg.no`, 5 s,
 one answer or null. Other countries: null. Licence NLOD 2.0, credit in the notice.
 
-**Q39.209 Staff.** `admin.finder.catalogue.list` (`advertising.read`), `.activate` (`advertising.manage`): releases, counts per country, days.
+**Q39.209 Staff, and the platform's record.** `admin.finder.catalogue.list` (`advertising.read`), `.activate` (`advertising.manage`): releases, counts per country, days. Migration 3901,
+`platform.finder_changes` (design 8), with `noteFinderChange({ kind, subject, before, after, reason, by })` in the transaction of the change, and `undoFinderChange(id)`: a kind registers how it is undone; `changed_since`
+when the present value is not `after`. Procedures `changes.list`, `changes.undo` (needs the permission of the change itself). Activating a catalogue is its first kind; TLFG and TLFM add theirs.
 
 **Q39.210 Workflow and notice.** `.github/workflows/finder-catalogue.yml`: by hand and monthly, does nothing without the bucket's secrets.
-`THIRD_PARTY.md` and the credit "Overture Maps Foundation, overturemaps.org" with the licence texts.
+`THIRD_PARTY.md` and the credits "Overture Maps Foundation, overturemaps.org" and Brreg with the licence texts.
 
 ## KPIs of this track
 
@@ -102,7 +105,7 @@ None.
 ## Step outline
 
 "Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
-database, on concurrency, or after one failure. Reviews: Opus high. No Fable step: public data, no tenant in it.
+database, on concurrency, or after one failure. Reviews: Opus high. Fable: S07 once, before the merge: the file store so far reads only tenants' files; opening it to a key without a tenant is a change to tenant isolation (COORDINATION section 13, point 1).
 
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -111,8 +114,8 @@ database, on concurrency, or after one failure. Reviews: Opus high. No Fable ste
 | TLFCS03 | An invented catalogue for tests | test | 20,000 places in five countries, seeded; used by all later tracks | Sonnet medium | Opus high | Q39.202 |
 | TLFCS04 | Squares and packing | build | `tools/finder/squares.mjs`; same bytes twice | Opus high | Opus high | Q39.203 |
 | TLFCS05 | The import, with crashes | build | `places-import.mjs`; killed at 20 points | Opus high | Opus high | Q39.202 |
-| TLFCS06 | Migration 3900 and functions | build | table, functions, grants, one active | Opus high | Opus high | Q39.205 |
-| TLFCS07 | Shared reading in the file store | build | `readShared`; refuses every tenant key | Opus high | Opus high | Q39.206 |
+| TLFCS06 | Migrations 3900, 3901, functions, the platform's record | build | tables, functions, grants, one active; undo | Opus high | Opus high | Q39.205, Q39.209 |
+| TLFCS07 | Shared reading in the file store | build | `readShared`; refuses every key of a tenant, in every spelling (`..`, encoded, double slashes) | Opus high | **Fable high** | Q39.206 |
 | TLFCS08 | Search: count and page | build | `catalogue/reader.ts`, places by name | Opus high | Opus high | Q39.206, Q39.207 |
 | TLFCS09 | Norway's register | build | `catalogue/register.ts` with the fake gate | Sonnet medium | Opus high | Q39.208 |
 | TLFCS10 | Staff procedures, workflow, notices | build | two procedures with permission cases; workflow; `THIRD_PARTY.md` | Sonnet medium | Opus high | Q39.209, Q39.210 |

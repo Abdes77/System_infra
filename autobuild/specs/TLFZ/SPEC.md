@@ -2,7 +2,7 @@
 
 Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
 this spec and, of `docs/design/part-39.md`, only: 2, 4, 9.7 (`overview`, `mailboxes.list`), 10, 14, 16. Where this spec and section 9 of the design disagree,
-section 9 wins. Branch `claude/final-build-tlfz`. Needs: TLFN, TLFL, TLFP. Step ids `TLFZS01` and on.
+section 9 wins. Branch `claude/final-build-tlfz`. Needs: TLFN, TLFL, TLFP, TADP. Step ids `TLFZS01` and on.
 
 Rules quoted from other documents, so that you need not open them:
 
@@ -30,17 +30,17 @@ Rules quoted from other documents, so that you need not open them:
 3955; counts and money only, no business's name). `mailboxes.list`: returned and stopped shares.
 
 **Q39.1202 From order to customer.** One test through all parts with the stand-ins: a budget is set and paid; share granted; advertising takes the rest on the simulated platform; plan; 200 prospects; letters at an invented mail server; answers, returns, stops, a won sale;
-month end; stop; refund. At the end every euro is in one place: advertising, lead finding, refund or fee.
+month end with a raise of the share (with TADP the watchdog pauses nothing); stop; refund. At the end every euro is in one place: advertising, lead finding, refund or fee.
 
 **Q39.1203 Two ways to pay**: the same with only connected advertising accounts, and with none at all (share 100 %).
 
-**Q39.1204 Scale.** KLF9 and KLF10. If other tenants' jobs wait longer than the target of `kpi:jobs`, an own queue is added.
+**Q39.1204 Scale.** KLF9 and KLF10, with the seconds that TLFW and TLFE measured for the AI; AI calls a second are a reading of their own, beside the provider's limit. If other tenants' jobs wait longer than the target of `kpi:jobs`, an own queue is added.
 
 **Q39.1205 Switching off.** KLF12 over everything: tenant, channel, country, all; with work at every step.
 
-**Q39.1206 Law list.** A page of `docs/` made from `LAW` for the lawyer: rows, sources, days, the letter in five languages, the stop page.
+**Q39.1206 Law list.** A page of `docs/` made from `LAW` for the lawyer: rows, sources, days, the ten questions of design 6.4, the letter in five languages, the stop page.
 
-**Q39.1207 Owner's list and screens.** 39-1 to 39-8 in `docs/HUMAN_TODO.md`; design section 16 in `autobuild/UI_DEFERRED.md`; the runbook: a mailbox is blocked, a business complains, the catalogue is bad, everything must stop.
+**Q39.1207 Owner's list and screens.** 39-1 to 39-8 in `docs/HUMAN_TODO.md`; design section 16 in `autobuild/UI_DEFERRED.md`; the runbook: a mailbox is blocked, a business complains, the catalogue is bad, everything must stop, `FINDER_KNOWN_SECRET` is lost or wrong.
 
 ## KPIs of this track
 
