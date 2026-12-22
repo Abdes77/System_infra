@@ -42,6 +42,8 @@ const TAGS = new Set(
 export async function kindOf(bytes: Uint8Array, hint?: 'text' | 'html' | 'eml'): Promise<Kind> {
   // First, because `file-type` takes some of the marks for sound.
   const mark = markOf(bytes);
+  // A program that takes a PDF for a text sets a mark in front of it; readers open it all the same.
+  if (mark === 'utf-8' && startsWith(bytes.subarray(3), '%PDF-')) return { format: 'pdf' };
   if (mark === null) {
     const known = BINARY[(await fileTypeFromBuffer(bytes))?.ext ?? ''];
     // `file-type` looks at the first three letters only, and "GIFT CARDS" is a text.

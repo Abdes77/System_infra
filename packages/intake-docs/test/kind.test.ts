@@ -43,6 +43,11 @@ const UNKNOWN = { code: 'unknown_format' };
 describe('the kind of a document', () => {
   it.each<[string, Uint8Array, object]>([
     ['PDF', madeUp('.pdf'), format('pdf')],
+    [
+      'PDF after a byte order mark',
+      Uint8Array.of(0xef, 0xbb, 0xbf, ...madeUp('.pdf')),
+      format('pdf'),
+    ],
     ['Word', madeUp('.docx'), format('docx')],
     ['a small Word file', office('wordprocessingml.document', 'word/document.xml'), format('docx')],
     ['JPEG', madeUp('.jpg'), format('image')],
@@ -72,6 +77,7 @@ describe('the kind of a document', () => {
     ['<?xml version="1.0" encoding="utf-8"?>\n<html lang="en"></html>', 'html'],
     ['<?xml version="1.0"?>\n<prices></prices>', 'text'],
     ['<kim@example.com> wrote', 'text'],
+    ['\ufeff%PDF is a kind of file', 'text'],
     ['<name> goes here', 'text'],
     ['2 < 3 <p>', 'text'],
     ['From: Kim <kim@example.com>\r\nSubject: Hose\r\n\r\nHello', 'eml'],
