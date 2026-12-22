@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
+    "detail": "2709 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -193,5 +193,17 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KTIMPFB1": {
+    "value": 0,
+    "target": "0 requests to a host not allowed over 500 generated addresses",
+    "pass": true,
+    "detail": "the test asserts 0 lookups and 0 connections for every refused address; 105 tests passed"
+  },
+  "KTIMPFB2": {
+    "value": 0,
+    "target": "0 states after a cut that break Q40.556",
+    "pass": true,
+    "detail": "cut at every step of keepBytes, scanKept, dropKept, releaseForAttach, takeBack; 251 tests passed"
   }
 }
