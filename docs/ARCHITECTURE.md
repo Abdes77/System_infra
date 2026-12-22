@@ -258,6 +258,19 @@ Track T19A (part 19): six platform tables (migration `1900_scripts.sql`): `platf
 "Staff scripts" says what each holds. Migrations `1901_script_api.sql` (two functions of `platform_api`) and
 `tenant/1910_script_invocations.sql` (`tenant.script_invocations`) go with them.
 
+Rollouts and change sets (track T11E): four platform tables (migration `1115_rollouts.sql`), all
+written by the staff side as `erp_admin`, none a tenant table. `platform.rollouts` (one row per
+rollout of a published template version: `template_id`, `target_version`, `state`, `selector`,
+`wave_sizes`, `observe_minutes`, `max_failures`, `error_threshold`, `current_wave`,
+`wave_done_at`, `pause_reason`, `note`, `cursor`, `created_by`, the times and `lease_until`; a
+partial unique index `rollouts_open_template_idx` allows one open rollout per template),
+`platform.rollout_targets` (key (`rollout_id`, `tenant_id`): `wave`, `state`, `from_version`,
+`summary`, `issues`, `error_code`, `error_message`, `config_version`, `errors_at_apply`,
+`planned_at`, `applied_at`; no foreign key to the tenant, so a deleted tenant's row stays as
+history, and `RESTORE_OUTSIDE` marks the table `keep`), `platform.change_sets` (`name`, `ops`) and
+`platform.change_set_runs` (key (`change_set_id`, `template_id`): `state`, `version`, `code`,
+`issues`, `applied_by`, `applied_at`).
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
 The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
@@ -1890,6 +1903,13 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   one tenant's failure does not stop the others; rolling it back is an ordinary rollback.
   (Part 4: `planUpgrade(current, target, choices?)` merges a patch inside an object, with units
   and staff choices: section "Part 4 (track T04): one app per role".)
+- **How a template change reaches tenants** (track T11E): a change is made as a new published
+  template version, either with the template editor or with a change set, which applies one list
+  of draft operations to several templates and publishes a version of each. A rollout then moves
+  the tenants pinned to the template to that version in waves, calling `applyUpgrade` for one
+  tenant at a time, and stops itself when a wave goes wrong. The procedures `upgrades.*` stay for
+  one-off upgrades of up to 100 tenants. Both are described in "Rollouts in waves and change sets
+  (track T11E)" at the end of this file.
 - **Formats.** `migrateConfigDoc` runs on every read. Every published `schemaVersion` keeps
   fixtures under `packages/config/fixtures/v<n>/`, and the fixture suite opens all of them.
   (Format 2 since part 4, `fixtures/v2/`: section "Part 4 (track T04): one app per role".)
@@ -2191,6 +2211,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
+| `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
@@ -2513,6 +2534,9 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
+| `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
+| `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
+| `changeSets.create`, `apply` (track T11E) | `templates.write` |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -2584,6 +2608,14 @@ by `owner` and `support`) and `jobs.manage` (held by `owner` only) join the thir
 - **Templates and upgrades**: the template store of `server-admin/src/config/`; `upgrades.plan`
   writes nothing, `apply` runs `applyUpgrade` per tenant, `rollback` undoes only the newest
   upgrade of one tenant.
+- **Rollouts and change sets** (track T11E): fourteen procedures (`rollouts.*`, nine;
+  `changeSets.*`, five), all with the feature `admin.core`; no feature key and no staff permission
+  was added, so `owner` holds all fourteen and `support` only the three change set reads. The six
+  reads (`rollouts.list`, `rollouts.get`, `rollouts.targets`, `changeSets.list`,
+  `changeSets.get`, `changeSets.preview`) are in `READ_ONLY_PROCEDURES`; each of the eight writes
+  leaves one staff audit row with target `rollout:<id>` or `changeSet:<id>` (the two creates name
+  the new row, and `targetOf` looks at `rolloutId` and `changeSetId` first, so a rollback naming
+  `tenantIds` is still `rollout:<id>`).
 - **Tenant configuration**: the tenant `builder` handlers of `@erp/server`, called for the chosen
   tenant with a staff actor and nobody's access (no role, so no record type and no right).
 - **Overrides**: plan, single feature (never `admin.core`) and limit overrides and the grace
@@ -3129,6 +3161,7 @@ built", and `pnpm accept:run` uses the same rule.
 | KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
 | KJ1 to KJ3 | `pnpm kpi:jobs` (`tools/kpi/jobs.mjs`, T02AS18) | on database `erp_jobs_kpi` (target `jobs`) with real worker processes (`tools/kpi/jobs-worker.ts`): KJ1 `{ lost, twice }` over 2,000 events of 20 tenants with two probe jobs each and five SIGKILLs of the working worker; KJ2 p95 seconds from commit to handler start over 500 events; KJ3 p95 seconds of another tenant's 100 `automation` jobs while one tenant has 2,000 queued. Explicit targets, not in `targets` of `tools/kpi/lib.mjs`; `--gate` exits 1 on a miss |
 | KI1, KI2 | `pnpm kpi:device` (`--gate` exits 1 on a miss) | track T13A: KI1 is the warm p95 of a start from the copy and the ratio of warm to cold median (`e2e/perf/warm-start.spec.ts`, production build); KI2 is the p95 of `device.open` for 1,000 ids over 10 types (`packages/server/test/device/open-timing.ts`); KI3 is the count of device browser tests that pass, written to the log by the acceptance step |
+| KF3 (track T11E) | `pnpm kpi:rollout` (`--gate` exits 1 on a miss) | a rollout over 1,000 tenants on `erp_perf` (`tools/kpi/rollout.mjs`, `tools/perf/rollout-run.ts`; the fleet is `pnpm perf:fleet-seed --template kf3_rollout@<n>`, pinned to the KPI's own template) through `runRolloutTick` with `observeMinutes` 0 and a real failure planted in wave 2: the value is the number of broken conditions (target 0: no target lost, none applied twice as read from the tenants' configuration versions, paused before wave 3, `done` after the resume); the durations are recorded; the rollout and the fleet are removed afterwards, the template stays. `KF3_STEP` labels the KPI_LOG row; like KF1 it has its own target and is not in `targets` of `tools/kpi/lib.mjs` |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
@@ -6706,6 +6739,8 @@ host. The address is derived, never stored. `portalDomainProblem()` (production 
 value that is not a hostname, equals or lies under `APP_DOMAIN` without lying under the tenant domain,
 or has `APP_DOMAIN` or the tenant domain under it. Custom portal domains are T20E.
 
+Custom portal domains, a tenant's own hostname for its portal, are described in "Custom portal domains (track T20E)" below.
+
 **The gate** (`portalStateStage`, `portal/state.ts`). Unknown host, tenant not `active`, no feature
 `portal`, no `portal_settings` row or not enabled: `404 NOT_FOUND` on every route, sign-in included.
 Billing stage `shut`: `402 TENANT_LOCKED` on every route except `GET /api/portal/bootstrap`, which
@@ -6763,6 +6798,81 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 **What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
 `permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
+
+## Custom portal domains (track T20E)
+
+Facts from the code, the step reports and the T20ES DECISIONS lines (design: `docs/design/part-20.md`
+sections 2.23, 3.3 and 4; where they differ the code wins). A tenant with the feature `portal.domains`
+reaches its portal on a hostname of its own, besides the default `<workspace>.<PORTAL_DOMAIN>`. The
+page for it is deferred (`autobuild/UI_DEFERRED.md`, row T20E); the procedures work.
+
+**Table and functions.** Migration `packages/db/migrations/platform/2002_portal_domains.sql` adds
+`platform.portal_domains` (hostname is the primary key; tenant, DNS record, state, requested, checked and
+failing-since times) and six definer functions `platform_api.portal_domain_resolve`, `_request`,
+`_activate`, `_check_record`, `_deactivate` and `_due`, each with a fixed `search_path` ending in `pg_temp`,
+qualified types, granted by name to both app roles (lines in the frozen `client-role.allow.json`). It also
+re-creates `domain_request` (same signature) so that a hostname held by either table is `HOSTNAME_TAKEN`.
+**One hostname, one table:** `domain_request` and `portal_domain_request` take the same transaction lock
+(`pg_advisory_xact_lock(hashtextextended('platform.hostname:' || hostname, 0))`) before they read either
+table, so two requests for one name cannot both commit; migration `2003_portal_domains_provision_lock.sql`
+(T20ES04) makes `provision_tenant` take that lock and refuse a portal name (`SUBDOMAIN_TAKEN`); since the
+merge of main, `2004_portal_domains_provision_merge.sql` holds the one current body (T06B's trial rules of
+`0643` plus that lock), so the order the migrator applied 0643 and 2003 in does not matter. A name at or
+under the parent of any tenant's subdomain row is `RESERVED_HOSTNAME` (compared without LIKE); the procedures
+also refuse names at or under `APP_DOMAIN`, `TENANT_DOMAIN` and `PORTAL_DOMAIN` before the platform is asked.
+The name `portal` is a reserved subdomain. Error codes are the code's (`HOSTNAME_TAKEN`, `INVALID_HOSTNAME`,
+`RESERVED_HOSTNAME`, `TOO_MANY_DOMAINS`, `DOMAIN_NOT_FOUND`).
+
+**The custom path of `resolvePortalHost`.** A host without a portal label is looked up with
+`portal_domain_resolve` (active names of active or closed tenants only; the preview name is never read on it).
+Without a database call it refuses a name that is no hostname, lies at or under the portal, tenant or app
+domain, or is a platform host. Found rows are cached 30 s **per process** (`portalDomainResolver`, a
+`ttlCache` of `RUNTIME_TTL_MS`; a null is never cached). `dropPortalDomain(hostname)` forgets a name in the
+process that removes it; other processes keep it at most 30 s, during which every old cookie of the name is
+refused because its session rows are already gone. `portalStateStage` answers 404 on every route of a custom
+name when the tenant's features lack `portal.domains`.
+
+**Host-bound session** (tenancy §6.7). `readPortalSession(db, token, host?)` adds `and s.host = $3`; the
+request path, the sign-out route and the test sign-in pass `sessionHostOf(url)`, the form the row was written
+with, so a cookie of the default host is refused on a custom name and the reverse.
+
+**The hosting project.** The portal's names live on their own hosting project, `HOSTING_PORTAL_PROJECT_ID`
+(never a fallback to `HOSTING_PROJECT_ID`); the adapter (`adapters/hosting.ts`) takes a project argument.
+The hosting mock keeps one set of names per project and refuses a name the other holds (the provider's 409,
+`HostingConflictError`). The unavailable rule: the portal project is unavailable while the variable is unset
+(blank counts as unset) and production applies or `HOSTING_API_TOKEN` is set; every call then throws
+`HostingUnavailableError`, `portalDomains.request` and `.verify` answer `NOT_FOUND`, `.list` shows pending
+rows with `record: null`, and the job records nothing.
+
+**Procedures.** `portalDomains.list`, `.request`, `.verify` and `.remove` (`packages/server/src/procedures/portal-domains.ts`),
+feature `portal.domains` (new key, starts off), grant `customize`. The workspace's and the portal's names share
+one implementation, `packages/server/src/custom-domains.ts`, driven by a `DomainSurface` (`WORKSPACE_DOMAINS`,
+`PORTAL_DOMAINS`). Audit actions `portal.domain.request`, `.activate`, `.removed`, `.expire`, `.warn`,
+`.deactivate` (object kind `portal_domain`).
+
+**Sessions end with the name.** Removal (platform row first, drop from this process's cache, then one
+`commitChange` `portal.domain.removed` deleting the tenant's `portal_sessions` with `host` = the name), expiry
+and the 48-hour deactivation (`endPortalSessions`, reason `expired` or `deactivated`) all end them; every
+activation deletes the sessions left on the name in its own `commitChange` (detail `sessionsEnded`).
+
+**The job.** `domain-recheck` has a portal path beside the workspace path (`DomainJobPath`), run after it with
+its own count of 5 names per call. Only tenants whose runtime features hold `portal.domains` are asked for
+`portal_domain_due`; a tenant without the key keeps its rows untouched until it has the key again. Rules as
+for workspaces: a pending name expires after 7 days, an active name is checked hourly, a failure of 60 minutes
+or more is warned, 48 hours of failing deactivates it; an error of the hosting records nothing. The warnings
+reuse the topics `domains.expired`, `domains.failing`, `domains.deactivated` with `scope: 'portal'` and the
+same three outbox handlers; the email says "portal address" (`portalDomain*` texts of `en.json`). A handler
+throws on any other scope.
+
+**Tenant deletion and export.** The export lists `platform/portal_domains.jsonl` (`PLATFORM_TABLES`);
+deletion removes the tenant's rows before `platform.tenants`; a restore keeps the table (`RESTORE_OUTSIDE`,
+as `tenant_domains`: DNS and hosting are outside facts).
+
+**Isolation.** `packages/server/test/isolation/portal-domains.test.ts` (K1) covers B against A's names, the
+six functions as `erp_client`, host-bound sessions, session removal, the reserved name and the provisioning
+race; the threat model rows PD-1 to PD-9 (`docs/THREAT_MODEL.md`) name the residual risks, among them the
+per-process cache (PD-6).
+
 ## CRM depth: quotes and interactions (track T10D)
 
 Track T10D added three record types, their role rules and one print template to the CRM template
@@ -7065,6 +7175,136 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `limits/tenant-work.ts`, shared with `middleware/rpc.ts`). The portal has no request bucket and
   no front door yet: `rate.tenant` and `rate.portal` on the portal come with track T20C (design
   part 20, 2.18).
+
+## Rollouts in waves and change sets (track T11E)
+
+Track T11E (`docs/design/part-11.md` 2.9, 2.23 and 2.24, decision 009, "Bulk rollout") adds two
+staff tools: a change set writes one change once for several templates, and a rollout moves the
+tenants pinned to a template to a new version in waves. The code is staff only:
+`packages/server-admin/src/fleet/rollouts/`, `config/change-sets.ts`, `procedures/rollouts.ts` and
+`procedures/change-sets.ts`. Tenants get the change through the same `applyUpgrade` as before
+(configuration §10.7, unchanged, one tenant per call). The tables are in section 3, the
+procedures and permissions in section 13.
+
+**The tick.** A rollout moves only when `runRolloutTick(options)` (`fleet/rollouts/tick.ts`) runs.
+Two callers:
+
+- The admin cron route (`GET` or `POST /api/internal/cron`), after the drain and the fleet tick,
+  with `rolloutCronBudgetMs`: what is left of its 20 s, at most `ROLLOUT_CRON_BUDGET_MS` (8 s).
+  The route now answers `{ drain, fleet, rollouts }` (`rollouts` is null when the tick is switched
+  off through the seam `AdminDeps.rolloutTick` or threw), which replaces the answers written in
+  sections 13 and "The fleet tick, health and alerts". It does not read `FLEET_TICKS`.
+- The staff worker, a second loop of `startFleetTicks`: every 30 s
+  (`ROLLOUT_WORKER_EVERY_MS`) with 20 s (`ROLLOUT_WORKER_BUDGET_MS`). `FLEET_TICKS=off` keeps both
+  loops off, and `withFleetTicks` stops the worker and both loops with one handle.
+
+A tick first claims the rule slot of the alert `rollout_paused` (once a minute), then takes each
+rollout with work, oldest first: `planning` and `running` ones, and `paused` or `cancelled` ones
+that still hold an `applying` target. No rollout is leased and no planning page or apply batch
+starts with less than `ROLLOUT_MIN_LEFT_MS` (5 s) left, so a cron call whose drain and fleet tick
+used most of the time does no rollout work and the next call or the worker goes on. A unit that
+throws is reported by a code, and the tick goes on. The tick never throws and uses no session
+advisory lock.
+
+**Applied at most once.** Two guards. The lease: one `update … returning` sets
+`lease_until = now + budget + 60 s` and the holder in `cursor.holder`; a held lease is skipped,
+never waited for; a lapsed one is taken over, and every write of a unit checks the holder, so the
+old holder then writes nothing. The recheck: every `applying` target left by a cut-off tick, and
+every apply that did not answer `ok`, is compared with the tenant's own configuration
+(`upgradeWrittenOf`: a version of source `upgrade` that pins the template at the target version
+and was created after the target was planned, or published pins at the target or later). An
+upgrade already written makes the target `applied`; otherwise it goes back to `planned`, or to
+`failed` after a refused apply. `commitVersion` refuses a stale expected version, so two writers
+never both upgrade a tenant.
+
+**Creating and planning.** `createRollout` checks the input ranges and that the version is a
+published version of the template, and inserts a rollout in state `planning`; a second open one
+for the same template is refused (`rollout_open`). The defaults are waves of 10, 50 and 250 then
+the rest, 30 minutes of watching, 0 failures allowed and an error threshold of 5.
+`planRolloutPage` then plans up to 50 tenants a page, four at a time. Candidates are active
+tenants that match the selector (`planKeys`, `regions`, `tenantIds`, `excludeTenantIds`) and whose
+`tenant_health.pins` name the template below the target version (a tenant without a snapshot is
+read directly; a snapshot is up to 15 minutes old, so a tenant whose pins changed just before can
+be left out). Each candidate is read and planned with `planTenantUpgrade`
+(`config/upgrade.ts`, the read half shared with `applyUpgrade` and `upgrades.plan`). Nothing is
+written to a tenant. The outcomes:
+
+- `planned`: the pinned version and the counts `{ added, changed, removed, kept, merged }`;
+- `blocked`: the plan or workflow issues `applyUpgrade` would refuse the tenant with, or an error
+  code; it is never applied;
+- `skipped`: `at_target`, or `not_active` (closed meanwhile);
+- no row at all for a tenant that does not pin the template.
+
+When no candidate is left the waves are assigned by tenant id: tenant number one (the tenant with
+the feature `staff`) is wave 0 alone, then the wave sizes in order, and the rest in one last wave.
+The rollout becomes `ready`, or `empty` when nothing was planned.
+
+**States.** `planning` → `ready` or `empty`; `ready` → `running` (`rollouts.start`); `running` ⇄
+`paused` (`rollouts.pause` or the gate; `rollouts.resume`); `running` → `done` after the last
+wave's gate; any open state (`planning`, `ready`, `running`, `paused`) → `cancelled`. Each change
+is one conditional update, so of two calls at once one wins and the other answers `CONFLICT`
+(`not_ready`, `not_running`, `not_paused`, `not_open`). The target states are `pending`,
+`planned`, `blocked`, `skipped`, `applying`, `applied`, `failed` and `rolled_back`. A rollout
+cannot be edited: cancel it and make another.
+
+**Applying a wave.** A `running` rollout takes up to four `planned` targets of its current wave at
+a time, marks them `applying` and applies each as the staff member who started or last resumed it.
+Before each batch the rollout is read again, so a pause or a cancel takes effect before the next
+batch and a batch in flight finishes.
+
+**The gate.** When a wave has no `planned` or `applying` target left, its end is recorded, and
+`observeMinutes` later `gateOf` (`fleet/rollouts/gate.ts`, reads only) judges it. It has three
+reasons:
+
+- `wave_failures`: more targets of the wave `failed` than `maxFailures`;
+- `job_failures`: an upgraded tenant of the wave has an open job failure newer than its upgrade
+  (`failures.openCountsSince` of `@erp/db/queue`, one query per tenant database); without the
+  dispatch URL this reason is not checked, and the stored gate says so in `unchecked`;
+- `errors`: an upgraded tenant's `api_errors` (`platform.usage_daily`) from its upgrade day on,
+  less those it had at the upgrade, reach `errorThreshold`.
+
+No reason: the rollout goes on to the next wave, or is `done`. Any reason: it is `paused` with the
+first one in the order above, and the alert `rollout_paused` is raised (warning, subject
+`rollout`, emailed to `ALERT_EMAILS` like the other warnings, by the next evaluation of the rule).
+The rule is evaluated by the rollout tick and not by the fleet tick's `FLEET_RULES`; it resolves
+the alert once the rollout is resumed or cancelled. It matches on `pause_reason`, so a staff pause
+whose free text is exactly one of the three codes also raises it. A resume after a gate pause
+records who overrode the gate and goes on to the next wave; failed targets are not tried again.
+
+**Rollback.** `rollouts.rollback` (`rollbackRollout`, `fleet/rollouts/control.ts`) takes the
+rollout's lease and then up to 100 `applied` targets (all, one wave from 1 on, or named tenants),
+four at a time, each through `rollbackUpgrade(tenantId, actor, { expectVersion })`
+(`config/upgrade.ts`, the rule that `upgrades.rollback` uses too): the newest configuration version
+must still be the one the rollout wrote, the tenant's workflow checks must pass, and a new version
+copies the one before. A success is `rolled_back`; a refusal is listed with its code and changes
+nothing; `left` counts the applied targets not taken. It is refused while the rollout is `running`
+(`rollout_running`) or held by another call or tick (`rollout_busy`), and it does not change the
+rollout's state.
+
+**Change sets** (`config/change-sets.ts`). `createChangeSet` checks every operation against
+`draftOpSchema` before anything is stored (1 to 200 operations; an operation with a field the
+schema does not know is refused, not stored without it; through the staff API the contract's input
+schema has already dropped such a field). `previewChangeSet` (1 to 50 templates) applies the
+operations to a copy of each newest published document and answers the template store's issues,
+`draftOpen` and the counts, writing nothing. `applyChangeSet` runs per template in one transaction
+`saveTemplateDraft` then `publishTemplateVersion`, so a failing template keeps no partial draft.
+A template with an open draft is `skipped` (`draft_open`), one already applied `skipped`
+(`already_applied`); a refused one is `failed` with its issues and can be applied again. An
+`applied` run is never overwritten. Applying publishes versions; no tenant changes until a rollout
+or an upgrade.
+
+**What the screens will call (deferred).** `rollouts.create`, `list`, `get` (counts by state and
+waves with their gate results), `targets` (by state and wave, keyset by tenant id, with the
+tenant's `name` and `subdomain`, null for a deleted tenant), `start`, `pause`, `resume`, `cancel`,
+`rollback`, and `changeSets.create`, `list`, `get` (with its runs), `preview`, `apply`, beside
+`templates.list` and `templates.versions`. Lists take `limit` 1 to 100 (default 50) and a cursor.
+The screens are listed in `autobuild/UI_DEFERRED.md`.
+
+**Tests and numbers.** K1 has eight `rollouts:` cases
+(`packages/server/test/isolation/rollouts.test.ts`), K2 the staff rows of the fourteen procedures;
+`packages/server-admin/test/rollouts/stack.slow.test.ts` runs a change set, two rollouts, a pause,
+a resume and a rollback through the cron route; KF3 (section 17) read 0 broken conditions at 1,000
+tenants; see `docs/BUILD_REPORT.md`, "Final build, track T11E".
 
 ## Legal entities, currencies and rates (track T14E)
 

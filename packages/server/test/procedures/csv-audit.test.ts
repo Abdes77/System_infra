@@ -5,7 +5,7 @@
 // truncated export says so. The truncation needs more than `EXPORT_MAX_ROWS` rows: a seam of the
 // record store answers pages of made-up rows for one export instead of seeding 50,001 records.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as RecordsModule from '@erp/records';
 import type { ListQuery, RecordRow } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -101,6 +101,8 @@ const setDealCount = (count: number | null) =>
 
 beforeAll(async () => {
   ws = await crmWorkspace();
+  // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
+  await grantTenantFeature(ws.tenantId, 'records.csv');
   for (const name of ['one', 'two', 'three']) {
     const res = await as(ws.members.admin).call('records.create', {
       typeId: DEAL,
