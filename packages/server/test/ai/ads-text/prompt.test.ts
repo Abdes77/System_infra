@@ -1,6 +1,6 @@
 // The first request of the AI task `ads.text` (TADWS08; Q41.311): one fixed system text, the limits
 // as `lengthRules` gives them, and the brief as data that cannot close its marker. No model is asked.
-import { type AdsPlatform, lengthRules, type TextKind } from '@erp/ads-text';
+import { type AdsPlatform, checkAdText, lengthRules, type TextKind } from '@erp/ads-text';
 import { FEATURES } from '@erp/config';
 import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
@@ -142,6 +142,10 @@ describe('the system text', () => {
     ['numbers need a claim', /every number, in digits or words/u],
     ['prices need a claim', /every price or word of a bargain/u],
     ['superlatives need a claim', /every superlative or comparison/u],
+    ['a listed word fails in every sense', /looks for the words, not for what you mean by them/u],
+    ['a comparison with a thing fails too', /"better than" \(whatever you compare with/u],
+    ['words of a loan fail without a figure', /These words fail without a figure too/u],
+    ['the last look is word by word', /word by word and not by its sense/u],
     ['no other brands', /Names of facts\.otherBrands/u],
     ['no platform names', /Names of platforms, apps and websites/u],
     ['no addresses and phone numbers', /Phone numbers, web addresses/u],
@@ -153,6 +157,37 @@ describe('the system text', () => {
     ['inside the limits with room', /comfortably inside/u],
   ])('says: %s', (_, sentence) => {
     expect(ADS_TEXT_SYSTEM).toMatch(sentence);
+  });
+
+  /** The codes of the errors on one line of a Meta ad about nothing proven. */
+  const codesOf = (line: string, language = 'en', categories: 'credit'[] = []) =>
+    checkAdText({
+      platform: 'meta',
+      textKind: 'feed',
+      language,
+      categories,
+      text: adText({ headlines: ['Visit us'], primaryTexts: [line], businessName: 'Quillmar' }),
+      facts: { proven: [], brands: [], otherBrands: [] },
+    }).flatMap(({ code, field, severity }) =>
+      severity === 'error' && field === 'primaryTexts' ? [code] : [],
+    );
+
+  it.each([
+    ['zero stress', 'number_unproven', 'en'],
+    ['four-cheese pizza', 'number_unproven', 'en'],
+    ['cuatro quesos', 'number_unproven', 'es'],
+    ['look your best', 'superlative_unproven', 'en'],
+    ['top floor', 'superlative_unproven', 'en'],
+    ['on top', 'superlative_unproven', 'en'],
+  ])('is right that "%s" is refused in its harmless sense', (words, code, language) => {
+    expect(ADS_TEXT_SYSTEM).toContain(`"${words}"`);
+    expect(codesOf(words, language)).toEqual([code]);
+  });
+
+  it('offers a credit line that the checker takes', () => {
+    const line = 'Talk through a loan with us';
+    expect(ADS_TEXT_SYSTEM).toContain(`"${line}"`);
+    expect(codesOf(line, 'en', ['credit'])).toEqual([]);
   });
 
   it('avoids the four words of the check no-crm-code', () => {

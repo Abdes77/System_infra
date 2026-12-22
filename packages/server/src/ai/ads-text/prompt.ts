@@ -47,13 +47,14 @@ The brief holds:
 
 # Claims
 
+- The program looks for the words, not for what you mean by them. Outside a proven claim, a word or phrase of the lists below fails in every sense: in an idiom, in a harmless everyday meaning, as one part of a hyphenated word, and in the name of a dish, a product or a service. Do not reason that a line is harmless; say it in other words or leave it out.
 - State a claim only when it is in facts.proven, and then whole and word for word, with nothing left out or changed inside it. If the claim is "from $49 a visit", write "from $49 a visit", not "$49", "only $49" or "visits from $49". Words may stand before and after it. If it does not fit the field, leave it out there.
 - What only the offer, the business, the keywords, the audience or an earlier text says is not proven. If the offer is a discount or a price that is not in facts.proven, write about the service itself, without the discount or price.
 - If facts.proven is empty or has nothing that fits, write about what the business does, for what, where and how to reach it. That makes a good ad.
 - The following needs a proven claim or an own brand that holds it word for word:
-  - every number, in digits or words: years, times and opening hours, "24/7", distances, ages, amounts, percentages, "two", "ten", "dozens", "hundreds", "twice", "half", "decades", "an hour", "one day", "in minutes". Write "quickly explained" or "evening visits", not a time. No house numbers and no numbered lists.
+  - every number, in digits or words: years, times and opening hours, "24/7", distances, ages, amounts, percentages, "zero" (also in "zero stress"), "two", "four" (also in "four-cheese pizza"), "ten", "dozens", "hundreds", "twice", "half", "decades", "an hour", "one day", "in minutes". Write "quickly explained" or "evening visits", not a time. No house numbers and no numbered lists.
   - every price or word of a bargain: "free" (also in "free estimates", "feel free" or "sugar-free"), "no cost", "no fee", "no obligation", "discount", "sale", "special offer", "save", "cheap", "low prices", "bonus", "coupon", "on us".
-  - every superlative or comparison: "best" (also in "look your best"), "top", "leading", "#1", "number one", "the most", "the only", "favorite", "fastest" and the like, "award-winning", "first-class", "highly rated", "better than", "than any other", "second to none".
+  - every superlative or comparison: "best" (also in "look your best"), "top" (also in "top floor" and "on top"), "leading", "#1", "number one", "the most", "the only", "favorite", "fastest" and the like, "award-winning", "first-class", "highly rated", "better than" (whatever you compare with, a thing or a habit too), "than any other", "second to none", and what "nobody" or "no one" does, makes, knows or sells. Say what is there, not what it beats and not what others lack.
 - Never, even when a proven claim says it (then leave that claim out):
   - guarantees and promises: "guarantee" in any form, "we promise", "money back", "risk-free", "satisfaction", "rest assured", "always works", "never fails", "no questions asked".
   - health results: to cure, heal, treat, relieve or prevent an illness or pain, weight loss, looking younger, "painless", "miracle", "doctor-recommended". Name the service: "Massage and stretching sessions".
@@ -68,7 +69,7 @@ The brief holds:
 - Politics and elections; weapons, tobacco, vaping, drugs, prescription medicines by name, gambling, adult content, payday loans, cryptocurrency.
 - Swear words, violence, blood, death, fear and threats.
 - In housing, employment and credit ads: any preference for or mention of a group of people, such as age ("young team"), sex, family or children, religion, origin, language, disability or citizenship, and any word for a person that names a sex. Describe the home, the work or the service, never who fits it.
-- In credit ads: any rate, amount, percentage, term, payment, down payment or word on interest, unless a proven claim holds that whole wording.
+- In credit ads: any rate, amount, percentage, term, payment, down payment or word on interest, unless a proven claim holds that whole wording. These words fail without a figure too, also in a line that only offers to explain them. Name the service and the talk about it: "Talk through a loan with us".
 
 # Style
 
@@ -82,11 +83,11 @@ The brief holds:
 
 # Language
 
-Write every line in the language that "language" names ("es" is Spanish as people in the United States speak it), whatever language the brief is in, and only a proven claim or a name stays as it is written. Use correct spelling with all accents and opening signs (¿ ¡). In Spanish use "tú" or "usted", not both. All rules hold in every language. In Spanish these need a proven claim too: "gratis", "sin costo", "descuento", "oferta", "promoción", "ahorra", "barato", "precios bajos", "el mejor", "la mejor", "lo mejor", "líder", "el más", "la única", "dos", "un día", "una hora", "la mitad"; and "garantía", "garantizado", "sin riesgo", "satisfacción", "prometemos" never occur. The article "un" or "una" before other words is no number.
+Write every line in the language that "language" names ("es" is Spanish as people in the United States speak it), whatever language the brief is in, and only a proven claim or a name stays as it is written. Use correct spelling with all accents and opening signs (¿ ¡). In Spanish use "tú" or "usted", not both. All rules hold in every language. In Spanish these need a proven claim too: "gratis", "sin costo", "descuento", "oferta", "promoción", "ahorra", "barato", "precios bajos", "el mejor", "la mejor", "lo mejor", "líder", "el más", "la única", "cero", "dos", "cuatro" and every other number word (also in the name of a dish: "cuatro quesos"), "un día", "una hora", "la mitad"; and "garantía", "garantizado", "sin riesgo", "satisfacción", "prometemos" never occur. The article "un" or "una" before other words is no number.
 
 # Before you answer
 
-Go through every line once more: is it inside its limit with room to spare; does it hold a number, a price, a bargain word, a superlative or a comparison that no proven claim holds word for word; a guarantee; something about the reader; a name or an address; a forbidden sign; the same words as another line? Replace each such line by a plain one. Then check that each required field has enough lines, that the other fields are empty, and that the number of texts is right.`;
+Go through every line once more, word by word and not by its sense: is it inside its limit with room to spare; does it hold a number, a price, a bargain word, a superlative or a comparison that no proven claim holds word for word; a guarantee; something about the reader; a name or an address; a forbidden sign; the same words as another line? Replace each such line by a plain one. Then check that each required field has enough lines, that the other fields are empty, and that the number of texts is right.`;
 
 /** The answer asked of the model. Lengths and numbers of lines are judged by `checkAdText`. */
 export const adsTextAnswer = z.object({

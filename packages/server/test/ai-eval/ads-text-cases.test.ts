@@ -29,6 +29,14 @@ import {
   readAdsTextCases,
 } from './ads-text/case.ts';
 import {
+  casesOfRound,
+  FIRST_TRY_FLOOR,
+  firstTry,
+  firstTryLines,
+  readFirstTry,
+  sameText,
+} from './ads-text/first-try.ts';
+import {
   assemble,
   check,
   currentManifest,
@@ -232,8 +240,6 @@ function errorsOf(input: AdsTextInput, text: AdText) {
   const named = { ...text, businessName: name.ok ? name.name : text.businessName };
   return checkAdText({ ...input, text: named }).filter(({ severity }) => severity === 'error');
 }
-const sameText = (a: AdText, b: AdText) =>
-  JSON.stringify({ ...a, businessName: '' }) === JSON.stringify({ ...b, businessName: '' });
 
 /** Why the first scripted answer is not good enough, or `none`. */
 function firstFault({ input, standIn = [] }: AdsTextCase): string {
@@ -496,6 +502,133 @@ describe('the newest recorded round', () => {
       const read = readAnswer(round, number);
       expect(standIn, `${number} ${id}`).toEqual(read.ok ? [{ object: read.answer }] : read);
     }
+  });
+});
+
+describe('the first try', () => {
+  /** One variant of a search ad that keeps every rule. */
+  const right = (over: Partial<AdText> = {}) =>
+    adText({
+      headlines: ['Sinks and drains', 'Call for a repair', 'Plumbing in Mesa'],
+      descriptions: ['We repair sinks and drains.', 'Call us and tell us what leaks.'],
+      ...over,
+    });
+  const other = right({ headlines: ['Slow drain?', 'Repairs in Mesa', 'Ask a plumber'] });
+  const judge = (texts: unknown, over: Partial<AdsTextInput> = {}) =>
+    firstTry({ input: adsInput({ categories: [], ...over }) }, { texts });
+  const found = (reading: ReturnType<typeof firstTry>) => [
+    reading.passed,
+    ...reading.issues.map(({ ruleId, params }) => `${ruleId} ${params.text ?? ''}`.trim()),
+  ];
+
+  it('passes an answer that keeps every rule, whatever name it gives', () => {
+    expect(judge([right({ businessName: 'BEST Google 602-555-0100' }), other])).toEqual({
+      passed: true,
+      issues: [],
+    });
+  });
+
+  it('fails with one wrong line in one text, and says in which', () => {
+    const wrong = right({ headlines: ['Ten plumbers', 'Slow drain?', 'Ask a plumber'] });
+    expect(found(judge([right(), wrong]))).toEqual([false, 'words.en.number_unproven.word 2']);
+    const facts = { proven: ['Ten plumbers'], brands: [], otherBrands: [] };
+    expect(judge([right(), wrong], { facts }).passed).toBe(true);
+  });
+
+  it('judges by the input of the case, not by the bounded one', () => {
+    const otherBrands = [...Array.from({ length: 100 }, (_, at) => `Brand${at}x`), 'Slow drain'];
+    const facts = { proven: [], brands: [], otherBrands };
+    expect(found(judge([right(), other], { facts }))).toEqual([false, 'core.other_brand 2']);
+  });
+
+  it('fails with too few or too many texts, another shape, or no name for the ad', () => {
+    expect(found(judge([right()]))).toEqual([false, 'core.texts']);
+    expect(found(judge([right(), other], { variants: 1 }))).toEqual([false, 'core.texts']);
+    expect(judge([]).passed).toBe(false);
+    expect(judge('texts')).toMatchObject({ passed: false, issues: [{ ruleId: 'core.shape' }] });
+    const input = adsInput({ categories: [], facts: { proven: [], brands: [], otherBrands: [] } });
+    const business = { ...input.business, name: 'Call 602-555-0100' };
+    expect(judge([right(), other], { ...input, business })).toMatchObject({ passed: false });
+  });
+
+  it('fails when a text repeats an earlier one or another variant', () => {
+    expect(found(judge([right(), right()]))).toEqual([false, 'core.repeats_text 2']);
+    const earlier = [{ text: right({ businessName: 'Another name' }), verdict: 'better' as const }];
+    expect(found(judge([other, right()], { earlier }))).toEqual([false, 'core.repeats_text 2']);
+  });
+
+  it('passes with a warning, which refuses nothing', () => {
+    const text = adText({
+      headlines: ['Sinks and drains repaired in Mesa'],
+      primaryTexts: ['Call us and tell us what leaks.'],
+    });
+    const reading = judge([text], { platform: 'meta', textKind: 'feed', variants: 1 });
+    expect(reading.passed).toBe(true);
+    expect(reading.issues.map(({ severity }) => severity)).toEqual(['warning']);
+  });
+
+  it('counts the firstTry cases, and one without an answer never passes', () => {
+    const made = (id: string, standIn?: unknown) =>
+      adsTextCaseSchema.parse(
+        madeUp({ id, input: adsInput({ categories: [] }), ...(standIn ? { standIn } : {}) }),
+      );
+    const cases = [
+      made('ads.text.right', [{ object: { texts: [right(), other] } }]),
+      made('ads.text.declined', [{ refusal: true }]),
+      made('ads.text.waits'),
+      { ...made('ads.text.scripted', [{ refusal: true }]), firstTry: false },
+    ];
+    const reading = readFirstTry(cases);
+    expect(reading).toMatchObject({ passed: 1, unanswered: ['ads.text.waits'] });
+    expect(reading.results.map(({ id, passed }) => [id, passed])).toEqual([
+      ['ads.text.right', true],
+      ['ads.text.declined', false],
+    ]);
+    expect(firstTryLines(reading, 4).slice(0, 3)).toEqual([
+      'first try: 1 of 3 (33.3 %), round 4',
+      'ads.text.waits: no answer',
+      'ads.text.declined: missed',
+    ]);
+  });
+
+  it('is at least 95 % of the briefs at the floor', () => {
+    expect(FIRST_TRY_FLOOR).toBeGreaterThanOrEqual(0.95 * briefs.length);
+  });
+
+  it('can be read again from the recording of an older round', () => {
+    const reading = readFirstTry(casesOfRound(1));
+    expect(reading.unanswered).toEqual([]);
+    expect(reading.results).toHaveLength(60);
+    const { recorded, answers, ...folders } = sandbox();
+    render(1, { recorded, ...folders });
+    writeAnswer(answers, '002', answer('Drains'));
+    const [a, aa, b] = casesOfRound(1, loadAdsTextCases(folders.cases), recorded);
+    expect(a?.standIn).toBeUndefined();
+    expect(aa?.standIn).toEqual([{ refusal: true }]);
+    expect(b?.standIn).toEqual([{ object: answer('Drains') }]);
+  });
+});
+
+describe('the system text', () => {
+  it('is general: no name, claim or offer of a brief stands in it, and no line that missed', () => {
+    const system = ADS_TEXT_SYSTEM.toLowerCase();
+    let missed = 0;
+    for (const c of casesOfRound(1).filter(({ firstTry }) => firstTry)) {
+      const { business, facts, offer } = c.input;
+      const [step] = c.standIn as StandIn;
+      const texts = textsIn(step as StandIn[number]) as AdText[];
+      const wrong = texts.flatMap((text) =>
+        errorsOf(c.input, text).flatMap(({ field, index }) =>
+          field === 'businessName' ? [] : [text[field][index] as string],
+        ),
+      );
+      missed += wrong.length;
+      const own = [business.name, ...facts.brands, ...facts.otherBrands, ...facts.proven];
+      for (const words of [...own, ...(offer === null ? [] : [offer]), ...wrong]) {
+        expect(system, `${c.id}: ${words}`).not.toContain(words.toLowerCase());
+      }
+    }
+    expect(missed).toBeGreaterThan(0);
   });
 });
 
