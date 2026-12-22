@@ -6,7 +6,9 @@
 // (records.md §6.14), and the count of rows that would create a record, for the quota
 // `records.count`. Every write goes through the record store, so every rule of permissions.md
 // holds and every row has its audit entry. The file format is the one of `csv.ts`.
-import { ForbiddenError, ValidationError } from '@erp/db';
+// A `legalEntity` cell is a legal entity's code or id (docs/design/part-14.md 4.5):
+// `resolveEntities` turns it into the id of one of the tenant's own entities, for both imports.
+import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import {
   ConflictError,
   dropNumbered,
@@ -19,6 +21,7 @@ import {
   type TypePolicy,
   withoutNumberedRequired,
 } from '@erp/records';
+import { type LegalEntity, listEntities } from '@erp/records/entities';
 import { validateValues } from '@erp/records/model';
 
 /** The most rows and bytes one import takes. */
@@ -289,6 +292,79 @@ function parseCell(field: FieldDef, text: string): Values[string] | 'invalid' {
   }
 }
 
+// ---------- legal entities ----------
+
+/** The tenant's own legal entities, archived ones too, as an import looks its cells up. */
+export interface EntityIndex {
+  byId: ReadonlyMap<string, LegalEntity>;
+  byCode: ReadonlyMap<string, LegalEntity>;
+  /** `null` while the tenant has no default entity. */
+  defaultId: string | null;
+}
+
+const entityIndex = (entities: readonly LegalEntity[]): EntityIndex => ({
+  byId: new Map(entities.map((e) => [e.id, e])),
+  byCode: new Map(entities.map((e) => [e.code, e])),
+  defaultId: entities.find((e) => e.isDefault)?.id ?? null,
+});
+
+/**
+ * The legal entities an import needs, read once through the tenant's own handle: when the file has a
+ * `legalEntity` column the importer may write, and for a dry run also when the type has a
+ * `required` one, which the store would fill with the default entity. Else `null`, nothing read.
+ */
+export async function importEntities(
+  db: TenantDb,
+  type: RecordTypeDef,
+  columns: readonly HeaderColumn[],
+  locked: ReadonlySet<string>,
+  dryRun: boolean,
+): Promise<EntityIndex | null> {
+  const inFile = columns.some(
+    (c) => c !== null && c !== 'id' && c.field.type === 'legalEntity' && !locked.has(c.field.id),
+  );
+  const filled = dryRun && type.fields.some((f) => f.type === 'legalEntity' && f.required);
+  return inFile || filled ? entityIndex(await listEntities(db)) : null;
+}
+
+/**
+ * `row` (of `readRow`) with every `legalEntity` cell as the id of one of `entities`: a UUID
+ * is an id, anything else a code, both in any case. What names none is the cell error
+ * `unknown_entity`, the same whether another tenant has it or nobody. A cell of a field the
+ * importer may not write is left out unread (permissions.md §4.1); a blank cell stays `null`.
+ * Archived entities resolve: the store says whether one may be set.
+ */
+export function resolveEntities(
+  row: ParsedRow,
+  columns: readonly HeaderColumn[],
+  entities: EntityIndex | null,
+  locked: ReadonlySet<string>,
+  keyOf: ReadonlyMap<string, string>,
+): ParsedRow {
+  const values: Values = { ...row.values };
+  const errors = [...row.errors];
+  for (const column of columns) {
+    if (column === null || column === 'id' || column.field.type !== 'legalEntity') continue;
+    const fieldId = column.field.id;
+    if (locked.has(fieldId)) {
+      delete values[fieldId];
+      continue;
+    }
+    const text = values[fieldId];
+    if (typeof text !== 'string') continue;
+    const id = text.toLowerCase();
+    const found = UUID.test(id) ? entities?.byId.get(id) : entities?.byCode.get(text.toUpperCase());
+    if (found) values[fieldId] = found.id;
+    else {
+      delete values[fieldId];
+      errors.push({ field: keyOf.get(fieldId) ?? column.header, message: 'unknown_entity' });
+    }
+  }
+  return { id: row.id, values, errors };
+}
+
+// ---------- the write ----------
+
 /** What the store reports for a row, as import errors. */
 export function rowErrors(error: unknown, keyOf: ReadonlyMap<string, string>): Cell[] {
   if (error instanceof ValidationError) {
@@ -307,6 +383,15 @@ export function rowErrors(error: unknown, keyOf: ReadonlyMap<string, string>): C
 export interface DryRow {
   rule: TypePolicy | undefined;
   locked: ReadonlySet<string>;
+  /** What `importEntities` read, when the import needs it. */
+  entities?: EntityIndex | null | undefined;
+}
+
+/** What `dryCheck` needs to answer for `legalEntity` fields as the store does. */
+export interface DryEntities {
+  index: EntityIndex;
+  /** The values of the record an update would change. */
+  stored?: Readonly<Record<string, unknown>> | undefined;
 }
 
 /**
@@ -327,7 +412,16 @@ export async function writeRow(
   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
   const existing = mode === 'upsert' && id !== undefined ? await store.get(type.id, id) : null;
   if (options.dry) {
-    dryCheck(type, options.dry.rule, options.dry.locked, existing !== null, id, values);
+    const { rule, locked, entities } = options.dry;
+    dryCheck(
+      type,
+      rule,
+      locked,
+      existing !== null,
+      id,
+      values,
+      entities ? { index: entities, stored: existing?.values } : undefined,
+    );
   } else if (existing) {
     await store.update(type.id, existing.id, {
       expectedVersion: existing.version,
@@ -408,8 +502,11 @@ export async function rowsToCreate(
  * What a dry run can tell without writing: the permissions that do not depend on a record, and
  * the validation of the values exactly as the store applies it (locked fields dropped first, and
  * the value of a field with `autoNumber`, which the store gives and never requires of the caller:
- * records.md §6.8). Conditions on a record (own records only) are judged by the store on the real
- * run.
+ * records.md §6.8). With `entities`, the `legalEntity` fields as the store treats them too: on a
+ * create an empty `required` one gets the default entity, a locked one the store cannot give
+ * refuses the row without naming it, and an archived entity that is newly set is
+ * `archived_entity`. Conditions on a record (own records only) are judged by the store on the
+ * real run.
  */
 export function dryCheck(
   type: RecordTypeDef,
@@ -418,16 +515,39 @@ export function dryCheck(
   exists: boolean,
   id: string | undefined,
   values: Values,
+  entities?: DryEntities,
 ): void {
   const action = exists ? 'update' : 'create';
   if (rule?.[action].allow !== true) throw new ForbiddenError();
-  const open = dropNumbered(
+  const open: Record<string, unknown> = dropNumbered(
     type,
     Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f))),
   );
-  const { issues } = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
-  if (issues.length > 0) throw new ValidationError(issues);
+  const entityFields = type.fields.filter((f) => f.type === 'legalEntity');
+  if (entities && !exists) {
+    const { defaultId } = entities.index;
+    for (const field of entityFields.filter((f) => f.required)) {
+      // records.md §6.8: the store gives a locked one only from the default entity, and never
+      // to a field with a default formula.
+      if (locked.has(field.id) && (defaultId === null || field.defaultValue !== undefined)) {
+        throw new ForbiddenError();
+      }
+      if (defaultId !== null && (open[field.id] ?? null) === null) open[field.id] = defaultId;
+    }
+  }
+  const result = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
+  if (result.issues.length > 0) throw new ValidationError(result.issues);
   if (!exists && id !== undefined && !UUID.test(id)) {
     throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);
   }
+  if (!entities) return;
+  const archived = entityFields.flatMap((field) => {
+    const value = result.values[field.id];
+    if (typeof value !== 'string' || entities.stored?.[field.id] === value) return [];
+    const entity = entities.index.byId.get(value);
+    return entity && entity.archivedAt !== null
+      ? [{ path: field.id, code: 'archived_entity' }]
+      : [];
+  });
+  if (archived.length > 0) throw new ValidationError(archived);
 }

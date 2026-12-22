@@ -42,12 +42,15 @@ import {
   IMPORT_MAX_ERRORS,
   type ImportError,
   type ImportMode,
+  importEntities,
   isBlankRow,
+  lockedFields,
   mayImport,
   policyOf,
   RECORDS_IMPORT_JOB,
   readHeader,
   readRow,
+  resolveEntities,
   rowErrors,
   UUID,
   writeCommandRow,
@@ -343,6 +346,9 @@ export async function runImport(
   );
   const claimed = async (commandId: string) => (await claimedIds(ctx.db, [commandId])).size > 0;
   const keyOf = fieldKeys(type);
+  const locked = lockedFields(rule);
+  // The tenant's legal entities as they are for this slice, when the file has such a column.
+  const entities = await importEntities(ctx.db, type, columns, locked, false);
   const found: ImportError[] = [];
   let failed = 0;
   const fail = (rowNumber: number, field: string | null, message: string) => {
@@ -368,7 +374,13 @@ export async function runImport(
     if (isBlankRow(line.cells)) continue;
     // Written by an earlier run (its claim committed with the row).
     if (done.has(line.commandId)) continue;
-    const parsed = readRow(columns, line.cells, keyOf);
+    const parsed = resolveEntities(
+      readRow(columns, line.cells, keyOf),
+      columns,
+      entities,
+      locked,
+      keyOf,
+    );
     if (parsed.errors.length > 0) {
       failed += 1;
       for (const e of parsed.errors) found.push({ row: rowNumber, ...e });

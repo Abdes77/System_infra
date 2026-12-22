@@ -16,21 +16,25 @@
 // with INVALID_BATCH and stores nothing; the table itself refuses every verb (42501). The inputs
 // are in packages/server/test/isolation-inputs/money.ts. Case 10 (a world of its own, with a
 // `legalEntity` field in A, before case 9): `records.create` and `records.update` in A with B's
-// entity id are VALIDATION `unknown_entity`, the answer for a random id, and write nothing. Case 1
-// owns the codes QB? and the weekdays 75 to 100 days back: before and after, the migrator deletes
+// entity id are VALIDATION `unknown_entity`, the answer for a random id, and write nothing. Case 11
+// (same world): a CSV import in A with B's entity code or id, in the request, its dry run and the
+// job `records.import`, is the row error `unknown_entity` of a random value and writes no record.
+// Case 1 owns the codes QB? and the weekdays 75 to 100 days back: before and after, the migrator deletes
 // its codes on any day and every row on a day of its band.
 import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { type FxRateItem, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { getEntity } from '@erp/records/entities';
+import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { getEntity, listEntities } from '@erp/records/entities';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OnlineStepContext } from '../../../db/src/contract.ts';
 import { loadSteps } from '../../../db/src/online.ts';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
 import { fxAdapter } from '../../src/adapters/fx.ts';
+import { registerServerJobs } from '../../src/jobs/index.ts';
 import { fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
 import {
   clearReferenceRateCache,
@@ -42,6 +46,8 @@ import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import {
   addEntityField,
   CASE_ENTITIES,
+  companyImport,
+  ENTITY_FIELD_KEY,
   FX_BAND,
   FX_FETCH_BUDGET_MS,
   FX_STORED,
@@ -51,6 +57,7 @@ import {
   fxTableStatements,
   fxValidItem,
   shiftDay,
+  UNKNOWN_CODE,
 } from '../isolation-inputs/money.ts';
 import { fakePlatform } from '../money/fakes.ts';
 import { entitiesOf, entityAuditOf, entityOutboxOf } from '../online/support.ts';
@@ -634,6 +641,14 @@ describe('part 14: the money tables of the tenant database', () => {
   });
 });
 
+/** The tables a refused import job writes: its own row, the audit rows, events and done jobs. */
+const IMPORT_BOOKKEEPING = [
+  'tenant.audit_log',
+  'tenant.imports',
+  'tenant.jobs_done',
+  'tenant.outbox',
+];
+
 describe('part 14: the legalEntity field', () => {
   let w: World;
   /** The `legalEntity` field of A's shared type. */
@@ -641,6 +656,8 @@ describe('part 14: the legalEntity field', () => {
   /** The entities made here: one of A, one of B. */
   let ofA = '';
   let ofB = '';
+  /** The key of the name field of A's shared type, a column of case 11's files. */
+  let nameKey = '';
 
   const asA = (path: string, input?: unknown) =>
     callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, path, input);
@@ -667,13 +684,21 @@ describe('part 14: the legalEntity field', () => {
       baseVersion: Math.max(...versions.map((v) => v.version)),
       expectedRev: view.rev,
     });
-    const published = (await defaultSchemaOf(w.a.ids.tenantId)).types
-      .find((t) => t.id === w.a.ids.sharedTypeId)
-      ?.fields.find((f) => f.id === company);
-    expect(published?.type, 'the legalEntity field of A').toBe('legalEntity');
+    const fields = (await defaultSchemaOf(w.a.ids.tenantId)).types.find(
+      (t) => t.id === w.a.ids.sharedTypeId,
+    )?.fields;
+    expect(fields?.find((f) => f.id === company)?.type, 'the legalEntity field of A').toBe(
+      'legalEntity',
+    );
+    nameKey = fields?.find((f) => f.id === w.a.ids.nameFieldId)?.key ?? '';
     ofA = await makeEntity(w.a, CASE_ENTITIES.a);
     ofB = await makeEntity(w.b, CASE_ENTITIES.b);
+    await grantTenantFeature(w.a.ids.tenantId, 'records.csv');
   }, 180_000);
+  afterAll(async () => {
+    await closeJobsHarness();
+    resetJobs();
+  });
 
   /**
    * `call` with B's entity id is the refusal `unknown_entity` on the field, word for word the answer
@@ -727,6 +752,113 @@ describe('part 14: the legalEntity field', () => {
       version: w.a.ids.recordVersion + 1,
       values: { [company]: ofA },
     });
+  });
+
+  /** B's code (one A does not have) and B's id, each beside a random value of its shape. */
+  const foreignCells = async (): Promise<[string, string][]> => {
+    const codes = async (t: World['a']) => (await listEntities(t.db)).map((e) => e.code);
+    expect(await codes(w.b)).toContain(CASE_ENTITIES.b.code);
+    expect(await codes(w.a)).not.toContain(CASE_ENTITIES.b.code);
+    expect((await getEntity(w.b.db, ofB))?.archivedAt).toBeNull();
+    return [
+      [CASE_ENTITIES.b.code, UNKNOWN_CODE],
+      [ofB, newId()],
+    ];
+  };
+  const refusedRow = {
+    rows: 1,
+    created: 0,
+    updated: 0,
+    failed: 1,
+    errors: [{ row: 2, field: ENTITY_FIELD_KEY, message: 'unknown_entity' }],
+  };
+  /** The companies of A's records that case 11's file made, one entry per record. */
+  const importedInA = async () => {
+    const res = await asA('records.list', { typeId: w.a.ids.sharedTypeId, limit: 200 });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { rows, nextCursor } = res.data as {
+      rows: { id: string; values: Record<string, unknown> }[];
+      nextCursor: string | null;
+    };
+    expect(nextCursor, 'every record of the type is on this page').toBeNull();
+    return new Map(
+      rows
+        .filter((r) => r.values[w.a.ids.nameFieldId] === 'k1 company row')
+        .map((r) => [r.id, r.values[company]]),
+    );
+  };
+
+  it("part 14 case 11: records.importCsv and its dry run in A with B's entity code or id answer as for a random value and write nothing", async () => {
+    const run = async (cell: string, dryRun: boolean) => {
+      const res = await asA('records.importCsv', {
+        typeId: w.a.ids.sharedTypeId,
+        mode: 'create',
+        dryRun,
+        csv: companyImport(nameKey, cell),
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return res.data;
+    };
+    const cells = await foreignCells();
+    const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
+    for (const [foreign, random] of cells) {
+      for (const dryRun of [true, false]) {
+        const answer = await run(foreign, dryRun);
+        expect(answer).toEqual({ dryRun, ...refusedRow });
+        expect(answer).toEqual(await run(random, dryRun));
+        expect(leaksOf(answer, w.b), 'B in the answer').toEqual([]);
+      }
+    }
+    expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    // The control: A's own code writes the row.
+    const had = await importedInA();
+    expect(await run(CASE_ENTITIES.a.code, false)).toMatchObject({ created: 1, failed: 0 });
+    const made = [...(await importedInA())].filter(([id]) => !had.has(id));
+    expect(made.map(([, value]) => value)).toEqual([ofA]);
+  });
+
+  it("part 14 case 11: the job records.import in A with B's entity code or id fails the row as for a random value and writes no record", async () => {
+    resetJobs();
+    registerServerJobs();
+    const work = () => runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+    const run = async (cell: string) => {
+      const started = await asA('records.importStart', {
+        typeId: w.a.ids.sharedTypeId,
+        mode: 'create',
+        csv: companyImport(nameKey, cell),
+      });
+      expect(started.status, JSON.stringify(started.data)).toBe(200);
+      await work();
+      const { importId } = started.data as { importId: string };
+      const res = await asA('records.importStatus', { importId });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const { finishedAt, ...status } = res.data as { finishedAt: string | null };
+      expect(finishedAt).not.toBeNull();
+      return status;
+    };
+    // What earlier writes of A left queued is done first, so it is not counted below.
+    await work();
+    const cells = await foreignCells();
+    const records = await importedInA();
+    const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
+    for (const [foreign, random] of cells) {
+      const answer = await run(foreign);
+      expect(answer).toEqual({ status: 'done', done: 1, ...refusedRow });
+      expect(answer).toEqual(await run(random));
+      expect(leaksOf(answer, w.b), 'B in the answer').toEqual([]);
+    }
+    // The imports' own bookkeeping only: no record, history or counter of A.
+    expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual(
+      IMPORT_BOOKKEEPING,
+    );
+    expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    expect(await importedInA()).toEqual(records);
+    // The control: A's own code writes the row.
+    const had = await importedInA();
+    expect(await run(CASE_ENTITIES.a.code)).toMatchObject({ created: 1, failed: 0 });
+    const made = [...(await importedInA())].filter(([id]) => !had.has(id));
+    expect(made.map(([, value]) => value)).toEqual([ofA]);
   });
 });
 

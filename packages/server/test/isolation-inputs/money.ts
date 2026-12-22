@@ -12,7 +12,7 @@
 // `money-rates-fetch` with the fixture adapter: it writes only the fixture's own rates on the
 // fixture's days (five weekdays before today), which the cron route of other tests also stores,
 // and deletes nothing. Case 10: the `legalEntity` field of A's shared type and one entity per
-// tenant.
+// tenant. Case 11 imports a CSV row into that type, once per company cell.
 import { newId } from '@erp/db/id';
 import type { ProcedureInputs } from './types.ts';
 
@@ -191,3 +191,10 @@ export const CASE_ENTITIES = {
   a: { code: 'K1OWN', name: 'k1 company of A', baseCurrency: 'EUR' },
   b: { code: 'K1BONLY', name: 'k1 company of B', baseCurrency: 'EUR' },
 } as const;
+
+/** Case 11: a code no tenant of the case has, the random value beside B's code. */
+export const UNKNOWN_CODE = 'K1NONE';
+
+/** Case 11: a CSV file of one row, the name field (`nameKey`) and the company cell `cell`. */
+export const companyImport = (nameKey: string, cell: string): string =>
+  `${nameKey},${ENTITY_FIELD_KEY}\r\nk1 company row,${cell}\r\n`;
