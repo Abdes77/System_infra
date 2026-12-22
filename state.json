@@ -298,6 +298,14 @@
    "scope": "all",
    "kind": "order",
    "text": "pause the export part for now and focus on making a plan for integrations to be able to import data (owner, 21 December 2026, docs/DECISIONS.md: TINT stops where it is and TINT2 is not started; both resume only on the owner's word)"
+  },
+  {
+   "n": 6,
+   "at": "2026-12-22T16:33:49.485Z",
+   "by": "owner",
+   "scope": "a",
+   "kind": "order",
+   "text": "pause all the sessions for now until I coordinate the work between the 3 accounts working on that repo and resume with a unique plan (said in the conversation of the first account; its tracks are held so no other chain takes or rebuilds them; they resume only on the owner's word)"
   }
  ],
  "parts": {
