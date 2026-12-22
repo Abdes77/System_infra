@@ -3,7 +3,8 @@
 // follows from where it and the next one start. Every wrong input throws a `RangeError`.
 //
 // The first instant of a day is adapted from `startOfDay` of `packages/print/src/report/range.ts` (own
-// code). It is kept in memory per zone; that changes the speed, never a result.
+// code). It is kept in memory per zone, and the number of a day per text; that changes the speed, never a
+// result.
 import { isTimeZone } from '@erp/money';
 
 const DAY_MS = 86_400_000;
@@ -30,8 +31,22 @@ function lengthOfMonth(year: number, month: number): number {
   return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
 }
 
+const MAX_TEXTS = 4000;
+/** The days read so far; an account names the same few of them thousands of times. */
+const numbers = new Map<string, number>();
+
 /** Days since 1970 of a day text; null for a text that is no day. */
 function numberOf(day: string): number | null {
+  const known = numbers.get(day);
+  if (known !== undefined) return known;
+  const n = readDay(day);
+  if (n === null) return null;
+  if (numbers.size >= MAX_TEXTS) numbers.clear();
+  numbers.set(day, n);
+  return n;
+}
+
+function readDay(day: string): number | null {
   const match = typeof day === 'string' ? DAY_FORM.exec(day) : null;
   if (match === null) return null;
   const year = Number(match[1]);

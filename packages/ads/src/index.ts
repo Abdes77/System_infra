@@ -15,6 +15,7 @@ export type {
   GuardVerdict,
   WorstCase,
 } from './guard.ts';
+export { guardChanges } from './guard.ts';
 export { itemAfter } from './item.ts';
 export type { ClickIdName, Landing } from './landing.ts';
 export { landingUrl, parseLanding } from './landing.ts';
