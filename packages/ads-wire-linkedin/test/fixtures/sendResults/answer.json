@@ -1,0 +1,63 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: 201 and no body shown. The second result was refused by the wire and not sent.",
+  "ctx": {},
+  "input": {
+    "conversionId": "104012",
+    "results": [
+      {
+        "key": "res_01",
+        "kind": "qualified",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": 5000,
+        "currency": "USD",
+        "clickIds": {
+          "li_fat_id": "df5gf5-gh6t7",
+          "gclid": "not for LinkedIn"
+        },
+        "platformLeadId": "aaaabbbb-0000-cccc-1111-dddd2222eeee-5",
+        "email": " Jane@Example.com ",
+        "phone": "+16505551212",
+        "consent": "granted"
+      },
+      {
+        "key": "res_lost",
+        "kind": "lost",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 201,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": [
+      {
+        "key": "res_01",
+        "error": null
+      },
+      {
+        "key": "res_lost",
+        "error": {
+          "class": "invalid",
+          "code": "not_supported",
+          "message": "LinkedIn takes no lost results",
+          "retryAfterMs": null,
+          "field": "kind",
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Without a marker every account comes.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "cursor": null,
+    "marker": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "id": 510000001,
+          "name": "Example Roofing [ab12]",
+          "currency": "USD",
+          "type": "BUSINESS",
+          "status": "ACTIVE",
+          "servingStatuses": ["RUNNABLE"],
+          "test": false
+        },
+        {
+          "id": 510000002,
+          "name": "Example [ab12] Gutters",
+          "currency": "USD",
+          "type": "BUSINESS",
+          "status": "ACTIVE",
+          "servingStatuses": ["RUNNABLE"],
+          "test": false
+        }
+      ],
+      "metadata": {}
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "510000001",
+          "managerId": null,
+          "name": "Example Roofing [ab12]",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "usable": true,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "510000002",
+          "managerId": null,
+          "name": "Example [ab12] Gutters",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "usable": true,
+          "payable": true,
+          "cap": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

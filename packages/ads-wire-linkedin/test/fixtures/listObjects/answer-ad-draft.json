@@ -1,0 +1,59 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"The review is absent (null) when the creative is in DRAFT state.\" The page's sample of the search has no `name` either.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "metadata": {
+        "nextPageToken": "DgExampleToken_2"
+      },
+      "elements": [
+        {
+          "id": "urn:li:sponsoredCreative:120000002",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaign": "urn:li:sponsoredCampaign:140000001",
+          "intendedStatus": "DRAFT",
+          "isServing": false,
+          "isTest": false,
+          "servingHoldReasons": ["STOPPED", "CAMPAIGN_STOPPED"],
+          "content": {
+            "reference": "urn:li:share:6778045555198214144"
+          }
+        }
+      ]
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "120000002",
+          "parentId": "140000001",
+          "name": "",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": "DgExampleToken_2"
+    }
+  }
+}
