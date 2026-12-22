@@ -81,7 +81,10 @@ export interface BotReply {
   /** The decision the bot has reached so far; null for none. */
   outcome?: string | null;
   tokens?: number;
-  /** The turn's input and output tokens, with what the provider's cache read and wrote. */
+  /**
+   * The turn's input and output tokens, with what the provider's cache read and wrote. `input`
+   * includes the cache reads and writes (as model.ts), so a price must not count them twice.
+   */
   usage?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
   model?: string;
 }

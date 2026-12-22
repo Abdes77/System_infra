@@ -14,7 +14,10 @@ export interface Usage {
   readonly tokens: number;
   readonly input: number;
   readonly output: number;
-  /** Tokens the provider's cache read and wrote; present only when a turn reported them. */
+  /**
+   * Tokens the provider's cache read and wrote, already counted in `input`; present only when a
+   * turn reported them.
+   */
   readonly cacheRead?: number;
   readonly cacheWrite?: number;
 }
