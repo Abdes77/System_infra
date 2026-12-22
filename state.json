@@ -9,7 +9,7 @@
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
-   "beat": "2026-12-22T14:06:56.609Z",
+   "beat": "2026-12-22T14:06:59.283Z",
    "slots": 10
   }
  },
@@ -138,6 +138,11 @@
    "chain": "b",
    "at": "2026-12-22T14:06:56.609Z",
    "session": "session_01LiNex4CBYqzKxFbhehpED6"
+  },
+  "T12G": {
+   "chain": "b",
+   "at": "2026-12-22T14:06:59.283Z",
+   "session": "session_01LiNewzi1Zf9fZ1H6g7rnJG"
   }
  },
  "holds": {},
