@@ -67,11 +67,12 @@ export function labelText(label: string, language: string): LocalizedText {
 
 /**
  * How two names are compared: accents of Latin letters and case do not count, nor which signs stand
- * between the words. Marks of other scripts count: "ハス" and "バス" are two words. A name of signs
- * only is compared as it is. No length limit.
+ * between the words. Marks of other scripts count: "ハス" and "バス" are two words. A variation
+ * selector only chooses the look of the character before it and does not count. A name without a
+ * letter or number is compared as it is: "☎️" and "✉️" are two. No length limit.
  */
 export function nameKey(text: string): string {
-  const clean = cleanLabel(text, Number.POSITIVE_INFINITY);
+  const clean = cleanLabel(text, Number.POSITIVE_INFINITY).replace(/\p{Variation_Selector}+/gu, '');
   const key = clean
     .normalize('NFKD')
     .replace(/(?<=\p{Script=Latin})\p{M}+/gu, '')
@@ -80,12 +81,15 @@ export function nameKey(text: string): string {
     .normalize('NFC')
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, '_')
     .replace(/^_|_$/g, '');
-  return key || `=${clean}`;
+  // A mark can be left without a letter: "#️⃣" and "*️⃣" have the same one.
+  return /[\p{L}\p{N}]/u.test(key) ? key : `=${clean}`;
 }
 
 /**
  * Whether a key is the key of this label. Only for a label of which a key loses nothing: not one
- * with a letter `slug` drops, nor one whose end it cuts.
+ * with a letter `slug` drops, nor one whose end it cuts. It does not know what the object with the
+ * key is called: `x_sms` can be the key of "Телефон (SMS)", and `x_field` that of any name without
+ * a Latin letter.
  */
 export function keyMatches(label: string, key: string): boolean {
   const name = nameKey(label);

@@ -122,6 +122,10 @@ describe('names: comparing', () => {
       ['電話1', '住所1'],
       ['ハス', 'バス'],
       ['$', '%'],
+      // Written with a variation selector, a mark, as old systems store emoji.
+      ['\u260e\ufe0f', '\u2709\ufe0f'],
+      ['#\ufe0f\u20e3', '*\ufe0f\u20e3'],
+      ['ハ\u309bス', 'ハ\u309cス'],
       ['и', 'й'],
       [`${'a'.repeat(250)}b`, `${'a'.repeat(250)}c`],
     ] as const;
@@ -138,6 +142,8 @@ describe('names: comparing', () => {
       ['й', 'и\u0306'],
       ['\u03aa\u0301', '\u0390'],
       ['  Name: ', 'name'],
+      ['\u260e\ufe0f Телефон', 'Телефон'],
+      ['\u260e\ufe0f', '\u260e'],
     ] as const;
     for (const [a, b] of pairs) expect(nameKey(a), `${a} / ${b}`).toBe(nameKey(b));
   });
@@ -146,6 +152,7 @@ describe('names: comparing', () => {
     expect(nameKey('(Phone) - 2!')).toBe('phone_2');
     expect(nameKey(' $ ')).toBe('=$');
     expect(nameKey('')).toBe('=');
+    expect(nameKey('\u0301')).toBe('=\u0301');
   });
 
   it('matches a key only with a label of which the key lost nothing', () => {
