@@ -3,6 +3,7 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  AdsManager,
   BillingAdvance,
   BillingNotice,
   BillingNoticeKind,
@@ -74,6 +75,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
   'ADS_PACE_INPUT',
+  'ADS_MANAGER_INPUT',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -898,6 +900,61 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
         code,
       ]);
+    },
+    async ads_manager_get(platform) {
+      const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);
+      if (!r) return null;
+      return {
+        platform: r.platform as AdsManager['platform'],
+        externalId: r.external_id as string,
+        billingId: r.billing_id as string | null,
+        box: r.box as AdsManager['box'],
+        inbox: r.inbox as string | null,
+        expiresAt: r.expires_at as Date | null,
+        leaseUntil: r.lease_until as Date | null,
+        state: r.state as AdsManager['state'],
+        lastError: r.last_error as AdsManager['lastError'],
+        setAt: r.set_at as Date | null,
+        verifiedAt: r.verified_at as Date | null,
+        checkRequestedAt: r.check_requested_at as Date | null,
+      };
+    },
+    async ads_manager_lease(platform, leaseId, seconds) {
+      const r = await first(
+        'select platform_api.ads_manager_lease($1::text, $2::uuid, $3::int) as until',
+        [platform, leaseId, seconds],
+      );
+      return (r as Row).until as Date | null;
+    },
+    async ads_manager_store(store) {
+      const r = await first(
+        `select platform_api.ads_manager_store(
+           $1::text, $2::uuid, $3::text::jsonb, $4::timestamptz, $5::text, $6::text, $7::boolean
+         ) as wrote`,
+        [
+          store.platform,
+          store.leaseId,
+          store.box === null ? null : jsonText(store.box),
+          store.expiresAt && iso(store.expiresAt),
+          store.state,
+          store.lastError,
+          store.verified,
+        ],
+      );
+      return (r as Row).wrote as boolean;
+    },
+    async ads_manager_release(platform, leaseId) {
+      const r = await first(
+        'select platform_api.ads_manager_release($1::text, $2::uuid) as ended',
+        [platform, leaseId],
+      );
+      return (r as Row).ended as boolean;
+    },
+    async ads_manager_verified(platform) {
+      const r = await first('select platform_api.ads_manager_verified($1::text) as wrote', [
+        platform,
+      ]);
+      return (r as Row).wrote as boolean;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

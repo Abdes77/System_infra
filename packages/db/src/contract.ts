@@ -611,9 +611,33 @@ export interface PlatformApi {
    * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
    */
   ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  /**
+   * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
+   * (`inbox`); null without a row. This and the next four are the client role's alone.
+   */
+  ads_manager_get(platform: AdsPlatformKey): Promise<AdsManager | null>;
+  /**
+   * Takes the row's lease for 1 to 120 seconds under a new id (`newId()`) and answers its end; null
+   * while a lease runs or without a row. `ADS_MANAGER_INPUT` for a time outside that range.
+   */
+  ads_manager_lease(
+    platform: AdsPlatformKey,
+    leaseId: string,
+    seconds: number,
+  ): Promise<Date | null>;
+  /**
+   * Writes the outcome, empties the inbox and ends the lease, and answers true; false, with nothing
+   * written, when the row no longer holds the lease id (a new credential was set, or another took
+   * over the lease after it ran out). `ADS_MANAGER_INPUT` for a value the table refuses.
+   */
+  ads_manager_store(store: AdsManagerStore): Promise<boolean>;
+  /** Ends the lease and changes nothing else; false when the row does not hold the lease id. */
+  ads_manager_release(platform: AdsPlatformKey, leaseId: string): Promise<boolean>;
+  /** Notes the first accepted request of a `ready` credential; false when nothing was to note. */
+  ads_manager_verified(platform: AdsPlatformKey): Promise<boolean>;
 }
 
-/** The advertising platforms the checks of migration 4100 know. */
+/** The advertising platforms the checks of migrations 4100 and 4101 know. */
 export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
 /** What `platform.ads_alarms` counts. */
 export type AdsAlarmCode = 'wrong_account';
@@ -637,6 +661,46 @@ export interface AdsHold {
   streak: number;
   /** The same of the platform-wide row. */
   platformStreak: number;
+}
+/** `received`: handed over, not opened yet; `ready`: usable; `failed`: see the error. */
+export type AdsManagerState = 'received' | 'ready' | 'failed';
+/** Why a manager credential is not usable (`platform.ads_managers.last_error`). */
+export type AdsManagerError =
+  | 'inbox_mismatch'
+  | 'inbox_unreadable'
+  | 'sign_in_again'
+  | 'bad_shape'
+  | 'secrets_unavailable';
+/** What `ads_manager_get` answers: no plain credential, and not the id of a running lease. */
+export interface AdsManager {
+  platform: AdsPlatformKey;
+  externalId: string;
+  billingId: string | null;
+  /** The credential, sealed by the client side. */
+  box: JsonObject | null;
+  /** A credential staff handed over, encrypted for the client side. */
+  inbox: string | null;
+  /** The end of the access token in the box. */
+  expiresAt: Date | null;
+  leaseUntil: Date | null;
+  state: AdsManagerState;
+  lastError: AdsManagerError | null;
+  setAt: Date | null;
+  verifiedAt: Date | null;
+  checkRequestedAt: Date | null;
+}
+/** The input of `ads_manager_store`; `box`, `expiresAt` and `lastError` replace what is stored. */
+export interface AdsManagerStore {
+  platform: AdsPlatformKey;
+  /** The id the lease was taken under. */
+  leaseId: string;
+  /** At most 65,536 bytes as JSON text; null removes the stored box. */
+  box: JsonObject | null;
+  expiresAt: Date | null;
+  state: AdsManagerState;
+  lastError: AdsManagerError | null;
+  /** True only when the platform just issued a token for the credential. */
+  verified: boolean;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -828,7 +892,8 @@ export type PlatformErrorCode =
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
-  | 'ADS_PACE_INPUT';
+  | 'ADS_PACE_INPUT'
+  | 'ADS_MANAGER_INPUT';
 
 // ---------- write path (tenancy.md §5) ----------
 

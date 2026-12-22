@@ -609,3 +609,46 @@ export const adsAlarms = platformSchema.table(
     check('ads_alarms_count_check', sql`${t.count} >= 1`),
   ],
 );
+
+/**
+ * Our manager credential at each advertising platform, one row each (track TADH, migration 4101):
+ * encrypted for the client side in `inbox`, sealed by it in `box`, never plain. Staff write the
+ * row; erp_client reaches it only through `platform_api.ads_manager_*`.
+ */
+export const adsManagers = platformSchema.table(
+  'ads_managers',
+  {
+    platform: text('platform').primaryKey(),
+    externalId: text('external_id').notNull(),
+    billingId: text('billing_id'),
+    box: jsonb('box'),
+    inbox: text('inbox'),
+    expiresAt: at('expires_at'),
+    leaseId: uuid('lease_id'),
+    leaseUntil: at('lease_until'),
+    state: text('state').notNull(),
+    lastError: text('last_error'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+    verifiedAt: at('verified_at'),
+    checkRequestedAt: at('check_requested_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('ads_managers_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_managers_external_id_check', sql`char_length(${t.externalId}) between 1 and 100`),
+    check('ads_managers_billing_id_check', sql`char_length(${t.billingId}) between 1 and 100`),
+    check(
+      'ads_managers_box_check',
+      sql`jsonb_typeof(${t.box}) = 'object' and octet_length(${t.box}::text) <= 65536`,
+    ),
+    check('ads_managers_inbox_check', sql`char_length(${t.inbox}) between 1 and 32768`),
+    check('ads_managers_lease_check', sql`(${t.leaseId} is null) = (${t.leaseUntil} is null)`),
+    check('ads_managers_state_check', sql`${t.state} in ('received', 'ready', 'failed')`),
+    check(
+      'ads_managers_last_error_check',
+      sql`${t.lastError} in ('inbox_mismatch', 'inbox_unreadable', 'sign_in_again', 'bad_shape', 'secrets_unavailable')`,
+    ),
+  ],
+);

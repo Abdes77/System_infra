@@ -150,6 +150,7 @@ describe('staff roles', () => {
     expect([...STAFF_ROLES.owner].sort()).toEqual([...STAFF_PERMISSIONS].sort());
     expect([...STAFF_ROLES.support].sort()).toEqual(
       [
+        'advertising.read',
         'audit.read',
         'alerts.manage',
         'billing.override',
@@ -169,6 +170,15 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+
+  it('advertising.read is held by owner and support, advertising.money by owner only', () => {
+    expect(STAFF_PERMISSIONS.slice(-2)).toEqual(['advertising.read', 'advertising.money']);
+    expect(STAFF_ROLES.owner).toEqual(
+      expect.arrayContaining(['advertising.read', 'advertising.money']),
+    );
+    expect(STAFF_ROLES.support).toContain('advertising.read');
+    expect(STAFF_ROLES.support).not.toContain('advertising.money');
   });
 });
 
