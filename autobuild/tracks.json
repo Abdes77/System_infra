@@ -1118,14 +1118,15 @@
         "T08E"
       ],
       "steps_estimate": 5,
-      "state": "closing",
+      "state": "merged",
       "branch": "claude/final-build-t13f",
       "session": "session_01LiNewzHyDAiTPwPz7CN4Ps",
       "pr": null,
       "priority": 4,
       "order_before_9dec": 2,
       "prev_state": "prepared",
-      "owner": "chain-b"
+      "owner": "chain-b",
+      "merged_as": "694a913e"
     },
     {
       "id": "T14P",
