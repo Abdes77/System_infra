@@ -1,5 +1,7 @@
 export { detectColumns } from './detect.ts';
 export { loadDictionary } from './dictionary.ts';
+export { matchHeaders, normalizeHeader, rankTypes } from './headers.ts';
+export { signatureHash, tableSignature } from './signature.ts';
 export { assertTable, type Cell, type SourceBundle, type SourceTable } from './table.ts';
 export type {
   AppliedRow,
