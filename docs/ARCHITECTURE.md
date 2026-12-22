@@ -7397,10 +7397,12 @@ The contract of `apply(tx, ctx, entity, pack)`:
 4. A company that is up to date is answered as stored; nothing is written.
 5. At the first apply of a pack, refuse a `fiscalYearStartMonth` the pack does not allow (`not_in_pack`).
 6. Run every applier in order, then write the row. `packVersion` is the shipped one; each part that was not skipped gets it in `parts`.
+   Nothing is written (no row change, audit row or event) when the stored row already has the shipped version and every applier either skipped or had its part at that version. The stored row is answered.
 
 The audit row and the event are `money.pack.applied`. The audit row holds the pack, the old and new version and the parts. The event holds the entity's id, the pack and the version; the appliers' events follow it.
 
 **Status.** `ready`, `not_applied`, `outdated`, `no_pack` or `no_country`. A company is `outdated` when its `packVersion` is older than the pack's `version`, or when a registered part is missing from `parts` or has another version. Versions compare by day, then by the suffix as a number. A stored version newer than the shipped one (an older build during a rollout) is `ready`, and apply writes nothing: applying never removes anything and never goes back to an older version.
+The rule on parts holds only at the shipped version: a row with a newer stored version is `ready` even when a registered part is missing from it.
 
 **Procedures** (`money.packs.*`, feature `money.packs`, in no plan and off everywhere; a feature off answers `NOT_FOUND`).
 
