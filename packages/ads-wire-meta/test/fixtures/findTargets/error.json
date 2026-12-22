@@ -1,0 +1,37 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 100 is \"Invalid parameter\" on the page. The search page itself lists no errors. No page names the HTTP status.",
+  "input": {
+    "query": "Orlando",
+    "kind": "place",
+    "country": "ZZ"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Invalid parameter",
+        "type": "OAuthException",
+        "code": 100,
+        "is_transient": false,
+        "error_data": {
+          "blame_field_specs": [["country_code"]]
+        },
+        "fbtrace_id": "Aexample08"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "100",
+    "message": "Invalid parameter",
+    "retryAfterMs": null,
+    "field": "country_code",
+    "outcome": "not_applied"
+  }
+}

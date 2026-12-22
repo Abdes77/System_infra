@@ -1,0 +1,132 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/guides/end-to-end-implementation",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this answer for one event. Only the last result was sent: each of the others is broken in one place and spoils only itself. The refusals are ours; code and text are ours.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:b1",
+        "kind": "won",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": 1250,
+        "currency": "EURO",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:b2",
+        "kind": "won",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": 12.5,
+        "currency": "EUR",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:b3",
+        "kind": "won",
+        "at": "yesterday",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:b4",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": "12345",
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:b5",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ben.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "events_received": 1,
+      "messages": [],
+      "fbtrace_id": "Aexample37"
+    }
+  },
+  "value": [
+    {
+      "key": "result:b1",
+      "error": {
+        "class": "invalid",
+        "code": "bad_currency",
+        "message": "The currency of the result is not known",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:b2",
+      "error": {
+        "class": "invalid",
+        "code": "bad_value",
+        "message": "The value of the result is not a whole number of minor units",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:b3",
+      "error": {
+        "class": "invalid",
+        "code": "bad_time",
+        "message": "The time of the result cannot be read",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:b4",
+      "error": {
+        "class": "invalid",
+        "code": "bad_lead_id",
+        "message": "The lead id of the result does not have 15 to 17 digits",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:b5",
+      "error": null
+    }
+  ]
+}

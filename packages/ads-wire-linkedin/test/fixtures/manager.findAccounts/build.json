@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The request of listAccounts: the marker is not sent, because the page does not say how its search by name matches.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "cursor": null,
+    "marker": "ab12"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/adAccounts?q=search&search=(type:(values:List(BUSINESS)),status:(values:List(ACTIVE,CANCELED)))&pageSize=100",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

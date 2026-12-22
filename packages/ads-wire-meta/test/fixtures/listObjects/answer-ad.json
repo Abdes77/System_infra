@@ -1,0 +1,128 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/adgroup",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The link is that of link_data, or that of the button of video_data; an ad made from an existing post has neither. The page has ad_review_feedback.global as a map from reason to text; both are invented here.",
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "6001",
+          "name": "Spring [k3x9m2p7q4wd]",
+          "adset_id": "5001",
+          "status": "ACTIVE",
+          "effective_status": "DISAPPROVED",
+          "ad_review_feedback": {
+            "global": {
+              "Example reason": "Text of the reason"
+            }
+          },
+          "creative": {
+            "id": "7001",
+            "object_story_spec": {
+              "page_id": "3001",
+              "link_data": {
+                "link": "https://example.com/l/spring?utm_content=k3x9m2p7q4wd",
+                "message": "Text"
+              }
+            }
+          }
+        },
+        {
+          "id": "6002",
+          "name": "Summer",
+          "adset_id": "5002",
+          "status": "ACTIVE",
+          "effective_status": "PENDING_REVIEW",
+          "creative": {
+            "id": "7002",
+            "object_story_spec": {
+              "page_id": "3001",
+              "video_data": {
+                "video_id": "8001",
+                "call_to_action": {
+                  "type": "LEARN_MORE",
+                  "value": {
+                    "link": "https://example.com/l/summer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "6003",
+          "name": "Autumn",
+          "adset_id": "5003",
+          "status": "PAUSED",
+          "effective_status": "ADSET_PAUSED",
+          "creative": {
+            "id": "7003"
+          }
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "ad",
+        "id": "6001",
+        "parentId": "5001",
+        "name": "Spring [k3x9m2p7q4wd]",
+        "status": "active",
+        "review": "rejected",
+        "reviewReasons": ["Example reason: Text of the reason"],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": "https://example.com/l/spring?utm_content=k3x9m2p7q4wd"
+      },
+      {
+        "kind": "ad",
+        "id": "6002",
+        "parentId": "5002",
+        "name": "Summer",
+        "status": "active",
+        "review": "pending",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": "https://example.com/l/summer"
+      },
+      {
+        "kind": "ad",
+        "id": "6003",
+        "parentId": "5003",
+        "name": "Autumn",
+        "status": "paused",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}
