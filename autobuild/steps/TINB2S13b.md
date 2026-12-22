@@ -1,6 +1,16 @@
-# TINB2S13 · Acceptance: the finishing commands, K1–K7, KINB1, KINB4–KINB6, KINB13, verify under 1,000 s
+# TINB2S13b · Acceptance: the finishing commands, K1–K7, KINB1, KINB4–KINB6, KINB13, verify under 1,000 s
 
 ## Outcome
+
+**Already measured, do not run again.** TINB2S13 ran everything on 22 December 2026 on the same code
+but for two table cells of a staff page (TINB2S13a). Its report is
+`autobuild/reports/TINB2S13.first.md`; its readings (K1 to K7, KINB1, KINB4 to 6, KINB13) are already in
+`docs/KPI_LOG.md`, `autobuild/kpi.json` and `docs/acceptance/suites.json`, and hold. You run only: item 1's
+full `pnpm verify`; `pnpm accept:run --only test:e2e --strict`; items 4 to 6. Items 2, 3, 7, 8 and 9 and
+the KPI table: take them over from the first report, saying so. The gate of this step runs all KPI
+suites again by itself. K4 failed once with one `ECONNRESET` of 5,116 requests and passed on the
+rerun: report both.
+
 
 The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI of
 `autobuild/SPEC.md` (plus KINB1 of the must-close points) on this branch, and the readings are
@@ -14,14 +24,14 @@ recorded. Run, one at a time, the long ones in the background, and record:
    `docs/DECISIONS.md`); one failing test is a failure. **Never raise a limit**, loosen, skip or
    remove a test. `verify` is left out of `accept:run` because that suite stops it at 1,000 s;
    GitHub's `verify` on the pull request is the full run that gates the merge.
-   Then `K4_STEP=TINB2S13 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict`.
+   Then `K4_STEP=TINB2S13b pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict`.
    - K1: 0 leaks, `tenant tables covered n of n` with `inbox_widget_sessions` and
      `inbox_wa_templates`, every `inbox.*` procedure (with `inbox.channels.verify`,
      `inbox.whatsapp.templates.list`, `.sync`, `inbox.widget.rotateKey`), the jobs
      `inbox.media.fetch` and `inbox.whatsapp.templates.sync`. `k1.mjs` counts no routes: name the
      `TINB2 attack` cases that prove the Meta and widget routes.
    - K2: 100 %, with `part-36.test.ts`. K4: passes with tenant `3610`–`3617` and platform `3610`.
-2. `K3_STEP=TINB2S13 K5_STEP=TINB2S13 K6_STEP=TINB2S13 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`:
+2. `K3_STEP=TINB2S13b K5_STEP=TINB2S13b K6_STEP=TINB2S13b pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`:
    not worse than `main` (a K3 reading without a ready record index is "not measured", never a
    reading; compare with `main`'s rows of `docs/KPI_LOG.md`).
 3. The inbox KPIs, full form, one at a time: `INBOX_KPI=1 pnpm test <file>` for

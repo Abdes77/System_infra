@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-15T16:47:52Z",
   "runner": "016VpDmneYyxFyhp4iuMspVL",
   "lean": true,
-  "current": {
-    "id": "TINB2S13",
-    "phase": "build",
-    "attempt": 1,
-    "base": "e2e69699a7c7532d8b16cfaf398e7d44fe9276a5",
-    "issued": true,
-    "issued_at": "2026-12-18T18:29:27Z"
-  },
+  "current": null,
   "steps": {
     "TINB2S01": {
       "status": "done",
@@ -175,11 +168,22 @@
     },
     "TINB2S13": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "rescued": true
     },
     "TINB2S14": {
       "status": "todo",
       "attempts": 0
+    },
+    "TINB2S13a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TINB2S13b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -201,10 +205,18 @@
     "TINB2S10",
     "TINB2S11",
     "TINB2S12",
-    "TINB2S13",
+    "TINB2S13a",
+    "TINB2S13b",
     "TINB2S14"
   ],
   "watchdog": "trig_01Tc4C16toQr6oN8T4FjDCLB",
   "runner_started_at": "2026-12-15T16:48:02Z",
-  "reason": "merging origin/main before the acceptance step (chain session, 22 December 2026)"
+  "last_failure": {
+    "id": "TINB2S13",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TINB2S13.md) says:\n# TINB2S13 · Acceptance of track TINB2 (attempt 2, 22 December 2026)\n\nOne \"Done when\" item does not hold: the browser suite has one real failure (189 passed, 1 failed), so\nthe strict `accept:run` of item 1 exits 1. This track's two connectors cause it on an admin page. The\nrepair is two cells in `apps/admin/src/routes/connectors.tsx`; I tested it and put the page back,\nbecause the brief allows this step small test repairs only. Every other reading meets its target; K4\nneeded a second run.\n\n## What blocks: `e2e/admin/connectors.spec.ts`\n\n- Test: \"the owner reads the connector types from the navigation\". In `en` and in `ar-XB`:\n  `[serious] scrollable-region-focusable: Scrollable region must have keyboard access`, on\n  `<div data-slot=\"table-container\" class=\"relative w-full overflow-x-auto\">`.\n- Cause: the rows `whatsapp_cloud` and `meta_messaging` (TINB2S03) hold long lists of hosts and\n  operations. `TableCell` never wraps, so the table becomes wider than its container at 1,600 px. The\n  container then scrolls and nothing in it takes the keyboard focus.\n- Not flaky: it fails again alone (`pnpm test:e2e e2e/admin/connectors.spec.ts`: 1 failed). GitHub's\n  `e2e` check is green on ma",
+    "log": null,
+    "at": "2026-12-22T23:52:41Z"
+  }
 }

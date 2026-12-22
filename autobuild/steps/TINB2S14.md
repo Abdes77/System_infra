@@ -35,7 +35,7 @@ wrote is never rewritten. `autobuild/SPEC.md` QINB.34. Read the step reports
   Review, `META_*` and `META_LIVE_*` variables, `pnpm test:live inbox-meta`) entries exist and are
   complete; add only what is missing.
 - `docs/BUILD_REPORT.md`: a section `## Final build, track TINB2` (pattern of
-  `## Final build, track TINB`): steps, KPI readings from `autobuild/reports/TINB2S13.md`, the eight
+  `## Final build, track TINB`): steps, KPI readings from `autobuild/reports/TINB2S13b.md`, the eight
   must-close points and their tests, the reuse decisions (`grep -n 'TINB2S.*reuse existing'
   docs/DECISIONS.md`), what is not verified (the live Meta check), the frozen change of
   `docs/contracts/records.md`. Then `node tools/checks/findings.mjs --report --write` if the

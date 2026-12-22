@@ -39,28 +39,28 @@
       "name": "Isolation",
       "target": "0 leaks; inbox_widget_sessions and inbox_wa_templates, the new inbox procedures and inbox.media.fetch, inbox.whatsapp.templates.sync covered; the Meta and widget routes proven by TINB2 attack cases",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TINB2S13"
+      "step": "TINB2S13b"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TINB2S13"
+      "step": "TINB2S13b"
     },
     {
       "id": "K4",
       "name": "Upgrade",
       "target": "passes with tenant 3610-3614 and platform 3610",
       "how": "pnpm kpi:k4 --gate",
-      "step": "TINB2S13"
+      "step": "TINB2S13b"
     },
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7",
       "target": "not worse than main",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
-      "step": "TINB2S13"
+      "step": "TINB2S13b"
     },
     {
       "id": "KINB1",
@@ -102,14 +102,14 @@
       "name": "Browser suite",
       "target": "0 new tests; 2,100 s cap untouched",
       "how": "git diff --stat origin/main -- e2e is empty",
-      "step": "TINB2S13"
+      "step": "TINB2S13b"
     },
     {
       "id": "KVER",
       "name": "Verify time",
       "target": "pnpm verify under the 1,000 s gate of tools/accept/suites.json; no limit raised",
       "how": "pnpm accept:run --only verify --strict",
-      "step": "TINB2S13"
+      "step": "TINB2S13b"
     }
   ],
   "milestones": [
@@ -1096,7 +1096,83 @@
       }
     },
     {
-      "id": "TINB2S13",
+      "id": "TINB2S13a",
+      "title": "Staff Connectors page: long host and operation lists wrap",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two table cells on one existing page, the change already tested by the acceptance run, so sonnet at medium; reviewed by opus at medium.",
+      "depends_on": [
+        "TINB2S12",
+        "TINB2S17"
+      ],
+      "covers": [
+        "QINB.23"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e e2e/admin/connectors.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "packages/server/test/isolation/inbox.test.ts",
+        "packages/permissions/test/matrix/part-36.test.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/routes/inbox-hooks.ts",
+        "packages/server/src/procedures/inbox.ts",
+        "packages/server/src/connectors",
+        "packages/records/src",
+        "packages/db/migrations",
+        "packages/server/src/app.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TINB2S13b",
       "title": "Acceptance: CHAIN finish commands, K1-K7, KINB1, KINB4-6, KINB13, verify under 1,000 s",
       "milestone": "M7",
       "kind": "accept",
@@ -1104,8 +1180,7 @@
       "effort": "medium",
       "why": "Runs the measurements and records them; no design left, so opus at medium; no review because it only re-runs the gates and may make small test repairs, which its checks prove.",
       "depends_on": [
-        "TINB2S12",
-        "TINB2S17"
+        "TINB2S13a"
       ],
       "covers": [
         "QINB.20",
@@ -1130,7 +1205,7 @@
         "QINB.39"
       ],
       "checks": [
-        "grep -q '^Verify: exit 0' autobuild/reports/TINB2S13.md",
+        "grep -q '^Verify: exit 0' autobuild/reports/TINB2S13b.md",
         "head -1 autobuild/reports/TINB2.merge.review.md | grep -q '^VERDICT: PASS'",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1145,11 +1220,19 @@
           "timeout_s": 900
         },
         {
-          "cmd": "K4_STEP=TINB2S13 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict",
-          "timeout_s": 7200
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3000
         },
         {
-          "cmd": "K3_STEP=TINB2S13 K5_STEP=TINB2S13 K6_STEP=TINB2S13 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2 --strict",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "K4_STEP=TINB2S13b pnpm accept:run --only kpi:k4 --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K3_STEP=TINB2S13b K5_STEP=TINB2S13b K6_STEP=TINB2S13b pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
           "timeout_s": 3600
         },
         {
@@ -1210,7 +1293,7 @@
       "effort": "medium",
       "why": "Writing down what the code and the reports already say, against a precise list, so sonnet at medium; reviewed by opus at medium that the documents match the code.",
       "depends_on": [
-        "TINB2S13"
+        "TINB2S13b"
       ],
       "covers": [
         "QINB.34"
