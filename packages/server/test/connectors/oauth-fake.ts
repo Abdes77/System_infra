@@ -32,6 +32,11 @@ export interface FakeVendorOptions {
   clientId?: string;
   clientSecret?: string;
   redirectUri?: string;
+  /**
+   * Answers the paths this fake does not know (a vendor's data behind its sign-in); without it they
+   * are 404. It checks the access token itself, against `live.access`.
+   */
+  other?: (req: RecordedRequest) => TestReply | Promise<TestReply>;
 }
 
 /** Switches of the token endpoint; change them between calls. */
@@ -218,7 +223,7 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
       case '/api/me':
         return meEndpoint(req);
       default:
-        return json(404, { error: 'not_found' });
+        return opts.other?.(req) ?? json(404, { error: 'not_found' });
     }
   });
   const gate = createTestEgress({
