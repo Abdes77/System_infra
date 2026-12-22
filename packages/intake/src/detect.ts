@@ -90,6 +90,8 @@ function isUrl(cell: string): boolean {
 
 const PHONE_SIGNS = /^\+?[\d \u00a0\u202f\-/.()]+$/;
 const AMERICAN = /^(?:\(\d{3}\) \d{3}-\d{4}|\d{3}-\d{3}-\d{4}|\d{3}\.\d{3}\.\d{4})$/;
+/** Three numbers with a year of four digits, whether a calendar has the day or not. */
+const DATE_LIKE = /^(?:\d{4}([/.-])\d{1,2}\1\d{1,2}|\d{1,2}([/.-])\d{1,2}\2\d{4})$/;
 
 function isPhone(cell: string): boolean {
   if (cell.length > 40 || !PHONE_SIGNS.test(cell)) return false;
@@ -101,10 +103,9 @@ function isPhone(cell: string): boolean {
     return parsePhoneNumberFromString(`+${cell.slice(2)}`)?.isValid() === true;
   }
   if (AMERICAN.test(cell)) return true;
-  // `0.9134567` is a decimal number.
-  return (
-    /^0[1-9]/.test(digits) && digits.length >= 8 && digits.length <= 11 && !/^0\.\d+$/.test(cell)
-  );
+  // `0.9134567` and `-0.1277583` are decimal numbers, `05/06/2024` is a date.
+  if (readDecimal(cell, { decimal: '.' }) !== null || DATE_LIKE.test(cell)) return false;
+  return /^0[1-9]/.test(digits) && digits.length >= 8 && digits.length <= 11;
 }
 
 // ---- dates
@@ -177,7 +178,11 @@ function currencyOf(marks: ReadonlySet<string>): string | undefined {
   return mark === 'kr.' || mark === ':-' ? 'kr' : mark;
 }
 
+/** `CUP-1041`: an article code whose letters happen to be a currency, not a negative amount. */
+const CODE_LIKE_AMOUNT = /^[A-Z]{3}-\d+$/;
+
 function findMoney(cells: readonly string[]): Found | null {
+  if (countReads(cells, (cell) => CODE_LIKE_AMOUNT.test(cell)) > 0) return null;
   const parts = cells.map(splitMark);
   const half = (marked: number) => marked * 2 >= cells.length;
   if (!half(parts.filter(({ mark }) => mark !== null).length)) return null;

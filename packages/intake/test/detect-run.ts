@@ -407,6 +407,23 @@ const CASES: Case[] = [
     kind: 'text',
   },
 
+  {
+    title: 'R11: codes whose letters happen to be a currency are no amounts',
+    cells: ['TOP-1041', 'CUP-1042', 'CUP-1043'],
+    kind: 'identifier',
+  },
+  {
+    title: 'R11: nor when they are repeated',
+    cells: times(5, 'CUP-1041', 'CUP-1042'),
+    kind: 'choice',
+  },
+  {
+    title: 'R11: a minus after the ISO code of an amount stays one',
+    cells: ['USD-5.00', 'USD 7.50', 'USD-6'],
+    kind: 'money',
+    format: { decimal: '.', currency: 'USD' },
+  },
+
   // ---- R12: telephone numbers
   ...[
     '+46 70 174 06 05',
@@ -435,6 +452,22 @@ const CASES: Case[] = [
     cells: ['0.9134567', '0.8123456'],
     kind: 'number',
     format: { decimal: '.' },
+  },
+  {
+    title: 'R12: nor is one with a minus or in brackets a telephone number',
+    cells: ['-0.1277583', '-0.1419072', '(0.1277583)'],
+    kind: 'number',
+    format: { decimal: '.' },
+  },
+  {
+    title: 'R12: dates in two shapes are no telephone numbers',
+    cells: times(3, '05/06/2024', '05-06-2024'),
+    kind: 'text',
+  },
+  {
+    title: 'R12: nor are dates no calendar has',
+    cells: ['0999-01-01', '0999-01-01'],
+    kind: 'text',
   },
   ...['+46 1', '+999 123 456 78', '0000000000', '0123 456', '012345678901'].map(
     (cell): Case => ({ title: `R12: ${cell} does not`, cells: [cell, cell], kind: 'text' }),
