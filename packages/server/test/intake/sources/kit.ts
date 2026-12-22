@@ -117,6 +117,11 @@ export interface FakeObject {
   mark?: { rows: readonly FakeRow[]; deleted: readonly string[] };
   /** The vendor's own names, in a row of an answer, of the id and of a text field, and its column. */
   raw: { id: string; text: string; textColumn: string };
+  /**
+   * Why this vendor's list of fields for the object can never change. With it, `same-columns` demands
+   * the same list after the change instead of one more field.
+   */
+  fixedFields?: string;
 }
 
 /** What the kit writes into an answer of the vendor. */
@@ -217,7 +222,7 @@ export class Figures {
     Figure,
     number | null
   >;
-  /** Cases that had nothing to look at, with the reason. */
+  /** Cases that had nothing to look at, or looked at an object another way, with the reason. */
   readonly notes: Record<string, string> = {};
 
   add(name: Figure, n: number): void {
@@ -1392,7 +1397,12 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
 
   'same-columns': (r) =>
     r.on(async (s) => {
+      const fixed: string[] = [];
       for (const object of r.fake.objects) {
+        const why = object.fixedFields;
+        if (why !== undefined && why.trim() === '') {
+          s.fail(`fixedFields of ${object.key} gives no reason`);
+        }
         const fields = await s.fields(object.key);
         const d = await s.drive(object.key, {
           fields,
@@ -1404,10 +1414,18 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         finished(s, object.key, d);
         wholeRead(r, s, object, d);
         const now = await s.fields(object.key);
-        if (now.length !== fields.length + 1) {
-          s.fail(`the list of fields of ${object.key} does not show the added field`);
+        if (why === undefined) {
+          if (now.length !== fields.length + 1) {
+            s.fail(`the list of fields of ${object.key} does not show the added field`);
+          }
+        } else {
+          if (!isDeepStrictEqual(outline(now), outline(fields))) {
+            s.fail(`the list of fields of ${object.key} changes, though the fake says fixedFields`);
+          }
+          fixed.push(`${object.key}: ${why}`);
         }
       }
+      return fixed.length === 0 ? undefined : `fixed fields: ${fixed.join('; ')}`;
     }),
 
   changes: (r) =>
@@ -2095,6 +2113,10 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
     }),
 };
 
+/** What must stay of a list of fields that can never change, in its order. */
+const outline = (fields: readonly SourceField[]) =>
+  fields.map(({ key, column, label, type }) => ({ key, column, label, type }));
+
 /** An answer nobody can read ends the read, and a list, with `bad_answer`. */
 async function unreadable(r: CaseRun, s: StartedSource, fault: Fault): Promise<void> {
   const object = largest(r.fake).key;
@@ -2112,7 +2134,8 @@ async function unreadable(r: CaseRun, s: StartedSource, fault: Fault): Promise<v
 
 /**
  * Runs one case. Throws `SourceCaseError` when the source is wrong; every other error is passed on
- * as it is. Answers why, when the vendor has nothing the case could look at.
+ * as it is. Answers why, when the vendor has nothing the case could look at, or why it looked at an
+ * object another way (`FakeObject.fixedFields`).
  */
 export async function runCase(
   id: SourceCaseId,

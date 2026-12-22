@@ -2,6 +2,7 @@
 // is caught by the case it breaks, for the reason it was made for, and the kit's own parts (the
 // faults, the judge of requests, the counting, the clock) do what they say.
 import { readFileSync, rmSync } from 'node:fs';
+import type { JsonObject } from '@erp/config';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { callConnector } from '../../../src/connectors/index.ts';
 import { getIntakeSource, intakeSources } from '../../../src/intake/sources/index.ts';
@@ -279,6 +280,77 @@ describe('kit harness', () => {
     const objects = [bare, ...sampleFake.objects.slice(1)];
     await expect(runCase('complete', sample, { ...sampleFake, objects })).rejects.toThrow(
       /the fake writes no cell of people in id,name,note/,
+    );
+  });
+
+  const REASON = 'the vendor has no fields a customer can add';
+  /** The sample's fake with `fixedFields` on `people`. */
+  const declaring = (fixedFields: string): SourceFake => ({
+    ...sampleFake,
+    objects: [{ ...first, fixedFields }, ...sampleFake.objects.slice(1)],
+  });
+  /**
+   * A copy of the fake in which `people` gets no new field. After the change, `edit` rewrites each
+   * page of its list of fields.
+   */
+  const unmoved = (fake: SourceFake, edit?: (items: JsonObject[]) => JsonObject[]): SourceFake => ({
+    ...fake,
+    world: () => {
+      const world = fake.world();
+      let changed = false;
+      return {
+        ...world,
+        addField(object) {
+          if (object === 'people') changed = true;
+          else world.addField(object);
+        },
+        async answer(req, tokens) {
+          const reply = await world.answer(req, tokens);
+          if (!changed || !edit || req.path !== '/v1/objects/people/fields') return reply;
+          if (!('body' in reply)) return reply;
+          const body = JSON.parse(String(reply.body)) as { items: JsonObject[] };
+          return { ...reply, body: JSON.stringify({ ...body, items: edit(body.items) }) };
+        },
+      };
+    },
+  });
+
+  it('passes an object that declares fixedFields, and notes the reason', async () => {
+    const note = await runCase('same-columns', sample, unmoved(declaring(REASON)));
+    expect(note).toBe(`fixed fields: people: ${REASON}`);
+  });
+
+  it('fails an object that declares fixedFields while its list grows', async () => {
+    await expect(runCase('same-columns', sample, declaring(REASON))).rejects.toThrow(
+      /the list of fields of people changes, though the fake says fixedFields/,
+    );
+  });
+
+  it('fails a fixedFields list whose field changes its label or its place only', async () => {
+    const edits = [
+      (items: JsonObject[]) =>
+        items.map((f) => (f.key === 'name' ? { ...f, title: 'Full name' } : f)),
+      (items: JsonObject[]) => [...items].reverse(),
+    ];
+    for (const edit of edits) {
+      const fake = unmoved(declaring(REASON), edit);
+      await expect(runCase('same-columns', sample, fake)).rejects.toThrow(
+        /the list of fields of people changes, though the fake says fixedFields/,
+      );
+    }
+  });
+
+  it('fails a blank fixedFields reason', async () => {
+    for (const blank of ['', ' \n ']) {
+      await expect(runCase('same-columns', sample, unmoved(declaring(blank)))).rejects.toThrow(
+        /fixedFields of people gives no reason/,
+      );
+    }
+  });
+
+  it('still fails an object without fixedFields whose list does not grow', async () => {
+    await expect(runCase('same-columns', sample, unmoved(sampleFake))).rejects.toThrow(
+      /the list of fields of people does not show the added field/,
     );
   });
 
