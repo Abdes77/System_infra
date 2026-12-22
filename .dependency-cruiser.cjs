@@ -20,6 +20,7 @@ const folders = [
   'packages/einvoice',
   'packages/formula',
   'packages/i18n',
+  'packages/intake-docs',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
@@ -68,6 +69,8 @@ const allowed = {
   'packages/knowledge': [],
   'packages/formula': [],
   'packages/i18n': [],
+  // Server-only reading of documents (TIMPU1): imports no workspace package.
+  'packages/intake-docs': [],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -214,6 +217,7 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/intake-docs',
 ];
 for (const f of folders) {
   if (f === 'apps/client') {
@@ -244,6 +248,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
+  if (f === 'packages/intake-docs') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 

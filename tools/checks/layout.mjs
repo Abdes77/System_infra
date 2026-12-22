@@ -9,6 +9,7 @@ const expected = {
   packages: [
     'ui',
     'i18n',
+    'intake-docs',
     'db',
     'jobs',
     'records',
