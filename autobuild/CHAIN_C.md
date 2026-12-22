@@ -607,5 +607,11 @@ check-in it created itself).
   known `print.test.ts` cases. Its last turn ended without a report; it is told to merge main
   ce9e5f39, run the quick checks and report, and the chain session then opens the pull
   request. T14K has its first step in (62c499b6); T14F is building its first step.
+- 22 December 2026, 07:35 UTC: test repairs 3 reported: head 59f089d4 holds main ce9e5f39;
+  its second full `pnpm verify` (before the merge of main) exit 0 in 1,605 s, 51,431 passed;
+  on the merged head typecheck, lint, check and `oauth.test.ts` 22 of 22 pass; the two
+  `--reviewed` checks exit 0 here. The diff is `order by 1` in the two statements of `rowsOf`
+  and a section of `docs/DECISIONS.md`. Pull request 110 is open; it merges on green `verify`
+  and `e2e`.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
