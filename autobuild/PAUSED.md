@@ -1,4 +1,9 @@
-# Track TS9A is paused (22 December 2026, 16:39 UTC)
+# Track TS9A was paused (22 December 2026, 16:39 to 18:56 UTC)
+
+**Resumed.** The owner said "Resume chain A" (22 December 2026, 18:53 UTC; order 9 on the board).
+Landing order: TINB2, TS6A, TS10A, TS7A, then TS9A. Main is merged only when this track's turn is
+next, with a new independent isolation review after that merge. What follows is the state at the
+pause; its measurements, findings and overlaps still count until the closing.
 
 The owner asked, on 22 December 2026, 16:31 UTC (session "Work coordination brief"): "pause all
 the sessions for now until I coordinate the work between the 3 accounts". The run is paused with
