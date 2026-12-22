@@ -64,9 +64,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 33,
-    "at": "2026-12-21T22:48:20.153Z",
-    "tail": "selftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest ok: 198 fixtures of 35 checks"
+    "seconds": 42.6,
+    "at": "2026-12-22T00:58:57.588Z",
+    "tail": "selftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest ok: 201 fixtures of 36 checks"
   },
   {
     "id": "rehearse:restore",
@@ -82,20 +82,20 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 230.9,
-    "at": "2026-12-21T23:18:53.215Z",
+    "seconds": 222.7,
+    "at": "2026-12-22T01:02:40.306Z",
     "kpi": "K1",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-9qpLig/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (2375 cases, 0 failed; tenant tables covered 93 of 93; tenant procedures covered 208 of 208; tenant jobs covered 49 of 49)"
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-yNJhiZ/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (2375 cases, 0 failed; tenant tables covered 93 of 93; tenant procedures covered 208 of 208; tenant jobs covered 49 of 49)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 65.8,
-    "at": "2026-12-21T23:19:58.992Z",
+    "seconds": 90.7,
+    "at": "2026-12-22T01:04:10.987Z",
     "kpi": "K2",
-    "tail": "> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-96SgIA/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 132, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-96SgIA/report.json\nK2: 100% (12974 of 12974 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5194))"
+    "tail": "> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-MyqxrA/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.7 s (closed 2, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-MyqxrA/report.json\nK2: 100% (12974 of 12974 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5194))"
   },
   {
     "id": "kpi:k3",
@@ -443,8 +443,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 0.9,
-    "at": "2026-12-21T23:19:59.869Z",
+    "seconds": 1,
+    "at": "2026-12-22T01:04:11.963Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {
@@ -452,8 +452,8 @@
     "command": "node tools/checks/e2e-gate.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 0.1,
-    "at": "2026-12-21T23:19:59.935Z",
+    "seconds": 0,
+    "at": "2026-12-22T01:04:12.009Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
@@ -728,5 +728,14 @@
     "seconds": 199.2,
     "at": "2026-12-19T04:39:20.187Z",
     "tail": "kpi:billing: KB3: kill 2: pid 10738 killed with SIGKILL, gone, had sent 12 notices; 4 open (120.5 s)\n  [worker 10785] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n  [worker 10785] worker.started {\"id\":\"01a28c97-be80-72a7-9846-d30d30a01252\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:billing: KB3: kill 3: pid 10785 killed with SIGKILL, gone, had sent 12 notices; 8 open (125.4 s)\n  [worker 10833] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n  [worker 10833] worker.started {\"id\":\"01a28c97-d0a9-7326-82ee-262b8742294f\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:billing: KB3: kill 4: pid 10833 killed with SIGKILL, gone, had sent 20 notices; 4 open (130.4 s)\n  [worker 10879] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n  [worker 10879] worker.started {\"id\":\"01a28c97-e45b-721a-abfd-efbe88d517f0\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:billing: KB3: kill 5: pid 10879 killed with SIGKILL, gone, had sent 8 notices; 4 open (136.0 s)\n  [worker 10925] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n  [worker 10925] worker.started {\"id\":\"01a28c97-f98b-71e3-8ffb-a8fdf7345e7f\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:billing: KB3: 50 of 50 sweeps ran; waiting for the worker to send what is left (195.3 s)\nkpi:billing: KB3: 0 notices unsent after 3 s (198.5 s)\n  [worker 10925] worker.stopping {\"id\":\"01a28c97-f98b-71e3-8ffb-a8fdf7345e7f\",\"kind\":\"worker\",\"graceMs\":25000}\n  [worker 10925] worker.stopped {\"id\":\"01a28c97-f98b-71e3-8ffb-a8fdf7345e7f\",\"kind\":\"worker\"}\nKB1: 30.69; billing.change -> features 30.69 s, customer.subscription.updated -> features 30.68 s (me.get once a second in another process, its tenant state cached); target met\nKB2: 100; 422 of 422 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 267/267, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 422/422; target met\nKB3: {\"notices\":176,\"twice\":0,\"duplicates\":0,\"past\":0,\"unsent\":0,\"missing\":0,\"stray\":0}; 200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 10684 (4 sent, 4 open), 10738 (12 sent, 4 open), 10785 (12 sent, 8 open), 10833 (20 sent, 4 open), 10879 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.15 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside; target met\nkpi:billing: no erp_billing_kpi database left; done in 198.8 s"
+  },
+  {
+    "id": "kpi:ai",
+    "command": "pnpm kpi:ai --gate",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 13,
+    "at": "2026-12-22T01:04:25.002Z",
+    "tail": "\n> erp@ kpi:ai /home/user/System_infra\n> node tools/kpi/ai.mjs --gate\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/ai-eval/eval.test.ts --reporter=json --outputFile=/tmp/kpi-suite-eiyqlP/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 20, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-eiyqlP/report.json\nKX1: 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required); target met\nKX2: 100 % (19 of 19 quality cases pass; at least 10 required); target met"
   }
 ]
