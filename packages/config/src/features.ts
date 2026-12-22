@@ -291,6 +291,11 @@ export const FEATURES = [
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
+  {
+    key: 'intake.core',
+    description:
+      'Bringing data in from files: collect, plan, preview, load and undo an import; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

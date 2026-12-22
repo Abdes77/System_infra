@@ -3071,5 +3071,17 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "intake": {
+    "ai": {
+      "sends": "What an import may send to the AI provider",
+      "sendsHelp": "Nothing: nothing is sent, and only the built-in rules propose a plan. Names: the names of tables and columns and the kind of each column. Examples: the same, and at most 5 values of each column, 80 characters each. Whole rows: the same, and at most 20 whole rows of each table. Text or pictures of a document are sent only with Examples or Whole rows.",
+      "options": {
+        "off": "Nothing",
+        "names": "Names",
+        "examples": "Examples",
+        "rows": "Whole rows"
+      }
+    }
   }
 }
