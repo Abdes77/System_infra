@@ -54,7 +54,8 @@ ratio a picture's bytes have.
 - `imports.test.ts` reads every `.ts` file of `packages/server/src/advertising/planner/` that is there, now and later: only
   `knowledge.ts` imports from packages/server/src/knowledge/ (the pure package `@erp/knowledge` is free to use); none imports
   what section 3 of the contract file names under "The AI gives words"; none reads the clock. It proves itself with planted
-  texts; the gate's `free` does not read the strings of this one file as imports.
+  texts, **each a string on one line that does not begin at the start of a line**: so the gate's `free`, which reads only the
+  import lines of this one file, does not take them for imports.
 
 ## Done when
 

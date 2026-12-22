@@ -7,8 +7,8 @@
 // free                  (free steps) nothing the track changed uses @erp/ads*, another folder of advertising/, a feature key
 //                       advertising.*, a type of the kernel written anew, or a budget. The strings of imports.test.ts, which
 //                       plants such imports, are not read as imports
-// needs <what>...       tadk | tads | tadw: merged in origin/main and in this checkout; budget: the corrected list of part 39
-//                       stands in autobuild/steps/TADA-budget.md
+// needs <what>...       tadk | tads | tadw: merged in origin/main and in this checkout; budget: the list of part 39 stands in
+//                       autobuild/steps/TADA-budget.md, and TADS brought the port and `shareMonths` it rests on
 // scope                 only files the track may touch were changed since the plan commit
 // tests <path>...       these test files or folders exist, ran and passed; nothing skipped in them
 // covered <step> <path>...  the builder's full run (save) was made on exactly this code, so it holds these tests; else (a review
@@ -88,8 +88,8 @@ const treeHash = () => {
 // What the track may touch: autobuild/SPEC.md, "Its own folders" and "Existing files the track edits", and what those edits
 // make necessary (schema files, pinned lists, feature lists of tests).
 const ALLOWED = [
-  /^packages\/server\/src\/advertising\/(planner\/|(pace|refresh-port|jobs|index)\.ts$|plans\/|limits\/budget\.ts$|accounts\/)/,
-  /^packages\/server\/test\/advertising\/(planner\/|(pace|refresh-port|exports)\.test\.ts$|plans\/|limits\/budget\.test\.ts$|accounts\/|managed\/)/,
+  /^packages\/server\/src\/advertising\/(planner\/|(pace|refresh-port|jobs|index)\.ts$|plans\/|limits\/(budget|split|share)\.ts$|accounts\/|watch\/sweep\.ts$)/,
+  /^packages\/server\/test\/advertising\/(planner\/|(pace|refresh-port|exports)\.test\.ts$|plans\/|limits\/(budget|split|share)\.test\.ts$|accounts\/|managed\/)/,
   /^packages\/server\/src\/ai\/(tasks|ask-once)\.ts$/, /^packages\/server\/src\/ai\/ads-text\/index\.ts$/,
   /^packages\/server\/src\/(index|testing)\.ts$/, /^packages\/server\/src\/jobs\/index\.ts$/,
   /^packages\/server\/test\/ai\/(tasks|ask-once)\.test\.ts$/,
@@ -162,7 +162,11 @@ const commands = {
       if (t === 'budget') {
         const list = read('autobuild/steps/TADA-budget.md');
         need(/^Source: \S/m.test(list) && ['Q41.1409', 'Q41.1410', 'Q41.1424'].every((id) => list.includes(id)),
-          'autobuild/steps/TADA-budget.md is missing or lacks "Source:", Q41.1409, Q41.1410 or Q41.1424: the chain session has not sent the corrected list of part 39, so no step that reads the budget may be built');
+          'autobuild/steps/TADA-budget.md is missing or lacks "Source:", Q41.1409, Q41.1410 or Q41.1424');
+        const port = 'packages/server/src/advertising/share-port.ts';
+        const main = spawnSync('git', ['cat-file', '-e', `origin/main:${port}`]).status === 0 && existsSync(port);
+        const months = spawnSync('git', ['grep', '-qE', 'export (async )?(function|const) shareMonths', 'origin/main', '--', 'packages/server/src/advertising']).status === 0;
+        need(main && months, `${port} or shareMonths is not in origin/main and here: the planner cannot know lead finding's share, so no step that reads the budget may start`);
         continue;
       }
       for (const f of files[t] ?? []) {
@@ -199,9 +203,9 @@ const commands = {
     const labels = [...starts, 'STATUS:', 'Verify:', 'Size:', 'Rule 14:', 'Deviations:', 'Provides:', 'Skipped:', 'Changed after'];
     for (const s of starts) {
       const at = t.findIndex((l) => l.startsWith(s));
-      // The answer stands behind the label or on the next line that says something; another label or a heading is no answer.
-      const next = t.findIndex((l, i) => i > at && l.trim() !== '');
-      const below = next < 0 || labels.some((l) => t[next].startsWith(l)) || /^\s*#/.test(raw[next]) ? '' : t[next];
+      // The answer stands behind the label or on the first line below it that is no heading; another label is no answer.
+      const next = t.findIndex((l, i) => i > at && l.trim() !== '' && !/^\s*#/.test(raw[i]));
+      const below = next < 0 || t.slice(at + 1, next + 1).some((x) => labels.some((l) => x.startsWith(l))) ? '' : t[next];
       const answer = at < 0 ? '' : `${t[at].slice(s.length)} ${below}`;
       need(at >= 0 && answer.replace(/[*_`\s]/g, '') !== '', `autobuild/reports/${step}.md has no line "${s} ..." with an answer (write "none")`);
     }

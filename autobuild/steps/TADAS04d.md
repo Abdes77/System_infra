@@ -19,8 +19,10 @@ and places that are proven by quotation.
 
 ## Owns
 
-- packages/server/src/advertising/planner/brief.ts, packages/server/src/advertising/planner/places.ts
-- packages/server/test/advertising/planner/brief.test.ts, packages/server/test/advertising/planner/places.test.ts
+- packages/server/src/advertising/planner/brief.ts, packages/server/src/advertising/planner/places.ts,
+  packages/server/src/advertising/planner/index.ts
+- packages/server/test/advertising/planner/brief.test.ts, packages/server/test/advertising/planner/places.test.ts,
+  packages/server/test/advertising/planner/index.test.ts
 
 ## Do not change
 
@@ -30,10 +32,11 @@ and places that are proven by quotation.
 
 ## Interfaces and what is settled
 
-- `brief.ts`: `AdBrief` of Q41.1405 word for word, and `gatherBrief(db, { values, areas?, now }): Promise<GatheredBrief>` with
-  `GatheredBrief` `{ brief: AdBrief; facts: Record<string, string[]>; kind: BusinessKind; language: 'en' | 'es' | 'other' |
-  null; services: { n; title; text; factId }[]; pages: { n; path; url }[]; areaFacts: { n; text; factId }[]; hash: string }`.
-  `facts` holds the ids behind each value, for staff; `hash` is over what may change a plan, not over ids or order.
+- `brief.ts`: `AdBrief` of Q41.1405 word for word, and `gather(db, { values, areas? }): Promise<GatheredBrief>` for the
+  planner's run, with `GatheredBrief` `{ brief: AdBrief; facts: Record<string, string[]>; kind: BusinessKind; language: 'en' |
+  'es' | 'other' | null; services: { n; title; text; factId }[]; pages: { n; path; url }[]; areaFacts: { n; text; factId }[];
+  hash: string }`. `facts` holds the ids behind each value, for staff; `hash` is over what may change a plan, not over ids or
+  order.
 - **Limits and stable numbers.** A tenant may hold 500 facts of 4,000 characters. Settled: at most 40 `services` of 600
   characters each, 20 `areaFacts` of 1,000, 60 `pages` (shortest paths first), cut at a word end, facts by a person first; what
   was left out is counted for staff. The whole result is under 128 KiB as JSON (a test). It is stored in `work` at `gather` and
@@ -43,12 +46,19 @@ and places that are proven by quotation.
   the table of Q41.1405.
 - Language unclear (null): `en` when the default entity's country is US, GB, IE, CA, AU or NZ. `other` stays not supported, also
   in the US: an advertisement in English for a French site would mislead (one DECISIONS line).
+- **`gatherBrief(db): Promise<AdBrief>`** is for others (part 39; autobuild/steps/TADA-budget.md, point 3): `gather` with the
+  values staff set and the areas the last run proved (`last.areas`, judged again by `quoteHolds` against today's facts), without
+  a request to a model, without a write, also with the planner's key off. What is missing is an empty text or list, an
+  unsupported language `und`.
+- `packages/server/src/advertising/planner/index.ts` exports `gatherBrief`, `readBusiness` and their types `AdBrief`,
+  `BusinessKnowledge`, `BusinessFact`; `index.test.ts` holds the list. Files of ours do not import it.
 - `goal`: `leads`, or `sales` for `BusinessKind` `shop`.
 - Name and address: the default entity, else `platform.tenants.name` through the way the server already reads it; `domains` are
   TADS's matter.
 - `places.ts`, pure: `placesFrom({ address, country, areaFacts, areas, restricted })`: areas are what the AI answered (Q41.1415,
-  member `areas`); each passes only by `quoteHolds` against the **whole** fact, not the cut text; rules of Q41.1406 for a city
-  without region, a restricted trade, a bare country, at most 100, equal ones once. No answer yet: the address alone.
+  member `areas`); each passes only by `quoteHolds` with the **whole** fact, title and uncut content, and its three names as
+  they are; rules of Q41.1406 for a city without region, a restricted trade, a bare country, at most 100, equal ones once. No
+  answer yet: the address alone.
 - A compile-time test proves that `RestrictedTrade` fits `Category` and that the rest of the kernel's types are imported, not
   written again.
 - Nothing is read from records; no name, address or message of a person enters (a test plants all three in the CRM and in
@@ -59,6 +69,8 @@ and places that are proven by quotation.
 - `brief.test.ts`: every business and hole gives `expected` (language, what, goal, place, customers, offer, brands, restricted)
   and each value its source; 500 facts of 4,000 characters stay under 128 KiB and end in under 1 s; staff's value wins and a
   null gives it back; the same facts in another order give the same `hash`; no request to a model is made
+- `index.test.ts`: the exports; `gatherBrief(db)` for a tenant with nothing, before and after a run with proven areas, with a
+  fact changed since, and with the key off
 - `places.test.ts`: the `quotes` cases as areas; restricted and bare country; 101 places
 - every command of `node autobuild/steps/tada-checks.mjs gate TADAS04d` passes, last of all your `save TADAS04d` (contract file,
   section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`

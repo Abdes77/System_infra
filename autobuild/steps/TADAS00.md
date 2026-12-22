@@ -13,7 +13,8 @@ isolation, and is written down, so that another session can go on from the docum
 
 - autobuild/steps/TADA-contract.md, autobuild/steps/TADA-names-free.md
 - the reports by one command: `grep -nE -A8 "^[-*\` ]*(STATUS|Provides|Deviations|Changed after):" autobuild/reports/TADAS*.md`
-- the head comments of packages/server/src/advertising/planner/*.ts; docs/ARCHITECTURE.md: the last sections, for the form
+- packages/records/src/store/entities.ts lines 15 to 130 and 160 to 230 (how an entity is read and made); the head comments of
+  packages/server/src/advertising/planner/*.ts; docs/ARCHITECTURE.md: the last sections, for the form
 - "Interfaces and what is settled" of autobuild/steps/TADAS{04d,05,08,09b,10c,10d}.md
 
 ## Owns
@@ -36,7 +37,8 @@ isolation, and is written down, so that another session can go on from the docum
 - Split the 25 over several tests, so that each ends in under 5 s.
 - Two functions that do the same become one.
 - **After this step the run pauses, and no later step's full run covers what a reviewer changes here.** When the review changed
-  code, the orchestrator runs `save TADAS00` once more before the pause and puts its line into the report.
+  code, the orchestrator runs `save TADAS00` once more, puts its line into the report, commits and pushes both files, and then
+  pauses.
 
 ## Done when
 

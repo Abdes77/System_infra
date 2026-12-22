@@ -13,7 +13,7 @@ its conditions, and it can tell whether a quotation really names a place the bus
 ## Read
 
 - autobuild/steps/TADA-contract.md, autobuild/steps/TADA-names-free.md
-- autobuild/steps/TADA-brief-rules.md: "Matching", "Sentences", "Proven phrases", "Offer", "Quotes"
+- autobuild/steps/TADA-brief-rules.md: "Matching", "Sentences", "Proven phrases", "Offer", "Quotes", with their tables
 - packages/server/src/advertising/planner/knowledge.ts (`BusinessFact`); packages/server/test/advertising/planner/cases/load.ts
   and three case files; packages/knowledge/src/text.ts
 
@@ -21,7 +21,7 @@ its conditions, and it can tell whether a quotation really names a place the bus
 
 - packages/server/src/advertising/planner/sentences.ts, packages/server/src/advertising/planner/proven.ts,
   packages/server/src/advertising/planner/quote.ts, packages/server/src/advertising/planner/words/phrases.json,
-  packages/server/src/advertising/planner/words/languages.json
+  packages/server/src/advertising/planner/words/places.json
 - packages/server/test/advertising/planner/proven.test.ts, packages/server/test/advertising/planner/quote.test.ts
 
 ## Do not change
@@ -37,10 +37,11 @@ its conditions, and it can tell whether a quotation really names a place the bus
 - `proven.ts`, pure: `provenIn(facts, names: readonly string[]): Found<string>[]`, `offerOf(facts): Found<string> | null`,
   `interface Found<T> { value: T; factIds: string[] }`. `names` are the business's own names and brands, which rule 5 lets stand
   in a review.
-- `quote.ts`: `quoteHolds(text, quote, names): boolean` by the rules.
+- `quote.ts`: `quoteHolds(fact: { title; content }, quote, place: { region; city; postalCode }): boolean` by the rules; the
+  caller gives the whole fact, title included.
 - `phrases.json` holds the lists the rules name (`licence`, `superlative`, `limits`, `offer`, `orders`, `said`, `reviewSites`,
-  `exclusions`, `abbreviations`, `cues`), each `{ words: string[], signs: string[] }` over both languages; `languages.json` the
-  three lists of the language rule, which `quote.ts` needs too. Own words, no copied list.
+  `numberCues`, `streets`, `abbreviations`, `cues`), each `{ words: string[], signs: string[] }` over both languages;
+  `places.json` `exclusions`, `contrast`, `openers`. The lists printed whole in the rules file are taken as they are.
 - Linear time: a fact holds at most 4,000 characters, a tenant 500 facts; no expression that can run away (a test with 4,000
   repeated characters ends in under 100 ms).
 - What exists: `Intl.Segmenter`, `comparable`, `looksLikeInstruction`.
@@ -50,7 +51,8 @@ its conditions, and it can tell whether a quotation really names a place the bus
 - `proven.test.ts` runs every case of the three folders: offer, each `must` present, no `never`; one test per numbered rule; and
   for generated facts: every value stands in its fact, at most 100, equal ones once
 - `quote.test.ts` runs every `quotes` entry and each sentence of the rule
-- the three language lists have 60 words each and share none
+- every row of the two tables and every example of the sections you build is a test by itself, also "#1" against "unit #12" and
+  a lone "1"
 - a case you hold to be wrong is reported as the contract file, section 6, says
 - every command of `node autobuild/steps/tada-checks.mjs gate TADAS04b` passes, last of all your `save TADAS04b` (contract file,
   section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`

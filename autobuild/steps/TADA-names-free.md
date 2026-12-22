@@ -11,3 +11,4 @@
 | `imageDimensionsFromData(bytes)` → `{ width, height, type }` or undefined, raw size without orientation | `image-dimensions` (in `packages/server`) |
 | `commitChange(db, change)`, `Actor` `{ userId, staffId, requestId }`; `newId()` | `@erp/db`, `@erp/db/id` |
 | `knowledgeTenant` (a tenant with the knowledge keys), `createTestTenant`, `purgeTenant`, `withConn` | `packages/server/test/knowledge/support.ts`, `@erp/db/testing` |
+| `listEntities(db)`, `defaultEntity(db)` → `{ name, legalName, country, address: { line1, postalCode, city, region } }`; `ensureDefaultEntity(db, actor, { name })` makes the row; a test then sets legal name, country and address with an update of `tenant.legal_entities` as the migrator | `@erp/records/entities`, `packages/records/src/store/entities.ts` |

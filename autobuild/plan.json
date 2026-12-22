@@ -15,8 +15,8 @@
     "Fable is in models for reviews only. The retry ladder names fable for a build at attempt 3 of an opus step and at attempt 4 of any step, and fable or opus as the third reviewer: the orchestrator runs every such BUILD attempt on opus at high instead and says so in its message to the builder; no build runs on Fable.",
     "A Fable review while the account's Fable usage of the week is 70 % or more is run on opus at high, with a line in autobuild/FABLE_OWED.md, and done again on Fable after the reset.",
     "Milestone M1 is free: after TADAS00 the run pauses until origin/main holds TADK, TADS and TADW and is merged in here. Then TADAS01, and a replan from its \"Plan changes needed:\".",
-    "No step whose title names the budget list of part 39 is issued before the chain session's corrected list stands in autobuild/steps/TADA-budget.md (written by the track session, word for word, with a line \"Source:\") and the briefs were corrected from it (replan). The gate needs budget fails without the file, but only after a build: pause before TADAS02b. TADAS02b, TADAS06, TADAS07b, TADAS07c and TADAS10c are the steps the list changes most.",
-    "Before the pause after TADAS00: when its review changed code, run \"node autobuild/steps/tada-checks.mjs save TADAS00\" once more with nothing else running and put its line into the report; no later step covers that code.",
+    "The budget list of part 39 stands in autobuild/steps/TADA-budget.md. The hold on steps that read the budget (TADAS02b, TADAS06, TADAS07b, TADAS07c, TADAS10c and all after them) ends when TADS is in main with share-port.ts and shareMonths: the gate \"needs ... budget\" asks for both. Look with that command before TADAS02b is issued; if TADS came without them, pause there and tell the chain session.",
+    "Before the pause after TADAS00: when its review changed code, run \"node autobuild/steps/tada-checks.mjs save TADAS00\" once more with nothing else running and put its line into the report, commit and push autobuild/reports/TADAS00.verify.json and the report, then pause; no later step covers that code.",
     "Whoever merges origin/main joins the shared lists (contract file, section 4; docs/HOWTO.md, \"After merging main\"), on opus, with pnpm test packages/db; TADAS01 on sonnet joins nothing.",
     "TADAS14b and TADAS18b have no review on purpose: commands prove them; the reviewer of TADAS14c samples the answers of TADAS14b.",
     "Gates follow autobuild/CHAIN_C.md difference 8: skip_verify is true everywhere, the builder proves one full pnpm verify (tada-checks save, verified)."
@@ -149,7 +149,7 @@
     },
     {
       "id": "M2",
-      "title": "The first whole: from the knowledge base to a launched plan (from TADAS02b on also after the budget list of part 39)"
+      "title": "The first whole: from the knowledge base to a launched plan"
     },
     {
       "id": "M3",
@@ -749,7 +749,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/brief.test.ts packages/server/test/advertising/planner/places.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/brief.test.ts packages/server/test/advertising/planner/places.test.ts packages/server/test/advertising/planner/index.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 900
         },
         {
@@ -1099,12 +1099,12 @@
     },
     {
       "id": "TADAS02b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Cases of platforms, split and budgets",
+      "title": "[after TADK, TADS and TADW] Cases of platforms, split and budgets",
       "milestone": "M2",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Forty cases of money worked out by hand before the code; the arithmetic is the specification of three steps, so opus writes it and another opus works it out again.",
+      "why": "Some fifty cases of money worked out by hand before the code; the arithmetic is the specification of three steps, so opus writes it and another opus works it out again.",
       "depends_on": [
         "TADAS01"
       ],
@@ -1160,7 +1160,7 @@
     },
     {
       "id": "TADAS06",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Platforms",
+      "title": "[after TADK, TADS and TADW] Platforms",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
@@ -1220,7 +1220,7 @@
     },
     {
       "id": "TADAS07b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Pace and limits",
+      "title": "[after TADK, TADS and TADW] Pace and limits",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -1280,7 +1280,7 @@
     },
     {
       "id": "TADAS07c",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Budgets of new campaigns, and the money measurement",
+      "title": "[after TADK, TADS and TADW] Budgets of new campaigns, and the money measurement",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -1343,12 +1343,12 @@
     },
     {
       "id": "TADAS10c",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] What starts a run",
+      "title": "[after TADK, TADS and TADW] What starts a run",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Wake-ups across transactions, a due table and two edits in another track's files; an order that loses one leaves a tenant without a plan or a wrong place running.",
+      "why": "Wake-ups across transactions, a due table and three edits in another track's files; an order that loses one leaves a tenant without a plan or a wrong place running.",
       "depends_on": [
         "TADAS05",
         "TADAS07c"
@@ -1406,7 +1406,7 @@
     },
     {
       "id": "TADAS10d",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] The run",
+      "title": "[after TADK, TADS and TADW] The run",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -1471,7 +1471,7 @@
     },
     {
       "id": "TADAS11a",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Check and repair",
+      "title": "[after TADK, TADS and TADW] Check and repair",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -1534,7 +1534,7 @@
     },
     {
       "id": "TADAS11b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Save, launch, and the first whole",
+      "title": "[after TADK, TADS and TADW] Save, launch, and the first whole",
       "milestone": "M2",
       "kind": "integrate",
       "model": "opus",
@@ -1603,7 +1603,7 @@
     },
     {
       "id": "TADAS12a",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Planning again",
+      "title": "[after TADK, TADS and TADW] Planning again",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
@@ -1671,7 +1671,7 @@
     },
     {
       "id": "TADAS12b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] A fresh text on request",
+      "title": "[after TADK, TADS and TADW] A fresh text on request",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
@@ -1734,7 +1734,7 @@
     },
     {
       "id": "TADAS13",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Staff procedures and switches",
+      "title": "[after TADK, TADS and TADW] Staff procedures and switches",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
@@ -1801,7 +1801,7 @@
     },
     {
       "id": "TADAS14a",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Evaluation: the runner and five businesses",
+      "title": "[after TADK, TADS and TADW] Evaluation: the runner and five businesses",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",
@@ -1872,7 +1872,7 @@
     },
     {
       "id": "TADAS14b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Answers of ten more businesses",
+      "title": "[after TADK, TADS and TADW] Answers of ten more businesses",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",
@@ -1924,7 +1924,7 @@
     },
     {
       "id": "TADAS14c",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] The last ten businesses, and KAD7",
+      "title": "[after TADK, TADS and TADW] The last ten businesses, and KAD7",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",
@@ -1998,7 +1998,7 @@
     },
     {
       "id": "TADAS14d",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Two hundred bad plans, KAD8",
+      "title": "[after TADK, TADS and TADW] Two hundred bad plans, KAD8",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",
@@ -2065,7 +2065,7 @@
     },
     {
       "id": "TADAS15a",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Kills and switches, KAD7a and KAD7d",
+      "title": "[after TADK, TADS and TADW] Kills and switches, KAD7a and KAD7d",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",
@@ -2133,7 +2133,7 @@
     },
     {
       "id": "TADAS15b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Size and normal pages, KAD7b and KAD7c",
+      "title": "[after TADK, TADS and TADW] Size and normal pages, KAD7b and KAD7c",
       "milestone": "M3",
       "kind": "test",
       "model": "opus",
@@ -2199,7 +2199,7 @@
     },
     {
       "id": "TADAS16",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Isolation and attack",
+      "title": "[after TADK, TADS and TADW] Isolation and attack",
       "milestone": "M3",
       "kind": "harden",
       "model": "opus",
@@ -2273,7 +2273,7 @@
     },
     {
       "id": "TADAS17",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Review of the whole",
+      "title": "[after TADK, TADS and TADW] Review of the whole",
       "milestone": "M3",
       "kind": "harden",
       "model": "opus",
@@ -2348,7 +2348,7 @@
     },
     {
       "id": "TADAS18a",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Documents",
+      "title": "[after TADK, TADS and TADW] Documents",
       "milestone": "M3",
       "kind": "docs",
       "model": "sonnet",
@@ -2404,7 +2404,7 @@
     },
     {
       "id": "TADAS18b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Licences and acceptance",
+      "title": "[after TADK, TADS and TADW] Licences and acceptance",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",

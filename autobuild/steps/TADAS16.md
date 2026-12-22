@@ -1,6 +1,6 @@
 # TADAS16 · Isolation and attack
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1413 Q41.1416 Q41.1432`
 
 ## Outcome

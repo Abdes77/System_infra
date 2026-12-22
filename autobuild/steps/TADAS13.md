@@ -1,6 +1,6 @@
 # TADAS13 · Staff procedures and switches
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1427 Q41.1428`
 - Independent of (contract file, section 7): TADAS12b.
 
@@ -40,8 +40,8 @@ Staff can start, read, launch and switch off the planner, set what it knows and 
   `stale_version`.
 - `planner.get` shows codes and the tenant's own brief; an audit row holds ids, codes and which members changed, never a text.
 - `planner.run`: opens the run and writes the cause `staff` with its mark in one transaction (`openRun` with `also`), so
-  `{ runId }` is answered at once; **`takeOver` stands in the entry of the cause**. A run is open already: the wish is added as
-  an entry of its own, that run's id is the answer, with `queued: true`.
+  `{ runId }` is answered at once; **`takeOver` stands in the entry and in the `work` of the run it opens**. A run is open
+  already: the wish is added as an entry of its own, that run's id is the answer, with `queued: true`.
 - `brief.save` adds the cause `brief` in its transaction (`setBrief` with `also`) and answers the ratio found for each picture.
 - `planner.launch` is `launchProposed` (TADAS11b): `amounts_changed` and every refusal are `CONFLICT` with the code, the first
   with the new amounts.

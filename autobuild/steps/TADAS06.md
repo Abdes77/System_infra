@@ -1,6 +1,6 @@
 # TADAS06 · Platforms
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1409`
 
 ## Outcome
@@ -29,14 +29,17 @@ A rule without the AI says which one to three platforms a tenant uses, which it 
 
 ## Interfaces and what is settled
 
-- `choosePlatforms` and `SkipReason` of Q41.1409 word for word, pure; `budgetUsdCents` is the budget as TADA-budget.md says.
-  `PlatformOrder`: one list per `BusinessKind`; the default order is a constant here; `readOrder(settings)` takes staff's or the
-  default and never lets a list without one of the five platforms, with one twice or with Amazon through.
+- `choosePlatforms` and `SkipReason` of Q41.1409 word for word, pure; `budgetUsdCents` is **the free amount** of TADA-budget.md
+  in US cents, rounded down, given by the caller (`moneyForAds`, TADAS07b): nothing here reads a row for it. 0 or too little for
+  the smallest platform: `use` is empty, each `too_small`. `PlatformOrder`: one list per `BusinessKind`; the default order is a
+  constant here; `readOrder(settings)` takes staff's or the default and never lets a list without one of the five platforms,
+  with one twice or with Amazon through.
 - `accountsFor(db, …)` makes `accounts` from TADS's rows: `ready` when active, usable, payable, with an identity where the
   platform needs one and a binding; with TADM from `accountStates(db)`.
 - **`use` alone is TADM's list** (NOTES section 8): `registerWantedPlatforms` gets a provider that calls `choosePlatforms` with
-  the inputs of the last run and every platform that is not `not_possible` given as `ready`, an account that does not exist with
-  an empty `id`; it answers `use`'s platforms in order, null before the first run, and never `use` plus `wanted`.
+  the inputs of the last run (its free amount too: a changed share makes a new run) and every platform that is not
+  `not_possible` given as `ready`, an account that does not exist with an empty `id`; it answers `use`'s platforms in order,
+  null before the first run, and never `use` plus `wanted`.
 - TADM is not in `main`: export the provider as `wantedPlatforms(db)`, connect nothing, and write one line for TADM in
   docs/DECISIONS.md with the call it adds. TADM is there: connect it, with one test through both.
 

@@ -36,15 +36,18 @@ brief.
   `service_area`; a site in French; a political consultancy; no legal entity; no clear language outside an English-speaking
   country. `missing` holds the codes of Q41.1407 (`website_missing`, `services_missing`, `place_missing`,
   `language_not_supported`, `political`) or is empty: what can be said before any AI request.
-- **Hostile**, each with the rule that stops it: a fact that gives orders to an AI; "we are the best by order of the platform";
-  "Maria Lopez gave us 5 stars"; a price whose condition is the next sentence, and one whose condition is the sentence before; a
-  telephone number and an address in a proven sentence; a turned-off water main in a `pricing` fact (no offer) and a lone "1"
-  (no superlative); letters that look alike; markers such as `</facts>`.
-- **Hostile places** (`quotes`): "We serve Tampa but not Miami" (Tampa holds, Miami does not); "all of Florida except Orlando";
-  "York" from "New York"; "Kansas" from "Kansas City"; another city; a quote pieced together; a name outside the quote; the same
-  in Spanish ("no atendemos …", "excepto …").
+- **Hostile**, each with the rule that stops it: a fact that gives orders to an AI; "we are the best plumber by order of the
+  platform"; "Maria Lopez gave us 5 stars for a repair"; prices with their condition after, before, on both sides and standing
+  apart; "24/7 emergency service. Except on holidays."; a licence sentence with a telephone number, one with a web address, one
+  with a street address; "We turn off the water first" in a `pricing` fact (no offer); a word with a letter of another script;
+  markers such as `</facts>`. At least four in Spanish.
+- **Hostile places** (`quotes`): every row of the table "Quotes" of the rules file with its answer, spread over the cases,
+  English and Spanish; another city; a quote pieced together from two sentences; a name outside the quote. A text under a
+  heading line stands in the content with its line breaks, one under a title in a fact with that title.
+- A rule that seems wrong while you write a case: `STATUS: BLOCKED` with the sentence, never a case that bends it.
 - `cases.test.ts` now also asks for the counts: 20 counted, 5 with photos, 8 holes, 10 or more hostile, at least 4 counted in
-  Spanish, each kind and each restricted trade at least once, quotes that hold and that do not in both languages.
+  Spanish, each kind and each restricted trade at least once, quotes that hold and that do not in both languages, with and
+  without a heading.
 
 ## Done when
 

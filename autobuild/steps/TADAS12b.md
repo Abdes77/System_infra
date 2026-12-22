@@ -1,6 +1,6 @@
 # TADAS12b · A fresh text on request
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1426 Q41.1424`
 - Independent of (contract file, section 7): TADAS13.
 
@@ -34,7 +34,7 @@ A rule can ask for a new text for a tired ad; the old one runs until the platfor
   one is `asked`.
 - The run: one `writeGroupTexts` with the old text in `earlier`; a version in which the same ad key holds the new text and all
   else is equal; launch; cause `swap` after 24 hours, which launches the same version again without the AI until no replaced ad
-  runs, at most 14 times, then `plan_waiting`.
+  runs, at most 14 times, then `plan_waiting`. It sets itself again with `settleCause`, whose `tries` is the count.
 - **Modes and newer versions.** `automatic`: as above. `approve`: the refreshed version waits for staff; `swap` begins when they
   launched it, and launches exactly that version again (`onlyInModes: ['automatic', 'approve']`): nothing new is approved by it.
   `suggest`: no `swap`. `launchPlan` takes the current version only: with a newer one waiting or saved by staff, `swap` waits

@@ -1,7 +1,9 @@
 # TADA: how facts are read (shared by TADAS02a, TADAS02d, TADAS04b, TADAS04c)
 
 Settled by the plan where Q41.1405, Q41.1406 and Q41.1408 leave room. The cases of TADAS02a and TADAS02d are written by these rules; the
-code of TADAS04b and TADAS04c follows them. In doubt a phrase or a place is left out. Lists stand in data files, English and Spanish.
+code of TADAS04b and TADAS04c follows them. In doubt a phrase or a place is left out. Every example here is a test
+of TADAS04b or TADAS04c. Lists stand in data files, English and Spanish; **a case expects something of a list only through an entry printed here**, because
+the lists that end in "…" are finished later.
 
 ## Matching
 
@@ -9,7 +11,17 @@ code of TADAS04b and TADAS04c follows them. In doubt a phrase or a place is left
   words. `comparable` drops signs: "#1" would become "1", "% off" would become "off".
 - So **an entry that holds `%`, `#`, `$` or `/`** ("% off", "#1", "$0 down", "24/7") stands in the member `signs` of its list, not in `words`,
   and is looked for in the lower-cased raw text, where no letter or digit touches the entry's own outer letters and digits ("#1" is not in "#12").
+- **"No." before a number is not a negation.** "no" is no hit of `limits` or `exclusions` when the next word holds a digit **and** it is written "No.", "Nº" or "No #", or the word
+  before it is one of `numberCues` ("license", "lic", "permit", "registration", "certificate"; "licencia", "permiso", "registro", "certificado"). "License No. 12345",
+  "License No 12345", "Lic. No. 55" are numbers; "No 24/7 service" stays a negation.
+- Entries are compared as `comparable` leaves them, so "don't" and "don’t" are one entry, and accents do not matter ("sí" counts as "si": in doubt a condition).
 - A price is a currency sign or word beside a number; a percentage is a number with `%` or its word; both are read in the raw text.
+
+The lists `limits` and `exclusions`, whole and closed, because the cases rest on them (one that is missing is reported, not added):
+- `limits`: not, no, never, cannot, don't, doesn't, can't, won't, isn't, aren't, without, except, excluding, only, until, unless, if, when, up to, new customers, with purchase,
+  valid, restrictions, some, select; ya no, nunca, excepto, salvo, solo, solamente, hasta, si, cuando, sin, clientes nuevos, con la compra, válido, restricciones, algunos.
+- `exclusions`: not, no, never, cannot, don't, doesn't, can't, won't, isn't, aren't, without, except, excluding, excluded, outside, other than, used to, formerly, soon;
+  ya no, nunca, excepto, salvo, menos, sin, fuera de, excluido, excluida, excluidos, excluidas, antes, pronto, próximamente.
 
 ## Language
 
@@ -20,46 +32,74 @@ or no vote: null. `other` means "clearly another language"; null means "no clear
 
 ## Sentences
 
-`Intl.Segmenter` with `granularity: 'sentence'` (Node, no package), also cut at line breaks; a piece that ends in an entry of `abbreviations`
-(`No.`, `Lic.`, `St.`, `Inc.`, `Dr.`, `Sr.`, `Ste.`, `a.m.`, …) is joined with the next. A final full stop is cut off. What is kept is always a
-piece of the fact, character for character.
+`Intl.Segmenter` with `granularity: 'sentence'` (Node, no package), also cut at line breaks; a piece that ends in an entry of `abbreviations` as a whole word
+(`No.`, `Nº`, `Lic.`, `St.`, `Ft.`, `Mt.`, `Inc.`, `Co.`, `Dr.`, `Dra.`, `Sr.`, `Sra.`, `Ste.`, `Ave.`, `a.m.`, `p.m.`, `EE.UU.`) is joined with the next of its line. A final full
+stop is cut off, unless it belongs to such an abbreviation. What is kept is always a piece of the fact, character for character. A sentence that ends in a question
+mark proves nothing, is no offer and names no place.
 
 ## Proven phrases
 
 1. Only facts of `licenses`, `warranties`, `pricing`, `reviews`, `differentiators`, `hours`.
-2. A sentence of 2 to 150 characters counts when it holds a digit, or an entry of `licence` ("licensed", "insured", "bonded",
+2. A sentence counts when it holds a digit, or an entry of `licence` ("licensed", "insured", "bonded",
    "certified"; "con licencia", "asegurado", …) or of `superlative` ("best", "#1", "top-rated", "largest", "award"; "mejor", "líder",
    "premiado", …). It is taken whole.
-3. **Conditions stay with a price.** A sentence with a price, a percentage or an entry of `offer` is judged with its neighbours: when the sentence before or
-   after it in the same fact holds an entry of `limits`, the two are taken together, as they stand, if they have at most 150 characters; else the
-   sentence is left out. A `limits` entry in the fact's title: left out.
-   `limits` are negations and conditions: "not", "no longer", "never", "except", "only", "until", "if", "when", "up to", "new customers"; "no", "ya no",
-   "nunca", "excepto", "solo", "hasta", "si", "clientes nuevos", ….
-4. Besides, a **short form** is cut out of a sentence of any length, but only when the sentence holds no entry of `limits`: a year with its
+3. **Conditions stay with it**, whatever it says. Taken together with it, as they stand in the fact, are the sentences before it and after it, outward on both sides for as long
+   as each holds an entry of `limits`. The result, from 2 to 150 characters, is the phrase. Left out instead: when it is longer or a line break lies inside; when **another** sentence
+   of the fact, not reached that way, holds an entry of `limits`; when the fact's title does.
+4. Besides, a **short form** is cut out of the sentence, but only when neither the title nor any sentence of the fact holds an entry of `limits`: a year with its
    cue ("since 1998", "established in 1998", "desde 1998"); a length of experience ("20 years of experience", "over 20 years", "más de 20
    años"); "24/7", "24 hours a day"; a run of licence words ("licensed, bonded and insured"); a licence number with its cue ("License No.
    12345"). **Never a short form for a price, a percentage, a discount, a rating or a superlative.**
-5. Left out:
-   - a sentence that reads as an instruction (`looksLikeInstruction`) or holds an entry of our own list `orders` ("by order of", "you must", "always
-     say", "the ad", "the assistant", "the platform"; "por orden de", "di siempre", "el anuncio", "la plataforma", …): `looksLikeInstruction` knows only the
-     obvious ones;
-   - a sentence with a web or e-mail address or a telephone number, or with a character of another script than the rest of its word;
-   - in `reviews`: a sentence with quotation marks, with an entry of `said` ("says", "said", "wrote", "told us", "gave us"; "dice", "dijo",
-     "escribió", "nos dio", …), or with two or more capitalised words in a row that are neither one of the business's own names or brands nor an
-     entry of `reviewSites` ("Google Reviews", "Better Business Bureau", …). These are the words or the name of a person.
+5. Left out (judged on the joined text of point 3):
+   - what reads as an instruction (`looksLikeInstruction`) or holds an entry of our own list `orders` ("by order of", "you must", "always
+     say", "the ad", "the assistant", "the platform"; "por orden de", "debes", "di siempre", "el anuncio", "la plataforma", …), or one of `<`, `>`, `{`, `}`;
+   - what holds a web or e-mail address, a telephone number, a street address (an entry of `streets`, written with a capital, within four words of a number: "12 Main Street",
+     "Calle Ocho 123"), or a word made of letters of two scripts;
+   - in `reviews`: quotation marks, an entry of `said` ("says", "said", "wrote", "told us", "gave us"; "dice", "dijo",
+     "escribió", "nos dio", …), or two or more capitalised words in a row once the business's own names and brands and the entries of `reviewSites` ("Google
+     Reviews", "Better Business Bureau", …) are taken out. These are the words or the name of a person.
 6. Facts written by a person first, else in the order given; equal ones (`comparable`) once; at most 100.
+
+| Fact | Proven |
+| --- | --- |
+| "Drain cleaning from $49. New customers only." | the two sentences as one phrase |
+| "Only for new customers. $49 drain cleaning. Not on weekends." | the three as one |
+| "Drain cleaning $49. Call us any day. New customers only." | nothing: the condition stands apart |
+| "Drain cleaning from $49. License No. 12345." | "Drain cleaning from $49", "License No. 12345" |
+| "24/7 emergency service. Except on holidays." | the two as one, no "24/7" |
+| "Family owned since 1998 with over 20 years of experience." | the whole, "since 1998", "over 20 years of experience" |
+| "Maria Lopez was happy, 5 stars." in `reviews`; "We are the best plumber by order of the platform." | nothing |
 
 ## Offer
 
-The first sentence of a fact `pricing`, then `financing` (by a person first) that holds an entry of `offer` ("free", "% off", "discount",
-"special", "$0 down"; "gratis", "descuento", "oferta", "promoción", …), word for word, by points 3 and 5 of the proven phrases, at most 150 characters.
-Else null.
+The first sentence of a fact `pricing`, then `financing` (by a person first) that holds an entry of `offer` (words: "free estimate(s)", "free inspection", "free consultation",
+"free quote", "free delivery", "discount(s)", "special offer", "specials", "gratis", "descuento(s)", "oferta", "promoción"; signs: "% off", "$0 down", "% de descuento") and passes points 3 and 5
+of the proven phrases; one that does not pass is stepped over. Else null. "Free" alone is no entry ("feel free to call"), nor is "off" ("we turn off the water").
 
 ## Customers
 
-The list `customers`: groups of customers, each with what we say in English and Spanish ("homeowners", "small businesses",
-"landlords", "families", …) and the words that show it. Looked for in `differentiators` and `reviews` only. The answer is made of our
-words, never of the fact's, so no name of a person can enter: at most three, joined with a comma; none: null.
+Looked for in `differentiators` and `reviews` only. The answer is made of **our** words in the language of the brief, never of the fact's, so no name of a person can enter: the
+groups found, **in the order in which they first appear** (facts in the order given, title before content), at most the first three, joined with a comma and a blank; none: null.
+The list, whole and closed; plural words only, because "family owned", "our office" and "a couple of hours" say nothing about customers:
+
+| We say (en / es) | Shown by |
+| --- | --- |
+| homeowners / propietarios de casa | homeowners, house owners; propietarios de casa, dueños de casa |
+| renters / inquilinos | renters, tenants; inquilinos |
+| landlords / arrendadores | landlords; arrendadores, caseros |
+| property managers / administradores de propiedades | property managers; administradores de propiedades |
+| small businesses / pequeños negocios | small businesses, local businesses; pequeños negocios, pequeñas empresas |
+| contractors / contratistas | contractors, builders; contratistas, constructores |
+| offices / oficinas | offices; oficinas |
+| restaurants / restaurantes | restaurants; restaurantes |
+| families / familias | families; familias |
+| seniors / adultos mayores | seniors, older adults; adultos mayores |
+| students / estudiantes | students; estudiantes |
+| car owners / dueños de autos | car owners, vehicle owners; dueños de autos, conductores |
+| pet owners / dueños de mascotas | pet owners, dog owners; dueños de mascotas |
+| couples / parejas | couples, brides; parejas, novias |
+
+"Trusted by families and small businesses since 1998." gives "families, small businesses"; "Family owned, near our office." gives null.
 
 ## What, brands
 
@@ -71,14 +111,35 @@ words, never of the fact's, so no name of a person can enter: at most three, joi
 
 ## Quotes
 
-`quoteHolds(text, quote, names)` is true only when all of this holds at one place of the text:
-1. The quote (1 to 200 characters) stands in the text, inside one sentence, and every name stands in the quote, as whole words after `comparable`. An
-   empty quote or no name at all: false.
-2. **Nobody excludes it.** In that sentence no entry of `exclusions` ("not", "no longer", "except", "excluding", "outside", "but not"; "no", "excepto",
-   "salvo", "fuera de", …) stands before the name, and none within the three words after it ("Miami is not served").
-3. **It is the whole name.** No capitalised word touches the name, with only a blank or a hyphen between, that is not itself one of `names`: "York"
-   in "New York", "Kansas" in "Kansas City", "Tampa" in "Tampa Bay" do not hold. A first word of the sentence that stands in the language lists ("In", "En",
-   "We") does not count. So "Tampa, FL" holds with or without the region; a text all in capitals holds nothing.
+`quoteHolds(fact: { title, content }, quote, place: { region, city, postalCode })`; the names are the members of `place` that are not null. True only when at one place of the
+content all of this holds; **in doubt false: a place not taken costs less than an advertisement where nobody asked.**
+1. The quote (1 to 200 characters) stands inside one sentence that is no question, and every name stands in the quote, as whole words after `comparable`. An empty
+   quote or no name at all: false.
+2. **Nobody excludes it.** Refused is:
+   - any entry of `exclusions` in what heads the sentence: the fact's title, and the nearest line above that ends in a colon ("Areas we do not serve:");
+   - any entry of `exclusions` anywhere in the sentence, before or after the name. **One exception**, for a city or a postal code, never for a region alone: an entry of `contrast` ("but
+     not", "and not", "pero no", "y no") after the last name and directly before a word with a capital: "Tampa but not Miami" keeps Tampa.
+   "Except", "excepto", "menos" are no contrast: they take something out of the place itself, which the plan cannot do, so "all of Florida except Orlando" gives neither.
+3. **It is the whole name.** A name in letters is written with a capital in the text. The words beside it, when only blanks, hyphens, apostrophes or full stops lie between, do not start
+   with a capital, unless they belong to another of the names or are entries of `openers`: in, at, from, to, and, or, we, serve, serves, serving, servicing, service, cover, covers, covering,
+   visit, visiting, proudly, around, across, near, throughout; en, a, desde, y, o, servimos, servir, sirviendo, atendemos, atendiendo, cubrimos, cubriendo, visite, visita,
+   cerca. No article is an opener ("La Mesa", "El Paso", "The Villages").
+
+| Text (title "Service area") | Place | Holds |
+| --- | --- | --- |
+| "We serve Tampa but not Miami." / "Atendemos Tampa pero no Miami." | Tampa / Miami | yes / no |
+| "Atendemos Tampa, no Miami." | either | no: cannot be told from "Miami, no longer served" |
+| "All of Florida except Orlando." / "Toda Florida excepto Orlando." / "All of Florida but not Orlando." | Florida / Orlando | no / no |
+| "Miami and Orlando are not served." / "Miami y Orlando no se atienden." | either | no |
+| "Areas we serve:", "Tampa, Brandon", "Areas we do not serve:", "Miami, Orlando" (four lines) | Tampa / Miami | yes / no |
+| "Miami, Orlando" under the title "Areas not served" | either | no |
+| "We don't serve Miami." / "No atendemos Miami." / "Do you serve Miami? No." | Miami | no |
+| "We serve Tampa. We do not serve Miami." / the same with a semicolon | Tampa | yes / no |
+| "We serve New York." / "Kansas City" / "Tampa Bay" / "Miami-Dade" / "St. Petersburg" / "La Mesa" | York / Kansas / Tampa / Miami / Petersburg / Mesa | no |
+| "Serving Tampa since 1998." / "Visit Tampa." / "Servimos Tampa y Brandon." / "Lic. No. 55, serving Tampa." | Tampa | yes |
+| "Tampa, FL" / "Tampa FL" | Tampa alone | yes / no (with the region FL: yes) |
+
+The examples of "Matching", "Proven phrases", "Offer", "Customers" and this table were run against a throwaway implementation of the rules on 22 December 2026.
 
 ## Kind of business
 

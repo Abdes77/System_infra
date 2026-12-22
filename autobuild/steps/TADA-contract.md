@@ -44,10 +44,8 @@ ten minutes, one at a time, and **only** through `proof`: a direct run of `tools
   `needs`. Run the `needs` command of your gate before anything else: when it fails, change nothing and report `STATUS: BLOCKED` with its answer.
   TADAS01 compares every name of the waiting briefs with the merged code and writes differences to `docs/DECISIONS.md`,
   "TADA: names that differ from the specs". **Read those lines first; the merged code wins over a brief.**
-- **The budget list of part 39.** Lead finding takes a share of the budget, and Q41.1409, Q41.1410 and Q41.1424 will use the budget
-  less that share. Until the chain session has sent the corrected list no step that reads the budget is built. The track session
-  writes it, word for word, to `autobuild/steps/TADA-budget.md` with a line `Source:`, corrects the briefs and replans. Where that
-  file and a brief or the spec differ, the file wins.
+- **The budget is the free amount.** Lead finding (part 39) takes a share. `autobuild/steps/TADA-budget.md` says what that changes and wins over the spec and a brief. The planner reads a
+  budget in one place, `moneyForAds` (TADAS07b); a step whose `needs` names `budget` waits for TADS with the port of that file.
 
 ## 3. Rules of the track
 
@@ -92,8 +90,8 @@ ten minutes, one at a time, and **only** through `proof`: a direct run of `tools
 
 ## 5. Lock order, slices
 
-- Locks in this order, whoever takes them: the run's row (`ads_briefs`); then TADS's order (`ads_settings`, `ads_months`, `ads_funding`, `ads_limits`, accounts,
-  changes, objects); **`ads_planner_state` last**, because `addCause` writes it inside TADS's transactions. Nobody takes a lock of TADS or a run's row while
+- Locks in this order, whoever takes them: the run's row (`ads_briefs`); then TADS's order (`ads_settings`, `ads_months`, `ads_funding`, part 39's `finder_shares`, `ads_limits`, accounts,
+  changes, objects); **`ads_planner_state` last**, because `addCause` writes it as the last act of TADS's transactions. Nobody takes a lock of TADS or a run's row while
   holding the state row.
 - A run of a job has 20 seconds (`RUN_LIMIT_MS`). One slice makes at most one counted AI request.
 

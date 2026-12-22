@@ -1,16 +1,17 @@
 # TADAS02b · Cases of platforms, split and budgets
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1409 Q41.1410 Q41.1412 Q41.1411`
 
 ## Outcome
 
-Forty cases say, with the arithmetic written out, which platforms are used, how the budget is split and what new campaigns get.
+Some fifty cases say, with the arithmetic written out, which platforms are used, how the budget is split and what new campaigns
+get.
 
 ## Read
 
 - autobuild/steps/TADA-contract.md
-- autobuild/steps/TADA-budget.md (it wins over the spec: the budget less lead finding's share)
+- autobuild/steps/TADA-budget.md (all of it: it wins over the spec)
 - packages/ads/src/{budget,funds,capabilities}.ts (comments); packages/server/src/advertising/limits/{split,months}.ts
 - autobuild/specs/TADP/SPEC.md: Q41.1303 (the rules of pace, one per line)
 
@@ -26,16 +27,21 @@ Forty cases say, with the arithmetic written out, which platforms are used, how 
 
 ## Interfaces and what is settled
 
-- At least 14 of platforms, 13 of the split, 13 of budgets. An entry: `{ id, why, input, expected }`; `why` holds the working in
-  numbers. The input has the members of `choosePlatforms` (Q41.1409), and for the other two the plain facts of an account:
-  limit, currency, rate, spent this month, running campaigns, first active, last raise or start, sum 48 hours ago, floors,
-  limits of staff.
-- **Platforms**: each edge of 1,000 and 3,000 dollars exactly and one cent under; the edges are judged on the budget as the list
-  of part 39 says; `only`; a platform skipped for each `SkipReason` and the next in its place; goal `leads` without forms;
-  `preparing` keeps nothing back; the call for TADM (every possible platform given as ready).
+- At least 17 of platforms, 18 of the split, 13 of budgets. An entry: `{ id, why, input, expected }`; `why` holds the working in
+  numbers. The input has budget, ceiling and claim, from which the free amount is worked out, the other members of
+  `choosePlatforms` (Q41.1409), and for the other two the plain facts of an account: limit, currency, rate, spent this month,
+  running campaigns, first active, last raise or start, sum 48 hours ago, floors, limits of staff.
+- **Platforms**: each edge of 1,000 and 3,000 dollars exactly and one cent under; **all judged on the free amount**: a budget of
+  1,000 with a claim of 1 cent; a claim that takes a tenant from three platforms to two; a ceiling below the budget; a claim of
+  0 (no port) equal to the case without it; a claim above what is left (free amount 0: none, `too_small`); `only`; a platform
+  skipped for each `SkipReason` and the next in its place; goal `leads` without forms; `preparing` keeps nothing back; the call
+  for TADM (every possible platform given as ready).
 - **Split**: 100, 60/40, 50/30/20 with remainders; a floor above a share (`split_open`); a limit of staff; two currencies,
-  floors rounded up and results down; `null` after a lowered budget; the monthly floor against the worst case; lead finding's
-  share as the list says.
+  floors rounded up and results down; `null` after a lowered budget; the monthly floor against the worst case.
+- **Split with a share**: a claim of 0; a claim; a ceiling below the budget, with a claim; a claim above what is left (nothing
+  is shared out, floors stand, `open`); and a share that changes **during a run**: platforms chosen with the old claim, the
+  split with the new one, then the figures of the run that follows from the cause `budget`, for a share that grew and one that
+  fell.
 - **Budgets**: a young account; a full one; 1.2 times the running sum; a raise 47 h and 48 h ago; a campaign in place of
   another; one that does not fit; none that fits (`too_small`); equal shares rounded down; the smallest budget in another
   currency rounded up.

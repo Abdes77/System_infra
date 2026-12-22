@@ -32,11 +32,14 @@ and TADI are in `main`, and that the two closed lists already hold what the plan
 
 - **Money and launch**, each answered with file and line: the parameters of `launchPlan` and whether its difference marks
   `set_budget` changes; does it check a mode in its own transaction; `savePlan` and `dates` of a campaign that goes on
-  (Q41.1420); **does `previewPlan` take an `AdPlan` that is not saved**, and what it answers; `setAccountLimits`; `endPlan`; how
-  one reads who saved the last version (`source`).
+  (Q41.1420); **does `previewPlan` take an `AdPlan` that is not saved**, and what it answers; `setAccountLimits`; `endPlan`;
+  **the share of part 39** (autobuild/steps/TADA-budget.md): `share-port.ts`, `shareMonths`, the ceiling's function, that
+  `setAccountLimits` takes the claim off, how `ads_funding` is locked for a tenant without a row in it, and where in
+  `budgetShareChanged` its transaction ends; how one reads who saved the last version (`source`).
 - **Waking**: the rule "put wakes, begin takes, done moves later" of `ads_due`; how a schedule names its due tenants; the topics
   emitted when the budget comes into force, when an account's status changes and **when a mode changes** (tenant and account);
-  the feature key of TADS's own jobs.
+  the feature key of TADS's own jobs; **does `advertising.sweep` make a missing or stale `ads_due` row of the kind `plan`** for
+  a tenant in `starting` or `on` (TADAS10c).
 - **Places the briefs left open**, by path: the catalog of TADS's texts and how a text is read in a language (TADAS09b); the
   staff tests a new procedure needs a row in (TADAS13: matrix, coverage, gate, contract, isolation inputs), with one row of TADS
   as the example; the staff router and permission names; `run_role_id`.

@@ -1,6 +1,6 @@
 # TADAS11b · Save, launch, and the first whole
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1412 Q41.1413 Q41.1421 Q41.1427`
 
 ## Outcome
@@ -39,17 +39,18 @@ A tenant sets a budget and starts, and without a person a valid plan runs on the
   transaction**, under the lock on `ads_settings`, for the tenant and every account of the plan: another mode: `mode_changed`
   and nothing written. Without the two the launch is as before (its tests unchanged).
 - `launch.ts` by Q41.1421: `savePlan` with `source: 'ai'` and the facts; a run launches with `onlyInModes: ['automatic']`, state
-  `starting` or `on`, no error. Else `plan_waiting` and nothing else changed. A plan staff saved last: `staff_plan`, looked at
-  once more here for the race.
+  `starting` or `on`, no error. Else `plan_waiting` and nothing else changed. A last version by staff other than `mayReplace`:
+  `staff_plan`, looked at once more here for the race.
 - `last` has two members: **`made`** is written at the save, **`launched`** at the launch, each with its version (TADAS12a
   compares with them).
 - `pace_too_large` (with TADP): point 5 of Q41.1412, once; then only the pauses, or `endPlan`.
 - **`launchProposed(db, actor, { runId, now })`** for `planner.launch` (TADAS13), in this order: the split again from fresh
-  rows; it differs from the proposal: the new amounts are stored as the proposal and the answer is `amounts_changed` with them,
-  nothing set; else `setSplit` with `allow: ['automatic', 'approve']`; the check and the preview; the launch with
-  `onlyInModes: ['automatic', 'approve']`. **Refused at the check, the preview or the launch: the replaced limits are put back**
-  through `setAccountLimits`, and the refusal is the answer. A kill in between leaves limits within the budget and is repaired
-  by the next try or run.
+  rows; it differs from the proposal: the new amounts are stored as the proposal (`replaceSummary` of TADAS10a, with the old
+  summary as `expected`; `lost`: `CONFLICT`) and the answer is `amounts_changed` with them, nothing set; else `setSplit` with
+  `allow: ['automatic', 'approve']`; the check and the preview; the launch with `onlyInModes: ['automatic', 'approve']`.
+  **Refused at the check, the preview or the launch: the replaced limits are put back** through `setAccountLimits`, in one
+  transaction and **each only while it still has the amount this launch set** (a limit staff changed meanwhile stays), and the
+  refusal is the answer. A kill in between leaves limits within the budget and is repaired by the next try or run.
 - `imports.test.ts` gets the paths of Q41.1413 as a table: every function through which the planner can change spending, and
   that it is called from one file.
 - `first-whole.test.ts`: four businesses of both languages from `setBudget` and `start` to delivery on the simulated platforms
@@ -60,8 +61,10 @@ A tenant sets a budget and starts, and without a person a valid plan runs on the
 - `launch.test.ts`: a budget cut between save and launch is not raised; a budget raised by TADS in between is not lowered; each
   mode, and **a mode changed between the read and the launch**; a staff plan; a second launch of the same version makes nothing;
   a kill between save and launch
-- `launchProposed`: an account that spent since the proposal; refused by guard and by pace: the limits are the old ones; a kill
-  in the middle
+- `launchProposed`: an account that spent, and a share that changed, since the proposal; `amounts_changed`, then the second
+  click launches; two clicks at once; refused by guard and by pace: the limits are the old ones, but one that staff changed in
+  between; a kill in the middle
+- a takeover in `automatic` from `planner.run`'s wish to the launch
 - `first-whole.test.ts` passes: one plan, no error, spending within every limit, nobody asked
 - `node autobuild/steps/tada-checks.mjs proof KAD8a` passes
 - every command of `node autobuild/steps/tada-checks.mjs gate TADAS11b` passes, last of all your `save TADAS11b` (contract file,

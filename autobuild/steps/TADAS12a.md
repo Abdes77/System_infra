@@ -1,6 +1,6 @@
 # TADAS12a · Planning again
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1425 Q41.1412 Q41.1410`
 
 ## Outcome
@@ -33,9 +33,11 @@ a day.
   `leaveOut` (with why), `replace`, `ask` (services, how many campaigns) and `nothing: true` when no AI request and no version
   is needed. Every bullet of Q41.1425 is a row of its table.
 - `last.made` and `last.launched` hold what the comparison needs: version, brief hash, goal, language, categories, places,
-  accounts, budget, per campaign its facts. **"Nothing differs" compares with `launched`.** `made` is newer and equal to today
-  and every mode is `automatic` now (cause `mode`): the saved version is checked and launched, without the AI. In `approve` and
-  `suggest` it compares with `made`, so that the same proposal is not made again each day.
+  accounts, **the free amount** (TADA-budget.md; a changed share is a changed budget), per campaign its facts. **"Nothing
+  differs" compares with `launched`.** `made` is newer and equal to today and every mode is `automatic` now (cause `mode`): no
+  AI request, but **the way through `limits`**: in `approve` no limit was set and a new account still has 0; the budgets of its
+  new campaigns are computed anew, and when they differ a new version is saved; then `check`, `guard`, `launch`. In `approve`
+  and `suggest` it compares with `made`, so that the same proposal is not made again each day.
 - `last.later`: ideas that did not fit **with their finished, checked texts** and the number of tries: tried again after 48
   hours without the AI (point 4 of Q41.1412: three times, then `plan_waiting`); an entry whose brief hash is no longer today's
   is thrown away.
@@ -51,8 +53,9 @@ a day.
 ## Done when
 
 - `again.test.ts`: each bullet; the same facts again: no request, no version; 12 monthly runs without news: 0 requests; an
-  archived service; a new account; a budget over an edge of A15 in both directions; from `approve` to `automatic` with a saved
-  version; ideas tried again with 0 requests
+  archived service; a new account; a free amount over an edge of A15 in both directions, by the budget and by the share;
+  `no_money` leaves running campaigns alone; from `approve` to `automatic` with a saved version and an account whose limit is 0,
+  on the same day and three weeks later; ideas tried again with 0 requests
 - the changes that call for a run: `brief.save` and an archived fact, each stopped within a day through the job
 - `node autobuild/steps/tada-checks.mjs proof KAD8a` passes with nothing left `not counted yet`
 - every command of `node autobuild/steps/tada-checks.mjs gate TADAS12a` passes, last of all your `save TADAS12a` (contract file,

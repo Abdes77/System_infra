@@ -15,13 +15,14 @@ whether its trade is restricted, showing which word decided.
 - autobuild/steps/TADA-contract.md, autobuild/steps/TADA-names-free.md
 - autobuild/steps/TADA-brief-rules.md: "Matching", "Language", "Customers", "What, brands", "Kind of business"
 - packages/server/src/advertising/planner/{knowledge,sentences,proven}.ts (types and helpers);
-  packages/server/src/advertising/planner/words/languages.json; packages/server/test/advertising/planner/cases/load.ts and four
-  case files (roofing, staffing agency, online shop, the political hole)
+  packages/server/test/advertising/planner/cases/load.ts and four case files (roofing, staffing agency, online shop, the
+  political hole)
 
 ## Owns
 
-- packages/server/src/advertising/planner/facts.ts, packages/server/src/advertising/planner/words/customers.json,
-  packages/server/src/advertising/planner/trades.json, packages/server/src/advertising/planner/trades.ts
+- packages/server/src/advertising/planner/facts.ts, packages/server/src/advertising/planner/words/languages.json,
+  packages/server/src/advertising/planner/words/customers.json, packages/server/src/advertising/planner/trades.json,
+  packages/server/src/advertising/planner/trades.ts
 - packages/server/test/advertising/planner/facts.test.ts, packages/server/test/advertising/planner/trades.test.ts
 
 ## Do not change
@@ -35,6 +36,8 @@ whether its trade is restricted, showing which word decided.
 - `facts.ts`, pure: `languageOf(facts): 'en' | 'es' | 'other' | null`; `whatOf(facts): Found<string> | null`;
   `customersOf(facts, language: 'en' | 'es'): Found<string> | null`; `brandsIn(facts, names: readonly string[]): string[]`. The
   functions pick their categories themselves.
+- `languages.json`: the three lists of the language rule, 60 words each, none in two lists (a test); `customers.json`: the table
+  of the rules file as it stands.
 - The country rule for an unclear language is the brief's (TADAS04d), not this step's.
 - `trades.json`: `{ urgent, firms, shop, housing, employment, credit, political }`, each `{ en: string[], es: string[] }`, 15 to
   60 entries a language, our own words.

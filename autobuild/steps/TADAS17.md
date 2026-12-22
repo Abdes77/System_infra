@@ -1,6 +1,6 @@
 # TADAS17 · Review of the whole
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1412 Q41.1413`
 
 ## Outcome
@@ -48,10 +48,10 @@ finding is fixed at its cause.
 
 By an agent that did not see the work, on Fable at high effort. Money, isolation and permissions as one piece, **in these files
 only**: migrations 4140 and 4141 with the definer function; `pace.ts`, `refresh-port.ts`;
-packages/server/src/advertising/planner/{limits,budgets,check,launch,again,refresh,stages,run,runs,state,causes}.ts; the edits
-in `advertising/plans/`, `limits/budget.ts`, `accounts/`; the staff contract and handlers. Not the cases, recordings, tools and
-documents. Follow the table `Paths:` yourself in the code; do not trust it. Money lines no Fable review has seen: `replace` and
-`endPlan` of TADAS12a, the swap launches of TADAS12b.
+packages/server/src/advertising/planner/{limits,budgets,check,launch,again,refresh,stages,run,runs,state,causes,wake}.ts; the
+edits in `advertising/plans/`, `limits/budget.ts`, `budgetShareChanged`, `accounts/`; the staff contract and handlers. Not the
+cases, recordings, tools and documents. Follow the table `Paths:` yourself in the code; do not trust it. Money lines no Fable
+review has seen: `replace` and `endPlan` of TADAS12a, the swap launches of TADAS12b.
 
 Fable is required here (the owner's rule of 22 December 2026). While the account's Fable usage of the week is 70 % or more the
 orchestrator gives this review to Opus and says so; then the reviewer, not the builder, adds this line at the end of

@@ -53,7 +53,7 @@ instruction is one constant that is passed in.
 - `ask.ts`: `PlanAskInput`, `PlanIdeas` of Q41.1415 word for word; `MAX_KEYWORDS_PER_GROUP` = 30; `instructionHash(text)`
   (SHA-256), which TADAS10d stores with the run; `limitsFor({ platform, accounts, campaigns, restricted })` with the 16 ad
   groups of the whole run shared over the accounts. **`campaigns`, 1 or 2, is a plain input: nothing here reads a budget row or
-  knows an amount**; who decides it comes after the list of part 39 (TADAS07c).
+  knows an amount**; TADAS07c decides it.
 - The answer: a strict zod schema (an unknown member at any depth refuses), then every number exists, lengths, counts, no
   control characters, `kinds` and `facets` allowed, no keyword outside `search`, negatives only at Google and Microsoft. In a
   restricted trade no facet, but `job_function` at LinkedIn for `employment`.

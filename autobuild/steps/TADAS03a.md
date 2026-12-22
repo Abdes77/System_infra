@@ -38,21 +38,22 @@ platforms has a platform table that the client role reads through one function a
 
 - **`tenant.ads_briefs`**, beside the columns of Q41.1401: `cause_mark uuid` (the entry of `pending` this run took);
   `lease_id uuid` (a worker that lost the lease must not write); `waiting_for text`, `waiting_since`, `wait_until` (null while
-  waiting: until somebody wakes it); `deadline_at` (not null); `progress_at` (not null: the last stored stage);
-  `plan_version int`; `started_at` (not null), `ended_at`, `updated_at`. `error` is a code.
+  waiting: until somebody wakes it), `woken_by uuid` (the entry that last ended a wait); `deadline_at` (not null); `progress_at`
+  (not null: when somebody last worked on the run, set by every writer but the wake); `plan_version int`; `started_at` (not
+  null), `ended_at`, `updated_at`. `error` is a code.
 - Checks: `status` the closed list; `cause`, `stage`, `waiting_for`, `error` of the shape `^[a-z][a-z0-9_]{0,59}$` and **no
   closed list**: the causes are settled later (Q41.1424); hashes `^[0-9a-f]{64}$`; `work` an object of at most 262,144 bytes as
   text, `brief` an object or null; `asks`, `attempt` >= 0; `ended_at` set exactly when `status` is not `open`; `lease_id` and
   `lease_until` together; `waiting_for` and `waiting_since` together, `wait_until` only with them. Unique `(tenant_id)` where
   open; an index for deleting by `ended_at`.
 - **`tenant.ads_planner_state`** as Q41.1401, and `month_done text` (`YYYY-MM` or null: the month whose monthly run was made),
-  `updated_at`. `values` an object of at most 32 KiB, `media` an array of at most 20, `pending` of at most 50 (an entry is
-  `{ id, cause, key, at, takeOver }`: the id is its mark), `refreshed` an array of at most 32 KiB, `last` an object of at most
-  256 KiB (`{ made, launched, later }`: what the last saved and the last launched version were made from, and ideas with their
-  finished texts that did not fit yet); `split_open` default false; `version` default 1. The shapes inside are the code's, not
-  checks.
-- These columns carry what the waiting steps need, so that no second migration follows. If part 39's list needs one more, it is
-  added to this same file (contract file, section 4).
+  `looked_at timestamptz` (the last time the job looked at this tenant), `updated_at`. `values` an object of at most 32 KiB,
+  `media` an array of at most 20, `pending` of at most 50 (an entry is `{ id, cause, key, at, takeOver, tries }`: the id is its
+  mark), `refreshed` an array of at most 32 KiB, `last` an object of at most 256 KiB (`{ made, launched, later, areas }`: what
+  the last saved and the last launched version were made from, ideas with their finished texts that did not fit yet, and the
+  places the AI quoted); `split_open` default false; `version` default 1. The shapes inside are the code's, not checks.
+- These columns carry what the waiting steps need, so that no second migration follows. Part 39's list (TADA-budget.md) needs
+  none. If one is missing after all, it is added to this same file (contract file, section 4).
 - No foreign key to a table of another track (`plan_id` is a plain uuid). Both `keep`: what was launched is not rewound by a
   restore.
 - **The row factory** of `ads_briefs` in packages/db/test/tenant-rows.ts makes an **ended** run (`status` `done`, `ended_at`

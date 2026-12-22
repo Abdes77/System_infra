@@ -1,6 +1,6 @@
 # TADAS07c · Budgets of new campaigns, and the money measurement
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
 - Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1412 Q41.1411`
 
 ## Outcome
@@ -40,12 +40,13 @@ runs that no rule is broken.
   TADAS11b's).
 - `tools/kpi/ads-planner.mjs`: `--only <KPI>[,…]`, `--gate`, `--plant <name>|all`, `--seed`, `--runs`; writes autobuild/kpi.json
   and docs/KPI_LOG.md with the seed. It begins with **KAD8a**, 2,000 runs of `money-runs.ts`: budgets from 100 to 10,000
-  dollars, currencies, young and old accounts, a budget doubled and halved on each day of a month, limits of staff. Counted now:
-  limits together above the budget; a limit below the floor; new campaigns above what is left; the 1.2 times over 48 hours, also
-  with a campaign made anew in each run; a run without a campaign though one platform fits. The counts that need a launch come
-  with TADAS12a; the tool prints them as `not counted yet`, never as 0.
-- The counting uses arithmetic of its own, not `pace.ts`; three planted faults (a raised share, a forgotten rate, a skipped 48
-  hours) are found.
+  dollars, currencies, young and old accounts, a budget doubled and halved on each day of a month, limits of staff, a ceiling
+  below the budget, **a claim of lead finding (none, up to 60 %, above what is left) that changes on any day, also in the middle
+  of a run**. Counted now: limits together above the free amount; a limit below the floor; new campaigns above what is left; the
+  1.2 times over 48 hours, also with a campaign made anew in each run; a run without a campaign though one platform fits. The
+  counts that need a launch come with TADAS12a; the tool prints them as `not counted yet`, never as 0.
+- The counting uses arithmetic of its own, not `pace.ts`; four planted faults (a raised share, a forgotten rate, a skipped 48
+  hours, a claim not taken off) are found.
 - `pnpm test` runs 100 runs, in under 5 s.
 
 ## Done when
