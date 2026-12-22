@@ -14,7 +14,7 @@ import {
   searchWords,
   tsQueryText,
 } from '@erp/records';
-import { tenantContext } from '../middleware/context.ts';
+import { accessContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 /** The most rows an answer holds. */
@@ -36,7 +36,7 @@ function scoreOf(words: readonly string[], text: string): number {
 
 export const searchProcedures = {
   search: impl.records.search.handler(async ({ input, context }) => {
-    const { db, store, schema } = tenantContext(context);
+    const { db, store, schema } = accessContext(context);
     const limit = Math.min(input.limit ?? SEARCH_MAX, SEARCH_MAX);
     const words = queryWords(input.query);
     if (words.length === 0) return { rows: [] };

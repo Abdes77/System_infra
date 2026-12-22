@@ -219,16 +219,20 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
 
     const headers = new Headers(c.req.raw.headers);
     headers.set('host', new URL(c.req.raw.url).host);
-    let ctx = baseContext({
-      requestId,
-      scope: meta.scope,
-      host: host.hostname,
-      tenant: host.tenant,
-      headers,
-      auth: deps.auth,
-      usage: usageOf(c.req.raw),
-      rateStore: rateStoreOf(c.req.raw),
-    });
+    let ctx: RequestContext = {
+      ...baseContext({
+        requestId,
+        scope: meta.scope,
+        host: host.hostname,
+        tenant: host.tenant,
+        headers,
+        auth: deps.auth,
+        usage: usageOf(c.req.raw),
+        rateStore: rateStoreOf(c.req.raw),
+      }),
+      // This path answers members only; a key is read on `/api/v1`.
+      apiKey: null,
+    };
 
     if (meta.scope !== 'public') {
       // Looked up above, before the limits.
