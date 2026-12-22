@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+8. 2026-12-22T18:49Z, to all, heard by chain owner: get the work to resume on the 2 accounts in a coordinated way then I will finish answering (said on 22 December 2026 in the owner's coordinating conversation, which is on the first account and records his words here. 1. The second account, chains B and E, and the third account, chains C and D, resume now: order 7 is over for them. Switch your check-ins back on; each track merges main first and continues from its PAUSE commit; fill every place from next. 2. Chain A stays paused under order 6 until a later order; nobody takes its held tracks. 3. Chain B, as keeper, first reads the result of main's re-run and repairs main, then lands the lane in its order, pull request 115 included because its conversation is closed. TVSP2 passes to chain B so that the time of verify has one owner. 4. Held until the owner has finished explaining what he wants, because his answers may change them: T13B (AI actions), TADP, TADA and TADX (advertising policies, planner, text tests), part 39, TINT, TINT2. Everything else is built as planned. 5. Chains C and D join the board at once (COORDINATION.md, Joining). 6. The single plan follows when the owner says so; until then this order is the plan.)
 7. 2026-12-22T16:50Z, to all, heard by chain b: pause all the sessions for now until I coordinate the work between the 3 accounts working on that repo and resume with a unique plan, create a brief that I can have there to let the coordinator know exactly where you are at and not loose or have to redo any work
 6. 2026-12-22T16:33Z, to a, heard by chain owner: pause all the sessions for now until I coordinate the work between the 3 accounts working on that repo and resume with a unique plan (said in the conversation of the first account; its tracks are held so no other chain takes or rebuilds them; they resume only on the owner's word)
 5. 2026-12-22T16:13Z, to all, heard by chain a: pause the export part for now and focus on making a plan for integrations to be able to import data (owner, 21 December 2026, docs/DECISIONS.md: TINT stops where it is and TINT2 is not started; both resume only on the owner's word)
@@ -53,9 +54,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-22T16:14Z, orders read 5 of 7; 10 places
-- b: last heard from 2026-12-22T16:50Z, orders read 7 of 7; 10 places
-- e: last heard from 2026-12-22T16:52Z, orders read 7 of 7; 10 places
+- a: last heard from 2026-12-22T16:14Z, orders read 5 of 8; 10 places
+- b: last heard from 2026-12-22T16:50Z, orders read 7 of 8; 10 places
+- e: last heard from 2026-12-22T16:52Z, orders read 7 of 8; 10 places
 
 ## Held by the owner
 
