@@ -1,139 +1,159 @@
-> The step outline below (ids T14KS01 to T14KS11) is superseded by `autobuild/plan.json`, which has eight steps; everything else here stands.
+# Spec of track T15K: tax setup from the country pack
 
-# Spec of track T14K: country packs in a workspace
+Part 15 of `docs/plan/BUILD_ORDER.md`, the tenant side of the tax interface of work group L2 of
+`docs/plan/ROADMAP.md`. The design is `docs/design/part-15.md` (D13, sections 3.1, 4.5, 5, 8, 9, 10
+"Tax", as changed by the section "Country packs re-cut (9 December 2026)", R1); it holds the exact names
+and this spec points at them. Step ids are `T15KS01` to `T15KS12`. Migrations: tenant
+`1500_tax_entity_settings.sql`, `1501_tax_registrations.sql`, `1502_tax_vat_checks.sql`. No online step.
+Branch `claude/final-build-t15k`. Needs: T14E (legal entities), T15T (`@erp/tax`), T15V (the VIES
+adapter), T14K (packs in a workspace, which brings T14C), T14S (the Sweden pack: the integration
+step and the removal of the superseded starter set need it merged).
 
-Part 14 of `docs/plan/BUILD_ORDER.md`, work group L1, added by the country packs re-cut of 9 December
-2026. The design is `docs/design/part-14.md`, section "Country packs re-cut (9 December 2026)" (P1, P2,
-P4, P10 "Packs in a workspace", P11 isolation, P12 interfaces); it holds the exact names and this spec
-points at them. Step ids are `T14KS01` to `T14KS11`. Migration: tenant
-`1420_money_country_packs.sql`. No online step. Branch `claude/final-build-t14k`. Needs: T14E (legal
-entities) and T14C (the pack package). T14S and T14U are not needed: the tests use the fixture packs
-`xa` and `xu` of `@erp/country-packs/testing`, and the real packs once merged.
+Re-cut of 9 December 2026 (owner, correction): a tenant never types a tax rate. Tax codes and their
+dated rates come only from the entity's country pack (or, in the US, from the tax provider, T15U). This
+track no longer builds `tenant.tax_codes`, `tenant.tax_rates`, code or rate procedures, or starter sets:
+an admin picks options the pack defines (which of its codes the forms offer, the defaults, exemption
+options) and records registrations. An entity in a country without a pack gets no tax setup:
+`no_country_pack` (T14K).
 
-Words: an entity's *pack* is the pack of its country (`packFor(entity.country)`); the *workspace pack*
-is the pack of the default entity. *Applying* a pack to an entity runs every registered *applier*
-(T15K adds the tax applier, T18L the chart applier) in one change, and records the pack and version.
-*Admin* means a member holding the grant `customize`.
+Words: a *tax code* is a code of the pack (`S25`), read with its rate on a day; a *registration* is a VAT
+registration of a legal entity outside its home country, the EU one-stop shop (`oss`), or a US state
+sales-tax registration (`us_sales_tax` with a `region`). A *VAT check* is one VIES answer kept as
+evidence. *Admin* means a member holding the grant `customize`.
 
 ## Where the track starts
 
-- From T14E: `tenant.legal_entities` (with `country`, `fiscal_year_start_month`, `base_currency`,
-  `time_zone`, `currency_locked_at`), `getEntity`, `listEntities`, `defaultEntity` from
-  `@erp/records/entities`; `packages/server/src/money/entities.ts` and its update rules; the `money`
-  procedures in `packages/api-contract/src/contract/money.ts`, `schemas/money.ts`,
-  `packages/server/src/procedures/money.ts`; the K1 file `packages/server/test/isolation/part-14.test.ts`
-  and `packages/server/test/isolation-inputs/money.ts`; the K2 file
-  `packages/permissions/test/matrix/part-14.test.ts`.
-- From T14C: `packFor`, `resolvePack`, `listPacks`, `defaultsOf`, `createRegistry`, `fixtureRegistry`.
-- Every write is one `commitChange` on `getTenantDb(tenantId)`; procedures name a feature key and may
-  name `grant: 'customize'`; new feature keys start off.
-- The planner compares every name above with the merged code; where one differs, the merged name is
-  used and the behaviour of the design stays.
+- From T14E: `tenant.legal_entities`, `getEntity`, `listEntities` (`@erp/records/entities`);
+  `packages/server/test/isolation/part-14.test.ts` as the pattern for K1 files.
+- From T14K: `entityPack`, `requirePack`, `definePackApplier`; from T14C: `taxCodesOn`, `findTaxCode`,
+  `rateOn`, `fixtureRegistry` (tests use the Sweden pack and the fixture packs `xa`, `xu`).
+- From T15T: `@erp/tax` (`normalizeVatNumber`, `TAX_CATEGORIES`, `isEuCountry`); its `starter.ts`
+  (`starterCodes`, `STARTER_CHECKED_ON`) is superseded by the packs and removed here (T15KS06).
+- From T15V: `viesAdapter()` and its fixture (the default outside production).
+- Procedures name a feature key and may name `grant: 'customize'` (`packages/api-contract/src/meta.ts`);
+  every write is one `commitChange` on `getTenantDb(tenantId)`.
+- Checks other tracks added (rule 10 of `autobuild/CHAIN.md`): `effect` on procedures (T01A), K2
+  reading `packages/permissions/test/matrix/*.test.ts` (T03), the grant set of T04.
 
 ## Requirements
 
-- **Q14.90 Table.** `1420_money_country_packs.sql`: `tenant.country_pack_entities` exactly as design
-  P10 (`tenant_id`, `legal_entity_id`, `pack_id`, `pack_version`, `parts jsonb` with a check that it is
-  an object, `applied_at`, `applied_by`, `version`; primary key `(tenant_id, legal_entity_id)`;
-  `tenant_fn.protect`; grants `SELECT, INSERT, UPDATE`, no `DELETE`). Drizzle description, row factory,
-  extras line. `pnpm db:migrate` passes twice; the migration check passes.
-- **Q14.91 The server module.** `packages/server/src/packs/` (`index.ts`, `registry.ts`, `apply.ts`) as
-  design P10: `packRegistry()` (the shipped registry; tests replace it with `usePackRegistryForTests`),
-  `entityPack(db, entityId)` (`{ ok: true, pack, applied }` or `{ ok: false, reason: 'no_country' |
-  'no_pack' | 'unknown_entity' }`), `requirePack(ctx, entityId, area)` (throws `VALIDATION` with one
-  issue at `legalEntityId`, code `no_country_pack` or `entity_country_missing`; and `pack_not_applied`
-  when the entity's pack has not been applied), `definePackApplier({ part, apply })` and
-  `packAppliers()`; exported from `@erp/server` for the later tracks.
-- **Q14.92 Procedures.** In the `money` group, feature `money.packs` (in `packages/config/src/
-  features.ts`, in no plan), with the inputs, outputs, rights and effects of design P10:
-  `money.packs.list` (member, read), `money.packs.status` (member, read; `legalEntityId` optional, the
-  default entity otherwise; statuses `ready`, `not_applied`, `outdated`, `no_pack`, `no_country`),
-  `money.packs.defaults` (member, read; `{ country }` → the pack's locale and fiscal defaults, for the
-  entity form built later), `money.packs.apply` (admin, change; `{ legalEntityId, expectedVersion? }`;
-  runs every applier and writes the row in one `commitChange`, audit `money.pack.applied`, event
-  `money.pack.applied` `{ legalEntityId, packId, packVersion }`; applying the same version again changes
-  nothing and answers the row).
-- **Q14.93 The country is fixed once a pack is applied.** `money.entities.update` (T14E's
-  `entities.ts`) refuses a change of `country` for an entity with a row in
-  `tenant.country_pack_entities` (`VALIDATION`, path `country`, `locked`); a change of
-  `fiscalYearStartMonth` outside the pack's `allowedStartMonths` is `VALIDATION` `not_in_pack`.
-- **Q14.94 No country, no accounting.** `requirePack` is the one gate later tracks call; a test proves
-  that an entity in a country with no pack (fixture registry, country `FR`) answers `no_country_pack`,
-  an entity without a country `entity_country_missing`, and that `money.packs.status` says which.
-- **Q14.95 Isolation and permissions.** K1 cases of design P11 (the table read and written only through
-  the tenant's own database; `apply` on another tenant's entity is `NOT_FOUND`; an applier receives only
-  the transaction of the caller's tenant); isolation inputs for the four procedures; K2: `apply` needs
-  `customize`, the three reads need membership. Reviewer items of P11 examined by an agent that did not
-  see the work.
-- **Q14.96 Documents.** `docs/ARCHITECTURE.md` (a section "Country packs": packages, registry,
-  appliers, the gate), `docs/HOWTO.md` ("Add a country pack" gains the workspace part), `docs/RUNBOOK.md`
-  (an entity whose country has no pack; re-applying after a pack update), `docs/BUILD_REPORT.md`.
+- **Q15.30 Tables.** The three migrations of design R1: `tenant.tax_entity_settings` (per entity: the
+  pack, the offered codes, default sales and purchase codes, chosen exemption options; no rate column),
+  `tenant.tax_registrations` (with `region` and scheme in `('vat','oss','us_sales_tax')`),
+  `tenant.tax_vat_checks` as design 3.1; every column, check, key, index and grant; Drizzle
+  descriptions; row factories; extras lines. `pnpm db:migrate` and the migration check pass.
+- **Q15.31 Codes from the pack.** `packages/server/src/finance/tax.ts` (design R1): `taxCodesAt(db,
+  legalEntityId, day)` answers the entity's pack codes offered by its settings, each with the pack's
+  rate on `day` (`'0'` with `providerRated: true` for a provider-rated code, whose rate only the provider gives), `packId` and `packVersion`; `taxFind(db,
+  legalEntityId, day)` the `find` of `determineTax` (foreign codes from the EU layer for OSS). No
+  procedure creates a code or sets a rate.
+- **Q15.32 Settings and registrations.** `finance.tax.settings.get` and `.set` (offered codes and
+  defaults must be codes of the pack: `unknown_code`; exemption options of the pack: `unknown_exemption`;
+  `expectedVersion`); registrations create, update, remove per entity, the scheme one of the pack's
+  `registrationSchemes` (`scheme_not_in_pack`), `region` required for `us_sales_tax` and one of the
+  pack's regions with sales tax (`region_required`, `unknown_region`), a VAT number passing
+  `normalizeVatNumber` for `vat`. Every write one `commitChange` with audit and event
+  `finance.tax.changed` `{ kind, id }`.
+- **Q15.33 VAT checks.** `packages/server/src/finance/vat.ts` `checkVatNumber` (design 4.5, D13):
+  normalization, the stored answer younger than `maxAgeDays`, the adapter outside any transaction, the
+  daily cap `finance.vatChecksPerDay` (default 200), `unavailable` returned unstored, the requester from
+  the entity's VAT number when `legalEntityId` is given.
+- **Q15.34 Procedures.** The `finance` group (`packages/api-contract/src/contract/finance.ts`,
+  `schemas/finance.ts`, `packages/server/src/procedures/finance.ts`, each listed in its `index.ts`):
+  `finance.tax.codes.list` (member, read; `{ legalEntityId, day? }` → the codes of `taxCodesAt`, marked
+  `source: 'pack'`), `finance.tax.settings.get`, `.set`, `finance.tax.registrations.list`, `.create`,
+  `.update`, `.remove`, `finance.vat.check`, `finance.vat.history`, with the feature, grant, effect,
+  input and output of design R1; every procedure taking a `legalEntityId` calls `requirePack(ctx, id,
+  'invoicing')` first. Feature key `finance.tax` in `packages/config/src/features.ts`, in no plan.
+- **Q15.35 The tax applier.** `definePackApplier({ part: 'tax' })`: applying a pack writes the
+  settings row with the pack's defaults when none exists, and adds codes new in the pack to an offered
+  list that is not "all"; never removes; repeat-safe.
+- **Q15.36 Isolation and permissions.** K1 cases 1 to 3 of design section 5 as changed by R7 (settings,
+  registrations, checks; the applier in the caller's transaction); K2 case 1 (the T15K part);
+  tenancy.md §1.4 with the wording of R1 and a record line; reviewer item 1 examined by an agent that did
+  not see the work.
+- **Q15.37 The superseded starter set.** `packages/tax/src/starter.ts` and its exports are removed with
+  the tests of that code only (`packages/tax/test/starter.test.ts`, the starter cases of
+  `edge.test.ts`, `edge.node.test.ts` and `categories.test.ts`) and the equality case of T14S's
+  `packages/country-packs/test/packs/se.test.ts` that compared the pack with it (the pack's own rate
+  cases stay); a `docs/DECISIONS.md` line names the packs as the source; nothing else imports it.
+- **Q15.38 No typed rates.** A test proves no `finance.*` procedure accepts a `rate` member, and that
+  `taxCodesAt` answers the pack's new rate from its `validFrom` day without any tenant write.
+- **Q15.39 Documents.** `docs/ARCHITECTURE.md` (tax setup from the pack), `docs/HOWTO.md` ("Add a
+  country pack" gains the tax part), `docs/RUNBOOK.md` (VIES unavailable: what posting does; a rate
+  changed by a new pack version), `docs/BUILD_REPORT.md`.
 
 ## KPIs of this track
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| K1 isolation leaks | 0; one more tenant table and four procedures covered | `pnpm kpi:k1 --gate` |
+| K1 isolation leaks | 0; three tables and every `finance.tax.*`, `finance.vat.*` procedure covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
-| K4 upgrade | 0 failed requests of at least 5,000 with the migration | `pnpm kpi:k4 --gate` |
+| K4 upgrade | 0 failed requests of at least 5,000 (three migrations) | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass (existing files; no new screen) | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
-At the release: nothing. With `money.packs` on, an admin can see which pack each company uses and apply
-it; a company in a country without a pack is told that accounting and invoicing are not available there
-yet (the screen comes later from the owner's mockups).
+At the release: nothing. With `finance.tax` on and the company's pack applied, an admin chooses which of
+the pack's tax codes the forms offer and the defaults, records the company's VAT, OSS or US state
+registrations, and checks a customer's VAT number against VIES. Rates are never typed: they follow the
+pack, and a rate change arrives with a pack update on its day.
 
 ## Frozen clauses changed
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/tenancy.md` | §1.4 (`tenant.country_pack_entities` `SELECT, INSERT, UPDATE`) | T14KS01 |
+| `docs/contracts/tenancy.md` | §1.4 (`tax_vat_checks` `SELECT, INSERT`) | T15KS01 |
 
-With a `- CONTRACT` line in `docs/DECISIONS.md` and the review report of the step naming the file.
+With a `- CONTRACT` line and the review report of the step naming the file.
 
 ## Out of scope
 
-- What each applier installs (T15K tax settings, T18L chart). Pack content (T14S, T14U).
-- Changing the pack of a country for one tenant, or a tenant-made pack (design P2).
-- The pages (Screens for later).
+- Using the codes on documents (T15I); the provider engine (T15U); nexus (T15N); period locks (T15D).
+- Any tenant-made code or rate (owner, 9 December 2026, correction). A platform-wide VIES cache (D13).
+- Tax returns (T18V, T15R).
 
 ## Decisions taken by default
 
-- The pack follows the entity's country; there is no separate pack choice (design P1).
-- Rates and other pack data are read live from the shipped pack, never copied into tenant tables; the
-  row records which version was applied (design P2).
-- Applying never removes: a newer pack version adds what is new; `status` says `outdated` until applied.
+- Codes and rates are pack data read live; the tenant keeps only its choices among them (design R1).
+- VIES answers kept per tenant with the requester; `unavailable` never stored (design D13).
+- At most 200 VIES calls per tenant per day unless staff raise the limit.
 
 ## Screens for later
 
 Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
-until the owner sends the mockups. These rows go to `autobuild/UI_DEFERRED.md`.
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
 
-| Step | What the screen must do | API procedures |
+| Old step | What the screen must do | API procedures |
 | --- | --- | --- |
-| T14K (new) | In Settings, Company: the pack of each company (name, version, status), "Apply" with the list of what it installs, the notice for a country without a pack; the entity form pre-filled with the pack's currency, time zone and fiscal year default | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
+| old T15KS07, T15KS08 (re-cut 9 December 2026) | Client `/settings/tax`, lazy, menu with the feature and `customize`: per company the pack's codes with today's rate (read only) and the offered ones, defaults, exemption options, registrations (VAT, OSS, US states), a VAT-number check box; namespace `tax`; `e2e/finance-tax.spec.ts` (offer codes, add a registration, check a fixture number valid and one unavailable); accessibility scan | `finance.tax.codes.list`, `finance.tax.settings.*`, `finance.tax.registrations.*`, `finance.vat.check`, `finance.vat.history` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones), and
+again by the re-cut of 9 December 2026: the starter-set step became the applier and the removal step.
 
 ## Step outline
 
-Tier and effort are suggestions. T14KS01, T14KS03, T14KS04 and T14KS06 add a tenant table, decide who
-may apply and run code in the caller's transaction; their review is by Fable at `high`, an agent that
-did not see the work. Each step leaves `pnpm verify` green.
+Tier and effort are suggestions. Steps T15KS01, T15KS03, T15KS04 and T15KS05 add tenant tables and
+procedures reading and writing tenant data; their review is by Fable at `high` (an agent that did not see
+the work). Each step leaves `pnpm verify` green.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T14KS01 | Table | build | `1420`, Drizzle, factory, extras, tenancy.md §1.4 with its record line. Proven by `pnpm db:migrate` (twice), `pnpm test packages/db`, `node tools/checks/frozen.mjs` | opus, high | fable, high | Q14.90 |
-| T14KS02 | Key and contract | build | `money.packs`; the four procedures in the contract and schemas (handlers answer `NOT_FOUND` until built). Proven by `pnpm verify` | sonnet, high | opus, medium | Q14.92 |
-| T14KS03 | Server module | build | `packages/server/src/packs/`, the export from `@erp/server`, `packages/server/test/packs/packs.test.ts` (fixture registry, every reason). Proven by the test | opus, high | fable, high | Q14.91, Q14.94 |
-| T14KS04 | Procedures | build | The four handlers, isolation inputs, `procedures.test.ts` (apply twice, outdated, an applier that throws rolls back everything), K1 cases. Proven by `pnpm test packages/server/test/packs`, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q14.92, Q14.95 |
-| T14KS05 | Entity rules | build | The two rules in `entities.ts`, tests. Proven by `pnpm test packages/server/test/money/entities.test.ts` | sonnet, high | opus, high | Q14.93 |
-| T14KS06 | Permission matrix | test | K2 cases in `part-14.test.ts`. Proven by `pnpm kpi:k2 --gate` | sonnet, high | fable, high | Q14.95 |
-| T14KS07 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q14.90 to Q14.95 |
-| T14KS08 | Integration | integrate | Through the API: a tenant with entities in `XA`, `XU` and `FR` (fixture registry); status, apply, the gate; the shipped registry loads without issue; repairs. Proven by `pnpm verify` | opus, medium | opus, medium | all |
-| T14KS09 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the migration; result in the report | sonnet, medium | none | Q14.90 |
-| T14KS10 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T14KS11 | Documents | docs | The lines of Q14.96. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q14.96 |
+| T15KS01 | Tables | build | `1500` to `1502`, Drizzle, factories, extras, tenancy.md §1.4 with its record line. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `node tools/checks/frozen.mjs` | opus, high | fable, high | Q15.30, Q15.36 |
+| T15KS02 | Contract and schemas | build | `finance.ts` contract and schemas for every procedure of R1, the feature key, the group in both indexes (handlers answer `NOT_FOUND` until built). Proven by `pnpm verify` | sonnet, high | opus, medium | Q15.34 |
+| T15KS03 | Codes from the pack and settings | build | `finance/tax.ts` (`taxCodesAt`, `taxFind`, settings), the handlers, `packages/server/test/finance/tax.test.ts` (fixture packs; rate-change days; `no_country_pack`), isolation inputs, K1 cases 1 and 2. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q15.31, Q15.34, Q15.36, Q15.38 |
+| T15KS04 | VAT checks | build | `finance/vat.ts`, the handlers, `vat.test.ts` (cache, cap, unavailable, requester), K1 case 3. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q15.33, Q15.36 |
+| T15KS05 | Registrations and the applier | build | Registration changes and handlers (schemes and regions from the pack), the `tax` applier, tests. Proven by `pnpm test packages/server/test/finance` | opus, high | fable, high | Q15.32, Q15.35 |
+| T15KS06 | Remove the superseded starter set | build | `packages/tax/src/starter.ts`, its export and test removed; the `docs/DECISIONS.md` line. Proven by `pnpm test packages/tax`, `pnpm verify` | sonnet, medium | opus, medium | Q15.37 |
+| T15KS07 | Permission matrix | test | `packages/permissions/test/matrix/part-15.test.ts` with case 1 for this track. Proven by `pnpm kpi:k2 --gate` | sonnet, high | opus, medium | Q15.36 |
+| T15KS08 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.30 to Q15.38 |
+| T15KS09 | Integration | integrate | Through the API: an entity with the Sweden pack applied, its offered codes, an OSS registration, a check with the entity as requester; an entity of the fixture pack `xu` (US-style, provider engine) with a state registration; an entity in a country without a pack refused. Proven by `pnpm verify` | opus, medium | opus, medium | all |
+| T15KS10 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the three migrations; result in the report. | sonnet, medium | none | Q15.30 |
+| T15KS11 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15KS12 | Documents | docs | The lines of Q15.39. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.39 |
 
-Order: T14KS01, then T14KS02; T14KS03 after T14KS01; T14KS04 after T14KS02 and T14KS03; T14KS05 after
-T14KS03; T14KS06 after T14KS04; then T14KS07 to T14KS11 in order.
+Order: T15KS01, then T15KS02; T15KS03 and T15KS04 after T15KS02 in either order; T15KS05 after
+T15KS03; T15KS06 after T15KS03; T15KS07 after T15KS05; then T15KS08 to T15KS12 in order.
