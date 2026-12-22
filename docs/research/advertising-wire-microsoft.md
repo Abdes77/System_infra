@@ -1873,3 +1873,4 @@ Added by TADBS15b. Nothing here was tried against Microsoft.
 - `sendResults`: "at most 1,000" is Microsoft's limit; the body limit of the gate allows less. The wire takes 350 (measured, TADBS11).
 - `getAccount`, `listAccounts`: the pages above say nothing of a `PauseReason` other than 1, 2 and 4 beside `ClearFinancialStatus`. The wire gives `payable` true only for no reason, 0 and 1, and null for one it does not know (TADBS05).
 - `createKeywords`, `addNegativeKeywords`: an answer without the list of errors is decided by the ids, as "Values in JSON" and "Open: answer of a change" say; the strict rule is for changes only (TADBS07b).
+- `Confirmed:` above and `confirmed` in `WIRE_NOTES` differ for six operations: `listAccounts`, `listObjects`, `findByMarker`, `submitReport`, `createCampaign` and `createAdGroup` are "yes" here and `false` there, because each note names an open part of its own. `WIRE_NOTES` is the more careful one and counts (TADBS12b).

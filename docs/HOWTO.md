@@ -1599,7 +1599,8 @@ end for it (`API_VERSION_SUNSET` is null).
    the day read, the request and `Confirmed:`; also the error codes, time zones, languages and open points.
 3. **Fixtures.** Change the version in the addresses of the `build` fixtures, and for every shape that changed
    write the fixture from the new page, with the new `page`, `read` day and `confirmed`. See it fail. No
-   fixture is deleted.
+   fixture is deleted. Each changed fixture gets a row in `test/fixtures/CORRECTIONS.md` with the page that
+   proves the old value wrong. Tests that name `v13` themselves change with it.
 4. **Code.** Change the operations, the tables in `src/vendor/`, the codes in `src/errors.ts` and the notes
    (page, day, `confirmed`, text) until the fixtures pass.
 5. **Version.** Then `API_VERSION` and `API_VERSION_SUNSET` in `src/constants.ts`.
