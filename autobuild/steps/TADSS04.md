@@ -2,8 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS02a, TADSS06, TADSS07a, TADSS19a, TADSS25a, and the code of TADSS12a or TADSS15a once their own needs are built;
-  never another database step.
 - Requirements: Q41.1111, Q41.1115, Q41.1116. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1111 Q41.1115
   Q41.1116`
 
@@ -33,13 +31,15 @@ What exists at a platform, what we found or uploaded there, what it cost per day
 
 - Columns: Q41.1115, Q41.1116 and design section 7.
 - Added by the plan: `ads_objects.end_day_moved boolean not null default false`, true only when `budget_since` is set: it carries
-  `GuardItem.since.endDayMoved` (NOTES section 8, TADK), which only `itemAfter` may set. **`ads_objects` has no column `platform`**:
-  `LiveObject.platform` comes from the account's row.
+  `GuardItem.since.endDayMoved` (NOTES section 8, TADK), which only `itemAfter` may set. And `ads_objects.plan_last_day date`, the
+  last day of the launched plan for that campaign (`PlanCampaign.endDay`), set by launch and record: the end day at the platform is
+  another thing. **`ads_objects` has no column `platform`**: `LiveObject.platform` comes from the account's row.
 - `ads_figures.level` is one of `account`, `campaign`, `ad_group`, `ad`, `keyword`. `account` is needed at TikTok, where campaigns
   of other kinds spend without appearing in the list of objects (NOTES, TADT).
 - Checks: `kind` (`campaign`, `ad_group`, `ad`, `keyword`, `lead_form`, `conversion`), `status`, `review`, `paused_by`, asset `kind`
-  and `state`, `ads_reads.kind`; money, views and clicks >= 0; `budget_since` and `budget_previous_max` set together; `edits` an
-  array; marker `^[a-z2-7]{12}$`; external ids at most 500 characters (Google's are three ids in one).
+  and `state`; `ads_reads.kind`: the four of the spec and `terms` (TADP, from the start); money, views and clicks >= 0;
+  `budget_since` and `budget_previous_max` set together; `edits` an array; marker `^[a-z2-7]{12}$`; external ids at most 500
+  characters (Google's are three ids in one).
 - `platform_leads numeric(14,4)`; `platform_value_minor` may be null.
 - Indexes: `(tenant_id, account_id, parent_id)`, `(tenant_id, account_id, marker)`, `ads_figures (tenant_id, day)`.
 
@@ -50,9 +50,10 @@ What exists at a platform, what we found or uploaded there, what it cost per day
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-objects-tables.test.ts packages/db/test/tenant-tables.test.ts`
   passes, and so do the other commands of the plan for this step: `pnpm db:migrate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS04` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS04` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS04` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

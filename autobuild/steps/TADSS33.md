@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
   from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1199. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1199`
 
 ## Outcome

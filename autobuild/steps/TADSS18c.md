@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
   from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1198. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1198`
 
 ## Outcome
@@ -42,12 +41,12 @@ spending, a stop, and a report that equals the truth.
 - `T` passes
 - `node autobuild/steps/tads-checks.mjs attacks` prints what is not yet run, and the report says by which step
 - the report has `Plan changes needed:`
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising` passes, and so do the other commands of the plan for
-  this step: `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS18c` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`, `Plan changes
-  needed:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/first-whole.test.ts packages/server/test/advertising`
+  passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS18c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS18c` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`, `Plan changes needed:`
 
 ## Out of scope
 
@@ -55,5 +54,11 @@ spending, a stop, and a report that equals the truth.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Read the pipeline from launch to report as one piece. A reviewer does
-not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Opus at high effort. Read the pipeline from launch to report as one piece, and every seam
+the step mended. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS18c | second look at the mended seams of the first whole (money path, lock order) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS18c'` |
+```

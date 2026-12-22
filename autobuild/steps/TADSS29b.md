@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: as TADSS29a. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the
   specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1192. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1192`
 
 ## Outcome
@@ -39,10 +38,11 @@
 - the planted fault is found
 - no child process or database is left (`ps`, `psql -l`)
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/kill-points.test.ts` passes, and so do the
-  other commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS29b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+  other commands of the plan for this step: `node autobuild/steps/tads-checks.mjs proof KAD3`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS29b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS29b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Review
 

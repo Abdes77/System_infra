@@ -1,8 +1,7 @@
-# TADSS19c · Stops
+# TADSS19c · Stops: the pause job, the seal, going on
 
 - Mark: needs TADK and TADH. Exactly: `registerPlatformStop` of the door; the basis `safety` of `@erp/ads`. Read what TADSS01 wrote
   in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1141, Q41.1142, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1141 Q41.1142
   Q41.1180`
 
@@ -20,7 +19,8 @@ and a pause that fails is tried until it works.
 
 ## Owns
 
-- packages/server/src/advertising/changes/{stop,pause-job,resume}.ts, jobs.ts, start-up line for the seal in jobs.ts
+- packages/server/src/advertising/changes/{pause-job,resume}.ts, changes/stop.ts (platform and everything), jobs.ts, start-up line
+  for the seal in jobs.ts
 - packages/server/test/advertising/changes/{stop,pause-job,resume}.test.ts
 - packages/server/test/isolation-jobs/advertising-tads.ts: this job
 
@@ -30,9 +30,7 @@ and a pause that fails is tried until it works.
 
 ## Interfaces and what is settled
 
-- `stopIn(tx, { level: 'tenant' | 'account', accountId?, cause, by, now })` in the order of Q41.1141, used by the tenant's stop, the
-  account's, the watchdog, `outside.ts` and `disconnect.ts` (replace their function arguments). Platform and everything: rows of
-  `ads_platforms`; each tenant's own watch writes its pauses.
+- `stopIn` exists (TADSS15b). Platform and everything: rows of `ads_platforms`; each tenant's own watch writes its pauses.
 - Job `advertising.pause` (`interactive`), `priority: 'safety'`, no fresh read, no mode; every minute while one is open. **A stop
   answered `unknown` is sent again**, then confirmed by reading back. `pause_failed` after the third try, once an hour.
 - The seal: `registerPlatformStop(async (p) => (await state(p)).sealed)`, registered where jobs and procedures start, read at most
@@ -46,18 +44,19 @@ and a pause that fails is tried until it works.
 - a stop at each point of a running raise: before the claim, between read and commit, after it, while the answer is out: at the end
   nothing runs
 - a stop of a platform with three tenants; a stop with 40 campaigns
-- a pause that fails 10 times, is unknown, is refused; the alarm
+- a pause that fails 60 times and then works, is unknown, is refused; the alarm
 - going on: only what `safety` paused; a stop by staff cannot be ended by the tenant
-- the attack cases about stops are run
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
-  plan for this step: `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19c` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/stop.test.ts
+  packages/server/test/advertising/changes/pause-job.test.ts packages/server/test/advertising/changes/resume.test.ts` passes, and so
+  do the other commands of the plan for this step: `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS19c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19c` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 
-- `start` and `stop` for a tenant (TADSS19d), the watchdog (TADSS23a).
+- `start` and `stop` for a tenant (TADSS19d), the watchdog (TADSS23).
 
 ## Review
 

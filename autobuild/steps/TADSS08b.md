@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: as TADSS08a. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the
   specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1190. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1190`
 
 ## Outcome
@@ -41,11 +40,14 @@ The simulator also behaves like Microsoft, TikTok and LinkedIn, each difference 
 
 - one test per trait, on and off
 - the tests of TADSS08a pass unchanged
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim` passes, and so do the other commands of the plan
-  for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS08b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/microsoft.test.ts
+  packages/server/test/advertising/sim/tiktok.test.ts packages/server/test/advertising/sim/linkedin.test.ts
+  packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts
+  packages/server/test/advertising/sim/meta.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS08b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS08b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

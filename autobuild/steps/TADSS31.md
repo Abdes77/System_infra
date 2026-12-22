@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
   from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1107, Q41.1108, Q41.1151, Q41.1189. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1107
   Q41.1108 Q41.1151 Q41.1189`
 
@@ -31,10 +30,9 @@ named.
 - Look at: lock order over all paths; the claim; nothing sends outside the door; routes; admin checks; where every platform id comes
   from; every catch that swallows; every place that turns "missing" into 0.
 - A table `Notes:` with every point of NOTES section 8 that names TADS, and the test that proves it: total by calendar month and
-  `month_turn`; the month after of 31 days for a connected campaign without an end day (the kernel's: is it given what it needs?);
-  the two Meta codes; `endDayMoved` only through `itemAfter`; `largestMovableDaily` and rare moves; the pause on the last day;
-  `LiveObject.platform`; Meta's first cap; TikTok's read-back, repeated stop and account figures; LinkedIn's days times budget and
-  `DATE_TOO_EARLY`; the body limit.
+  `month_turn`; the month after of 31 days for a connected campaign without an end day (TADSS13); the two Meta codes; `endDayMoved`
+  only through `itemAfter`; `largestMovableDaily` and rare moves; the pause on the last day; `LiveObject.platform`; Meta's first
+  cap; TikTok's read-back, repeated stop and account figures; LinkedIn's days times budget and `DATE_TOO_EARLY`; the body limit.
 - LinkedIn reuses lead ids: that is TADI's; check only that no table of this track keys a lead by its id alone (`ads_assets` kind
   `lead` is a yes-list, not a receipt).
 
@@ -44,12 +42,11 @@ named.
 - `Notes:` complete
 - `T`, KAD2 and KAD3 with `--gate` pass after the repairs
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising` passes, and so do the other commands of the plan for
-  this step: `node tools/kpi/ads-server.mjs --only KAD2 --gate`, `node tools/kpi/ads-server.mjs --only KAD3 --gate`, `pnpm kpi:k1
-  --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS31` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`, `Findings:`,
-  `Notes:`
+  this step: `node autobuild/steps/tads-checks.mjs proof KAD2`, `node autobuild/steps/tads-checks.mjs proof KAD3`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS31` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS31` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`, `Findings:`, `Notes:`
 
 ## Review
 

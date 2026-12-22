@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: every name of the table "What must be in `main`" of autobuild/SPEC.md; `packages/ads` with
   `budget.ts`, `simulate/`, `test/kad1/`; `advertising/transport/index.ts`; migrations 4100 and 4101; the feature keys
   `advertising.*`. It does not start before both are in `origin/main` and `main` is merged into this branch.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1101, Q41.1197. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1101 Q41.1197`
 
 ## Outcome
@@ -24,24 +23,22 @@ TADSS07a, and what else is in `main`.
 ## Owns
 
 - docs/DECISIONS.md: "TADS: names that differ from the specs" (one line per difference)
-- packages/db migrations are not touched; packages/server-admin, api-contract-admin and i18n only to join a shared list the merge
-  broke
+- a shared list the merge broke (contract file, section 5), only to join both sides; no migration, no other code
 
 ## Do not change
 
 - Any brief or the plan: name the change under `Plan changes needed:`; the chain session replans.
-- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report.
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
 
 - A small script in `.tmp/` (deleted after use) imports each module and prints the names it lacks and the shape of each function's
   first example. The report holds its output.
-- Check each of the fifteen differences of TADSS07a: still so, or not. Check that the four free lists survived the merge (contract
-  file, section 5), that `advertising.manage` stands before TADH's two names, and run `pnpm test packages/db
-  packages/api-contract-admin packages/server-admin/test/staff-roles`.
+- Check each of the fifteen differences of TADSS07a: still so, or not. Check that our lines in the shared lists survived the merge
+  (contract file, section 5), and run `pnpm test packages/db packages/api-contract-admin packages/server-admin/test/staff-roles`.
 - Read how the door judges a request (`accounts.ts`, `request.ts`) and write one line per platform: what a request of the simulated
   platform must look like to pass.
-- Read `test/kad1/pipeline.ts` and write which of its rules for the server the briefs TADSS13 to TADSS23b do not have.
+- Read `test/kad1/pipeline.ts` and write which of its rules for the server the briefs TADSS13 to TADSS23 do not have.
 - Say which of these are in `main`: `@erp/ads-text`, `advertising/funds/`, each `packages/ads-wire-*`, TINT.
 - A name is missing and nothing does the same thing, or a behaviour differs: `STATUS: BLOCKED` with the exact text. Never write a
   replacement.
@@ -53,8 +50,21 @@ TADSS07a, and what else is in `main`.
 - docs/DECISIONS.md has a line per difference
 - `node autobuild/steps/tads-checks.mjs needs tadk tadh` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  the report has the lines `Names:`, `Differs:`, `Plan changes needed:`, `In main:`
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS01` (the full `pnpm verify`; contract section 1) ends with
+  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Names:`, `Differs:`, `Plan changes
+  needed:`, `In main:`
 
 ## Out of scope
 
 - Code.
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Check ten names yourself, among them every one marked "differs"; read
+every line the step joined. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS01 | second look at the joined shared lists after the merge of TADK and TADH (permissions, isolation inputs) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS01'` |
+```

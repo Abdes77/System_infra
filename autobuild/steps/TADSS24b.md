@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: the feature keys; `advertisingSettled` meets TADY's hook in `delete.ts` when merged. Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1143. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1143`
 
 ## Outcome
@@ -45,11 +44,12 @@ A tenant that cannot pay, is being closed or deleted, or loses the feature does 
 - the feature switched off with a running campaign: the alarm, and the spending in the simulator ends with the end day inside the
   limit
 - `pnpm test packages/server-admin` passes
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts
   packages/server-admin/test/advertising/lifecycle.test.ts` passes, and so do the other commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS24b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS24b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS24b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

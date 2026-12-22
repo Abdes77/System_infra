@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: `itemAfter` of `@erp/ads`; the door. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS:
   names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1152, Q41.1153, Q41.1155, Q41.1156, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req
   Q41.1152 Q41.1153 Q41.1155 Q41.1156 Q41.1180`
 
@@ -32,16 +31,18 @@ state the spec names.
 
 - Job `advertising.apply` (`automation`): one tenant's changes one after another in the order of Q41.1156; 17 seconds left for a
   request, else `again`; `next_at` of waiting and unknown rows by `runAt`.
-- `record.ts`: one transaction with the locks of the claim. `days`, `since` with `endDayMoved`, `edits` only from `itemAfter(item,
-  action, { sentAt, confirmedAt, platform, timeZone })`; it writes `budget_since`, `budget_previous_max`, `end_day_moved`,
-  `ads_budget_days`. When it fails the row stays `sending`.
+- `record.ts`: one transaction with the locks of the claim, with the claim's `attempt`: null from `moveChange` means a newer claim
+  owns the row, and nothing is written. `days`, `since` with `endDayMoved`, `edits` only through `applyEffect` (TADSS15c), so only
+  from `itemAfter`; it writes `budget_since`, `budget_previous_max`, `end_day_moved`, `ads_budget_days`. When it fails the row stays
+  `sending`. The first applied `set_status active` of an account sets `first_active_at`, once. A `partial` change that ends `failed`
+  is settled first.
 - **Meta's first `set_account_cap`** takes `spentMinor` from our own figures (campaign sums of the account plus
   `spent_archived_minor`), never from `getAccount`, which answers `cap: null` and says nothing about spending (NOTES, TADF).
 - **LinkedIn's `DATE_TOO_EARLY`** on a create that starts today (nothing was made): a `done` entry `start_day` with tomorrow in the
   account's zone is stored and the change is `again`; a second time it is `failed`, `start_too_early`, without the alarm
   `our_mistake`. The key does not change.
-- Errors as Q41.1155. A limit of one object (TADSS10b) waits as `edit_rate` and stops nothing else. A stop answered `unknown` is
-  sent again at once, then every minute (TADSS19c).
+- Errors as Q41.1155. A limit of one object (TADSS10b, `edit_rate`) and `auth` or `permission` (`account`) go `sending → waiting`;
+  they stop nothing else. A stop answered `unknown` is sent again at once, then every minute (TADSS19c).
 - `month_turn` rows are taken again at their `next_at` and pass the whole claim.
 - `set_status active` of a new campaign waits for every create under it and fails with `nothing_to_show` without an ad.
 
@@ -53,12 +54,16 @@ state the spec names.
   (false)
 - the first cap of an account with 12,345 spent and one with archived spending
 - `DATE_TOO_EARLY` at LinkedIn: created once, starting tomorrow; twice refused: `failed`
-- a tenant with 300 changes: slices, no change sent twice
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
-  plan for this step: `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS16` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- 2 of 3 ad groups done, then `failed`: the effect of the two counts
+- a worker that sleeps past a newer claim records nothing and sends no further step; 300 changes of a tenant in slices, none sent
+  twice
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/apply-job.test.ts
+  packages/server/test/advertising/changes/record.test.ts packages/server/test/advertising/changes/order.test.ts` passes, and so do
+  the other commands of the plan for this step: `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS16` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS16` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

@@ -2,7 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS12a, TADSS15a, TADSS19b, TADSS22a.
 - Requirements: Q41.1108. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1108`
 
 ## Outcome
@@ -18,6 +17,7 @@ TADSS10b gives it to the door.
 - docs/design/part-41.md lines 938 to 942
 - for the forms of ids: `git show origin/claude/final-build-tadh:packages/server/src/advertising/transport/accounts.ts` lines 1 to
   120, read only; do not copy from it
+- packages/server/test/advertising/attacks/{cases.ts,foreign-ids.json}
 
 ## Owns
 
@@ -48,12 +48,13 @@ TADSS10b gives it to the door.
   object; Google's form with another budget and with another campaign; an id of `earlier`; a route of the tenant with another
   account
 - `noteAsset` twice keeps one row; another tenant's account is refused
-- the attack cases of group `foreign-ids` that need no platform are run; `free` and `pnpm kpi:k1 --gate` pass
+- the attack cases of group `foreign-ids` that need no platform are run; `free` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/owned.test.ts` passes, and so do the other commands
   of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS10a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

@@ -21,7 +21,9 @@ that the **builder** made:
 - A run with a failing test is not `exit 0`. A failing test of this track is fixed at its cause. A test the track
   does not touch: run that file alone; when it passes alone, write it at the end of `autobuild/FINDINGS.md` (id
   `TADS-F<n>`, file, test, how many runs) and in the report, and run `save` again. A step never closes on a red run.
-- A full run has the container to itself: no second test run, server, browser or other builder beside it.
+- A full run has the container to itself: no second test run, server or browser beside it. One step is built at a time.
+- **The long proofs** (KAD1, KAD2, KAD3, KAD11, KAD12) run through `node autobuild/steps/tads-checks.mjs proof <name>`, which
+  records a run with a hash of all code. On exactly the same code the gate takes the record; after any change it runs again.
 - Never raise a limit, loosen, skip or remove a test, or add a retry or a timeout. A test ends in under 5 s.
 
 **A reviewer never runs the full `pnpm verify`**: it runs the step's own checks and the three `--only` phases. When it
@@ -40,7 +42,8 @@ The gate (`owed`) asks for it after the review.
 
 - The title and the line `Mark:` of a brief say whether the step is free. **A free step** uses only what `main` had on
   22 December 2026 (`7cdb2546`). It imports nothing from `@erp/ads` or `advertising/transport/`, names no feature key
-  `advertising.*`, and never copies, stubs or guesses a piece of them. The gate runs `free`.
+  `advertising.*` (event topics, audit actions and the staff right `advertising.manage` are other names), and never copies, stubs
+  or guesses a piece of them. The gate runs `free` over every file the track changed.
 - **A step that needs them** starts only when both are in `origin/main` and `main` is merged in here. The gate runs
   `needs`. The first of them, TADSS01, checks every name again and writes the differences to `docs/DECISIONS.md`
   ("TADS: names that differ from the specs"): **read those lines before you use a name of `@erp/ads` or the door**; the
@@ -55,8 +58,9 @@ The gate (`owed`) asks for it after the review.
 - **No call to an advertising platform or to Stripe, no real credential, nothing that spends money, no screen, no browser
   test, no feature key switched on, no deploy.** A screen a step would need: one line in the report for
   `autobuild/UI_DEFERRED.md`.
-- **Size.** At most about 770 changed lines, tests included. Table-driven tests. If it will not fit, build the first
-  half whole, report `STATUS: BLOCKED` and say how to split; never cut a rule.
+- **Size.** Aim at about 770 changed lines without tests. More is no failure: finish, report `STATUS: DONE` and write the size
+  (`Size: <code> + <tests>`). Only a step that would pass about 1,500 lines with tests **and** has a clean cut is reported
+  `STATUS: BLOCKED` with the cut, its first half built whole. Table-driven tests keep it small. Never cut a rule to fit.
 - **Folder.** Paths without a folder are below `packages/server/src/advertising/`; tests below
   `packages/server/test/advertising/`. `T` is `pnpm test packages/server/test/advertising`.
 - **Money** is whole minor units (`bigint` in the database, a safe integer in code, `BigInt` in the arithmetic) with a
@@ -74,29 +78,41 @@ The gate (`owed`) asks for it after the review.
   or looked for. No new package is expected in this track.
 - Test tenants: `createTestTenant`, `purgeTenant`, `withConn`, `grantTenantFeature` of `@erp/db/testing`; a file cleans
   what it made and counts only its own rows (`docs/HOWTO.md`, "Write a test that runs beside the whole suite").
-- An attack case of `test/advertising/attacks/` that your step can run is run by it: `attackCase('<id>')`.
+- **Attack cases.** Each case of `test/advertising/attacks/*.json` names the step that runs it. The gate runs
+  `attacks --step <step id>`: every case with your id must be called as `attackCase('<id>')` (that literal form) in a test. Find yours
+  first: `grep -n '"step": "<step id>"' packages/server/test/advertising/attacks/*.json`. A case your step really cannot run gets a
+  later step as its `step`, with a line in docs/DECISIONS.md; never one that is built already.
+- **A database of its own.** All test files share `erp_test`. A test file that commits a change to `platform.ads_platforms`
+  (stop, seal, breaker, ceiling), depends on the sum of all exposure, counts failures of a platform, calls `ads_due_tenants`, or runs
+  simulated days works in a scratch database made with `createFromScratchTemplate` (`@erp/db/testing`): once per file, in
+  `beforeAll` with that hook's own time limit, dropped in `afterAll`. Patterns: `packages/db/test/dated/scratch.ts`,
+  `packages/server-admin/test/staff-roles/scratch.ts`; for tests of the server after the merge `sim/world.ts` (TADSS08a). Nothing in
+  `erp_test` is "put back afterwards": another file reads it in between.
+- **Killing a process in a test.** A child that starts `tsx` takes 4 to 5 seconds under load, the limit of a whole test. Start it once in
+  `beforeAll` and only kill and check in the case; or, where the brief says "a stop" or "a fault seam", throw at a seam in the
+  same process and end the database connection.
+- **Room for later tracks.** TADM, TADP, TADA, TADI and TADV will add a call or a line in claim, record, journal, send, steps, read-back,
+  figures, plan preview and launch, budget, identity, platform states, sweep, account life and `limits/guard-input.ts`. Keep each
+  of these one function with one clear place where it decides, its input one object. Build nothing for them: no hook, no option.
 - `docs/DECISIONS.md`: a choice of yours is one line `- <step id>: …` at the end, under
   `## Final build, track TADS` (add the heading once). `autobuild/`: only your report, `FINDINGS.md`, and what section 2 says.
 - A frozen file (`packages/*/test/contract/**`, `docs/contracts/**`) is not expected to change. If one must:
   `docs/HOWTO.md`, "How to change a frozen contract", the clause and reason in `docs/DECISIONS.md`, and the reviewer lists
   the full path.
 
-## 5. The local database, and two builders at once
+## 5. The local database and the shared lists
 
 - `pnpm db:migrate` and `pnpm db:migrate --target test` bring the local databases up. A migration applied once
   refuses a changed file (`MigrationChangedError`). **Until the track is merged, a mistake in one of our own migrations 4110
   to 4119 is corrected in the file itself**, then the local databases are rebuilt: drop every database listed in
   `tools/db/lib.mjs` under `databases`, `pnpm db:setup`, both `db:migrate` commands, then
   `pnpm test tools/seed/platform.test.ts` once before any other test.
-- Two builders may work at once only where both briefs say so under `Beside:`, each in a worktree of its own. They share
-  one Postgres, so: only one of them adds migrations; only one full run at a time; and a tree that lacks a migration the
-  local databases already have rebuilds them before its database tests and before its full run (the catalog tests fail for a
-  table without an entry).
-- Files that make two steps not independent, whatever else they own: `packages/db/src/{tenant-tables,contract,platform-api}.ts`,
-  `packages/db/src/schema/*.ts`, `packages/db/test/{tenant-rows.ts,tenant-tables.test.ts,client-role.extras.json}`,
-  `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/client-functions.test.ts`,
-  `packages/server-admin/src/{procedures/delete.ts,restore/outside.ts}`, `packages/i18n/locales/*.json`.
-  Other tracks add lines there too: add yours at the end of the list they belong to, change nothing else.
+- **One step at a time** in this track: the tool keeps one current step, and a full run needs the machine.
+- The shared lists: `packages/db/src/{tenant-tables,contract,platform-api,index}.ts`, `packages/db/src/schema/*.ts`,
+  `packages/db/test/{tenant-rows.ts,tenant-tables.test.ts,client-role.extras.json}`,
+  `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/{client-functions,platform-api}.test.ts`,
+  `packages/server-admin/src/{procedures/delete.ts,restore/outside.ts}`, `packages/i18n/locales/*.json`, `docs/DECISIONS.md`. Other tracks
+  add lines there too: add yours at the end of the list they belong to, change nothing else.
 
 ## 6. The report
 

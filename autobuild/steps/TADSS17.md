@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: the door's fates through TADSS08a and b; `getObject`, `findByMarker` of the simulated wires.
   Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this
   brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1154, Q41.1192. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1154 Q41.1192`
 
 ## Outcome
@@ -33,19 +32,19 @@ A lost answer is cleared up by reading back, never by hoping, and a killed proce
 - "Equal within one whole unit downwards" is for currencies whose budget Meta reads back rounded; a value read back **higher** than
   sent is `changed_outside`.
 - `kill-points.test.ts`: a child process killed with `SIGKILL` at each of the seven points of Q41.1192, then the jobs run to the
-  end: created twice 0, applied twice 0, lost 0.
+  end: created twice 0, applied twice 0, lost 0. The child is started in `beforeAll` (contract section 4).
 
 ## Done when
 
 - each `after` with found, not found once, not found twice at 59 and 61 seconds, two found, a half list
-- the seven kill points, each with one and with two workers
-- 5 attempts, then `failed` and `gave_up`; read-back that fails for 24 hours alarms
-- the attack cases about lost answers are run
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS17` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- the seven kill points, each with one and with two workers, one of which wakes late
+- `unapplied` 5, then `failed` and `gave_up`, never for a pause; read-back that fails for 24 hours alarms
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/read-back.test.ts
+  packages/server/test/advertising/changes/kill-points.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS17` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS17` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

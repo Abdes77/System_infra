@@ -2,8 +2,7 @@
 
 - Mark: needs TADK and TADH. Exactly: the feature key `advertising.core`; `fundsPort()` filled by TADY only when merged. Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
-- Requirements: Q41.1140. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1140`
+- Requirements: Q41.1140, Q41.1181. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1140 Q41.1181`
 
 ## Outcome
 
@@ -17,8 +16,9 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 
 ## Owns
 
-- packages/server/src/advertising/core/state.ts
-- packages/server/test/advertising/state.test.ts
+- packages/server/src/advertising/core/{state,money-events}.ts, jobs.ts
+- packages/server/test/advertising/{state,money-events}.test.ts
+- packages/server/test/isolation-jobs/advertising-tads.ts: these jobs
 
 ## Do not change
 
@@ -34,20 +34,25 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
   is in flight.
 - `stop` answers at once with the number of campaigns to pause; `refundNow` needs an admin and goes to the port after the stop is
   committed.
+- `core/money-events.ts` takes TADY's three events: `advertising.funds.received` → `settleBudget`, `settleState`, waiting `funds`
+  changes to `ready`, `ads_due_put` for `end_days`, need `pay` off; `.lowered` → `ads_due_put` for `watch` now; `.failed` → `needs =
+  'pay'` on the managed accounts. Each handled twice does its work once.
 - No name of a person in the event; the audit row has the version and the user id.
 
 ## Done when
 
 - every pair of states and moves
 - start twice at once, start during `stopping`, stop during `starting`
-- a member who is no admin, an admin removed a second ago, staff: attack cases of group `people`
+- a member who is no admin, an admin removed a second ago, staff
 - production without `ADVERTISING_TERMS_READY`: `terms_not_ready`
-- the funds arrive after a stop: nothing starts
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts` passes, and so do the other commands
-  of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19d` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- the funds arrive after a stop: nothing starts; each of the three events twice, late and in the wrong order
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts
+  packages/server/test/advertising/money-events.test.ts` passes, and so do the other commands of the plan for this step: `pnpm
+  kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS19d` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19d` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

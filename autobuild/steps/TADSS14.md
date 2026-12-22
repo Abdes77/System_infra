@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: `itemAfter` of `@erp/ads`; `readWire` over the door; the feature key `advertising.core` for
   the job. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over
   this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1160, Q41.1161, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1160 Q41.1161
   Q41.1180`
 
@@ -32,9 +31,11 @@ and treated by who owns the account.
 
 - Job `advertising.read-structure` (`bulk`), resumable by `ads_reads.cursor` under a lease; `jobs.ts` registers it with
   `advertising.core`; `packages/server/src/jobs/index.ts` gets the one line.
+- Each page is written in a transaction that first takes the row lock on `ads_settings`, then reads what is in flight: so it cannot
+  write over a change claimed a moment before.
 - The rules of Q41.1160. The first reading of a TikTok answer without a known budget leaves it unknown; it is never guessed.
-- `changes/outside.ts` (Q41.1161): managed: cause `changed_outside`, the stop of TADSS19c through a function argument as in
-  TADSS11b, alarm. Connected: accepted, the new budget put in with `itemAfter`, `paused_by = 'platform'`, the watchdog made due now.
+- `changes/outside.ts` (Q41.1161): managed: cause `changed_outside`, `stopIn` for the account (TADSS15b), alarm. Connected:
+  accepted, the new budget put in with `itemAfter`, `paused_by = 'platform'`, the watchdog made due now.
 - An object found by marker without a journal row is not `ours`. A list that ends in `too_large` raises that alarm and marks nothing
   as gone.
 
@@ -42,14 +43,15 @@ and treated by who owns the account.
 
 - on all five simulated platforms: a full read, stopped at every page and resumed, an object gone in one list and in two, a value
   newer than ours, a change in flight, Google's budget swapped, a copy made by a person
+- a claim before, during and after a page
 - managed and connected treatment of a changed status, budget and end day
-- the attack cases of group `lying-platform` about lists are run
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/structure.test.ts
   packages/server/test/advertising/outside.test.ts` passes, and so do the other commands of the plan for this step: `pnpm kpi:k1
   --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS14` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS14` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS14` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

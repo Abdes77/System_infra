@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
   from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1193. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1193`
 
 ## Outcome
@@ -31,19 +30,24 @@ It is known how many tenants the server carries with the worker and with the cro
 - `--only KAD12`: p95 of `records.list` and the home page while syncing against without, at most 1.05 ×, measured in turns on the
   same machine.
 - Changes a minute one tenant can reach: recorded.
-- The clock is set, not the limits of the platform.
+- The clock is set (scratch databases, `platform.ads_test_clock`), not the limits of the platform.
 
 ## Done when
 
 - both commands with `--gate` pass
 - the numbers stand in docs/RUNBOOK.md and in the report for `HUMAN_TODO` 41-15
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync` passes, and so do the other commands of the
-  plan for this step: `node tools/kpi/ads-server.mjs --only KAD11 --gate`, `node tools/kpi/ads-server.mjs --only KAD12 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS30` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS30` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS30` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Is the load real? Read what runs beside the measurement. A reviewer
-does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Opus at high effort. Is the load real? Read what runs beside the measurement, and every
+change made for speed. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS30 | second look at what was changed for speed (claim, locks: money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS30'` |
+```

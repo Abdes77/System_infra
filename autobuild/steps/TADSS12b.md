@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].minDailyUsdCents` of `@erp/ads`; `adsAlarm` (TADSS05d); `budgetInForce` of
   `advertising/funds/` only when TADY is in `main`. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the
   specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1130, Q41.1134. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1130 Q41.1134`
 
 ## Outcome
@@ -41,13 +40,14 @@ a lower one is in force at once.
 ## Done when
 
 - `budget.test.ts` with a fake port: every error; paid at once, paid later by event, never paid; the port throws after the money
-  moved; raise and lower in one second; no managed account: the port is never called; a job as actor: refused; killed between the
-  port and the commit, then settled
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS12b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+  moved; raise and lower in one second; no managed account: the port is never called; a job as actor: refused; stopped between the
+  port and the commit (a fault seam), then settled
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/budget.test.ts` passes, and so do the other
+  commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS12b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS12b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

@@ -5,8 +5,12 @@
 // needs <tadk|tadh>...  the named tracks are in origin/main and in this checkout (steps that need them)
 // scope                 only files the track may touch were changed since the plan commit
 // contract              advertising/wire.ts is autobuild/specs/part-41/wire.ts.txt byte for byte
-// tests <path>...       `pnpm test` of these files or folders: each ran, all green, none of ours skipped
-// attacks [<id>...|--all]  the named attack cases (or all) are run by a test, as `attackCase('<id>')`
+// tests <path>...       `pnpm test` of these files or folders: each exists and ran, all green; nothing skipped in a file that
+//                       is named here or belongs to the track
+// attacks [--complete|--step <id>|--all|<id>...]  the attack cases: without an argument, the list of what runs; --complete, the
+//                       set itself (60 cases, nine groups, known steps); --step, --all or ids, those run as `attackCase('<id>')`
+// proof <name> [<step>] a long proof (KAD1, KAD2, KAD2-planted, KAD3, KAD11, KAD12): a recorded run on exactly this code
+//                       counts, with <step> only one made in that step; else it runs now and is recorded
 // report <step> <l>...  the step report has a line that starts with each given text
 // save <step>           (builder) runs the full `pnpm verify` to its end and records exit, time, counts and a hash of
 //                       the changed code in autobuild/reports/<step>.verify.json
@@ -60,6 +64,17 @@ const codeFiles = () => {
   }
   return out;
 };
+/** One hash of all code of the checkout, whoever wrote it: tracked blobs, with changed and new files as they are now. */
+const treeHash = () => {
+  const roots = ['packages', 'tools', 'templates', 'apps', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'vitest.config.ts'];
+  const files = {};
+  for (const l of lines(git('ls-files', '-s', '--', ...roots))) { const [meta, f] = l.split('\t'); files[f] = meta.split(' ')[1]; }
+  for (const l of lines(git('status', '--porcelain', '--untracked-files=all', '--no-renames', '--', ...roots))) {
+    const f = l.slice(3);
+    if (existsSync(f) && statSync(f).isFile()) files[f] = git('hash-object', '--', f).trim(); else delete files[f];
+  }
+  return hashOf(Object.entries(files).filter(([f]) => !f.endsWith('.md')).sort(([a], [b]) => (a < b ? -1 : 1)));
+};
 const hashOf = (files) => createHash('sha256').update(JSON.stringify(files)).digest('hex');
 
 // What the track may touch (autobuild/SPEC.md, "Existing files the track edits", and the plan's additions).
@@ -80,7 +95,7 @@ const ALLOWED = [
   /^packages\/server-admin\/test\//,
   /^packages\/jobs\/(src\/(registry|schedules|index)\.ts$|test\/)/,
   /^packages\/db\/migrations\/(tenant|platform)\/411\d_[a-z_]+\.sql$/,
-  /^packages\/db\/src\/(tenant-tables|platform-api|contract)\.ts$/, /^packages\/db\/src\/schema\/(tenant|platform)\.ts$/,
+  /^packages\/db\/src\/(tenant-tables|platform-api|contract|ads-lists|index)\.ts$/, /^packages\/db\/src\/schema\/(tenant|platform)\.ts$/,
   /^packages\/db\/test\//, /^packages\/permissions\/test\/matrix\//, /^packages\/i18n\/locales\/(en|ar-XB)\.json$/,
   /^tools\/(ads|kpi|seed|accept)\//, /^tools\/test\//, /^vitest\.config\.ts$/, /^package\.json$/,
   /^tools\/contract-(frozen|pending)\.json$/, /^THIRD_PARTY\.md$/,
@@ -101,11 +116,15 @@ const commands = {
   },
 
   free() {
-    const mine = [...walk(SERVER), ...walk(TESTS), ...walk('tools/ads'), ...walk('packages/api-contract/src/schemas'), ...walk('packages/api-contract-admin/src')]
-      .filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !/\/(transport|funds)\//.test(f));
+    // Everything the track changed, wherever it is, and its own folders.
+    const mine = [...new Set([...changedFiles(), ...walk(SERVER), ...walk(TESTS)])]
+      .filter((f) => /\.(ts|tsx|mjs|cjs)$/.test(f) && !/^(autobuild|docs)\//.test(f) && !/advertising\/(transport|funds)\//.test(f) && existsSync(f));
     for (const f of mine) {
       need(!/from\s+['"]@erp\/ads(\/simulate)?['"]|import\(\s*['"]@erp\/ads(\/simulate)?['"]|from\s+['"][./]*[^'"]*advertising\/transport|from\s+['"]\.{1,2}\/(\.\.\/)*transport\//.test(read(f)),
         `${f} imports @erp/ads or advertising/transport: a free step may not`);
+      // Feature keys only: event topics, audit actions and the staff right advertising.manage are other names.
+      need(!/\bfeature\s*:\s*['"`]advertising\./.test(read(f)), `${f} names a feature key advertising.*: TADH brings them`);
+      if (f === 'packages/config/src/features.ts') need(!/['"]advertising\./.test(read(f)), `${f} adds a feature key advertising.*`);
     }
     if (!existsSync('packages/ads')) need(!read('packages/server/package.json').includes('"@erp/ads"'), 'packages/server/package.json names @erp/ads');
   },
@@ -139,26 +158,65 @@ const commands = {
     rmSync(out, { force: true });
     need(r.status === 0, `the tests ended with ${r.status}`);
     const ran = (j?.testResults ?? []).map((x) => ({ ...x, file: relative(process.cwd(), x.name) }));
-    for (const p of paths) need(ran.some((x) => x.file === p || x.file.startsWith(`${p.replace(/\/$/, '')}/`)), `${p}: no test file ran`);
+    for (const p of paths) need(existsSync(p) && ran.some((x) => x.file === p || x.file.startsWith(`${p.replace(/\/$/, '')}/`)), `${p}: ${existsSync(p) ? 'no test file ran' : 'does not exist'}`);
     for (const x of ran) {
-      if (!/advertising|ads-|\/ads/.test(x.file)) continue;
+      if (!paths.includes(x.file) && !/advertising|ads-|\/ads/.test(x.file)) continue;
       need(x.assertionResults.length > 0, `${x.file} has no test`);
       for (const a of x.assertionResults) need(a.status === 'passed', `${x.file}: "${a.fullName}" is ${a.status}`);
     }
   },
 
-  attacks(...ids) {
+  attacks(...args) {
     const dir = `${TESTS}/attacks`;
-    const cases = walk(dir).filter((f) => f.endsWith('.json')).flatMap((f) => json(f)?.cases ?? []);
+    const files = walk(dir).filter((f) => f.endsWith('.json'));
+    const cases = files.flatMap((f) => json(f)?.cases ?? []);
     need(cases.length > 0, `${dir} holds no case`);
     const known = new Set(cases.map((c) => c.id));
     const roots = [TESTS, 'packages/server/test/isolation', 'packages/server/test/isolation-jobs', 'packages/server/test/billing-stage', 'packages/permissions/test/matrix', 'packages/server-admin/test', 'packages/db/test', 'tools/ads', 'tools/test'];
     const text = roots.flatMap(walk).filter((f) => /\.tsx?$/.test(f) && !f.startsWith(`${dir}/`)).map(read).join('\n');
     const run = new Set([...text.matchAll(/attackCase\(\s*'([^']+)'/g)].map((m) => m[1]));
     for (const id of run) need(known.has(id), `attackCase('${id}') names no case`);
-    const wanted = ids[0] === '--all' ? [...known] : ids;
+    const plan = json('autobuild/plan.json')?.steps?.map((x) => x.id) ?? [];
+    let wanted = args.filter((x) => !x.startsWith('--'));
+    if (args[0] === '--complete') {
+      need(cases.length >= 60, `only ${cases.length} attack cases, at least 60 expected`);
+      need(known.size === cases.length, 'an id stands twice');
+      for (const g of ['routes', 'foreign-ids', 'claim', 'door', 'people', 'lying-platform', 'clock', 'others-money', 'leaks'])
+        need(files.some((f) => { const x = json(f); return x?.group === g && x.cases?.length > 0; }), `group ${g} is missing or empty`);
+      for (const c of cases) need(plan.indexOf(c.step) > plan.indexOf('TADSS02a'), `${c.id}: step "${c.step}" is no later step of the plan`);
+    } else if (args[0] === '--all') wanted = [...known];
+    else if (args[0] === '--step') {
+      need(plan.includes(args[1]), `attacks --step: "${args[1]}" is no step of the plan`);
+      wanted = cases.filter((c) => c.step === args[1]).map((c) => c.id);
+    }
     for (const id of wanted) { need(known.has(id), `no attack case ${id}`); need(run.has(id), `attack case ${id} is run by no test`); }
-    console.log(`attack cases: ${cases.length}, run ${[...known].filter((id) => run.has(id)).length}, not yet: ${[...known].filter((id) => !run.has(id)).join(' ') || 'none'}`);
+    console.log(`attack cases: ${cases.length}, asked for ${wanted.length}, run ${[...known].filter((id) => run.has(id)).length}, not yet: ${[...known].filter((id) => !run.has(id)).join(' ') || 'none'}`);
+  },
+
+  proof(name, step) {
+    const server = 'node tools/kpi/ads-server.mjs --only';
+    const runs = {
+      KAD1: 'node tools/kpi/ads-kernel.mjs --gate', KAD2: `${server} KAD2 --gate`, 'KAD2-planted': `${server} KAD2 --plant all --histories 100 --gate`,
+      KAD3: `${server} KAD3 --gate`, KAD11: `${server} KAD11 --gate`, KAD12: `${server} KAD12 --gate`,
+    };
+    if (!Object.hasOwn(runs, name ?? '')) throw new Error(`proof ${Object.keys(runs).join('|')} [<step>]`);
+    const file = `autobuild/reports/proof/${name}.json`;
+    const hash = treeHash();
+    const old = existsSync(file) ? json(file) : null;
+    if (old?.name === name && old.exit === 0 && old.hash === hash && (step === undefined || old.step === step)) {
+      console.log(`${name}: exit 0 in ${old.seconds} s, recorded ${old.at} in ${old.step} on exactly this code`);
+      return;
+    }
+    const at = Date.now();
+    const r = spawnSync('sh', ['-c', runs[name]], { stdio: 'inherit' });
+    const seconds = Math.round((Date.now() - at) / 1000);
+    need(r.status === 0, `${runs[name]} ended with ${r.status} after ${seconds} s`);
+    need(treeHash() === hash, 'code changed while it ran: run it again');
+    rmSync(file, { force: true });
+    if (bad.length) return;
+    mkdirSync('autobuild/reports/proof', { recursive: true });
+    const current = existsSync('autobuild/state.json') ? json('autobuild/state.json')?.current?.id : null;
+    writeFileSync(file, `${JSON.stringify({ name, step: step ?? current ?? null, at: new Date(at).toISOString(), exit: 0, seconds, hash }, null, 1)}\n`);
   },
 
   report(step, ...starts) {

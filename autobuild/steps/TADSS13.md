@@ -2,7 +2,6 @@
 
 - Mark: needs TADK. Exactly: `GuardInput` and its parts, `Change`, `itemAfter`, `CAPABILITIES` of `@erp/ads`. Read what TADSS01
   wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1135. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1135`
 
 ## Outcome
@@ -18,7 +17,8 @@ One function builds the guard's input from the rows of one transaction, and clai
 
 ## Owns
 
-- packages/server/src/advertising/limits/guard-input.ts, core/objects.ts (row types and readers of the mirror)
+- packages/server/src/advertising/limits/guard-input.ts, core/objects.ts (adds the readers of the mirror; the row type is
+  TADSS07b's)
 - packages/server/test/advertising/limits/guard-input.test.ts
 
 ## Do not change
@@ -41,6 +41,9 @@ One function builds the guard's input from the rows of one transaction, and clai
     the account is not computable.
   - An `objectId` is filled from the journal by `planKey`; a create whose campaign is listed is passed once.
 - `liveObjects(tx, accountIds)` for `planChanges`, with `platform`.
+- **One moment.** Changes are read before objects, and the caller of a decision (claim, watchdog, end days) already holds the row
+  lock on `ads_settings`: transactions here run in PostgreSQL's default isolation, where two statements see two moments, and a raise
+  recorded between them would be in neither. A preview may read without the lock.
 - One statement per table, by tenant and account ids, whatever the number of campaigns. No default for a missing value: missing is
   null or "unknown", never 0.
 
@@ -52,12 +55,14 @@ One function builds the guard's input from the rows of one transaction, and clai
   rule does not is refused; TikTok's unlisted spending counts against the limit
 - 500 generated tenants (seeded): the input is accepted by the guard as computable whenever every budget is known; shuffling rows
   changes nothing
-- statements are counted: at most one per table
+- statements are counted: at most one per table; changes before objects
+- a raise recorded between any two statements of a reader with the lock: it waits; it is seen in one place, never in none
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts
   packages/server/test/advertising/fixtures/guard-input.test.ts` passes, and so do the other commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS13` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS13` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS13` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].settleHours`; `fundsPort()` (a fake one unless TADY is in `main`). Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1173. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
 
 ## Outcome
@@ -36,15 +35,16 @@ Every settled day of a managed account is booked once, in order, and a later cor
 
 ## Done when
 
-- a fake port that records calls: each day once over 60 days with kills between any two statements
+- a fake port that records calls: each day once over 60 days with stops between any two statements (a fault seam)
 - corrections up and down; a day read half; two workers
 - an account at TikTok with unlisted spending books the account's figure
 - with TADY in `main`: the real ledger agrees with the figures to the last minor unit
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/booking.test.ts` passes, and so do the other
   commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22c` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS22c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22c` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

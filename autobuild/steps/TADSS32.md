@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
   from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1197, Q41.1101. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1197 Q41.1101`
 
 ## Outcome
@@ -32,9 +31,10 @@ The track is proven as a whole, with every reading beside its target, ready for 
 - `git rev-parse --is-shallow-repository` prints `false`, else `git fetch --unshallow origin`.
 - `text-lengths.test.ts` (Q41.1197): `CAPABILITIES.texts` against `lengthRules` of `@erp/ads-text`, the first rule per field. When
   `@erp/ads-text` is not in `main`, do not add the file (a skipped test is not allowed): put its full text into the report for TADA.
-- In this order, one at a time: `pnpm check:licences`; `node tools/kpi/ads-kernel.mjs --gate`; `pnpm kpi:k1 --gate`, `k2`, `k4`,
-  `k6`, with the reading at the plan commit beside each (`git show <plan commit>:autobuild/kpi.json`); KAD2, KAD3, KAD11, KAD12 from
-  TADSS29a to TADSS31 (not again).
+- In this order, one at a time: `pnpm check:licences`; KAD1 (`proof KAD1 TADSS32`); `pnpm kpi:k1 --gate`, `k2`, `k4`, `k6`, with the
+  reading at the plan commit beside each (`git show <plan commit>:autobuild/kpi.json`); then KAD2, KAD3, KAD11, KAD12, each once in
+  this step whatever was recorded before: `tads-checks.mjs proof <name> TADSS32`; the gate accepts that record while the code is the
+  same.
 - The full `pnpm verify` to its end is your `save` run; it stands in for `pnpm accept:run --only verify`, which is stopped at 1,000
   s. The gate runs `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. A line in docs/DECISIONS.md
   says so.

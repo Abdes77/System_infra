@@ -1,9 +1,7 @@
-# TADSS27 · Events, notifications, texts
+# TADSS27 · Published events, notifications, texts
 
-- Mark: needs TADK and TADH. Exactly: the feature key `advertising.core` (a notification kind names one); TADY's events when merged.
-  Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this
-  brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
+- Mark: needs TADK and TADH. Exactly: the feature key `advertising.core` (a notification kind names one). Read what TADSS01 wrote in
+  docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
 - Requirements: Q41.1181, Q41.1182. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1181 Q41.1182`
 
 ## Outcome
@@ -32,7 +30,7 @@ a month what it brought.
 ## Interfaces and what is settled
 
 - Events published: the four of Q41.1181, ids and codes only (the internal `advertising.<subject>.changed` are not for others).
-  Taken: `advertising.funds.received` → `settleBudget`, end days, waiting starts; `.lowered` → watch due; `.failed` → need `pay`.
+  TADY's three events are taken in TADSS19d; nothing here moves money.
 - Kinds `advertising.needed`, `.stopped`, `.near`, `.month`, to `tenantAdmins`, each with a `dedupeKey`. A change waiting for the
   month to turn, or for an object's own limit, notifies nobody.
 - `advertising.month` on the 2nd, only with complete figures of the month for every account, else the next day, at most until the
@@ -41,16 +39,17 @@ a month what it brought.
 
 ## Done when
 
-- each event handled twice does the work once
+- each published event carries ids and codes only
 - each kind: once, not again, to admins only, text without a platform's words
 - the report's month equals the notification
-- `pnpm test packages/server/test/notifications` passes; the attack cases of group `leaks` are run
+- `pnpm test packages/server/test/notifications` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/events.test.ts
   packages/server/test/advertising/notices.test.ts packages/server/test/notifications` passes, and so do the other commands of the
   plan for this step: `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS27` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS27` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS27` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

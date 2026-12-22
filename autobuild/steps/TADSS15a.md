@@ -2,7 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS04, TADSS05a to TADSS05c, TADSS10a, TADSS11a, TADSS12a, TADSS19b, TADSS22a.
 - Requirements: Q41.1150. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1150`
 
 ## Outcome
@@ -28,15 +27,26 @@ change gets into the journal and what is in it comes later (TADSS15b).
 
 ## Interfaces and what is settled
 
-- `TRANSITIONS`: the table of Q41.1150 as frozen data; `mayMove(from, to): boolean`, `from` null for a new row. Any other:
-  `JournalError` with both states.
-- `moveChange(tx, { id, from, to, set, by, now })`: one `update … where id = and state = any(from)` that returns the row; no row: it
-  answers null (another worker was first), never an error. `set` holds only columns the move may write (a table per target state:
-  `waiting` needs `wait_reason` and `next_at`; `sending` sets `attempt + 1` and `sent_at`; `applied` may set `external_id`; `failed`
-  needs `error`). `sending` and `unknown` never go to `cancelled`.
+- `TRANSITIONS`: the table of Q41.1150 as frozen data, and four more (a DECISIONS line): `sending → waiting` and `unknown → waiting`
+  for the reasons `account` and `edit_rate`, only when nothing of the last step is in doubt; `failed → ready` and `refused → ready`
+  for a safety change, by `safety`, because a pause is tried without an end; `mayMove(from, to): boolean`, `from` null for a new
+  row. Any other: `JournalError` with both states.
+- `moveChange(tx, { id, from, to, attempt?, set, by, now })`: one `update … where id = and state = any(from)` that returns the row;
+  no row: it answers null (another worker was first), never an error. **Out of `sending` and `unknown` the expected `attempt` is
+  required and must match**: a worker that slept through a newer claim gets null and records nothing. `stillMine(tx, id, attempt)`
+  asks the same before each step (TADSS10b). `set` holds only columns the move may write (a table per target state: `waiting` needs
+  `wait_reason` and `next_at`; `sending` sets `attempt + 1` and `sent_at`; `applied` may set `external_id`; `failed` needs `error`).
+  A `partial` row goes to `refused`, `failed` or `cancelled` only with `partial: false` in `set`, which only `settlePartial`
+  (TADSS15c) gives, after it wrote the effect of the finished steps: else money already raised would stop counting. `sending` and
+  `unknown` never go to `cancelled`.
 - `moveOne(db, actor, input)` is `moveChange` in its own `commitChange`: action `advertising.change.<to>`, object kind `ads_change`,
   audit `{ from, to, accountId, reason, by }`, no `error_message`; event `advertising.change.changed { changeId, to }`.
-- `setBack(tx, …)` from `failed`, `refused`, `cancelled` to `ready` only with `by` `plan`, `staff` or `runner` (Q41.1150).
+- `WAIT_REASONS` and `CANCEL_REASONS` are typed lists here; the database checks the form only. TADP and TADI add `pace`, `form` and
+  their cancel reasons later.
+- `setBack(tx, …)` from `failed`, `refused`, `cancelled` to `ready` only with `by` `plan`, `staff` or `runner` (Q41.1150), or
+  `safety` for a safety change.
+- `noteUnapplied(tx, …)` counts a read-back that found the change not done and ends it at 5; never for a safety change, never for an
+  `again`.
 - `cancelOpen(tx, { accountId?, planId? , exceptSafety: true, by })`: `proposed`, `waiting`, `ready` rows that are not `partial` and
   whose `basis->>'kind'` is not `safety`; answers the ids. The caller holds the lock on `ads_settings`.
 - `action`, `basis`, `reason` are opaque `Json` here: their types are the kernel's.
@@ -45,15 +55,19 @@ change gets into the journal and what is in it comes later (TADSS15b).
 
 - `journal.test.ts`: every pair of the ten "from" and nine "to" states, allowed or refused as the table says; every missing or
   forbidden column
-- twenty workers move one row at once: one gets it
+- twenty workers move one row at once: one gets it; A claims, the row is claimed again by B, A's late record answers null
+- a safety change through 50 attempts; a change with 12 `again` still ends `applied`; the fifth `unapplied` ends one that is no
+  safety change
+- a partial row is not refused, failed or cancelled without `partial: false`
 - a random walk of 2,000 moves (seeded) never breaks a constraint of the table
 - the audit row and event hold no platform message (a marked text)
 - `node autobuild/steps/tads-checks.mjs free` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/journal.test.ts` passes, and so do the other
   commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS15a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

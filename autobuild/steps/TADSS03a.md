@@ -2,7 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS02a, TADSS06, TADSS07a, TADSS19a, TADSS25a; never another database step (section 5 of the contract file).
 - Requirements: Q41.1111, Q41.1112, Q41.1113. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1111 Q41.1112
   Q41.1113`
 
@@ -36,7 +35,9 @@ tenant restore and covered by the isolation tests.
 
 - Columns: Q41.1112, Q41.1113 and the rows of design section 7. No foreign key inside the tenant (Q41.1111). `updated_at` is set by
   the writer.
-- Added by the plan: `ads_accounts.booked_through date` (the last day whose spending was booked, Q41.1173).
+- Added by the plan: `ads_accounts.booked_through date` (the last day whose spending was booked, Q41.1173) and
+  `ads_accounts.access_error_at timestamptz` (the first `auth` or `permission` error not yet answered by a success, Q41.1123), and
+  `ads_accounts.first_active_at timestamptz`, set once by the record of the first applied `set_status active` (TADP needs it).
 - Checks: the six platforms; `state`, `origin`, `status`, `mode`, `set_by` as closed lists; `needs` and `stop_cause` as codes
   `^[a-z][a-z0-9_]{0,59}$`; money >= 0; currency `^[A-Z]{3}$`; month `^\d{4}-(0[1-9]|1[0-2])$`; text lengths (name 200, external ids
   200, time zone 64, stop reason 500, domains and bindings 64 KiB); a managed row has no `connection_id`, a connected one has it
@@ -55,9 +56,10 @@ tenant restore and covered by the isolation tests.
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-accounts-tables.test.ts packages/db/test/tenant-tables.test.ts
   packages/db/test/tenant` passes, and so do the other commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS03a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS03a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS03a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

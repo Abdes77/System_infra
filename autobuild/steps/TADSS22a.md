@@ -2,7 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS10a, TADSS12a, TADSS15a, TADSS19b.
 - Requirements: Q41.1119, Q41.1171. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1119 Q41.1171`
 
 ## Outcome
@@ -31,36 +30,45 @@ spent" shrinking. How the pages are fetched comes later (TADSS22b).
 - `beginRead(db, actor, { accountId, kind, from, to, levels, now })` takes the lease of `ads_reads` (`-- lease`), or goes on where a
   stopped one was: the cursor holds `{ startedAt, from, to, levels, level, page }`. A second worker while the lease runs: null.
 - `storePage(tx, read, figures: WireFigure[])`: upsert by `(account, day, level, external_id)`, each row marked with the reading's
-  `startedAt` in `read_at`; the cursor moves in the same transaction. A currency is the account's by contract; an amount, view or
-  click that is negative, not whole or over the safe integers, a day outside `from` to `to`, or another level fails the reading:
+  `startedAt` in `read_at`, **only where the stored `read_at` is not later**: `watch` and `daily` run at once, and an older reading
+  never writes over a newer one; the cursor moves in the same transaction. A currency is the account's by contract; an amount, view
+  or click that is negative, not whole or over the safe integers, a day outside `from` to `to`, or another level fails the reading:
   nothing of the page is kept, `failures + 1`, `last_error` a code.
-- `completeRead(tx, read)`: for each level and day of the span, rows with an older `read_at` are set to 0 (they are gone at the
-  platform); then, and only for a reading that covered `from` = the first day not settled to today at level `campaign`,
-  `figures_read_at` = `startedAt` and `figures_through` = the last day over in the account's zone. **`startedAt` is the instant
-  before the first page was asked for, not the end.** A half reading changes neither.
+- `completeRead(tx, read, { judgedFrom, mustStartBy, levelsNeeded })`: for each level and day of the span, rows with an older
+  `read_at` are set to 0 (they are gone at the platform). Then, and only when the span starts no later than `mustStartBy` and ends
+  today and every level of `levelsNeeded` is complete (at TikTok `account` too), `figures_read_at` = `startedAt` and
+  `figures_through` = the last day over in the account's zone. **`startedAt` is the instant before the first page was asked for, not
+  the end.** A half reading changes neither, and neither ever moves backwards.
+- **`mustStartBy` is the first day that was not settled at the previous `figures_read_at`**, or the account's first day when there
+  is none; the caller works it out with the kernel's settle hours (TADSS22b) and passes the `figures_read_at` it used as
+  `judgedFrom`: another value in the row by now means no move. Measured at `now` instead, a reading after five dead days would make
+  the days nobody read count as settled at whatever stood there.
 - It answers the campaign ids that have a figure and no row in `ads_objects`: the caller makes structure due.
 - `core/keep.ts`: `clearOld(db, actor, { now })`, slices of 1,000, answers `{ more }`: figures and changes older than 25 months,
   reads 90 days, versions with their plan, plans 25 months after `ended`; never a change in `sending`, `unknown` or with `partial`.
   Before figures of a day go, their `campaign` sum (at TikTok the `account` sum when it is higher) is added to
   `spent_archived_minor` in the same transaction.
-- Nothing here knows settle hours (the kernel's): the first day not settled is an argument.
+- Nothing here knows settle hours (the kernel's).
 
 ## Done when
 
 - `figures-store.test.ts`: a reading in one go, stopped and resumed, taken over after the lease, two workers; a day that lost a row;
-  a correction; each broken figure; a half reading leaves both columns; 10^15 clicks; tenant B sees nothing
-- `keep.test.ts`: the sum of archive and rows is the same before and after each slice, also when it is killed between slices;
+  a correction; each broken figure; a half reading leaves both columns; `daily` from 10:00 finishing after a `watch` from 10:05
+  changes none of its rows; five dead days, then a short reading: `figures_read_at` stays, then a reading over the gap moves it;
+  TikTok without level `account`; 10^15 clicks; tenant B sees nothing
+- `keep.test.ts`: the sum of archive and rows is the same before and after each slice, also when it is stopped between slices;
   changes in flight stay
 - `free` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures-store.test.ts
   packages/server/test/advertising/keep.test.ts` passes, and so do the other commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS22a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 
-- Fetching, the days to read, booking (TADSS22b, TADSS22c); the daily job that calls `clearOld` (TADSS20b).
+- Fetching, the days to read, booking (TADSS22b, TADSS22c); the daily job that calls `clearOld` (TADSS20a).
 
 ## Review
 

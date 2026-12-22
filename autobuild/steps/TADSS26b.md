@@ -1,0 +1,65 @@
+# TADSS26b · Staff: plans and changes
+
+- Mark: needs TADK and TADH. Exactly: as TADSS26a. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the
+  specs") first; the merged code wins over this brief.
+- Requirements: Q41.1187. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1187`
+
+## Outcome
+
+Staff can list, save, preview, launch and end a tenant's plans, and list, decide and undo its changes, each with its own permission.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/SPEC.md: the table of Q41.1187
+- packages/api-contract-admin/src/advertising/{schemas,tenant}.ts; packages/server-admin/src/procedures/advertising/tenant.ts and
+  its test (TADSS26a: the pattern)
+- packages/server/src/advertising/plans/*.ts, changes/{decide,undo}.ts
+
+## Owns
+
+- packages/api-contract-admin/src/advertising/{plans,changes}.ts, contract.ts;
+  packages/server-admin/src/procedures/advertising/{plans,changes}.ts, procedures/index.ts, audit.ts (added lines)
+- packages/server-admin/test/advertising/{plans,changes}.test.ts; rows in the matrix, coverage and gate tests;
+  packages/server/src/index.ts (exports)
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `plans.list`, `.get`, `.preview` (read), `.save`, `.launch`, `.end` (manage); `changes.list` (read, one tenant, with a cursor),
+  `.decide`, `.undo` (manage).
+- Every plan, version and change id is looked up under the **named** tenant. Nothing waits for a platform.
+- `changes.list` shows `month_turn` as its own state "waits for the month to turn", with `next_at`; `error_message` is shown here
+  and nowhere else. Lead values never appear.
+- Plans in an audit row are summarised (id, version, hash), not stored. Reads go into `READ_ONLY_PROCEDURES`.
+
+## Done when
+
+- the matrix rows first; each procedure without its permission
+- a plan, version and change of tenant B under tenant A's id: not found
+- both audit rows of each change, without the plan's text
+- `node autobuild/steps/tads-checks.mjs tests packages/server-admin/test/advertising/plans.test.ts
+  packages/server-admin/test/advertising/changes.test.ts packages/server-admin/test/staff-roles/matrix.test.ts` passes, and so do
+  the other commands of the plan for this step: `pnpm test packages/server-admin packages/api-contract-admin`, `pnpm kpi:k2 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS26b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS26b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
+
+## Out of scope
+
+- Changes of all tenants (TADO); screens.
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Permissions: use each procedure one right short, and across tenants.
+A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS26b | second look at the staff procedures for plans and changes (permissions, money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS26b'` |
+```

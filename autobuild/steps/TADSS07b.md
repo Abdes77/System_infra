@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: from `@erp/ads`: `AdsPlatform`, `Change`, `ChangeAction`, `PlanCampaign`, `PlanAdGroup`; from
   TADH: `transport/wire-types.ts` and its byte test, `ADS_PLATFORMS`, the feature keys. Read what TADSS01 wrote in docs/DECISIONS.md
   ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1101, Q41.1103. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1101 Q41.1103`
 
 ## Outcome
@@ -21,7 +20,8 @@ kernel.
 
 ## Owns
 
-- packages/server/src/advertising/binding.ts, transport/wire-types.ts (it becomes one re-export)
+- packages/server/src/advertising/binding.ts, core/objects.ts (the row type `AdsObjectRow` only), transport/wire-types.ts (it
+  becomes one re-export)
 - packages/server/test/advertising/binding.test.ts, contract-copy.test.ts (added), transport/wire-types.test.ts
 - .dependency-cruiser.cjs (`T('ads')`, and `T('ads-text')` when it is in `main` without the line), packages/server/package.json,
   pnpm-lock.yaml
@@ -51,9 +51,10 @@ kernel.
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/binding.test.ts
   packages/server/test/advertising/contract-copy.test.ts packages/server/test/advertising/transport/wire-types.test.ts` passes, and
   so do the other commands of the plan for this step: `node autobuild/steps/tads-checks.mjs contract`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS07b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS07b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS07b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

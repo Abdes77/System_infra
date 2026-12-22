@@ -3,7 +3,6 @@
 - Mark: needs TADH. Exactly: migration `4100_ads_pace.sql` (`platform.ads_alarms`, its two checks), `platform_api.ads_alarm_note`,
   `AdsPlatformKey` and `AdsAlarmCode` of `@erp/db`, `packages/server-admin/src/fleet/ads-rules.ts`. Read what TADSS01 wrote in
   docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1117, Q41.1183. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1117 Q41.1183`
 
 ## Outcome
@@ -24,7 +23,7 @@ listener TADM will set.
 - packages/server/src/advertising/core/alarm.ts
 - packages/server/test/advertising/alarm.test.ts
 - packages/db/src/contract.ts and platform-api.ts: `AdsAlarmCode`; the platform type of our own methods becomes `AdsPlatformKey`
-- packages/db/test/ads-alarm-codes.test.ts
+- packages/db/test/ads-alarm-codes.test.ts, src/ads-lists.ts
 
 ## Do not change
 
@@ -33,13 +32,18 @@ listener TADM will set.
 
 ## Interfaces and what is settled
 
-- `4118` replaces the check `ads_alarms_code_check` by one with the 17 codes of Q41.1183 (`wrong_account` among them); no code
-  outside the spec's list. The platform check gets `all`, for the codes that have no single platform (`ceiling`, `exposure`). Add
-  the new checks `not valid`, then `validate`, then drop the old: additive for the migration check (`pnpm check:migrations`).
-- `adsAlarm(code, { tenantId, platform?, accountId?, changeId? }): Promise<void>` never throws and never fails its caller: one line
-  `ads.alarm` with ids and code, `ads_alarm_note(platform ?? 'all', …)`, then the listener. `setAdsAlarm(listener | null)`; a
-  listener that throws is logged by its code. Never called inside a transaction: a caller collects its alarms and raises them after
-  the commit.
+- `4118` replaces the check `ads_alarms_code_check` by one with the 17 codes of Q41.1183 (`wrong_account` among them) and the five
+  that TADP and TADA will raise: `rule_note`, `rule_last_ad`, `brief_incomplete`, `plan_invalid`, `plan_waiting` (NOTES section 8),
+  and the eight of TADI: `leads_unbound`, `leads_waiting`, `leads_behind`, `leads_no_access`, `leads_maybe_lost`, `lead_missing`,
+  `lead_unreadable`, `lead_foreign`. Values only, no behaviour, a DECISIONS line. The list is the constant `ADS_ALARM_CODES` in
+  `packages/db/src/ads-lists.ts` (TADSS05a), and a test compares it with the check in the database; `AdsAlarmCode` is its type. The
+  platform check gets `all`, for the codes that have no single platform (`ceiling`, `exposure`). Add the new checks `not valid`,
+  then `validate`, then drop the old: additive for the migration check (`pnpm check:migrations`).
+- `adsAlarm(code, { tenantId, platform?, accountId?, changeId?, ref? }): Promise<void>` (`ref: { scope?, form? }`, ids only: each a
+  uuid or 1 to 64 characters of `A-Za-z0-9_-`, anything else is left out and logged as `bad_ref`) never throws and never fails its
+  caller: one line `ads.alarm` with ids and code, `ads_alarm_note(platform ?? 'all', …)`, then the listener. `setAdsAlarm(listener |
+  null)`; a listener that throws is logged by its code. Never called inside a transaction: a caller collects its alarms and raises
+  them after the commit.
 - **`wrong_account` that came from the door is already counted by the door**: core/outcome (TADSS10b) must not count it again;
   `adsAlarm` documents that.
 - How often is the caller's: `exposure` is raised only when no other row of the tenant has waited for it since the UTC day began
@@ -50,13 +54,14 @@ listener TADM will set.
 - `ads-alarm-codes.test.ts`: every code of the spec and `all` accepted, another refused, twice in a day counts 2; both `db:migrate`
   commands twice
 - `alarm.test.ts`: database down, listener throwing, no text of a platform in the line
-- `pnpm test packages/db packages/server-admin/test/fleet`, `pnpm kpi:k1 --gate` pass
+- `pnpm test packages/db packages/server-admin/test/fleet packages/server/test/isolation/client-functions.test.ts` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/alarm.test.ts
-  packages/db/test/ads-alarm-codes.test.ts packages/server-admin/test/fleet` passes, and so do the other commands of the plan for
-  this step: `pnpm db:migrate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS05d` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+  packages/db/test/ads-alarm-codes.test.ts packages/server-admin/test/fleet packages/server/test/isolation/client-functions.test.ts`
+  passes, and so do the other commands of the plan for this step: `pnpm db:migrate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS05d` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS05d` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

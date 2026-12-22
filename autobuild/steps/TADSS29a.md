@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: `packages/ads/test/kad1/{history,pipeline}.ts` and its checks; `createSimPlatform`. Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1191. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1191`
 
 ## Outcome
@@ -34,6 +33,9 @@ no managed spending the money received.
 - `--only KAD2 [--histories n] [--seed n] [--plant <name>|all] [--gate]`; one scratch database per child, 4 children, every child
   and database removed also after a failure; at most 45 minutes. The shares of Q41.1191 and each crash point must occur, else the
   run fails.
+- The planted run has a size of its own: at most 100 histories per fault, it stops at the first detection, 30 minutes in all; the
+  fault's histories are chosen by seed so that the state it needs occurs.
+- The proofs run on simulated days in scratch databases with the row of `platform.ads_test_clock` (TADSS05a).
 - The seven planted faults of the spec, and one from NOTES: `meta_object_rate` (613/1487632 given to `noteRate`): found as a pause
   that comes too late.
 - Accounts in two months, end days moved at Google, unlisted TikTok spending and Meta's object limits occur in the histories (print
@@ -44,13 +46,15 @@ no managed spending the money received.
 ## Done when
 
 - `node tools/kpi/ads-server.mjs --only KAD2 --gate`: 0 violations, the seed and shares printed
-- `… --plant all --gate`: every fault found
+- `… --plant all --histories 100 --gate`: every fault found, within 30 minutes
 - `histories.test.ts` runs the kept ones in under 5 s each
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/histories.test.ts` passes, and so do the other
-  commands of the plan for this step: `node tools/kpi/ads-server.mjs --only KAD2 --plant all --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS29a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+  commands of the plan for this step: `node autobuild/steps/tads-checks.mjs proof KAD2`, `node autobuild/steps/tads-checks.mjs proof
+  KAD2-planted`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS29a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS29a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

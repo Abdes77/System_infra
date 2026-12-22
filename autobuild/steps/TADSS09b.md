@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: `PlanPlace`, `PlanTargeting`, `PlanMedia` of `@erp/ads`; `ApplyFacts` (TADSS07b). Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1105. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1105`
 
 ## Outcome
@@ -36,6 +35,9 @@ widening it.
   characters of the change key).
 - An image goes as bytes only where `mediaBy` says so, in an `uploadImage` request that sets `maxRequestBytes`; everything else
   stays under 262,144 bytes. A file over the limit is `media_too_large`, `failed`, before anything is sent.
+- What a wire refuses of a targeting (Google: interest targets on Demand Gen until OP6 of docs/research/advertising-wire-google.md
+  is confirmed; a gender) ends as `failed`, `invalid`, with the wire's code shown to staff; nothing is dropped to make it pass. Read
+  the `WIRE_NOTES` of each wire in `main`.
 - A step only builds; it sends nothing here.
 
 ## Done when
@@ -46,9 +48,10 @@ widening it.
 - attack cases on files and places are run
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/assets.test.ts` passes, and so do the other commands
   of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS09b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS09b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS09b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

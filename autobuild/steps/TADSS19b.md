@@ -2,7 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS10a, TADSS11a, TADSS12a, TADSS15a, TADSS22a, TADSS25b.
 - Requirements: Q41.1117, Q41.1141. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1117 Q41.1141`
 
 ## Outcome
@@ -44,14 +43,16 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 
 ## Done when
 
-- `ads-platform-switch.test.ts` on the test database: each command, its audit row, repetition, a platform and `all`, an unknown
-  staff user, the refusal of `seal` and its flag, due rows of three tenants, bad arguments; every value put back
+- `ads-platform-switch.test.ts` in a scratch database of its own (contract section 4), never the shared one: each command, its audit
+  row, repetition, a platform and `all`, an unknown staff user, the refusal of `seal` and its flag, due rows of three tenants, bad
+  arguments
 - `free` passes
 - `node autobuild/steps/tads-checks.mjs tests tools/test/ads-platform-switch.test.ts` passes, and so do the other commands of the
   plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS19b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 
@@ -59,7 +60,7 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Run each command against the test database and read the rows; try to
+By an agent that did not see the work, on Opus at high effort. Run each command against a scratch database and read the rows; try to
 seal by mistake. A reviewer does not run the full `pnpm verify` (contract section 1).
 
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:

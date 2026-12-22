@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: `planChanges`, `fundedUntil`, `largestMovableDaily`, `largestBudget` of `@erp/ads`. Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1163. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1163`
 
 ## Outcome
@@ -26,25 +25,29 @@ A plan is launched, launched again as a new version, and ended, without a second
 
 ## Interfaces and what is settled
 
-- `launchPlan`, `endPlan` as Q41.1163. One transaction: lock `ads_settings`, live objects, `planChanges`, write.
+- `launchPlan(db, actor, { planId, version })`, `endPlan` as Q41.1163, the third argument an object (TADA adds a member later; none
+  now). One transaction: lock `ads_settings`, live objects, `planChanges`, write.
 - End days: `fundedUntil` with the plan's campaigns as active items, or 35 days ahead for connected accounts.
 - **A new version with a nearer last day at Google**: moving the end day starts the month's allowance anew and the guard may refuse
-  it. Then the end day stays and the campaign is paused on the plan's last day: `launch` writes `ads_plans`' last day, and TADSS20b
-  pauses it. A last day that is over is never sent: a pause instead.
+  it. Then the end day stays and the campaign is paused on the plan's last day: `launch` writes each campaign's `plan_last_day` (the
+  record does it for a campaign it creates), and TADSS20b pauses it. `launch` alone sets `running_version`; saving a version changes
+  neither. A last day that is over is never sent: a pause instead.
 - Budget and end day of one Google campaign in one version are two changes one after the other, the lowering one first.
 - `gone_at_platform` is shown and not made again; an account the version drops is paused (`LiveObject.platform`).
 
 ## Done when
 
-- launch, repeat after a kill at every write, version 2 with less, more, another ad, no campaign for one account
+- version 2 saved with another last day and not launched: nothing moves
+- launch, repeat after a stop at every write (a fault seam), version 2 with less, more, another ad, no campaign for one account
 - the nearer day at Google, refused: end day unchanged and a pause due
 - two launches at once; a second plan on the same account
 - a launch while `stopping`: refused
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS18b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/launch.test.ts` passes, and so do the other
+  commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS18b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS18b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

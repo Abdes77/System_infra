@@ -95,7 +95,7 @@
    "id": "KAD2",
    "name": "Limits and funds hold in the real pipeline",
    "target": "0 violations in 1,000 histories; every planted fault found",
-   "how": "node tools/kpi/ads-server.mjs --only KAD2 --gate, and with --plant all",
+   "how": "node tools/kpi/ads-server.mjs --only KAD2 --gate, and --plant all --histories 100",
    "step": "TADSS29a"
   },
   {
@@ -179,18 +179,19 @@
  "steps": [
   {
    "id": "TADSS07a",
-   "title": "[free] Contract copy, funds port, clock, pages",
+   "title": "[free] Contract copy, funds port, clock, pages, terms",
    "milestone": "M1",
    "kind": "build",
    "model": "sonnet",
    "effort": "high",
-   "why": "Four small files whose text or rules the spec fixes, each with a test named; opus at high reads the pages rule and the clock test on which every later step stands.",
+   "why": "Five small files whose text or rules the spec fixes, each with a test named; opus at high reads the pages rule, the clock test on which every later step stands, and the terms a customer agrees to.",
    "depends_on": [],
    "covers": [
     "Q41.1101",
     "Q41.1102",
     "Q41.1106",
-    "Q41.1110"
+    "Q41.1110",
+    "Q41.1140"
    ],
    "checks": [
     {
@@ -198,7 +199,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/contract-copy.test.ts packages/server/test/advertising/funds-port.test.ts packages/server/test/advertising/clock.test.ts packages/server/test/advertising/pages.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/contract-copy.test.ts packages/server/test/advertising/funds-port.test.ts packages/server/test/advertising/clock.test.ts packages/server/test/advertising/pages.test.ts packages/server/test/advertising/terms.test.ts",
      "timeout_s": 1200
     },
     {
@@ -258,11 +259,11 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/attacks",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/attacks/cases.test.ts",
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks",
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --complete",
      "timeout_s": 300
     },
     {
@@ -275,123 +276,6 @@
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS02a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS25a",
-   "title": "[free] Shapes of the procedures",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Zod schemas the spec tabulates member by member, with accept and refuse tables as tests; opus reads that nothing leaks by an unknown member.",
-   "depends_on": [],
-   "covers": [
-    "Q41.1185",
-    "Q41.1187"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/api-contract/test/advertising-schemas.test.ts packages/api-contract-admin/test/advertising-schemas.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pnpm test packages/api-contract packages/api-contract-admin",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS25a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS25a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS19a",
-   "title": "[free] The terms and their text",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "high",
-   "why": "A small pure rule and catalog text with tests named; opus reads the text because a customer agrees to it.",
-   "depends_on": [],
-   "covers": [
-    "Q41.1140"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/terms.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS19a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS19a",
      "timeout_s": 120
     },
     {
@@ -435,12 +319,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/jobs",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/jobs/test/schedules-due.test.ts packages/jobs/test/schedules.test.ts",
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "pnpm test packages/jobs",
+     "timeout_s": 900
     },
     {
      "cmd": "git diff --exit-code origin/main -- packages/jobs/test/schedules.test.ts",
@@ -460,75 +344,6 @@
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS06",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS05c",
-   "title": "[free] Staff permission `advertising.manage`",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "A recipe of docs/HOWTO.md with an exact pattern to follow; the staff-role tests compare rows, code and texts, and a permission change needs an independent opus review.",
-   "depends_on": [],
-   "covers": [
-    "Q41.1118",
-    "Q41.1188"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/api-contract-admin packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts packages/server-admin/test/staff-roles",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pnpm db:migrate",
-     "timeout_s": 300
-    },
-    {
-     "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 2400
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS05c 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS05c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS05c",
      "timeout_s": 120
     },
     {
@@ -587,7 +402,11 @@
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS03a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -662,7 +481,11 @@
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS03b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -738,7 +561,11 @@
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS04",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -787,9 +614,12 @@
    "model": "opus",
    "effort": "high",
    "why": "Definer functions decide which tenant owns an advertising account; races and a wrong tenant id are the risk, and an independent review is required for them.",
-   "depends_on": [],
+   "depends_on": [
+    "TADSS02a"
+   ],
    "covers": [
-    "Q41.1117"
+    "Q41.1117",
+    "Q41.1106"
    ],
    "checks": [
     {
@@ -797,7 +627,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-routes.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-routes.test.ts packages/db/test/ads-due.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
      "timeout_s": 1200
     },
     {
@@ -809,8 +639,8 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS05a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -873,7 +703,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-platform-state.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-platform-state.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
      "timeout_s": 1200
     },
     {
@@ -885,8 +715,8 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS05b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -951,8 +781,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/months.test.ts packages/server/test/advertising/limits/split.test.ts packages/server/test/advertising/limits/ceiling.test.ts packages/server/test/advertising/limits/funds.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS12a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1018,6 +852,10 @@
      "timeout_s": 1200
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS15a",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
@@ -1065,6 +903,7 @@
    "effort": "high",
    "why": "Which platform account belongs to which tenant is the isolation core of the track; two databases and a crash between them need judgment.",
    "depends_on": [
+    "TADSS02a",
     "TADSS03a",
     "TADSS05a",
     "TADSS07a"
@@ -1079,12 +918,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/accounts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/accounts/rows.test.ts packages/server/test/advertising/accounts/routes.test.ts packages/server/test/advertising/accounts/managed.test.ts packages/server/test/advertising/accounts/life.test.ts",
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS11a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1134,6 +973,7 @@
    "effort": "high",
    "why": "The check that every platform id we send is this tenant's; a wrong yes spends another customer's money, so opus and an independent review.",
    "depends_on": [
+    "TADSS02a",
     "TADSS04",
     "TADSS11a"
    ],
@@ -1150,8 +990,8 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS10a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1219,6 +1059,10 @@
      "timeout_s": 1200
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS22a",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
@@ -1259,19 +1103,20 @@
   },
   {
    "id": "TADSS25b",
-   "title": "[free] The report",
+   "title": "[free] The report, and the shapes of the procedures",
    "milestone": "M1",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The figures a customer and staff both see must add up to the last minor unit over several platforms and currencies; clear rules, real arithmetic.",
+   "why": "The figures a customer and staff both see must add up to the last minor unit over several platforms and currencies; clear rules, real arithmetic. The zod shapes are written with it, because the report row is one of them.",
    "depends_on": [
     "TADSS12a",
-    "TADSS22a",
-    "TADSS25a"
+    "TADSS22a"
    ],
    "covers": [
-    "Q41.1186"
+    "Q41.1185",
+    "Q41.1186",
+    "Q41.1187"
    ],
    "checks": [
     {
@@ -1279,8 +1124,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/report",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/report/report.test.ts packages/server/test/advertising/report/math.test.ts packages/api-contract/test/advertising-schemas.test.ts packages/api-contract-admin/test/advertising-schemas.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm test packages/api-contract packages/api-contract-admin",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS25b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1343,6 +1196,10 @@
      "timeout_s": 1200
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS19b",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
@@ -1391,11 +1248,9 @@
    "why": "The run stops for days after this step, so the pieces must fit, the isolation suites must have run on all of them, and the open briefs must match what was built.",
    "depends_on": [
     "TADSS02a",
-    "TADSS05c",
     "TADSS06",
     "TADSS10a",
     "TADSS15a",
-    "TADSS19a",
     "TADSS19b",
     "TADSS25b"
    ],
@@ -1409,7 +1264,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/free-half.test.ts packages/server/test/advertising",
      "timeout_s": 1200
     },
     {
@@ -1418,11 +1273,11 @@
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
     },
     {
      "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 2400
+     "timeout_s": 600
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs contract",
@@ -1435,6 +1290,10 @@
     {
      "cmd": "node autobuild/steps/tads-checks.mjs attacks",
      "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS00",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1482,7 +1341,7 @@
    "kind": "docs",
    "model": "opus",
    "effort": "medium",
-   "why": "Every later brief was written from unfinished branches; one careful reading of what was merged prevents forty builders from guessing, and it changes no code.",
+   "why": "Every later brief was written from unfinished branches; one careful reading of what was merged prevents forty builders from guessing. It may join shared lists the merge broke, permission lists among them, so an independent opus review and a full run follow.",
    "depends_on": [
     "TADSS00"
    ],
@@ -1508,6 +1367,14 @@
      "timeout_s": 120
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS01",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS01",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
     },
@@ -1520,7 +1387,10 @@
      "timeout_s": 900
     }
    ],
-   "review": null,
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
    "skip_verify": true,
    "protect": [
     "autobuild/steps/tads-checks.mjs",
@@ -1606,7 +1476,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/alarm.test.ts packages/db/test/ads-alarm-codes.test.ts packages/server-admin/test/fleet",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/alarm.test.ts packages/db/test/ads-alarm-codes.test.ts packages/server-admin/test/fleet packages/server/test/isolation/client-functions.test.ts",
      "timeout_s": 1200
     },
     {
@@ -1618,8 +1488,8 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS05d",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1693,6 +1563,10 @@
      "timeout_s": 300
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS07b",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
@@ -1747,8 +1621,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS08a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1790,9 +1668,9 @@
    "title": "[needs TADK and TADH] Simulated platform: Microsoft, TikTok, LinkedIn",
    "milestone": "M2",
    "kind": "test",
-   "model": "opus",
+   "model": "sonnet",
    "effort": "high",
-   "why": "The three other platforms differ in exactly the ways that break a server written for one; same judgment as the frame.",
+   "why": "The frame and two examples exist, every trait is listed here and has a test on and off, so sonnet follows them; opus at high compares the result with the wires' notes.",
    "depends_on": [
     "TADSS08a"
    ],
@@ -1805,8 +1683,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/microsoft.test.ts packages/server/test/advertising/sim/tiktok.test.ts packages/server/test/advertising/sim/linkedin.test.ts packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS08b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1865,6 +1747,10 @@
     {
      "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/steps.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS09a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1928,6 +1814,10 @@
     {
      "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/assets.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS09b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -1997,6 +1887,10 @@
      "timeout_s": 1200
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS10b",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
@@ -2010,75 +1904,6 @@
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS10b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS11b",
-   "title": "[needs TADK and TADH] Discover, connect, identity, disconnect",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "A tenant names an account and we must believe only the platform; routes, connections and a closing that waits for pauses are isolation code.",
-   "depends_on": [
-    "TADSS10b",
-    "TADSS11a"
-   ],
-   "covers": [
-    "Q41.1120",
-    "Q41.1121",
-    "Q41.1123"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/accounts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS11b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS11b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS11b",
      "timeout_s": 120
     },
     {
@@ -2128,8 +1953,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/budget.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS12b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2180,9 +2009,9 @@
    "why": "One missing row here and the guard approves what it should refuse; the expected answers exist (TADSS02b), and the reviewer writes states of their own.",
    "depends_on": [
     "TADSS02b",
+    "TADSS04",
     "TADSS07b",
-    "TADSS12a",
-    "TADSS04"
+    "TADSS12a"
    ],
    "covers": [
     "Q41.1135"
@@ -2195,6 +2024,10 @@
     {
      "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts packages/server/test/advertising/fixtures/guard-input.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS13",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2237,21 +2070,22 @@
    ]
   },
   {
-   "id": "TADSS14",
-   "title": "[needs TADK and TADH] Reading structure",
+   "id": "TADSS15b",
+   "title": "[needs TADK] Writing changes into the journal, and the stop",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "A mirror that overwrites a fresh change or believes a half list would mislead the guard; ordering and resumption need judgment.",
+   "why": "The one entrance for plans, policies and staff: a key or id believed from outside would spend for another tenant, so opus and an independent review.",
    "depends_on": [
-    "TADSS11b",
-    "TADSS13"
+    "TADSS07b",
+    "TADSS11a",
+    "TADSS15a"
    ],
    "covers": [
-    "Q41.1160",
-    "Q41.1161",
-    "Q41.1180"
+    "Q41.1141",
+    "Q41.1150",
+    "Q41.1159"
    ],
    "checks": [
     {
@@ -2259,27 +2093,27 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync packages/server/test/advertising/outside.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/write.test.ts packages/server/test/advertising/changes/propose.test.ts packages/server/test/advertising/changes/stop-in.test.ts",
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS15b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS14 'Rule 14:' 'Provides:'",
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS15b 'Rule 14:' 'Provides:'",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS14",
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS15b",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS14",
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS15b",
      "timeout_s": 120
     },
     {
@@ -2306,21 +2140,22 @@
    ]
   },
   {
-   "id": "TADSS15b",
-   "title": "[needs TADK] Writing changes into the journal",
+   "id": "TADSS11b",
+   "title": "[needs TADK and TADH] Discover, connect, identity, disconnect",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The one entrance for plans, policies and staff: a key or id believed from outside would spend for another tenant, so opus and an independent review.",
+   "why": "A tenant names an account and we must believe only the platform; routes, connections and a closing that waits for pauses are isolation code.",
    "depends_on": [
-    "TADSS07b",
+    "TADSS10b",
     "TADSS11a",
-    "TADSS15a"
+    "TADSS15b"
    ],
    "covers": [
-    "Q41.1150",
-    "Q41.1159"
+    "Q41.1120",
+    "Q41.1121",
+    "Q41.1123"
    ],
    "checks": [
     {
@@ -2328,23 +2163,101 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/accounts/discover.test.ts packages/server/test/advertising/accounts/connect.test.ts packages/server/test/advertising/accounts/identity.test.ts packages/server/test/advertising/accounts/disconnect.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS11b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS15b 'Rule 14:' 'Provides:'",
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS11b 'Rule 14:' 'Provides:'",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS15b",
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS11b",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS15b",
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS11b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS14",
+   "title": "[needs TADK and TADH] Reading structure",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A mirror that overwrites a fresh change or believes a half list would mislead the guard; ordering and resumption need judgment.",
+   "depends_on": [
+    "TADSS11b",
+    "TADSS13",
+    "TADSS15b"
+   ],
+   "covers": [
+    "Q41.1160",
+    "Q41.1161",
+    "Q41.1180"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/structure.test.ts packages/server/test/advertising/outside.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS14",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS14 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS14",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS14",
      "timeout_s": 120
     },
     {
@@ -2396,8 +2309,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts packages/server/test/advertising/changes/exposure.test.ts packages/server/test/advertising/changes/effect.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS15c",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2463,12 +2380,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/apply-job.test.ts packages/server/test/advertising/changes/record.test.ts packages/server/test/advertising/changes/order.test.ts",
      "timeout_s": 1200
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS16",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2530,8 +2451,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/read-back.test.ts packages/server/test/advertising/changes/kill-points.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS17",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2595,8 +2520,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/store.test.ts packages/server/test/advertising/plans/preview.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS18a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2654,8 +2583,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/launch.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS18b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2698,7 +2631,7 @@
   },
   {
    "id": "TADSS19c",
-   "title": "[needs TADK and TADH] Stops",
+   "title": "[needs TADK and TADH] Stops: the pause job, the seal, going on",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
@@ -2718,12 +2651,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/stop.test.ts packages/server/test/advertising/changes/pause-job.test.ts packages/server/test/advertising/changes/resume.test.ts",
      "timeout_s": 1200
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS19c",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2773,12 +2710,13 @@
    "effort": "high",
    "why": "Accepting terms, paying and starting happen here; a double click or a missing right must not start anything, so opus and an independent review.",
    "depends_on": [
+    "TADSS07a",
     "TADSS12b",
-    "TADSS19a",
     "TADSS19c"
    ],
    "covers": [
-    "Q41.1140"
+    "Q41.1140",
+    "Q41.1181"
    ],
    "checks": [
     {
@@ -2786,8 +2724,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts packages/server/test/advertising/money-events.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS19d",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2830,17 +2776,21 @@
   },
   {
    "id": "TADSS20a",
-   "title": "[needs TADK and TADH] When the guard refuses",
+   "title": "[needs TADK and TADH] When the guard refuses; the daily upkeep",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "What the server does by itself after a refusal must always end lower, never in a loop; small table, large consequence.",
+   "why": "What the server does by itself after a refusal must always end lower, never in a loop; and the exact exposure and the clearing of routes are written beside running claims. Two small pieces, both about money or isolation.",
    "depends_on": [
+    "TADSS11a",
     "TADSS16",
-    "TADSS18b"
+    "TADSS18b",
+    "TADSS22a"
    ],
    "covers": [
+    "Q41.1119",
+    "Q41.1136",
     "Q41.1157"
    ],
    "checks": [
@@ -2849,8 +2799,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/refused.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/refused.test.ts packages/server/test/advertising/upkeep.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS20a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2893,7 +2847,7 @@
   },
   {
    "id": "TADSS20b",
-   "title": "[needs TADK and TADH] End days, account cap, daily cleaning",
+   "title": "[needs TADK and TADH] End days and the account cap",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
@@ -2901,12 +2855,9 @@
    "why": "The brake that works when everything else is down; at Google moving it costs money, so the rule when to move is money logic.",
    "depends_on": [
     "TADSS19d",
-    "TADSS20a",
-    "TADSS22a"
+    "TADSS20a"
    ],
    "covers": [
-    "Q41.1119",
-    "Q41.1136",
     "Q41.1164",
     "Q41.1180"
    ],
@@ -2916,12 +2867,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/end-days.test.ts",
      "timeout_s": 1200
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS20b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -2984,8 +2939,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/decide.test.ts packages/server/test/advertising/changes/undo.test.ts",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS21",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3049,12 +3008,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures.test.ts packages/server/test/advertising/sync/report.test.ts packages/server/test/advertising/sync/spans.test.ts",
      "timeout_s": 1200
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS22b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3119,6 +3082,10 @@
      "timeout_s": 1200
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS22c",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
@@ -3181,16 +3148,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/first-whole.test.ts packages/server/test/advertising",
      "timeout_s": 1200
-    },
-    {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs attacks",
      "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS18c",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3198,6 +3165,10 @@
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs report TADSS18c 'Rule 14:' 'Provides:' 'Plan changes needed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS18c",
      "timeout_s": 120
     },
     {
@@ -3228,8 +3199,8 @@
    ]
   },
   {
-   "id": "TADSS23a",
-   "title": "[needs TADK and TADH] The watchdog and its pauses",
+   "id": "TADSS23",
+   "title": "[needs TADK and TADH] The watchdog: pausing and going on",
    "milestone": "M3",
    "kind": "build",
    "model": "opus",
@@ -3242,6 +3213,7 @@
    "covers": [
     "Q41.1175",
     "Q41.1176",
+    "Q41.1177",
     "Q41.1180"
    ],
    "checks": [
@@ -3250,90 +3222,31 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/job.test.ts packages/server/test/advertising/watch/act.test.ts packages/server/test/advertising/watch/resume.test.ts",
      "timeout_s": 1200
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS23",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS23a 'Rule 14:' 'Provides:'",
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS23 'Rule 14:' 'Provides:'",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS23a",
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS23",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS23a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 600
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS23b",
-   "title": "[needs TADK and TADH] Going on after a safety pause",
-   "milestone": "M3",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "A pause that ends too early spends, one that flaps burns the platform's edit limits; few rules, all about time.",
-   "depends_on": [
-    "TADSS20b",
-    "TADSS23a"
-   ],
-   "covers": [
-    "Q41.1177"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS23b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS23b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS23b",
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS23",
      "timeout_s": 120
     },
     {
@@ -3369,8 +3282,8 @@
    "why": "The last net over all tenants; its counts must not let one tenant stop the rest, and the sweep must find every lost hint.",
    "depends_on": [
     "TADSS05b",
-    "TADSS23a",
-    "TADSS21"
+    "TADSS21",
+    "TADSS23"
    ],
    "covers": [
     "Q41.1137",
@@ -3383,12 +3296,20 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch packages/server-admin/test/fleet",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/breaker.test.ts packages/server/test/advertising/watch/sweep.test.ts packages/server-admin/test/fleet/ads-money-rules.test.ts",
      "timeout_s": 1200
     },
     {
+     "cmd": "pnpm test packages/server-admin/test/fleet",
+     "timeout_s": 900
+    },
+    {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS24a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3450,12 +3371,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch packages/server-admin/test/advertising/lifecycle.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts packages/server-admin/test/advertising/lifecycle.test.ts",
      "timeout_s": 1200
     },
     {
      "cmd": "pnpm test packages/server-admin",
      "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS24b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3506,8 +3431,8 @@
    "why": "The only door for a tenant's people: grants, admins, stages and answers that must hold nothing foreign; the permission oracle is written first.",
    "depends_on": [
     "TADSS18c",
-    "TADSS23b",
-    "TADSS25a"
+    "TADSS23",
+    "TADSS25b"
    ],
    "covers": [
     "Q41.1185",
@@ -3526,11 +3451,15 @@
     },
     {
      "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 2400
+     "timeout_s": 600
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS25c",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3572,20 +3501,19 @@
    ]
   },
   {
-   "id": "TADSS26",
-   "title": "[needs TADK and TADH] Staff procedures",
+   "id": "TADSS26a",
+   "title": "[needs TADK and TADH] Staff: the permission, tenant and limits",
    "milestone": "M3",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Staff hold power over every tenant's money; the matrix rows come first and an independent review checks right against right.",
+   "why": "A new staff right, the router and the procedures that stop a tenant or set its limits; the matrix rows come first and an independent review checks right against right.",
    "depends_on": [
-    "TADSS05c",
-    "TADSS21",
     "TADSS24b",
     "TADSS25c"
    ],
    "covers": [
+    "Q41.1118",
     "Q41.1187",
     "Q41.1188"
    ],
@@ -3595,7 +3523,86 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server-admin/test/advertising packages/server-admin/test/staff-roles packages/api-contract-admin",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server-admin/test/advertising/tenant.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/api-contract-admin/test/contract.test.ts packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm db:migrate",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test packages/server-admin packages/api-contract-admin packages/db/test/platform",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS26a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS26a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS26a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS26a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS26b",
+   "title": "[needs TADK and TADH] Staff: plans and changes",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Nine procedures by which staff launch, approve and undo spending, on the router and matrix of the step before; permissions and money, so opus and an independent review.",
+   "depends_on": [
+    "TADSS21",
+    "TADSS26a"
+   ],
+   "covers": [
+    "Q41.1187"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server-admin/test/advertising/plans.test.ts packages/server-admin/test/advertising/changes.test.ts packages/server-admin/test/staff-roles/matrix.test.ts",
      "timeout_s": 1200
     },
     {
@@ -3604,22 +3611,26 @@
     },
     {
      "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 2400
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS26b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS26 'Rule 14:' 'Provides:'",
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS26b 'Rule 14:' 'Provides:'",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS26",
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS26b",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS26",
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS26b",
      "timeout_s": 120
     },
     {
@@ -3647,12 +3658,12 @@
   },
   {
    "id": "TADSS27",
-   "title": "[needs TADK and TADH] Events, notifications, texts",
+   "title": "[needs TADK and TADH] Published events, notifications, texts",
    "milestone": "M3",
    "kind": "build",
    "model": "sonnet",
    "effort": "high",
-   "why": "A recipe of docs/HOWTO.md with four kinds and three events; opus reads the texts for blame, foreign words and amounts.",
+   "why": "A recipe of docs/HOWTO.md with four kinds; nothing here moves money (TADSS19d takes the events that do); opus reads the texts for blame, foreign words and amounts.",
    "depends_on": [
     "TADSS24b"
    ],
@@ -3671,7 +3682,11 @@
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS27",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3717,7 +3732,7 @@
    "effort": "high",
    "why": "An agent that did not see the work attacks the whole surface for another tenant's money and data; what it finds is mended at the cause.",
    "depends_on": [
-    "TADSS26",
+    "TADSS26b",
     "TADSS27"
    ],
    "covers": [
@@ -3736,15 +3751,19 @@
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
     },
     {
      "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 2400
+     "timeout_s": 600
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs attacks --all",
      "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS28",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3809,12 +3828,16 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD2",
+     "timeout_s": 7200
     },
     {
-     "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --plant all --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD2-planted",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS29a",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3879,8 +3902,12 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD3",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS29b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3941,16 +3968,16 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync",
-     "timeout_s": 1200
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD11",
+     "timeout_s": 7200
     },
     {
-     "cmd": "node tools/kpi/ads-server.mjs --only KAD11 --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD12",
+     "timeout_s": 7200
     },
     {
-     "cmd": "node tools/kpi/ads-server.mjs --only KAD12 --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS30",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -3958,6 +3985,10 @@
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs report TADSS30 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS30",
      "timeout_s": 120
     },
     {
@@ -4016,16 +4047,16 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD2",
+     "timeout_s": 7200
     },
     {
-     "cmd": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD3",
+     "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS31",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
@@ -4142,16 +4173,32 @@
      "timeout_s": 600
     },
     {
-     "cmd": "node tools/kpi/ads-kernel.mjs --gate",
-     "timeout_s": 3600
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD1 TADSS32",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD2 TADSS32",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD3 TADSS32",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD11 TADSS32",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs proof KAD12 TADSS32",
+     "timeout_s": 7200
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 2400
+     "timeout_s": 900
     },
     {
      "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 2400
+     "timeout_s": 600
     },
     {
      "cmd": "pnpm kpi:k4 --gate",

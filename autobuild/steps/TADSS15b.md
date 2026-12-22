@@ -1,13 +1,14 @@
-# TADSS15b · Writing changes into the journal
+# TADSS15b · Writing changes into the journal, and the stop
 
 - Mark: needs TADK. Exactly: `Change`, `ChangeAction`, `changeKey` of `@erp/ads`. Read what TADSS01 wrote in docs/DECISIONS.md
   ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
-- Requirements: Q41.1150, Q41.1159. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1150 Q41.1159`
+- Requirements: Q41.1141, Q41.1150, Q41.1159. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1141 Q41.1150
+  Q41.1159`
 
 ## Outcome
 
-Changes enter the journal in one way only, each once, each checked to be this tenant's.
+Changes enter the journal in one way only, each once, each checked to be this tenant's; and a stop is one transaction that everybody
+uses.
 
 ## Read
 
@@ -17,8 +18,8 @@ Changes enter the journal in one way only, each once, each checked to be this te
 
 ## Owns
 
-- packages/server/src/advertising/changes/{write,propose}.ts
-- packages/server/test/advertising/changes/{write,propose}.test.ts
+- packages/server/src/advertising/changes/{write,propose,stop}.ts
+- packages/server/test/advertising/changes/{write,propose,stop-in}.test.ts
 
 ## Do not change
 
@@ -34,6 +35,13 @@ Changes enter the journal in one way only, each once, each checked to be this te
 - `proposeChanges(db, actor, changes)`: at most 200; each key computed again with `changeKey` and compared; accounts and `objectId`s
   are rows of this tenant and of that account; `basis` `safety` is refused here; the platform is the account's. One bad change
   refuses the list with its index, and nothing is written.
+- `stopIn(tx, { level: 'tenant' | 'account', accountId?, cause, by, now })`, in the order of Q41.1141: note the stop, `cancelOpen`,
+  one safety change per active campaign of ours, queue `advertising.pause` with `jobEvent` (the job is TADSS19c's). A `partial`
+  change stays. A `failed` or `refused` safety change of the same key goes back to `ready` by `safety`. `cause` may also be a code
+  of a part of the system, `system_<code>` (TADM stops an account whose access is taken away): `endSystemStop(tx, { accountId,
+  cause, by, now })` ends exactly a stop with that cause, and never one by staff or the tenant, nor `changed_outside`. One stop per
+  account is kept, the stronger: staff, then `changed_outside`, then a system's, then the watchdog's; ending it starts nothing by
+  itself. Used by disconnecting (TADSS11b), changes by others (TADSS14), the tenant's stop and the watchdog.
 - Removed members, unknown action kinds or a `planKey` out of form are refused by a zod schema of this file; the kernel's types are
   the source.
 
@@ -42,11 +50,15 @@ Changes enter the journal in one way only, each once, each checked to be this te
 - one key written by twenty callers at once is one row
 - another tenant's account, object, plan and a key made for another account are refused (attack cases of group `foreign-ids`)
 - 200 and 201 changes; a list whose 150th is bad writes nothing
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `stop-in.test.ts`: 0, 1 and 40 campaigns; repeated; beside twenty writers of new changes; one account only; a partial change
+  stays; a system stop ended by its own code, by another code (refused), and under a stop by staff (refused)
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/write.test.ts
+  packages/server/test/advertising/changes/propose.test.ts packages/server/test/advertising/changes/stop-in.test.ts` passes, and so
+  do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS15b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 
@@ -60,5 +72,5 @@ not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS15b | second look at the entrance of the journal (isolation, a change sent twice) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |
+| TADS | TADSS15b | second look at the entrance of the journal and `stopIn` (isolation, a change sent twice, the stop) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |
 ```

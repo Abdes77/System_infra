@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: `guardChanges`, `worstCase` of `@erp/ads`; the bindings over the door. Read what TADSS01 wrote
   in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1136, Q41.1151, Q41.1158. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1136 Q41.1151
   Q41.1158`
 
@@ -19,8 +18,8 @@ A change is judged on what is true at that moment and marked as being sent, in o
 
 ## Owns
 
-- packages/server/src/advertising/changes/claim.ts, changes/fresh.ts, limits/exposure.ts
-- packages/server/test/advertising/changes/{claim,exposure}.test.ts
+- packages/server/src/advertising/changes/{claim,fresh,effect}.ts, limits/exposure.ts
+- packages/server/test/advertising/changes/{claim,exposure,effect}.test.ts
 
 ## Do not change
 
@@ -37,6 +36,12 @@ A change is judged on what is true at that moment and marked as being sent, in o
   midnight at which the last of its accounts enters the new month, plus one minute (NOTES section 8, TADK: the total is summed by
   calendar month). It is shown as "waits for the month to turn", raises no alarm and no failure count. If `total_cap` stands beside
   another cap or the accounts are in one month: `refused`. A pause passes at any time.
+- **A change half done** (Meta and TikTok set an end day per ad group). `effect.ts`: `applyEffect(tx, change, steps, { sentAt,
+  confirmedAt })` writes to mirror and budget days what the finished steps did, through `itemAfter` only (`end_day_moved` too); a
+  campaign's end day is the latest of its ad groups. `settlePartial(tx, change)` calls it and answers `partial: false`. When the
+  guard, a stop or a lower limit refuses a `partial` change, the claim does that in the same transaction and only then writes
+  `refused`; without it the guard would keep the old end day and the next structure read would stop a managed account as
+  `changed_outside`. TADSS16 uses the same function to record.
 - Exposure (Q41.1136): `ceil` of (`fundsNeededMinor` less what is spent) in US cents with the rate up, `ads_exposure_put` before the
   commit; no rate: `exposure`.
 - A raise needs figures under 24 hours old and budget, status and end day read under 60 minutes ago (`fresh.ts`).
@@ -49,13 +54,15 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - `month_turn`: Kiritimati and Pago Pago on the 1st: waits, then passes after the last midnight; the same in the middle of a month
   is `refused`; a pause goes through meanwhile
 - the order of locks on every path
-- exposure with fifty tenants at the ceiling
-- the attack cases of groups `claim` and `clock` are run
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15c` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- exposure with fifty tenants at the ceiling (its own database)
+- 1 of 3 ad groups moved, then a refusal, a stop, a lowered limit: the guard counts the later end day, nothing is `changed_outside`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts
+  packages/server/test/advertising/changes/exposure.test.ts packages/server/test/advertising/changes/effect.test.ts` passes, and so
+  do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS15c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15c` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

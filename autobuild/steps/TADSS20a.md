@@ -1,13 +1,14 @@
-# TADSS20a · When the guard refuses
+# TADSS20a · When the guard refuses; the daily upkeep
 
-- Mark: needs TADK and TADH. Exactly: `largestBudget` with `endDay` of `@erp/ads`. Read what TADSS01 wrote in docs/DECISIONS.md
-  ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
-- Requirements: Q41.1157. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1157`
+- Mark: needs TADK and TADH. Exactly: `largestBudget` with `endDay`, `worstCase` of `@erp/ads`. Read what TADSS01 wrote in
+  docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Requirements: Q41.1119, Q41.1136, Q41.1157. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1119 Q41.1136
+  Q41.1157`
 
 ## Outcome
 
 After a refusal of its own changes the runner takes the next safe step by itself, and shows every other refusal without touching it.
+Once a day the exact exposure is written, old rows go and lost routes are given back.
 
 ## Read
 
@@ -17,8 +18,9 @@ After a refusal of its own changes the runner takes the next safe step by itself
 
 ## Owns
 
-- packages/server/src/advertising/changes/refused.ts
+- packages/server/src/advertising/changes/refused.ts, core/upkeep.ts
 - packages/server/test/advertising/changes/refused.test.ts
+- packages/server/test/advertising/upkeep.test.ts
 
 ## Do not change
 
@@ -33,17 +35,22 @@ After a refusal of its own changes the runner takes the next safe step by itself
 - `month_turn` is no refusal: nothing is lowered for it, nobody is paused because a month turns.
 - A nearer end day refused at Google: the end day stays, the pause of TADSS20b does the work.
 - Basis `plan` and `staff`: only shown.
+- `dailyUpkeep(db, actor, now)`, called by TADSS20b's job: with the row lock on `ads_settings` held, the exact exposure (`exact:
+  true`); then `clearOld` (TADSS22a) and `tidyRoutes` (TADSS11a), each in transactions of its own.
 
 ## Done when
 
 - each row of the table on a simulated platform, and that the worst case after it is lower than before
 - a refusal that repeats for 30 days makes at most one change a day
 - basis `plan`, `staff`: nothing written
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/refused.test.ts` passes, and so do the other
-  commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS20a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- exposure written while a claim raises it, in both orders; cleaning keeps changes in flight; a lost route is freed, one with a
+  wrong account id put right, one claimed again stays
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/refused.test.ts
+  packages/server/test/advertising/upkeep.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS20a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS20a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 
@@ -57,5 +64,5 @@ the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS20a | second look at what follows a refusal (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS20a'` |
+| TADS | TADSS20a | second look at what follows a refusal, the exact exposure and the clearing of routes (money path, isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS20a'` |
 ```

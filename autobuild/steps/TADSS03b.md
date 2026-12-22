@@ -2,7 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS02a, TADSS06, TADSS07a, TADSS19a, TADSS25a; never another database step.
 - Requirements: Q41.1111, Q41.1114. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1111 Q41.1114`
 
 ## Outcome
@@ -33,13 +32,18 @@ key and a state that contradicts its own columns.
 
 - Columns: Q41.1114 and design section 7. `ads_plan_versions` is insert only for both app roles (revoke update and delete,
   `client-role.extras.json`).
-- Added by the plan: `ads_changes.wait_reason text`, set exactly in state `waiting`, one of `parent`, `exposure`, `edit_rate`,
-  `limit`, `funds`, `stale`, `account`, `month_turn`. The last is for a raise refused with `total_cap` while the tenant's accounts
-  stand in two months (NOTES section 8, TADK).
-- Checks: the nine states; `change_key` 64 hex characters; `attempt` 0 to 5; `sent_at` set in `sending`, `unknown`, `applied`;
-  `external_id` only when `applied`; `partial` only in `ready`, `waiting`, `sending`, `unknown`; `approved_by` with `approved_at`;
-  `error_message` at most 1,000 characters; `steps` an array; jsonb at most 64 KiB, `plan` and `facts` at most 256 KiB; `source`
-  `ai` or `staff`; `status` `draft`, `running`, `ended`.
+- Added by the plan: `ads_changes.unapplied int not null default 0`, how often a read-back found the change not done: the limit of 5
+  (Q41.1154) counts this in code and never for a safety change. `ads_plans.running_version int`, null until a launch, set by launch
+  only: `current_version` moves with every save. `ads_changes.cancel_reason text`, only in state `cancelled`.
+  `ads_changes.wait_reason text`, set exactly in state `waiting`. Both have a format check only (`^[a-z][a-z0-9_]{0,39}$`): later
+  tracks add reasons, and the typed list is code (TADSS15a): `parent`, `exposure`, `edit_rate`, `limit`, `funds`, `stale`,
+  `account`, `month_turn`. The last is for a raise refused with `total_cap` while the tenant's accounts stand in two months (NOTES
+  section 8, TADK).
+- Checks: the nine states; `change_key` 64 hex characters; `attempt` >= 0 without an upper bound (a pause is tried without an end,
+  and each `again` passes the claim), `unapplied` >= 0; `sent_at` set in `sending`, `unknown`, `applied`; `external_id` only when
+  `applied`; `partial` only in `ready`, `waiting`, `sending`, `unknown`; `approved_by` with `approved_at`; `error_message` at most
+  1,000 characters; `steps` an array; jsonb at most 64 KiB, `plan` and `facts` at most 256 KiB; `source` `ai` or `staff`; `status`
+  `draft`, `running`, `ended`.
 - Indexes: `(tenant_id, state, next_at)`, `(tenant_id, account_id, created_at desc)`, and `(tenant_id, account_id) where state in
   ('sending','unknown')`. `ads_changes` of one plan running per account is a rule of code (TADSS18b).
 
@@ -51,9 +55,10 @@ key and a state that contradicts its own columns.
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-changes-tables.test.ts packages/db/test/tenant-tables.test.ts`
   passes, and so do the other commands of the plan for this step: `pnpm db:migrate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS03b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS03b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS03b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

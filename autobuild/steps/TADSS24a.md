@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: `packages/server-admin/src/fleet/ads-rules.ts` and `platform.ads_alarms` of TADH. Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1137, Q41.1180, Q41.1183. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1137 Q41.1180
   Q41.1183`
 
@@ -33,8 +32,9 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
 - `noteFailure` for a change that ends `failed` for a class other than `rate`, `quota`, `auth`, `policy`; **a limit of one object
   and `month_turn` are no failures**. More than 7 of one tenant stop that tenant's raises at that platform for 60 minutes, read from
   its journal by the claim.
-- A managed account over `peak_minor` of the month: `ads_breaker_open(platform, tenant, 'over_limit')`, alarm `over_limit`. A
-  connected one only when all its active campaigns of the month were ours.
+- A managed account over `peakOf(limit row, month)` (TADSS12a; never the column itself), the month being the account's own:
+  `ads_breaker_open(platform, tenant, 'over_limit')`, alarm `over_limit`. A connected one only when all its active campaigns of the
+  month were ours.
 - `advertising.sweep` every 30 minutes, without `due`: rows `sending` for 2 minutes, `ready` without a job, `next_watch_at` and
   `next_at` in the past, proposals of 14 days, `ads_due` rows missing.
 - Alert rules for `pause_failed`, `over_limit`, `breaker`, `created_twice`, `feature_off_running` on the counts of today and
@@ -42,15 +42,17 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
 
 ## Done when
 
-- the attack cases of group `others-money` are run
+- a limit lowered from 500 to 100 on the 10th with 300 spent opens nothing
 - each thing the sweep repairs, planted
 - each rule opens and closes; texts say what staff do
 - `pnpm test packages/server-admin/test/fleet` passes
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch packages/server-admin/test/fleet` passes, and
-  so do the other commands of the plan for this step: `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS24a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/breaker.test.ts
+  packages/server/test/advertising/watch/sweep.test.ts packages/server-admin/test/fleet/ads-money-rules.test.ts` passes, and so do
+  the other commands of the plan for this step: `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS24a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS24a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

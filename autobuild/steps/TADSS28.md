@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
   from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1194, Q41.1195, Q41.1196. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1194 Q41.1195
   Q41.1196`
 
@@ -46,9 +45,10 @@ function or notification.
 - the report has a table `Probed:` with attack, result, test, severity
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/isolation/part-41.test.ts` passes, and so do the other commands
   of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS28` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`, `Probed:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS28` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS28` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`, `Probed:`
 
 ## Review
 

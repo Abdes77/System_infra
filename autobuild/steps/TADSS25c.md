@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: the feature key `advertising.core` (a contract procedure must name an existing key). Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1185, Q41.1186, Q41.1189, Q41.1196. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1185
   Q41.1186 Q41.1189 Q41.1196`
 
@@ -51,13 +50,13 @@ right it needs, and nothing by an API key.
 - `procedures.test.ts`: each procedure, each error of the table
 - `part-41.test.ts`: without the grant, as a holder who is no admin, at each billing stage
 - `pnpm kpi:k2 --gate` and `pnpm kpi:k1 --gate` pass
-- the attack cases of groups `people` and `leaks` that need procedures are run
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/procedures.test.ts
   packages/server/test/advertising/exports.test.ts packages/permissions/test/matrix/part-41.test.ts` passes, and so do the other
   commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS25c` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS25c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS25c` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

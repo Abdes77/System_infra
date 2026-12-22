@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: `checkPlan`, `planHash`, `planVersionProblems`, `planChanges`, `CAPABILITIES`; `checkAdText`
   of `@erp/ads-text` when it is in `main`. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs")
   first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1162. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1162`
 
 ## Outcome
@@ -31,6 +30,10 @@ anything.
 
 - `savePlan` as Q41.1162. Files named in the plan are this tenant's `clean` files, else an error on their path.
   `planVersionProblems` against **every** version saved before, not only the last.
+- **`dates` for a campaign that goes on** (NOTES section 8, asked by TADP and TADA; a DECISIONS line): `checkPlan` calls a start day
+  before today an error, so every later version of a plan would fail from the next day. `savePlan` passes over exactly that `dates`
+  problem of a campaign whose key **and** start day stand in the version before. Every other error, a new campaign, or a changed
+  start day keeps it. `savePlan` never touches `running_version`.
 - Without `@erp/ads-text` in `main` every ad has the error `text_check_missing`; nothing goes round it, in tests either: they plant
   a checker through one seam named `setTextCheckForTests`.
 - `previewPlan` writes nothing (a test compares every table) and shows worst cases and verdicts. For Google it also shows
@@ -41,13 +44,16 @@ anything.
 
 - each error stored with its path; a version with an error can be saved and not launched
 - domains from the three places, a foreign one refused
+- `dates`: a campaign that goes on is saved the next day and after a month; with another start day, under another key, or with an
+  end before its start it is an error
 - preview equals what a launch writes
-- another tenant's plan, file, account: not found (attack cases)
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS18a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- another tenant's plan, file, account: not found
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/store.test.ts
+  packages/server/test/advertising/plans/preview.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS18a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS18a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

@@ -2,7 +2,6 @@
 
 - Mark: needs TADK and TADH. Exactly: the basis `undo` and the verdicts `needs_approval`, `suggested` of `@erp/ads`. Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1159, Q41.1165. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1159 Q41.1165`
 
 ## Outcome
@@ -36,15 +35,16 @@ Staff can approve, reject and undo changes, and nothing they do goes round the g
 - each action kind undone on a simulated platform, and undone again
 - `changed_since`, `not_applied`, `not_undoable`; an undo that would pass a limit is refused
 - approve and reject at once by two people; in mode `suggest`: `suggest_only`; ids of another tenant: not found
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS21` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/decide.test.ts
+  packages/server/test/advertising/changes/undo.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS21` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS21` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 
-- Procedures (TADSS26).
+- Procedures (TADSS26a, TADSS26b).
 
 ## Review
 

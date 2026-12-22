@@ -2,7 +2,6 @@
 
 - Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
   4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
-- Beside: TADSS04, TADSS05a, TADSS05b, TADSS05c, TADSS10a, TADSS11a, TADSS15a, TADSS19b, TADSS22a (disjoint folders).
 - Requirements: Q41.1131, Q41.1132, Q41.1133, Q41.1134. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1131
   Q41.1132 Q41.1133 Q41.1134`
 
@@ -44,7 +43,11 @@ at their first use; the ceiling and the money received are read in one place.
 - `split.ts`: `setAccountLimits(tx, { limits: { accountId, amountMinor }[], setBy, now })`: accounts are this tenant's and not
   closed; amounts in the account's currency; sum converted **up** <= the budget row (`scope_id` = tenant id), else `over_budget` and
   nothing written; no budget row: `over_budget` for any amount over 0. `rescaleLimits(tx, { fromMinor, toMinor })` keeps shares,
-  rounded down; one account gets all. It raises `peak_minor` of the month. A new account gets 0 (`openLimit`).
+  rounded down; one account gets all. A new account gets 0 (`openLimit`).
+- **The peak** (Q41.1137): `peakOf(row, month)` is `peak_minor` when `peak_month` is that month, else `amount_minor` (no change was
+  made in it). Every change of a limit writes `peak_month` = the present month in the account's own zone and `peak_minor` = the
+  higher of `peakOf` **before** the change and the new amount. Nobody else reads the two columns. Else a limit of 500 with 300
+  spent, lowered to 100 on the 10th, would count as passed and stop the platform for everybody.
 - `ceiling.ts`: `ceilingOf(tx, { currency, rates })`: own value or 5,000 US dollars converted down; no rate: 0, so nothing is
   allowed. `setCeiling(db, actor, { amountMinor | null, currency })`.
 - `funds.ts`: `readFunds(tx, currency)` = `fundsPort()?.view(tx)`; no port, null, or another currency: null. `leftMinor(summaryLeft,
@@ -58,14 +61,17 @@ at their first use; the ceiling and the money received are read in one place.
 - `months.test.ts`: frozen, added currency, stale, missing, two callers at once store one rate; the higher of two months; JPY, KWD
   and EUR digits
 - `split.test.ts`: generated splits (1,000, seeded) never pass the budget by one minor unit, also after a rescale; another tenant's
-  account; closed account; no budget row
+  account; closed account; no budget row; the peak: lowered on the 10th of a new month, raised, lowered twice, and two zones on the
+  1st
 - `ceiling.test.ts`, `funds.test.ts` with a fake port: every null, no port, a booked and an unbooked day
 - `node autobuild/steps/tads-checks.mjs free` passes
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits` passes, and so do the other commands of the
-  plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS12a` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/months.test.ts
+  packages/server/test/advertising/limits/split.test.ts packages/server/test/advertising/limits/ceiling.test.ts
+  packages/server/test/advertising/limits/funds.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS12a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS12a` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: `sendWire`, `sendWireAsPage`, `noteRate`, `SendAnswer`, `AccountRef` of the transport;
   `Change` of `@erp/ads`. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged
   code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1103, Q41.1107, Q41.1108, Q41.1109. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1103
   Q41.1107 Q41.1108 Q41.1109`
 
@@ -33,16 +32,23 @@ change to a platform.
 
 ## Interfaces and what is settled
 
-- `core/send.ts` as Q41.1107: `runStep`, `readWire`, `callWire` with its closed list. `core/apply.ts`: `applyChange(env, change)` of
-  Q41.1103; it stores each finished step before it builds the next and starts none with less than 17 s left.
+- `core/send.ts` as Q41.1107: `runStep`, `readWire`, `callWire` with its closed list. `readWire` and `callWire` take a **`ReadEnv`**
+  `{ db, actor, account, binding, now() }`, smaller than `ApplyEnv`, and a last optional argument `{ pageId? }` that sends through
+  `sendWireAsPage` (the Page is one of `owned`). They answer `{ kind: 'ok', value }`, `{ kind: 'error', error: WireError }`, `{
+  kind: 'not_sent', reason, retryAfterMs }` with every reason of the door, or `{ kind: 'lost', code }`; they throw only for our own
+  mistake. `core/apply.ts`: `applyChange(env, change)` of Q41.1103; it stores each finished step before it builds the next, asks
+  `stillMine` (TADSS15a) with the claim's `attempt` before each, and starts none with less than 17 s left.
 - `core/outcome.ts`: the table of Q41.1109 as data, one test per line.
 - **Meta's 613/1487632 and 613/4841018 are never given to `noteRate`** (NOTES section 8, TADH): they are the limit of one object.
-  The change waits (`again` after the wait it names, reason `edit_rate`), the account goes on, and pausing and lowering stay
+  The change goes `sending → waiting`, reason `edit_rate`, for the wait it names, the account goes on, and pausing and lowering stay
   possible at once. `perObjectRate(platform, code)` holds the two codes; every other `rate` calls `noteRate({ platform, accountId:
   <the platform's id>, retryAfterMs })`, never with null.
 - A `TypeError` thrown by `sendWire` itself means nothing was sent: `failed`, `our_mistake`. `not_sent` `wrong_account` was counted
   by the door: `failed`, no second alarm. `not_sent` `platform_stopped`, `feature_off`, `not_available`: again after 10 minutes
   whatever time the door names.
+- Codes a wire refuses with are not listed in our code (Google has `gender_not_supported`, `keyword_not_supported`,
+  `currency_not_valid`, `lead_form_not_supported`, `phone_not_supported`, and more will come): class `invalid` decides, the code is
+  kept.
 - A build that throws because the body is over 262,144 bytes is `failed`, class `invalid`, code `too_large`, nothing sent, never
   `unknown`.
 - `account.load` reads `accounts/rows.ts` with the tenant's `db`; `owned` is TADSS10a's with `sameId` and the ids of earlier steps;
@@ -61,9 +67,10 @@ change to a platform.
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/send.test.ts
   packages/server/test/advertising/outcome.test.ts packages/server/test/advertising/apply.test.ts
   packages/server/test/advertising/door-imports.test.ts` passes, and so do the other commands of the plan for this step
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS10b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 

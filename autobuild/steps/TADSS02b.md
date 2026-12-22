@@ -3,7 +3,6 @@
 - Mark: needs TADK. Exactly: the types `GuardInput`, `GuardAccount`, `GuardItem`, `Change` and the functions `guardChanges`,
   `watchSpend` of `@erp/ads`. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the
   merged code wins over this brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1135. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1135`
 
 ## Outcome

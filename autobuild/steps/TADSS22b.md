@@ -3,7 +3,6 @@
 - Mark: needs TADK and TADH. Exactly: `CAPABILITIES` (`settleHours`, `figureDelayMinutes`) of `@erp/ads`; `readWire` over the door.
   Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this
   brief.
-- Beside: one step at a time, unless the chain session decides otherwise.
 - Requirements: Q41.1170, Q41.1172, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1170 Q41.1172
   Q41.1180`
 
@@ -30,8 +29,11 @@ The spending of every account is read when it is due, by whichever way its platf
 
 ## Interfaces and what is settled
 
-- `spans.ts`, pure: what to read next for an account from `figures_through`, kind, zone, settle hours and `figureDays`; oldest
-  first, at most 28 days a run.
+- `spans.ts`, pure: what to read next for an account from `figures_read_at`, `figures_through`, kind, zone, settle hours and
+  `figureDays`; oldest first, at most 28 days a run. **A `watch` span starts at the first day that was not settled at the previous
+  `figures_read_at`**, not at `now` (none: the account's first day); it is the `mustStartBy` of `completeRead` (TADSS22a). A gap
+  over 28 days is closed by several runs of one reading, and only its end moves `figures_read_at`.
+- `levelsNeeded`: `campaign`, and `account` at a platform that hides campaigns (TikTok).
 - `figures.ts` (pages) and `report.ts` (submit, poll with 20 s doubled to 5 minutes, at most 2 hours, download at once; `done`
   without a link: no rows). "Too much data" (`100/1487534`, `response_too_large`, `truncated`) asks for half the days, down to one.
 - **At TikTok, and wherever the wire offers it, level `account` is read beside `campaign`**: campaigns that are in no list spend too
@@ -41,19 +43,22 @@ The spending of every account is read when it is due, by whichever way its platf
 
 ## Done when
 
-- `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, LinkedIn in `UTC`
+- `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
 - `figures_read_at` is the instant before the first page also through the job
+- the job dead for 5 days, then one `watch`: the guard's verdict counts every day in between
 - TikTok: spending of an unlisted campaign is in the account's row
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync` passes, and so do the other commands of the
-  plan for this step: `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22b` (the full `pnpm verify`; contract section 1) ends
-  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures.test.ts
+  packages/server/test/advertising/sync/report.test.ts packages/server/test/advertising/sync/spans.test.ts` passes, and so do the
+  other commands of the plan for this step: `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS22b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
 
 ## Out of scope
 
-- Booking (TADSS22c), the verdict (TADSS23a).
+- Booking (TADSS22c), the verdict (TADSS23).
 
 ## Review
 

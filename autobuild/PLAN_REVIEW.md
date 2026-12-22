@@ -1,0 +1,104 @@
+# Plan review, track TADS
+
+Written by the planning agent on 22 December 2026. Three critics read the first plan (60 steps): A architecture, B step design, C
+model and cost. Their findings, the chain session's points and what five later specs expect of this track are taken in below. The plan
+has 57 steps now: 16 free, 41 after TADK and TADH are in `main`. `node autobuild/ab.mjs validate`: no errors, no warnings. A second
+review follows.
+
+## Decided before the critics
+
+- `models` is haiku, sonnet, opus, without fable: the retry ladder raises an opus step to the next tier at the third attempt and would
+  start fable against `autobuild/CHAIN.md`, "Fable reviews wait for the owner". TADL's plan does the same.
+- Gates follow `autobuild/CHAIN_C.md` difference 8; a full `pnpm verify` is the builder's (`save`, `verified`), in TADSS32 too.
+- The documents (TADSS33) stand before the acceptance (TADSS32), so that acceptance reads what is delivered and the plan ends with it.
+
+## A. Architecture
+
+- A1 applied. TADSS03b: `attempt` without an upper bound, new column `unapplied`; TADSS15a: the limit of 5 counts read-backs only, `failed → ready` and `refused → ready` for a safety change; tests with 50 attempts and 12 `again`; TADSS19c: 60 failures.
+- A2 applied in another way. TADSS05a: `ads_due_put` wakes and sets `woken`, a claim clears it, `ads_due_done` writes a later time only while it is clear. The review compared the claimed time, but a scheduled job is not told it (`QueueJobData` has no place). Same effect; TADSS23 uses it.
+- A3 applied in another way. TADSS05a: a claim id (`newId()`) instead of comparing account id and `claimed_at`, because a `timestamptz` loses its microseconds in JavaScript. TADSS11a: a route is released only with its own claim id and only when it was new; `tidyRoutes` compares platform and external id and repairs a wrong account id; tests in both commit orders.
+- A4 applied. TADSS22a: `mustStartBy` and `judgedFrom`, all of `levelsNeeded` complete; TADSS22b: spans start from the previous `figures_read_at`; test with 5 dead days and a guard verdict.
+- A5 applied. TADSS22a: conditional upsert, the two columns never move back, the interleaving is a test.
+- A6 applied. TADSS15a refuses to end a `partial` row unsettled; TADSS15c: `effect.ts` with `applyEffect` and `settlePartial`; TADSS16 records through it; tests with 1 of 3 and 2 of 3 ad groups.
+- A7 applied. TADSS15a: `sending → waiting`, `unknown → waiting` for `account` and `edit_rate`, a DECISIONS line; used in TADSS10b and 16.
+- A8 applied. TADSS12a: `peakOf` and the rule for a new month; TADSS24a reads only that; the case 500, 300 spent, 100 is a test in both.
+- A9 applied. `ads_plans.running_version` (TADSS03b), `ads_objects.plan_last_day` (TADSS04); set in TADSS18b and 16, read in TADSS20b.
+- A10 applied. `ads_accounts.access_error_at` in 4110 (TADSS03a), used by TADSS11a.
+- A11 applied. TADSS15a: the expected `attempt`, `stillMine`; TADSS10b asks before each step, TADSS16 when it records.
+- A12 applied. TADSS06: `due(limit, databaseId)`; TADSS05a: `database_id` in `ads_due_tenants`; tested with two databases.
+- A13 applied. TADSS13: changes before objects, the caller holds the row lock on `ads_settings`; TADSS14, 20b and 23 take it; both interleavings are tests.
+- A14 applied. TADSS20b: the next due time is the earlier of the daily run and 23:00 local on a last day; tested in two distant zones.
+- A15 applied. `p_now` from `adsNow()`, refused over 5 minutes off unless `platform.ads_test_clock` has its row. **How it knows safely:** a table only its owner `erp_migrator` can write; every right is revoked from `erp_client` and `erp_admin`, no code or migration inserts, the test helper does so only in scratch databases. A setting or a database's name would not be safe: any role can set the one, and hosting picks the other.
+
+## B. Step design
+
+- B1 applied. Every step names its test files by full path; `tests` fails for a file that does not exist and for a skipped test in a named file.
+- B2 applied. Contract section 4, "A database of its own"; named in TADSS05a, 05b, 19b, 00, 08a (`startWorld`), 15c, 23.
+- B3 applied. TADSS05b: scratch database, fifty real connections, the sentence about the outer lock is gone.
+- B4 applied as decided. No two builders; the "Beside" lines and that part of contract section 5 are gone.
+- B5 applied. TADSS05a, 10a, 11a depend on TADSS02a and read its files.
+- B6 applied. `attacks --step <id>` in 50 gates, `--complete` in TADSS02a, `--all` in TADSS28 and 32. A case may move to a later step with a DECISIONS line.
+- B7 applied. TADSS01 has a review on opus high, `verified` and `owed`.
+- B8 applied, see A10.
+- B9 applied. TADSS05a and 05b own `isolation/platform-api.test.ts` with cases of their own; both functions in `ACROSS_TENANTS`.
+- B10 applied. Both briefs state the rights of `erp_client` and `erp_admin` and test both.
+- B11 applied. `ads-due.test.ts` in a scratch database; TADSS23's 40 due tenants too.
+- B12 applied. `free` reads every file the track changed and refuses feature keys.
+- B13 applied. The row type is TADSS07b's, the readers TADSS13's.
+- B14 applied. Contract section 4, "Killing a process in a test"; TADSS11a, 12b, 18b, 22a, 22c use a stop or fault seam, TADSS17 a child from `beforeAll`.
+
+## C. Model, effort, cost
+
+- C1 applied. 770 is the aim without tests; a step splits only above about 1,500 with tests and with a clean cut.
+- C2 applied. TADSS26a and 26b.
+- C3 applied. The three money events are in TADSS19d (opus, owed); TADSS27 moves no money.
+- C4 applied, see B7.
+- C5 applied. TADSS18c and 30 are owed.
+- C6 applied. At most 100 histories per fault, stop at the first detection, 30 minutes.
+- C7 applied. `tads-checks.mjs proof`: a record counts only on the same hash of all code; TADSS32 accepts only its own run.
+- C8 applied. K1 is out of the nine steps; its limit is 900 s, K2's 600 s. TADSS05d also runs `client-functions.test.ts`.
+- C9 applied. The permission and 4116 are in TADSS26a.
+- C10 applied. TADSS07a holds the terms. Also merged: the zod shapes (old TADSS25a) into the report, TADSS25b. No other free steps: together they would pass the size limit or mix two risks.
+- C11 applied. TADSS23.
+- C12 applied. `dailyUpkeep` in TADSS20a; TADSS20b keeps end days, last day and cap.
+- C13 applied. `stopIn` in TADSS15b, which stands before TADSS11b and 14; no stand-in is left.
+- C14 applied. TADSS08b on sonnet high.
+
+## The chain session's points
+
+- `savePlan` passes over `dates` for a campaign that goes on: TADSS18a, tests for both sides.
+- Values for later tracks in our lists: see 2 and 3 below.
+- Later tracks edit our files: contract section 4, "Room for later tracks"; nothing is built for them.
+- TADG's closing: its refusal codes are traits of the simulator (TADSS08a) and are read by class (TADSS10b); interest targets on Demand Gen fail visibly (TADSS09b); `WIRE_NOTES` are on the reading lists; `maxResults` 450 is TADC's and TADG2's.
+- `platform` in every `ReportRow`: TADSS25b, with test and DECISIONS line.
+- Routes when an account closes (settled): `releaseRoutes` in TADSS11a with a test per case, called by TADSS11b.
+- **Who held a route and since when** (TADI Q41.1604): TADSS05a builds `held_since`, `released_at`, the release instead of a deletion, the 2 minutes, the clearing after 100 days and the time as an argument from the start, together with A3 and A15; two tenants race around the release in a test; the Fable line names it. `ads_routes_clear` takes the tenant id and is called by `tidyRoutes`, so no function deletes across tenants.
+
+## What the later specs expect (points 1 to 20)
+
+1. TADSS18a (`dates`).
+2. TADSS05a: nine kinds of `ads_due`, constant `ADS_DUE_KINDS`, compared with the database.
+3. TADSS05d: all thirteen codes in 4118, constant `ADS_ALARM_CODES`, compared with the database.
+4. `ads_reads.kind` `terms` (TADSS04), `ads_routes.kind` `hook` (TADSS05a), `ads_accounts.first_active_at` (TADSS03a, set in TADSS16). The columns `leads_off_at`, `events_off_at`, `public_off_at`, `updated_by` stay with their tracks.
+5. TADSS11a: optional `accountId` and `parentExternalId`; `setAccountStatus(tx, …)` with `requested → closed`; `setManagedFacts(tx, …)`.
+6. TADSS10b: `ReadEnv`, four kinds of answer, optional `pageId`.
+7. Not built: TADA adds `keepBudgets`; `launchPlan` takes an object (TADSS18b).
+8. Not built: `registerHeldFunds` is TADM's; TADSS13's builder takes one object.
+9. Not built: the `ads_due_put` calls are the later tracks' lines; one clear place each (contract section 4).
+10. TADSS20b: at Google end days move on the 1st to 3rd, on another day only when the end lies before the 4th of the next month; the test asks when it moved. At the other platforms it stays "under 21 days left", on any day.
+11. TADSS05a: "put wakes, done moves later"; `dueLimit` is TADI's.
+12. TADSS25b: `platform`, and the key of `by: 'ad'` rows: our ad id, or `other:<platform>`.
+13. TADSS25b: `OutcomeFigure` and `outcomesOf`.
+14. TADSS03b: `wait_reason` and the new `cancel_reason` with a format check only; TADSS15a: the typed lists. `pace` and `form` are later.
+15. TADSS15b: cause `system_<code>` and `endSystemStop`; never over a stop by staff or the tenant, nor `changed_outside`.
+16. TADSS05a and 11a, as settled. `held_since` does what `created_at` was asked for. Added: a connected account keeps the route when the tenant has or had the same account as a managed one, else the managed rule could be walked round.
+17. Not built: the three ports are TADM's; identity, status and sweep are one function each.
+18. Not built: `leadForm` and its read-back are TADI's; steps and read-back branch by action kind (TADSS09a, 17).
+19. Not built: pace is TADP's, which adapts the histories.
+20. TADSS05d: `adsAlarm` takes `ref` (scope, form), ids only, checked by format.
+
+## The tool, tried on 22 December 2026
+
+`tests` fails for a missing file and for a skipped test; `attacks --step`, `--all` and `--complete` fail for an uncovered case, too few cases, a
+missing group and an unknown step; `free` and `scope` fail for a planted feature key and a foreign file, and pass for event topics and
+`advertising.manage`; `proof` takes a record on the same code only, and only of the same step when one is named.
