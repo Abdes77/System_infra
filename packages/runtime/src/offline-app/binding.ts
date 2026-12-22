@@ -1,0 +1,896 @@
+// Offline use of one signed-in profile in one tab (docs/design/part-21.md 2.9, 2.10, 2.12, 2.17,
+// 4.3; Q21.38): T21A's queue on IndexedDB and its replayer, bound to the API, the cache and the
+// other tabs of the profile.
+//
+// One writer. The tab that holds the Web Lock `erp.offline.<tenant id>:<user id>` alone writes the
+// queue and sends it: the storage of every other tab refuses a write, and what a user changes there
+// goes over the channel of the same name to the holder (`route`). After each write the holder tells
+// the others, which read the queue again. A request is asked again when another tab takes over; its
+// id is the command id of the item it makes, so a change that already reached the queue or the
+// server is not made twice. A holder that stops gives the lock back only after its last write
+// ended. Without locks or a channel the tab is alone and is the writer.
+//
+// Who sends (2.17). The replayer sees the connection as `offline` until `me.get` answered, in this
+// page and since the connection last returned, that the session is the queue's tenant and user. A
+// `me` from the device or from a cache never confirms anything; one that names somebody else stops
+// the sending. Every command goes through `records.create`, `records.update` or `records.remove`
+// under the session's own rights.
+//
+// Nothing here logs; the offline key goes to `idbQueueStorage` and nowhere else.
+import type { TenantContract } from '@erp/api-contract';
+import type { ResolvedRecordType } from '@erp/config';
+import { newId as freshId } from '@erp/db/id';
+import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { QueryClient } from '@tanstack/react-query';
+import { markFresh } from '../data/cache.ts';
+import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
+import { type FeedChannel, type FeedLocks, pageChannel, pageLocks } from '../data/feed.ts';
+import { ME_KEY, typeKey } from '../data/keys.ts';
+import { dropRow, replaceRow } from '../data/optimistic.ts';
+import { retryDelay } from '../offline/backoff.ts';
+import type { Connection, ConnectionState } from '../offline/connection.ts';
+import type { PendingView } from '../offline/overlay.ts';
+import { createOfflineQueue, type OfflineQueue, type QueueProfile } from '../offline/queue.ts';
+import { createReplayer, REPLAY_TIMEOUT_MS } from '../offline/replay.ts';
+import type { QueueItem, QueueState, QueueStorage, SendOutcome } from '../offline/types.ts';
+import {
+  fromWireError,
+  type Landed,
+  type OfflineMessage,
+  offlineTabsName,
+  type QueueOp,
+  readOfflineMessage,
+  toWireError,
+} from './channel.ts';
+import { idbQueueStorage, isRow } from './idb-queue.ts';
+import type { OfflineRuntime, SubmitAnswer } from './runtime.ts';
+import { createReadSource } from './source.ts';
+
+/** A request the holder has not answered for this long is asked again. */
+const ASK_AGAIN_MS = REPLAY_TIMEOUT_MS + 5_000;
+/** How many answered requests the holder remembers, to answer a repeated one from memory. */
+const ANSWERS_KEPT = 200;
+
+type Client = ContractRouterClient<TenantContract>;
+
+/** The part of the tenant API the binding calls. */
+export interface OfflineApi {
+  records: Pick<Client['records'], 'create' | 'update' | 'remove' | 'get'>;
+  me: Pick<Client['me'], 'get'>;
+}
+
+export interface StartOfflineOptions {
+  api: OfflineApi;
+  /** The runtime's query client at this moment, or none yet: rows and re-reads go there. */
+  client: () => QueryClient | undefined;
+  connection: Connection;
+  /** Whose queue it is: the signed-in tenant and user. */
+  profile: QueueProfile;
+  /** The offline key of the profile's grant (`loadGrant`). */
+  offlineKey: CryptoKey;
+  /** The record types of the user's configuration, for the lists shown without a connection. */
+  recordTypes?: () => readonly ResolvedRecordType[];
+  /** Default: the browser's (`pageLocks`, `pageChannel`); without both the tab is alone. */
+  locks?: FeedLocks;
+  channel?: FeedChannel;
+  now?: () => number;
+  newId?: () => string;
+  /** The session ended: the queue is kept, and the user signs in again. */
+  onAuth: () => void;
+  /** The server needs a newer build of the app: the queue is kept. */
+  onRefresh: () => void;
+}
+
+export type OfflineBinding = OfflineRuntime & {
+  /**
+   * The queue as this tab sees it. A change made through it is made by the writing tab; only the
+   * binding's own replayer marks and settles items.
+   */
+  queue: OfflineQueue;
+  /** Ends offline use in this tab; resolves once it writes nothing more and the lock is free. */
+  stop(): Promise<void>;
+};
+
+/** A final outcome of a send, with the error the send ended in. */
+interface Settled {
+  item: QueueItem;
+  outcome: SendOutcome;
+  error: unknown;
+}
+
+/** A submit that follows its item: `seen` until it knows which one, `done` from then on. */
+interface Watch {
+  seen: Settled[];
+  commandId: string | null;
+  done: ((settled: Settled | null) => void) | null;
+}
+
+/** A change this tab asked for and has no answer to yet. */
+interface Asked {
+  op: QueueOp;
+  /** The holder said that the change is in the queue. */
+  taken: { item: QueueItem | null } | null;
+  /** Cancels asking again. */
+  cancel: () => void;
+  resolve: (answer: SubmitAnswer) => void;
+  reject: (error: unknown) => void;
+}
+
+const noop = (): void => {};
+
+function safely(callback: () => void): void {
+  try {
+    callback();
+  } catch {
+    // The caller's own failure is its own.
+  }
+}
+
+/**
+ * Starts offline use of `profile` in this tab. Resolves once the queue is read; the lock, the
+ * server's confirmation and the first send follow by themselves.
+ */
+export async function startOffline(options: StartOfflineOptions): Promise<OfflineBinding> {
+  const { api, connection, profile } = options;
+  const { tenantId, userId } = profile;
+  const now = options.now ?? Date.now;
+  const makeId = options.newId ?? freshId;
+  const name = offlineTabsName(profile);
+
+  let stopped = false;
+  /** This tab may write: it holds the lock, or is alone. */
+  let writer = false;
+  /** The writer has taken over: it answers requests and replays. */
+  let ready = false;
+
+  // ---------- timers ----------
+
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  /** Runs `work` after `ms` unless the binding stopped; answers the way to cancel it. */
+  function later(work: () => void, ms: number): () => void {
+    if (stopped) return noop;
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      work();
+    }, ms);
+    timers.add(timer);
+    return () => {
+      timers.delete(timer);
+      clearTimeout(timer);
+    };
+  }
+
+  // ---------- the channel ----------
+
+  function post(message: OfflineMessage): void {
+    // A closed channel takes nothing; whoever waits asks the next holder.
+    safely(() => channel?.postMessage({ tenantId, userId, ...message }));
+  }
+
+  // ---------- the storage: only the writer writes, and every write is told ----------
+
+  const stored = idbQueueStorage({ profile: `${tenantId}:${userId}`, key: options.offlineKey });
+  /** While the queue is created: its first load must not touch what another tab is sending. */
+  let opening = true;
+  /** Settles when the storage call under way ended. */
+  let writing: Promise<unknown> = Promise.resolve();
+  /** The items as last read or written, for what a write says of its types. */
+  let known = new Map<number, { typeId: string; state: QueueState }>();
+  /** While another tab is the writer: the items this tab has read and not been told are gone. */
+  let followed: QueueItem[] = [];
+
+  function asWriter<T>(work: () => Promise<T>): Promise<T> {
+    if (!writer || stopped) return Promise.reject(new OfflineError());
+    const run = work();
+    writing = run.then(noop, noop);
+    return run;
+  }
+
+  const storage: QueueStorage = {
+    async load() {
+      const items = await stored.load();
+      if (!writer && !opening) {
+        // The storage may be ahead of the messages. An item stays until its writer's message says
+        // it is gone: the row the server answered came with the message before that one.
+        const read = new Set(items.map((i) => i.seq));
+        items.push(...followed.filter((i) => !read.has(i.seq)));
+        followed = items;
+      }
+      known = new Map(items.map((i) => [i.seq, { typeId: i.typeId, state: i.state }]));
+      return items;
+    },
+    async write(put, remove) {
+      if (opening) return;
+      await asWriter(() => stored.write(put, remove));
+      // A command that left the queue, or whose send ended, may have changed the server's rows.
+      const types = new Set<string>();
+      for (const seq of remove) {
+        const was = known.get(seq);
+        if (was) types.add(was.typeId);
+        known.delete(seq);
+      }
+      for (const { seq, typeId, state } of put) {
+        if (known.get(seq)?.state === 'sending' && state !== 'sending') types.add(typeId);
+        known.set(seq, { typeId, state });
+      }
+      post({ kind: 'wrote', types: [...types], gone: [...remove] });
+    },
+    nextSeq: () => asWriter(() => stored.nextSeq()),
+    bytes: () => stored.bytes(),
+  };
+
+  // ---------- the queue ----------
+
+  /** The request being carried out: its id becomes the command id of what it adds. */
+  let commandFor: string | null = null;
+  const queue = await createOfflineQueue({
+    storage,
+    profile,
+    newId: () => {
+      const id = commandFor;
+      commandFor = null;
+      return id ?? makeId();
+    },
+    now,
+  });
+  opening = false;
+
+  const listeners = new Set<() => void>();
+  const tell = (): void => {
+    for (const listener of [...listeners]) safely(listener);
+  };
+  let view: PendingView | null = null;
+  queue.subscribe(() => {
+    view = null;
+    tell();
+  });
+  const byCommand = (commandId: string): QueueItem | null =>
+    queue.items().find((item) => item.commandId === commandId) ?? null;
+
+  const device = await createReadSource({
+    profile,
+    now,
+    recordTypes: options.recordTypes ?? (() => []),
+    onChange: tell,
+  });
+
+  // From here to the last `reload` nothing waits, so no message finds half a binding.
+  const locks = options.locks ?? pageLocks();
+  const channel = locks ? (options.channel ?? pageChannel(name)) : undefined;
+
+  // ---------- the cache ----------
+
+  /** Puts the server's answer in place of the row; reads under way cannot put the old one back. */
+  async function place({ kind, typeId, recordId, row }: Landed): Promise<void> {
+    const client = stopped ? undefined : options.client();
+    if (!client) return;
+    await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+    if (stopped) return;
+    if (kind === 'remove') dropRow(client, tenantId, typeId, recordId);
+    else if (row) replaceRow(client, tenantId, row);
+  }
+
+  function readAgain(typeId: string): void {
+    const client = stopped ? undefined : options.client();
+    if (!client) return;
+    markFresh(client, tenantId, typeId);
+    void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  }
+
+  // ---------- who the session is ----------
+
+  /** The server confirmed the profile, in this page and since the connection last returned. */
+  let confirmed = false;
+  let confirming = false;
+  /** Raised when the connection goes: an answer asked for before that confirms nothing. */
+  let epoch = 0;
+  let confirmTries = 0;
+  let cancelConfirm = noop;
+  /** The server refused this build: nothing more is sent from this page. */
+  let outdated = false;
+  /** The last send stopped because the session is not the queue's profile. */
+  let turnedAway = false;
+
+  /** The connection as the replayer sees it: none until the profile is confirmed. */
+  const linkListeners = new Set<(state: ConnectionState) => void>();
+  const linkState = (): ConnectionState => (confirmed ? connection.state() : 'offline');
+  let toldState: ConnectionState = 'offline';
+  function tellLink(): void {
+    const state = linkState();
+    if (state === toldState) return;
+    toldState = state;
+    for (const listener of [...linkListeners]) safely(() => listener(state));
+  }
+  const link: Connection = {
+    state: linkState,
+    subscribe(listener) {
+      linkListeners.add(listener);
+      return () => {
+        linkListeners.delete(listener);
+      };
+    },
+    // A send this tab itself ended (`stop`) says nothing of the connection.
+    reportFailure: (error) => {
+      if (!stopped) connection.reportFailure(error);
+    },
+    reportAnswer: (ms) => {
+      if (!stopped) connection.reportAnswer(ms);
+    },
+    stop: noop,
+  };
+
+  function setConfirmed(value: boolean): void {
+    confirmed = value;
+    tellLink();
+  }
+
+  /** Asks `me.get`, at most `REPLAY_TIMEOUT_MS`. */
+  async function askMe() {
+    const abort = new AbortController();
+    let cancel = noop;
+    const late = new Promise<never>((_resolve, reject) => {
+      cancel = later(() => {
+        const error = new DOMException('timeout', 'TimeoutError');
+        reject(error);
+        abort.abort(error);
+      }, REPLAY_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([api.me.get(undefined, { signal: abort.signal }), late]);
+    } finally {
+      cancel();
+    }
+  }
+
+  /** Asks the server who the session is; the replay runs only once it is the queue's profile. */
+  async function confirm(): Promise<void> {
+    if (stopped || !ready || confirmed || confirming || outdated) return;
+    if (connection.state() === 'offline') return;
+    cancelConfirm();
+    confirming = true;
+    const began = epoch;
+    let me: Awaited<ReturnType<typeof askMe>>;
+    try {
+      me = await askMe();
+    } catch (error) {
+      confirming = false;
+      if (!stopped) notConfirmed(error);
+      return;
+    }
+    confirming = false;
+    if (stopped) return;
+    if (began !== epoch) {
+      void confirm();
+      return;
+    }
+    confirmTries = 0;
+    if (me?.tenant?.id !== tenantId || me.user?.id !== userId) {
+      // Somebody else is signed in: nothing is sent and the queue stays for its own user.
+      release();
+      return;
+    }
+    setConfirmed(true);
+    replayer.start();
+  }
+
+  function notConfirmed(error: unknown): void {
+    release();
+    const code = errorCodeOf(error);
+    if (code === 'UNAUTHENTICATED') {
+      safely(options.onAuth);
+      return;
+    }
+    if (code === 'REFRESH_REQUIRED') {
+      outdated = true;
+      safely(options.onRefresh);
+      return;
+    }
+    connection.reportFailure(error);
+    // Without a connection its return asks again.
+    confirmTries += 1;
+    cancelConfirm = later(() => void confirm(), retryDelay(confirmTries, Math.random));
+  }
+
+  /** The runtime's own `me` names somebody else (a sign-in in another tab): it may only stop. */
+  function seesSomebodyElse(): boolean {
+    const me = options
+      .client()
+      ?.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
+    if (!me) return false;
+    return me.tenant?.id !== tenantId || me.user?.id !== userId;
+  }
+
+  // ---------- the replay ----------
+
+  /** The command of the send under way. */
+  let sending: string | null = null;
+  let abortSend = noop;
+  /** The error each command's last send ended in, until its outcome is stored. */
+  const sendErrors = new Map<string, unknown>();
+
+  /** Throws unless the session is known to be the profile of `item`. */
+  function checkProfile(item: QueueItem): void {
+    const own = item.tenantId === tenantId && item.userId === userId;
+    if (own && confirmed && !seesSomebodyElse()) return;
+    throw new RuntimeDataError('UNAUTHENTICATED', 'The session is not the one of the queue.');
+  }
+
+  async function send(item: QueueItem, signal?: AbortSignal): Promise<RecordRow | null> {
+    // Raised while nothing is sent yet: a refusal of the server is told from this one by it.
+    turnedAway = true;
+    checkProfile(item);
+    turnedAway = false;
+    sending = item.commandId;
+    const abort = new AbortController();
+    const end = () => abort.abort(signal?.reason);
+    signal?.addEventListener('abort', end);
+    abortSend = end;
+    const { typeId, recordId: id, commandId } = item;
+    const call = { signal: abort.signal };
+    // An update or a remove always has the version it was made on.
+    const expectedVersion = item.base ?? 0;
+    try {
+      if (item.kind === 'create') {
+        const values = item.values as Values;
+        return (await api.records.create({ typeId, id, values, commandId }, call)) as RecordRow;
+      }
+      if (item.kind === 'update') {
+        const values = item.values as ValuesPatch;
+        const input = { typeId, id, expectedVersion, values, commandId };
+        return (await api.records.update(input, call)) as RecordRow;
+      }
+      await api.records.remove({ typeId, id, expectedVersion, commandId }, call);
+      return null;
+    } catch (thrown) {
+      const error = withReadableCurrent(thrown);
+      sendErrors.set(commandId, error);
+      throw error;
+    } finally {
+      abortSend = noop;
+      signal?.removeEventListener('abort', end);
+    }
+  }
+
+  async function verifyCreate(item: QueueItem): Promise<boolean> {
+    checkProfile(item);
+    const row = await api.records.get({ typeId: item.typeId, id: item.recordId });
+    checkProfile(item);
+    return row !== null && row.createdBy === userId;
+  }
+
+  const replayer = createReplayer({
+    queue: {
+      ...queue,
+      async settle(seq, outcome) {
+        if (outcome.kind !== 'applied') return queue.settle(seq, outcome);
+        const item = queue.items().find((i) => i.seq === seq);
+        if (!item) return queue.settle(seq, outcome);
+        const { kind, typeId, recordId } = item;
+        const landed: Landed = { kind, typeId, recordId, row: outcome.row };
+        // The row first, in every tab: once the item is gone, nothing covers the old one on screen.
+        post({ kind: 'landed', landed });
+        await place(landed);
+        try {
+          await queue.settle(seq, outcome);
+        } finally {
+          readAgain(typeId);
+        }
+      },
+    },
+    send,
+    verifyCreate,
+    connection: link,
+    now,
+    // `settle` above put the row into the cache and asked for the type again.
+    onApplied: noop,
+    onSettled(item, outcome) {
+      const error = sendErrors.get(item.commandId);
+      sendErrors.delete(item.commandId);
+      if (sending === item.commandId) sending = null;
+      emit({ item, outcome, error });
+      if (outcome.kind === 'applied') merged.delete(item.commandId);
+    },
+    onAuth() {
+      const refused = !turnedAway;
+      turnedAway = false;
+      setConfirmed(false);
+      release();
+      if (refused) safely(options.onAuth);
+    },
+    onRefresh() {
+      outdated = true;
+      setConfirmed(false);
+      release();
+      safely(options.onRefresh);
+    },
+  });
+
+  // ---------- following a submitted change ----------
+
+  const watches = new Set<Watch>();
+  /** Commands that carry more than one change: a refusal keeps them, whoever is waiting. */
+  const merged = new Set<string>();
+
+  function emit(settled: Settled): void {
+    for (const watch of [...watches]) {
+      if (!watch.done) watch.seen.push(settled);
+      else if (watch.commandId === settled.item.commandId) watch.done(settled);
+    }
+  }
+
+  /** Nothing is sent for now: whoever waits gets `queued`, except for a send still under way. */
+  function release(all = false): void {
+    for (const watch of [...watches]) {
+      if (all || watch.commandId !== sending) watch.done?.(null);
+    }
+  }
+
+  /** What the send of `commandId` came to; null when it did not end in time. */
+  function outcomeOf(watch: Watch, commandId: string): Promise<Settled | null> {
+    const seen = watch.seen.find((settled) => settled.item.commandId === commandId);
+    if (seen) return Promise.resolve(seen);
+    return new Promise((resolve) => {
+      const cancel = later(() => resolve(null), REPLAY_TIMEOUT_MS);
+      watch.commandId = commandId;
+      watch.done = (settled) => {
+        cancel();
+        resolve(settled);
+      };
+    });
+  }
+
+  // ---------- the writer's side ----------
+
+  let turns: Promise<unknown> = Promise.resolve();
+  /** One request at a time: `commandFor` belongs to the request being carried out. */
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const run = turns.then(work);
+    turns = run.then(noop, noop);
+    return run;
+  }
+
+  /** Makes the change `op` in the queue; answers the item that carries it. */
+  function change(request: string, op: QueueOp): Promise<QueueItem | null> {
+    return inTurn(async () => {
+      commandFor = request;
+      try {
+        switch (op.op) {
+          case 'submit':
+          case 'enqueue':
+            // Asked of an earlier holder, which put it into the queue before it went.
+            return byCommand(request) ?? (await queue.enqueue(op.change));
+          case 'resolve':
+            return await queue.resolveConflict(op.seq, op.keep);
+          case 'retry':
+            return await queue.retry(op.seq);
+          case 'discard':
+            await queue.discard(op.seq);
+            return null;
+        }
+      } finally {
+        commandFor = null;
+      }
+    });
+  }
+
+  /**
+   * Removes the refused command `item` of a user who is looking at it; false when it could not be.
+   * With a create go the later changes of its record: whoever waits for one hears the same error.
+   */
+  function discardRefused({ item, outcome, error }: Settled): Promise<boolean> {
+    return inTurn(async () => {
+      const after = queue
+        .items()
+        .filter((i) => i.typeId === item.typeId && i.recordId === item.recordId)
+        .filter((i) => i.seq > item.seq);
+      await queue.discard(item.seq);
+      const left = new Set(queue.items().map((i) => i.seq));
+      for (const gone of after) if (!left.has(gone.seq)) emit({ item: gone, outcome, error });
+      return true;
+    }).catch(() => false);
+  }
+
+  /** Carries out a request; `taken` hears that the change is in the queue. */
+  async function run(
+    request: string,
+    op: QueueOp,
+    taken: (item: QueueItem | null) => void = noop,
+  ): Promise<SubmitAnswer> {
+    const watch: Watch = { seen: [], commandId: null, done: null };
+    watches.add(watch);
+    try {
+      const item = await change(request, op);
+      const queued = (): SubmitAnswer => ({
+        kind: 'queued',
+        item: item && (byCommand(item.commandId) ?? item),
+      });
+      taken(item);
+      const adds = op.op === 'submit' || op.op === 'enqueue';
+      if (adds && item && item.commandId !== request) merged.add(item.commandId);
+      if (confirmed) replayer.kick();
+      else void confirm();
+      if (op.op !== 'submit' || !item || !goesNow(item)) return queued();
+
+      const settled = await outcomeOf(watch, item.commandId);
+      if (settled?.outcome.kind === 'applied') return { kind: 'applied', row: settled.outcome.row };
+      if (settled?.outcome.kind !== 'conflict' && settled?.outcome.kind !== 'refused') {
+        return queued();
+      }
+      // A command that carries an earlier change too stays for the user to look at.
+      if (merged.has(item.commandId) || !(await discardRefused(settled))) return queued();
+      throw settled.error;
+    } finally {
+      watches.delete(watch);
+    }
+  }
+
+  /** True when `item` may be sent within the time a submit waits. */
+  function goesNow(item: QueueItem): boolean {
+    if (stopped || outdated || connection.state() === 'offline') return false;
+    if (item.state !== 'pending') return false;
+    const { nextAttemptAt } = item;
+    return nextAttemptAt === null || Date.parse(nextAttemptAt) <= now() + REPLAY_TIMEOUT_MS;
+  }
+
+  /** The requests of other tabs and what each came to, so that a repeated one is not done twice. */
+  const answered = new Map<string, Promise<OfflineMessage>>();
+
+  function onAsk(request: string, op: QueueOp): void {
+    let answer = answered.get(request);
+    if (!answer) {
+      answer = run(request, op, (item) => post({ kind: 'taken', request, item })).then(
+        (value): OfflineMessage => ({ kind: 'answer', request, answer: value }),
+        (error: unknown): OfflineMessage => ({ kind: 'error', request, error: toWireError(error) }),
+      );
+      answered.set(request, answer);
+      for (const old of answered.keys()) {
+        if (answered.size <= ANSWERS_KEPT) break;
+        answered.delete(old);
+      }
+    }
+    void answer.then(post);
+  }
+
+  // ---------- the other tabs' side ----------
+
+  const asked = new Map<string, Asked>();
+
+  /** Has the change made by the writer: here, or by the tab that holds the lock. */
+  function route(op: QueueOp): Promise<SubmitAnswer> {
+    if (stopped) return Promise.reject(new OfflineError());
+    const request = makeId();
+    if (ready) return run(request, op);
+    return new Promise((resolve, reject) => {
+      asked.set(request, { op, taken: null, cancel: noop, resolve, reject });
+      ask(request);
+    });
+  }
+
+  function ask(request: string): void {
+    const waiting = asked.get(request);
+    if (!waiting || ready) return;
+    post({ kind: 'ask', request, op: waiting.op });
+    waiting.cancel();
+    waiting.cancel = later(() => void askAgain(request), ASK_AGAIN_MS);
+  }
+
+  async function askAgain(request: string): Promise<void> {
+    if (!asked.has(request)) return;
+    if (!(await answerFromQueue(request))) ask(request);
+  }
+
+  /** Answers a request whose change is known to be in the queue; false when it is not. */
+  async function answerFromQueue(request: string): Promise<boolean> {
+    await queue.reload().catch(noop);
+    const waiting = asked.get(request);
+    if (!waiting) return true;
+    const item = byCommand(request) ?? waiting.taken?.item ?? null;
+    if (!item && !waiting.taken) return false;
+    asked.delete(request);
+    waiting.resolve({ kind: 'queued', item: item && (byCommand(item.commandId) ?? item) });
+    return true;
+  }
+
+  async function onMessage(message: OfflineMessage): Promise<void> {
+    if (stopped) return;
+    if (message.kind === 'ask') {
+      // Not the writer: the next one says so, and the request comes again.
+      if (ready) onAsk(message.request, message.op);
+      return;
+    }
+    if (message.kind === 'kick') {
+      void confirm();
+      return;
+    }
+    if (message.kind === 'landed') {
+      await place(message.landed);
+      return;
+    }
+    if (message.kind === 'wrote') {
+      followed = followed.filter((item) => !message.gone.includes(item.seq));
+      await queue.reload().catch(noop);
+      for (const typeId of message.types) readAgain(typeId);
+      return;
+    }
+    if (ready) return;
+    if (message.kind === 'holder') {
+      // What the last writer removed without a word is told by nobody: the storage says it.
+      followed = [];
+      await queue.reload().catch(noop);
+      for (const [request, waiting] of [...asked]) {
+        if (!waiting.taken || !(await answerFromQueue(request))) ask(request);
+      }
+      return;
+    }
+    const waiting = asked.get(message.request);
+    if (!waiting) return;
+    if (message.kind === 'taken') {
+      waiting.taken = { item: message.item };
+      return;
+    }
+    // This tab's queue first: what is on screen is made of the cached row and of `pending()`.
+    await queue.reload().catch(noop);
+    if (!asked.delete(message.request)) return;
+    if (message.kind === 'answer') waiting.resolve(message.answer);
+    else waiting.reject(fromWireError(message.error));
+  }
+
+  let heard: Promise<unknown> = Promise.resolve();
+  channel?.addEventListener('message', (event) => {
+    const message = readOfflineMessage(event.data, profile);
+    if (!message) return;
+    // In order: a row is there before its item goes, an answer comes after the write it follows.
+    heard = heard.then(() => onMessage(message)).catch(noop);
+  });
+
+  // ---------- the lock ----------
+
+  /** This tab is the writer from here on. */
+  async function takeOver(tries = 1): Promise<void> {
+    if (stopped) return;
+    writer = true;
+    try {
+      await queue.reload();
+      for (const item of queue.items()) {
+        // Cut off mid-send with the tab that held the lock: it may have landed, so the attempt
+        // counts, and it is sent again under its own command id.
+        if (item.state === 'sending') await queue.settle(item.seq, { kind: 'verify' });
+      }
+    } catch {
+      later(() => void takeOver(tries + 1), retryDelay(tries, Math.random));
+      return;
+    }
+    if (stopped) return;
+    ready = true;
+    post({ kind: 'holder' });
+    for (const [request, { op, taken, resolve, reject }] of [...asked]) {
+      if (taken && (await answerFromQueue(request))) continue;
+      if (asked.delete(request)) run(request, op).then(resolve, reject);
+    }
+    void confirm();
+  }
+
+  const waitingForLock = new AbortController();
+  let giveLock = noop;
+  if (locks && channel) {
+    locks
+      .request(name, { signal: waitingForLock.signal }, () => {
+        if (stopped) return undefined;
+        return new Promise<void>((resolve) => {
+          giveLock = resolve;
+          void takeOver();
+        });
+      })
+      .catch(() => {
+        // Refused by the browser, not given up by `stop`: nobody can hold it, so the tab is alone.
+        void takeOver();
+      });
+    post({ kind: 'kick' });
+  } else {
+    void takeOver();
+  }
+
+  const unfollow: () => void = connection.subscribe((state) => {
+    if (state === 'offline') {
+      epoch += 1;
+      setConfirmed(false);
+      release();
+    } else if (confirmed) {
+      tellLink();
+    } else {
+      confirmTries = 0;
+      void confirm();
+    }
+    void device.reread();
+  });
+
+  // ---------- the end ----------
+
+  let ending: Promise<void> | null = null;
+  function stop(): Promise<void> {
+    if (ending) return ending;
+    stopped = true;
+    writer = false;
+    ready = false;
+    replayer.stop();
+    abortSend();
+    unfollow();
+    device.stop();
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+    release(true);
+    for (const { taken, resolve, reject } of asked.values()) {
+      if (taken) resolve({ kind: 'queued', item: taken.item });
+      else reject(new OfflineError());
+    }
+    asked.clear();
+    waitingForLock.abort();
+    ending = writing.then(() => {
+      giveLock();
+      safely(() => channel?.close());
+    });
+    return ending;
+  }
+
+  const byReplayer = (): Promise<never> =>
+    Promise.reject(new TypeError('Only the replayer of the binding marks and settles items.'));
+  const itemOf = (answer: SubmitAnswer): QueueItem | null =>
+    answer.kind === 'queued' ? answer.item : null;
+
+  // What another tab wrote before this one listened: no message tells it.
+  followed = [];
+  await queue.reload().catch(noop);
+
+  return {
+    connection,
+    source: device.source,
+    pending: () => {
+      view ??= queue.pending();
+      return view;
+    },
+    subscribe(listener) {
+      const own = () => listener();
+      listeners.add(own);
+      return () => {
+        listeners.delete(own);
+      };
+    },
+    writes: {
+      active: device.granted,
+      submit: (submitted) => route({ op: 'submit', change: submitted }),
+    },
+    queue: {
+      ...queue,
+      enqueue: async (added) => itemOf(await route({ op: 'enqueue', change: added })),
+      resolveConflict: async (seq, keep) =>
+        itemOf(await route({ op: 'resolve', seq, keep: { ...keep } })),
+      discard: async (seq) => {
+        await route({ op: 'discard', seq });
+      },
+      retry: async (seq) => itemOf(await route({ op: 'retry', seq })) as QueueItem,
+      markSending: byReplayer,
+      settle: byReplayer,
+    },
+    stop,
+  };
+}
+
+/**
+ * The error of a send, without a `current` that is not a record row: the queue could not store it,
+ * and the command would stay in front of all others.
+ */
+function withReadableCurrent(error: unknown): unknown {
+  const { status, message, data } = (error ?? {}) as {
+    status?: unknown;
+    message?: unknown;
+    data?: { current?: unknown };
+  };
+  if (errorCodeOf(error) !== 'CONFLICT' || !data?.current || isRow(data.current)) return error;
+  const { current: _current, ...rest } = data;
+  return Object.assign(new Error(typeof message === 'string' ? message : 'CONFLICT'), {
+    code: 'CONFLICT',
+    status,
+    data: rest,
+  });
+}

@@ -1,5 +1,8 @@
 // Offline use in the app (docs/design/part-21.md 4.3, track T21C): the modules that bind T21A's
-// engine (`src/offline`) to the browser's storage, clock and API.
+// engine (`src/offline`) to the browser's storage, clock and API. The binding itself (binding.ts)
+// is not exported as a value: only a device with a grant loads it (`loadStartOffline`), so it stays
+// out of the shell's first load (K6).
+export type { OfflineApi, OfflineBinding, StartOfflineOptions } from './binding.ts';
 export {
   enrollDevice,
   forgetGrant,
@@ -24,3 +27,8 @@ export type {
   OfflineWrites,
   SubmitAnswer,
 } from './runtime.ts';
+
+/** Loads the code of the binding: `startOffline`. */
+export async function loadStartOffline(): Promise<typeof import('./binding.ts').startOffline> {
+  return (await import('./binding.ts')).startOffline;
+}

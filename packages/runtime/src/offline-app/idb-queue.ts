@@ -69,7 +69,7 @@ function isIssue(value: unknown): value is { path: string; code: string } {
 }
 
 /** What the engine and the overlay read of the server's current row. */
-function isRow(value: unknown): boolean {
+export function isRow(value: unknown): boolean {
   return isObject(value) && isText(value.id) && isWhole(value.version, 0) && isObject(value.values);
 }
 
