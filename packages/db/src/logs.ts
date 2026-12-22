@@ -532,7 +532,7 @@ export const encodeAuditCursor = (atText: string, id: string): string =>
 
 /** `at` as the database prints it, or an ISO time: year, month, day, then the time and its zone. */
 const CURSOR_AT =
-  /^(\d{4})-(\d{2})-(\d{2})[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-](0\d|1[0-4])(:?[0-5]\d){0,2})$/;
+  /^(\d{4})-(\d{2})-(\d{2})[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-](0\d|1[0-4])(:[0-5]\d){0,2})$/;
 
 /**
  * True when the database reads `text` as a time. `Date.parse` alone is wider: it takes a comment

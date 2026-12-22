@@ -259,7 +259,7 @@ describe('readAuditPage', () => {
     expect(() => auditListQuery(a.tenantId, { from: 'nope' }, null, 10)).toThrow(TypeError);
   });
 
-  it('reads cursors and dates strictly', () => {
+  it('reads cursors and dates strictly', async () => {
     expect(decodeAuditCursor('nope')).toBeNull();
     expect(decodeAuditCursor(Buffer.from('["x","y"]').toString('base64url'))).toBeNull();
     const id = newId();
@@ -267,11 +267,20 @@ describe('readAuditPage', () => {
     expect(decodeAuditCursor(good)).toEqual({ at: AT, id });
     const at = (text: string) =>
       decodeAuditCursor(Buffer.from(JSON.stringify([text, id])).toString('base64url'));
-    // As the database prints it, in any session time zone.
-    for (const text of ['2026-03-03 03:03:03.333333+00', '2024-02-29 23:59:59-03:30']) {
-      expect(at(text), text).toEqual({ at: text, id });
-    }
-    // Times `Date.parse` takes and PostgreSQL refuses.
+    // As the database prints it, in any session time zone; and the database reads each of them.
+    const taken = [
+      '2026-03-03 03:03:03.333333+00',
+      '2024-02-29 23:59:59-03:30',
+      '1890-01-01 00:00:00+14:59:59',
+      '0001-01-01T00:00:00-14:59:59',
+      '9999-12-31T23:59:59.999999Z',
+    ];
+    for (const text of taken) expect(at(text), text).toEqual({ at: text, id });
+    const read = await withConn('migrator', a.target, (c) =>
+      c.query('select t::timestamptz::text from unnest($1::text[]) t', [taken]),
+    );
+    expect(read).toHaveLength(taken.length);
+    // Times PostgreSQL refuses, most of which `Date.parse` takes.
     for (const text of [
       '1 Jan 2026 (\0)',
       '2026-01-01 00:00:00+00 (x)',
@@ -279,6 +288,10 @@ describe('readAuditPage', () => {
       '2026-13-01 00:00:00+00',
       '0000-01-01 00:00:00+00',
       '+012026-01-01T00:00:00Z',
+      // Zones without their colons: PostgreSQL reads `+053020` as 530 hours.
+      '2026-01-01 00:00:00+053020',
+      '2026-01-01 00:00:00+05:3020',
+      '2026-01-01 00:00:00+0530:20',
     ]) {
       expect(at(text), text).toBeNull();
     }
