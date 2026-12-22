@@ -1,9 +1,9 @@
 // `records.uniqueStatus` and `records.uniqueRecheck` (step T03S09; docs/design/part-03.md D10 and
 // 4.4): a builder sees whether the `unique` mark of a field is enforced and asks for the check
 // again. Both need the grant `customize` (checked by the request path from the procedure's meta).
-// Both judge a field by the published configuration, loaded here: the schema of the request is
-// the open draft when the request previews it (`x-config-preview`), and a state row for a field
-// only a draft marks would keep the reconcile of the later publish from starting its build.
+// Both judge a field by the published configuration, loaded here with its version: a state row
+// for a field only a draft marks would keep the reconcile of the later publish from starting its
+// build.
 // The status reads only the state rows of the caller's tenant; its `sample` holds record ids and
 // is cut, through the record store, to the records the caller may read, so it never names a
 // record the caller cannot open and never carries a value. The recheck writes through
@@ -53,7 +53,7 @@ export const uniqueProcedures = {
       const { schema } = await publishedSchema(ctx.tenant.id);
       const type = schema.types.find((t) => t.id === input.typeId);
       if (!type) throw new NotFoundError('unknown record type');
-      // The store of a request that previews a draft may not know the type: then it opens none.
+      // A type published since the request's access was built is unknown to its store: opens none.
       const opens = ctx.schema.types.some((t) => t.id === type.id);
       const fields = type.fields.filter(wantsKeys);
       if (fields.length === 0) return { fields: [] };

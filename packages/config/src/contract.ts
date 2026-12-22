@@ -558,8 +558,17 @@ export class ConfigConflictError extends Error {
  * condition names a role variable (configuration.md §5.8).
  */
 export type ResolvedAccess = { allow: false } | { allow: true; when?: Expr; opaque?: true };
-/** Assignable to `FieldDef` of `@erp/records/model`. */
-export type ResolvedField = FieldBody & { id: string; key: string; readonly: boolean };
+/**
+ * Assignable to `FieldDef` of `@erp/records/model`. `unpublished`: only in the configuration a
+ * preview draws, a field only the draft has (configuration.md §8.3): the record store does not
+ * know it, so it is drawn empty and never named in a record call.
+ */
+export type ResolvedField = FieldBody & {
+  id: string;
+  key: string;
+  readonly: boolean;
+  unpublished?: true;
+};
 /** Assignable to `RecordTypeDef` of `@erp/records/model`. */
 export type ResolvedRecordType = RecordTypeBody & {
   id: string;

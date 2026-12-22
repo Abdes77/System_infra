@@ -648,8 +648,9 @@ unsafe database role). Order of middleware:
    `configVersion` 0). The header `x-config-preview` (`1` or `live`) asks for a preview, honoured
    only for a tenant with the feature `builder` whose user holds one of the five `config.*`
    grants in the published configuration (`previewOptions`, T04S03): a holder of
-   `config.publish` gets the whole draft, anyone else the published configuration with the
-   draft's pages and navigation items (`previewDoc`); `policy` and `store` are read-only
+   `config.publish` sees the whole draft drawn, anyone else the published configuration with the
+   draft's pages and navigation items (`previewDoc`); `schema`, `policy` and `store` are those of
+   the published version in every preview, and read-only
    (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the header is `live` and the
    user holds `config.publish`. `grants` is the user's own
    grants of the access loaded without preview (the published configuration; all `false`
@@ -1852,13 +1853,17 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   give one of the five `config.*` grants in the published configuration; the caller checks
   these (`previewOptions` in `packages/server/src/context.ts`), otherwise the header is
   ignored. `full` is the whole draft, for a holder of `config.publish`; `pages` is the
-  published stack with `previewDoc(published, draft)` as its document, so roles, record types
-  and fields stay the published ones. With `readOnly`, `loadAccess` returns
+  published stack with `previewDoc(published, draft)` as its document. Either is only what is
+  drawn (pages, navigation, home page, views): `schema`, `policy`, `attributes` and the record
+  types, roles and grants of `config` come from the published version (`resolvePreview` in
+  `packages/config/src/resolve.ts`). `drawn`, given for a preview only and used by
+  `config.resolved` only, is `config` with the fields only the draft has, marked `unpublished`,
+  and the views that name them. With `readOnly`, `loadAccess` returns
   `readOnlyPolicy(policy)`; only `live` with `config.publish` is not read-only. A preview as roles
   (`preview.asRoles`, from the header `x-config-preview-roles` with the feature
   `builder.role_preview`, T04S04) resolves the configuration as the live roles named and
-  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both on the
-  preview stack, whatever `live` says.
+  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both as published
+  (a role only the draft has allows nothing), whatever `live` says.
 - **Builder.** `packages/builder` is browser code that the client app loads lazily for
   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
   `me.get` lists the feature `builder` and one of the five `config.*` grants
@@ -4074,8 +4079,8 @@ caller: `create` neither reports it missing nor refuses a caller whose policy lo
 `packages/server/test/csv/csv-dry-numbered.test.ts`.
 
 `records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
-which they load themselves (`packages/server/src/procedures/records-unique.ts`): the schema of a
-request with `x-config-preview` is the open draft. A state row for a field only a draft marks
+which they load themselves (`packages/server/src/procedures/records-unique.ts`), with its version.
+A state row for a field only a draft marks
 would be found by the reconcile of the later publish as known, so no build would ever start. For
 the same reason the recheck takes the row of `tenant.config_state` `for share` in its change and
 compares the published version with the one it read the schema from; a publish that landed in
@@ -4425,10 +4430,9 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
 
 ### 24.15 Known limits
 
-- A request with `x-config-preview` builds the store on the open draft, so a builder's own saves in
-  the preview judge `unique`, `onDelete: 'block'` and `autoNumber` by the draft. Not a tenant or
-  permission boundary (only a holder of `customize` can preview); recorded in `docs/DECISIONS.md`
-  (T03S13) for a later decision.
+- A request with `x-config-preview` builds the store on the published version (since the repair of
+  22 December 2026), so a builder's own saves in the preview judge `unique`, `onDelete: 'block'`
+  and `autoNumber` as published, and what the draft changes of them shows only after publishing.
 - If removing the bytes of an unattached or detached file fails after `deleted_at` is set, the bytes
   stay in the private bucket and no later sweep removes them; an upload link lasts 10 minutes, so
   the uploader could put the bytes of a just-removed infected file back (nobody can download them).
@@ -4489,8 +4493,17 @@ the code does; where it differs from the design, the code is described and the l
 - Two stacks (`PreviewOptions.stack` of `packages/config/src/server/loader.ts`): `full`, the
   whole draft, for a holder of `config.publish`; `pages` for anyone else: the published stack
   with `previewDoc(published, draft)` (`packages/config/src/preview.ts`), which takes from the
-  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`), so
-  roles, record types and fields stay the published ones.
+  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`).
+- The stack is only what is drawn. Records are read and written with the published roles, record
+  types and fields in both, so a record type only the draft has shows no records until it is
+  published, and a role or a rule only the draft has grants nothing (configuration.md §8.3;
+  `packages/server/test/contract/preview-rights.test.ts`).
+- A field only the draft has is drawn empty and read-only until it is published: `config.resolved`
+  marks it `unpublished` where the draft's rules show it to the drawn roles. The record store does
+  not know it and refuses a call that names it, so `AppRuntime` wraps the API client of such a
+  configuration (`withoutUnpublished`, `packages/runtime/src/data/unpublished.ts`): a condition on
+  the field is decided as for an empty value, and it is left out of sorts, groupings, measures,
+  exports and saves. The list block offers no sort and no filter on it.
 - Every preview is read-only (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the
   header is `live` and the user holds `config.publish`. The builder's preview bar
   (`packages/builder/src/preview/`) has "Live actions", off each time the preview opens, shown
@@ -4500,9 +4513,9 @@ the code does; where it differs from the design, the code is described and the l
 - Header `x-config-preview-roles` (1 to 50 lower-case role ids, comma-separated; anything else
   makes the whole header ignored) counts only in a preview and with the feature
   `builder.role_preview`. Ids that name no live role of the preview stack are ignored. The
-  configuration is resolved as those roles and record access is
-  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both on the preview
-  stack; `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
+  pages are resolved as those roles and record access is
+  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both as published (a
+  role only the draft has allows nothing); `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
   `readOnlyPolicy` are pure functions of `@erp/permissions` (`policy.ts`; permissions.md §2.9
   and §2.10); a condition that reads a field the other side hides gives `{ allow: false }` for
   its action unless both sides have the same condition.

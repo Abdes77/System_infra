@@ -400,9 +400,9 @@ const downloadRefusal = (
  * Whether the server answers the request of `ctx` as a builder's preview (configuration.md §8.2,
  * decided as `withAccess` decides it, on the published grants). The access of such a request is
  * not the person's own published one: a preview as roles resolves the configuration of the roles
- * it names (`config.heldRoleIds` are theirs), and a preview of the whole draft its base version
- * and policy. A made file is a copy of the published configuration, so it is neither asked for
- * (`print.render`) nor given or attached (the copy rule) under such a request.
+ * it names (`config.heldRoleIds` are theirs), and the pages of a preview are the draft's. A made
+ * file is a copy of the published configuration, so it is neither asked for (`print.render`) nor
+ * given or attached (the copy rule) under such a request.
  */
 export function isPreviewRequest(ctx: TenantContext): boolean {
   return previewOptions(ctx.headers.get(PREVIEW_HEADER), ctx.features, ctx.grants) !== null;

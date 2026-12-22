@@ -14,6 +14,8 @@ import {
   andExpr,
   bindScope,
   fieldOf,
+  filterableFields,
+  isSortable,
   knownSort,
   nextSort,
   totalsQuery,
@@ -183,6 +185,23 @@ describe('list block queries', () => {
       { field: 'createdAt', dir: 'desc' },
     ]);
     expect(knownSort(type, [])).toEqual([]);
+  });
+
+  it('offers no sort and no filter on a field only the draft has (a preview)', () => {
+    const type = itemType();
+    const fields = type.fields.map((f) =>
+      f.id === QTY ? { ...f, readonly: true, unpublished: true as const } : f,
+    );
+    const drawn = { ...type, fields };
+    const quantity = fieldOf(drawn, QTY);
+    expect(quantity).toBeDefined();
+    expect(quantity && isSortable(quantity)).toBe(false);
+    expect(knownSort(drawn, [{ field: QTY, dir: 'asc' }])).toEqual([]);
+    expect(filterableFields(drawn).map((f) => f.ref)).toEqual(
+      filterableFields(type)
+        .map((f) => f.ref)
+        .filter((ref) => ref !== QTY),
+    );
   });
 
   it('totals only what the store can total and skips hidden fields', () => {
