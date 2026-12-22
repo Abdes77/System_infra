@@ -7,5 +7,20 @@ import '../../connectors/types/index.ts';
 export { readAnswer } from './answer.ts';
 export { cellOf, choiceCell, cleanText, isoTime, joinFields, uniqueColumns } from './cells.ts';
 export * from './define.ts';
+export {
+  askSource,
+  type OpenSource,
+  type OpenSourceInput,
+  openSource,
+  type ReadPage,
+  readPage,
+  readSlice,
+  type SliceClock,
+  type SliceCode,
+  type SliceOptions,
+  type SliceQuery,
+  type SliceResult,
+  type SourceQuestions,
+} from './run.ts';
 export type { Cell, SourceBundle, SourceTable } from './table.ts';
 export { type NextWait, nextWait } from './wait.ts';

@@ -47,7 +47,7 @@ import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
 import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
 
 /** Who caused a call; later tracks widen it with an additive migration (design 10.1). */
-export type ConnectorCallSource = 'test' | 'workflow' | 'schedule';
+export type ConnectorCallSource = 'test' | 'workflow' | 'schedule' | 'import';
 
 export interface ConnectorCallInput {
   connectionId: string;

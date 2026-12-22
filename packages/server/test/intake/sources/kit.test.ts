@@ -1,7 +1,6 @@
 // The kit of the sources, tested on itself: the made-up source passes every case, each broken one
 // is caught by the case it breaks, for the reason it was made for, and the kit's own parts (the
-// faults, the judge of requests, the counting, the clock) do what they say. Until the runner is
-// built (TIMPV1S04) the first two groups fail at their first call of it.
+// faults, the judge of requests, the counting, the clock) do what they say.
 import { readFileSync, rmSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { callConnector } from '../../../src/connectors/index.ts';
