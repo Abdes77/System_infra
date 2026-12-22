@@ -38,6 +38,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADY: chain e, since 2026-12-22T14:06Z
 - TINB2: chain a, since 2026-12-22T16:12Z
 - TINB4: chain a, since 2026-12-22T16:13Z
+- TKNW2: chain a, since 2026-12-22T16:13Z
 - TVSP2: chain a, since 2026-12-22T16:12Z
 
 ## Chains

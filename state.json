@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-22T16:13:01.452Z",
+   "beat": "2026-12-22T16:13:05.666Z",
    "slots": 10,
    "read": 4
   }
@@ -190,6 +190,11 @@
    "chain": "a",
    "at": "2026-12-22T16:13:01.452Z",
    "session": "session_016VpDmmeQWy74ZJ2Swpfb34"
+  },
+  "TKNW2": {
+   "chain": "a",
+   "at": "2026-12-22T16:13:05.666Z",
+   "session": "session_016VpDmmLwnyxet4GLjQL6Qy"
   }
  },
  "holds": {},
