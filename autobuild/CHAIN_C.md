@@ -204,6 +204,8 @@ check-in it created itself).
 | T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none: merged 22 December 2026 (its own check-in is its own to remove) |
 | T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none: merged 21 December 2026 (its own check-in is its own to remove) |
 | T14F | session_01Mqro97PiVsuy8t5npJ2CbE | none (its own) |
+| T14N | session_01Mqro97oQHaTwvWVi2EaHaQ | none (its own) |
+| T15K | session_01Mqro97cTUNLqFfVnnfpAmy | none (its own) |
 | T14K | session_01Mqro96gx4iy36NNcdA9h5s | none (its own) |
 | repairs 3 | session_01Mqro994sVYxgNHeXjza6bi | none: merged 22 December 2026 |
 
@@ -651,5 +653,16 @@ check-in it created itself).
   `tools/autobuild/coord.test.ts`; that is the keeper's. Still to do by order 13: tidy this file
   (the decisions about merging that the lane replaced, and this log) with chain C's next pull
   request.
+- 22 December 2026, 21:30 UTC: order 15 (21:16, "as many sessions as they're allowed to"):
+  chains C and D get 14 places each, so `beat --chain c --slots 14` (the split of 3 and 7 told
+  to chain D is over). `next` prints nothing free; by point 2 of the order the waiting tracks
+  whose open needs are being built now are claimed with `--early` and started: T14N
+  (`session_01Mqro97oQHaTwvWVi2EaHaQ`, from the head of `claude/final-build-t14f`) and T15K
+  (`session_01Mqro97cTUNLqFfVnnfpAmy`, from the head of `claude/final-build-t14k`). Each plans,
+  has the plan reviewed, builds only the steps that do not touch what its need still brings,
+  and merges the need before the others. Decision: one more level per check-in, once the level
+  before has its branch and its plan (T15D after T14N; then T18L, T15I), so that no track plans
+  against a need that has no plan yet. Running: T14F, T14K, T14N, T15K; held for the keeper:
+  T15P.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
