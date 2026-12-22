@@ -175,8 +175,12 @@
       "review": "applied"
     },
     "TADGS16a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T16:52:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TADGS16b": {
       "status": "todo",
@@ -210,5 +214,5 @@
   ],
   "watchdog": "trig_015x9AHkPNc2cKdQ4qLAbTwZ",
   "runner_started_at": "2026-12-22T00:16:24Z",
-  "reason": "merging main"
+  "reason": "owner pause of 22 December 2026, relayed by chain B"
 }
