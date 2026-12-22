@@ -37,4 +37,15 @@ describe('seed --urls-from-env', () => {
       'TENANT_DATABASE_URL is not a URL',
     );
   });
+
+  it('refuses a host in the query, which the driver takes instead of the one of the URL', () => {
+    for (const query of ['host=db.example.com', 'host=localhost&host=db.example.com']) {
+      const env = { ...envOf(), ADMIN_TENANT_DATABASE_URL: `${local('admin')}?${query}` };
+      expect(localUrlsProblem(env), query).toBe(
+        'ADMIN_TENANT_DATABASE_URL does not point at this machine',
+      );
+    }
+    const same = { ...envOf(), ADMIN_TENANT_DATABASE_URL: `${local('admin')}?host=127.0.0.1` };
+    expect(localUrlsProblem(same)).toBeNull();
+  });
 });

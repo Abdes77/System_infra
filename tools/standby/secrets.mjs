@@ -49,6 +49,29 @@ function mapSecrets(text) {
   return out;
 }
 
+/** Whether the variable `name` holds a secret of the standby or of a switch (`standbySecrets`). */
+const isSecretName = (name) =>
+  MAP_NAME.test(name) ||
+  DB_URL_NAME.test(name) ||
+  SWITCH_NAME.test(name) ||
+  name === 'VERCEL_TOKEN' ||
+  name === 'STANDBY_HEARTBEAT_URL';
+
+/** `env` without those variables: for a command that needs none of them (a build, an install). */
+export function withoutSecrets(env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !isSecretName(name)));
+}
+
+/**
+ * An argument of the command line as a message may show it: an option's name, never a value. A cut
+ * text (`checkOptions` cuts at 20 characters) would hold the start of a password no cleaner finds.
+ */
+export function shownArg(arg) {
+  const option = /^(--[a-z][a-z-]*)(=.*)?$/s.exec(arg);
+  if (!option) return 'a value';
+  return option[2] === undefined ? arg : `${option[1]}=...`;
+}
+
 /** Every secret text of the standby's environment. */
 export function standbySecrets(env = process.env) {
   const out = [];
@@ -72,6 +95,22 @@ export function standbySecrets(env = process.env) {
  */
 export function standbyCleaner(env = process.env) {
   return cleaner(standbySecrets(env));
+}
+
+/**
+ * An unexpected error as text for the terminal: its stack, its plain properties and its causes, clean.
+ * Not `console.error(e)`: Node prints an invalid URL whole (`input`), with its password.
+ */
+export function errorText(e, clean, depth = 0) {
+  if (!(e instanceof Error)) return clean(String(e));
+  const lines = [e.stack ?? `${e.name}: ${e.message}`];
+  for (const [key, value] of Object.entries(e)) {
+    if (typeof value === 'string' || typeof value === 'number') lines.push(`  ${key}: ${value}`);
+  }
+  if (e.cause !== undefined && depth < 3) {
+    lines.push(`  cause: ${errorText(e.cause, clean, depth + 1)}`);
+  }
+  return clean(lines.join('\n'));
 }
 
 /**

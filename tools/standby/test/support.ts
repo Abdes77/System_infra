@@ -1,6 +1,8 @@
 // Vitest glue for the standby tests: a private cluster or a migrated pair (tools/standby/pg-local.mjs)
-// started in `beforeAll` and stopped, with every other cluster of the file, in `afterAll`.
-import { afterAll, beforeAll } from 'vitest';
+// started in `beforeAll` and stopped, with every other cluster of the file, in `afterAll`; and what the
+// two KSB5 tests share: everything a command prints, and the secrets in a text.
+import { format } from 'node:util';
+import { afterAll, beforeAll, vi } from 'vitest';
 import { startCluster, startPair, stopAll } from '../pg-local.mjs';
 
 type Cluster = Awaited<ReturnType<typeof startCluster>>;
@@ -41,4 +43,37 @@ export function usePair(options?: PairOptions): () => Pair {
 /** One private cluster for the file; call the returned function inside a test. */
 export function useCluster(options?: ClusterOptions): () => Cluster {
   return use(() => startCluster(options), CLUSTER_START_MS);
+}
+
+/** What `run` returns, with everything it printed to stdout and stderr (`console` and the streams). */
+export async function captureOutput<T>(run: () => Promise<T> | T) {
+  const parts: string[] = [];
+  const write = (chunk: unknown) => {
+    parts.push(String(chunk));
+    return true;
+  };
+  const spies = [
+    vi.spyOn(process.stdout, 'write').mockImplementation(write),
+    vi.spyOn(process.stderr, 'write').mockImplementation(write),
+    ...(['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
+      vi.spyOn(console, name).mockImplementation((...args: unknown[]) => {
+        parts.push(`${format(...args)}\n`);
+      }),
+    ),
+  ];
+  try {
+    return { value: await run(), text: parts.join('') };
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+}
+
+/**
+ * The lines of `text` that hold a secret: a connection URL, or `marker` or its first 8 characters (a
+ * message that cut a value would show its start only).
+ */
+export function leaksOf(text: string, marker: string): string[] {
+  return text
+    .split('\n')
+    .filter((line) => line.includes(marker.slice(0, 8)) || /postgres(ql)?:\/\//i.test(line));
 }

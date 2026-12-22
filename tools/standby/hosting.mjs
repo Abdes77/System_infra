@@ -37,8 +37,9 @@ import { DbEnvError, loadDbEnv } from '../../packages/db/src/env.ts';
 import { secretsOf } from '../backup/restore.mjs';
 import { cleaner } from '../backup/run.mjs';
 import { REGION } from '../deploy/regions.mjs';
+import { FENCE_ALLOWED } from './fence.mjs';
 import { waitFor } from './pg-local.mjs';
-import { StandbyError } from './secrets.mjs';
+import { StandbyError, withoutSecrets } from './secrets.mjs';
 
 export const TARGETS_FILE = join(dirname(fileURLToPath(import.meta.url)), 'targets.json');
 export const DRIVERS = Object.freeze(['vercel', 'manual', 'local']);
@@ -59,6 +60,9 @@ const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
 const WILDCARD = /^([A-Z][A-Z0-9_]*)_\*$/;
 const DOMAIN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$/i;
 const COMMIT = /^[0-9a-f]{7,40}$/;
+
+/** A connection of a role that a hosting project never gets: those the fence lets in. */
+const PRIVILEGED_URL = new RegExp(`://(${FENCE_ALLOWED.join('|')})[:@]`, 'i');
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const upper = (name) => name.toUpperCase().replaceAll('-', '_');
@@ -131,6 +135,7 @@ function tenantIds(env) {
  * project, projectId, healthUrl, variables }` with `variables` the new values by variable name.
  * `driver` (`--driver`) replaces every target's driver; `local` is the caller's function of the
  * driver `local`. Refuses (StandbyError, names only) a bad driver, a `local` driver without a caller,
+ * a value that connects as erp_replicator, erp_migrator or erp_backup,
  * and every value a target needs but `env` lacks: the SWITCH_ values, APP_DOMAIN for `<domain>`, and
  * for the driver `vercel` VERCEL_TOKEN, VERCEL_ORG_ID, the project's variable and
  * STANDBY_HOSTING_REGION (three letters and a digit).
@@ -138,7 +143,8 @@ function tenantIds(env) {
 export function prepareHosting(targets, env, { driver, local } = {}) {
   checkTargets(targets);
   if (driver !== undefined && !DRIVERS.includes(driver)) {
-    throw refuse(`--driver "${String(driver).slice(0, 20)}" is not one of ${DRIVERS.join(', ')}`);
+    const shown = /^[a-z]{1,10}$/.test(driver) ? `"${driver}" ` : '';
+    throw refuse(`--driver ${shown}is not one of ${DRIVERS.join(', ')}`);
   }
   const drivers = targets.map((t) => driver ?? t.driver);
   if (drivers.includes('local') && typeof local !== 'function') {
@@ -161,7 +167,16 @@ export function prepareHosting(targets, env, { driver, local } = {}) {
       return wild ? ids.map((id) => `${wild[1]}_${id}`) : [v];
     });
     const variables = {};
-    for (const name of [...new Set(names)]) variables[name] = need(switchVariable(t.name, name));
+    for (const name of [...new Set(names)]) {
+      const from = switchVariable(t.name, name);
+      variables[name] = need(from);
+      const role = PRIVILEGED_URL.exec(variables[name])?.[1];
+      if (role) {
+        throw refuse(
+          `${from} connects as ${role.toLowerCase()}; a hosting project gets the application roles only, nothing was changed`,
+        );
+      }
+    }
     let healthUrl = t.healthUrl;
     if (healthUrl.includes('<domain>')) {
       const domain = need('APP_DOMAIN');
@@ -414,15 +429,21 @@ export function vercelDriver(options = {}) {
       [command, ...args.map((a) => (a.startsWith('--token=') ? '--token=***' : a))].join(' ');
     const step = async (command, args, opts = {}) => {
       say(`$ ${shown(command, args)}`);
-      const code = await run(command, args, { env, log: say, ...opts });
+      const code = await run(command, args, { env: plainEnv, log: say, ...opts });
       if (code !== 0) {
         throw new StandbyError('VERCEL', clean(`${shown(command, args)} exited with ${code}`));
       }
     };
-    const cliEnv = { ...env, VERCEL_PROJECT_ID: project, VERCEL_ORG_ID: teamId };
+    // An install and a build run other people's code: they get none of the switch's secrets.
+    const plainEnv = withoutSecrets(env);
+    const cliEnv = { ...plainEnv, VERCEL_PROJECT_ID: project, VERCEL_ORG_ID: teamId };
     let added = false;
     try {
-      if ((await run('git', ['-C', root, 'cat-file', '-e', `${commit}^{commit}`], { env })) !== 0) {
+      if (
+        (await run('git', ['-C', root, 'cat-file', '-e', `${commit}^{commit}`], {
+          env: plainEnv,
+        })) !== 0
+      ) {
         // No `--depth`: in a full clone it would mark the commit shallow and cut the operator's
         // history there; a shallow clone stays as shallow as it was.
         await step('git', ['-C', root, 'fetch', 'origin', commit]);
@@ -449,7 +470,10 @@ export function vercelDriver(options = {}) {
       }
       say(`commit ${commit} deployed in ${region} with the command line`);
     } finally {
-      if (added) await run('git', ['-C', root, 'worktree', 'remove', '--force', checkout], { env });
+      if (added)
+        await run('git', ['-C', root, 'worktree', 'remove', '--force', checkout], {
+          env: plainEnv,
+        });
       rmSync(dir, { recursive: true, force: true });
     }
   }

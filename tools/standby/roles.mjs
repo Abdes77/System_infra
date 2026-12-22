@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
 import { checkOptions } from '../backup/args.mjs';
 import { loadStandbyConfig } from './config.mjs';
-import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
+import { cleanError, StandbyError, shownArg, standbyCleaner } from './secrets.mjs';
 
 /**
  * What each side needs, by role. A membership counts when the role has the privileges of the
@@ -112,10 +112,24 @@ export async function readRoles(sql, side) {
   return rows.map((r) => ({ ...r }));
 }
 
+/**
+ * The item of a side whose database erp_migrator does not own: on either side the fence and the
+ * opening grant and revoke `CONNECT`, which PostgreSQL answers with a warning only, and no change,
+ * when the role is not the owner (at Neon the project's owner role is, until it is changed).
+ */
+async function ownerItems(pairName, side, sql) {
+  const [row] = await sql`
+    select pg_catalog.pg_has_role(r.oid, d.datdba, 'USAGE') as owns
+      from pg_catalog.pg_database d, pg_catalog.pg_roles r
+     where d.datname = pg_catalog.current_database() and r.rolname = 'erp_migrator'`;
+  return row?.owns === false ? [`${pairName} ${side} erp_migrator: owner of the database`] : [];
+}
+
 async function sideItems(pairName, side, url, clean) {
   const sql = connectDb(url, 'erp-standby-check');
   try {
-    return missingItems(pairName, side, await readRoles(sql, side));
+    const missing = missingItems(pairName, side, await readRoles(sql, side));
+    return [...missing, ...(await ownerItems(pairName, side, sql))];
   } catch (e) {
     return [`${pairName} ${side}: not reachable or not readable (${cleanError(e, clean).message})`];
   } finally {
@@ -149,7 +163,7 @@ export const CHECK_USAGE =
 /** `pnpm standby:check`: 0 when every pair has its roles, 1 otherwise, 2 for an unknown option. */
 export async function runCheck({ argv = [], env = process.env, log = console.log } = {}) {
   const clean = standbyCleaner(env);
-  if (!checkOptions(argv, [], CHECK_USAGE, log)) return 2;
+  if (!checkOptions(argv.map(shownArg), [], CHECK_USAGE, log)) return 2;
   try {
     const config = loadStandbyConfig(env);
     if (config.pairs.length === 0) {

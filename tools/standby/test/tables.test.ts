@@ -173,6 +173,30 @@ describe('the tables of a fully migrated database (KSB4)', () => {
     }
   });
 
+  it('copies the sessions and the bookkeeping of the online steps, and misses no other kind of data', async () => {
+    for (const { label, db } of kinds) {
+      const sql = connect(db);
+      const listed = await standbyTables(sql);
+      const catalog = await catalogTables(sql);
+      // Nobody is signed out by a switch, and an online step that is done is not run again.
+      const wanted = catalog.filter((t) => /^(auth|staff|platform)\.|^meta\.online_/.test(t.name));
+      expect(listed, label).toEqual(expect.arrayContaining(wanted.map((t) => t.name)));
+      // Logical replication copies no materialized view, foreign table or large object, silently.
+      const others = await sql`
+        select n.nspname || '.' || c.relname as name from pg_catalog.pg_class c
+          join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+         where c.relkind in ('m', 'f') and n.nspname not in ('pg_catalog', 'information_schema')
+         union all select 'large object ' || oid::text from pg_catalog.pg_largeobject_metadata`;
+      expect(
+        others.map((r) => r.name),
+        label,
+      ).toEqual([]);
+    }
+    expect(await standbyTables(connect(one))).toEqual(
+      expect.arrayContaining(['auth.session', 'staff.session', 'meta.online_steps']),
+    );
+  });
+
   it('lists the parents of the hash parts of schema tenant_part, never the parts', async () => {
     const sql = connect(one);
     const listed = await standbyTables(sql);

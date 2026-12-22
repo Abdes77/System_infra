@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { checkOptions } from '../backup/args.mjs';
 import { loadStandbyConfig } from './config.mjs';
 import { closeDb, connectDb } from './roles.mjs';
-import { cleanError, standbyCleaner } from './secrets.mjs';
+import { cleanError, shownArg, standbyCleaner } from './secrets.mjs';
 import { selectPairs } from './setup.mjs';
 import { publishedTables, subscriptionName } from './sync.mjs';
 import { standbyTables } from './tables.mjs';
@@ -120,7 +120,8 @@ async function readPrimary(pair, clean) {
              pg_catalog.pg_wal_lsn_diff(pg_catalog.pg_current_wal_lsn(), restart_lsn)::pg_catalog.int8::pg_catalog.text
                as "retainedBytes"
         from pg_catalog.pg_replication_slots
-       where slot_name = ${subscriptionName(pair.name)}`;
+       where slot_name = ${subscriptionName(pair.name)}
+         and database = pg_catalog.current_database()`;
     const migrations = await sql`select kind || '/' || name as key from meta.schema_migrations`;
     const tables = await standbyTables(sql);
     const published = await publishedTables(sql);
@@ -240,7 +241,7 @@ export function parseStandbyArgs(argv, { flags = [], values = [], usage, log = c
       out.values[option] = value;
     }
   }
-  if (!checkOptions(plain, flags, usage, log)) return undefined;
+  if (!checkOptions(plain.map(shownArg), flags, usage, log)) return undefined;
   for (const f of plain) out.flags.add(f);
   return out;
 }

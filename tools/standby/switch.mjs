@@ -8,8 +8,10 @@
 //               on each primary (as erp_replicator, `requireSource`) that reaches the standby within
 //               the deadline, then a lag of at most 5 s on every pair. `dataUpTo` per pair from
 //               `standbyStatus`. A run of `standby:migrate` that has not finished on the standby (its
-//               mark, seeds.mjs) refuses a planned switch and is named in a disaster's report. Read
-//               only, but for the planned beat.
+//               mark, seeds.mjs) refuses a planned switch and is named in a disaster's report; so are
+//               tables the subscription does not fill, and a planned switch also refuses missing
+//               migrations and a source URL that is not the primary's. Read only, but for the
+//               planned beat.
 //   fence       on each old primary as erp_migrator: `revoke connect … from public` and from every
 //               other holder, `grant connect` to erp_migrator, erp_replicator and erp_backup, a check
 //               that no application role can still connect, then `pg_terminate_backend` for every
@@ -17,7 +19,8 @@
 //               is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
 //               server answered) or `failed` (it is up and may still take writes; the switch goes
 //               on). Planned: required.
-//   final-beat  planned only: one beat after the fence, waited for at most 120 s; then nothing
+//   final-beat  planned only: the application connections ended once more, then one beat after the
+//               fence, waited for at most 120 s; then nothing
 //               written on the primary is missing on the standby.
 //   detach      on each standby as erp_replicator: `disable`, `set (slot_name = none)`, `drop
 //               subscription`; the slot stays on the old primary for `standby:cleanup` (TS7AS09).
@@ -68,6 +71,7 @@ import {
   fenceDatabase,
   noServerAnswered,
   openApplicationRoles,
+  stopBeats,
 } from './fence.mjs';
 import {
   assertRegionMoves,
@@ -88,12 +92,14 @@ import { selectPairs } from './setup.mjs';
 import { parseStandbyArgs, standbyStatus } from './status.mjs';
 import {
   assertSameDatabase,
+  assertSourceIsPrimary,
   PUBLICATION,
   publicationExists,
   quoteIdent,
   subscriptionExists,
   subscriptionName,
 } from './sync.mjs';
+import { standbyTables } from './tables.mjs';
 
 export const DEFAULT_STATE_FILE = 'standby-switch.json';
 /** The state file's format; a file of another kind or version is refused by `--resume`. */
@@ -313,6 +319,17 @@ async function beat(pair, ctx) {
   }
 }
 
+/** `run(primary, source)`: the primary of `pair` as erp_migrator and through its source URL. */
+async function withBoth(pair, ctx, run) {
+  const primary = ctx.connect(pair.primaryUrl, APP);
+  const source = ctx.connect(requireSource(pair), APP);
+  try {
+    return await run(primary, source);
+  } finally {
+    await Promise.all([closeDb(primary), closeDb(source)]);
+  }
+}
+
 /** Waits until the standby's heartbeat has reached `seq`; the heartbeat row it then holds. */
 async function waitForBeat(replicator, pair, seq, timeoutMs, what) {
   try {
@@ -341,6 +358,23 @@ async function subscriptionProgress(replicator, pairName) {
      group by s.subenabled`;
   return row ?? null;
 }
+
+/** The tables the standby should copy that the pair's subscription does not fill, read on the standby. */
+async function uncopiedTables(replicator, pairName) {
+  const rows = await replicator`
+    select n.nspname || '.' || c.relname as name
+      from pg_catalog.pg_subscription_rel r
+      join pg_catalog.pg_subscription s on s.oid = r.srsubid
+      join pg_catalog.pg_class c on c.oid = r.srrelid
+      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where s.subname = ${subscriptionName(pairName)}`;
+  const copied = new Set(rows.map((r) => r.name));
+  return (await standbyTables(replicator)).filter((t) => !copied.has(t));
+}
+
+/** The first names of a list, and how many more. */
+const someOf = (list) =>
+  `${list.slice(0, 5).join(', ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}`;
 
 /** Refuses unless `standby.state` read over `sql` is role `standby` (or one of `roles`) of `pair`. */
 async function assertRole(sql, pair, roles, what) {
@@ -400,10 +434,14 @@ async function preflight(pair, ctx) {
       );
     }
     const seeds = await readSeeds(replicator, pair, ctx);
+    const uncopied = await uncopiedTables(replicator, pair.name);
     let status;
     if (ctx.mode === 'planned' && !ctx.readOnly) {
       const items = await checkPairRoles(pair, ctx.clean);
       if (items.length > 0) throw new StandbyRoleError(items);
+      await withBoth(pair, ctx, (primary, source) =>
+        assertSourceIsPrimary(pair.name, primary, source),
+      );
       const { seq } = await beat(pair, ctx);
       await waitForBeat(replicator, pair, seq, ctx.waits.preflightBeatMs, 'the preflight beat');
       status = await standbyStatus(pair, { clean: ctx.clean, beatIntervalSeconds: 0 });
@@ -415,6 +453,22 @@ async function preflight(pair, ctx) {
         throw new StandbyError(
           'PREFLIGHT',
           `the pair "${pair.name}" is ${status.state}, not streaming${status.error ? ` (${status.error})` : ''}; a planned switch needs both sides`,
+        );
+      }
+      // The heartbeat streams although a table does not: its rows would be missing after the switch.
+      const lacks = [
+        status.behind.length > 0
+          ? `lacks migrations of its primary (${someOf(status.behind)})`
+          : '',
+        uncopied.length > 0 ? `does not copy ${someOf(uncopied)}` : '',
+        status.unpublished.length > 0
+          ? `gets nothing of ${someOf(status.unpublished)}, which the primary does not publish`
+          : '',
+      ].filter(Boolean);
+      if (lacks.length > 0) {
+        throw new StandbyError(
+          'PREFLIGHT',
+          `the standby of "${pair.name}" ${lacks.join(' and ')}; run pnpm standby:migrate, then switch`,
         );
       }
       if (
@@ -433,6 +487,7 @@ async function preflight(pair, ctx) {
       state: status.state,
       subscription: sub.enabled ? 'enabled' : 'disabled',
       ...(seeds ? { seeds } : {}),
+      ...(uncopied.length > 0 ? { uncopied } : {}),
     };
   } finally {
     await Promise.all([closeDb(standby), closeDb(replicator)]);
@@ -578,15 +633,7 @@ export async function cleanOldPrimary({ name, url, replicatorUrl, standbyUrl }, 
   const replicator = ctx.connect(replicatorUrl, APP);
   const standby = ctx.connect(standbyUrl, APP);
   try {
-    try {
-      await assertSameDatabase(name, old, replicator);
-    } catch (e) {
-      if (!(e instanceof StandbyError)) throw e;
-      throw new StandbyError(
-        'GUARD',
-        `the primary URL and the STANDBY_SOURCE_URLS entry of "${name}" do not reach the same database; nothing was changed`,
-      );
-    }
+    await assertSourceIsPrimary(name, old, replicator);
     const read = (sql) =>
       sql`select role, pair, changed_at as "changedAt" from standby.state where id = 1`;
     const [[own], [other]] = await Promise.all([read(old), read(standby)]);
@@ -603,6 +650,7 @@ export async function cleanOldPrimary({ name, url, replicatorUrl, standbyUrl }, 
       const before = await connectAcl(tx);
       await fenceDatabase(tx, label);
       const after = await connectAcl(tx);
+      await stopBeats(tx);
       const published = await publicationExists(tx);
       if (published) await tx.unsafe(`drop publication ${quoteIdent(PUBLICATION)}`);
       await tx`
@@ -649,9 +697,22 @@ export function describeCleanup(name, r) {
   );
 }
 
-/** Stage `final-beat` of one pair (planned): one beat after the fence, waited for. */
+/**
+ * Stage `final-beat` of one pair (planned): one beat after the fence, waited for. The connections of
+ * the application roles are ended once more first: one that passed the server's `CONNECT` check just
+ * before the fence shows in `pg_stat_activity` a moment later only, and would write past the beat.
+ */
 async function finalBeat(pair, ctx) {
   const started = Date.now();
+  await withBoth(pair, ctx, async (primary, source) => {
+    // Another database's beat would count as arrived at once: no wait, and rows lost.
+    await assertSourceIsPrimary(pair.name, primary, source);
+    await endApplicationBackends(
+      primary,
+      `the old primary of "${pair.name}"`,
+      ctx.waits.terminateMs,
+    );
+  });
   const { seq, beatAt } = await beat(pair, ctx);
   const replicator = ctx.connect(pair.replicatorUrl, APP);
   try {
@@ -816,6 +877,8 @@ async function open(pair, ctx) {
       await tx.unsafe(`grant connect on database ${quoteIdent(db)} to public`);
       await tx`
         update standby.state set role = 'primary', pair = ${pair.name}, changed_at = now() where id = 1`;
+      // Without the ownership of the database the grant is a warning and changes nothing.
+      const mayConnect = await openApplicationRoles(tx);
       for (const [role, kind] of OPEN_CHECKED_ROLES) {
         const [found] = await tx`select 1 from pg_catalog.pg_roles where rolname = ${role}`;
         if (!found) {
@@ -829,6 +892,12 @@ async function open(pair, ctx) {
           throw new StandbyError(
             'UNSAFE_ROLE',
             `${role} is not a safe ${kind} role at the standby of "${pair.name}" (${reason}); it was not opened`,
+          );
+        }
+        if (!mayConnect.includes(role)) {
+          throw new StandbyError(
+            'OPEN',
+            `${role} may still not connect to the standby of "${pair.name}" (does erp_migrator own the database?); it was not opened`,
           );
         }
       }
@@ -911,7 +980,7 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
     lines.push(`  ${i + 1}. ${id}${done}: ${each[id]}`);
   });
   if (driver && targets.length === 0) {
-    lines.push(`  hosting driver: ${String(driver).slice(0, 20)} (no hosting target)`);
+    lines.push('  hosting driver: none used (no hosting target)');
   }
   if (mode === 'disaster') {
     lines.push(
@@ -979,6 +1048,12 @@ export function reportOf(state) {
   for (const name of state.names) {
     const seeds = preflightStage?.result?.[name]?.seeds;
     if (seeds) lines.push(`  ${describeSeeds(name, seeds)}`);
+    const uncopied = preflightStage?.result?.[name]?.uncopied;
+    if (uncopied?.length > 0) {
+      lines.push(
+        `  The standby of "${name}" did not copy these tables, so their rows are missing there: ${uncopied.join(', ')}.`,
+      );
+    }
   }
   const hosting = state.stages.find((s) => s.id === 'hosting');
   for (const [target, r] of Object.entries(hosting?.result ?? {})) {
@@ -1099,6 +1174,8 @@ export async function runSwitch(options = {}) {
     }
     const config = loadStandbyConfig(env);
     statePath = resolve(cwd, args.state ?? DEFAULT_STATE_FILE);
+    // Before any message repeats a name.
+    if (args.names) selectPairs(config, args.names);
     if (args.resume) {
       state = readState(statePath, mode);
       if (args.names && !sameSet(args.names, state.names)) {
@@ -1214,7 +1291,7 @@ export async function runSwitch(options = {}) {
     if (!args.confirm || !sameSet(args.confirm, names)) {
       say(
         args.confirm
-          ? `standby:switch: --confirm names ${args.confirm.join(', ') || 'nothing'}, not the pairs of this switch (${names.join(', ')}); nothing was changed`
+          ? `standby:switch: --confirm does not name the pairs of this switch (${names.join(', ')}); nothing was changed`
           : `standby:switch: nothing was changed; run again with --confirm ${names.join(',')} to switch`,
       );
       return 1;

@@ -47,9 +47,19 @@ export async function fenceDatabase(tx, label) {
   if (open.length > 0) {
     throw new StandbyError(
       'FENCE',
-      `the fence of ${label} leaves ${open.join(', ')} able to connect (through a membership or as a superuser)`,
+      `the fence of ${label} leaves ${open.join(', ')} able to connect (through a membership, as a superuser, or because erp_migrator does not own the database)`,
     );
   }
+}
+
+/**
+ * Takes `EXECUTE` on `standby.beat()` from erp_replicator on a standby (`tx` as erp_migrator);
+ * `standby:init` grants it on the primary. A watcher that still beats here, with the variables of
+ * before a switch, would raise the heartbeat of the standby itself: a copy that stands still would
+ * look current, and the final beat of a planned switch would seem to have arrived before it did.
+ */
+export async function stopBeats(tx) {
+  await tx`revoke execute on function standby.beat() from erp_replicator`;
 }
 
 /** The application roles that may connect to the database of `sql`. */

@@ -9,7 +9,10 @@
 // Vercel driver's errors against the stand-in, its command-line fallback, the drivers manual and
 // local, the refusal of a missing SWITCH_ value), TS7AS09 standby:cleanup, TS7AS04b the look of
 // standby:migrate at its standbys and the failures of its seed steps, TS7AS11a a fence that a server
-// refused and the look at the function region before a planned switch.
+// refused and the look at the function region before a planned switch, TS7AS11b the table of every command
+// at the end (rehearse:standby and pnpm seed included), run as the command line runs it, with everything
+// it prints on either stream searched, also for the start of the marker. The same commands on a real
+// pair are in no-leak.slow.test.ts.
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,17 +21,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
+import { parseRehearseArgs } from '../../rehearse/standby.mjs';
+import { runSeed } from '../../seed/index.mjs';
 import { runCleanup, standbyCleanup } from '../cleanup.mjs';
 import { loadStandbyConfig } from '../config.mjs';
 import { readTargets } from '../hosting.mjs';
 import { standbyMigrate } from '../migrate.mjs';
 import { runCheck } from '../roles.mjs';
-import { cleanError, StandbyConfigError, StandbyError, standbyCleaner } from '../secrets.mjs';
+import {
+  cleanError,
+  errorText,
+  StandbyConfigError,
+  StandbyError,
+  standbyCleaner,
+  withoutSecrets,
+} from '../secrets.mjs';
 import { runInit } from '../setup.mjs';
 import { runStatus } from '../status.mjs';
 import { DEFAULT_STATE_FILE, runSwitch } from '../switch.mjs';
 import { runResume, runWatch, standbyWatch } from '../watch.mjs';
 import { type FakeVercel, startFakeVercel } from './fake-vercel.ts';
+import { captureOutput } from './support.ts';
 
 const hex = randomBytes(8).toString('hex');
 /** The marker as a password: with characters that a URL must percent-encode. */
@@ -39,6 +52,8 @@ const forms = [
   MARKER,
   ENCODED,
   `Mk${hex}`,
+  // The start alone: what a message shows that cuts a value short.
+  `Mk${hex.slice(0, 6)}`,
   HEARTBEAT_TOKEN,
   `beats.example.test/ping/${HEARTBEAT_TOKEN}`,
 ];
@@ -780,5 +795,147 @@ describe('no secret in the output of standby:cleanup (KSB5)', () => {
     expect(caught).toBeInstanceOf(StandbyError);
     assertClean((caught as Error).message, 'the message');
     assertClean(String((caught as Error).stack), 'the stack');
+  });
+});
+
+// TS7AS11b: every command as its command line runs it (no `log` is passed), so what it prints by itself
+// on stdout or stderr counts too. Each gets the marker where an operator could paste it by mistake.
+describe('no secret in anything any command prints (KSB5)', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'standby-every-leak-'));
+  afterAll(() => rmSync(cwd, { recursive: true, force: true }));
+  const source = (db: string) => url('erp_replicator', 1, db);
+  const e = env({
+    STANDBY_SOURCE_URLS: `platform=${source('p')},main=${source('m')},b=${source('b')}`,
+  });
+  const all = 'platform,main,b';
+  const pasted = url('erp_replicator', 2, 'st');
+  const seedEnv = (overrides: Record<string, string | undefined> = {}) => {
+    const out: Record<string, string | undefined> = {};
+    for (const role of ['MIGRATOR', 'ADMIN', 'CLIENT']) {
+      for (const db of ['PLATFORM', 'TENANT']) {
+        out[`${role}_${db}_DATABASE_URL`] = url(`erp_${role.toLowerCase()}`, 1, 'erp');
+      }
+    }
+    return { ...out, ...overrides };
+  };
+  const seed = (argv: string[], overrides?: Record<string, string | undefined>) =>
+    runSeed({
+      argv,
+      env: seedEnv(overrides),
+      seed: async () => {
+        throw new Error('the seed may not start');
+      },
+    });
+  const switched = (...argv: string[]) => runSwitch({ argv, env: e, cwd, root: cwd });
+
+  const commands: [string, (argv: string[]) => unknown, string[][]][] = [
+    ['standby:check', (argv) => runCheck({ argv, env: e }), [[]]],
+    ['standby:init', (argv) => runInit({ argv, env: e }), [[], ['--rebuild'], ['--names', MARKER]]],
+    [
+      'standby:migrate',
+      (argv) => standbyMigrate({ argv, env: e }),
+      [[], ['--target', MARKER], ['--extra', pasted]],
+    ],
+    [
+      'standby:status',
+      (argv) => runStatus({ argv, env: e }),
+      [[], ['--json'], ['--names', MARKER]],
+    ],
+    [
+      'standby:watch',
+      (argv) => runWatch({ argv, env: e }),
+      [['--once'], ['--once', '--interval', MARKER]],
+    ],
+    ['standby:resume', (argv) => runResume({ argv, env: e }), [[], ['--names', `main,${MARKER}`]]],
+    [
+      'standby:switch',
+      (argv) => switched(...argv),
+      [
+        ['--disaster'],
+        ['--planned'],
+        ['--disaster', '--confirm', all],
+        ['--planned', '--confirm', all],
+        ['--planned', '--confirm', MARKER],
+        ['--disaster', '--names', MARKER, '--confirm', MARKER],
+        ['--disaster', '--driver', MARKER],
+        ['--disaster', '--resume', '--state', pasted],
+      ],
+    ],
+    [
+      'standby:cleanup',
+      (argv) => runCleanup({ argv, env: e }),
+      [
+        ['--old-primary', 'main'],
+        ['--old-primary', pasted],
+      ],
+    ],
+    ['rehearse:standby', (argv) => parseRehearseArgs(argv), []],
+  ];
+  /** What an option error shows of an argument is its name at most, for every command that has one. */
+  const mistakes = [[`--pw=${MARKER}`], [`--pw${MARKER}`], [MARKER], [pasted], ['--x', MARKER]];
+
+  for (const [name, run, argvs] of commands) {
+    it(name, async () => {
+      const cases = name === 'standby:migrate' ? argvs : [...argvs, ...mistakes];
+      for (const argv of cases) {
+        const r = await captureOutput(() => run(argv));
+        expect(r.text.trim(), argv.length > 0 ? 'an error or usage' : name).not.toBe('');
+        expect(r.value, r.text).not.toBe(0);
+        assertClean(r.text, r.text);
+      }
+      expect(existsSync(join(cwd, DEFAULT_STATE_FILE))).toBe(false);
+    });
+  }
+
+  it('pnpm seed --urls-from-env refuses a missing URL, one elsewhere, and --target beside it', async () => {
+    const elsewhere = `postgres://erp_admin:${ENCODED}@db.example.test/erp`;
+    for (const [argv, overrides, why] of [
+      [[], { ADMIN_PLATFORM_DATABASE_URL: undefined }, /ADMIN_PLATFORM_DATABASE_URL/],
+      [
+        [],
+        { ADMIN_TENANT_DATABASE_URL: elsewhere },
+        /ADMIN_TENANT.* does not point at this machine/,
+      ],
+      [[], { TENANT_DATABASE_URL_B: `x ${ENCODED}` }, /TENANT_DATABASE_URL_B is not a URL/],
+      [['--target', 'e2e'], {}, /do not go together/],
+      [['--target', MARKER], {}, /do not go together/],
+      [['--storage', MARKER], {}, /--storage takes 1 or 2/],
+      [[], {}, /the seed may not start/],
+    ] as const) {
+      const r = await captureOutput(() => seed(['--urls-from-env', ...argv], overrides));
+      expect(r.value).toBe(1);
+      expect(r.text).toMatch(why);
+      assertClean(r.text, r.text);
+    }
+  });
+
+  it('an unexpected error is printed without the URL Node adds to it, its causes included', () => {
+    let invalid: unknown;
+    try {
+      new URL(`postgres://u:${MARKER}@[bad/x`);
+    } catch (error) {
+      invalid = error;
+    }
+    expect((invalid as { input?: string }).input).toContain(MARKER);
+    const text = errorText(new Error('outer', { cause: invalid }), standbyCleaner(e));
+    expect(text).toMatch(/outer[\s\S]*cause: TypeError: Invalid URL[\s\S]*input: <url>/);
+    assertClean(text, text);
+  });
+});
+
+describe('where the replicator credential never goes', () => {
+  it('no build gets the secrets of a switch', () => {
+    expect(withoutSecrets({ ...env(), PATH: '/bin' })).toEqual({ PATH: '/bin' });
+  });
+
+  it("the watcher's image holds no setting of the build machine", () => {
+    const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const dockerfile = read('Dockerfile');
+    expect(dockerfile).not.toMatch(/^\s*(ENV|ARG)\b/m);
+    assertClean(dockerfile, 'the Dockerfile');
+    const ignored = read('Dockerfile.dockerignore').split('\n');
+    for (const name of ['**/.env', '**/.env.*', '.tmp', '.git', '**/standby-switch*.json*']) {
+      expect(ignored, name).toContain(name);
+    }
   });
 });

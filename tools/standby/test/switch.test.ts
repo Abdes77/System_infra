@@ -635,6 +635,18 @@ describe('the report and the sequences', () => {
     expect(kpiRow(gone, other, '2026-12-18', 'TS7AS11a')).toMatch(/unfenced: main \|$/);
   });
 
+  it('names the tables a disaster switch opened without their rows', () => {
+    const uncopied = { main: { dataUpTo: null, uncopied: ['tenant.late', 'tenant.later'] } };
+    const { lines } = reportOf({
+      ...state,
+      mode: 'disaster',
+      stages: [{ id: 'preflight', ms: 1, result: uncopied }, ...state.stages.slice(1)],
+    } as never);
+    expect(lines.join('\n')).toMatch(
+      /standby of "main" did not copy these tables, .*: tenant\.late, tenant\.later\./,
+    );
+  });
+
   it('names an old primary that did not answer the opening, and an unfinished migration run', () => {
     const withStages = (preflight: object, open: object) =>
       reportOf({

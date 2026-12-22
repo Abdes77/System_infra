@@ -27,6 +27,7 @@ import {
   targetFromArgs,
 } from '../../packages/db/src/env.ts';
 import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
+import { errorText, standbyCleaner } from '../standby/secrets.mjs';
 
 const DOMAIN = 'localhost';
 // The domain the workspaces live under, from the caller's TENANT_DOMAIN (host part, no port);
@@ -80,13 +81,15 @@ export function localUrlsProblem(env) {
   }
   for (const [name, value] of Object.entries(env)) {
     if (!name.includes('DATABASE_URL') || !value) continue;
-    let host;
+    let hosts;
     try {
-      host = new URL(value).hostname;
+      const url = new URL(value);
+      // The driver connects to a `host` of the query instead of the URL's own.
+      hosts = [url.hostname, ...url.searchParams.getAll('host')];
     } catch {
       return `${name} is not a URL`;
     }
-    if (!LOCAL_HOSTS.has(host)) return `${name} does not point at this machine`;
+    if (!hosts.every((h) => LOCAL_HOSTS.has(h))) return `${name} does not point at this machine`;
   }
   return null;
 }
@@ -173,20 +176,46 @@ export function valueFor(field, type, i, ctx) {
   }
 }
 
-async function main() {
-  const argv = process.argv.slice(2);
-  const storage = storageFromArgs(argv);
-  if (argv.includes('--urls-from-env')) {
-    if (targetFromArgs(argv) !== undefined) {
+/** A command line or environment the seed refuses, before it opens a connection. */
+class SeedRefusal extends Error {}
+
+/** What the command line asks for: `{ storage, target }`, `target` undefined with `--urls-from-env`. */
+function optionsOf(argv, env) {
+  try {
+    const storage = storageFromArgs(argv);
+    const target = targetFromArgs(argv);
+    if (!argv.includes('--urls-from-env')) {
+      commandEnv(target ?? 'dev'); // refuses an unknown target
+      return { storage, target: target ?? 'dev' };
+    }
+    if (target !== undefined) {
       throw new Error('seed: --urls-from-env and --target do not go together');
     }
-    const problem = localUrlsProblem(process.env);
+    const problem = localUrlsProblem(env);
     if (problem) throw new Error(`seed: --urls-from-env: ${problem}`);
-  } else {
-    const target = targetFromArgs(argv) ?? 'dev';
-    commandEnv(target); // refuses an unknown target
-    Object.assign(process.env, localDbEnv(target));
+    return { storage };
+  } catch (e) {
+    throw new SeedRefusal(e.message);
   }
+}
+
+/**
+ * `pnpm seed` as a function: 0 when seeded, 1 when refused or failed. What it prints of an error
+ * holds no URL or password of `env` (KSB5). `seed` is replaced in tests.
+ */
+export async function runSeed({ argv = [], env = process.env, log = console.error, seed = main }) {
+  const clean = standbyCleaner(env);
+  try {
+    await seed(optionsOf(argv, env));
+    return 0;
+  } catch (e) {
+    log(e instanceof SeedRefusal ? clean(e.message) : errorText(e, clean));
+    return 1;
+  }
+}
+
+async function main({ storage, target }) {
+  if (target !== undefined) Object.assign(process.env, localDbEnv(target));
   process.env.APP_DOMAIN = `${DOMAIN}:${PORT}`;
   process.env.APP_ENV ??= 'development';
   process.env.ADMIN_AUTH_SECRET ||= LOCAL_ADMIN_AUTH_SECRET;
@@ -478,10 +507,5 @@ async function main() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main()
-    .then(() => process.exit(0))
-    .catch((e) => {
-      console.error(e);
-      process.exit(1);
-    });
+  process.exit(await runSeed({ argv: process.argv.slice(2) }));
 }

@@ -38,6 +38,7 @@ import { loadStandbyConfig } from '../standby/config.mjs';
 import { readTargets } from '../standby/hosting.mjs';
 import { standbyMigrate } from '../standby/migrate.mjs';
 import { envOf, startPair, stopAll, waitFor } from '../standby/pg-local.mjs';
+import { errorText, shownArg, standbyCleaner } from '../standby/secrets.mjs';
 import { standbyInit } from '../standby/setup.mjs';
 import { standbyStatus } from '../standby/status.mjs';
 import {
@@ -89,7 +90,7 @@ const seconds = (ms) => Math.round(ms / 100) / 10;
 
 /** `{ log, gate }` of the command line, or undefined after printing the usage. */
 export function parseRehearseArgs(argv, log = console.error) {
-  if (!checkOptions(argv, ['--log', '--gate'], USAGE, log)) return undefined;
+  if (!checkOptions(argv.map(shownArg), ['--log', '--gate'], USAGE, log)) return undefined;
   return { log: argv.includes('--log'), gate: argv.includes('--gate') };
 }
 
@@ -336,8 +337,11 @@ export function exitCodeOf({ failed, entries, argv }) {
 
 // ---------- the run ----------
 
+/** Cleans every line and reading of the run; the clusters' passwords join it once they are known. */
+let clean = standbyCleaner();
+
 function say(line) {
-  console.log(`rehearse:standby ${line}`);
+  console.log(clean(`rehearse:standby ${line}`));
 }
 
 function check(name, ok, detail = '') {
@@ -371,7 +375,7 @@ function runSeed(env) {
   });
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n');
   if (r.status !== 0) {
-    for (const line of out.slice(-20)) console.error(`  seed: ${line}`);
+    for (const line of out.slice(-20)) console.error(clean(`  seed: ${line}`));
   }
   return { ok: r.status === 0, lines: out.length };
 }
@@ -439,6 +443,12 @@ async function run(ctx) {
   const pair = await startPair();
   ctx.pair = pair;
   const { a, b } = pair;
+  clean = standbyCleaner({
+    ...process.env,
+    STANDBY_PAIR_URLS: ['migrator', 'client', 'admin', 'dispatch', 'replicator']
+      .flatMap((role) => [`a=${a.url('erp', role)}`, `b=${b.url('erp', role)}`])
+      .join(','),
+  });
   check('two private clusters started and migrated', true, `${seconds(Date.now() - t)} s`);
   const forward = { ...base, ...pair.primaryEnv, ...standbyVarsOf(a, b) };
   const migrateLines = [];
@@ -733,12 +743,12 @@ async function main(argv) {
     await run(ctx);
   } catch (e) {
     failure = e;
-    console.error(e);
+    console.error(errorText(e, clean));
   }
   try {
     await cleanUp(ctx);
   } catch (e) {
-    console.error(`rehearse:standby the clean-up failed: ${e.message}`);
+    console.error(clean(`rehearse:standby the clean-up failed: ${e.message}`));
     failure ??= e;
   }
   const total = seconds(Date.now() - started);
@@ -746,7 +756,8 @@ async function main(argv) {
   const date = new Date().toISOString().slice(0, 10);
   const tag = stepTag(root);
   for (const id of KSB_IDS) {
-    const reading = ctx.readings[id] ?? notMeasured(failure?.message ?? 'the run ended early');
+    const reading =
+      ctx.readings[id] ?? notMeasured(clean(failure?.message ?? 'the run ended early'));
     say(
       `${id} ${reading.value ?? 'none'}: ${reading.pass ? 'target met' : `target missed (${reading.reasons.join('; ')})`}; ${reading.text}`,
     );

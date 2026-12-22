@@ -84,9 +84,9 @@ export async function assertPublishable(primary) {
 }
 
 /**
- * Makes the publication on the primary or completes it: every table of `standbyTables` listed,
- * `publish_via_partition_root = true`. Returns the tables it added (all of them when it made the
- * publication). The caller has checked `assertPublishable`.
+ * Makes the publication on the primary or completes it: the tables of `standbyTables` and no other
+ * (one skipped since is taken out), `publish_via_partition_root = true`. Returns the tables it added
+ * (all of them when it made the publication). The caller has checked `assertPublishable`.
  */
 export async function ensurePublication(primary) {
   const tables = await standbyTables(primary);
@@ -104,6 +104,14 @@ export async function ensurePublication(primary) {
   if (!viaRoot) {
     await primary.unsafe(
       `alter publication ${quoteIdent(PUBLICATION)} set (publish_via_partition_root = true)`,
+    );
+  }
+  const wanted = new Set(tables);
+  const surplus = (await publishedTables(primary)).filter((t) => !wanted.has(t));
+  if (surplus.length > 0) {
+    const idents = await identsOf(primary, surplus);
+    await primary.unsafe(
+      `alter publication ${quoteIdent(PUBLICATION)} drop table ${idents.join(', ')}`,
     );
   }
   return addMissingTables(primary, tables);
@@ -333,6 +341,23 @@ export async function assertSameDatabase(pairName, standby, replicator) {
       'GUARD',
       `the standby URL and the replicator URL of "${pairName}" do not reach the same database; ` +
         'check STANDBY_URLS and STANDBY_REPLICATOR_URLS (nothing was changed)',
+    );
+  }
+}
+
+/**
+ * Refuses unless `source` (the pair's entry of STANDBY_SOURCE_URLS, erp_replicator) reaches the
+ * database of `primary` (erp_migrator): a beat, a look-up or a slot of another database would be taken
+ * for the primary's.
+ */
+export async function assertSourceIsPrimary(pairName, primary, source) {
+  try {
+    await assertSameDatabase(pairName, primary, source);
+  } catch (e) {
+    if (!(e instanceof StandbyError)) throw e;
+    throw new StandbyError(
+      'GUARD',
+      `the entry "${pairName}" of STANDBY_SOURCE_URLS does not reach the primary's database`,
     );
   }
 }

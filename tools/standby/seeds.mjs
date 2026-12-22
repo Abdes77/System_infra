@@ -5,8 +5,8 @@
 // standbys and that of the primaries the standby's own inserts are deleted. `openSeeds(pairs)`
 // looks at every pair and gives `standbyMigrate` the steps:
 //   - the look: a pair is either this pair's streaming standby, or a standby before its first
-//     `standby:init` (role `none`, no subscription), which is migrated and never touched here; any
-//     other database is refused before anything is changed;
+//     `standby:init` (role `none`, no subscription, no tenant), which is migrated and never touched
+//     here; any other database is refused before anything is changed;
 //   - `mark()`: the comment on the subscription, as its owner erp_replicator, holds
 //     `{ phase: 'migrating', boundary }`, `boundary` = a transaction id of the standby before the
 //     migration. A run that stopped or was killed leaves its mark, and the next run finishes it;
@@ -22,9 +22,11 @@ import { requireSource } from './config.mjs';
 import { waitFor } from './pg-local.mjs';
 import { closeDb, connectDb } from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
+import { tenantTablesWithRows } from './setup.mjs';
 import { standbyStatus } from './status.mjs';
 import {
   assertSameDatabase,
+  assertSourceIsPrimary,
   quoteIdent,
   quoteLiteral,
   subscriptionExists,
@@ -493,24 +495,10 @@ async function purgeOnce(tx, source, { pair, files, settleMs }) {
   return deleted;
 }
 
-/** Refuses a STANDBY_SOURCE_URLS that is not the primary: every row would look absent there. */
-async function assertSourceIsPrimary(pair, source) {
-  await withDb(pair.primaryUrl, async (primary) => {
-    try {
-      await assertSameDatabase(pair.name, primary, source);
-    } catch (e) {
-      if (!(e instanceof StandbyError)) throw e;
-      throw refuse(
-        'GUARD',
-        `the entry "${pair.name}" of STANDBY_SOURCE_URLS does not reach the primary's database`,
-      );
-    }
-  });
-}
-
 async function purgePair(sql, pair, sourceUrl, options) {
   return withDb(sourceUrl, async (source) => {
-    await assertSourceIsPrimary(pair, source);
+    // On another database every row would look absent.
+    await withDb(pair.primaryUrl, (primary) => assertSourceIsPrimary(pair.name, primary, source));
     // Read committed on both sides: each look-up sees every row the primary has at that moment.
     const attempt = () =>
       source.begin('isolation level read committed read only', async (reader) => {
@@ -557,6 +545,23 @@ async function advanceSequences(pair, replicator) {
 
 // ---------- the steps of standby:migrate ----------
 
+/**
+ * Refuses a database of role `none` that holds tenants: a live one behind a wrong address, which no
+ * migration may reach by this way, or a restored copy; `standby:init` refuses it as well.
+ */
+async function assertNoTenants(sql) {
+  const withRows = await sql.begin('read only', async (tx) => {
+    await tx`set local row_security = off`;
+    return tenantTablesWithRows(tx);
+  });
+  if (withRows.length === 0) return;
+  throw refuse(
+    'GUARD',
+    `it holds data (rows in ${withRows.slice(0, 5).join(', ')}) and was never set up as a standby, so it ` +
+      'looks like a live database; check STANDBY_URLS (nothing was changed)',
+  );
+}
+
 /** Looks at the standby of `pair`; for a set-up pair the run keeps the connection and its lock. */
 async function look(pair) {
   const sql = connectDb(pair.replicatorUrl, APP);
@@ -570,6 +575,7 @@ async function look(pair) {
       });
     });
     if (kind === 'not-set-up') {
+      await assertNoTenants(sql);
       await closeDb(sql);
       return null;
     }

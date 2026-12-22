@@ -14,22 +14,24 @@
 //      erp_migrator, erp_replicator and erp_backup; no application role may connect after it), and
 //      every published table truncated (migrations seed some rows, which would collide with the copy);
 //      then the application connections still open there are ended, and with any ended the
-//      transaction runs again (what such a connection wrote after the first truncate goes too);
+//      transaction runs again (what such a connection wrote after the first truncate goes too); in it
+//      erp_replicator also loses `EXECUTE` on standby.beat() there (`stopBeats`);
 //   6. on the primary: role `primary`, `grant execute on function standby.beat() to erp_replicator`;
 //   7. the publication `erp_standby` made or completed on the primary as erp_migrator;
 //   8. parts mirrored; the subscription `erp_standby_<name>` made on the standby as erp_replicator
 //      (`copy_data`, `run_as_owner`, `disable_on_error`, its own slot name, connection
-//      STANDBY_SOURCE_URLS[name]); then a wait, printing progress, until every table is copied
+//      STANDBY_SOURCE_URLS[name]), enabled once its slot is seen in the primary's database; then a
+//      wait, printing progress, until every table is copied
 //      (`pg_subscription_rel.srsubstate = 'r'`); then the sequences (`syncSequences`).
 // Every message goes through the cleaner of the standby's environment (KSB5).
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkOptions } from '../backup/args.mjs';
 import { loadStandbyConfig, requireSource, StandbyConfigError } from './config.mjs';
-import { endApplicationBackends, fenceDatabase } from './fence.mjs';
+import { endApplicationBackends, fenceDatabase, stopBeats } from './fence.mjs';
 import { waitFor } from './pg-local.mjs';
 import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mjs';
-import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
+import { cleanError, StandbyError, shownArg, standbyCleaner } from './secrets.mjs';
 import {
   assertPublishable,
   assertSameDatabase,
@@ -58,7 +60,7 @@ export function selectPairs(config, names) {
   for (const name of names) {
     if (!known.has(name)) {
       throw new StandbyConfigError(
-        `--names names "${String(name).slice(0, 40)}", which is not a pair (the pairs are ${[...known].join(', ')})`,
+        `--names holds a name that is not a pair (the pairs are ${[...known].join(', ')})`,
       );
     }
   }
@@ -100,6 +102,35 @@ async function assertMigrations(pair, primary, standby) {
 }
 
 /**
+ * The tables of `platform.tenants` and schema `tenant` that hold a row: what makes a database a live
+ * one. `tx` is a transaction as erp_replicator with `row_security = off`. Empty without the tables.
+ */
+export async function tenantTablesWithRows(tx) {
+  const tables = await tx`
+    select pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname) as ident,
+           n.nspname || '.' || c.relname as name
+      from pg_catalog.pg_class c
+      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where c.relkind in ('r', 'p') and not c.relispartition
+       and (n.nspname = 'tenant' or (n.nspname = 'platform' and c.relname = 'tenants'))
+     order by 2`;
+  const withRows = [];
+  // In batches, so one statement never names hundreds of tables.
+  for (let i = 0; i < tables.length; i += 50) {
+    const batch = tables.slice(i, i + 50);
+    const rows = await tx.unsafe(
+      batch
+        .map(
+          (t) => `select ${quoteLiteral(t.name)} as name where exists (select 1 from ${t.ident})`,
+        )
+        .join(' union all '),
+    );
+    withRows.push(...rows.map((r) => r.name));
+  }
+  return withRows;
+}
+
+/**
  * What the guard reads on the standby, as erp_replicator with row security off (an error if the
  * role cannot bypass it, never a silent zero): the role and pair of `standby.state`, whether the
  * pair's subscription exists, and the tables of `platform.tenants` and schema `tenant` that hold
@@ -109,32 +140,11 @@ export async function readGuard(replicator, pairName) {
   return replicator.begin('isolation level repeatable read read only', async (tx) => {
     await tx`set local row_security = off`;
     const [state] = await tx`select role, pair from standby.state where id = 1`;
-    const tables = await tx`
-      select pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname) as ident,
-             n.nspname || '.' || c.relname as name
-        from pg_catalog.pg_class c
-        join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-       where c.relkind in ('r', 'p') and not c.relispartition
-         and (n.nspname = 'tenant' or (n.nspname = 'platform' and c.relname = 'tenants'))
-       order by 2`;
-    const withRows = [];
-    // In batches, so one statement never names hundreds of tables.
-    for (let i = 0; i < tables.length; i += 50) {
-      const batch = tables.slice(i, i + 50);
-      const rows = await tx.unsafe(
-        batch
-          .map(
-            (t) => `select ${quoteLiteral(t.name)} as name where exists (select 1 from ${t.ident})`,
-          )
-          .join(' union all '),
-      );
-      withRows.push(...rows.map((r) => r.name));
-    }
     return {
       role: state?.role ?? 'none',
       pair: state?.pair ?? null,
       subscribed: await subscriptionExists(tx, pairName),
-      withRows,
+      withRows: await tenantTablesWithRows(tx),
     };
   });
 }
@@ -250,6 +260,7 @@ async function fenceAndEmpty(pair, standby, tables, expectedRole) {
       update standby.state set role = 'standby', pair = ${pair.name}, changed_at = now()
        where id = 1 and (role <> 'standby' or pair is distinct from ${pair.name})`;
     await fenceDatabase(tx, `the standby of "${pair.name}"`);
+    await stopBeats(tx);
     const idents = await tx`
       select pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname) as ident
         from pg_catalog.pg_class c
@@ -297,16 +308,34 @@ async function markPrimary(pair, primary) {
   });
 }
 
-async function createSubscription(pair, replicator) {
+/**
+ * Makes the subscription, first disabled: its slot, which PostgreSQL makes through the source URL,
+ * must be in the primary's database before a row is copied. Two entries of STANDBY_SOURCE_URLS that
+ * are swapped would otherwise fill a standby with another database's tenants, and nothing would say so.
+ */
+async function createSubscription(pair, primary, replicator, clean) {
   const name = subscriptionName(pair.name);
   await replicator
     .unsafe(
       `create subscription ${quoteIdent(name)} connection ${quoteLiteral(pair.sourceUrl)}
          publication ${quoteIdent('erp_standby')}
-         with (copy_data = true, run_as_owner = true, disable_on_error = true,
+         with (enabled = false, copy_data = true, run_as_owner = true, disable_on_error = true,
                slot_name = ${quoteLiteral(name)})`,
     )
     .simple();
+  const slot = await primary`
+    select 1 from pg_catalog.pg_replication_slots
+     where slot_name = ${name} and database = pg_catalog.current_database()`;
+  if (slot.length === 0) {
+    await dropSubscription(pair, replicator, () => {}, clean);
+    throw new StandbyError(
+      'GUARD',
+      `the entry "${pair.name}" of STANDBY_SOURCE_URLS does not reach the primary's database, so nothing ` +
+        'was copied; correct it, then run pnpm standby:init --names ' +
+        `${pair.name} --rebuild (the standby is fenced and empty)`,
+    );
+  }
+  await replicator.unsafe(`alter subscription ${quoteIdent(name)} enable`).simple();
 }
 
 /**
@@ -409,7 +438,7 @@ async function initPair(pair, { rebuild, log, timeoutMs, clean }) {
           `drop it there with pg_drop_replication_slot('${slot}'), then run init again`,
       );
     }
-    await createSubscription(pair, replicator);
+    await createSubscription(pair, primary, replicator, clean);
     log(`standby:init ${pair.name}: subscription ${slot} created, copying`);
     await waitUntilCopied(pair, replicator, { log, timeoutMs });
     const sequences = await syncSequences(primary, replicator);
@@ -489,7 +518,7 @@ export function parseInitArgs(argv, log = console.error) {
       flags.push(arg);
     }
   }
-  if (!checkOptions(flags, ['--rebuild'], INIT_USAGE, log)) return undefined;
+  if (!checkOptions(flags.map(shownArg), ['--rebuild'], INIT_USAGE, log)) return undefined;
   return { names, rebuild: flags.includes('--rebuild') };
 }
 

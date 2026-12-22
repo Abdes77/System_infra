@@ -28,7 +28,7 @@ export function parseAfterSwitch(text) {
       if (!SCRIPT.test(script)) {
         throw new StandbyError(
           'AFTER',
-          `STANDBY_AFTER_SWITCH names "${script.slice(0, 40)}", which is not a package script name`,
+          'STANDBY_AFTER_SWITCH has an entry that is not a package script name',
         );
       }
       return { entry, script, args };

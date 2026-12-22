@@ -8,6 +8,8 @@
 #
 # Build from a fresh clone, at the repository root:
 #   docker build -f tools/standby/Dockerfile -t erp-standby-watch .
+# tools/standby/Dockerfile.dockerignore keeps settings files out of the image; every secret comes from
+# the environment of the running container.
 FROM node:22-bookworm-slim
 
 # pnpm in the version of the packageManager field of package.json.

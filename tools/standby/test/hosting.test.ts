@@ -205,6 +205,20 @@ describe('targets.json', () => {
     }
   });
 
+  it('gives a hosting project no connection of a role the fence lets in', () => {
+    for (const role of ['erp_replicator', 'erp_migrator', 'erp_backup']) {
+      const wrong = env({ SWITCH_ADMIN_TENANT_DATABASE_URL_B: url(role, 3, 'sb') });
+      let message = '';
+      try {
+        prepareHosting(readTargets(), wrong);
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message).toMatch(`SWITCH_ADMIN_TENANT_DATABASE_URL_B connects as ${role}`);
+      assertNoValue(message, role);
+    }
+  });
+
   it('expands the wildcard to the tenant databases and <domain> to APP_DOMAIN', () => {
     const { targets, region } = prepareHosting(readTargets(), env());
     expect(region).toBe('lhr1');
@@ -400,6 +414,7 @@ describe('the driver vercel against the stand-in', () => {
     for (const c of cmd.ran.filter((x) => x.args[0] === 'dlx')) {
       expect(c.cwd).toBe(checkout);
       expect(c.env?.VERCEL_PROJECT_ID).toBe('prj_admin');
+      expect(JSON.stringify(c.env)).not.toMatch(/postgres:|_URLS|VERCEL_TOKEN/);
       expect(c.env?.VERCEL_ORG_ID).toBe('team_test');
     }
     expect(existsSync(String(checkout))).toBe(false);
