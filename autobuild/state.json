@@ -4,20 +4,18 @@
   "started_at": "2026-12-22T04:30:45Z",
   "runner": "01Mqro96gx4iy36NNcdA9h5s",
   "lean": true,
-  "current": {
-    "id": "T14KS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "87d27f804310102aebdd409fa13b7fb09f9d562f",
-    "issued": false,
-    "issued_at": "2026-12-22T04:30:49Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T14KS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/t14k-checks.mjs beside packages/db packages/server-admin/test/export-delete packages/server-admin/test/restore"
+      ],
+      "done_at": "2026-12-22T07:35:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T14KS02": {
       "status": "todo",
