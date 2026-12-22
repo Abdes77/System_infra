@@ -4417,11 +4417,12 @@ start-up check, no migration).
 | KAD14: operations with a build, an answer and an error fixture, each naming page and day | 100 % | 28 of 28 | target met |
 | Requests that hold a credential value, a plain e-mail or a plain phone number | 0 | 0 | target met |
 | Creations without an explicit status; part answers read as success | 0 | 0 | target met |
-| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB gzip; end: measured by the gate, row of 2026-12-22 in docs/KPI_LOG.md | see that row |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB gzip; end: navigation p95 63 ms, shell 319.71 kB gzip | missed as worded: the shell is 2.46 kB larger, not through this package; the limits (150 ms, 350 kB) are met |
 | K1, K2 | not moved (no table, procedure or job) | not run, main's reading stands | - |
 
 No app or package imports `@erp/ads-wire-tiktok`, so a difference in K6 from the start is the machine's or
-main's, not this package's.
+main's, not this package's: main, merged before this step, had its own last reading at 319.67 kB (row `TADN` of
+docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it `S081`, its default.
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.

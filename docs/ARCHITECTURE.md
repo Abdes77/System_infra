@@ -7576,7 +7576,10 @@ page, day and open points of each member. Nothing imports the package yet.
 - The lead notification is verified by the header **`X-Open-Signature`** alone (HMAC-SHA256 of the raw body,
   lower-case hex). The other header TikTok's pages name, `Tiktok-Signature`, is not read.
 - **`setBudget` for an ad group never answers success**: TikTok's answer names no ad group. Read the value back with
-  `getObject`. Everywhere else an `unknown` outcome is read back too before anything is sent again.
+  `getObject`. After any other change with the outcome `unknown`, look before anything is sent again (`getObject`,
+  `findByMarker`, `manager.findAccounts`; for a transfer the balance and TikTok's transaction list), with two
+  exceptions: send a **stop** again at once, for it does no harm twice, and `sendResults` cannot be read back (TikTok
+  drops a repeated event within 48 hours).
 - **`wire.maxResults` is 650**: the gate takes a body of 262,144 bytes, and `test/max-results.test.ts` measures it.
 
 **Absent.** `submitReport`, `pollReport`, `downloadReport`, `readSearchTerms`, `createKeywords`,

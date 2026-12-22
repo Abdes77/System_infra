@@ -1136,6 +1136,8 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, createAd: the longest ad text the Smart+ path takes, and whether `/smart_plus/ad/create/` shares the limit of 150 a minute of `/ad/create/`.
 - TADT-5, createAd: how long a call-to-action portfolio stays valid and whether one made for a goal and language works for other ads (for TADT2).
 - TADT-5, leadHook: whether the app may be subscribed to several advertising accounts with one address.
+- TADT-5, setBudget: what the path for campaigns answers when the budget was not changed, and whether it then states the old amount.
+- TADT-5, setEndDay: whether an answer still states an end when the schedule type is `SCHEDULE_FROM_NOW`, where the end has no effect.
 
 ## Part 40: switching in (imports)
 
