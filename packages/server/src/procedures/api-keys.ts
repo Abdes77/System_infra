@@ -3,9 +3,10 @@
 // handler runs; every handler needs a member's session, so a key's context is refused.
 //
 // `create` and `rename` are refused with `FORBIDDEN` in a support session (a key outlives the
-// support hour) and in a preview (its policy is the draft's), then for a sign-in older than 15
-// minutes. `../api-keys/store.ts` judges the caller's rights again inside the write of `create`.
-// `list` and `revoke` answer in every payment stage and without the feature `api.keys`.
+// support hour) and in a preview (nothing lasting is made from one, `previewAsked`), then for a
+// sign-in older than 15 minutes. `../api-keys/store.ts` judges the caller's rights again inside the
+// write of `create`. `list` and `revoke` answer in every payment stage and without the feature
+// `api.keys`.
 import { API_KEY_NAME_MAX, API_KEY_USAGE_DAYS } from '@erp/api-contract';
 import { fairUseOf } from '@erp/config';
 import { type ApiKeyHour, platformApi, ValidationError } from '@erp/db';
