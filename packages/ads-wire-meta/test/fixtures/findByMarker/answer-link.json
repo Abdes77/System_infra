@@ -1,0 +1,79 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/adgroup",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An ad whose name was changed by hand is still found by the marker in its landing address.",
+  "input": {
+    "kind": "ad",
+    "parentId": "5001",
+    "marker": "k3x9m2p7q4wd",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "6001",
+          "name": "Renamed",
+          "adset_id": "5001",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE",
+          "creative": {
+            "id": "7001",
+            "object_story_spec": {
+              "page_id": "3001",
+              "link_data": {
+                "link": "https://example.com/?utm_source=meta&utm_content=k3x9m2p7q4wd"
+              }
+            }
+          }
+        },
+        {
+          "id": "6002",
+          "name": "Another",
+          "adset_id": "5001",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE",
+          "creative": {
+            "id": "7002",
+            "object_story_spec": {
+              "page_id": "3001",
+              "link_data": {
+                "link": "https://example.com/?utm_source=meta&utm_content=a1b2c3d4e5f6"
+              }
+            }
+          }
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "ad",
+        "id": "6001",
+        "parentId": "5001",
+        "name": "Renamed",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": "https://example.com/?utm_source=meta&utm_content=k3x9m2p7q4wd"
+      }
+    ],
+    "nextCursor": null
+  }
+}

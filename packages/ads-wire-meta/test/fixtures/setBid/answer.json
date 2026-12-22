@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page lists success as the only member of the answer and shows no example of a change. The answer has no id: ours is the one we asked for.",
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "value": {
+    "id": "4001"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-search",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Interests know no country. Without locale the names come in the default en_US.",
+  "input": {
+    "query": "baseball",
+    "kind": "interest",
+    "country": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/search?type=adinterest&q=baseball&limit=25&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
