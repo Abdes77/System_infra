@@ -1,0 +1,505 @@
+{
+  "version": 1,
+  "project": "erp-final-T14N",
+  "branch": "claude/final-build-t14n",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro97oQHaTwvWVi2EaHaQ",
+  "requirements": {
+    "Q14.50": "perFieldId may be a legalEntity field; tokens {ENTITY}, {FY}, {FYY} with their schema rules, the period FY<label>, the entity's local day, the entity read inside the save; older patterns behave as before; records.md 3.1 and 3.2 with a record line",
+    "Q14.51": "A stored number never changes; a changed code applies to later numbers; 50 parallel creates in one scope give 50 consecutive numbers; a refused save gives its number back",
+    "Q14.52": "money.entities.update refuses a change of fiscalYearStartMonth while a scope FY...|<entity id> exists",
+    "Q14.53": "numbering.ts with listCounters and raiseCounter, money.numbering.list and money.numbering.setNext, feature key money.numbering in no plan; raising inserts a missing row and never lowers one",
+    "Q14.54": "The Numbering page and the pattern editor's tokens are deferred to autobuild/UI_DEFERRED.md; acceptance checks that the rows are there",
+    "Q14.55": "K1 cases 12 and 13, K2 cases 6 and 7; reviewer item 9 examined by an agent that did not see the work",
+    "Q14.56": "docs/ARCHITECTURE.md (numbering per entity in the section of T14E), docs/contracts/records.md as changed, docs/HOWTO.md (three tokens), docs/BUILD_REPORT.md; docs/HUMAN_TODO.md already names the key"
+  },
+  "kpis": [
+    {
+      "id": "KN1",
+      "name": "Numbers per entity",
+      "target": "100 % of the cases of numbers-entity.test.ts, the 50 parallel creates included",
+      "how": "pnpm test packages/records/test/store/numbers-entity.test.ts",
+      "step": "T14NS01"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; two more procedures covered; part 14 cases 12 and 13 included",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "T14NS03"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, part 14 cases 6 and 7 included",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "T14NS03"
+    },
+    {
+      "id": "K3",
+      "name": "List page and grouped total at volume",
+      "target": "at target and not worse than the row T14N-start of docs/KPI_LOG.md",
+      "how": "K3_STEP=T14NS04 pnpm kpi:k3 --gate; node autobuild/steps/t14n-checks.mjs compare T14NS04 K3",
+      "step": "T14NS04"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "at target and not worse than the row T14N-start of docs/KPI_LOG.md",
+      "how": "K6_STEP=T14NS04 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict; node autobuild/steps/t14n-checks.mjs compare T14NS04 K6",
+      "step": "T14NS04"
+    },
+    {
+      "id": "K5",
+      "name": "Signup to usable workspace",
+      "target": "at target",
+      "how": "K5_STEP=T14NS04 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
+      "step": "T14NS04"
+    },
+    {
+      "id": "K7",
+      "name": "Saved configurations open",
+      "target": "100 %",
+      "how": "pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
+      "step": "T14NS04"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped (existing files; no new screen)",
+      "how": "pnpm accept:run --only test:e2e --strict, --only test:a11y --strict and node tools/accept/run.mjs --floor",
+      "step": "T14NS04"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Numbers per company and fiscal year"
+    },
+    {
+      "id": "M2",
+      "title": "Counters seen and raised"
+    },
+    {
+      "id": "M3",
+      "title": "Hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T14NS01",
+      "title": "Entity and fiscal-year tokens in number patterns (KN1)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Counters under concurrency on the database, a lock against the fiscal-year change and frozen wording; opus at high builds and an agent that did not see the work reviews on opus at high.",
+      "depends_on": [],
+      "covers": [
+        "Q14.50",
+        "Q14.51"
+      ],
+      "checks": [
+        "node autobuild/steps/t14n-checks.mjs lines T14NS01 'Rule 14:' 'KN1:' 'Changed tests:' 'Frozen files:'",
+        "node autobuild/steps/t14n-checks.mjs record docs/contracts/records.md T14NS01",
+        "node autobuild/steps/t14n-checks.mjs surface",
+        "node autobuild/steps/t14n-checks.mjs verified T14NS01",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t14n-checks.mjs cases packages/records/test/store/numbers-entity.test.ts 'KN1 =14' 'KN1 parallel=2'",
+        "pnpm test packages/records",
+        "pnpm test packages/config packages/server/test/record-jobs packages/server/test/procedures/number-pattern-access.test.ts",
+        "pnpm test:contract packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract",
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db",
+        "packages/money",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/perf",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts/configuration.md",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/records/test/contract",
+        "packages/records/src/testing.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/records/test/numbering",
+        "packages/permissions/test/matrix/part-14.test.ts",
+        "packages/server/test/isolation/part-14.test.ts",
+        "packages/records/src/store/write.ts",
+        "packages/records/src/store/entity-values.ts",
+        "packages/server/src",
+        "packages/api-contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T14NS02",
+      "title": "Counters: money.numbering.list and setNext, the fiscal-year lock, K1 cases 12 and 13, K2 cases 1 and 7",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Works across config, contract, server and the isolation and permission suites and writes counter rows from a procedure; the review the spec names for fable runs on opus at high by an agent that did not see the work.",
+      "depends_on": [
+        "T14NS01"
+      ],
+      "covers": [
+        "Q14.52",
+        "Q14.53",
+        "Q14.55"
+      ],
+      "checks": [
+        "node autobuild/steps/t14n-checks.mjs lines T14NS02 'Rule 14:' 'K1:' 'K2:' 'Settled details:'",
+        "node autobuild/steps/t14n-checks.mjs owed T14NS02",
+        "node autobuild/steps/t14n-checks.mjs surface",
+        "node autobuild/steps/t14n-checks.mjs verified T14NS02",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/server/test/money packages/server/test/billing-stage packages/server/test/billing packages/api-contract",
+        "node autobuild/steps/t14n-checks.mjs cases packages/server/test/isolation/part-14-numbering.test.ts 'part 14 case 12:=2' 'part 14 case 13:=1'",
+        "node autobuild/steps/t14n-checks.mjs cases packages/permissions/test/matrix/part-14-numbering.test.ts 'part 14 K2 case 1:=2' 'part 14 K2 case 7:=2'",
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 900
+        },
+        "pnpm kpi:k2 --gate",
+        "pnpm kpi:k1 --gate"
+      ],
+      "protect": [
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db",
+        "packages/money",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/perf",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts/configuration.md",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/records/test/contract",
+        "packages/records/src/testing.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/records/test/numbering",
+        "packages/permissions/test/matrix/part-14.test.ts",
+        "packages/server/test/isolation/part-14.test.ts",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/src/store/write.ts",
+        "packages/records/src/store/entity-values.ts",
+        "packages/records/test/entity-field"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T14NS03",
+      "title": "Harden: K2 case 6, attacks on counters and scopes, threat model",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks over permissions, isolation and concurrency need judgment about what a counter may give away; reviewed on opus at high by an agent that did not see the work.",
+      "depends_on": [
+        "T14NS02"
+      ],
+      "covers": [
+        "Q14.55",
+        "Q14.51",
+        "Q14.52",
+        "Q14.53"
+      ],
+      "checks": [
+        "node autobuild/steps/t14n-checks.mjs waits 'T14FS05: review'",
+        "node autobuild/steps/t14n-checks.mjs lines T14NS03 'Rule 14:' 'Repairs:' 'Settled details:' 'K2:'",
+        "node autobuild/steps/t14n-checks.mjs surface",
+        "node autobuild/steps/t14n-checks.mjs verified T14NS03",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t14n-checks.mjs cases packages/permissions/test/matrix/part-14-numbering.test.ts 'part 14 K2 case 6:=3' 'part 14 K2 case 7:=2'",
+        "pnpm test packages/server/test/money packages/records/test/store packages/server/test/csv",
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 900
+        },
+        "pnpm kpi:k2 --gate",
+        "pnpm kpi:k1 --gate"
+      ],
+      "protect": [
+        "e2e",
+        "apps",
+        "templates",
+        "packages/db",
+        "packages/money",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/perf",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts/configuration.md",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/records/test/contract",
+        "packages/records/src/testing.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/records/test/numbering",
+        "packages/permissions/test/matrix/part-14.test.ts",
+        "packages/server/test/isolation/part-14.test.ts",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "tools/contract-frozen.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T14NS04",
+      "title": "Acceptance run of track T14N (KN1, K1 to K3, K5 to K7, KA; full verify by the builder)",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "It runs commands and writes down what they say; every result is judged by a command of the gate, so no review is needed.",
+      "depends_on": [
+        "T14NS01",
+        "T14NS02",
+        "T14NS03"
+      ],
+      "covers": [
+        "Q14.50",
+        "Q14.51",
+        "Q14.52",
+        "Q14.53",
+        "Q14.54",
+        "Q14.55"
+      ],
+      "checks": [
+        "node autobuild/steps/t14n-checks.mjs waits 'T14FS05: review' 'T14FS06: ' 'T14FS07: review'",
+        "node autobuild/steps/t14n-checks.mjs lines T14NS04 'Before (start):' 'Accept check:' 'KN1:' 'Cases:' 'Frozen files:' 'Deploy:' 'UI deferred:' 'Acceptance verify:' 'Settled details:' 'For the chain session:'",
+        "node autobuild/steps/t14n-checks.mjs surface",
+        "node autobuild/steps/t14n-checks.mjs verified T14NS04",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/records/test/store/numbers-entity.test.ts",
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k1,kpi:k2 --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "K5_STEP=T14NS04 K6_STEP=T14NS04 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 900
+        },
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "K3_STEP=T14NS04 pnpm kpi:k3 --gate",
+          "timeout_s": 5400
+        },
+        "node autobuild/steps/t14n-checks.mjs compare T14NS04 K3",
+        "node autobuild/steps/t14n-checks.mjs compare T14NS04 K6",
+        "node autobuild/steps/t14n-checks.mjs acceptance"
+      ],
+      "protect": [
+        "apps",
+        "packages",
+        "tools",
+        "e2e",
+        "templates",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "contracts",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/DECISIONS.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T14NS05",
+      "title": "Documents: architecture, how-to, build report, decisions",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what the reports and the code already say; a check holds the required content and an opus review compares each sentence and number with its source.",
+      "depends_on": [
+        "T14NS04"
+      ],
+      "covers": [
+        "Q14.56"
+      ],
+      "checks": [
+        "node autobuild/steps/t14n-checks.mjs waits 'T14FS07: review'",
+        "node autobuild/steps/t14n-checks.mjs docs",
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t14n-checks.mjs lines T14NS05 'Deploy:' 'For the chain session:'"
+      ],
+      "protect": [
+        "apps",
+        "packages",
+        "tools",
+        "e2e",
+        "templates",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "contracts",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}
