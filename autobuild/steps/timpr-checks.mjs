@@ -52,7 +52,7 @@ const FROZEN = ['fixtures', 'fixtures.test.ts', 'cases', 'make', 'make-fixtures.
 const OWN = {
   TIMPRS01: ['imports.test.ts'],
   TIMPRS03a: ['budget.test.ts', 'archive.test.ts'],
-  TIMPRS03b: ['kind.test.ts', 'csv.test.ts'],
+  TIMPRS03ba: ['kind.test.ts', 'csv.test.ts'],
   TIMPRS04: ['xlsx.test.ts'],
   TIMPRS05: ['vcard.test.ts', 'json.test.ts'],
   TIMPRS06: ['zip.test.ts'],
