@@ -19,6 +19,7 @@ import {
 import { newId } from '@erp/db/id';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { getEntity, type LegalEntity, listEntities } from '@erp/records/entities';
+import { entityName } from './entity-names.ts';
 
 /** The limits key of the number of entities not archived (plan limits with tenant overrides). */
 export const MONEY_ENTITIES_LIMIT_KEY = 'money.entities';
@@ -359,8 +360,10 @@ function changesOf(before: Partial<LegalEntity>, after: Partial<LegalEntity>): J
 }
 
 /** The entity as a caller sees it: an empty stored name is the workspace's name (D5). */
-const shown = (ctx: MoneyCallContext, entity: LegalEntity): LegalEntity =>
-  entity.name === '' ? { ...entity, name: ctx.tenant.name } : entity;
+const shown = (ctx: MoneyCallContext, entity: LegalEntity): LegalEntity => ({
+  ...entity,
+  name: entityName(entity, ctx.tenant.name),
+});
 
 /** Writes `values` (stored form) and the given flags to the row, raising `version`. */
 async function writeRow(
