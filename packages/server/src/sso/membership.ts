@@ -9,7 +9,13 @@ import { newId } from '@erp/db/id';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { APIError } from 'better-auth/api';
-import { addOrganizationMember, type ClientAuth, countSeats, isMember } from '../auth/index.ts';
+import {
+  addOrganizationMember,
+  type ClientAuth,
+  countSeats,
+  invitedHere,
+  isMember,
+} from '../auth/index.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { openConnection, type SsoConnection } from './connections.ts';
 import { FEATURE_SCIM } from './features.ts';
@@ -47,6 +53,21 @@ async function defaultRoles(
     .slice(0, max);
 }
 
+/**
+ * Whether the tenant has a seat for the person. `countSeats` counts the open invitations too: one for
+ * the person themselves already holds the seat they take now, as when they accept it.
+ */
+async function seatFree(
+  tenantId: string,
+  userId: string,
+  limit: number,
+  auth: ClientAuth | undefined,
+): Promise<boolean> {
+  const used = await countSeats(tenantId, auth);
+  if (used < limit) return true;
+  return used === limit && (await invitedHere(tenantId, userId, auth));
+}
+
 /** The code of the library's refusal, or of the database's (`23505`, a member row that exists). */
 const codeOf = (error: unknown): unknown =>
   error instanceof APIError
@@ -78,7 +99,7 @@ export async function ensureMembership(
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
   const limit = state.limits.seats;
-  if (limit !== undefined && (await countSeats(tenantId, auth)) + 1 > limit) {
+  if (limit !== undefined && !(await seatFree(tenantId, userId, limit, auth))) {
     throw new SsoRefused('seat_limit');
   }
   const roleIds = await defaultRoles(

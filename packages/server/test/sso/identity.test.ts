@@ -335,6 +335,17 @@ describe('rule 3: the link code', () => {
     await expect(confirm(p.linkId, p.code)).rejects.toEqual(refused('sso_code_invalid'));
   });
 
+  it('a code whose five tries are counted is not judged again, also while its row is there', async () => {
+    const p = await pending();
+    await rows(
+      `update tenant.sso_link_codes set attempts = 5 where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenant.tenantId, p.linkId],
+    );
+    await expect(confirm(p.linkId, p.code)).rejects.toEqual(refused('sso_code_invalid'));
+    expect(await linkRows(p.linkId)).toEqual([]);
+    expect(await identities(p.subject)).toEqual([]);
+  });
+
   it('an expired code is refused and deleted', async () => {
     const p = await pending();
     await rows(

@@ -2,7 +2,7 @@
 // 2.20; docs/contracts/tenancy.md §6.1, §6.8), called directly, without a protocol:
 // `createSsoSession` with the session hook, the second factor, no hand-off; `ensureMembership` and
 // `scimTokensActive`.
-import { getTenantDb, type TenantDb } from '@erp/db';
+import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
@@ -20,9 +20,11 @@ import {
   handoffRefusal,
   isMember,
   policyOf,
+  satisfies,
 } from '../../src/auth/index.ts';
 import { depsOf } from '../../src/auth/instance.ts';
 import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections.ts';
+import { findOrCreatePerson } from '../../src/sso/identity.ts';
 import { ensureMembership, scimTokensActive } from '../../src/sso/membership.ts';
 import { post, sql, unique } from '../auth/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
@@ -240,6 +242,8 @@ describe('the second factor (§6.5, §6.6, §6.8)', () => {
     const auth = instance(FEATURES);
     const { policy } = await policyOf(tenant.tenantId, depsOf(auth));
     expect(policy.secondFactor).toBe('required');
+    expect(satisfies(policy, ['sso'])).toBe(true);
+    expect(satisfies(policy, ['email-code'])).toBe(false);
     const userId = await person();
     const { made, session } = await signedIn(userId, auth);
     expect(session).toMatchObject({ methods: ['sso'], pending: null });
@@ -389,6 +393,63 @@ describe('membership (design 2.19)', () => {
     } finally {
       await override('limits', {});
     }
+  });
+
+  it('an open invitation of the person themselves holds the seat they take', async () => {
+    const c = await connect(ws);
+    const [used] = await sql(
+      `select (select count(*) from auth.member where organization_id = $1::uuid)::int
+            + (select count(*) from auth.invitation
+                where organization_id = $1::uuid and status = 'pending' and expires_at > now())::int as n`,
+      [ws.tenantId],
+    );
+    const email = `${unique('invited')}@example.test`;
+    const { userId } = await findOrCreatePerson({ email });
+    const { userId: other } = await findOrCreatePerson({ email: `${unique('x')}@example.test` });
+    await sql(
+      `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+       values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`,
+      [newId(), ws.tenantId, email, ws.members.admin.userId],
+    );
+    try {
+      // The last seat is the invited person's: nobody else gets it, they do.
+      await override('limits', { seats: Number(used?.n) + 1 });
+      await expect(ensureMembership(ws.tenantId, other, c)).rejects.toEqual(refused('seat_limit'));
+      expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
+    } finally {
+      await override('limits', {});
+    }
+  });
+
+  it('a workspace that is read-only or shut for an unpaid bill takes nobody', async () => {
+    const c = await connect(ws);
+    const userId = await person();
+    const overdue = (days: number | null) =>
+      withConn('migrator', 'platform', (conn) =>
+        conn.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+           values ($1::uuid, now() - make_interval(days => $2::int), now())
+           on conflict (tenant_id) do update
+             set past_due_since = excluded.past_due_since, updated_at = now()`,
+          [ws.tenantId, days],
+        ),
+      );
+    try {
+      for (const [stage, days] of [
+        ['restricted', 15],
+        ['shut', 31],
+      ] as const) {
+        await overdue(days);
+        expect((await platformApi().billing_stage(ws.tenantId)).stage).toBe(stage);
+        await expect(ensureMembership(ws.tenantId, userId, c), stage).rejects.toEqual(
+          refused('seat_limit'),
+        );
+        expect(await isMember(ws.tenantId, userId)).toBe(false);
+      }
+    } finally {
+      await overdue(null);
+    }
+    expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
   });
 
   it('scimTokensActive: a token that is not revoked, and the key signin.scim', async () => {
