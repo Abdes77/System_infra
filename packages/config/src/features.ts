@@ -291,6 +291,11 @@ export const FEATURES = [
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
+  {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
