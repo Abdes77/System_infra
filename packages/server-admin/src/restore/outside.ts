@@ -42,6 +42,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'jobs.failures': { treatment: 'keep', reason: 'failures are evidence of what happened and stay' },
   'platform.tenants': { treatment: 'keep', reason: 'name, subdomain, status, plan, branding and database are platform decisions a tenant moment does not change' },
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
+  'platform.portal_domains': { treatment: 'keep', reason: 'portal names: DNS, certificates and the hosting project are outside facts' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
   'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },
   'platform.tenant_overrides': { treatment: 'keep', reason: 'staff decisions with their own audit' },
@@ -64,6 +65,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.script_operations': { treatment: 'keep', reason: 'queued and finished script work is a record of what was done outside the tenant database' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
   'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
+  'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
   'platform.ads_pace_tenants': { treatment: 'keep', reason: 'counts requests already sent to an advertising platform in the last hour; a restore cannot unsend them' },
   'platform.ads_alarms': { treatment: 'keep', reason: 'counts of what happened at an advertising platform, behind the staff alarm; a restore must not silence it' },
 };

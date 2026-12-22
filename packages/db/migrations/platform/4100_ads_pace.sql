@@ -107,6 +107,8 @@ declare
   v_wait pg_catalog.int4;
   v_before pg_catalog.timestamptz;
   v_old pg_catalog.int4 := 0;
+  v_seqscan pg_catalog.text := pg_catalog.current_setting('enable_seqscan');
+  v_sort pg_catalog.text := pg_catalog.current_setting('enable_sort');
   c_old cursor for
     select b.window_start
       from platform.ads_pace b
@@ -132,6 +134,14 @@ begin
       * p_window_seconds
   );
   v_end := v_start + pg_catalog.make_interval(secs => p_window_seconds);
+
+  -- Every read below is by an index, whatever the planner believes: a swollen index beside a table
+  -- of few rows looks dearer than a scan of the whole table, and that belief is old news once the
+  -- table has filled. Set for this call only and put back at its end (an error puts them back too):
+  -- a `set` clause of the function would do the same, but a function of erp_client has
+  -- `search_path` as its only setting (client-functions.test.ts).
+  perform pg_catalog.set_config('enable_seqscan', 'off', true);
+  perform pg_catalog.set_config('enable_sort', 'off', true);
 
   -- The bucket row first. It can be missing after the insert only when the clean-up of another
   -- call removed it, more than an hour after its window: that window has ended.
@@ -189,6 +199,8 @@ begin
   for r in c_old_tenants loop
     delete from platform.ads_pace_tenants s where current of c_old_tenants;
   end loop;
+  perform pg_catalog.set_config('enable_seqscan', v_seqscan, true);
+  perform pg_catalog.set_config('enable_sort', v_sort, true);
   return v_wait;
 end
 $fn$;
@@ -317,6 +329,8 @@ set search_path = pg_catalog, platform, pg_temp
 as $fn$
 declare
   v_today pg_catalog.date;
+  v_seqscan pg_catalog.text := pg_catalog.current_setting('enable_seqscan');
+  v_sort pg_catalog.text := pg_catalog.current_setting('enable_sort');
   c_old cursor for
     select a.day
       from platform.ads_alarms a
@@ -333,11 +347,15 @@ begin
   values (p_platform, p_tenant_id, v_today, p_code)
   on conflict (platform, tenant_id, day, code)
     do update set count = a.count + 1, updated_at = pg_catalog.now();
-  -- By a cursor, as in ads_pace_take: the tenant's row is locked, and the rows of other tenants are
-  -- not read.
+  -- By a cursor and by the index only, as in ads_pace_take: the tenant's row is locked, and the rows
+  -- of other tenants are not read.
+  perform pg_catalog.set_config('enable_seqscan', 'off', true);
+  perform pg_catalog.set_config('enable_sort', 'off', true);
   for r in c_old loop
     delete from platform.ads_alarms a where current of c_old;
   end loop;
+  perform pg_catalog.set_config('enable_seqscan', v_seqscan, true);
+  perform pg_catalog.set_config('enable_sort', v_sort, true);
 end
 $fn$;
 

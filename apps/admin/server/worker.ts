@@ -1,13 +1,21 @@
 // `pnpm worker:staff`: the staff worker (docs/design/part-02.md sections 2.7 and 4, "Processes").
 // It runs the jobs of queue `staff` as the admin role and writes its heartbeat every 10 seconds;
 // it does not dispatch (the client worker sends `staff.*` jobs to its queue). After it started it
-// runs the fleet tick every 30 seconds (part 11, 2.9), unless FLEET_TICKS=off. Start it with
+// runs the fleet tick every 30 seconds (part 11, 2.9) and, in a second loop, the rollout tick every
+// 30 seconds (part 11, 2.23), both unless FLEET_TICKS=off. Start it with
 // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
 // database role that could see across tenants or without the queue's connection URL.
 import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
 import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';
-import { registerStaffJobs, startFleetTicks, withFleetTicks } from '@erp/server-admin';
+import {
+  ROLLOUT_WORKER_BUDGET_MS,
+  ROLLOUT_WORKER_EVERY_MS,
+  registerStaffJobs,
+  runRolloutTick,
+  startFleetTicks,
+  withFleetTicks,
+} from '@erp/server-admin';
 
 setTransactionLimitMs(30000); // a worker's transaction limit (design part-02 2.10)
 // Calls that name no role connect as the admin role.
@@ -34,7 +42,17 @@ const worker = await startWorker({
   dispatch: false,
   build: process.env.BUILD_ID?.trim() || null,
 });
-// Read once at start: `off` keeps this process from running fleet work.
-const ticks = process.env.FLEET_TICKS?.trim().toLowerCase() === 'off' ? null : startFleetTicks();
-// One combined handle: the worker stops claiming at once and the ticks stop beside it.
+// Read once at start: `off` keeps this process from running fleet and rollout work.
+const ticks =
+  process.env.FLEET_TICKS?.trim().toLowerCase() === 'off'
+    ? null
+    : [
+        startFleetTicks(),
+        startFleetTicks({
+          tick: (options) => runRolloutTick(options),
+          everyMs: ROLLOUT_WORKER_EVERY_MS,
+          budgetMs: ROLLOUT_WORKER_BUDGET_MS,
+        }),
+      ];
+// One combined handle: the worker stops claiming at once and both loops stop beside it.
 stopOnSignal(withFleetTicks(worker, ticks));

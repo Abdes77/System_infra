@@ -252,6 +252,22 @@ const dueDomainOf = (r: Row): DueDomain => ({
   failingSince: r.failing_since as Date | null,
 });
 
+/** A row of `domain_list`, `portal_domain_request` or `portal_domain_activate`. */
+const listedDomainOf = (r: Row): ListedDomain => ({
+  ...dueDomainOf(r),
+  verifiedAt: r.verified_at as Date | null,
+});
+
+/** A row of `resolve_host` or `portal_domain_resolve`. */
+const tenantRefOf = (r: Row): TenantRef => ({
+  tenantId: r.tenant_id as string,
+  status: r.status as TenantRef['status'],
+  databaseId: r.database_id as string,
+  region: r.region as string,
+  name: r.name as string,
+  branding: r.branding as Branding,
+});
+
 const templateOf = (r: Row): TemplateVersion => ({
   templateId: r.template_id as string,
   key: r.key as string,
@@ -298,15 +314,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   return {
     async resolve_host(host) {
       const r = await first('select * from platform_api.resolve_host($1::text)', [host]);
-      if (!r) return null;
-      return {
-        tenantId: r.tenant_id as string,
-        status: r.status as TenantRef['status'],
-        databaseId: r.database_id as string,
-        region: r.region as string,
-        name: r.name as string,
-        branding: r.branding as Branding,
-      };
+      return r ? tenantRefOf(r) : null;
     },
     async tenant_runtime(tenantId) {
       const r = await first('select * from platform_api.tenant_runtime($1::uuid)', [tenantId]);
@@ -1004,9 +1012,54 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async domain_list(tenantId) {
       const result = await rows('select * from platform_api.domain_list($1::uuid)', [tenantId]);
-      return result.map(
-        (r): ListedDomain => ({ ...dueDomainOf(r), verifiedAt: r.verified_at as Date | null }),
+      return result.map(listedDomainOf);
+    },
+    async portal_domain_resolve(hostname) {
+      const r = await first('select * from platform_api.portal_domain_resolve($1::text)', [
+        hostname,
+      ]);
+      return r ? tenantRefOf(r) : null;
+    },
+    async portal_domain_request(tenantId, hostname) {
+      try {
+        const result = await rows(
+          'select * from platform_api.portal_domain_request($1::uuid, $2::text)',
+          [tenantId, hostname],
+        );
+        return result.map(listedDomainOf);
+      } catch (error) {
+        // The primary key refuses a second row for one name, should the lock ever be bypassed.
+        if ((error as { code?: unknown } | null)?.code === '23505') {
+          throw new PlatformApiError('HOSTNAME_TAKEN');
+        }
+        throw error;
+      }
+    },
+    async portal_domain_activate(tenantId, hostname) {
+      const result = await rows(
+        'select * from platform_api.portal_domain_activate($1::uuid, $2::text)',
+        [tenantId, hostname],
       );
+      return result.map(listedDomainOf);
+    },
+    async portal_domain_check_record(tenantId, hostname, ok) {
+      const r = await first(
+        'select platform_api.portal_domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+        [tenantId, hostname, ok],
+      );
+      return ((r as Row).failing_since as Date | null) ?? null;
+    },
+    async portal_domain_deactivate(tenantId, hostname) {
+      await rows('select platform_api.portal_domain_deactivate($1::uuid, $2::text)', [
+        tenantId,
+        hostname,
+      ]);
+    },
+    async portal_domain_due(tenantId) {
+      const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(dueDomainOf);
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(

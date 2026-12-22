@@ -100,6 +100,14 @@ const rowsRead = async (c: SqlRunner, tables: string[]): Promise<number[]> => {
   return rows.map((r) => Number(r.n));
 };
 
+/** The two planner settings the functions switch off for themselves: the caller's stay as they were. */
+const plannerSettings = async (c: SqlRunner) =>
+  (
+    await c.query(
+      `select current_setting('enable_seqscan') as seqscan, current_setting('enable_sort') as sort`,
+    )
+  )[0];
+
 describe('the advertising pacing tables and functions', () => {
   it('the functions are security definer with pg_temp last, granted by name only', async () => {
     const rows = await sql(
@@ -417,11 +425,14 @@ describe('ads_pace_take', () => {
   // The statistics of a table are from the past: here from a time when it held old windows only. A
   // clean-up that joins the old windows to the table is then planned as a scan of all of it. With
   // the nested loop switched off as well that holds however many rows other files left: the size
-  // of the table can no longer talk the planner out of the scan.
+  // of the table can no longer talk the planner out of the scan. An index far larger than its few
+  // rows (deleted windows leave its pages behind) looks dearer than the whole table; the last case
+  // makes every index look so, because a transaction cannot leave a swollen one behind.
   it.each([
-    ['the statistics are from a time of old windows only', 'on'],
-    ['the planner takes no nested loop either', 'off'],
-  ])('reads the old windows alone when %s', async (_, nestloop) => {
+    ['the statistics are from a time of old windows only', 'on', '4'],
+    ['the planner takes no nested loop either', 'off', '4'],
+    ['the index looks dearer than the table', 'on', '100000'],
+  ])('reads the old windows alone when %s', async (_, nestloop, pageCost) => {
     const ROWS = 5000;
     const OLD = 40;
     // One transaction, rolled back: no other file sees the rows, and the counts are its own.
@@ -467,6 +478,7 @@ describe('ads_pace_take', () => {
            select 'meta', now(), gen_random_uuid() from generate_series(1, ${ROWS}) i`,
         );
         await c.query(`set local enable_nestloop = ${nestloop}`);
+        await c.query(`set local random_page_cost = ${pageCost}`);
         const before = await rowsRead(c, ['ads_pace', 'ads_pace_tenants']);
         expect(await takeOn(c, { bucket, tenant: { id: newTenantId(), max: 1 } })).toBe(0);
         const read = await rowsRead(c, ['ads_pace', 'ads_pace_tenants']);
@@ -478,6 +490,7 @@ describe('ads_pace_take', () => {
           [old, oldBy],
         );
         expect(left).toEqual({ p: 0, t: 0 });
+        expect(await plannerSettings(c)).toEqual({ seqscan: 'on', sort: 'on' });
       } finally {
         await c.query('rollback');
       }
@@ -765,7 +778,10 @@ describe('ads_alarm_note', () => {
     expect((await alarmsOf(b.tenantId)).map((r) => r.days)).toEqual([30, 31, 90]);
   });
 
-  it('does not read the rows of other tenants to find its old ones', async () => {
+  it.each([
+    ['', '4'],
+    [', also when the index looks dearer than the table', '100000'],
+  ])('does not read the rows of other tenants to find its old ones%s', async (_, pageCost) => {
     const ROWS = 5000;
     const { tenantId } = await createTestTenant();
     // One transaction, rolled back. The statistics are from a time when the table held this
@@ -789,6 +805,7 @@ describe('ads_alarm_note', () => {
            select 'meta', gen_random_uuid(), '1990-01-01', 'wrong_account'
              from generate_series(1, ${ROWS}) i`,
         );
+        await c.query(`set local random_page_cost = ${pageCost}`);
         const [before] = await rowsRead(c, ['ads_alarms']);
         await c.query(`select platform_api.ads_alarm_note('meta', $1::uuid, 'wrong_account')`, [
           tenantId,
@@ -800,6 +817,7 @@ describe('ads_alarm_note', () => {
           [tenantId],
         );
         expect(left).toEqual([{ platform: 'meta' }]);
+        expect(await plannerSettings(c)).toEqual({ seqscan: 'on', sort: 'on' });
       } finally {
         await c.query('rollback');
       }

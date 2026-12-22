@@ -136,16 +136,28 @@ const alone = (templateId: string, version: number, doc: ConfigDoc) => ({
   doc: EMPTY,
 });
 
-function draftOf(templateId: string, state: State): TemplateDraft {
-  const doc = parseConfigDoc(state.draft);
+/**
+ * The issues the store gives a template draft `doc` as `version` over its newest published
+ * document `base` (an empty document without one), sorted by path. Publishing refuses a draft
+ * with any; change sets preview with it (T11ES03).
+ */
+export function templateDraftIssues(
+  templateId: string,
+  version: number,
+  base: ConfigDoc,
+  doc: ConfigDoc,
+): ConfigIssue[] {
   const issues = [
-    ...stackIssues(alone(templateId, state.version, doc)),
-    ...changeIssues(
-      alone(templateId, state.version, state.base),
-      alone(templateId, state.version, doc),
-    ),
+    ...stackIssues(alone(templateId, version, doc)),
+    ...changeIssues(alone(templateId, version, base), alone(templateId, version, doc)),
   ];
   issues.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return issues;
+}
+
+function draftOf(templateId: string, state: State): TemplateDraft {
+  const doc = parseConfigDoc(state.draft);
+  const issues = templateDraftIssues(templateId, state.version, state.base, doc);
   return {
     templateId,
     version: state.version,
@@ -191,6 +203,19 @@ export async function getTemplateDraft(
   templateId: string,
 ): Promise<TemplateDraft> {
   return draftOf(templateId, await stateOf(conn, templateId, false));
+}
+
+/**
+ * The draft as `getTemplateDraft` gives it, with the document `saveTemplateDraft` applies
+ * operations on as `base` (the newest published version, or the empty document): what a proposal
+ * of the builder help is judged against.
+ */
+export async function getTemplateDraftWithBase(
+  conn: SqlRunner,
+  templateId: string,
+): Promise<{ draft: TemplateDraft; base: ConfigDoc }> {
+  const state = await stateOf(conn, templateId, false);
+  return { draft: draftOf(templateId, state), base: state.base };
 }
 
 /** configuration.md §9.4: applies draft operations to the template's one draft. */

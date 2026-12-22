@@ -152,6 +152,8 @@ order. Several items change frozen contract files: the owner gave standing conse
    tenant. Today the access is only in the staff audit log.
    - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
    - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
+1.14 **Plans for the money features.** Decide which plans get `money.entities` and `money.currencies` (and, after T14N, `money.numbering`) and add them in `tools/seed/platform.mjs`. Until then switch them on per tenant with a staff override. (from T14E)
+1.15 **Signup and the currency.** Decide whether signup asks for country and currency. Today every new workspace's default company starts with base currency USD; the admin changes it under Settings, Company. (from T14E)
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
    - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
 
@@ -464,6 +466,7 @@ explains each one in one line. Make each secret fresh, for example with
    15 or 30 minutes. Hobby limits to know: a cron at most once a day, and the function duration and
    regions of the plan. Check the current limits on Vercel's pricing page.
    - Confirm: both `/api/health` answer 200, and a monitor call with the secret answers 200.
+6.7 **After the release that carries T14E,** `pnpm db:online` must run (step `1415_money_default_entity`). (from T14E)
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -707,6 +710,22 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes with the requester case run, not skipped.
 9.T15V-2 (from T15VS10, track T15V) **Storecove live check.** With the account (sandbox; without the key the test skips): `STORECOVE_API_KEY=<sandbox key> EINVOICE_LIVE_PARTICIPANT=<Peppol id> pnpm test:live einvoice`. Storecove's documentation and OpenAPI file answered a sign-in page and 401 in the build (T15VS04), so these were written from memory or from older files and the live check must confirm or correct them in `packages/server/src/adapters/einvoice.ts`: the status path `GET /document_submissions/{guid}/evidence/sending` and its answer fields (`status`, `actions[].transmission_result`, `transmission_datetime`); the `id` of the legal-entity answer; whether `rawDocumentData.parse: false` is accepted; and each scheme name (`0007` `SE:ORGNR`, `0088` `GLN`, `0192` `NO:ORG`, `0208` `BE:EN`, `9955` `SE:VAT`, the last marked removed in the Peppol list).
    - Confirm: the command passes with no skip, and `docs/DECISIONS.md` records each correction.
+9.T14S-1 (from T14SS09, track T14S) **Swedish chart of accounts.** A Swedish accountant checks `packages/country-packs/packs/se/chart.json` (checked on 2026-12-21): the accounts, their names, the SRU codes (the 7511/7512 split inside `pl.goods` in particular), the roles, the tax accounts and the OSS accounts (2619 output VAT, 3106 sales). Kept `from memory` (the reports' `Sources read:`): `BAS chart of accounts`, whose source was not reachable. A correction is a new dated row and a new `version`, each with its test (design P2).
+   - Confirm: the accountant signs the chart, or each difference is a new `version` with its test.
+9.T14S-2 (from T14SS09, track T14S) **Form SKV 4700.** A Swedish accountant checks the boxes of form SKV 4700 in `packages/country-packs/packs/se/reports.json` (checked on 2026-12-21): numbers, order, signs and the boxes not built (06, 07, 08, 37, 38, 41). Kept `from memory` (the reports' `Sources read:`): `SKV 4700 VAT return`, the box numbers. A correction is a new dated row and a new `version`, each with its test (design P2).
+   - Confirm: every box matches the form of the day.
+9.T14S-3 (from T14SS09, track T14S) **Legal mentions.** Check the invoice texts "Godkänd för F-skatt", "Omvänd betalningsskyldighet" and the EU texts in `packages/country-packs/packs/se/pack.json` and `packages/country-packs/packs/eu/pack.json` (checked on 2026-12-21). Kept `from memory` (the reports' `Sources read:`): `Swedish invoice rules` and `EU legal mentions`. A correction is a new dated row and a new `version`, each with its test (design P2).
+   - Confirm: each text and its condition match the law.
+9.T14S-4 (from T14SS09, track T14S) **Swedish rates.** Compare the rates in `packages/country-packs/packs/se/tax.json` with Skatteverket (checked on 2026-12-21). Kept `from memory` (the reports' `Sources read:`): `Swedish VAT rates` (the food cut dates, 2026-04-01 to 2027-12-31, were not confirmed on a Skatteverket page) and `Swedish purchase codes`. A correction is a new dated row and a new `version`, each with its test (design P2).
+   - Confirm: each rate and start day matches Skatteverket.
+9.T14S-5 (from T14SS09, track T14S) **EU rates.** Compare the rates in `packages/country-packs/packs/eu/tax.json` with the European Commission's VAT rates table (checked on 2026-12-21). `EU VAT rates` was read (npm `eu-vat-rates-data`); kept `from memory`: `EU VAT rate start days`. A correction is a new dated row and a new `version`, each with its test (design P2).
+   - Confirm: each rate and start day matches the Commission's table.
+9.T14S-6 (from T14SS09, track T14S) **BAS terms of use.** Read BAS-kontogruppen's terms of use for the BAS numbering used in `packs/se/chart.json`; they were not read in the build (`from memory`, source `BAS chart of accounts`). The chart's names are written for this platform; only numbers and groups are BAS's.
+   - Confirm: the terms allow the numbering in the pack, or the owner records what BAS requires.
+9.T14S-7 (from T14SS09, track T14S) **Temporary food VAT cut.** Food products are re-coded from `S12` to `S6` on 2026-04-01 and back on 2028-01-01 (by part 15 and T14K; until they exist, by hand). No rate row of the pack changes. The dates are `from memory`.
+   - Confirm: the dates match Skatteverket, and the re-coding is built or done by hand on both days.
+9.T14S-8 (from T14SS09, track T14S) **Company forms.** The Swedish pack serves limited companies (aktiebolag): the SRU codes are those of the INK2 return and any fiscal-year start month is allowed. A Swedish accountant confirms this before another company form (a sole trader, a partnership) uses the pack.
+   - Confirm: the accountant confirms the pack for limited companies, or a new pack version covers the other form.
 9.T18P-1 (from T18PS09, track T18P) **SIE 4 labels.** The SIE 4 labels and encoding in
    `packages/ledger/src/sie.ts` were written from memory; confirm them with SIE-gruppen's format
    description. The build could not reach SIE-gruppen's site (only npm and GitHub). The reader's
@@ -791,6 +810,9 @@ runs no online steps.
    - Confirm: you know this before changing the domain.
 11.T09D-1 (from T09DS02, track T09D) **Check the oRPC OpenAPI packages.** Check `@orpc/openapi` and `@orpc/zod` (version, licence, the default route of a procedure without `.route()`) against the oRPC documentation. The build read the installed 1.17.3 packages (both MIT; `dist` of `@orpc/openapi`: `POST` and `/<group>/<name>` by default) but could not reach the documentation.
    - Confirm: the documentation agrees, or the difference is written down.
+
+11.PREVIEW-1 (from the preview repair for main, 22 December 2026) **In a preview, new record types and fields hold no data until you publish them.** The builder's preview still shows your new and changed pages, menus and colours at once. A new field is shown at its place, empty and locked: it can be filled in, sorted and filtered by after you publish it. A new record type shows no records yet. A preview never shows or changes more than the person's current rights allow, whatever the draft says about roles. Nothing to do.
+   - Confirm: you know that you publish first to try out a new record type, field or role.
 
 ## 12. Before the first paying customer
 
@@ -994,8 +1016,14 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    - Confirm: `https://acme.portal.<tenant-domain>/api/portal/bootstrap` answers 200 once tenant
      one's portal is on (there is no sign-in page until the screens are built).
 3. **Set `PORTAL_DOMAIN` on the client project too** (invitation links), to the same value.
-5. **Switch on for tenant one first**: the feature `portal` (`overrides.setFeature`); add it to a plan
-   when ready (prices are the owner's, C10).
+4. **T20E: set `HOSTING_PORTAL_PROJECT_ID`** (the portal project's id) on the client project. A custom
+   portal name is a custom domain of the portal project (a name on a second project of the same team: not
+   verified). `HOSTING_API_TOKEN` stays the client project's existing token.
+   - Confirm: with the feature `portal.domains` on for tenant one, `portalDomains.request` for a scratch
+     name no longer answers `NOT_FOUND` (it does while the variable is unset), and the name appears among
+     the portal project's domains.
+5. **Switch on for tenant one first**: the features `portal`, then `portal.domains` (`overrides.setFeature`;
+   T20D adds `portal.links` itself); add them to a plan when ready (prices are the owner's, C10).
    - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
@@ -1010,6 +1038,8 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 
 T13C (AI adapter, EU route, evaluation):
 - After 5.5 (AI key): run `pnpm ai:eval --task chat --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`; then `pnpm test:live` (the AI live tests).
+- After the AI key: run `pnpm ai:eval --task workflow.step --live --models default --efforts high --repeat 3`, commit the report under `docs/ai-eval/`, and check that its `p95Seconds` stays under 15 s (the step job's time on its last attempt); above that, ask for a cheaper setting of the task only with a report that shows it as good.
+- After 5.5 (AI key), builder help (T13E): run `pnpm ai:eval --task builder.propose --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`.
 - For a customer that needs EU-only AI: enable Claude models on Amazon Bedrock in eu-central-1, create an access key limited to `bedrock:InvokeModel`, set `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`, `AI_BEDROCK_SECRET_ACCESS_KEY` (and, optional, `AI_BEDROCK_FALLBACK_MODEL`), run `pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant.
 
 ## Country pack: United States (track T14U)
@@ -1021,6 +1051,12 @@ No account is needed. The US pack is data in `packages/country-packs/packs/us/`;
 - A US accountant checks the Form 1099-NEC threshold of the current year in `packages/country-packs/packs/us/reports.json` (`checkedOn` 2026-12-21): 60000 minor units from 2020 and 200000 from 1 January 2026 (Pub. L. 119-21), both from memory (irs.gov was not reachable). From 2027 on, add each year's inflation-adjusted threshold as a new dated row of `us-1099-nec` (`validFrom` 1 January of that year) and raise the pack's `version`.
 - Published values that differ from the pack's, for a decision (T14US08 `Facts differing:`): Stripe's `txcd_10103000` is "Software as a service (SaaS) - personal use" (business use is `txcd_10103001`) and `txcd_10201000` is "Video Games - downloaded - non subscription - with permanent rights" (Stripe has no general digital goods code); design P7's codes are kept. `@classytic/us-tax` gives `gross` for GA, PA and WA where the pack keeps retail (GA), gross (PA) and retail from 2020 (WA). No other differing value was found.
 - Facts written from memory, to check first: the five states without state sales tax (AK, DE, MT, NH, OR); the sales tax regime, codes and exemption wording (`tax.json`); the nexus start days, earlier rows, periods and measures listed above; the usual small-business chart layout and names (`chart.json`); the $600 and $2,000 thresholds and 2020 as the first tax year (`reports.json`). After a correction, raise the pack's `version` and `checkedOn` in `pack.json` and run `pnpm test packages/country-packs`.
+- [x] T13FS04 (acceptance of track T13F) was blocked by the run tool only because the merge of main into the branch fell inside its diff window (main's files counted as the step's); its acceptance passed, and the closing ran it again on the merged branch (21 December 2026, docs/DECISIONS.md "T13F closing"). Nothing for the owner to do.
+
+## Legal entities, currencies and rates (track T14E)
+
+- [ ] Autobuild could not build step T14ES13b "Acceptance run of track T14E (again, after the K4 repair)": its builder reported BLOCKED again after a rescue. Blocked on one "Done when" item only: `node tools/accept/run.mjs --check` exits 1 ("no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds. Left out because they depend on it: T14ES14. Brief: autobuild/steps/T14ES13b.md. Its partial work is saved as autobuild/failed/T14ES13b.patch (apply with "git apply").
+- Track T14E, acceptance: step T14ES13b (the acceptance run) was blocked on one item, `node tools/accept/run.mjs --check`, which now names four suites of other tracks with no entry in `docs/acceptance/suites.json` (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`; `main` does not record them either; the fifth, `kpi:ai`, is recorded on `main` since 22 December 2026). Every suite of this track passed. Run those four suites and record them (`pnpm accept:run` for each) before the final merge. K6's shell is 318.65 kB: 11.04 kB over main's reading at the start of T14E (307.61 kB), of which 1.29 kB comes from step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); at closing it is 1.40 kB over current main (317.25 kB at 70e8fbfcd, unchanged at 94e5a6a5), the gate allows 1.0 kB; the target of 350 kB is met.
 
 ## Advertising (part 41): applications with the platforms
 
@@ -1033,7 +1069,7 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-5** **Meta, managed way:** take every chance to get a Meta representative and ask for the **2-Tier Business Manager** solution and a **credit line**. Until then: 5 accounts by API, more by hand, our card added by hand to each. Usual time: open; Meta decides.
 - **41-6** **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice. Usual time: 1 to 4 weeks.
 - **41-7** **Microsoft:** app registration, developer token; ask an account manager or the partner program for the **aggregator** role; apply for invoicing when we qualify (one year, 5,000 dollars a month). Until then one card for at most 20 accounts. Usual time: token: days; role: weeks, may be refused.
-- **41-8** **TikTok:** developer app with ads, reporting, leads, events and Business Center permissions; open a Business Center, have the company verified, get the **agency** type; a person with the finance manager right; put money in; ask for repeat protection on transfers to accounts; ask a TikTok sales representative for the approval to manage the new automatic ("Upgraded Smart+") campaigns through the interface, without which nothing can be launched there. Each customer must also link its own TikTok account once: TikTok's pages say that accounts made since 15 January 2026 cannot advertise under a name and picture set by us. Usual time: 1 to 3 weeks.
+- **41-8** **TikTok:** developer app with ads, reporting, leads, events and Business Center permissions; open a Business Center, have the company verified, get the **agency** type; a person with the finance manager right; put money in; ask for repeat protection on transfers to accounts; ask a TikTok sales representative for the approval to manage the new automatic ("Upgraded Smart+") campaigns through the interface, without which nothing can be launched there; TikTok's pages say this approval is given per advertising account, so ask whether it can be given once for all accounts of the Business Center. Each customer must also link its own TikTok account once: TikTok's pages say that accounts made since 15 January 2026 cannot advertise under a name and picture set by us. Usual time: 1 to 3 weeks.
 - **41-9** **LinkedIn:** app tied to the company page; Advertising API at the **Standard** level (Development cannot create accounts), Lead Sync, Conversions; refresh tokens; a payment method added by hand in Campaign Manager to each account; a person of ours who gets the role on customers' Pages. Usual time: 2 to 8 weeks per product.
 - **41-10** **Set the fee** (percentage per plan) and the ceiling for the sum of all managed spending; without both nothing starts. Usual time: 10 minutes.
 - **41-11** Have the **terms** checked by a lawyer: we advertise in the customer's name, prepayment, carry-over, refund with fee, our right to refuse, what happens to accounts when a customer leaves (A24), the agreement to later card charges, written proof that the customer ordered the advertising, our right to accept the platforms' terms for it. Until the terms are checked no customer can start advertising in production: the switch is the variable `ADVERTISING_TERMS_READY=1` on the hosting, set after the lawyer's answer (the apps start without it). Accountant: do we resell or pay on the customer's behalf; tax on the advertising and on the fee, and the Stripe tax code of each line; tax the platforms charge us on top; prepaid and never claimed money. Usual time: 1 to 3 weeks.
@@ -1050,3 +1086,27 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-TADH-7** LinkedIn: whether `scope` in the token answer is separated by spaces or commas, and that a dead refresh token answers HTTP 400 with `invalid_request` in the member `error`. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, look at the stored scopes, then remove the app in LinkedIn's settings and let it refresh. Usual time: 15 minutes.
 - **41-TADH-8** Method overrides that no page names: a member `method` at Meta, any override at Microsoft and TikTok. Our check refuses them all, so nothing depends on it. Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, then one harmless read with the override added. Usual time: 10 minutes.
 - **41-TADH-9** The HTTP status of a dead token, which the pages leave out: Google (401 on a call, 400 `invalid_grant` on a refresh), Meta (400 with code 190), Microsoft's JSON calls (401 with code 109). Live check, once the variables of the connector are set: start one connection of that connector on the test hosting, remove our app at the platform, then test the connection. Usual time: 10 minutes each.
+
+## Part 40: switching in (imports)
+
+From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes in
+`docs/design/part-40-vendors/`). Imports from files need none of these lines.
+
+12.TIMP-1 (**owner, first**) **Have a lawyer read the API terms of eight vendors**: ServiceTitan, Salesforce, Zoho, Pipedrive, Jobber, Airtable, Notion and monday.com. Their terms reportedly limit use by a competing product or want a partner programme, and nobody has read them in full. The question for all eight: may a competing CRM read a customer's data through your API at that customer's written request? Until you have answered, these connections stay off and no app is registered (`docs/design/part-40-sources.md`, section 7.1). GoHighLevel's terms reportedly bar competitors too and Housecall Pro's API terms were not found: ask about both at the same time.
+   - Confirm: a yes or no per vendor is an `OWNER:` line of `docs/DECISIONS.md`; for ServiceTitan the yes is in writing from the vendor or the lawyer.
+12.TIMP-2 (**owner**) **One real export file per system, in English and in Swedish**, from anyone who uses it (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, ServiceTitan, Housecall Pro, GoHighLevel, monday.com, Airtable, Notion, Google and Outlook contacts, an iPhone address book), to confirm the column names. This repository is public: hand them over privately, never commit them.
+   - Confirm: the column names of each file agree with its profile, or the profile is corrected.
+12.TIMP-3 (**owner**) **A developer app and a test account with sample data at each vendor**: Google and Microsoft first; HubSpot, GoHighLevel and Housecall Pro when their connections are built; the eight of 12.TIMP-1 only after a yes. What each vendor asks for, its review included, is in section 6 of its note; each track adds its exact line here.
+   - Confirm: `pnpm test:live intake-<vendor>` passes.
+12.TIMP-4 (after item 5.5, the AI key) **Run the live AI evaluations of the import**: `pnpm ai:eval --task intake.map --live`, later `--task intake.extract --live`. Without a model key their figures are marked "not live".
+   - Confirm: the reports are under `docs/ai-eval/`, and `intake.ai` is switched on only after them.
+12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
+   - Confirm: the open points of the vendor's note are ticked or corrected.
+12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
+   - Confirm: the files are on the right records, and the platform's file came from a host its code names.
+12.TIMP-7 (Claude, with a test account of 12.TIMP-3, before `intake.changes` is switched on for customers) **Try the keep-in-step path once for real**: start fetching changes, change a record on both sides, delete one at the vendor, then cut over and look in the vendor's settings that the access is gone.
+   - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
+12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
+   - Confirm: both sentences are in the published notice.
+12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.

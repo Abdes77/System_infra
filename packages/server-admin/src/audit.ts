@@ -54,6 +54,12 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'rollouts.list',
+  'rollouts.get',
+  'rollouts.targets',
+  'changeSets.list',
+  'changeSets.get',
+  'changeSets.preview',
   'advertisingManagers.list',
 ]);
 
@@ -153,11 +159,14 @@ export const REDACTED = '[redacted]';
 
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
- * per procedure: a preset value of module settings may hold anything a setting declares, and a
- * manager credential of an advertising platform is a secret.
+ * per procedure: a preset value of module settings may hold anything a setting declares, a request
+ * to the builder help anything a person writes, and a manager credential of an advertising
+ * platform is a secret.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  // What a person asks the model is never kept (design part 13, T13E).
+  'templates.aiPropose': ['description'],
   'advertisingManagers.setCredential': ['refreshToken'],
 };
 
@@ -181,12 +190,15 @@ export function summarizeInput(input: unknown, procedure?: string): Record<strin
 }
 
 /**
- * What a procedure acts on, from its input: `tenant:<id>`, `template:<id>`, `tenants:<a,b>`,
- * `staff:<id>`.
+ * What a procedure acts on, from its input: `rollout:<id>`, `changeSet:<id>` (checked first, so a
+ * rollback naming `tenantIds` is still `rollout:<id>`), `tenant:<id>`, `template:<id>`,
+ * `tenants:<a,b>`, `staff:<id>`.
  */
 export function targetOf(input: unknown): string | null {
   if (input === null || typeof input !== 'object') return null;
   const i = input as Record<string, unknown>;
+  if (typeof i.rolloutId === 'string') return `rollout:${i.rolloutId}`;
+  if (typeof i.changeSetId === 'string') return `changeSet:${i.changeSetId}`;
   if (typeof i.tenantId === 'string') return `tenant:${i.tenantId}`;
   if (typeof i.templateId === 'string') return `template:${i.templateId}`;
   if (Array.isArray(i.tenantIds)) return `tenants:${i.tenantIds.map(String).join(',')}`;
