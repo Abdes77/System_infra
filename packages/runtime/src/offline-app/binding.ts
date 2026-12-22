@@ -179,6 +179,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   let known = new Map<number, { typeId: string; state: QueueState }>();
   /** While another tab is the writer: the items this tab has read and not been told are gone. */
   let followed: QueueItem[] = [];
+  /** The items the writer said are gone; a read that began before it removed them still has them. */
+  const toldGone = new Set<number>();
 
   function asWriter<T>(work: () => Promise<T>): Promise<T> {
     if (!writer || stopped) return Promise.reject(new OfflineError());
@@ -194,7 +196,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
         // The storage may be ahead of the messages. An item stays until its writer's message says
         // it is gone: the row the server answered came with the message before that one.
         const read = new Set(items.map((i) => i.seq));
-        items.push(...followed.filter((i) => !read.has(i.seq)));
+        items.push(...followed.filter((i) => !read.has(i.seq) && !toldGone.has(i.seq)));
         followed = items;
       }
       known = new Map(items.map((i) => [i.seq, { typeId: i.typeId, state: i.state }]));
@@ -261,12 +263,20 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   // ---------- the cache ----------
 
+  /** The `me` in `client` is another tenant or user than the queue's. */
+  function namesSomebodyElse(client: QueryClient): boolean {
+    const me = client.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
+    if (!me) return false;
+    return me.tenant?.id !== tenantId || me.user?.id !== userId;
+  }
+
   /** Puts the server's answer in place of the row; reads under way cannot put the old one back. */
   async function place({ kind, typeId, recordId, row }: Landed): Promise<void> {
     const client = stopped ? undefined : options.client();
-    if (!client) return;
+    // Never into the cache of somebody else: the row was read under this user's rights.
+    if (!client || namesSomebodyElse(client)) return;
     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
-    if (stopped) return;
+    if (stopped || namesSomebodyElse(client)) return;
     if (kind === 'remove') dropRow(client, tenantId, typeId, recordId);
     else if (row) replaceRow(client, tenantId, row);
   }
@@ -355,7 +365,10 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       me = await askMe();
     } catch (error) {
       confirming = false;
-      if (!stopped) notConfirmed(error);
+      if (stopped) return;
+      // Asked before the connection went: that it failed says nothing of the connection now.
+      if (began === epoch) notConfirmed(error);
+      else void confirm();
       return;
     }
     confirming = false;
@@ -394,11 +407,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** The runtime's own `me` names somebody else (a sign-in in another tab): it may only stop. */
   function seesSomebodyElse(): boolean {
-    const me = options
-      .client()
-      ?.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
-    if (!me) return false;
-    return me.tenant?.id !== tenantId || me.user?.id !== userId;
+    const client = options.client();
+    return client !== undefined && namesSomebodyElse(client);
   }
 
   // ---------- the replay ----------
@@ -577,6 +587,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   /**
    * Removes the refused command `item` of a user who is looking at it; false when it could not be.
    * With a create go the later changes of its record: whoever waits for one hears the same error.
+   * When one of them was already answered `queued`, or carries more than one change, the create
+   * stays for the user to look at: nobody would hear that the change is gone.
    */
   function discardRefused({ item, outcome, error }: Settled): Promise<boolean> {
     return inTurn(async () => {
@@ -584,6 +596,16 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
         .items()
         .filter((i) => i.typeId === item.typeId && i.recordId === item.recordId)
         .filter((i) => i.seq > item.seq);
+      if (item.kind === 'create') {
+        const waiting = [...watches].filter((watch) => watch.done);
+        const heard = new Set(waiting.map((watch) => watch.commandId));
+        if (after.some((i) => merged.has(i.commandId) || !heard.has(i.commandId))) {
+          // They wait behind the refused create: nothing is sent within the time of a submit.
+          const held = new Set<string | null>(after.map((i) => i.commandId));
+          for (const watch of waiting) if (held.has(watch.commandId)) watch.done?.(null);
+          return false;
+        }
+      }
       await queue.discard(item.seq);
       const left = new Set(queue.items().map((i) => i.seq));
       for (const gone of after) if (!left.has(gone.seq)) emit({ item: gone, outcome, error });
@@ -708,7 +730,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       return;
     }
     if (message.kind === 'wrote') {
-      followed = followed.filter((item) => !message.gone.includes(item.seq));
+      for (const seq of message.gone) toldGone.add(seq);
       await queue.reload().catch(noop);
       for (const typeId of message.types) readAgain(typeId);
       return;

@@ -581,6 +581,25 @@ describe('who sends: only the profile the server confirmed', () => {
     expect(a.onAuth).not.toHaveBeenCalled();
   });
 
+  it('puts no row into the cache of somebody who signed in during the send', async () => {
+    const a = await openTab('a');
+    const b = await openTab('b');
+    const held = gate();
+    onCall = async (_call, answer) => {
+      const row = answer();
+      await held.passed;
+      return row;
+    };
+    const answer = a.submit(create('r1'));
+    await until(() => writes().length === 1, 'the send is under way');
+    a.client.setQueryData(ME_KEY, { tenant: { id: A.tenantId }, user: { id: B.userId } });
+    held.open();
+    expect(await ended(answer)).toMatchObject({ kind: 'applied' });
+    await quiet();
+    expect(a.client.getQueryData(recordKey('ten', TYPE_ID, 'r1'))).toBeUndefined();
+    expect(b.client.getQueryData(recordKey('ten', TYPE_ID, 'r1'))).toMatchObject({ id: 'r1' });
+  });
+
   it('asks me.get again later after a server error', async () => {
     let failures = 1;
     onMe = (answer) => {
@@ -607,6 +626,24 @@ describe('who sends: only the profile the server confirmed', () => {
     a.connection.set('online');
     await until(() => a.binding.queue.items().length === 0, 'sent');
     expect(server.ids()).toEqual(['r1']);
+  });
+
+  it('a me.get of before the connection returned that fails late does not end the connection', async () => {
+    const lost = gate();
+    onMe = async () => {
+      await lost.passed;
+      throw new TypeError('Failed to fetch');
+    };
+    await seed(create('r1'));
+    const a = await openTab('a');
+    await until(() => asks.length === 1, 'asked');
+    a.connection.set('offline');
+    a.connection.set('online');
+    onMe = (answer) => answer();
+    lost.open();
+    await until(() => a.binding.queue.items().length === 0, 'asked again and sent');
+    expect(a.connection.state()).toBe('online');
+    expect(asks).toHaveLength(2);
   });
 
   it('auth: keeps the queue, calls onAuth and goes on once the user signed in again', async () => {
@@ -759,6 +796,38 @@ describe('what a send comes to', () => {
     free();
   });
 
+  it('a tab that starts while the writer removes an item does not keep it', async () => {
+    // A writer the test plays: it holds the lock and speaks for itself.
+    let free = () => {};
+    void locks.request(NAME, {}, () => new Promise<void>((resolve) => (free = resolve)));
+    const voice = new FakeChannel(NAME);
+    await seed(update('r1', 1, { a: 'x' }));
+    // The last read of the start has the item and is still opening it when the item goes.
+    const held = gate();
+    let reads = 0;
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (algorithm, key, data) => {
+      if (keys.get(key) === 'b') {
+        reads += 1;
+        if (reads === 2) await held.passed;
+      }
+      return decrypt(algorithm, key, data);
+    });
+    const opening = openTab('b');
+    await until(() => reads === 2, 'the last read of the start is under way');
+    const storage = idbQueueStorage({ profile: 'ten:user-a', key: await keyOf() });
+    await ended(storage.write([], [1]));
+    voice.postMessage({ ...A, kind: 'wrote', types: [TYPE_ID], gone: [1] });
+    await quiet();
+    held.open();
+    const b = await opening;
+    await quiet();
+    expect(b.binding.queue.items()).toEqual([]);
+    expect(b.binding.pending().size).toBe(0);
+    voice.close();
+    free();
+  });
+
   it('id_taken: applied when this user made the record, refused when somebody else did', async () => {
     const a = await openTab('a');
     server.create(A.userId, { id: 'mine', values: { a: 'old' } });
@@ -866,6 +935,50 @@ describe('what a send comes to', () => {
     expect(await ended(first)).toMatchObject({ code: 'FORBIDDEN' });
     expect(await ended(second)).toMatchObject({ code: 'FORBIDDEN' });
     expect(await storedItems()).toEqual([]);
+  });
+
+  it('a refused create stays when a later change of its record was already answered queued', async () => {
+    const a = await openTab('a');
+    const held = gate();
+    onCall = async () => {
+      await held.passed;
+      throw apiError('FORBIDDEN', 403);
+    };
+    const first = a.submit(create('r1'));
+    await until(() => writes().length === 1, 'the create is under way');
+    const second = a.submit(update('r1', 1, { b: '2' }));
+    await until(() => a.binding.queue.items().length === 2, 'the update waits behind it');
+    // The connection goes for a moment: only the send under way is still waited for.
+    a.connection.set('offline');
+    expect(await ended(second)).toMatchObject({ kind: 'queued', item: { kind: 'update' } });
+    a.connection.set('online');
+    held.open();
+    expect(await ended(first)).toMatchObject({ kind: 'queued', item: { state: 'refused' } });
+    expect((await storedItems()).map((i) => [i.kind, i.state, i.values])).toEqual([
+      ['create', 'refused', { a: '1' }],
+      ['update', 'held', { b: '2' }],
+    ]);
+  });
+
+  it('a refused create stays when two changes wait behind it as one command', async () => {
+    const a = await openTab('a');
+    const held = gate();
+    onCall = async () => {
+      await held.passed;
+      throw apiError('FORBIDDEN', 403);
+    };
+    const answers = [a.submit(create('r1'))];
+    await until(() => writes().length === 1, 'the create is under way');
+    answers.push(a.submit(update('r1', 1, { b: '2' })));
+    await until(() => a.binding.queue.items().length === 2, 'the update waits behind it');
+    answers.push(a.submit(update('r1', 1, { c: '3' })));
+    await until(() => a.binding.queue.items()[1]?.values?.c === '3', 'merged');
+    held.open();
+    const states = (await ended(Promise.all(answers))).map(
+      (answer) => answer.kind === 'queued' && answer.item?.state,
+    );
+    expect(states).toEqual(['refused', 'held', 'held']);
+    expect((await storedItems()).map((i) => i.values)).toEqual([{ a: '1' }, { b: '2', c: '3' }]);
   });
 
   it('answers queued when no answer came for 20 seconds, and the send is repeated', async () => {
