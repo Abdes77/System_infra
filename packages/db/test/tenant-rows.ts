@@ -573,6 +573,18 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  schedule_calendars: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
+  }),
+  schedule_offers: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      caller_kind: 'inbox_lead',
+      caller_key: newId(),
+      slot_id: '2030-01-07T09:00Z',
+      expires_at: '2030-01-08T09:00:00Z',
+    },
+  }),
   // Knowledge base (TKNW, migrations 3700 to 3702).
   knowledge_sources: (tenantId) => {
     const id = newId();

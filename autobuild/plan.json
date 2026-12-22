@@ -164,7 +164,6 @@
         "packages/server/test/schedule/calendly-connector.test.ts",
         "packages/server/test/schedule/calendly-connect.test.ts",
         "packages/server/test/schedule/calendly-sync.test.ts",
-        "packages/db/test/schedule-tables.test.ts",
         "packages/db/test/schedule-routes.test.ts",
         "packages/server/test/schedule/slots.test.ts",
         "packages/server/test/schedule/book.test.ts",

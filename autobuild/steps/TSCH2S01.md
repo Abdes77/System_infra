@@ -89,7 +89,7 @@ Timings near a limit and flakes outside this track: a line in `autobuild/FINDING
 
 ## Do not change
 
-- Every frozen file; applied migrations (`3721` and every other existing file); every `inbox_*` table; TSCH's and TINB3's tests (`packages/db/test/schedule-tables.test.ts` must pass unchanged); `e2e/**`.
+- Every frozen file; applied migrations (`3721` and every other existing file); every `inbox_*` table; TSCH's and TINB3's tests, with one exception: `packages/db/test/schedule-tables.test.ts` compares every `schedule_*` table and index with an exact list, so it gets the names this step adds and nothing else (the diff in the first attempt's report, `autobuild/reports/TSCH2S01.md`: `schedule_calendars`, `schedule_offers`, their keys and indexes, `schedule_holds_caller_idx`). No existing expectation is removed or loosened; write a `TSCH2S01:` line in `docs/DECISIONS.md` that says so; `e2e/**`.
 
 ## Interfaces
 
@@ -127,3 +127,11 @@ query under the lock and is made concurrently; that the restore kind `keep` is r
 rewrite an applied file. A duplicate of existing code (a second connection or token table, a
 second event id column) is a MUST finding. Do not read `autobuild/reports/TSCH2S01.md` before you
 have formed your own findings. Write only your review report.
+
+## Second attempt (22 December 2026)
+
+The first attempt built everything and stopped only at `packages/db/test/schedule-tables.test.ts`, which this brief wrongly
+protected. Its work is in the tree: keep it. Apply the exact-list additions above, check the diff of that file against
+`git show HEAD:packages/db/test/schedule-tables.test.ts` (only added names), run one full `pnpm verify` to its end, and bring
+the report up to date with the line `Verify: exit 0 in <s> s`. The reviewer reads that diff line by line, and the two added
+`busy_cache` checks.
