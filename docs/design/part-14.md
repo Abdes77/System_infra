@@ -1020,7 +1020,7 @@ invoicing until a pack exists, and the workspace says so. The full list of chang
 | T14C | `@erp/country-packs`: the pack format, vocabulary, validator, JSON Schema, registry with layers, lookups, tax-report arithmetic, fixture packs | none (T14P, T15T merged) | 10 | none | `autobuild/specs/T14C/SPEC.md` |
 | T14S | The Sweden pack and the EU layer (data) | T14C | 9 | none | `autobuild/specs/T14S/SPEC.md` |
 | T14U | The United States pack (data) | T14C | 9 | none | `autobuild/specs/T14U/SPEC.md` |
-| T14K | Packs in a workspace: the applied-pack table, `requirePack`, appliers, four procedures | T14E, T14C | 11 | tenant `1420` | `autobuild/specs/T14K/SPEC.md` |
+| T14K | Packs in a workspace: the applied-pack table, `requirePack`, appliers, four procedures | T14E, T14C | 11 | tenant `1420` | `autobuild/archive/T14K/SPEC.md` |
 
 T14P, T14R (merged), T14E (running), T14F and T14N do not change. T14E continues as it is: the default
 entity it creates has no country and so no pack until an admin sets the country (P1).
