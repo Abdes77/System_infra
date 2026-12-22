@@ -1,0 +1,972 @@
+{
+ "version": 1,
+ "project": "erp-final-TS6E",
+ "branch": "claude/final-build-ts6e",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 2,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkayNDkECv3ua17Guo",
+ "last_step_before_merge": "TS6ES02",
+ "notes": [
+  "The merge. Group 1 (field group: 1: TS6ES01, TS6ES02) changes packages/records only and needs nothing of TS6A, TS6B, TS6D or T11F; its last step is TS6ES02. Order: (1) when TS6ES02's REVIEWER has ended, run `node autobuild/ab.mjs pause \"merge TS6A, TS6B, TS6D and T11F\"` BEFORE that review's gate; (2) run the gate (it works while paused, commits, and issues nothing; when it fails: resume, next, and pause again before the next review gate); (3) wait until the chain session says that all three needs (TS6B, which brings TS6A, TS6D and T11F) are in main; (4) `git fetch origin main && git merge --no-edit origin/main`, conflicts by autobuild/CHAIN.md \"Rules that keep parallel tracks from colliding\" (none is expected: group 1 touches no file those tracks change), then `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`, typecheck, lint and check on the merged tree, commit, push; (5) `node autobuild/steps/ts6e-checks.mjs ready` prints ok; a file that is missing only because a track named it differently is corrected in that script in (7), a missing track means back to (3); (6) one sonnet agent at medium with the prompt autobuild/steps/after-merge-check.md; (7) one opus agent at high writes its corrections and any 'Plan changes needed:' of TS6ES02 into the briefs, the checks of the plan and the script, then `node autobuild/ab.mjs replan`, commit; (8) `node autobuild/ab.mjs resume`, then `next`: it issues TS6ES03. Kind integrate on TS6ES02 is the backstop: without the pause its gate still issues nothing until `next` is run. Never run `next` before (7): TS6ES03 would be issued with the pre-merge commit as its base. Its first check proves the merge by files.",
+  "If the after-merge check finds the table tenant.erasures (track T12I merged first), the replan of (7) must also plan the redoing of erasures inside a copy (copy the live erasure rows, run the hook on the copy, again before every copy-back) as a step between TS6ES06b and TS6ES07, on opus high; with the guard alone every restored copy would be refused.",
+  "Fable, the rule of this track: autobuild/COORDINATION.md section 13, \"Which model does what\", the owner's rule of 22 December 2026. It is not on this branch yet; its place is branch claude/fervent-bell-si90zv, commit 12db6efac, lines 342 to 381 (`git show origin/claude/fervent-bell-si90zv:autobuild/COORDINATION.md`). It says of itself that it replaces the rule of 9 December 2026; so for this track it takes the place of CHAIN_C.md difference 4 (\"No Fable\") and CHAIN.md \"Fable reviews wait for the owner\". \"Fable is required for, and only for: 1. the independent review, before the merge, of a change to tenant isolation, sign-in or permissions (docs/REQUIREMENTS.md section 12), which includes each user's own fields and pages (part 47) and what the assistant may do for a user (part 46); 2. the review of code that moves or limits money: charges, advertising spending limits, prices applied by a test; 3. the review of the guards of parts 43 and 44: the hard limits, the check before a version acts, and the automatic return to the previous version; 4. one review of the design of a new part before it is cut into tracks. Everything else that an earlier rule gave to Fable is done on Opus at high effort by an agent that did not see the work, and that is final.\" And: \"Fable usage never runs out. A chain starts a Fable review only while its account's Fable usage for the week is under 70 %; above that the review is written to autobuild/FABLE_OWED.md with the track, done on Opus so that the merge does not wait, and done again on Fable after the reset. The usage is read from the session's own rate-limit events.\" This track falls under 1, once.",
+  "The security review (between TS6ES11a and TS6ES11b), the only work on Fable. (1) When TS6ES11a's REVIEWER has ended: `node autobuild/ab.mjs pause \"security review\"` BEFORE that review's gate, then the gate until it is not `running` (a fail: resume, next, and pause again before the next review gate). (2) Read the account's Fable usage of the week NOW, directly before the start. (3) Start ONE agent by hand, general-purpose, model fable, effort high, whose whole prompt is the text of autobuild/steps/TS6E-security-review.prompt.md; it reads a closed list of files and writes only autobuild/reports/TS6E-security-review.md. At 70 % or more: the same prompt on opus, high, and the line in autobuild/FABLE_OWED.md (track, commit, the prompt file, 'to be done again on Fable after the reset'). (4) The report exists and `git status --short` names only it (and FABLE_OWED.md): commit and push both. If the agent died without a report, start it once more; never let it repair. (5) `resume`, then `next`: it issues TS6ES11b, whose check `findings` fails while the report is missing or a finding is unanswered.",
+  "models is haiku, sonnet, opus on purpose: the ladder, `retry` and a third review try then end at opus and cannot reach Fable. A replan must not add it. Rewriting a brief or the plan (rescue, after the merge) is done by opus at high, whatever ORCHESTRATOR.md calls the strongest model. max_attempts is 2: a step that failed twice is replanned, not built a third time as it is.",
+  "Written exception to ORCHESTRATOR.md, from section 13 (a step 'that failed once' is opus, high): attempt 2 of a sonnet step (TS6ES10, TS6ES12, TS6ES13) is started on opus at high, although ab.mjs prints sonnet, high.",
+  "Time of the slow tests: after TS6ES10 (kind integrate, the run stops) add up the lines `grep -h '^Slow files:' autobuild/reports/TS6ES*.md`. TS6ES11b's test check has 2,400 s; set it to twice the sum if that is more, and replan. A timeout is not rerun and costs an attempt.",
+  "After an integrate step (TS6ES02, TS6ES03, TS6ES10) read its 'Plan changes needed:' before `next`.",
+  "Gates: CHAIN_C.md difference 8, in the order report lines, own cheap checks, lint, typecheck, check, tests, KPIs. Every step has skip_verify and needs the report line 'Verify: exit 0' of one full pnpm verify; a reviewer who changed something needs it too. The gate runs a step's own named files and what the full verify leaves out (slow, legacy, contract, KPI), not whole packages the verify has just run. TS6ES13 changes documents only and asks for no full verify (difference 8 asks for it for build steps, the acceptance step and the closing). Every gate starts with the look that nothing under autobuild/steps changed, because ab.mjs protects it only while a step is built. Test files that create databases are *.slow.test.ts and run in the gate through autobuild/steps/ts6e-checks.mjs, which fails when a named file did not run.",
+  "Names. Tables platform.restored_copies and platform.restored_copy_backs, procedures restoredCopies.*, permission databases.restored_copies, command pnpm db:restored-copy take the place of tenant_restores, restores.*, databases.restore and db:restore of the design, so that nobody confuses them with track TRST1's in-place restore (tenant_restore_runs, tenantRestore.*, tenants.restore, tenant:restore). autobuild/SPEC.md, 'Corrections made at planning', holds every correction.",
+  "Validator warning 'the last step should be kind accept': the documents follow the acceptance run, as autobuild/CHAIN.md orders the last steps."
+ ],
+ "requirements": {
+  "Q30.80": "Platform migration 3040 creates the rows of restored copies and of copy-back requests; db:migrate passes twice, the migration check passes",
+  "Q30.81": "The past of any registered database: project id from the registry first, exportSourceFor answers branch or live per database, the stand-in answers branches at a moment, the database that held the tenant then",
+  "Q30.82": "A restored copy is made from the past of host neon, postgres or local into a database of kind restore, copied and verified with the move engine, state restored, resumable, the past closed in a finally, 14 days",
+  "Q30.83": "The report: per type counts and up to 10,000 ids each of changed, deleted and created records, truncated, ids and counts only",
+  "Q30.84": "Copying back through the record store with systemPolicy and the staff actor; deleted records brought back, changed overwritten, purged reported; only the named tenant, type and ids; permissions 6.1 and 6.2 and records 6.10, 6.12, 6.13, 6.16 with record lines",
+  "Q30.85": "Expiry removes copies at the host; a deletion waits while a copy, a branch or a snapshot of the tenant lives and says why; no loop over the databases visits a copy",
+  "Q30.86": "Four staff procedures with their permissions, inputs, outputs and codes, databases.restored_copies for owner, audit rows, matrix cases; the page is deferred",
+  "Q30.87": "The isolation cases of design 5.5 with canaries in both databases; KDB8; K1 0 leaks",
+  "Q30.88": "Documents: architecture, how-to, runbook, threat model, launch checklist, build report"
+ },
+ "kpis": [
+  {
+   "id": "K1",
+   "name": "Isolation leaks",
+   "target": "0; every tenant table and procedure covered; the eight cases of design 5.5",
+   "how": "pnpm kpi:k1 --gate (it runs no slow file), and the cases by `node autobuild/steps/ts6e-checks.mjs tests packages/server/test/isolation/restored-copies.slow.test.ts:8` and the suite restored-copies",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "K2",
+   "name": "Permission matrix",
+   "target": "100 %",
+   "how": "pnpm kpi:k2 --gate",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "K4",
+   "name": "Requests failed during an upgrade",
+   "target": "0 of at least 5,000",
+   "how": "pnpm kpi:k4 --gate",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "K3",
+   "name": "List page and grouped total",
+   "target": "not worse than at the start",
+   "how": "pnpm kpi:k3",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "K5",
+   "name": "As on main",
+   "target": "not worse than at the start",
+   "how": "pnpm kpi:k5",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "K6",
+   "name": "Shell size and navigation",
+   "target": "not worse than at the start",
+   "how": "pnpm kpi:k6",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "K7",
+   "name": "As on main",
+   "target": "not worse than at the start",
+   "how": "pnpm kpi:k7",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "KDB8",
+   "name": "Restored copy and copy-back",
+   "target": "0 rows of other tenants in a copy; 0 records copied back that differ from the copy; rows and records per second recorded",
+   "how": "node autobuild/steps/ts6e-checks.mjs tests (TS6ES11a), then the suite restored-copies and a row in docs/KPI_LOG.md",
+   "step": "TS6ES12"
+  },
+  {
+   "id": "E2E",
+   "name": "Browser and accessibility suites",
+   "target": "100 % pass; 0 serious findings; no new browser test",
+   "how": "pnpm test:e2e, pnpm test:a11y through pnpm accept:run --strict",
+   "step": "TS6ES12"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The record store compares and writes back, before the merge"
+  },
+  {
+   "id": "M2",
+   "title": "A restored copy from request to ready"
+  },
+  {
+   "id": "M3",
+   "title": "Records back, expiry and the command"
+  },
+  {
+   "id": "M4",
+   "title": "Isolation, hardening, acceptance and documents"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TS6ES01",
+   "title": "The record store writes a record back from a copy",
+   "milestone": "M1",
+   "group": 1,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "One transaction that must keep links, unique keys, files, history and audit right under concurrent saves; a wrong merge of values loses a person's work, so Opus builds and Opus reviews.",
+   "depends_on": [],
+   "covers": [
+    "Q30.84"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES01.md || { echo 'autobuild/reports/TS6ES01.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES01.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "node autobuild/steps/ts6e-checks.mjs early",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/records/test/copy-back/write-back.test.ts:25",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/copy-back",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/permissions/test/contract/system-importers.test.ts",
+     "timeout_s": 300
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs",
+    "package.json",
+    "pnpm-lock.yaml",
+    ".env.example",
+    "apps",
+    "docs/contracts",
+    "docs/DECISIONS.md",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/db",
+    "packages/i18n",
+    "packages/records/test/contract",
+    "packages/runtime",
+    "packages/server",
+    "packages/server-admin",
+    "tools"
+   ]
+  },
+  {
+   "id": "TS6ES02",
+   "title": "Comparing two databases: what changed, was deleted, was created (LAST STEP BEFORE THE MERGE)",
+   "milestone": "M1",
+   "group": 1,
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "A keyset merge over two databases and two table layouts while one side changes; a missed difference is a record silently not copied back. Kind integrate only so that the run stops after it.",
+   "depends_on": [
+    "TS6ES01"
+   ],
+   "covers": [
+    "Q30.83"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES02.md || { echo 'autobuild/reports/TS6ES02.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES02.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "node autobuild/steps/ts6e-checks.mjs early",
+    "grep -q 'Plan changes needed:' autobuild/reports/TS6ES02.md",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/records/test/copy-back/compare.test.ts:14 packages/records/test/copy-back/write-back.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/copy-back",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs",
+    "package.json",
+    "pnpm-lock.yaml",
+    ".env.example",
+    "apps",
+    "docs/contracts",
+    "docs/DECISIONS.md",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/db",
+    "packages/i18n",
+    "packages/records/test/contract",
+    "packages/runtime",
+    "packages/server",
+    "packages/server-admin",
+    "tools"
+   ]
+  },
+  {
+   "id": "TS6ES03",
+   "title": "After the merge: the contract of a record written back, and its history",
+   "milestone": "M2",
+   "group": 2,
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Fits group 1 to four merged tracks and changes a frozen contract that says today that there is no restore; small, but across three packages.",
+   "depends_on": [
+    "TS6ES02"
+   ],
+   "covers": [
+    "Q30.84"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "node autobuild/steps/ts6e-checks.mjs ready",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES03.md || { echo 'autobuild/reports/TS6ES03.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES03.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "grep -q '^## Final build, track TS6E$' docs/DECISIONS.md && grep -q '^- CONTRACT.*TS6ES03' docs/DECISIONS.md && grep -q 'Plan changes needed:' autobuild/reports/TS6ES03.md",
+    "node tools/checks/frozen.mjs",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm db:migrate && pnpm db:migrate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/records/test/copy-back/history.test.ts:5",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/records/test/contract",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES04",
+   "title": "Rows of restored copies (platform 3040), the staff permission and the four procedures",
+   "milestone": "M2",
+   "group": 2,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A migration, a new staff permission and requests that race with a deletion, over four packages; the security review of the track reads the permission again.",
+   "depends_on": [
+    "TS6ES03"
+   ],
+   "covers": [
+    "Q30.80",
+    "Q30.86"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES04.md || { echo 'autobuild/reports/TS6ES04.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES04.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "grep -q 'UI_DEFERRED:' autobuild/reports/TS6ES04.md",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm db:migrate && pnpm db:migrate && node tools/checks/migrations.mjs",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/server-admin/test/restored-copies/requests.test.ts:21 packages/server-admin/test/restored-copies/procedures.test.ts:14 packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+     "timeout_s": 1200
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES05",
+   "title": "A tenant's data as it was at a moment, from any registered database",
+   "milestone": "M2",
+   "group": 2,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Changes what exports and the in-place restore read, across two packages and a stand-in two tracks wrote; choosing the wrong database would restore an empty tenant.",
+   "depends_on": [
+    "TS6ES04"
+   ],
+   "covers": [
+    "Q30.81"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES05.md || { echo 'autobuild/reports/TS6ES05.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES05.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/server-admin/test/restore/past.slow.test.ts:12 packages/db/test/restored-copy/past-side.slow.test.ts:5 packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/server-admin/test/restore/guards.test.ts packages/server-admin/test/lifecycle/branch.test.ts packages/db/test/copy/runner.test.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 env -u NEON_API_KEY pnpm test tools/neon-mock",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs",
+    "packages/server-admin/test/live"
+   ]
+  },
+  {
+   "id": "TS6ES06a",
+   "title": "The database of a restored copy: made, closed to every app role, removed",
+   "milestone": "M2",
+   "group": 2,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Tenant isolation in a new database, and a wider way to drop one; a mistake drops a database that serves tenants or leaves a paid one behind.",
+   "depends_on": [
+    "TS6ES05"
+   ],
+   "covers": [
+    "Q30.82",
+    "Q30.85",
+    "Q30.87"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES06a.md || { echo 'autobuild/reports/TS6ES06a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES06a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/db/test/restored-copy/database.slow.test.ts:16 packages/db/test/copy/clean.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES06b",
+   "title": "A copy's database filled with one tenant's past, and checked",
+   "milestone": "M2",
+   "group": 2,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "An engine for moves has to read an older schema and must not call an incomplete copy complete; five refusals decide whether the past is the right one.",
+   "depends_on": [
+    "TS6ES06a"
+   ],
+   "covers": [
+    "Q30.82",
+    "Q30.87"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES06b.md || { echo 'autobuild/reports/TS6ES06b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES06b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/db/test/restored-copy/load.slow.test.ts:15 packages/db/test/copy/bulk.test.ts packages/db/test/copy/verify.test.ts packages/db/test/copy/runner.test.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES07",
+   "title": "A restored copy from request to ready, whatever stops it",
+   "milestone": "M2",
+   "group": 2,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A resumable state machine over a host, two databases and the platform; every stop must end in the same copy with nothing left at the host.",
+   "depends_on": [
+    "TS6ES06b"
+   ],
+   "covers": [
+    "Q30.82",
+    "Q30.83"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES07.md || { echo 'autobuild/reports/TS6ES07.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES07.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests tools/db/test/restored-copy/run.slow.test.ts:18",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES08",
+   "title": "Copying records back",
+   "milestone": "M3",
+   "group": 2,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Writes into a live tenant with every permission rule off, beside people, a second request and an in-place restore; a change to the permissions contract, read again by the security review.",
+   "depends_on": [
+    "TS6ES07"
+   ],
+   "covers": [
+    "Q30.84"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES08.md || { echo 'autobuild/reports/TS6ES08.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES08.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "node tools/checks/frozen.mjs && for f in docs/contracts/permissions.md system-importers.allow.json system-importers.test.ts; do grep '^- CONTRACT' docs/DECISIONS.md | grep 'TS6ES08' | grep -q \"$f\" || { echo \"docs/DECISIONS.md has no record line of TS6ES08 for $f\"; exit 1; }; done",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests tools/db/test/restored-copy/copy-back.slow.test.ts:19 packages/records/test/copy-back/write-back.test.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/permissions/test/contract",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES09",
+   "title": "Expiry, a deletion that waits, and the lists that must skip a copy's database",
+   "milestone": "M3",
+   "group": 2,
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Changes the runner that deletes a tenant and the lists behind the critical alerts; a mistake keeps deleted data or silences an alert.",
+   "depends_on": [
+    "TS6ES08"
+   ],
+   "covers": [
+    "Q30.85"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES09.md || { echo 'autobuild/reports/TS6ES09.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES09.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests tools/db/test/restored-copy/expire.slow.test.ts:15 packages/server-admin/test/restored-copies/deletion.test.ts:7 packages/server-admin/test/restored-copies/lists.test.ts:4 packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES10",
+   "title": "The command pnpm db:restored-copy",
+   "milestone": "M3",
+   "group": 2,
+   "kind": "integrate",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Parsing and printing over finished functions in one folder, with a command of the same form to follow and every case named; it may not touch those functions, and Opus reviews. Kind integrate: its slow test runs the whole life of a copy.",
+   "depends_on": [
+    "TS6ES09"
+   ],
+   "covers": [
+    "Q30.82",
+    "Q30.84",
+    "Q30.85"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES10.md || { echo 'autobuild/reports/TS6ES10.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES10.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "grep -q 'Plan changes needed:' autobuild/reports/TS6ES10.md",
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests tools/db/test/restored-copy/cli.test.ts:12 tools/db/test/restored-copy/cli.slow.test.ts:8",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; b=$(git log -1 --format=%H --grep '^TS6ES09: ') && [ -n \"$b\" ] && { git diff --quiet $b -- tools/db/restored-copy/run.ts tools/db/restored-copy/copy-back.ts tools/db/restored-copy/expire.ts tools/db/restored-copy/rows.ts packages || node autobuild/steps/ts6e-checks.mjs tests tools/db/test/restored-copy/run.slow.test.ts tools/db/test/restored-copy/copy-back.slow.test.ts tools/db/test/restored-copy/expire.slow.test.ts; }",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs",
+    "packages",
+    "tools/db/restored-copy/run.ts",
+    "tools/db/restored-copy/copy-back.ts",
+    "tools/db/restored-copy/expire.ts",
+    "tools/db/restored-copy/rows.ts"
+   ]
+  },
+  {
+   "id": "TS6ES11a",
+   "title": "Isolation cases of restored copies, KDB8, and the track's acceptance suite",
+   "milestone": "M4",
+   "group": 2,
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "Eight attacks across two databases with proofs by removal, repairs of what they find, and room under two time caps; Opus reviews, then the independent security review reads the whole path.",
+   "depends_on": [
+    "TS6ES10"
+   ],
+   "covers": [
+    "Q30.81",
+    "Q30.82",
+    "Q30.83",
+    "Q30.84",
+    "Q30.85",
+    "Q30.86",
+    "Q30.87"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES11a.md || { echo 'autobuild/reports/TS6ES11a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES11a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "grep -q '^KDB8:' autobuild/reports/TS6ES11a.md",
+    {
+     "cmd": "node autobuild/steps/ts6e-checks.mjs room",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/ts6e-checks.mjs frozen",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests packages/server/test/isolation/restored-copies.slow.test.ts:8",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs"
+   ]
+  },
+  {
+   "id": "TS6ES11b",
+   "title": "Repairs of the independent security review, and what no step has tried",
+   "milestone": "M4",
+   "group": 2,
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Repairs what the one Fable review found (docs/REQUIREMENTS.md section 12; COORDINATION.md section 13). That review is a read-only agent the orchestrator starts by hand before this step, so Fable neither builds nor stands in a retry ladder; an Opus reviewer reads each repair and each finding called wrong.",
+   "depends_on": [
+    "TS6ES11a"
+   ],
+   "covers": [
+    "Q30.82",
+    "Q30.84",
+    "Q30.85",
+    "Q30.86",
+    "Q30.87"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES11b.md || { echo 'autobuild/reports/TS6ES11b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "f=autobuild/reports/TS6ES11b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+    "node autobuild/steps/ts6e-checks.mjs findings TS6ES11b",
+    {
+     "cmd": "node autobuild/steps/ts6e-checks.mjs frozen",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs tests tools/db/test/restored-copy/hard.slow.test.ts:5 packages/server/test/isolation/restored-copies.slow.test.ts:8 packages/records/test/copy-back/write-back.test.ts packages/records/test/copy-back/compare.test.ts packages/records/test/copy-back/history.test.ts packages/db/test/restored-copy/database.slow.test.ts packages/db/test/restored-copy/load.slow.test.ts packages/db/test/restored-copy/past-side.slow.test.ts packages/server-admin/test/restored-copies/requests.test.ts packages/server-admin/test/restored-copies/procedures.test.ts packages/server-admin/test/restored-copies/deletion.test.ts packages/server-admin/test/restored-copies/lists.test.ts packages/server-admin/test/restore/past.slow.test.ts tools/db/test/restored-copy/run.slow.test.ts tools/db/test/restored-copy/copy-back.slow.test.ts tools/db/test/restored-copy/expire.slow.test.ts tools/db/test/restored-copy/cli.test.ts tools/db/test/restored-copy/cli.slow.test.ts",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6e-checks.mjs leftovers",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs",
+    "autobuild/reports/TS6E-security-review.md"
+   ]
+  },
+  {
+   "id": "TS6ES12",
+   "title": "Acceptance: run and record",
+   "milestone": "M4",
+   "group": 2,
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Runs the commands once and records what they say, repairs nothing; the gate reads the recorded entries, their times, the caps and the floors.",
+   "depends_on": [
+    "TS6ES11b"
+   ],
+   "covers": [
+    "Q30.80",
+    "Q30.81",
+    "Q30.82",
+    "Q30.83",
+    "Q30.84",
+    "Q30.85",
+    "Q30.86",
+    "Q30.87"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "grep -qxF 'Verify: exit 0' autobuild/reports/TS6ES12.md || { echo 'autobuild/reports/TS6ES12.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+    "grep -q '^Deploy:' autobuild/reports/TS6ES12.md && grep -q '^Operator:' autobuild/reports/TS6ES12.md",
+    "node autobuild/steps/ts6e-checks.mjs suites",
+    "node tools/checks/kpi-log.mjs KDB8",
+    {
+     "cmd": "node tools/accept/run.mjs --floor && node tools/checks/e2e-gate.mjs --reviewed",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/ts6e-checks.mjs frozen",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": null,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs",
+    "packages",
+    "apps",
+    "e2e",
+    "tools",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "docs/contracts"
+   ]
+  },
+  {
+   "id": "TS6ES13",
+   "title": "Documents of restored copies (added lines only)",
+   "milestone": "M4",
+   "group": 2,
+   "kind": "docs",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Writes down what the code and reports say; the document checks catch an omission and the Opus review compares each statement with the code.",
+   "depends_on": [
+    "TS6ES12"
+   ],
+   "covers": [
+    "Q30.88"
+   ],
+   "checks": [
+    "test -z \"$(git status --porcelain -- autobuild/steps)\" || { echo 'a file under autobuild/steps was changed: put it back (git checkout HEAD -- autobuild/steps); it belongs to the orchestrator'; exit 1; }",
+    "test -z \"$(git status --porcelain -- packages apps e2e tools package.json docs/contracts docs/plan docs/design docs/acceptance)\" || { echo 'a documents step changes documents only'; exit 1; }",
+    "node autobuild/steps/ts6e-checks.mjs docs",
+    "node tools/checks/runbook.mjs && node tools/checks/owner-docs.mjs && node tools/checks/report.mjs",
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/ts6e-checks.mjs",
+    "packages",
+    "apps",
+    "e2e",
+    "tools",
+    "package.json",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "docs/acceptance"
+   ]
+  }
+ ]
+}
