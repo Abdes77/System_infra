@@ -198,6 +198,10 @@ Where a head here differs from the tables above, this one (after the PAUSE commi
   - Passed on the merged code: e2e 190, K1 0 leaks, K2 100 % (98 s of 100 s), K6, both --reviewed checks, typecheck, lint, check.
   - Not verified: the closing verify exit 1, with 12 failures, all in apps/client/test/page-data-settings.test.tsx (outside the track; it looks like one 5 s timeout and its follow-ons).
   - Resume: run that file alone, then open the PR, wait for GitHub verify and e2e, and send "ready to merge". It needs no migration, online step or variable. Details: autobuild/handoff/T12D/RESUME.md.
+- **T12F** `72e3ec6af`, 4 of 8 done.
+  - At pause: T12FS05. The builder is done (verify exit 0 in 1,636 s, K1 0 leaks); its gate and review have not run.
+  - Resume: `resume`, `gate --wait 540` (no new build), the review, T12FS06 to 08, closing. In a new container, first run `takeover`, `pg_ctlcluster 16 main start` and `pnpm db:setup`.
+  - Keeper finding: print.test.ts "T10A case 8" sits at its 5 s limit.
 - **The owner's coordination session** has stopped. PR 115 is not merged and stays at the head of the lane. Its own brief: autobuild/PAUSE_BRIEF_COORDINATION.md on `claude/adoring-mendel-vby2j0` (0b4cb1b6).
 
 ### Chain E tracks
@@ -231,4 +235,4 @@ Where a head here differs from the tables above, this one (after the PAUSE commi
   - Resume: `resume`, repair TADG-F1 with a review, TADGS16b (documents), closing.
 - **TADY, TADW**: see chain E's list above (9 of 25, 18 of 24).
 
-Still to report: T12E, T12F, T06D, TADY, TADW. Their state on the branch is in sections 4 and 7.
+Still to report: T12E, T06D, TADY, TADW. Their state on the branch is in sections 4 and 7.
