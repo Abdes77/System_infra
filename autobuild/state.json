@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:16:41Z",
   "runner": "01LiNex3Woxi9Zt6PJfe3G2D",
   "lean": true,
-  "current": {
-    "id": "TADHS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "f975b60218e301372e4924f3b648661adb9cc6e2",
-    "issued": false,
-    "issued_at": "2026-12-22T00:56:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADHS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "none"
     },
     "TADHS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T01:05:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADHS03": {
       "status": "todo",
@@ -128,13 +123,5 @@
     "TADHS18"
   ],
   "watchdog": "trig_01GxyN9uefvmbx77wLVUo9mR",
-  "runner_started_at": "2026-12-22T00:16:44Z",
-  "last_failure": {
-    "id": "TADHS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TADHS09.md; autobuild/steps/TADHS14a.md; autobuild/steps/TADHS16.md; autobuild/steps/TADHS18.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-22T00:56:22Z"
-  }
+  "runner_started_at": "2026-12-22T00:16:44Z"
 }
