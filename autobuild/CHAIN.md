@@ -506,3 +506,20 @@ When a track has re-merged main for 2 or more rounds without landing, the chain 
 owner's conversation, which sets a merge lock for chain B (file MERGE_LOCK on its branch, with a
 holder and an expiry) and merges that track as soon as its request arrives. Meanwhile the chain
 session sends no other merge request.
+
+## On the board (22 December 2026)
+
+Chain A joined `autobuild/COORDINATION.md` on 22 December 2026. For its tracks this means:
+
+- a track session does not merge main again and again and sends no merge request: when it has
+  closed (closing checks passed, archived, pull request open) it tells the chain session, with a
+  `Deploy:` line; the chain session puts the pull request in the lane and tells the track when it
+  is at the head. Then the track merges main once, runs typecheck, lint, check, the tests of the
+  packages it changed and the two `--reviewed` checks, and pushes; the chain session merges on
+  green `verify` and `e2e`;
+- step gates are planned as `autobuild/CHAIN_C.md` difference 8 says, until `pnpm verify` is back
+  under 1,000 s;
+- finding ids, KPI ids and HUMAN_TODO ids carry the track id;
+- the order of 21 December (docs/DECISIONS.md) holds TINT and TINT2.
+
+This replaces "Merge lock", "Finding ids" and the merge requests to the owner's conversation.

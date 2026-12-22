@@ -228,3 +228,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 17:32 UTC: TKNW merged (1159e0a3, PR 66). Lock to TINB3 until 20:30 UTC.
 - 2026-12-18 18:45 UTC: TINB3 merged (a9432d0e, PR 68). Lock released.
 - 2026-12-18 18:47 UTC: started TINB4, TSCH2, TKNW2 (TINB3 merged).
+- 2026-12-22 16:15 UTC: weekly limit reached 18 December about 19:25 UTC, reset 22 December 16:00 UTC; nothing lost but the time. Joined the board. Claimed TINB2, TVSP2, TINB4, TKNW2, TSCH2, TS6A, TS10A, TS9A, TS7A, TS9B; TINT stopped and held with TINT2 (OWNER 21 December, order 5).
