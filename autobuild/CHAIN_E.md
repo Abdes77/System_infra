@@ -327,6 +327,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   (`test/ai-eval/builder.test.ts`, `test/inbox/ai/kpi.test.ts`,
   `test/request-path/request-path.test.ts`); 124 is green on its present head, 117 gets its one
   re-run. Named in both pull requests for the chains that own the tests.
+- 22 December 2026, 22:34 UTC (check-in; orders 17 to 19 read, 16 places): TADS's plan stands
+  (58 steps) and it builds. **TADM, TADP, TADA and TADV started early** by order 15, each in a
+  session of its own from the chain session's branch at `25db34e2`: plan, review, and only the
+  steps that need nothing of TADS (TADA: nor of TADW). TADI follows when its spec has taken in
+  TADM's `pageProof` and `pageHolders`. The Fable review of part 39's redesign came back
+  ("cut into tracks: after the blockers", 26 findings, 4 blockers:
+  `autobuild/specs/part-39/DESIGN_REVIEW.md`); the design session corrects them, with the chain
+  session's decisions where the review left a choice.
 
 ## Where chain E is
 
@@ -343,9 +351,9 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADT | Wire: TikTok | merged only | closed; pull request 117, head `f0e54028` (contains `main` `7cdb2546`), number 2 in the lane behind pull request 115 |
 | TADL | Wire: LinkedIn | merged only | **merged** 22 December 2026, 21:36 UTC: pull request 116, merge commit `7cdb2546`, 17 of 17 steps |
 | TADS | Server core | TADK, TADH | **started early** 22 December 2026 by order 15 (33 steps planned): plan and the steps that need neither TADK nor TADH; the rest when they are in `main` |
-| TADI, TADV | where a lead came from; triggers and report | TADS | **specs written** 22 December 2026 (TADI 20 steps, TADV 10); start when TADS is in `main`, or early when its plan stands |
-| TADM | managed accounts | TADS (TADT and TADY for single steps) | **spec written** 22 December 2026 (33 steps, migrations 4120 to 4122); starts when TADS is in `main`, or early when its plan stands |
-| TADP, TADA | rules; planner | TADN, TADS; TADW, TADS | **specs written** 22 December 2026 (TADP 16 steps, migrations 4130 to 4132; TADA 18 steps, 4140 to 4142); start when TADS is in `main`, or early when its plan stands |
+| TADI, TADV | where a lead came from; triggers and report | TADS | TADV **started early** 22 December 2026, 22:34 UTC (10 steps); TADI: spec written (20 steps), starts early when its spec holds TADM's Page proof |
+| TADM | managed accounts | TADS (TADT and TADY for single steps) | **spec written** 22 December 2026 (33 steps, migrations 4120 to 4122); **started early** 22 December 2026, 22:34 UTC |
+| TADP, TADA | rules; planner | TADN, TADS; TADW, TADS | **specs written** 22 December 2026 (TADP 16 steps, migrations 4130 to 4132; TADA 18 steps, 4140 to 4142); **started early** 22 December 2026, 22:34 UTC |
 | TADX | text tests | TAB2 (part 43), TADP, TADC | designed; uses the test engine of part 43 |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
 | TADC | design section 5 | TADI | designed |
