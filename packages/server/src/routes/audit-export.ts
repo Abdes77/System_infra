@@ -136,7 +136,7 @@ const LINES: Record<Format, { header: string; line: (item: AuditItem) => string 
  * The file as a stream of pages, read as fast as the caller takes them; one page is in memory at
  * a time. The first page is read before this resolves, so a failure there is still an error
  * answer. A later failure breaks the download off (never a file that looks whole) and goes to
- * `failed`.
+ * `failed`. A caller who leaves while a page is read ends the reading; that is no failure.
  */
 async function exportBody(
   t: TenantContext,
@@ -151,12 +151,14 @@ async function exportBody(
   let ready: Awaited<ReturnType<typeof read>> | null = await read(null);
   let next: string | null = null;
   let start = header;
+  let left = false;
   return new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
         try {
           const page = ready ?? (await read(next));
           ready = null;
+          if (left) return;
           const text = start + page.items.map(line).join('');
           start = '';
           next = page.nextCursor;
@@ -167,9 +169,23 @@ async function exportBody(
           controller.error(error);
         }
       },
+      cancel() {
+        left = true;
+      },
     },
     { highWaterMark: 0 },
   );
+}
+
+/**
+ * Whether the browser says a page of another hostname started the request. The export writes a row
+ * under the name of the signed-in person, but it is a GET, which the origin stage (F-08) lets
+ * through and for which a link sends the cookie; without this any page could fill the log with
+ * exports nobody asked for. An address typed in (`none`) and a caller without the header pass.
+ */
+function startedElsewhere(c: Context<AppEnv>): boolean {
+  const site = c.req.header('sec-fetch-site');
+  return site === 'cross-site' || site === 'same-site';
 }
 
 /** Mounts the export at `path` with the deps of the rpc stage, after the host stage. */
@@ -181,6 +197,7 @@ export function mountAuditExport(app: Hono<AppEnv>, path: string, deps: Authoriz
     c.res.headers.set('cache-control', 'no-store');
   });
   app.get(path, async (c) => {
+    if (startedElsewhere(c)) return fail(c, 'FORBIDDEN');
     const checked = await authorizeProcedure(c, meta, deps);
     if (!checked.ok) return checked.response;
     const t = tenantContext(checked.ctx);

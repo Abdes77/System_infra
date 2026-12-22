@@ -31,13 +31,24 @@ import {
   type Workspace,
 } from './support.ts';
 
-/** A seam of the masking: the call with this number (from 1) fails; 0 none. */
-const seam = vi.hoisted(() => ({ failAt: 0, calls: 0 }));
+/** A seam of the masking: the call with this number (from 1) fails, or waits for `hold`; 0 none. */
+const seam = vi.hoisted(() => ({
+  failAt: 0,
+  holdAt: 0,
+  hold: Promise.resolve(),
+  held: undefined as Promise<unknown> | undefined,
+  calls: 0,
+}));
 vi.mock('@erp/records', async (importOriginal) => {
   const real = await importOriginal<typeof RecordsModule>();
   const auditDetailsFor: typeof real.auditDetailsFor = (deps, entries) => {
     seam.calls += 1;
     if (seam.calls === seam.failAt) return Promise.reject(new Error('the page failed'));
+    if (seam.calls === seam.holdAt) {
+      const held = seam.hold.then(() => real.auditDetailsFor(deps, entries));
+      seam.held = held;
+      return held;
+    }
     return real.auditDetailsFor(deps, entries);
   };
   return { ...real, auditDetailsFor };
@@ -218,6 +229,28 @@ describe('GET /api/audit/export: who may call it', () => {
       expect([res.status, res.data.code], member.role).toEqual([403, 'FORBIDDEN']);
     }
     expect(await exportRows()).toHaveLength(before);
+  });
+
+  it('is FORBIDDEN when a page of another hostname started it, and records nothing', async () => {
+    const from = (site: string) =>
+      app.fetch(
+        new Request(`https://${ws.host}/api/audit/export?${new URLSearchParams(window)}`, {
+          headers: { cookie: ws.members.admin.session.cookie, 'sec-fetch-site': site },
+        }),
+      );
+    const before = (await exportRows()).length;
+    for (const site of ['cross-site', 'same-site']) {
+      const res = await refusal(await from(site));
+      expect([res.status, res.data.code], site).toEqual([403, 'FORBIDDEN']);
+    }
+    expect(await exportRows()).toHaveLength(before);
+    // A link of the workspace's own page, and an address typed in.
+    for (const site of ['same-origin', 'none']) {
+      const res = await from(site);
+      expect(res.status, site).toBe(200);
+      await res.text();
+    }
+    expect(await exportRows()).toHaveLength(before + 2);
   });
 
   it('answers in the read-only billing stage and not in the shut one', async () => {
@@ -500,6 +533,33 @@ describe('GET /api/audit/export: the download is in the log', () => {
       expect(reported.slice(1)).toEqual([`the page failed ${res.headers.get('x-request-id')}`]);
     } finally {
       Object.assign(seam, { calls: 0, failAt: 0 });
+    }
+  });
+
+  it('reports nothing when the caller leaves while a page is read', async () => {
+    const reported: unknown[] = [];
+    const watching = testApp({ reportError: (error) => void reported.push(error) });
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      Object.assign(seam, { calls: 0, holdAt: 2, hold, held: undefined });
+      const res = await get(window, undefined, ws.host, watching);
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+      expect((await reader.read()).done).toBe(false);
+      const second = reader.read();
+      await vi.waitFor(() => expect(seam.held).toBeDefined());
+      await reader.cancel();
+      expect((await second).done).toBe(true);
+      release();
+      await seam.held;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(reported).toEqual([]);
+      expect(seam.calls).toBe(2);
+    } finally {
+      release();
+      Object.assign(seam, { calls: 0, holdAt: 0, held: undefined });
     }
   });
 });
