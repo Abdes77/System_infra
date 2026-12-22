@@ -63,6 +63,7 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import { createScimToken } from '../../src/scim/tokens.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
@@ -1150,6 +1151,8 @@ async function buildTenant(
     },
     (roleIds) => [...roleIds],
   );
+  // A directory token (part 12): the second of the two a tenant may have is left to the calls.
+  const scimToken = await createScimToken(db, actor, `${sentinel} directory`);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1224,6 +1227,7 @@ async function buildTenant(
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
     ssoConnectionId: ssoConnection.id,
+    scimTokenId: scimToken.id,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1292,6 +1296,7 @@ async function buildTenant(
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
       ids.ssoConnectionId,
+      ids.scimTokenId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.

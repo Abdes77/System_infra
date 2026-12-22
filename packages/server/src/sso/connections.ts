@@ -250,7 +250,7 @@ export const scimBaseUrls = (hosts: readonly string[]): string[] =>
 // ---------- the rules ----------
 
 /** Text that can be stored: not empty, without control characters and lone surrogates. */
-const isText = (value: string): boolean => value !== '' && !/[\p{Cc}\p{Cs}]/u.test(value);
+export const isText = (value: string): boolean => value !== '' && !/[\p{Cc}\p{Cs}]/u.test(value);
 
 /** An `https` address with a hostname and without user info, or null. */
 function httpsUrl(value: string): URL | null {

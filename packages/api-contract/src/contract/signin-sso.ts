@@ -1,5 +1,6 @@
 // `signin` company sign-on: the verified domains (docs/design/part-12.md 2.17 and 4.3, step T12ES05)
-// and the connections (2.16, 4.3; step T12ES06a), the latter at the end of this file.
+// and the connections (2.16, 4.3; step T12ES06a) and the tokens of the directory feed (2.21, 4.3;
+// step T12ES11), the latter two at the end of this file.
 // These procedures are merged into the `signin` namespace (`contract/index.ts`), so their paths
 // are `signin.domainAdd`, `signin.domainCheck` and `signin.domainRemove`. These three need the grant
 // `manageMembers` and a sign-in no older than 15 minutes (`SIGNIN_REQUIRED`, `reason: 'fresh'`).
@@ -26,6 +27,19 @@ export const ssoDomainRecordSchema = z.object({
 });
 
 const sso = { scope: 'tenant', grant: 'manageMembers', feature: 'signin.sso' } as const;
+
+const scim = { scope: 'tenant', grant: 'manageMembers', feature: 'signin.scim' } as const;
+
+/** A token of the directory feed as the list shows it. No field holds the token or its hash. */
+export const scimTokenSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdAt: z.string(),
+  createdBy: z.string().nullable(),
+  /** Moves at most once a minute. */
+  lastUsedAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+});
 
 export const ssoProtocolSchema = z.enum(['oidc', 'saml']);
 /** Only an `active` connection opens the workspace. */
@@ -162,4 +176,24 @@ export const signinCompany = {
   ssoRemove: procedure({ ...sso, effect: 'change' })
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string() })),
+  /** The tokens of the directory feed (SCIM), the revoked ones included, oldest first. */
+  scimTokens: procedure({ ...scim, effect: 'read' }).output(
+    z.object({ tokens: z.array(scimTokenSchema) }),
+  ),
+  /**
+   * Makes a token for the directory and returns it, this once: only its hash is stored.
+   * `VALIDATION` (path `name`) with the issue codes `name` (1 to 100 characters) and
+   * `too_many_tokens` (two are not revoked); `SIGNIN_REQUIRED` (`reason: 'fresh'`) for a sign-in
+   * older than 15 minutes.
+   */
+  scimTokenCreate: procedure({ ...scim, effect: 'change' })
+    .input(z.object({ name: z.string() }))
+    .output(z.object({ id: z.string(), name: z.string(), token: z.string() })),
+  /**
+   * Revokes a token for good; one already revoked answers its first time. `NOT_FOUND` for an
+   * unknown `id`, `SIGNIN_REQUIRED` as for `scimTokenCreate`.
+   */
+  scimTokenRevoke: procedure({ ...scim, effect: 'change' })
+    .input(z.object({ id: z.string() }))
+    .output(z.object({ id: z.string(), revokedAt: z.string() })),
 };

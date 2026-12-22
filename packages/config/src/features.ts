@@ -220,6 +220,10 @@ export const FEATURES = [
       'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
   },
   {
+    key: 'signin.scim',
+    description: 'Directory provisioning: SCIM tokens and /api/scim/v2; off unless granted',
+  },
+  {
     key: 'offline.use',
     description:
       "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",

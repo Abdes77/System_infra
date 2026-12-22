@@ -5,7 +5,7 @@
 
 /** Company sign-on (the key of `packages/config/src/features.ts`). */
 export const FEATURE_SSO = 'signin.sso';
-/** SCIM provisioning (its key is added with the tokens, T12ES11). */
+/** SCIM provisioning (the key of `packages/config/src/features.ts`). */
 export const FEATURE_SCIM = 'signin.scim';
 
 /** The keys that open the verified domains. */

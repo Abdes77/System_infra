@@ -189,6 +189,8 @@ export interface TenantIds {
   scheduleCalendlyConnectionId: string;
   /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
   ssoConnectionId: string;
+  /** A directory token of this tenant alone (`signin.scimToken*`), not revoked when the world is built. */
+  scimTokenId: string;
 }
 export type IdKind = keyof TenantIds;
 

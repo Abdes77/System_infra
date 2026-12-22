@@ -9,6 +9,11 @@
 // world gives each tenant one OIDC connection (`ssoConnectionId`, a draft, so no issuer is asked).
 // `ssoSave` and `ssoRemove` swap in B's id: a plain NOT_FOUND, nothing of B changes. The input of
 // `ssoSave` holds the version `prepare` read last; `ssoRemove` comes after it.
+//
+// The directory token procedures `signin.scimTokens`, `scimTokenCreate` and `scimTokenRevoke` (2.21,
+// 4.3; T12ES11): the world gives each tenant one token (`scimTokenId`). `scimTokenRevoke` swaps in
+// B's id: a plain NOT_FOUND, nothing of B changes. A tenant holds at most two, so a repeated
+// `scimTokenCreate` answers 422 (`too_many_tokens`).
 import { setSsoTxtResolverForTests } from '../../src/sso/domains.ts';
 import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -60,5 +65,15 @@ export const procedures: ProcedureInputs = {
   'signin.ssoRemove': {
     input: (t) => ({ id: t.ssoConnectionId }),
     swap: { ssoConnectionId: 'ssoConnectionId' },
+  },
+  'signin.scimTokens': { input: () => undefined, swap: {} },
+  'signin.scimTokenCreate': {
+    input: (t) => ({ name: `${t.subdomain} directory, second` }),
+    swap: {},
+    valid: [200, 422],
+  },
+  'signin.scimTokenRevoke': {
+    input: (t) => ({ id: t.scimTokenId }),
+    swap: { scimTokenId: 'scimTokenId' },
   },
 };

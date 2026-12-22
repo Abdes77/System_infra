@@ -173,6 +173,7 @@ describe('feature keys', () => {
       'signin.methods',
       'signin.policy',
       'signin.sso',
+      'signin.scim',
       'offline.use',
       'views.core',
       'settings.module',

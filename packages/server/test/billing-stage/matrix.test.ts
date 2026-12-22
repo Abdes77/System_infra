@@ -143,7 +143,8 @@ describe('the classification of the contract', () => {
       schedule.settings.get schedule.slots schedule.bookings.upcoming inbox.ai.settings.get
       knowledge.sources.list knowledge.items.list knowledge.search changes.since
       portalSettings.get portalUsers.list signin.policyGet signin.account
-      signin.devices signin.ssoList`.split(/\s+/);
+      signin.devices signin.ssoList
+      signin.scimTokens`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [
