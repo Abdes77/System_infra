@@ -1,65 +1,56 @@
-# TIMPU1S04 · The kind of a document, pasted text and HTML
+# TIMPU1S04 · The contract of a reader, the kind of a document, and pasted text
 
 ## Outcome
 
-`readDocument` exists: it checks the size, starts the reader's process, and there the kind is found from the bytes and the
-document goes to a reader. Text and HTML are read completely: lines with their numbers, found tables with a place for each cell, hidden text
-left out and counted. The parts every later reader uses (the reader contract, numbering, column names, notices) are made
-here once.
+`readDocument` exists: it checks the size, starts the reading process through the caller's runner, and there the kind is found from the bytes and the
+document goes to a reader. Text is read completely: lines with their numbers, found tables with a place for each cell. The parts every later
+reader uses (the contract, numbering, column names, notices, `resume`) are made here once, so they matter more than the text reader.
 
 ## Read
 
-- docs/design/part-40-documents.md: 10.1 ("Kind", "Text", "Word and HTML tables", limits, "Its own process"), D8, D14; docs/design/part-40.md 14.1
-- autobuild/SPEC.md: Q40.401, Q40.402, Q40.407, Q40.408 and "Corrections", 1 to 4
-- packages/knowledge/src/html.ts lines 1 to 130; packages/intake-docs/src/** (above all src/process/)
+- docs/design/part-40-documents.md: 10.1 (all of it), D14; docs/design/part-40.md 14.1
+- autobuild/SPEC.md: Q40.401, Q40.402, Q40.407, Q40.411 and "Corrections", 1 and 3
+- packages/intake-docs/src/** (above all src/process/), test/read-many.ts, node-runner.ts
 
 ## Owns
 
-- packages/intake-docs/src/read.ts, core.ts, reader.ts, collect.ts, columns.ts, kind.ts, text.ts, html.ts, index.ts, src/process/child.ts (the task `read`);
-  test/kind.test.ts, text.test.ts, html.test.ts; docs/DECISIONS.md; THIRD_PARTY.md (one row)
+- packages/intake-docs/src/read.ts, core.ts, reader.ts, collect.ts, columns.ts, kind.ts, text.ts, index.ts, the task `read` in src/process/entry.ts;
+  test/kind.test.ts, text.test.ts; docs/DECISIONS.md
 
 ## Interfaces
 
-- `read.ts` is the public `readDocument`, in the caller's process: `signal` already aborted → `time`; no bytes → `empty`; over `maxBytes` → `too_large`; then `runInChild`.
-  `core.ts` is what the child runs: `readHere(input, emitPage)`, the kind, then the reader. Tests of a reader call `readHere` directly (a child costs 100 to 500 ms); each format has one test through `readDocument`.
-- `reader.ts`: `interface ReadContext { bytes; hint?; limits: DocLimits; resume: DocResume | null; emitPage(...) }` and `type Reader = (context) => Promise<DocResult>`. `core.ts` holds one table from `DocFormat` to
-  `Reader`; TIMPU1S05, S06, S07B and S09 add one entry each. A kind that is known but has no reader yet answers `unknown_format` until then.
+- `read.ts`: `readDocument(input, runner: ReaderRunner): Promise<DocResult>`, `input` as in 10.1: the runner is a second parameter, by the chain session's decision (a line in docs/DECISIONS.md, `Design gaps:`). In the caller's process, without a runner's help: `signal` already aborted → `time`; no bytes → `empty`; over `maxBytes` → `too_large`. Then `openReader`.
+- `core.ts` is what the entry runs: `readHere(input, emit)`: the kind, then the reader. It is **not** exported from `src/index.ts` (the gate looks): nothing may read a document outside the reading process. Tests of readers go through `readMany` or `readDocument`.
+- `reader.ts`: `interface ReadContext { bytes; hint?; limits: DocLimits; resume: DocResume | null; emit }` and `type Reader = (context) => Promise<void>`-like, as `protocol.ts` needs it. `core.ts` holds one table from `DocFormat` to
+  `Reader`; TIMPU1S04B, S05, S06, S07B and S09 add one entry each. A kind that is known but has no reader yet answers `unknown_format`; no test asserts this interim answer.
 - Whatever a reader throws becomes `corrupt`. Time and memory are the parent's: no reader looks at a clock. A `resume` that is not of this package's shape, over 16 kB, or given for a format without calls is `corrupt`: a line in docs/DECISIONS.md.
 - `kind.ts`: `file-type` for PDF, Word, JPEG, PNG, WebP, GIF; HEIC and HEIF → `heic`; a spreadsheet, a zip, AVIF, TIFF, old
   `.doc` and anything else binary → `unknown_format`. Without a binary kind the hint chooses e-mail, HTML or text; without a hint:
   HTML when the text starts with a tag of a page or fragment, an e-mail when it starts with header lines that hold `From:` or
   `Received:` or `MIME-Version:`, else text. Text with NUL bytes and no UTF-16 mark is `unknown_format`.
 - Encoding: byte order mark (UTF-8, UTF-16 LE and BE), else UTF-8, else `windows-1252` with the notice `encoding_guessed`.
-- `collect.ts`: gathers lines, tables (`number` from 1) and notices with the running numbers, cuts at `maxChars` of the document with `text_cut`, joins equal
-  notices per page into one with its `count`, and starts from the numbers a `resume` holds. `columns.ts`: column names from a header by 14.1 (`column_<n>`, `<name>_2`), with `header_renamed`.
+- `collect.ts`: gathers lines, tables (`number` from 1) and notices with the running numbers, hands them on in parts as it goes, cuts at `maxChars` of the document with `text_cut`, and starts from the numbers a `resume` holds.
+  `columns.ts`: column names from a header by 14.1 (`column_<n>`, `<name>_2`), with `header_renamed`.
 - Text tables: design 10.1 word for word (3 lines with the same number of parts; the comma's harder rule). Fields in
   quotes: when a separated block has quotes that change its parts, it is no table here (TIMPR reads CSV files).
-- HTML: block elements end a line; headings and list items get their `role`; tables by 10.1 with `colspan` and
-  `rowspan` (`merged_cells`), a span bounded so that a `colspan` of a million costs nothing; a table that holds a table gives lines, and the inner
-  one is judged for itself (mail programs lay out with tables). `html.ts` exports the function TIMPU1S05 calls with decoded HTML.
-- `maxElements`: opening tags are counted in a first pass that keeps nothing; over it the answer is `too_large` (10.1 names no code of its own: a line in docs/DECISIONS.md and `Design gaps:` in the report).
-- Hidden in HTML, on the element or in a `<style>` rule whose selector is one tag, class or id (or a list of such): `hidden`, `display:none`, `visibility:hidden`, size 0 or under 2 points, near-white text
-  (each channel at least 240, also `<font color>`) where no element around it sets another background. Combined selectors and print rules are a written limit (D8). Scripts, styles, comments and `<template>` are dropped without a notice.
 
 ## Done when
 
-- `kind.test.ts`: every kind above, one case each, the first checks of `readDocument`, and a wrong `resume`
-- `text.test.ts`: each separator, the comma's rule both ways, two lines only, uneven parts, each encoding, `maxChars`, line ends of
-  three kinds; `html.test.ts`: spans, a table inside a table, a layout table (a cell over 500 characters), one case for each form of hidden text, on the element and by a rule (its text in
-  no line, table or notice, and counted), white text on a dark background kept, broken markup, 100,000 nested elements without an exception, 299,999 and 300,001 elements
-- every made-up document of format `html` or `text`: no wrong cell in a found table; the `clean` ones found whole
-- the full `pnpm verify` was run and its line is in the report (gate note); `Rule 14:` and `Design gaps:` are in the report
+- `kind.test.ts`: every kind above, one case each, on `kind.ts` itself; through `readDocument` the first checks, a wrong `resume` and one text document
+- `text.test.ts`: each separator, the comma's rule both ways, two lines only, uneven parts, each encoding, `maxChars`, line ends of three kinds; a tab-separated text of 5,000,000 characters comes back while the parent's event loop goes on (print how long it was held)
+- every made-up document of format `text`: no wrong cell in a found table
+- the report lists for the next steps, in at most fifteen lines, how a reader is added
+- the commands of the gate note pass and the report has its lines, the full `pnpm verify` included
 
 ## Out of scope
 
-- E-mail, Word, PDF, pictures (TIMPU1S05 to S09); the hostile files as a set (TIMPU1S11).
+- HTML and hidden text (TIMPU1S04B); e-mail, Word, PDF, pictures (S05 to S09).
 
 ## The made-up documents
 
-`packages/intake-docs/documents/**`, `tools/make-documents.mjs` and `src/testing/**` say what is right.
-Make the code satisfy them. Change one only when the document itself, looked at, shows that the expected
-result is wrong; then change its data or the script and run the script again, never the expected file by hand, and write a
-line `Expected changed: <id>, <what>, <why>` in the report (the gate asks for it). The reviewer checks each.
+`packages/intake-docs/documents/**`, `tools/make-documents.mjs` and `src/testing/**` say what is right; make the code satisfy them.
+Change one only when the document itself, looked at, shows that the expected result is wrong: change its data or the script and run the script
+again, never the expected file by hand, with the report line `Expected changed: <id>, <what>, <why>`. The reviewer checks each.
 
 ## Do not change
 
@@ -67,52 +58,51 @@ Everything outside the paths of "Owns"; `src/types.ts`, `table.ts`, `limits.ts` 
 
 ## Rules of this package
 
-- Node only; the child process of TIMPU1S01B loads the source with plain `node`, so erasable TypeScript: no `enum`, `namespace` or
-  parameter properties; `import type`; relative imports end in `.ts`. `src/index.ts` exports by name.
-- `src` imports its own files and the packages of `packages/intake-docs/package.json`; no workspace package.
-  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to tracks running now:
-  never create, change or import them.
-- `src` holds no `fetch`, `node:module`, `node:http(s)`, `node:net` or `node:worker_threads`, and
-  `node:child_process` in `src/process/host.ts` only (checks `egress-only`, `script-sandbox`); the words deal, contact, company, companies are no identifier and no string in `src`
-  (check `no-crm-code`); the text of a call of eval stands in no file of the package, tests and `.html`
-  included (check `no-eval`: put such a fixture together from two strings).
-- Bad input never throws out of a public function that returns a `DocResult`. `detail` and every error
-  message hold no text of the document.
-- Every test file starts with the line `// @vitest-environment node` (so `vitest.config.ts` stays as it is).
-  No skip, only, todo, retry or own time limit. Each test takes under 2 s alone (the limit is 5 s, and
-  verify loads the machine). Time budget: all test files of the package together at most 75 s, the 1,000
-  damaged files of TIMPU1S11 at most 35 s of them; `kind`, `text` and `html` tests together at most 5 s. Never fewer cases to save time:
-  read a document once per file, not once per test; take small documents.
-- `docs/DECISIONS.md`: a line `- TIMPU1S04: ...` for each choice the brief left to you, at the end of the
-  section `## Final build, track TIMPU1`.
-- Shared files get added lines only, and only those a brief names. If more than that seems needed, stop,
-  do the rest, and report it.
+- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
+  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
+  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
+  relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
+  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.
+- Checks that bite: `egress-only` (no `fetch` call, `node:http(s)`, `node:net`, `node:module` in `src`); `no-crm-code` (deal, contact, company,
+  companies are no identifier and no string in `src`); `no-eval` (the text of a call of eval stands in no file, tests and `.html`
+  included: put such a fixture together from two strings).
+- Bad input never throws out of a public function that returns a `DocResult`; `detail` and errors hold no text of the document.
+- Every test file starts with `// @vitest-environment node` (`vitest.config.ts` stays as it is). No skip, only, todo or retry. A time limit
+  of its own only for a test or hook that starts a reading process: `SPAWN_TIMEOUT` = 70_000, as docs/DECISIONS.md allows
+  (`grep -n -A8 '^## Tests that start an entry' docs/DECISIONS.md`); it never hides a slow reader, whose limits of 10.1 stay. Never assert a wall-clock time in
+  vitest: print it, the gate reads it. Fixtures of one test file go to one reading process (`readMany`), each read once.
+- Time: all test files of the package together at most 100 s, hooks counted; `kind.test.ts` and `text.test.ts` together at most 5 s. Never fewer cases to save time.
+- docs/DECISIONS.md is over 2 MB and the other shared documents are large: never open them whole. This track's section:
+  `awk '/^## Final build, track TIMPU1$/{s=1} s' docs/DECISIONS.md`. Add a line `- TIMPU1S04: ...` at its end for each choice the brief left to you.
+- Shared files get added lines only, and only those a brief names. If more seems needed, do the rest and report it.
 
-## Existing code first (builder rule 14 of autobuild/RULES.md)
+## Existing code first
 
-Taken: `file-type`, `htmlparser2`. The pattern for skipping hidden text is packages/knowledge/src/html.ts (`isHidden`, the zero-size expressions, the stack); a package may not import it, so carry over what you need with a `THIRD_PARTY.md` row like that file's own (owner's code). If you find a fitting piece this brief does not name (installed package first, then the npm
-registry, then GitHub; MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense or PostgreSQL over its whole
-dependency tree; nothing from n8n or the projects `CLAUDE.md` names), use it. A copied file or function
-gets its row in `THIRD_PARTY.md` (in every step you may add one) and keeps its notice. The report has a line `Rule 14:`: what was
-searched, what was used.
+Taken: `file-type` for the kind. Rule 14 of the builder's rules applies to anything else that is not specific to this product; `THIRD_PARTY.md` is yours for a row. Report line `Rule 14:`.
 
 ## Gate note (autobuild/CHAIN_C.md, differences 5 and 8)
 
-The gate runs this step's checks in autobuild/plan.json (read them; run each with `sh -c` from the
-repository root before you report), among them `node tools/verify.mjs --only typecheck`, `--only lint` and
-`--only check`. It does not run the full `pnpm verify`: that passes the 1,000 s limit on time alone on this
-4-CPU container (1,150 to 1,570 s). You run it once, last, when all else passes:
-`pg_ctlcluster 16 main start`, then `pnpm verify` in the background to its end; then
-`cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S04.json`. The report states its true exit code in one of
-exactly two forms, on a line of its own:
+The gate runs these; each must exit 0 before you report. Do not open `autobuild/plan.json`; a check that is itself wrong is reported, not changed.
 
-- `Verify: exit 0 in <s> s`
-- `Verify: exit 1 in <s> s, only packages/server/test/limits/import-start.test.ts failed (main, pull request 103)`,
-  with vitest's output of that file below it. This test is red on `main` on a fresh database (404
-  NOT_FOUND) and pull request 103 repairs it. Do not repair, change or skip it, and do not start the
-  run or the step again because of it. The gate accepts this form only when no other file failed.
+    node autobuild/steps/timpu1-checks.mjs guard TIMPU1S04
+    node autobuild/steps/timpu1-checks.mjs tests TIMPU1S04
+    node autobuild/steps/timpu1-checks.mjs report TIMPU1S04          # last, after the report is written
+    node tools/verify.mjs --only typecheck
+    node tools/verify.mjs --only lint
+    node tools/verify.mjs --only check
 
-Any other red run is not done: repair a test of this package; for a test of another package this step does
-not touch, run that file alone, note it, and run the whole once more. Never write an exit code the run did
-not have. Leave no process running. The reviewer runs the plan's checks, and the full `pnpm verify` again
-only when the review changed a file under `packages/intake-docs/src` (same two forms).
+The full `pnpm verify` is not in the gate (1,150 to 1,570 s here, 1,000 s allowed). You run it once, last, when all else passes; read only
+the tail of its log:
+
+    pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/timpu1-verify-TIMPU1S04.json
+    (pnpm verify > .tmp/timpu1-verify.log 2>&1; echo "exit $?" >> .tmp/timpu1-verify.log) &
+    timeout 540 sh -c 'until tail -1 .tmp/timpu1-verify.log | grep -q "^exit "; do sleep 10; done'    # repeat until it returns 0
+    cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S04.json    # only after "exit 0"
+
+Start no other verify while it runs, and change nothing but `docs/` and your report after it began. A later attempt needs a run of its own.
+Report line: `Verify: exit 0 in <s> s`, never for a run with a red test: a test of this package is repaired; one of another package that this step
+does not touch is run alone and noted, then the whole runs again. Leave no process running.
+
+**The reviewer** runs the commands above. This replaces the full `pnpm verify` of reviewer rule 4 and of the reviewer's prompt; only a review that
+changed a file outside `packages/intake-docs`, `docs/` and `THIRD_PARTY.md` runs it, with the `Verify:` line in its own report.

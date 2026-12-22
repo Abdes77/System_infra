@@ -1,111 +1,108 @@
-# TIMPU1S01B · The reader's own process
+# TIMPU1S01B · The reading process: its entry, the parent's side, and a runner for tests
 
 ## Outcome
 
-Every document is read and drawn in a child process of Node that the parent kills when it takes too long or too much memory, that
-cannot write, start anything or see the environment. A 102 kB PDF holds an event loop for 8.7 s and a 14 kB Word file takes 2.6 GB (review, A3):
-with this step in place before the first reader, such a file costs one child and never the server.
-
-## Before you start
-
-`tools/checks/script-sandbox.mjs` lets one file only, `packages/script-sandbox/src/local.ts`, import `child_process` in production code, and
-`tools/checks/egress-only.mjs` refuses it outside `tools/checks/egress-allow.json`. The chain session decides whether `packages/intake-docs/src/process/host.ts`
-is added to both, and makes that change itself, with its line in docs/DECISIONS.md. Look first: if either file does not name
-`packages/intake-docs/src/process/host.ts`, change nothing, look for no way round (no other module that starts processes, no built-up module name, no
-file outside `src`), and report `STATUS: BLOCKED` with this paragraph.
+Everything that touches a document's bytes runs in a process of its own, which the caller's side ends when it takes too long or too much
+memory. A 102 kB PDF holds an event loop for 8.7 s and a 14 kB Word file takes 2.6 GB (review, A3); here such a file costs one process and never
+the server. The package holds the code that runs inside (the entry) and the code that watches from outside (the parent's side), written against the small
+interface `ReaderRunner`; it ships nothing that starts a process, because two checks of this repository refuse that and the owner has not decided (TIMPU1S14). The
+one runner that exists is test code.
 
 ## Read
 
-- docs/design/part-40-documents.md: 10.1 ("Its own process", limits), D14; docs/design/part-40-documents-review.md: A3; autobuild/SPEC.md: "Corrections", 1
-- packages/script-sandbox/src/local.ts; packages/intake-docs/src/types.ts, limits.ts, assets.ts
+- docs/design/part-40-documents.md: 10.1 ("Its own process", "Going on", limits), D14; docs/design/part-40-documents-review.md: A3, A4; autobuild/SPEC.md: "Corrections", 1 and 3
+- packages/script-sandbox/src/local.ts; packages/intake-docs/src/types.ts (`ReaderRunner`), limits.ts, assets.ts
+- docs/HOWTO.md, "Write a test that runs beside the whole suite" (`grep -n` it)
 
 ## Owns
 
-- packages/intake-docs/src/process/host.ts, child.ts, protocol.ts; test/process.test.ts, test/process-tasks.ts; docs/DECISIONS.md
+- packages/intake-docs/src/process/entry.ts, frames.ts, protocol.ts, parent.ts; test/node-runner.ts, read-many.ts, process-tasks.ts, parent.test.ts, process.test.ts; docs/DECISIONS.md
 
 ## Interfaces
 
-Checked in this container (Node 22.24.0): a child started with `--permission --allow-fs-read=<repository> --allow-addons --disallow-code-generation-from-strings
---max-old-space-size=384 --no-warnings child.ts`, `env: {}`, `stdio` with `ipc` and `serialization: 'advanced'` is ready after 80 to 100 ms, gets the bytes as a `Uint8Array`, reads and draws a PDF
-in 400 ms, loads `officeparser` in 150 ms, about 175 MB resident; writing, reading outside, starting a process and a worker are refused with `ERR_ACCESS_DENIED`. Without `--allow-addons` the canvas does not load.
-The heap limit does not count typed arrays: a child filling them was at 558 MB when the parent, reading `/proc/<pid>/statm` every 25 ms, killed it.
-
-- `protocol.ts`: a job is `{ task: 'read' | 'draw'; input }`; the child sends `ready`, then `page` for each finished page (its part of the result and the state to go on from), then `done` or `failed` with a `DocErrorCode`.
-  Never a text of the document in an error.
-- `host.ts`: `runInChild(job, limits, signal, options?)`. It adds up the pages as they come, so that a killed child loses only the page it was at. The clock of a page starts at `ready` and
-  again at each `page`; opening a PDF counts as a page's time. Killed with `SIGKILL` at `maxPageMs`, `maxMs`, `maxMemory` or `signal`, and at an answer over a fixed size.
-- PDF: a page killed for time or memory, or that made the child crash, becomes `empty` with `page_unread`, and a new child goes on after it from the last state; the third such page ends the document with `time`. `maxMs`
-  reached: the pages read, with `resume`; none read: `time`. Killed while opening: `time`. Other formats: `time`, or `unpacked_too_large` for memory; a crash without memory as its cause is `corrupt`. `signal`: `time`, whatever was read.
-- Folders the child may read: the package and what `import.meta.resolve` finds for its dependencies (real paths, `pnpm` links them), nothing else; `--permission`, or `--experimental-permission` for an older Node, as `local.ts` does it.
-  Where `/proc` is missing only the heap limit holds: a line in docs/DECISIONS.md. The child's entry is a file of its own with a URL from `import.meta.url`, so that TIMPU can name a built one (`options.entry`); in tests it names `process-tasks.ts`, and
-  `options.nodeFlags` adds flags, as in `local.ts`. Neither is exported from `src/index.ts`.
-- The parent copies the bytes at most once, never parses anything of the document, and leaves no child, timer or listener behind, also when the caller's process ends (the child ends when its channel closes).
+- `entry.ts`, the one file a runner starts. First of all, before any parser is loaded, it replaces `fetch`, `WebSocket` and `EventSource` on `globalThis` with functions that throw (not to be set again) and silences `console`, since standard
+  output carries the answer. Then it takes jobs from standard input, one after another, until it closes: `{ task: 'read' | 'draw', input }`. Its table of tasks is filled by TIMPU1S04 and S09.
+- `frames.ts`: length-prefixed frames, a JSON head and raw bytes behind it (no `node:v8`: the parent decodes nothing but JSON of a process that read hostile bytes). The size of a frame and of a whole answer is refused from the prefix, before it is kept or decoded: a frame 1 MB, except
+  one that carries a file's or picture's bytes; the answer a constant you choose above 64 MB.
+- `protocol.ts`: the answer is `part`s (lines, tables, notices, in pieces of a bounded number of cells, for formats without pages too), `page` when a page is finished (with the state to go on from), then `done` or `failed` with a `DocErrorCode`. The parent checks the shape of what it takes.
+  Measured: a harmless text table of 5,000,000 characters is 333,334 rows of 4 cells; sent at once it held the parent for 1,179 ms at 441 MB. So the parent lets its event loop run between frames, and a document has at most `MAX_CELLS` cells (a constant, 500,000 unless you find a better one; the rest is
+  left out with `text_cut`): a `Design gaps:` line, since 10.1 has no such limit.
+- `parent.ts`: `openReader(runner, limits)` with `run(job, signal)` and `close()`. The public functions open one, run one job and close it: one document's data never meets another's. It holds, without a process of its own to know:
+  - the clocks: a page's starts when the entry has said it is ready and again at each `page`; opening a document counts as a page. `kill()` at `maxPageMs`, `maxMs`, `signal`, a frame or answer over its size. The clock is `setTimeout`, so that fake timers work;
+  - PDF: a page ended for time or memory, or that crashed the process, is `empty` with `page_unread`, and a new process goes on after it. The count of such pages is a **field of the state and of `resume`**: at the default limits two of them use up a call's 12 s, so without it the rule "three, then `time`" would never fire and a PDF of 500 slow pages
+    would cost 250 calls. `maxMs` reached: the pages read, with `resume`; none read: `time`. Ended while opening: `time`;
+  - other formats: `time`, or `unpacked_too_large` for memory; a crash for no memory reason is `corrupt`. `signal`: `time`, whatever was read. A runner that throws in `start` is the caller's fault: its error goes through;
+  - joining: parts of a table are joined by `number` and `continues` into one `FoundTable`, equal notices of a page into one with the sum of `count`.
+- What a runner must do stands in the comment of `ReaderRunner`: reads only the package and its dependencies, no writing, no processes or workers, an empty environment, no code from strings, a heap limit under `maxMemory`, ended with reason `memory` at `maxMemory` of resident memory, no process left when the caller ends.
+- `test/node-runner.ts`: `nodeRunner(options?: { flags?: string[]; entry?: URL })`, never exported from `src/testing` (other packages import that). Checked here, Node 22.24.0: `--permission --allow-addons --disallow-code-generation-from-strings --max-old-space-size=384 --no-warnings`, `env: {}`; ready after 80 to 100 ms;
+  reads and draws a PDF in 400 ms; 25 MB through standard input and all eight packages load in 450 ms. `--allow-fs-read` for the package's folder and, for each package of the **transitive** closure of its dependencies (27 today, found by walking `package.json` files; direct ones alone fail with `ERR_ACCESS_DENIED`), the
+  `node_modules` folder of the real path that holds it (`.pnpm/<name>/node_modules`): that loads all eight, the canvas's binary included, and refuses `.env.test`. The heap limit does not count typed arrays: read `/proc/<pid>/statm` every 25 ms; without `/proc` only the heap limit holds (a line in docs/DECISIONS.md).
+- `test/read-many.ts`: `readMany(inputs, options?)` for later steps' tests: one process reads several documents one after another through `openReader` (a new one after a kill), so 30 cases cost one start.
 
 ## Done when
 
-- `process.test.ts`, with tasks written for it: an endless loop is gone within 500 ms after the page limit; typed arrays and heap past `maxMemory` (small limits); pages, then a loop, then pages again; three such pages; `maxMs` in the middle; an aborted signal before and during; a crash; a huge
-  answer; a child that writes, reads `/etc/passwd`, starts a process, a worker or code from a string: each refused; the child's environment is empty; five side by side
-- during each of these a 20 ms timer of the parent is never late by more than 1 s, and no child is left after the file (looked up by pid)
-- a one-page PDF is opened with `pdfjs-dist`, drawn with `@napi-rs/canvas` and a Word file parsed with `officeparser` inside the child
-- the start time of a child is printed as `Speed process: <ms> ms`
-- the full `pnpm verify` was run and its line is in the report (gate note); `Rule 14:` is in the report
+- `parent.test.ts`, with a made-up runner and fake timers, no process: every rule of `parent.ts` above, one case each; the count of ended pages over several calls at the **default** limits; frames cut at every byte, too long, not JSON, of a wrong shape, after the end; parts joined; 1,000,000 cells offered
+- `process.test.ts`, with `node-runner.ts` and tasks written for it: an endless loop, typed arrays and heap past a small `maxMemory`, a crash; writing, reading `/etc/passwd` and `.env.test`, starting a process or worker, code from a string, `fetch`: each refused; the environment empty; no process left at the end (by pid)
+- in it, inside the process: a one-page PDF opened with `pdfjs-dist` and drawn with the canvas, a Word file parsed with `officeparser`
+- it prints `Speed start: <ms> ms`; `node tools/test/under-load.mjs --runs 20 --file <file> --name <its slowest test>` passes, its last line in the report as `under-load: ...`
+- `Design gaps:` is in the report, at least with `MAX_CELLS` and with `node:net`, which Node's permission model does not refuse and the entry cannot
+- the commands of the gate note pass and the report has its lines, the full `pnpm verify` included
 
 ## Out of scope
 
-- Readers and `readDocument` (TIMPU1S04); a pool of children kept between documents (one document's data must not meet another's); the hosted build (TIMPU).
+- Readers and `readDocument` (TIMPU1S04); a runner for production (TIMPU1S14, waiting for the owner); the hosted build (TIMPU).
 
 ## Do not change
 
-Everything outside the paths of "Owns", above all `tools/checks/**`: the two checks that refuse new processes are not this step's to change.
+Everything outside the paths of "Owns", above all `tools/checks/**`.
 
 ## Rules of this package
 
-- Node only; the child process of TIMPU1S01B loads the source with plain `node`, so erasable TypeScript: no `enum`, `namespace` or
-  parameter properties; `import type`; relative imports end in `.ts`. `src/index.ts` exports by name.
-- `src` imports its own files and the packages of `packages/intake-docs/package.json`; no workspace package.
-  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to tracks running now:
-  never create, change or import them.
-- `src` holds no `fetch`, `node:module`, `node:http(s)`, `node:net` or `node:worker_threads`, and
-  `node:child_process` in `src/process/host.ts` only (checks `egress-only`, `script-sandbox`); the words deal, contact, company, companies are no identifier and no string in `src`
-  (check `no-crm-code`); the text of a call of eval stands in no file of the package, tests and `.html`
-  included (check `no-eval`: put such a fixture together from two strings).
-- Bad input never throws out of a public function that returns a `DocResult`. `detail` and every error
-  message hold no text of the document.
-- Every test file starts with the line `// @vitest-environment node` (so `vitest.config.ts` stays as it is).
-  No skip, only, todo, retry or own time limit. Each test takes under 2 s alone (the limit is 5 s, and
-  verify loads the machine). Time budget: all test files of the package together at most 75 s, the 1,000
-  damaged files of TIMPU1S11 at most 35 s of them; `process.test.ts` at most 8 s (start several children side by side). Never fewer cases to save time:
-  read a document once per file, not once per test; take small documents.
-- `docs/DECISIONS.md`: a line `- TIMPU1S01B: ...` for each choice the brief left to you, at the end of the
-  section `## Final build, track TIMPU1`.
-- Shared files get added lines only, and only those a brief names. If more than that seems needed, stop,
-  do the rest, and report it.
+- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
+  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
+  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
+  relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
+  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.
+- Checks that bite: `egress-only` (no `fetch` call, `node:http(s)`, `node:net`, `node:module` in `src`); `no-crm-code` (deal, contact, company,
+  companies are no identifier and no string in `src`); `no-eval` (the text of a call of eval stands in no file, tests and `.html`
+  included: put such a fixture together from two strings).
+- Bad input never throws out of a public function that returns a `DocResult`; `detail` and errors hold no text of the document.
+- Every test file starts with `// @vitest-environment node` (`vitest.config.ts` stays as it is). No skip, only, todo or retry. A time limit
+  of its own only for a test or hook that starts a reading process: `SPAWN_TIMEOUT` = 70_000, as docs/DECISIONS.md allows
+  (`grep -n -A8 '^## Tests that start an entry' docs/DECISIONS.md`); it never hides a slow reader, whose limits of 10.1 stay. Never assert a wall-clock time in
+  vitest: print it, the gate reads it. Fixtures of one test file go to one reading process (`readMany`), each read once.
+- Time: all test files of the package together at most 100 s, hooks counted; `parent.test.ts` at most 2 s, `process.test.ts` at most 8 s (several processes side by side). Never fewer cases to save time.
+- docs/DECISIONS.md is over 2 MB and the other shared documents are large: never open them whole. This track's section:
+  `awk '/^## Final build, track TIMPU1$/{s=1} s' docs/DECISIONS.md`. Add a line `- TIMPU1S01B: ...` at its end for each choice the brief left to you.
+- Shared files get added lines only, and only those a brief names. If more seems needed, do the rest and report it.
 
-## Existing code first (builder rule 14 of autobuild/RULES.md)
+## Existing code first
 
-The pattern is packages/script-sandbox/src/local.ts (this repository's own code; no package may import it, so carry over what fits). Node's `child_process` and permission model do the rest; no pool or worker package. If you find a fitting piece this brief does not name (installed package first, then the npm
-registry, then GitHub; MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense or PostgreSQL over its whole
-dependency tree; nothing from n8n or the projects `CLAUDE.md` names), use it. A copied file or function
-gets its row in `THIRD_PARTY.md` (in every step you may add one) and keeps its notice. The report has a line `Rule 14:`: what was
-searched, what was used.
+The pattern of the runner is packages/script-sandbox/src/local.ts (this repository's own code; no package may import it, so carry over what fits). Node's `child_process` and permission model do the rest; no pool or worker package. Rule 14 of the builder's rules applies to anything else that is not specific to this product; `THIRD_PARTY.md` is yours for a row. Report line `Rule 14:`.
 
 ## Gate note (autobuild/CHAIN_C.md, differences 5 and 8)
 
-The gate runs this step's checks in autobuild/plan.json (read them; run each with `sh -c` from the
-repository root before you report), among them `node tools/verify.mjs --only typecheck`, `--only lint` and
-`--only check`. It does not run the full `pnpm verify`: that passes the 1,000 s limit on time alone on this
-4-CPU container (1,150 to 1,570 s). You run it once, last, when all else passes:
-`pg_ctlcluster 16 main start`, then `pnpm verify` in the background to its end; then
-`cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S01B.json`. The report states its true exit code in one of
-exactly two forms, on a line of its own:
+The gate runs these; each must exit 0 before you report. Do not open `autobuild/plan.json`; a check that is itself wrong is reported, not changed.
 
-- `Verify: exit 0 in <s> s`
-- `Verify: exit 1 in <s> s, only packages/server/test/limits/import-start.test.ts failed (main, pull request 103)`,
-  with vitest's output of that file below it. This test is red on `main` on a fresh database (404
-  NOT_FOUND) and pull request 103 repairs it. Do not repair, change or skip it, and do not start the
-  run or the step again because of it. The gate accepts this form only when no other file failed.
+    node autobuild/steps/timpu1-checks.mjs guard TIMPU1S01B
+    node autobuild/steps/timpu1-checks.mjs tests TIMPU1S01B
+    node autobuild/steps/timpu1-checks.mjs report TIMPU1S01B          # last, after the report is written
+    node tools/verify.mjs --only typecheck
+    node tools/verify.mjs --only lint
+    node tools/verify.mjs --only check
 
-Any other red run is not done: repair a test of this package; for a test of another package this step does
-not touch, run that file alone, note it, and run the whole once more. Never write an exit code the run did
-not have. Leave no process running. The reviewer runs the plan's checks, and the full `pnpm verify` again
-only when the review changed a file under `packages/intake-docs/src` (same two forms).
+The full `pnpm verify` is not in the gate (1,150 to 1,570 s here, 1,000 s allowed). You run it once, last, when all else passes; read only
+the tail of its log:
+
+    pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/timpu1-verify-TIMPU1S01B.json
+    (pnpm verify > .tmp/timpu1-verify.log 2>&1; echo "exit $?" >> .tmp/timpu1-verify.log) &
+    timeout 540 sh -c 'until tail -1 .tmp/timpu1-verify.log | grep -q "^exit "; do sleep 10; done'    # repeat until it returns 0
+    cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S01B.json    # only after "exit 0"
+
+Start no other verify while it runs, and change nothing but `docs/` and your report after it began. A later attempt needs a run of its own.
+Report line: `Verify: exit 0 in <s> s`, never for a run with a red test: a test of this package is repaired; one of another package that this step
+does not touch is run alone and noted, then the whole runs again. Leave no process running.
+
+**The reviewer** runs the commands above. This replaces the full `pnpm verify` of reviewer rule 4 and of the reviewer's prompt; only a review that
+changed a file outside `packages/intake-docs`, `docs/` and `THIRD_PARTY.md` runs it, with the `Verify:` line in its own report.

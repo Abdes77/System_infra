@@ -2,9 +2,8 @@
 
 ## Outcome
 
-`packages/intake-docs` exists with the shapes of design 10.1, its limits and its import rules, and every
-npm package the track uses is installed, tried on one file by a test that stays, and written down. Later
-steps add one part each. No reader exists yet and none is faked: the reader's process comes in TIMPU1S01B,
+`packages/intake-docs` exists with the shapes of design 10.1, its limits and its import rules, and every npm package the track uses is installed, tried on one file by a test that stays, and written down. Later
+steps add one part each. No reader exists yet and none is faked: the reading process's entry comes in TIMPU1S01B,
 `readDocument` in TIMPU1S04.
 
 ## Read
@@ -12,13 +11,11 @@ steps add one part each. No reader exists yet and none is faked: the reader's pr
 - docs/design/part-40-documents.md: 10.1 (it wins over this brief), D3, D14; docs/design/part-40.md: 14.1 (`Cell`, `SourceTable` and its rules), 13.1, 13.2, 13.3
 - autobuild/SPEC.md: Q40.400, Q40.401 and its last section, "Corrections of 21 December 2026", which wins over the text above it
 - packages/stock/package.json and test/imports.test.ts; packages/egress/tsconfig.json (types `node`)
-- tools/checks/layout.mjs; .dependency-cruiser.cjs lines 1 to 90, 215 to 250; tools/checks/pins.mjs
-  (`allowedMajor`); pnpm-workspace.yaml; tools/checks/licences.mjs lines 1 to 60
+- tools/checks/layout.mjs; .dependency-cruiser.cjs (`grep -n 'packages/stock\|serverOnly'` and around); tools/checks/pins.mjs (`allowedMajor`); pnpm-workspace.yaml
 
 ## Owns
 
-- packages/intake-docs/** (package.json, tsconfig.json, src/index.ts, table.ts, types.ts, limits.ts,
-  assets.ts, src/testing/index.ts, test/imports.test.ts, shapes.test.ts, packages.test.ts)
+- packages/intake-docs/** (test files: imports.test.ts, shapes.test.ts, packages.test.ts)
 - Added lines only: `'intake-docs'` in tools/checks/layout.mjs; in .dependency-cruiser.cjs the folder, an
   `allowed` line with `[]`, `serverOnly`, and the `continue` that keeps the script SDK out (as
   `packages/stock` has); in tools/checks/pins.mjs `officeparser: '8'` and `'@napi-rs/canvas': '1'` with a
@@ -27,7 +24,7 @@ steps add one part each. No reader exists yet and none is faked: the reader's pr
 
 ## Interfaces
 
-Facts checked on 21 December 2026 (check what you rely on again, cheaply):
+Facts checked on 21 December 2026:
 
 | Need | Taken | Facts |
 | --- | --- | --- |
@@ -37,43 +34,50 @@ Facts checked on 21 December 2026 (check what you rely on again, cheaply):
 | Size of a picture from its header | `image-dimensions` 2.6.0, MIT, **already in the catalog** (packages/server/src/procedures/builder.ts uses it) | JPEG, PNG, GIF, WebP, AVIF, HEIC; gives the raw size, the turn mark not applied. So `image-size` is not added |
 | Kind; zip; HTML and XML; e-mail | `file-type`, `fflate`, `htmlparser2`, `postal-mime` | in the catalog |
 
-- `src/table.ts`: `Cell`, `SourceTable` word for word. `src/types.ts`: every type of 10.1 word for word.
+- `src/table.ts`: `Cell`, `SourceTable` word for word. `src/types.ts`: every type of 10.1 word for word, and the three below.
   `src/limits.ts`: `DocLimits` and the frozen `DOC_LIMITS` with 10.1's defaults (`maxMemory` in bytes). `src/assets.ts`: the folders
   of `pdfjs-dist`, found with `import.meta.resolve('pdfjs-dist/package.json')` (works in Node and in vitest;
   `createRequire` is refused by the check `egress-only`).
+- The runner (decision of the chain session, 21 December 2026: the package itself starts no process, so whoever calls it brings one), in `src/types.ts`, exported from `src/index.ts`:
+
+```ts
+/** Starts `entry` in a process of its own. The package ships none (TIMPU1S01B writes here what a runner must do). */
+interface ReaderRunner { start(input: { entry: URL; maxMemory: number }): ReaderProcess }
+interface ReaderProcess {
+  send(bytes: Uint8Array): Promise<void>;                   // settles when taken over
+  onData(listener: (bytes: Uint8Array) => void): void;      // the output as it comes, in any pieces
+  pause(): void; resume(): void;                            // of the output
+  onEnd(listener: (end: { reason: 'ended' | 'memory' }) => void): void;   // once, always
+  kill(): void;                                             // at once
+}
+```
+
 - `src/testing/index.ts` (`@erp/intake-docs/testing`), the shape TIMPU1S02 and S03 fill:
   `type DocGroup = 'clean' | 'text' | 'scan' | 'photo' | 'hand'`; `interface ExpectedTable { table:
   SourceTable; places: (Place | null)[][] }`; `interface ExpectedDocument { id: string; group: DocGroup;
   language: 'en' | 'sv' | 'de' | 'ar'; file: string; format: DocFormat; hint?: 'text' | 'html' | 'eml';
   tables: ExpectedTable[] }`. A document without rows has no table.
-- `package.json`: exports `.` and `./testing`; the eight packages as `catalog:` dependencies;
-  `@types/node`, `typescript`, `vitest` as development ones. `tsconfig.json` includes `src` and `test`.
-- Counting of places, for every later step (a line each in docs/DECISIONS.md): lines and tables count from
-  1; `cell.row` and `cell.column` are the indexes, from 0, of `table.rows` and `table.columns`; `cell` is for Word,
+- `package.json`: exports `.` and `./testing`; the eight packages as `catalog:` dependencies; `@types/node`, `typescript`, `vitest` as development ones. `tsconfig.json` includes `src` and `test`.
+- Counting of places, for every later step (a line each in docs/DECISIONS.md): lines and tables count from 1; `cell.row` and `cell.column` are the indexes, from 0, of `table.rows` and `table.columns`; `cell` is for Word,
   HTML and e-mail tables, a PDF value has its `box`, a value of a text table its `line`, `from` and `to`; `from`/`to` are
   string indexes, `to` excluded. (Lines of a text table are not in `lines`, so their numbers are missing there.)
 
-Test `packages.test.ts`: each row of the table does its job on one small file made in the test (a Word file
-zipped with `fflate`; a PDF of a few hundred characters written by hand, its text read and its page drawn with
-the folders of `assets.ts`; an e-mail; a picture of each kind made with the canvas). `imports.test.ts`: `src`
-imports only its own files, the package's dependencies and `node:url`, `node:path`, `node:fs`,
-`node:buffer`; `node:child_process` in `src/process/host.ts` alone. If `officeparser` fails, do not stop: design D3's fall-back is taken,
+Test `packages.test.ts`: each row of the table does its job on one small file made in the test (a Word file zipped with `fflate`; a PDF of a few hundred characters written by hand, its text read and its
+page drawn with the folders of `assets.ts`; an e-mail; a picture of each kind made with the canvas). `imports.test.ts`: `src` imports only its own files, the package's dependencies and `node:url`, `node:path`, `node:fs`,
+`node:buffer`, `node:process`; it refuses `child_process`, `worker_threads` and `cluster` by name. If `officeparser` fails, do not stop: design D3's fall-back is taken,
 with its line in docs/DECISIONS.md, and TIMPU1S06 builds it.
 
 ## Done when
 
 - `pnpm test packages/intake-docs` passes: every package of the table tried on a file, the import rules, the
   defaults of `DOC_LIMITS`; `@erp/intake-docs` and `/testing` export what is named above
-- `tesseract.js` is in neither pnpm-lock.yaml (but for the override) nor node_modules; `node
-  tools/verify.mjs --only check` passes, `layout`, `pins`, `imports` and `licences` included
-- the shared files have added lines only
-- docs/DECISIONS.md has the section with a line per package taken, one for "no HEIC", the counting of places, one that
-  `officeparser`'s own PDF reader was tried and why it is not used (finding E4 of docs/design/part-40-documents-review.md), and one
+- `tesseract.js` is in neither pnpm-lock.yaml (but for the override) nor node_modules
+- docs/DECISIONS.md has the section with a line per package taken, one for "no HEIC", the counting of places, one that   `officeparser`'s own PDF reader was tried and why it is not used (finding E4 of docs/design/part-40-documents-review.md), and one
   that its `engines` ask for Node 22.23.4 or later while the repository says 22.12 (this container has 22.24.0)
 - the report has a table `Existing code:` naming for each need of the track (design 13.1, 13.2 and D3; kind,
   text, HTML, e-mail, Word, PDF text, PDF drawing, pictures, zip, hidden text, table finding, counting) the code
   of this repository or the package, or "none found, written here" with what was searched
-- the full `pnpm verify` was run and its line is in the report (gate note)
+- the commands of the gate note pass and the report has its lines, the full `pnpm verify` included
 
 ## Out of scope
 
@@ -85,52 +89,51 @@ Every other package, apps/**, templates/**, e2e/**, `vitest.config.ts`, `package
 
 ## Rules of this package
 
-- Node only; the child process of TIMPU1S01B loads the source with plain `node`, so erasable TypeScript: no `enum`, `namespace` or
-  parameter properties; `import type`; relative imports end in `.ts`. `src/index.ts` exports by name.
-- `src` imports its own files and the packages of `packages/intake-docs/package.json`; no workspace package.
-  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to tracks running now:
-  never create, change or import them.
-- `src` holds no `fetch`, `node:module`, `node:http(s)`, `node:net` or `node:worker_threads`, and
-  `node:child_process` in `src/process/host.ts` only (checks `egress-only`, `script-sandbox`); the words deal, contact, company, companies are no identifier and no string in `src`
-  (check `no-crm-code`); the text of a call of eval stands in no file of the package, tests and `.html`
-  included (check `no-eval`: put such a fixture together from two strings).
-- Bad input never throws out of a public function that returns a `DocResult`. `detail` and every error
-  message hold no text of the document.
-- Every test file starts with the line `// @vitest-environment node` (so `vitest.config.ts` stays as it is).
-  No skip, only, todo, retry or own time limit. Each test takes under 2 s alone (the limit is 5 s, and
-  verify loads the machine). Time budget: all test files of the package together at most 75 s, the 1,000
-  damaged files of TIMPU1S11 at most 35 s of them; this step's tests at most 3 s. Never fewer cases to save time:
-  read a document once per file, not once per test; take small documents.
-- `docs/DECISIONS.md`: a line `- TIMPU1S01: ...` for each choice the brief left to you, at the end of the
-  section `## Final build, track TIMPU1`.
-- Shared files get added lines only, and only those a brief names. If more than that seems needed, stop,
-  do the rest, and report it.
+- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
+  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
+  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
+  relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
+  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.
+- Checks that bite: `egress-only` (no `fetch` call, `node:http(s)`, `node:net`, `node:module` in `src`); `no-crm-code` (deal, contact, company,
+  companies are no identifier and no string in `src`); `no-eval` (the text of a call of eval stands in no file, tests and `.html`
+  included: put such a fixture together from two strings).
+- Bad input never throws out of a public function that returns a `DocResult`; `detail` and errors hold no text of the document.
+- Every test file starts with `// @vitest-environment node` (`vitest.config.ts` stays as it is). No skip, only, todo or retry. A time limit
+  of its own only for a test or hook that starts a reading process: `SPAWN_TIMEOUT` = 70_000, as docs/DECISIONS.md allows
+  (`grep -n -A8 '^## Tests that start an entry' docs/DECISIONS.md`); it never hides a slow reader, whose limits of 10.1 stay. Never assert a wall-clock time in
+  vitest: print it, the gate reads it. Fixtures of one test file go to one reading process (`readMany`), each read once.
+- Time: all test files of the package together at most 100 s, hooks counted; this step's tests at most 5 s. Never fewer cases to save time.
+- docs/DECISIONS.md is over 2 MB and the other shared documents are large: never open them whole. This track's section:
+  `awk '/^## Final build, track TIMPU1$/{s=1} s' docs/DECISIONS.md`. Add a line `- TIMPU1S01: ...` at its end for each choice the brief left to you.
+- Shared files get added lines only, and only those a brief names. If more seems needed, do the rest and report it.
 
-## Existing code first (builder rule 14 of autobuild/RULES.md)
+## Existing code first
 
-This step makes the choice for the whole track (difference 4 of autobuild/CHAIN_D.md). If you find a fitting piece this brief does not name (installed package first, then the npm
-registry, then GitHub; MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense or PostgreSQL over its whole
-dependency tree; nothing from n8n or the projects `CLAUDE.md` names), use it. A copied file or function
-gets its row in `THIRD_PARTY.md` (in every step you may add one) and keeps its notice. The report has a line `Rule 14:`: what was
-searched, what was used.
+This step makes the choice for the whole track (difference 4 of autobuild/CHAIN_D.md). Rule 14 of the builder's rules applies to anything else that is not specific to this product; `THIRD_PARTY.md` is yours for a row. Report line `Rule 14:`.
 
 ## Gate note (autobuild/CHAIN_C.md, differences 5 and 8)
 
-The gate runs this step's checks in autobuild/plan.json (read them; run each with `sh -c` from the
-repository root before you report), among them `node tools/verify.mjs --only typecheck`, `--only lint` and
-`--only check`. It does not run the full `pnpm verify`: that passes the 1,000 s limit on time alone on this
-4-CPU container (1,150 to 1,570 s). You run it once, last, when all else passes:
-`pg_ctlcluster 16 main start`, then `pnpm verify` in the background to its end; then
-`cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S01.json`. The report states its true exit code in one of
-exactly two forms, on a line of its own:
+The gate runs these; each must exit 0 before you report. Do not open `autobuild/plan.json`; a check that is itself wrong is reported, not changed.
 
-- `Verify: exit 0 in <s> s`
-- `Verify: exit 1 in <s> s, only packages/server/test/limits/import-start.test.ts failed (main, pull request 103)`,
-  with vitest's output of that file below it. This test is red on `main` on a fresh database (404
-  NOT_FOUND) and pull request 103 repairs it. Do not repair, change or skip it, and do not start the
-  run or the step again because of it. The gate accepts this form only when no other file failed.
+    node autobuild/steps/timpu1-checks.mjs guard TIMPU1S01
+    node autobuild/steps/timpu1-checks.mjs tests TIMPU1S01
+    node autobuild/steps/timpu1-checks.mjs report TIMPU1S01          # last, after the report is written
+    node tools/verify.mjs --only typecheck
+    node tools/verify.mjs --only lint
+    node tools/verify.mjs --only check
 
-Any other red run is not done: repair a test of this package; for a test of another package this step does
-not touch, run that file alone, note it, and run the whole once more. Never write an exit code the run did
-not have. Leave no process running. The reviewer runs the plan's checks, and the full `pnpm verify` again
-only when the review changed a file under `packages/intake-docs/src` (same two forms).
+The full `pnpm verify` is not in the gate (1,150 to 1,570 s here, 1,000 s allowed). You run it once, last, when all else passes; read only
+the tail of its log:
+
+    pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/timpu1-verify-TIMPU1S01.json
+    (pnpm verify > .tmp/timpu1-verify.log 2>&1; echo "exit $?" >> .tmp/timpu1-verify.log) &
+    timeout 540 sh -c 'until tail -1 .tmp/timpu1-verify.log | grep -q "^exit "; do sleep 10; done'    # repeat until it returns 0
+    cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S01.json    # only after "exit 0"
+
+Start no other verify while it runs, and change nothing but `docs/` and your report after it began. A later attempt needs a run of its own.
+Report line: `Verify: exit 0 in <s> s`, never for a run with a red test: a test of this package is repaired; one of another package that this step
+does not touch is run alone and noted, then the whole runs again. Leave no process running.
+
+**The reviewer** runs the commands above. This replaces the full `pnpm verify` of reviewer rule 4 and of the reviewer's prompt; only a review that
+changed a file outside `packages/intake-docs`, `docs/` and `THIRD_PARTY.md` runs it, with the `Verify:` line in its own report.

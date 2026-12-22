@@ -10,13 +10,13 @@ wrote itself from parts it has counted, so a zip bomb or a hidden part never rea
 
 - docs/design/part-40-documents.md: 10.1 ("Word and HTML tables", limits), D3, D8, D14; autobuild/SPEC.md: Q40.405, Q40.408 and "Corrections", 2 and 4
 - packages/intake-docs/src/core.ts, reader.ts, collect.ts, columns.ts, html.ts (tables: share the rules, not a second copy)
-- node_modules/officeparser/dist/types.d.ts through grep: `interface OfficeParserConfig`, `decompressionLimits`,
+- packages/intake-docs/node_modules/officeparser/dist/types.d.ts through grep: `interface OfficeParserConfig`, `decompressionLimits`,
   `allowRemoteAssets`, `abortSignal`, `interface CellMetadata`
 
 ## Owns
 
 - packages/intake-docs/src/word.ts (and files `src/word-*.ts`), one entry in src/core.ts, a shared table helper taken out
-  of src/html.ts if needed, test/word.test.ts, docs/DECISIONS.md
+  of src/html.ts if needed, test/word.test.ts, test/fixtures/**, docs/DECISIONS.md
 
 ## Interfaces
 
@@ -29,7 +29,7 @@ wrote itself from parts it has counted, so a zip bomb or a hidden part never rea
   passes `maxEntries` or `maxUnpackedBytes` (`unpacked_too_large`); the sizes a zip states about itself are not believed. Then write a
   new archive with only the parts needed (content types, the main document, headers, footers, footnotes, endnotes, styles, numbering, their relations without
   external targets). Two entries of one name: `corrupt`. `maxElements` is counted over all kept XML parts in the package's own pass, before anything keeps a tree: a 14 kB file with
-  1.5 million empty paragraphs took 2.6 GB; over it the code TIMPU1S04 settled for HTML.
+  1.5 million empty paragraphs took 2.6 GB; over it `too_large`, as TIMPU1S04B for HTML.
 - Hidden, so left out and counted in `hidden_text`: comments and `w:altChunk` parts (a whole HTML, RTF or Word file inside; the parser would read it, its `display:none` text included). Embedded objects and field instructions are left out. Pictures are
   counted: `pictures_skipped`. **Headers, footers and notes are visible**: they become lines (each part once: headers, then the body, then notes, then footers), read by the parser if it gives them, else in the package's own pass, with the same rules for hidden text.
 - Hidden: runs with `w:vanish` (on, unless its `w:val` is `0`, `false` or `off`) on the run, on the paragraph mark's run properties,
@@ -44,10 +44,10 @@ wrote itself from parts it has counted, so a zip bomb or a hidden part never rea
 
 - `word.test.ts`, with files zipped in the test: headings, lists, spans both ways, a table in a table, a layout table, a table of one column; tracked
   changes; every hidden form above, among them hidden through a style two levels up, `w:val="false"`, an `altChunk` with text and a comment; a header, a footer and a footnote given as lines, hidden runs in them not; 299,999 and 300,001 elements; white text in a shaded header row kept;
-  4,000 entries; an archive that unpacks past the limit and one that lies about its size, both ended while unpacking (peak memory of the case under 200 MB); truncated and
+  4,000 entries; an archive that unpacks past the limit and one that lies about its size, both ended while unpacking (each in a reading process of its own whose peak memory, `VmHWM` in `/proc/<pid>/status` or as `node-runner.ts` reports it, stays under 300 MB); truncated and
   non-Word zips; a protected file
-- every made-up document of format `docx`: no wrong cell; the `clean` ones found whole; at least one of them was read after LibreOffice saved it again (`soffice` is here; commit that small file as a fixture)
-- the full `pnpm verify` was run and its line is in the report (gate note); `Rule 14:` is in the report
+- every made-up document of format `docx`: no wrong cell; the `clean` ones found whole; at least one of them was read after LibreOffice saved it again (`soffice` is here; commit that small file in `test/fixtures/`)
+- the commands of the gate note pass and the report has its lines, the full `pnpm verify` included
 
 ## Out of scope
 
@@ -55,10 +55,9 @@ wrote itself from parts it has counted, so a zip bomb or a hidden part never rea
 
 ## The made-up documents
 
-`packages/intake-docs/documents/**`, `tools/make-documents.mjs` and `src/testing/**` say what is right.
-Make the code satisfy them. Change one only when the document itself, looked at, shows that the expected
-result is wrong; then change its data or the script and run the script again, never the expected file by hand, and write a
-line `Expected changed: <id>, <what>, <why>` in the report (the gate asks for it). The reviewer checks each.
+`packages/intake-docs/documents/**`, `tools/make-documents.mjs` and `src/testing/**` say what is right; make the code satisfy them.
+Change one only when the document itself, looked at, shows that the expected result is wrong: change its data or the script and run the script
+again, never the expected file by hand, with the report line `Expected changed: <id>, <what>, <why>`. The reviewer checks each.
 
 ## Do not change
 
@@ -66,52 +65,51 @@ Everything outside the paths of "Owns".
 
 ## Rules of this package
 
-- Node only; the child process of TIMPU1S01B loads the source with plain `node`, so erasable TypeScript: no `enum`, `namespace` or
-  parameter properties; `import type`; relative imports end in `.ts`. `src/index.ts` exports by name.
-- `src` imports its own files and the packages of `packages/intake-docs/package.json`; no workspace package.
-  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to tracks running now:
-  never create, change or import them.
-- `src` holds no `fetch`, `node:module`, `node:http(s)`, `node:net` or `node:worker_threads`, and
-  `node:child_process` in `src/process/host.ts` only (checks `egress-only`, `script-sandbox`); the words deal, contact, company, companies are no identifier and no string in `src`
-  (check `no-crm-code`); the text of a call of eval stands in no file of the package, tests and `.html`
-  included (check `no-eval`: put such a fixture together from two strings).
-- Bad input never throws out of a public function that returns a `DocResult`. `detail` and every error
-  message hold no text of the document.
-- Every test file starts with the line `// @vitest-environment node` (so `vitest.config.ts` stays as it is).
-  No skip, only, todo, retry or own time limit. Each test takes under 2 s alone (the limit is 5 s, and
-  verify loads the machine). Time budget: all test files of the package together at most 75 s, the 1,000
-  damaged files of TIMPU1S11 at most 35 s of them; `word.test.ts` at most 4 s. Never fewer cases to save time:
-  read a document once per file, not once per test; take small documents.
-- `docs/DECISIONS.md`: a line `- TIMPU1S06: ...` for each choice the brief left to you, at the end of the
-  section `## Final build, track TIMPU1`.
-- Shared files get added lines only, and only those a brief names. If more than that seems needed, stop,
-  do the rest, and report it.
+- **Nothing the package ships starts a process** (decision of the chain session, 21 December 2026): no file of `src` names
+  `child_process`, a thread or a cluster, and nothing goes where a check does not look. Readers run inside the entry of TIMPU1S01B;
+  tests start it with `test/node-runner.ts`. `tools/checks/**` stays as it is.
+- `src` runs with plain `node` in the reading process: erasable TypeScript (no `enum`, `namespace`, parameter properties), `import type`,
+  relative imports ending in `.ts`. It imports its own files and the packages of its `package.json`, never a workspace package;
+  `packages/intake`, `packages/intake-files` and `packages/server/src/intake` belong to other tracks: never create, change or import them.
+- Checks that bite: `egress-only` (no `fetch` call, `node:http(s)`, `node:net`, `node:module` in `src`); `no-crm-code` (deal, contact, company,
+  companies are no identifier and no string in `src`); `no-eval` (the text of a call of eval stands in no file, tests and `.html`
+  included: put such a fixture together from two strings).
+- Bad input never throws out of a public function that returns a `DocResult`; `detail` and errors hold no text of the document.
+- Every test file starts with `// @vitest-environment node` (`vitest.config.ts` stays as it is). No skip, only, todo or retry. A time limit
+  of its own only for a test or hook that starts a reading process: `SPAWN_TIMEOUT` = 70_000, as docs/DECISIONS.md allows
+  (`grep -n -A8 '^## Tests that start an entry' docs/DECISIONS.md`); it never hides a slow reader, whose limits of 10.1 stay. Never assert a wall-clock time in
+  vitest: print it, the gate reads it. Fixtures of one test file go to one reading process (`readMany`), each read once.
+- Time: all test files of the package together at most 100 s, hooks counted; `word.test.ts` at most 4 s. Never fewer cases to save time.
+- docs/DECISIONS.md is over 2 MB and the other shared documents are large: never open them whole. This track's section:
+  `awk '/^## Final build, track TIMPU1$/{s=1} s' docs/DECISIONS.md`. Add a line `- TIMPU1S06: ...` at its end for each choice the brief left to you.
+- Shared files get added lines only, and only those a brief names. If more seems needed, do the rest and report it.
 
-## Existing code first (builder rule 14 of autobuild/RULES.md)
+## Existing code first
 
-Taken: `officeparser` for the document, `fflate` for the zip, `htmlparser2` in XML mode for the hidden runs. If TIMPU1S01 wrote in docs/DECISIONS.md that `officeparser` does not fit, build design D3's fall-back (the same job on `fflate` and `htmlparser2`) with the same tests. If you find a fitting piece this brief does not name (installed package first, then the npm
-registry, then GitHub; MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense or PostgreSQL over its whole
-dependency tree; nothing from n8n or the projects `CLAUDE.md` names), use it. A copied file or function
-gets its row in `THIRD_PARTY.md` (in every step you may add one) and keeps its notice. The report has a line `Rule 14:`: what was
-searched, what was used.
+Taken: `officeparser` for the document, `fflate` for the zip, `htmlparser2` in XML mode for the hidden runs. If TIMPU1S01 wrote in docs/DECISIONS.md that `officeparser` does not fit, build design D3's fall-back (the same job on `fflate` and `htmlparser2`) with the same tests. Rule 14 of the builder's rules applies to anything else that is not specific to this product; `THIRD_PARTY.md` is yours for a row. Report line `Rule 14:`.
 
 ## Gate note (autobuild/CHAIN_C.md, differences 5 and 8)
 
-The gate runs this step's checks in autobuild/plan.json (read them; run each with `sh -c` from the
-repository root before you report), among them `node tools/verify.mjs --only typecheck`, `--only lint` and
-`--only check`. It does not run the full `pnpm verify`: that passes the 1,000 s limit on time alone on this
-4-CPU container (1,150 to 1,570 s). You run it once, last, when all else passes:
-`pg_ctlcluster 16 main start`, then `pnpm verify` in the background to its end; then
-`cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S06.json`. The report states its true exit code in one of
-exactly two forms, on a line of its own:
+The gate runs these; each must exit 0 before you report. Do not open `autobuild/plan.json`; a check that is itself wrong is reported, not changed.
 
-- `Verify: exit 0 in <s> s`
-- `Verify: exit 1 in <s> s, only packages/server/test/limits/import-start.test.ts failed (main, pull request 103)`,
-  with vitest's output of that file below it. This test is red on `main` on a fresh database (404
-  NOT_FOUND) and pull request 103 repairs it. Do not repair, change or skip it, and do not start the
-  run or the step again because of it. The gate accepts this form only when no other file failed.
+    node autobuild/steps/timpu1-checks.mjs guard TIMPU1S06
+    node autobuild/steps/timpu1-checks.mjs tests TIMPU1S06
+    node autobuild/steps/timpu1-checks.mjs report TIMPU1S06          # last, after the report is written
+    node tools/verify.mjs --only typecheck
+    node tools/verify.mjs --only lint
+    node tools/verify.mjs --only check
 
-Any other red run is not done: repair a test of this package; for a test of another package this step does
-not touch, run that file alone, note it, and run the whole once more. Never write an exit code the run did
-not have. Leave no process running. The reviewer runs the plan's checks, and the full `pnpm verify` again
-only when the review changed a file under `packages/intake-docs/src` (same two forms).
+The full `pnpm verify` is not in the gate (1,150 to 1,570 s here, 1,000 s allowed). You run it once, last, when all else passes; read only
+the tail of its log:
+
+    pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/timpu1-verify-TIMPU1S06.json
+    (pnpm verify > .tmp/timpu1-verify.log 2>&1; echo "exit $?" >> .tmp/timpu1-verify.log) &
+    timeout 540 sh -c 'until tail -1 .tmp/timpu1-verify.log | grep -q "^exit "; do sleep 10; done'    # repeat until it returns 0
+    cp .tmp/verify/vitest.json .tmp/timpu1-verify-TIMPU1S06.json    # only after "exit 0"
+
+Start no other verify while it runs, and change nothing but `docs/` and your report after it began. A later attempt needs a run of its own.
+Report line: `Verify: exit 0 in <s> s`, never for a run with a red test: a test of this package is repaired; one of another package that this step
+does not touch is run alone and noted, then the whole runs again. Leave no process running.
+
+**The reviewer** runs the commands above. This replaces the full `pnpm verify` of reviewer rule 4 and of the reviewer's prompt; only a review that
+changed a file outside `packages/intake-docs`, `docs/` and `THIRD_PARTY.md` runs it, with the `Verify:` line in its own report.
