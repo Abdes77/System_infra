@@ -88,9 +88,13 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - **Merge.** Never red, never while `origin/claude/final-build-b` holds an unexpired
   `MERGE_LOCK`, never between two pull requests chain C has lined up (`autobuild/CHAIN_C.md`),
   and by the lane of `autobuild/COORDINATION.md` once that file is in `main` and switched on.
-- **The board.** `autobuild/coord.mjs` and `autobuild/COORDINATION.md` are not in `main` on
-  21 December 2026 (pull request 101). When they are, the chain session registers part 41 and
-  claims chain E's tracks with the tool. The board is never edited by hand.
+- **The board.** `autobuild/COORDINATION.md` and `autobuild/coord.mjs` are in `main` since
+  22 December 2026 (pull request 101), in the state "proposed, not switched on": a chain joins
+  when the owner tells its conversation to. Until the owner says so here, chain E works by this
+  file. Two of its rules chain E follows already: a failed GitHub job on a test the pull request
+  does not touch is re-run once and no more, and nothing a track adds may stop a hosted app from
+  starting. When chain E joins: its tracks are added to `autobuild/tracks.json` on `main` by a
+  pull request, then claimed with the tool. The board is never edited by hand.
 
 ## Decisions
 
