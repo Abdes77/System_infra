@@ -5667,6 +5667,14 @@ Choices of the steps:
 - TADYS08 (review): an attempt that dies, or gets no answer, after the bank asked for confirmation and before that is stored does not make the job try the card again. From the second try on, one that no person asked for first reads the payment intent of the open invoice: `requires_action`, or a last error `authentication_required`, ends the try as `action_needed` without a payment. Another card saved meanwhile is used when a person asks. (This replaces the builder's choice to try once more.)
 - TADYS08: at most 200 administrators are told (the limit of `notify`); more would undo the booking of the payment.
 - TADYS08 (review): the title of `action_needed` says that the payment could not be made without the person, not that a payment "is waiting": that could be read as a demand for money.
+- TADYS09a: a raise under the floor holds without a payment, and the next raise counts from the budget last paid for, never above the budget in force: what was not charged is charged together with the next step. Counted from the budget in force alone (contract section 8), many small raises would add up to a budget nobody paid. A lowering is counted from the budget in force as before.
+- TADYS09a: "the next month is paid" means that the newest charge that was paid for reaches it, also a raise, and also a void `first` or `raise` whose money is in the ledger; a void renewal does not count, since it changed no budget and its money is carried over.
+- TADYS09a: an unpaid charge is kept when its budget is the one asked for, unless its fee is higher than the one agreed to now, or it is a `first` or `raise` of an earlier month, whose amount is for days that have passed. A higher fee leaves it as it is (Q41.506).
+- TADYS09a: an unpaid renewal of the very budget asked for is tried again also when a lower budget is in force this month (contract section 9, "the same budget with an unpaid charge"): the higher budget then holds from its month; asking once more buys the rest of this month.
+- TADYS09a: the currency must also be that of a void Stripe was not told of (it may turn out to be paid) and of a budget in force with an empty ledger (a charge under the floor). It is checked again under the lock, where another call may have begun in its own currency.
+- TADYS09a: a call whose budget another call replaced meanwhile answers amount 0 and no page, not those of the other budget; `paid` then says whether a budget at least as high as asked for is in force. A charge that ended without a payment is not answered as paid.
+- TADYS09a: the tax in `chargeMinor` of an unpaid charge is read from its finalised invoice at Stripe, since the row has the tax only once it is paid; without an answer the amount is media and fee.
+- TADYS09a: only trouble at Stripe while a void is settled or synced ends the call with `paid: false`; a fault of ours is thrown on, as in `attemptCharge`.
 
 ## Preview repair for main
 

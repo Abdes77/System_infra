@@ -15,7 +15,14 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { signature, startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
-import { type FundingRow, lockFunding, saveFunding } from '../../../src/advertising/funds/book.ts';
+import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
+import {
+  type FundingRow,
+  ledgerOf,
+  lockFunding,
+  readFunding,
+  saveFunding,
+} from '../../../src/advertising/funds/book.ts';
 import {
   type ChargeRow,
   chargeOf,
@@ -23,6 +30,8 @@ import {
   monthOf,
   type NewCharge,
   saveCharge,
+  unpaidCharges,
+  unsettledVoids,
 } from '../../../src/advertising/funds/charges.ts';
 import {
   changeFunds,
@@ -32,6 +41,8 @@ import {
   fundsActor,
 } from '../../../src/advertising/funds/deps.ts';
 import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
+import { settleVoid } from '../../../src/advertising/funds/invoice.ts';
+import { syncInvoice } from '../../../src/advertising/funds/sync.ts';
 import { createAuth, findOrCreateUser, provisionOrganization } from '../../../src/auth/index.ts';
 import { createStripeClient, subscriptionFields } from '../../../src/billing/index.ts';
 import { saveSubscription } from '../../../src/billing/store.ts';
@@ -480,4 +491,34 @@ export async function ledgerRows(db: TenantDb): Promise<unknown[][]> {
     ),
   );
   return rows.map((row) => Object.values(row));
+}
+
+export async function fundingOf(db: TenantDb): Promise<FundingRow> {
+  const funding = await db.read(readFunding);
+  if (!funding) throw new Error('fundingOf: the tenant has no funding row');
+  return funding;
+}
+
+/** What came in so far, by the tenant's ledger. */
+export async function receivedOf(db: TenantDb): Promise<[media: number, fee: number, tax: number]> {
+  const { receivedMinor, feeMinor, taxMinor } = await db.read(ledgerOf);
+  return [receivedMinor, feeMinor, taxMinor];
+}
+
+/**
+ * What the job does with charges that exist (contract section 10): tells Stripe of the voids, books
+ * what was paid, then tries what is due. `deps.now` must be past the lease of a try that died.
+ */
+export async function finishCharges(db: TenantDb, deps: FundsDeps): Promise<void> {
+  for (const { id, stripeInvoiceId } of await db.read(unsettledVoids)) {
+    const settled = await settleVoid(db, id, deps);
+    if (settled === 'paid' && stripeInvoiceId) await syncInvoice(stripeInvoiceId, deps);
+  }
+  for (const { id } of await db.read((tx) => unpaidCharges(tx))) await attemptCharge(db, id, deps);
+}
+
+/** How many invoices of the customer can be paid at Stripe at this moment. */
+export function payableNow({ mock }: FundsRig, customer: string): number {
+  const invoices = [...mock.state.invoices.values()] as { customer: string; status: string }[];
+  return invoices.filter((one) => one.customer === customer && one.status === 'open').length;
 }
