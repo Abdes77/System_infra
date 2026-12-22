@@ -1541,3 +1541,25 @@ Track T14E (design `docs/design/part-14.md` section 10).
 - **A legal entity.** Import from `@erp/records/entities`: `listEntities`, `getEntity`, `defaultEntity`, `entitiesIn` (many ids in one transaction), `ensureDefaultEntity` and `lockEntityCurrency`. A workspace may have no default entity for a while; handle `null`.
 - **In a posting transaction** call `lockEntityCurrency(tx, entityId)` for the entity's first posting; from then on its base currency cannot change. Entities are never deleted; do not set an archived entity on a new record.
 - **Digits.** `currencyDigits(code)` of `@erp/money`; nothing else decides them.
+
+## Change a formula or a default of the advertising signals
+
+The package is `packages/ads-signals` (what it does: `docs/ARCHITECTURE.md` section 6i). The names and
+meanings of its contract are design `part-41.md` section 14.6. Work in this order:
+
+1. Write the case first, in `packages/ads-signals/test/cases/<function>.ts`, with the calculation that
+   gives the expected value. See it fail.
+2. Change `src`. The parameters are in `src/defaults.ts`, their allowed ranges in `src/check.ts`.
+3. If the formula changed, change `test/reference.ts` too. It works the value out its own way and never
+   imports `src`. If a default changed, change it there as well: the reference holds its own copy of the
+   defaults. So do the `DEFAULTS` table in `test/basics-run.ts`, the function's `test/*-run.ts` and the `P`
+   of its case file. Fixed cases that rest on the old default get a new expected value, each with its
+   calculation.
+4. Write the golden file again, in the same commit:
+   `node --experimental-strip-types packages/ads-signals/test/golden-run.ts --write`. A changed default
+   does not always change it: the generated inputs do not catch every small step at a threshold, the
+   fixed cases are there for that.
+5. Add a line to `docs/DECISIONS.md`: what changed and why, and which answers changed.
+6. Run `pnpm test packages/ads-signals`, then `pnpm verify`.
+
+A changed default will reach every policy of TADP that does not set that parameter itself.

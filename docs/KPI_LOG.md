@@ -1727,3 +1727,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TIMPDWS04 | K3 | list p95 71.5 ms; total 911.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | TIMPDW | K3 vs base | branch median total 686.2 ms, base 726.4 ms (ratio 0.945); list p95 median 67.8 ms | not worse than aa4710f4; 3 rounds each; absolute 1000 ms met |
 | 2026-12-22 | TIMPDWS04 | K3 | list p95 67.4 ms; total 678.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TADNS09 | KAD6 | signals part: 0 of 10000 cases differ in 5 ways of repeating and 4 runs of the golden file (seed 4106); 1415 of 1415 fixed cases; 0 disagreements with the reference; 0 of 10000 splits break a promise | target met |
+| 2026-12-22 | TADNS09 | K6 | navigation p95 82.2 ms; shell 317.61 kB gzip | target met; visited p95 82.2 ms, hovered p95 46.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
