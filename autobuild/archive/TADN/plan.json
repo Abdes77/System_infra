@@ -1,0 +1,901 @@
+{
+  "version": 1,
+  "project": "erp-final-TADN",
+  "branch": "claude/final-build-tadn",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2UYkiYGWBn1cqxMM9",
+  "requirements": {
+    "Q41.201": "packages/ads-signals exists with one entry; src imports nothing but its own files",
+    "Q41.202": "The names, members, meanings and defaults of design section 14.6, word for word; DEFAULTS frozen",
+    "Q41.203": "Input checks with exact TypeError paths, round6, rounded values decide, fixed order, day numbers",
+    "Q41.204": "totals, rates and smoothedRate",
+    "Q41.205": "pacing",
+    "Q41.206": "waste, with a Poisson sum that does not use Math.exp",
+    "Q41.207": "anomaly, by median and MAD",
+    "Q41.208": "fatigue and compareRates over one two-share z",
+    "Q41.209": "splitBudget keeps total, locked items, minimum, maximum and largest shift",
+    "Q41.210": "The same bytes on every machine: source rules, 10,000 generated cases, golden file in four runs",
+    "Q41.211": "Fixed cases written before the code and an independent reference agree with every function",
+    "Q41.212": "ARCHITECTURE, HOWTO, BUILD_REPORT, KPI_LOG and DECISIONS describe the package"
+  },
+  "kpis": [
+    {
+      "id": "KAD6",
+      "name": "Signals part of KAD6: same figures, different answers",
+      "target": "0 of 10,000 cases in all five ways of repeating and all four runs of the golden file",
+      "how": "pnpm test packages/ads-signals (determinism and golden tests print seed, count and differences); one row in docs/KPI_LOG.md",
+      "step": "TADNS09"
+    },
+    {
+      "id": "REF",
+      "name": "Reference values",
+      "target": "100 % of the fixed cases; 0 differences to the independent source",
+      "how": "pnpm test packages/ads-signals (case files under happy-dom and node, 1,000 generated inputs per function against test/reference.ts)",
+      "step": "TADNS09"
+    },
+    {
+      "id": "SPLIT",
+      "name": "Split keeps its promises",
+      "target": "0 of 10,000 generated splits above the total or outside the bounds",
+      "how": "pnpm test packages/ads-signals (split tests)",
+      "step": "TADNS06"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than at the start of the track; no app imports the package",
+      "how": "K6_STEP=TADNS09 pnpm kpi:k6 --gate; start reading from git show 88093ffb:autobuild/kpi.json",
+      "step": "TADNS09"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "Package, expected values and the first functions"
+    },
+    {
+      "id": "M1",
+      "title": "The remaining functions"
+    },
+    {
+      "id": "M2",
+      "title": "Determinism, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADNS01",
+      "title": "Package, contract types, input checks",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Every later step stands on these checks, messages and source rules, and the first bad value must be reported in one fixed order, so opus builds it; the contract file fixes names and order, so medium is enough; the review is at high because S03 has no reviewer of its own and leans on these files.",
+      "depends_on": [],
+      "covers": [
+        "Q41.201",
+        "Q41.202",
+        "Q41.203",
+        "Q41.210"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS01 'Reuse:' 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs package",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs round6",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs exports DEFAULTS",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests imports.test.ts:6 source.test.ts:12 basics.test.ts:40 basics.node.test.ts:40",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS02",
+      "title": "Expected values, first half: totals, rates, pacing, waste",
+      "milestone": "M0",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The case files and the reference judge the functions and stay frozen afterwards, and this half also fixes their shape, so a strong model writes them before the code and a fresh one recomputes some by hand; the gate looks up every row of the spec and every refusal path.",
+      "depends_on": [
+        "TADNS01"
+      ],
+      "covers": [
+        "Q41.211"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS02 'Limits:' 'Corrected:' 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs cases totals rates smoothedRate pacing waste",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests cases.test.ts:5 cases.node.test.ts:5",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages/ads-signals/src",
+        "packages/ads-signals/package.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS02b",
+      "title": "Expected values, second half: anomaly, fatigue, comparison, split",
+      "milestone": "M0",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The same for the four functions with windows, verdicts and promises, where a wrong expected value would look most believable, so opus at high writes them and a fresh opus at high recomputes some by hand.",
+      "depends_on": [
+        "TADNS02"
+      ],
+      "covers": [
+        "Q41.211"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS02b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS02b 'Limits:' 'Corrected:' 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs cases totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests cases.test.ts:9 cases.node.test.ts:9",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages/ads-signals/src",
+        "packages/ads-signals/package.json",
+        "packages/ads-signals/test/cases/totals.ts",
+        "packages/ads-signals/test/cases/rates.ts",
+        "packages/ads-signals/test/cases/smoothedRate.ts",
+        "packages/ads-signals/test/cases/pacing.ts",
+        "packages/ads-signals/test/cases/waste.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS03",
+      "title": "Totals, rates, pacing and waste",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Written formulas, the Poisson loop line by line, frozen cases looked up by name and a second opinion on 1,000 waste inputs leave no decision, so sonnet builds it without a review; S08 reads these files line by line.",
+      "depends_on": [
+        "TADNS01",
+        "TADNS02"
+      ],
+      "covers": [
+        "Q41.204",
+        "Q41.205",
+        "Q41.206"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS03 'Rule 14:' 'Corrected:' 'Time:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tables totals rates smoothedRate pacing waste",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs exports DEFAULTS totals rates smoothedRate pacing waste",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests rates.test.ts:20 rates.node.test.ts:20 pacing.test.ts:20 pacing.node.test.ts:20 waste.test.ts:25 waste.node.test.ts:25",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages/ads-signals/test/cases",
+        "packages/ads-signals/test/cases-run.ts",
+        "packages/ads-signals/test/random.ts",
+        "packages/ads-signals/src/types.ts",
+        "packages/ads-signals/src/defaults.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS05",
+      "title": "Anomaly, fatigue and comparison",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three functions with windows, special cases and a fixed order of verdicts that share one statistic; a slip at a border gives a believable wrong answer, so opus at high builds it and a fresh opus at high reads the borders.",
+      "depends_on": [
+        "TADNS01",
+        "TADNS02b"
+      ],
+      "covers": [
+        "Q41.207",
+        "Q41.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS05",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS05 'Rule 14:' 'Corrected:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tables anomaly fatigue compareRates",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs exports DEFAULTS anomaly fatigue compareRates",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests anomaly.test.ts:25 anomaly.node.test.ts:25 fatigue.test.ts:20 fatigue.node.test.ts:20 compare.test.ts:25 compare.node.test.ts:25",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages/ads-signals/test/cases",
+        "packages/ads-signals/test/cases-run.ts",
+        "packages/ads-signals/test/random.ts",
+        "packages/ads-signals/src/types.ts",
+        "packages/ads-signals/src/defaults.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS06",
+      "title": "Budget split",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seven steps that must keep five promises at once, with three loops that must end; it steers money later, so opus at high builds it, 10,000 generated splits test the promises, and a fresh opus at high reads the loops.",
+      "depends_on": [
+        "TADNS01",
+        "TADNS02b"
+      ],
+      "covers": [
+        "Q41.209"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS06 'Rule 14:' 'Corrected:' 'Splits:' 'Time:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tables splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs exports DEFAULTS splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests split.test.ts:45 split.node.test.ts:45",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages/ads-signals/test/cases",
+        "packages/ads-signals/test/cases-run.ts",
+        "packages/ads-signals/test/random.ts",
+        "packages/ads-signals/src/types.ts",
+        "packages/ads-signals/src/defaults.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS07",
+      "title": "Determinism: generated inputs, golden file, surface",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The generator must reach every branch and be the same on every machine itself, and the tests must stay far below the 5 s limit; a weak generator would pass unnoticed, so opus at high writes it and a fresh opus at high judges the coverage.",
+      "depends_on": [
+        "TADNS03",
+        "TADNS05",
+        "TADNS06"
+      ],
+      "covers": [
+        "Q41.202",
+        "Q41.210",
+        "Q41.211"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS07 'Differences:' 'Branches:' 'Compared:' 'Slowest test:' 'Finds:' 'Corrected:' 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs golden",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs exports DEFAULTS totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests determinism.test.ts:20 golden.test.ts:10 golden.node.test.ts:30 reference.test.ts:9 surface.test.ts:4 source.test.ts:13",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages/ads-signals/package.json",
+        "packages/ads-signals/src/index.ts",
+        "packages/ads-signals/src/types.ts",
+        "packages/ads-signals/src/defaults.ts",
+        "packages/ads-signals/test/cases",
+        "packages/ads-signals/test/cases-run.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS08",
+      "title": "Harden: a fresh agent tries to break the functions",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what the cases miss is judgment, by an agent that did not see the work; no isolation, sign-in, permission or money limit is touched, so nothing is owed to Fable; the review at medium reads the repairs and whether the reference stayed as strict.",
+      "depends_on": [
+        "TADNS07"
+      ],
+      "covers": [
+        "Q41.201",
+        "Q41.202",
+        "Q41.203",
+        "Q41.204",
+        "Q41.205",
+        "Q41.206",
+        "Q41.207",
+        "Q41.208",
+        "Q41.209",
+        "Q41.210",
+        "Q41.211"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS08 'Attacks:' 'Finds:' 'Golden file:' 'Time:' 'Read line by line:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs package",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs round6",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tables totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs cases totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs golden",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs exports DEFAULTS totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests imports.test.ts:6 source.test.ts:13 basics.test.ts:40 basics.node.test.ts:40 cases.test.ts:9 cases.node.test.ts:9 rates.test.ts:20 rates.node.test.ts:20 pacing.test.ts:20 pacing.node.test.ts:20 waste.test.ts:25 waste.node.test.ts:25 anomaly.test.ts:25 anomaly.node.test.ts:25 fatigue.test.ts:20 fatigue.node.test.ts:20 compare.test.ts:25 compare.node.test.ts:25 split.test.ts:45 split.node.test.ts:45 determinism.test.ts:20 golden.test.ts:10 golden.node.test.ts:30 reference.test.ts:9 surface.test.ts:4",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages/ads-signals/package.json",
+        "packages/ads-signals/src/types.ts",
+        "packages/ads-signals/src/index.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS09",
+      "title": "Licences and acceptance",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs and writes down; it may change no code, and the gate itself runs every measurement and the acceptance suites and checks the proof of the full verify, so sonnet at medium is enough and a review would only repeat the gate.",
+      "depends_on": [
+        "TADNS08"
+      ],
+      "covers": [
+        "Q41.201",
+        "Q41.202",
+        "Q41.203",
+        "Q41.204",
+        "Q41.205",
+        "Q41.206",
+        "Q41.207",
+        "Q41.208",
+        "Q41.209",
+        "Q41.210",
+        "Q41.211"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS09 'KAD6:' 'K6 before:' 'Copied files:' 'Importers:' 'Deleted files:' 'Deploy: nothing' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test \"$(grep -cE '^\\| [0-9-]+ \\| TADNS09 \\| KAD6 \\|' docs/KPI_LOG.md)\" = 1",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -z \"$(git diff --name-status --diff-filter=D 88093ffb...HEAD -- . ':!autobuild/archive')\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "awk '/^## Final build, track TADN$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep '^- TADNS09:' | grep -q 'differences 5 and 8'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs package",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs round6",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tables totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs cases totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs golden",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs exports DEFAULTS totals rates smoothedRate pacing waste anomaly fatigue compareRates splitBudget",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs tests imports.test.ts:6 source.test.ts:13 basics.test.ts:40 basics.node.test.ts:40 cases.test.ts:9 cases.node.test.ts:9 rates.test.ts:20 rates.node.test.ts:20 pacing.test.ts:20 pacing.node.test.ts:20 waste.test.ts:25 waste.node.test.ts:25 anomaly.test.ts:25 anomaly.node.test.ts:25 fatigue.test.ts:20 fatigue.node.test.ts:20 compare.test.ts:25 compare.node.test.ts:25 split.test.ts:45 split.node.test.ts:45 determinism.test.ts:20 golden.test.ts:10 golden.node.test.ts:30 reference.test.ts:9 surface.test.ts:4",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/accept/run.mjs --floor",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "K6_STEP=TADNS09 pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages",
+        "tools",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".dependency-cruiser.cjs",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADNS10",
+      "title": "Documents",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Describes what exists from named sources and only adds lines, which a command checks; whether the sentences are true no command sees, so a stronger model than the suggested sonnet reads them once.",
+      "depends_on": [
+        "TADNS09"
+      ],
+      "covers": [
+        "Q41.212"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs files TADNS10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs report TADNS10 'Sections:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadn-checks.mjs docs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "vitest.config.ts",
+        "package.json",
+        "autobuild/steps/tadn-checks.mjs",
+        "autobuild/SPEC.md",
+        "packages",
+        "tools",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "autobuild/kpi.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}
