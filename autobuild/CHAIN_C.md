@@ -147,6 +147,26 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
   pull request's diff against main holds only its own work. If a pull request ahead changes,
   those behind merge again.
 
+- 22 December 2026 (a moving main): chain B merges into main about every 40 minutes and
+  GitHub's checks take 35 to 40, so a pull request of chain C can lose its place again and
+  again. Chain B itself merged T20E on the checks of the head before a tooling-only move of
+  main (its log, 01:40). Chain C's rule from now on: a pull request merges when `verify` and
+  `e2e` are green on its head and that head holds the current main, as before; or, when main
+  moved during those checks, if all of this holds: GitHub's run on the head was green and the
+  head held main when the run started; main's later commits change no file the pull request
+  changes outside the shared documents and no package that a package changed by the pull
+  request imports; `git merge-tree --write-tree <head> origin/main` has no conflict; and on
+  that merged tree typecheck, lint, check, the tests of the packages the pull request changes
+  and the two `--reviewed` checks exit 0 here. Otherwise "main moved, merge again". T14E
+  (tenant tables, permissions, the API contract) gets no such shortcut when main's later
+  commits touch `packages/db`, `packages/server`, `packages/api-contract`, `packages/records`,
+  `packages/permissions` or a frozen file.
+- 22 December 2026 (`autobuild/COORDINATION.md`): main has it since pull request 101 (01:34).
+  It is a proposal that "starts when the owner tells each chain to join"; chain B's log says
+  it goes on as before. Nobody has told this conversation to join, so chain C keeps this
+  file's rules, claims nothing on the board and joins no lane. If the person in the
+  conversation says "join", the steps are under "Joining" there.
+
 ## Check-ins the chain session created
 
 The chain session deletes these when it answers a track "done" (a track deletes only the
@@ -505,5 +525,14 @@ check-in it created itself).
   board on the branch `claude/coord`, chain B proposed as keeper of main). Its own text says
   nothing is switched on by its merge and that the owner tells each chain's conversation to
   join; until the person in this conversation says so, chain C keeps the rules of this file.
+- 22 December 2026, 02:15 UTC: the account's 5-hour usage limit stopped the chain session
+  from about 23:40 to 02:08 UTC (two check-ins waited). Meanwhile chain B merged pull requests
+  103 (the repair of the red import tests), 102 (T11E), 101 (the coordination proposal) and 99
+  (T20E); main is f5a3aaa6, `verify` green, `e2e` running. T14E had reported "ready" on
+  827e731d (main 25c73fd5: five conflicts resolved, a merge-only reviewer approved, full
+  `pnpm verify` exit 0 in 1,322 s with 51,441 passed, K1 0 leaks of 2,403, K2 13,003 of
+  13,003); the chain session's quick checks on that head exit 0, but main had moved before
+  its pull request could be opened. Both tracks are told to merge main f5a3aaa6 now: T14S
+  (documents only), T14E (a real merge again, with a reviewer and a full verify).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
