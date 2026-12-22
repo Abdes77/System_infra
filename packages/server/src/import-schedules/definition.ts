@@ -154,8 +154,8 @@ export function definitionIssues(
   const json = d.rows.format === 'json';
   if (d.rows.format === 'json' && !isJsonPointer(d.rows.pointer)) add('rows', 'pointer_invalid');
   for (const [i, { from }] of d.mapping.entries()) {
-    // The names of a CSV header are read without the space around them.
-    if (json ? !isJsonPointer(from) : from.trim() === '') {
+    // The names of a CSV header are read without the space around them: one with it is never found.
+    if (json ? !isJsonPointer(from) : from === '' || from !== from.trim()) {
       add(`mapping.${i}.from`, 'pointer_invalid');
     }
   }

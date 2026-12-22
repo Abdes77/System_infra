@@ -229,8 +229,13 @@ describe('definitionIssues', () => {
       [
         ['mapping.0.from', 'pointer_invalid'],
         ['mapping.1.from', 'pointer_invalid'],
+        ['mapping.2.from', 'pointer_invalid'],
       ],
-      { rows: { format: 'csv' }, mapping: [map(F.code, ''), map(F.name, ' ')] },
+      {
+        rows: { format: 'csv' },
+        // The header's names are read without the space around them, so the last is never found.
+        mapping: [map(F.code, ''), map(F.name, ' '), map(F.note, 'Note '), map(F.tags, 'My tags')],
+      },
     ],
     ['an unknown type', [['typeId', 'unknown_type']], { typeId: UNKNOWN }],
     [
@@ -573,6 +578,11 @@ describe('the limits of the definition', () => {
     for (let i = 0; i < 100_000; i += 1) deep = [deep];
     for (const input of [null, [], 'x', { a: 'b\u0000' }, { 'a\ud800': 1 }, { deep }]) {
       expect(accepts({ input }), String(input)).toBe(false);
+    }
+    // The RPC protocol can send values that are no JSON; stored, they would be other or longer ones.
+    for (const a of [new Date(0), new URL(`https://a.example/${'x'.repeat(20_000)}`), new Map()]) {
+      expect(accepts({ input: { a } }), a.constructor.name).toBe(false);
+      expect(accepts({ input: a }), a.constructor.name).toBe(false);
     }
   });
 });

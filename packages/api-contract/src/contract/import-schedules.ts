@@ -40,9 +40,15 @@ function numberLength(value: number): number {
   return sign + (e > 0 ? e + 1 : 1 - e + digits);
 }
 
+/** Whether an object is one of JSON; the RPC protocol can also send a date, a URL, a map or a set. */
+function isPlain(value: object): boolean {
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 /**
  * The bytes of a value as the text of a `jsonb` column, which the table's check counts: a space
- * after each `:` and `,`. Infinity for what `jsonb` cannot hold.
+ * after each `:` and `,`. Infinity for what `jsonb` cannot hold and for what is no JSON.
  */
 function jsonbBytes(value: unknown): number {
   if (typeof value === 'string') {
@@ -53,7 +59,9 @@ function jsonbBytes(value: unknown): number {
     return Number.isFinite(value) ? numberLength(value) : Number.POSITIVE_INFINITY;
   }
   if (value === null || typeof value === 'boolean') return String(value).length;
-  if (typeof value !== 'object') return Number.POSITIVE_INFINITY;
+  if (typeof value !== 'object' || !(Array.isArray(value) || isPlain(value))) {
+    return Number.POSITIVE_INFINITY;
+  }
   const sizes = Array.isArray(value)
     ? value.map(jsonbBytes)
     : Object.entries(value).map(([name, item]) => jsonbBytes(name) + 2 + jsonbBytes(item));

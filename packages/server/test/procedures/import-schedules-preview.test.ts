@@ -139,7 +139,12 @@ function preview() {
   return {
     counted: (metric = 'datasource_calls') =>
       usage.filter((i) => i.metric === metric).reduce((sum, i) => sum + i.value, 0),
-    async call(d: unknown, headers: Record<string, string> = {}, who = mover): Promise<Reply> {
+    async call(
+      d: unknown,
+      headers: Record<string, string> = {},
+      who = mover,
+      meta: unknown[] = [],
+    ): Promise<Reply> {
       const res = await app.fetch(
         new Request(`https://${w.ws.host}/api/rpc/importSchedules/preview`, {
           method: 'POST',
@@ -149,7 +154,7 @@ function preview() {
             'content-type': 'application/json',
             ...headers,
           },
-          body: JSON.stringify({ json: d }),
+          body: JSON.stringify({ json: d, meta }),
         }),
       );
       const body = await res.text();
@@ -338,6 +343,10 @@ describe('the calls it counts', () => {
       expect(reply.data.data?.issues?.map((i) => i.path)).toEqual([path]);
     }
     expect((await app.call({ ...definition(), more: 1 })).status).toBe(400);
+    // `meta` of the RPC protocol makes a URL of the text: no JSON, so no input that can be stored.
+    const url = `https://a.example/${'x'.repeat(20_000)}`;
+    const posted = definition({ input: { method: 'POST', body: { url } } });
+    expect((await app.call(posted, {}, mover, [[4, 'input', 'body', 'url']])).status).toBe(400);
     expect(out.requests.length).toBe(before);
     expect(app.counted()).toBe(2);
   });
