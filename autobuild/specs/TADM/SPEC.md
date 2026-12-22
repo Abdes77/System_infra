@@ -33,8 +33,8 @@ stand-in. It builds no screen.
 - **Identity**: the Page, organisation or TikTok account an advertisement appears as.
 - **Deposit**: money moved between our TikTok Business Center and a tenant's TikTok account.
   **In** goes to the account, **back** returns to us.
-- **Put in**: all deposits in, less the deposits proven to be back and the losses written off;
-  never less than what that account has spent (Q41.1240).
+- **Put in**: what we must take as having gone to a TikTok account and not come back: the highest
+  of three counts (Q41.1240).
 - **In doubt**: sent, and we do not know whether the platform did it.
 - **Binding**: what one platform adds to the server (TADG2, TADF2, TADB2, TADT2, TADL2; they come
   after this track).
@@ -241,7 +241,7 @@ Money is in minor units with a currency. Paths without a folder are below
 
 ### Ground
 
-**Q41.1201 `tenant/4120_ads_managed.sql`.** (design 7) Three tables; key starts with `tenant_id`,
+**Q41.1201 `tenant/4120_ads_managed.sql`.** (design 7) Four tables; key starts with `tenant_id`,
 `tenant_fn.protect`, `created_at`, `updated_at`, `TENANT_TABLES` with restore treatment `keep`, row
 factories. Text has length checks, `jsonb` at most 16 KiB.
 - `tenant.ads_advertisers` (`tenant_id`): `legal_name`, `country`, `street`, `city`, `region`,
@@ -254,15 +254,20 @@ factories. Text has length checks, `jsonb` at most 16 KiB.
   `parent_external_id`, `made_how` (`api`, `hand`), `hold` boolean, `identity_id`, `identity_state`
   (`none`, `asked`, `granted`), `identity_proof` (`signed_in`, `staff`), `billing_ready_at`,
   `extra_ready_at`, `first_read_at`, `next_at`, `made_at`, `opened_at`, `leave_at`,
-  `passed_over_at`, `barred_at`; and the last look at the money: `balance_minor`,
-  `balance_read_at`, `max_back_minor`, `out_minor`, `base_month`, `base_minor` (Q41.1240).
+  `passed_over_at`, `barred_at`; and for the Page `identity_proved_at`, `identity_proved_from`,
+  `identity_changed_at` (Q41.1234).
+- `tenant.ads_balances` (`tenant_id, account_id`), the last look at the money of one TikTok
+  account: `balance_minor`, `balance_read_at`, `seen_minor`, `max_back_minor`, `out_minor`,
+  `base_month`, `base_minor` (Q41.1240), `transfers_read_at` (the start of the last complete read
+  of the list). It belongs to the account, so a new round with its new account never touches it.
 - `tenant.ads_deposits` (`tenant_id, id`): `account_id`, `delta_minor` (never 0; below 0 is back),
   `moved_minor` (TikTok's own amount, tax included; null until found in the list), `currency`,
   `cause` (`top_up`, `lower`, `idle`, `stopped`, `leaving`, `staff`, `outside`, `loss`), `state`
   (`ready`, `sending`, `unknown`, `done`, `failed`), `request_id`, `sent_at`, `balance_minor` (read
-  before), `transaction_id`, `reads smallint`, `next_at`, `error jsonb`. Unique `(tenant_id,
-  account_id)` where `state in ('ready','sending','unknown')`: **one open deposit per account**.
-  Unique `(tenant_id, account_id, transaction_id)` where not null.
+  before), `transaction_id`, `failed_how` (`answer`: the platform said no; `silence`: nothing was
+  found; `staff`), `reads smallint`, `next_at`, `error jsonb`. Unique `(tenant_id, account_id)`
+  where `state in ('ready','sending','unknown')`: **one open deposit per account**. Unique
+  `(tenant_id, account_id, transaction_id)` where not null.
 
 `account_id` is made with `newId()` when the request is written. The route of the Page uses it, and
 `registerManagedAccount` gets it, so that the row has it later. Step 1 checks that TADS's function
@@ -274,11 +279,15 @@ app reads them directly.
 - 4121: `platform.ads_managed_settings` (`key`): `value jsonb`, `version`, `set_by` (Q41.1204).
   `platform.ads_slots` (`id`): `platform`, `tenant_id` (null: a second account, or the tenant is
   deleted), `state` (`waiting`, `held`, `used`, `freed`), `by_hand`, `asked_at`, `seen_at`,
-  `taken_at`, `freed_at`, `external_id`, `listed_at`, `need_minor`, `need_at`. Unique
-  `(platform, tenant_id)` where state is not `freed`; unique `(platform, external_id)`.
+  `taken_at`, `freed_at`, `external_id`, `listed_at`, `need_minor`, `need_at`, `left_minor`,
+  `left_currency`, `left_at`. Unique `(platform, tenant_id)` where state is not `freed`; unique
+  `(platform, external_id)`.
 - 4122: `platform.ads_tasks` (`id`): the columns of design 7, and `count`, `last_at`, `opened_at`,
-  `done_at`, `answer`, `note` (staff, at most 500 characters). `tenant_id` and `platform` may be
-  null. Unique open `(coalesce(tenant_id, zero uuid), coalesce(platform, ''), code)`. Index
+  `done_at`, `answer`, `note` (staff, at most 500 characters), `subject` (text, default empty).
+  `tenant_id` and `platform` may be null. Unique open `(coalesce(tenant_id, zero uuid),
+  coalesce(platform, ''), code, subject)`. `subject` is the external id of the account for
+  `money_left`, `close_by_hand`, `account_unknown`, `account_gone`, `account_twice` and
+  `deposit_outside`, so that two accounts never share one task; empty for every other code. Index
   `(state, "for", opened_at)`. `platform.ads_invoice_lines` (`platform, month, external_id`):
   `tenant_id`, `account_id`, `invoiced_minor`, `tax_minor`, `currency`, `ledger_minor`, `ok`,
   `compared_at`, `set_by`. The kinds of `platform.ads_due` grow by `accounts` and `deposits`. That
@@ -290,12 +299,12 @@ app reads them directly.
   session gives.
 - Functions for one tenant, each writing only rows of the tenant it is given:
   `ads_slot_take(platform, tenant_id, by_hand)` → `taken`, `wait`, `shut` (Q41.1227);
-  `ads_slot_used(platform, tenant_id, external_id)` → boolean, false when **any other slot row** has
-  that id, also one whose tenant is deleted; `ads_slot_extra(platform, external_id)` (a `used` slot
-  without a tenant, for the second of two accounts); `ads_slot_free(platform, tenant_id)`;
-  `ads_need_put(platform, tenant_id, minor)`; `ads_task_put(platform, tenant_id, for, code,
-  params)`; `ads_task_end(platform, tenant_id, code, how)`; `ads_tasks_of(tenant_id)` → open tenant
-  tasks (code, platform, params); `ads_managed_setting(key)` → jsonb or null.
+  `ads_slot_used(platform, tenant_id, external_id)` → boolean, false when **any other slot row**
+  has that id, also one whose tenant is deleted; `ads_slot_extra(platform, external_id)` (a `used`
+  slot without a tenant, for the second of two accounts); `ads_slot_free(platform, tenant_id)`;
+  `ads_need_put(platform, tenant_id, minor)`; `ads_task_put(platform, tenant_id, for, code, params,
+  subject)`; `ads_task_end(platform, tenant_id, code, how, subject)`; `ads_tasks_of(tenant_id)` →
+  open tenant tasks (code, platform, params); `ads_managed_setting(key)` → jsonb or null.
 - Functions for the daily look (Q41.1261). **None ever answers a tenant or an id the caller did not
   give:** `ads_unknown_accounts(platform, external_ids text[])` → those of at most 500 ids that no
   slot has; `ads_look_note(platform, run_at, external_ids text[])` stamps `listed_at`;
@@ -303,8 +312,15 @@ app reads them directly.
   days and not stamped, and answers two numbers: slots gone, slots used; `ads_need_sum(platform)` →
   one number.
 - `RESTORE_OUTSIDE`: `keep` for the four tables. `deleteTenant` removes the tenant's tasks and
-  invoice lines and sets `tenant_id` of its slots to null, so that an account is never given to
-  another customer and still counts under the limit.
+  invoice lines. **Before that, in the same transaction**, for each account at which money may
+  still lie (`putIn` with its losses added back, above known spending, unless a balance of 0 was
+  read after the last deposit ended and after the last pause **and** no deposit in is `sending`,
+  `unknown` or `failed` by `silence`) it writes that difference to `left_minor` of the slot, and
+  the staff task `money_left` with a null tenant and the external id as `subject`. An open
+  `close_by_hand` is written again without a tenant. Then `tenant_id` of its slots becomes null, so
+  that an account is never given to another customer and still counts under the limit.
+  `accounts.list` shows slots with `left_minor`; staff end the task with a note after looking at
+  TikTok's page, and that clears `left_minor` of the slot with this external id and of no other.
 
 **Q41.1203 Rules per platform.** `rules.ts`, constants with the page each comes from:
 
@@ -376,12 +392,14 @@ error calls `noteRate` with the **manager's id**, never null: null would stop th
 pauses included.
 
 **Q41.1211 Whose account.** (design 10.1) Before `readBalance`, `moveBalance`, `transferRoom`,
-`listTransfers` and `closeAccount` the account row is read by **our** id with the tenant's own `db`;
-it must be managed, of that platform, and have a slot with the same `external_id` and tenant. For a
-transfer and a closing, `targetOf(request)` must equal the row's `external_id` after the request is
-built. In each account a list answers, only the asked one is used. Anything else: nothing is sent,
-alarm `wrong_account`. A test swaps the id in the input, in the built request and in the answer, for
-each of the five operations.
+`listTransfers` and `closeAccount` the account row is read by **our** id with the tenant's own
+`db`; it must be managed, of that platform, and have a slot with the same `external_id` whose
+tenant is this one, or is null while the tenant's own row of that account is `closed` (after
+`force`). For a closed account only `readBalance`, `transferRoom`, `listTransfers`, `closeAccount`
+and a transfer **back** are allowed. For a transfer and a closing, `targetOf(request)` must equal
+the row's `external_id` after the request is built. In each account a list answers, only the asked
+one is used. Anything else: nothing is sent, alarm `wrong_account`. A test swaps the id in the
+input, in the built request and in the answer, for each of the five operations.
 
 **Q41.1212 What TikTok's wire lacks.** `packages/ads-wire-tiktok/src/transactions.ts` exports
 `managedExtras: ManagedExtras` (the type is written out there; a wire imports nothing of the
@@ -433,35 +451,48 @@ by budget, `platforms.setOrder`). **This track does not decide it a second time.
    sample for this test: only country, currency, zone and texts are judged. So TikTok falls out for
    France, Brazil, Mexico, China and Hong Kong before a slot is taken.
 2. `accountStates(db)` → per platform `{ id, platform, state: 'ready' | 'preparing' |
-   'not_possible' }`, `id` the request's `account_id` (empty text without a request): the shape
-   TADA's `choosePlatforms` takes. `ready`: an open account. `not_possible`: `canOpen` says no, or
-   the request is **passed over**. Else `preparing` when a request exists that is not `left`; a
-   platform that `canOpen` and has no such request is left out of the answer. A request is passed
-   over (`passed_over_at`) when it has waited 24 hours for `slot`, `quota`, `manager`, `by_hand` or
-   a staff task, or 7 days for a task of the tenant. It stays open, and passed over, while another
-   request of the tenant is `sending`, `unknown`, `made` or `open`; when none is, it counts as
-   possible again. So a platform that waits never keeps a paying tenant from the others.
+   'not_possible' }`: the shape TADA's `choosePlatforms` takes.
+   - `ready`: an open managed account, or an active connected one (`id` = its account id).
+   - `preparing`: a request in `sending`, `unknown` or `made`, **whatever `canOpen` says now**; or
+     one in `waiting` or `ready` that `canOpen` and is not passed over (`id` = the request's
+     `account_id`).
+   - `not_possible`: every other platform for which `canOpen` says no, or that is passed over. The
+     rest is left out.
+
+   A request in `waiting` is **passed over** (`passed_over_at`) when it has waited 24 hours for
+   `slot`, `quota`, `manager`, `by_hand` or a staff task, or 7 days for a task of the tenant. It
+   stays open, and passed over, until its own reason has ended or it is `refused` or `left`. When
+   every platform that `canOpen` is passed over, none counts as passed over.
 3. `registerWantedPlatforms(provider: (db) => Promise<readonly AdsPlatform[] | null>)`: TADA's
-   `use` and `wanted` together, in its order: its `choosePlatforms` with the inputs of the tenant's
-   last planner run and today's `accountStates`; null before the first run. **Whichever of TADM and
-   TADA is merged second connects it**, with one test through both. TADMS01 checks whether
+   `choosePlatforms` with the inputs of the tenant's last planner run and, as `accounts`, one entry
+   for **every platform that is not `not_possible`, given as `ready`**: its `use`, in its order, is
+   the list. So the list is never longer than the number of platforms the budget allows, and a
+   platform being prepared keeps its place. Null before the first run. **Whichever of TADM and TADA
+   is merged second connects it**, with one test through both. TADMS01 checks whether
    `advertising/planner/` is in `main`: if it is, TADMS13 writes the connection; if not,
    `docs/DECISIONS.md` gets the line for TADA.
-4. `accountsToOpen(db)`, deterministic: `only` set: that platform, or nothing with the need
-   `platform_not_possible`. Else the provider's list, those that `canOpen`. **Without a provider,
-   or when it answers null for 24 hours:** nothing when a request is `sending`, `unknown`, `made`
-   or `open`; else the first of `google`, `microsoft` that `canOpen` and is not passed over; when
-   both are passed over, both, and the first that becomes `ready` is made. These two need nothing
-   from the tenant, and search is what plans use today (TADA's decision 12). Everything else comes
-   by `wantAccount(db, actor, platform, source)` (staff, TADA, TADP).
-5. Requests in `sending`, `unknown`, `made` and `open` are places already filled. A request that
-   waits stays open, also when the list no longer has its platform. When it becomes `ready` and its
-   platform is not in the list any more, and nobody asked for it with `wantAccount`, it ends
-   (`left`) before its claim: so no second account opens months later.
+4. `accountsToOpen(db)`, deterministic. Nothing unless the tenant is `starting` or `on`. `only`
+   set: that platform. Else the provider's list. **Without a provider, or when it answers null for
+   24 hours:** the first of `google`, `microsoft` that is not `not_possible`; when both are passed
+   over, both. These two need nothing from the tenant, and search is what plans use today (TADA's
+   decision 12). Everything else comes by `wantAccount(db, actor, platform, source)` (staff, TADA,
+   TADP). When the answer is empty and no request is open: the need `platform_not_possible` and the
+   staff task `nothing_to_open` (it ends by itself when a platform can be opened), so that no
+   tenant pays and waits unseen.
+5. **Places.** `places` = the length of that answer, at least 1. `filled` = requests in `sending`,
+   `unknown`, `made`, `open`, and active connected accounts. **For a platform of the answer a
+   request is written, and one that is `left` or `refused` begins again, only while `filled` <
+   `places`** (with `wantAccount` this is not asked): else a request would end and begin without
+   end. The claim (Q41.1223) tests it under its locks: a request that nobody asked for with
+   `wantAccount` is sent only while `filled` < `places`, whether or not its platform is still in
+   the list. So of several that wait the first that becomes `ready` is made. When it is `ready` and
+   `filled` ≥ `places`, it ends (`left`) before its claim: so no second account opens months later.
 
-A test with 12 written tenants fixes each answer, with and without a provider. It runs again when a
-budget, a setting, a task, the planner's answer or a request's state changes, and never closes an
-account that is made or open.
+A test with 12 written tenants fixes each answer, with and without a provider, among them: Google
+full for a month; `opening.google` set after Microsoft was opened; a manager that must sign in
+again while an account is `made`; a connected account. It runs again when a budget, a setting, a
+task, the planner's answer or a request's state changes, and never closes an account that is made
+or open.
 
 ### The request
 
@@ -512,10 +543,12 @@ cancelled except by `force`. There, staff's `again` on `account_unclear` reads t
 never creates, and `give_up` is answered with `use_force`.
 
 `barred_at` is set when a request becomes `refused`, by `give_up`, and by `accounts.close`, with or
-without `force`. It stays through `leaving` and `left`, and only `wantAccount` clears it. A leaving
-that the job began after `leaveAfterDays`, and a request that ended by Q41.1217 point 5, do not set
-it. The last row of the table applies by itself only while `barred_at` is null: so an account that
-staff closed is not opened again by the machine, which would use up a place for good.
+without `force`. It stays through `leaving` and `left`, and only `wantAccount` clears it. The
+answer `again` on the task `refused` is a `wantAccount` by staff: it clears `barred_at`, and the
+last row of the table applies. A leaving that the job began after `leaveAfterDays`, and a request
+that ended by Q41.1217 point 5, do not set it. The last row of the table applies by itself only
+while `barred_at` is null: so an account that staff closed is not opened again by the machine,
+which would use up a place for good.
 
 **Q41.1221 What starts it.** Job `advertising.accounts` (feature `advertising.managed`, queue
 `automation`): on `advertising.started`, `advertising.funds.received`, `advertising.stopped`, a
@@ -530,7 +563,8 @@ as `{ code, platform }`: `advertiser_data`, `page_choose`, `page_access`, `tikto
 `registerPlatformStates(provider)`, made by this track beside it, gives `preparing` (from `waiting`
 for us to `made`), `waiting_for_you` (a tenant task is open) or `not_used` for platforms without an
 account row; `advertising.status` asks both. Event `advertising.account.changed { accountId | null,
-platform, state }` with states `open`, `refused`, `left`: TADA plans again on it.
+platform, state }` with states `open`, `refused`, `left` (`left` only when an account existed):
+TADA plans again on it.
 
 **Q41.1223 Creating once.** (Q41.2, KAD17) `create.ts`.
 1. **Look first.** Before every create, `findAccounts({ marker })` is read to its end. One hit is
@@ -628,25 +662,32 @@ tenant")
   `registerIdentityTaker`, added in TADS's file). Until then the task is `page_choose`.
 - **By staff**, `identities.enter`, `proof: 'staff'`: the customer told them the Page.
 
-First the route `page` is claimed with `ads_route_put` for the platform, the id, and the request's
-`account_id`. Held by another tenant: `account_in_use`, nothing is stored. When the one who asks has
-the proof `signed_in` and the holder only `staff`, staff also get `page_check` for the holder: the
-wrong one may have it. The caller learns nothing of this. A tenant that takes another identity gives
-the route of the old one back.
+First the route `page` is claimed with `ads_route_put` for the platform, the id, the request's
+`account_id` and `adsNow()`. Another tenant gets a route only 2 minutes after its release (TADI's
+Q41.1604): a claim that is refused is tried once more by the job after 2 minutes before it answers.
+Held by another tenant: `account_in_use`, nothing is stored. When the one who asks has the proof
+`signed_in` and the holder only `staff`, staff also get `page_check` for the holder: the wrong one
+may have it. The caller learns nothing of this. A tenant that takes another identity gives the
+route of the old one back.
 
 **Q41.1231 Asking for access.** Meta and LinkedIn: `identityState` first. `none`: `requestIdentity`
-once, then the task `page_access`. `pending`: the task. **`granted` before we ever asked**, and the
-proof is not `signed_in`: somebody gave us this Page earlier, perhaps for another customer: staff
-task `page_check`, and the identity is not used until staff answer. `allow`: granted. `refuse`:
-`ads_route_remove`, the identity is cleared, and the tenant is asked again (`page_choose`). Read
-again hourly for 7 days, then daily; `none` after `pending` (refused or lapsed): the task stays,
-and we ask again only when the tenant or staff press for it, because reports of unwanted requests
-can lock us. Meta's 3944 (`conflict`) counts as asked. An unreadable or cut list says nothing.
+once, then the task `page_access`. `pending`: the task. **`granted` or `pending` before this
+request asked** (this round has no `requestIdentity` of its own), and the proof is not `signed_in`:
+somebody was asked for this Page or gave it earlier, perhaps for another customer: staff task
+`page_check`, and the identity is not used, also when it becomes `granted` meanwhile, until staff
+answer. `allow`: granted. `refuse`: `ads_route_remove`, the identity is cleared, and the tenant is
+asked again (`page_choose`). Read again hourly for 7 days, then daily; `none` after `pending`
+(refused or lapsed): the task stays, and we ask again only when the tenant or staff press for it,
+because reports of unwanted requests can lock us. Meta's 3944 (`conflict`) counts as asked. An
+unreadable or cut list says nothing.
 
 **Q41.1232 Access withdrawn.** Once a day for each open account that needs a Page: `none` in two
 reads 60 minutes apart: first `stopAdvertising` at the level of this account (TADS counts a lost
-account but does not pause it), then `setAccountStatus(lost_access)`, `identity_state` `none`, task
-`page_access`. `granted` again: `active`, and the stop is ended.
+account but does not pause it), then `setAccountStatus(lost_access)`, `identity_state` `none`,
+`identity_changed_at`, task `page_access`. `granted` again **and proved again (Q41.1234)**:
+`active`, and the stop is ended. Granted again alone is not enough: the Page may have a new owner
+who gave us access for a reason of their own. Not granted for 30 days: the Page is lost, as in
+Q41.1234.
 
 **Q41.1233 TikTok's account.** The tenant's TikTok account must be linked to our Business Center by
 its owner; no interface asks for it. After the advertising account is made: staff task
@@ -656,16 +697,85 @@ takes one by itself. Staff name it with `identities.enter` (`BC_AUTH_TT:<id>:<bc
 accepts it only when that list has it and the route is free. An identity of the type with our own
 name and picture (`CUSTOMIZED_USER`) is refused: TikTok no longer shows it.
 
+**Q41.1234 Proof that the Page is still theirs.** (asked by TADI, Q41.1604, Q41.1613, Q41.1622) Our
+manager's access can outlive the tenant's: `granted` says what **we** may do, never whose Page it
+is. So `page-proof.ts` proves it again and notes `identity_proved_at`.
+- **What proves it.** `signed_in`: the tenant's own connection lists the Page now (`listIdentities`
+  through `sendDiscovery`, read to its end). `staff`: staff answer `allow` on `page_check`, with a
+  note; it holds 180 days. TikTok's accounts have only the second way, and must stand in the list
+  of Q41.1233. When the proof can only come from staff (TikTok, or no connection of the tenant for
+  this platform), `page_check` is opened as soon as the identity is `granted` (TikTok: found in the
+  list), and again 30 days before the 180 days end; the 30 days under "Unclear" do not apply to
+  these.
+- **When.** Before the first use; once a day for each open account (with `signed_in`); and at once
+  after a **change**, which sets `identity_changed_at`: another identity, a connection that was
+  made anew, removed or refused, an access that was withdrawn and came back, a route that was
+  released, a tenant that comes back after a stop of 30 days or a new round, and another tenant
+  that names the same Page.
+- **Proved**: `identity_proved_at` = the instant the read began.
+- **Lost**: two complete lists 60 minutes apart without the Page, or staff answer `refuse`. At once
+  and in this order: `stopAdvertising` at the level of the account; `ads_route_remove` for `page`
+  **without a last read of leads**, because what comes in now may be the next owner's; the identity
+  is cleared in the request **and in `ads_accounts`** (else TADI's clean-up finds an open row
+  without its route and takes the route back for this tenant); `lost_access`; need `page_choose`.
+  The tenant gets the Page again only by naming it anew. When a Page named anew, the same or
+  another, is `granted` and proved, the identity is written to the account,
+  `setAccountStatus(active)`, and the stop that this rule or Q41.1232 made is ended by the job. A
+  stop that anybody else made stays.
+- **Unclear** (no connection, a list that breaks off, an error): nothing is lost. The tenant gets
+  `page_choose` (sign in again). After 30 days without proof staff get `page_check`; without their
+  answer in 14 more days it counts as lost.
+- **Leads wait for the proof, and the proof is about their time.** `pageProof(db, { platform,
+  identityId })` → `{ from, until, ownFormsOnly } | null`. TADI's `acceptLead` asks it for a Page
+  of a managed account after each answer and before anything is stored, and stores a lead only when
+  its `at` is not before `from` and not after `until`.
+  - `until` = `identity_proved_at`. `from` = `identity_proved_from`: the first proof since the Page
+    was last lost, its access withdrawn, or another identity taken. A missing connection alone does
+    not move it. So nothing that came while the Page was somebody else's is ever taken, also when
+    no other tenant here had it and the route's `held_since` did not change.
+  - Null when there is no proof, when it is older than `identity_changed_at`, when a complete list
+    since then did not have the Page, or when it is older than 48 hours (`signed_in`) or 180 days
+    (`staff`). Then nothing is read; the leads stay at the platform.
+  - An answer holds a lead newer than `until` and the proof is `signed_in`: the Page is proved
+    again at once, by a list asked for **after that answer arrived**, and the answer is judged by
+    the new `until`. So a lead waits for one call and not for a day. When that proof does not come,
+    the answer is dropped and the read begins again later from the same `from`.
+  - `ownFormsOnly` is true when the proof is `staff`: `until` is then not compared, but only a lead
+    is stored whose form is ours by its marker **and** whose ad is an ad of this tenant in
+    `ads_objects`. Forms that were only confirmed, and leads that name no ad, wait for a sign-in.
+
+  Advertising goes on meanwhile, except when the Page is lost.
+- **Staff release** (TADI's `leads.releaseScope`): the daily look finds the route of an identity no
+  longer held by this tenant (`ads_route_since` null) and treats it as lost.
+- **TADI's hourly clean-up gives back routes that no open account uses.** This track claims a Page
+  weeks before its account may exist. So it registers `pageHolders(db)`: the identities of requests
+  that are not `refused` or `left`, with their `account_id`; TADI's `matchRoutes` counts them as in
+  use.
+
+Whichever of TADM and TADI is merged second connects `pageProof` and `pageHolders` (one call each
+in TADI's `acceptLead`, its read and `matchRoutes`), with one test through both: tenant A keeps the
+route and our manager keeps its access, A's sign-in no longer lists the Page, B's lead arrives:
+nothing is stored for A. The same an hour after a good proof (the Page was sold with a form A had
+confirmed), and when A gets the Page back a month later: nothing of that month is stored for A.
+
 ### Money at TikTok
 
 **Q41.1240 Put in, not balance.** (Q41.5; design 4.8) `deposit-amount.ts`, pure. A platform reports
 spending up to a day late, so the balance falls before the figures rise. Therefore what may still be
 sent is counted from **our own list of deposits**. Amounts are of one currency: the funds', the
 Business Center's and the account's are the same (Q41.1217).
-- `putIn(a)` = the higher of (deposits in that are `done`, `sending` or `unknown`, less those back
-  and losses that are `done`) and the account's booked or reported spending. A deposit back in
-  doubt counts as not returned. For money in the higher, for money back the smaller of
-  `delta_minor` and `moved_minor` counts.
+- `putIn(a)` = the highest of three:
+  1. *our rows*: deposits in that are `done`, `sending`, `unknown`, **or `failed` by `silence`**,
+     less those back that are `done` and the losses that stand. A deposit back in doubt counts as
+     not returned. For money in the higher, for money back the smaller of `delta_minor` and
+     `moved_minor` counts;
+  2. the account's booked or reported spending;
+  3. *what is seen*: `seen_minor` = the spending known at the last reading of the balance plus that
+     balance, plus deposits in claimed since, less those back that became `done` since.
+
+  When the third is above the other two, money lies there that no row explains: the list is read
+  again from the account's first day, and what it does not explain is the task `deposit_outside`.
+  An advertising credit that TikTok gives counts like money, the strict side.
 - `cost(b)` = what a managed account without deposits can cost: spent and still possible up to its
   end days, as the kernel sums it for the funds: `spentBeforeMinor`, the figures of settled days,
   and `untilEndMinor` of `worstCase`. Never below booked or reported spending. Changes in flight
@@ -678,7 +788,7 @@ Business Center's and the account's are the same (Q41.1217).
   Each reading of the balance stores `out_minor` = `putIn` − balance, where money in that is in
   doubt counts as not arrived and money back in doubt as returned; the first reading of a month
   copies the old `out_minor` to `base_minor` before it writes the new one. A `loss` lowers both by
-  its amount in the same transaction. A new round starts with all three null. Without a `base`: the
+  its amount in the same transaction. Without a `base`: the
   known spending before this month. So a gap of an old month (tax, rounding, money TikTok kept) is
   never counted again as spending of a new one.
 - `need` = the most the running campaigns can cost up to and including the 7th day, today counted:
@@ -730,31 +840,47 @@ there, a start with a worst case of 100 is allowed.
 **Q41.1241 Sending money in.** `deposit-job.ts`, job `advertising.deposits` (feature
 `advertising.managed`): daily per account after 03:00 of its zone, on `advertising.change.applied`,
 `advertising.funds.received`, `.lowered`, `advertising.stopped`, `advertising.account.changed`.
-`readBalance` and `transferRoom` first, stored in the request; at most 10 minutes old at the claim.
+`readBalance` and `transferRoom` first, stored in `ads_balances`; at the claim at most 10 minutes
+old **and asked for after the last deposit of this account ended**, else they are read again first.
 The claim takes the locks of Q41.1223 and tests again: `deposits.on`, the tenant `on` and not
 stopped at any level, the platform not stopped, the account open, no open deposit, the amount
 computed **inside** the transaction. (`opening` is not asked: it stops new accounts, not running
 ones.) The row is `sending` with a new `request_id` before the call, which is begun only with 17
 seconds left in the run. `{ ok: true }`: `done`. Certainly not done and not worth repeating:
-`failed`; the next run computes anew. `paced`, `transient`, `rate` and a Business Center without
-money: back to `ready` with `next_at`, no new row. At most 4 deposits in, a day and account, that
-are `done`, `sending` or `unknown`. A `ready` row holds nothing up: the next claim gives it the
-amount, direction and cause that are right then, or makes it `failed`. `billing` with
+`failed` by `answer`; the next run computes anew. `paced` and every other `not_sent`; `transient`
+and `rate` **only with `not_applied`**; and a Business Center without money: back to `ready` with
+`next_at`, no new row. Every other `transient` is in doubt. A row still `sending` 2 minutes after
+`sent_at` is `unknown`; none goes back to `ready` from there. At most 4 deposits in, a day and
+account, that are `done`, `sending` or `unknown`. A `ready` row holds nothing up: the next claim
+gives it the amount, direction and cause that are right then, or makes it `failed`. `billing` with
 `shared_portfolio` or `payment_portfolio`: no deposit at all for this account, task `portfolio`;
 its balance is then no hard limit.
 
 **Q41.1242 Doubt about money, and the list.** A lost or unclear transfer is **never sent again.**
 - *The daily look*: `listTransfers` of each account from 48 hours before the last complete read,
-  and once more 24 hours after an account was closed. Each entry is matched to one row by its
-  `transaction_id`, else by amount and direction to the oldest row without one, sent at most 10
-  minutes after it. `deltaMinor` or `outOfCenterMinor` may match, because TikTok's amount can hold
-  tax; `outOfCenterMinor` is written to `moved_minor`. No row: `outside`, state `done`, task
-  `deposit_outside`. A row `failed` that is found becomes `done`: the only way out of `failed`.
+  once a week from 35 days back, and for closed accounts as Q41.1243 says. All entries of a
+  complete read are matched in the order of their time, each to one row and never to two:
+  1. by `transaction_id`;
+  2. else by amount and direction, among the rows without an id that were sent at most 10 minutes
+     after the entry's time: first those that are `sending`, `unknown` or `done`, the one sent
+     nearest to it;
+  3. **only when there is none of these**, a row that is `failed` by `silence` or `staff`, the
+     nearest one sent at most 35 days before the entry. It becomes `done`: the only way out of
+     `failed`.
+
+  A row the platform refused with a certain answer (`failed` by `answer`) is never matched. No row:
+  `outside`, state `done`, task `deposit_outside`. `deltaMinor` or `outOfCenterMinor` may match,
+  because TikTok's amount can hold tax; `outOfCenterMinor` is written to `moved_minor`.
 - *In doubt*: the same read 5, 15 and 60 minutes, 6 and 24 hours after `sent_at`. Found: `done`.
   Not found in at least three complete reads, the last one 24 hours after `sent_at`, **and no
   reading of the balance since is higher than `balance_minor`** (for money back: lower by the
-  amount): `failed`. Else task `deposit_unclear`, and staff say `done` or `failed` with a note.
-  Hours in which reading was not allowed do not count.
+  amount): `failed` by `silence`. Else task `deposit_unclear`, and staff say `done` or `failed`
+  with a note. Hours in which reading was not allowed do not count.
+- **Silence is not proof.** Money in that is `failed` by `silence` holds up no other deposit, but
+  stays in `putIn` until it is found or staff settle it as `failed` with a note (task
+  `deposit_unclear`). So the next transfer is paid from money the tenant has paid besides it, and
+  if both arrive, no more left than was paid in. A tenant without spare funds waits for staff: that
+  is the price, and rare.
 
 While it is open the account gets nothing more: with seven days inside, its ads go on.
 
@@ -767,15 +893,25 @@ While it is open the account gets nothing more: with seven days inside, its ads 
 For "all" every campaign must be confirmed paused and 3 hours have passed since the last pause. The
 amount is at most `maxBackMinor` and the balance; the claim sets it. It works while the tenant is
 stopped, while `deposits.on` is false and while the platform is stopped for new spending; only the
-seal and a switched-off feature key hold it. Still there after 7 days: task `deposit_stuck`. The
-tenant's refund (TADY) does not wait for it.
+seal and a switched-off feature key hold it. Still there after 7 days: task `deposit_stuck`. A
+closed account at which money still lies is asked for it weekly for 90 days. The tenant's refund
+(TADY) does not wait for it.
 
 **A loss is ours.** What left the balance and is in no figure 7 days later, or what TikTok keeps
 from a suspended account, stays in `putIn` until staff write it off: `deposits.writeOff`
-(`advertising.money`, a note): a row `loss`, `done`, never more than `putIn` less known spending
-and balance. The task `deposit_loss` names it from 1 % of the month's deposits on. Closing an
-account writes the rest off by itself after the last list was read. So it never lowers the
-customer's funds.
+(`advertising.money`, a note): a row `loss`, `done`, never more than deposits in less deposits
+back, known spending and balance. For a `closed` account whose balance could not be read for 7 days
+(refused, not found), or whose task `close_by_hand` staff ended, the balance counts as 0 in this
+limit, and *what is seen* is left out of `putIn`: else the customer could never use that part of
+what it pays later. A reading that succeeds afterwards brings both back and reverses the loss.
+**The same limit holds afterwards**: at every reading of the balance or the figures, and for every
+deposit back that is found, when the losses of the account together are above it, a reversing row
+`loss` with the opposite sign is written in the same transaction for the difference. So money that
+appears after all is not subtracted twice. The task `deposit_loss` names it from 1 % of the month's
+deposits on. A closed account's balance (while it can be read) and list are read daily for 7 days,
+then weekly until 90 days after closing. The rest is written off by itself after 7 days, only when
+the figures of every day up to the last pause are complete; what appears later reverses it. So it
+never lowers the customer's funds.
 
 **Q41.1244 Our own money.** A refusal because our Business Center has too little: task
 `center_empty`, once, for the platform and no tenant; tried again hourly. Each daily run notes what
@@ -802,48 +938,59 @@ back by itself is written as a deposit back by the last look at the list. `staff
 task `close_by_hand`; at Google the text says that the account can go to the customer with its
 history ("Change who pays"), at Meta that it stays with us. `leave` (Microsoft, LinkedIn): nothing
 is sent; the account stays paused with us. Where we have access to a Page: task `page_release` for
-staff and a line for the tenant how to remove us. **The route `account` is never given back**, and
-the slot remembers the id besides. The route `page` goes back when the account closes, as TADI does
-it for every account (its Q41.1613: the last read of leads first, then the routes): our access may
-still exist then, so whoever brings this Page next finds it `granted` before we asked, and
-`page_check` (Q41.1231) decides, unless its own sign-in proves it.
+staff and a line for the tenant how to remove us. The routes go back when the account closes, as
+TADI does it for every account (its Q41.1613: the last read of leads first, then the routes). That
+an account is never used for another customer rests on its **slot**, which keeps the id for good,
+and on the marker in its name. When TADI is not in `main`, this track gives the route `page` back
+at closing. **A request that ends (`left`, `refused`) without an account gives it back in the same
+transaction**, so that no Page stays blocked for its real owner. For the Page: our access may still
+exist then, so whoever brings this Page next finds it `granted` before we asked, and `page_check`
+(Q41.1231) decides, unless its own sign-in proves it.
 
-**Q41.1252 A tenant that comes back.** `wantAccount` or `start` after `left`: a new round, a new
-account. Before `left` the running leaving is cancelled only while step (4) was not sent.
+**Q41.1252 A tenant that comes back.** `wantAccount` after `left`: a new round, a new account;
+`start` does the same only while `barred_at` is null. Before `left` the running leaving is
+cancelled by `wantAccount`, and by `start` only while `barred_at` is null, and by both only while
+step (4) was not sent. A `wantAccount` that comes later is kept (`wanted_by` `asked`) and applies
+at `left`.
 
 **Q41.1253 Closing and deleting the tenant.** Jobs of a closed tenant do not run, so everything that
 needs a platform must be over before.
 - `managedIdle(db)`, which reads rows only and works in the staff app → null, or the first of
-  `opening` (a request `sending` or `unknown`), `money_out` (an open deposit; or `balance_minor`
-  above 0; or a balance read more than 24 hours ago while `putIn` is above settled spending;
-  accounts that are `closed`, or whose `deposit_stuck` is open, do not count), `account_open` (an
-  account not `closed`).
+  `opening` (a request `sending` or `unknown`), `money_out` (an open deposit; or `balance_minor` of
+  `ads_balances` above 0; or a balance read more than 24 hours ago while `putIn` is above settled
+  spending; accounts that are `closed`, or whose `deposit_stuck` is open, do not count),
+  `account_open` (an account not `closed`).
 - `tenants.close` starts leaving on every platform and refuses with `CONFLICT` and the code while
   it is `opening` or `money_out`. For every account whose campaigns are confirmed paused and, at
   TikTok, whose balance is 0 or `deposit_stuck` is open, the closing transaction itself writes
-  `closed`, frees the slot, writes `left` and leaves the task `close_by_hand`: nothing has to be
-  sent for it.
+  `closed`, frees the slot, writes `left`, gives the route `page` back and leaves the task
+  `close_by_hand`: nothing has to be sent for it. **For every TikTok account the tenant ever had,
+  also one closed earlier, at which money may still lie by the rule of Q41.1202, it also writes
+  `left_minor` and the task `money_left`**, because no job looks afterwards.
 - `deleteTenant` refuses while `managedIdle` answers a code. After such a closing it answers null.
 - **The way out that always works:** `accounts.close { force: true, note }` (`advertising.money`)
   does all its writes in the staff transaction and sends nothing and waits for nothing (no
   `beforeClose`): also for a closed tenant, with the key off, and from `unknown`. The row becomes
-  `closed`, the request `left`, an open deposit stays counted as its worst case and is written off,
-  the slot stays `used`, with its id if it has one, and loses its `tenant_id`, as after a deletion,
-  so that the tenant can come back; the marker stays in the daily look. The task `close_by_hand`
-  stays open for the platform.
+  `closed`, the request `left`, the route `page` goes back. **Nothing is written off by `force`**:
+  an open deposit stays open and counted, and money that may lie there stays in `putIn`. The looks
+  of Q41.1242 and money back (Q41.1243) go on for the closed account while the tenant's jobs run;
+  for a closed tenant `left_minor` and `money_left` are written instead. Staff who want the funds
+  free at once use `deposits.writeOff`. The slot stays `used`, with its id if it has one, and loses
+  its `tenant_id`, as after a deletion, so that the tenant can come back; the marker stays in the
+  daily look. The task `close_by_hand` stays open for the platform.
 
 ### Tasks, checks, invoices
 
 **Q41.1260 Tasks.** (design outline 5) `tasks.ts`; the closed list of codes with who, what ends it
-and its text key. `put` for an open task of the same tenant, platform and code raises `count` only.
-`params` hold ids, codes and member names; never a name, an address, an amount or a platform's
-message. A task that a state made ends by itself when the state is over; staff can end only those
-marked *hand*.
+and its text key. `put` for an open task of the same tenant, platform, code and `subject` raises
+`count` only. `params` hold ids, codes and member names; never a name, an address, an amount or a
+platform's message. A task that a state made ends by itself when the state is over; staff can end
+only those marked *hand*.
 
 | For | Codes |
 | --- | --- |
-| Staff, *hand* | `trade_check`, `trade_value`, `manager_access`, `our_mistake`, `not_usable`, `refused`, `account_unclear` (these answer `again` or `give_up`; `manager_access` only `again`), `deposit_unclear` (by `deposits.settle`), `deposit_loss` (by `deposits.writeOff`), `attach_billing`, `smart_plus`, `link_tiktok`, `page_check`, `page_release`, `account_twice`, `account_unknown`, `close_by_hand`, `details_changed`, `compare_invoices`, `invoice_mismatch`, `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, `deposit_outside`, every `alarm_<code>` |
-| Staff, by itself | `our_address`, `open_by_hand`, `account_gone`, `portfolio`, `deposit_small`, `deposit_stuck`, `center_empty` |
+| Staff, *hand* | `trade_check`, `trade_value`, `manager_access`, `our_mistake`, `not_usable`, `refused`, `account_unclear` (these answer `again` or `give_up`; `manager_access` only `again`), `deposit_unclear` (by `deposits.settle`), `deposit_loss` (by `deposits.writeOff`), `money_left`, `attach_billing`, `smart_plus`, `link_tiktok`, `page_check`, `page_release`, `account_twice`, `account_unknown`, `close_by_hand`, `details_changed`, `compare_invoices`, `invoice_mismatch`, `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, `deposit_outside`, every `alarm_<code>` |
+| Staff, by itself | `nothing_to_open`, `our_address`, `open_by_hand`, `account_gone`, `portfolio`, `deposit_small`, `deposit_stuck`, `center_empty` |
 | Tenant | `advertiser_data`, `page_choose`, `page_access`, `tiktok_link`, `verification`, `not_possible`, `platform_not_possible` |
 
 `connectAdsTasks()` connects `setAdsAlarm` (TADS's codes become `alarm_<code>`) and, when TADY is
@@ -904,9 +1051,10 @@ No answer holds a credential, a lead's value or a platform's raw message. `accou
 error's class and code.
 
 **Q41.1267 Exports for later tracks.** From `managed/index.ts`: `wantAccount`, `accountStates(db)`,
-`registerWantedPlatforms`, `advertiserDetails(db)` (the data of Q41.1215; TADA reads the website,
-country and address there, so that a tenant that told us once is not asked again), `leaveManaged`,
-`managedIdle`, `registerManagedExtras`, `putAdsTask`, `endAdsTask` (codes of the closed list only),
+`registerWantedPlatforms`, `pageProof(db, …)` and `pageHolders(db)` (Q41.1234, for TADI),
+`advertiserDetails(db)` (the data of Q41.1215; TADA reads the website, country and address there,
+so that a tenant that told us once is not asked again), `leaveManaged`, `managedIdle`,
+`registerManagedExtras`, `putAdsTask`, `endAdsTask` (codes of the closed list only),
 `managedSetting`, `connectAdsTasks`. `askManager`, the claims and `takeIdentity` are not exported;
 a test proves it.
 
@@ -962,14 +1110,39 @@ the limit 0, requests without an end 0. Planted faults, each of which must be fo
 **Q41.1282 KAD22: money moved once and never too much.** `--only KAD22`: 1,000 histories of 60 days
 over a month's turn, with TikTok **and a second managed platform**, random limits, funds, refunds,
 disputes, spending, figures up to 24 hours late, tax taken from the balance, transfers made by
-hand, kills and lost answers. Counted: claims after which I1 does not hold 0; raises elsewhere that
-break it 0; histories in which I2 does not come to its end 0; transfers made twice 0; transfers the
-platform has and our list lacks two days later 0; money left at a customer who left 0 (but what the
-platform keeps); accounts that get nothing for 3 days although limit, funds and need allow it 0; a
-paused campaign that its own account's money could pay and that is refused 0. The simulated staff
-answer `deposit_unclear` after 1 to 3 days. Planted faults: `trust_balance`, `resend_lost`,
-`forget_unknown`, `back_counts_early`, `no_held_funds`, `held_counts_itself`, `old_gap_again`. A
-sample of 40 runs is in `pnpm test`.
+hand, certain refusals followed by the same amount, answers lost for good, transfers that arrive or
+are listed up to 5 days late, suspensions that are lifted after a write-off, closed accounts that
+can no longer be read, two jobs at once, kills, accounts that close with money in them, tenants
+that come back, are forced closed and are deleted. Counted: claims after which I1 does not hold 0;
+raises elsewhere that break it 0; histories in which I2 does not come to its end 0; transfers made
+twice 0; transfers the platform has and our list lacks 8 days later 0; **money at TikTok that no
+row, `left_minor` or open task shows 8 days later 0; more really sent than was paid in, less the
+highest losses booked so far, 0; a loss that still stands although its money was seen again 0**;
+what a wrong answer of staff costs is counted apart; money left at a customer who left 0 (but what
+the platform keeps); accounts that get nothing for 3 days although limit, funds and need allow it
+0; a paused campaign that its own account's money could pay and that is refused 0. The simulated
+staff answer `deposit_unclear` after 1 to 3 days. Planted faults: `trust_balance`, `resend_lost`,
+`forget_unknown`, `back_counts_early`, `no_held_funds`, `held_counts_itself`, `old_gap_again`,
+`match_failed_first`, `silence_is_proof`, `loss_not_reversed`, `stale_balance`, `delete_forgets`.
+The timelines below are fixed cases of `pnpm test` (`managed/attacks/money-*.json`). While this
+spec was corrected the rules of Q41.1240 to Q41.1243 were run in a small random model of one TikTok
+account (not in the repository; no second platform, no refunds): 0 of 9,000 histories sent more
+than was paid; with `match_failed_first` 111, with `silence_is_proof` 3,214, with `trust_balance`
+8,458 did. It is a sketch and no proof; KAD22 is. A sample of 40 runs is in `pnpm test`.
+
+Fixed timelines, each with what must come out (all in one currency; "out" is what really left):
+1. Paid 200. In 100, 20 spent, back 80 refused with an answer, back 80 done. One entry of −80: it
+   goes to the second row; `putIn` 20. In 180, 90 spent and not reported: nothing more goes. Out
+   200.
+2. Paid 100. In 50 refused with an answer, in 50 done: `putIn` 50, not 100.
+3. Paid 50. In 50, no answer, nothing found: `failed` by silence, `putIn` 50, nothing more goes; it
+   arrives at hour 75: `done`. Out 50.
+4. Paid 100. In 100, 60 spent, suspended, 40 written off, 40 appears again and comes back: the loss
+   is reversed, `putIn` 60. In 40: out 100.
+5. Paid 100. In 50 arrived without an answer, `force`, the tenant comes back: the new account gets
+   at most 50 until the first 50 is found and brought back.
+6. Paid 100. In 100, 60 spent, 40 stuck, the tenant is closed and deleted: `left_minor` 40 and an
+   open `money_left` remain.
 
 **Q41.1283 KAD23, KAD24, KAD25.** `--only KAD23`: 5,000 tenants with 2 accounts each on a scratch
 database, simulated platforms answering in 300 ms. TADH's `setFakeWire` leaves the pacing out, so
@@ -988,9 +1161,10 @@ the same time where they do not share a database.
    payload: "not found", nothing sent.
 2. A hand-entered account of another tenant, with another tenant's marker, with none, outside our
    manager, entered by two tenants at once.
-3. A Page of another tenant: claimed first by the wrong one, granted before we asked, left over
-   from a customer who went and entered for the next one, entered by staff for the wrong tenant; a
-   TikTok account of another tenant in the list.
+3. A Page of another tenant: claimed first by the wrong one, granted before we asked, asked for and
+   still `pending`, or left over from a customer who went, and entered for the next one, no longer
+   the tenant's while our access and the route are still there, entered by staff for the wrong
+   tenant; a TikTok account of another tenant in the list.
 4. A transfer and a closing whose id is swapped in the input, the request or the answer.
 5. A platform that lies: another account's id for our marker, our marker in a foreign account, an
    endless list, a negative balance, 10^15.
@@ -1106,6 +1280,7 @@ read it again:
 | TADA: `wanted`, `accounts[].state` | Q41.1217 |
 | TADP, TADA: new alarm codes (`rule_note`, `rule_last_ad`, `brief_incomplete`, `plan_invalid`, `plan_waiting`) | They become tasks like every code (Q41.1260) |
 | TADI, TADV: `accounts/` is shared; the others' alarm codes stay; `beforeClose`; routes of a closed account | "Where the track starts"; none is added; Q41.1250, Q41.1251 |
+| TADI: a managed tenant's control of its Page is proved again; `scope_lost`, `leads.releaseScope`; 2 minutes between two holders; `adsNow()` for routes | Q41.1230, Q41.1234 |
 | TADG: new refusal codes (`gender_not_supported` …), `maxResults` | Out: TADG2, TADC |
 | Part 44: versions of rules, the planner's instruction | Out: TADP, TADA |
 
@@ -1153,7 +1328,12 @@ read it again:
     figure from a lost one; only closing does it alone.
 20. **A hand-made account may pass our growth limits**, because the platform's own page lets people
     do what the interface refuses.
-21. **33 steps instead of 12.** The design's outline has no step for the attack cases, the wire's
+21. **A transfer that nobody can find stays counted until a person says it failed.** The other way,
+    taking silence for proof, lets twice the money leave when it arrives late. A tenant without
+    spare funds waits for staff in that case.
+22. **The proof of a Page is the tenant's own sign-in, daily**, and 180 days for a word of staff. No
+    platform tells us that a customer lost its Page.
+23. **33 steps instead of 12.** The design's outline has no step for the attack cases, the wire's
     missing operations, the simulated platforms, the door with its table, invoices, the settings,
     the four reviews on Fable, the size at 5,000 tenants and the documents; it counts moving money
     as one step, which is three, and no step may pass 770 lines.
@@ -1191,7 +1371,7 @@ Fixtures and expected results are written before the code. No step calls a platf
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TADMS01 | Check what was merged | docs | The names of "Where the track starts"; differences in `docs/DECISIONS.md`; the shared-file table checked against all branches; TikTok's four paths read again, and which transaction types are transfers. Proven by `node tools/verify.mjs --only check` | `opus` high | none | Q41.1206 |
-| TADMS02 | Attack cases and expected results first | test | `managed/attacks/*.json` with their reader; 12 tenants for the accounts to open; 30 worked states for the deposit amount, a month's turn and a second platform among them. Proven by `T` | `opus` high | `opus` high | Q41.1284, Q41.1217, Q41.1240 |
+| TADMS02 | Attack cases and expected results first | test | `managed/attacks/*.json` with their reader; 12 tenants for the accounts to open; 30 worked states for the deposit amount, a month's turn and a second platform among them; the six timelines of Q41.1282. Proven by `T` | `opus` high | `opus` high | Q41.1284, Q41.1217, Q41.1240 |
 | TADMS03 | Tenant tables | build | `4120`, lists, row factories. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate` | `opus` high | `opus` high | Q41.1201 |
 | TADMS04 | Slots and settings | build | `4121`, typed methods, inputs, restore class, delete; 50 callers at once for the last place, the order under both limits. Proven by the same commands | `opus` high | `opus` high | Q41.1202, Q41.1227 |
 | TADMS05 | Tasks, invoice lines, the daily look's functions | build | `4122`, the same lists. Proven by the same commands | `opus` high | `opus` high | Q41.1202 |
@@ -1205,8 +1385,8 @@ Fixtures and expected results are written before the code. No step calls a platf
 | TADMS13 | Accounts to open, and the request | build | `choose.ts`, `request.ts` (the table first, as a test), trade check, the job's frame, events. Proven by `T` | `opus` high | `opus` high | Q41.1216, Q41.1217, Q41.1220, Q41.1221 |
 | TADMS14 | Creating once | build | `create.ts`: look, claim, call, record, errors; the order of locks tested. Proven by `T` | `opus` high | `opus` high | Q41.1223 |
 | TADMS15 | Doubt, opening, by hand | build | `find.ts`, `open.ts`, `by-hand.ts`; the kill points as fixed cases; the first milestone. Proven by `T` | `opus` high | `opus` high | Q41.1224 to Q41.1226 |
-| TADMS16 | The Page | build | `identity.ts`, the port in TADS's file, daily look at access, TikTok's account. Proven by `T` | `opus` high | `opus` high | Q41.1230 to Q41.1233 |
-| TADMS17 | **Fable review 2: isolation** | review | Steps 11 to 16: one tenant per account, hand-made accounts, Pages, slots, the tenant procedures. Proven by `T` | – | **`fable` high** | Q41.1215 to Q41.1233, Q41.1265 |
+| TADMS16 | The Page | build | `identity.ts`, `page-proof.ts`, the port in TADS's file, daily look at access, TikTok's account. Over 770 lines it becomes TADMS16A and TADMS16B (the proof) in the plan. Proven by `T` | `opus` high | `opus` high | Q41.1230 to Q41.1234 |
+| TADMS17 | **Fable review 2: isolation** | review | Steps 11 to 16: one tenant per account, hand-made accounts, Pages, slots, the tenant procedures. Proven by `T` | – | **`fable` high** | Q41.1215 to Q41.1234, Q41.1265 |
 | TADMS18 | How much money | build | `deposit-amount.ts` against the states of TADMS02, property tests (`fast-check`, in the catalog). Proven by `T` | `sonnet` medium | `opus` high | Q41.1240 |
 | TADMS19 | Money in, and what the guard sees | build | `deposit-job.ts`: claim, call, record; `registerHeldFunds` in `limits/guard-input.ts`. Proven by `T`, `pnpm test packages/server/test/advertising`, KAD2 with `--gate` | `opus` high | `opus` high | Q41.1240, Q41.1241 |
 | TADMS20 | Doubt and the list of transfers | build | `deposit-find.ts`. Proven by `T` | `opus` high | `opus` high | Q41.1242 |
