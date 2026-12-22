@@ -59,6 +59,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  // TINB4 (3630): derived from the lead records, as `inbox_lead_state`.
+  inbox_lead_assessments: { restore: 'restore' },
+  inbox_merge_suggestions: { restore: 'restore' },
   module_settings: { restore: 'restore' },
   // TKNW: the knowledge sources and facts are the tenant's configuration and data; the crawl's
   // frontier is derived from them (a restored page with a stale hash is only read again).

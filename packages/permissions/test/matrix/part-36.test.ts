@@ -95,6 +95,7 @@ function inboxSchema(storage: (typeof STORAGES)[number]): SchemaView {
         targetTypeId?: string;
         onDelete?: FieldDef['onDelete'];
         unique?: boolean;
+        defaultValue?: FieldDef['defaultValue'];
       };
       const column = COLUMNS[`${t.key}.${f.key}`];
       return {
@@ -107,6 +108,8 @@ function inboxSchema(storage: (typeof STORAGES)[number]): SchemaView {
         ...(b.targetTypeId ? { targetTypeId: b.targetTypeId } : {}),
         ...(b.onDelete ? { onDelete: b.onDelete } : {}),
         ...(b.unique ? { unique: true } : {}),
+        // A lead's required `status` is given by its default (TINB4S01), as in a tenant.
+        ...(b.defaultValue ? { defaultValue: b.defaultValue } : {}),
         ...(storage === 'table' && column ? { column } : {}),
       };
     });

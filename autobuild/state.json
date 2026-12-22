@@ -6,16 +6,21 @@
   "lean": true,
   "current": {
     "id": "TINB4S01",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "196b224c59ecbce55f3abcfe2dc90a659b328299",
-    "issued": true,
-    "issued_at": "2026-12-18T19:20:52Z"
+    "issued": false,
+    "issued_at": "2026-12-22T22:47:54Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TINB4S01": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "flaky_checks": [
+        "K4_STEP=TINB4S01 pnpm kpi:k4 --gate"
+      ]
     },
     "TINB4S02": {
       "status": "todo",
@@ -77,5 +82,13 @@
     "TINB4S11"
   ],
   "watchdog": "trig_016xENv9938aW6vvDnrNavtM",
-  "runner_started_at": "2026-12-18T19:20:50Z"
+  "runner_started_at": "2026-12-18T19:20:50Z",
+  "last_failure": {
+    "id": "TINB4S01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TINB4S01.md; autobuild/steps/TINB4S02.md; autobuild/steps/TINB4S03.md; autobuild/steps/TINB4S04.md; autobuild/steps/TINB4S05.md; autobuild/steps/TINB4S06.md; autobuild/steps/TINB4S07a.md; autobuild/steps/TINB4S07b.md; autobuild/steps/TINB4S08.md; autobuild/steps/TINB4S09.md; autobuild/steps/TINB4S10.md; autobuild/steps/TINB4S11.md; packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.perf.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.pwa.config.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-22T22:47:54Z"
+  }
 }

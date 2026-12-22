@@ -99,6 +99,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_identity_keys",
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_ai_turns",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_assessments",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_merge_suggestions",
   "SELECT, INSERT, UPDATE, DELETE on tenant.module_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.schedule_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.schedule_holds",

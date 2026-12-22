@@ -1204,7 +1204,8 @@ export const pushSubscriptions = tenantSchema.table(
 );
 
 // Unified inbox (track TINB, docs/design/part-36.md 4.1 and 13 L2, L3; migrations 3600 to 3606;
-// TINB3's AI columns and `inbox_ai_turns`, design 4.3, migrations 3620 and 3621).
+// TINB3's AI columns and `inbox_ai_turns`, design 4.3, migrations 3620 and 3621; TINB4's lead
+// qualification and merging, design 13 L5 and L7, migrations 3630 and 3631).
 
 /** The tenant's inbox settings, one row: the record types and field keys the inbox writes. */
 export const inboxSettings = tenantSchema.table(
@@ -1214,6 +1215,10 @@ export const inboxSettings = tenantSchema.table(
     bindings: jsonb('bindings').notNull().default({}),
     /** The AI settings (`inboxAiSettingsSchema` of packages/server/src/inbox/ai/settings.ts). */
     ai: jsonb('ai').notNull().default({}),
+    /** The lead fields the assessment writes, as field ids. */
+    leadBinding: jsonb('lead_binding').notNull().default({}),
+    /** The qualification settings of the leads. */
+    leads: jsonb('leads').notNull().default({}),
     version: integer('version').notNull().default(1),
     updatedAt: at('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by'),
@@ -1224,6 +1229,10 @@ export const inboxSettings = tenantSchema.table(
     check('inbox_settings_bindings_size', sql`octet_length(${t.bindings}::text) <= 8192`),
     check('inbox_settings_ai_object', sql`jsonb_typeof(${t.ai}) = 'object'`),
     check('inbox_settings_ai_size', sql`octet_length(${t.ai}::text) <= 16384`),
+    check('inbox_settings_lead_binding_object', sql`jsonb_typeof(${t.leadBinding}) = 'object'`),
+    check('inbox_settings_lead_binding_size', sql`octet_length(${t.leadBinding}::text) <= 8192`),
+    check('inbox_settings_leads_object', sql`jsonb_typeof(${t.leads}) = 'object'`),
+    check('inbox_settings_leads_size', sql`octet_length(${t.leads}::text) <= 16384`),
   ],
 );
 
@@ -1410,7 +1419,7 @@ export const inboxMessageParts = tenantSchema.table(
   ],
 );
 
-/** The normalized keys an identity proves (lower-case email, E.164 phone) and its lead. */
+/** The normalized keys of an identity (lower-case email, E.164 phone), their source and its lead. */
 export const inboxIdentityKeys = tenantSchema.table(
   'inbox_identity_keys',
   {
@@ -1419,9 +1428,12 @@ export const inboxIdentityKeys = tenantSchema.table(
     value: text('value').notNull(),
     identityId: uuid('identity_id').notNull(),
     leadId: uuid('lead_id'),
+    /** `channel`: given by the channel; `conversation`: found in what the customer wrote. */
+    source: text('source').notNull().default('channel'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.kind, t.value, t.identityId] }),
+    check('inbox_identity_keys_source_check', sql`${t.source} in ('channel', 'conversation')`),
     check('inbox_identity_keys_kind_check', sql`${t.kind} in ('email', 'phone')`),
     index('inbox_identity_keys_value_idx').on(t.tenantId, t.kind, t.value),
   ],
@@ -1472,7 +1484,7 @@ export const inboxAiTurns = tenantSchema.table(
     check('inbox_ai_turns_task_check', sql`${t.task} in ('inbox.reply', 'inbox.leads')`),
     check(
       'inbox_ai_turns_outcome_check',
-      sql`${t.outcome} in ('replied', 'drafted', 'after_hours', 'handoff', 'ended', 'not_a_fit', 'silent', 'limit', 'opted_out', 'failed')`,
+      sql`${t.outcome} in ('replied', 'drafted', 'after_hours', 'handoff', 'ended', 'not_a_fit', 'silent', 'limit', 'opted_out', 'failed', 'assessed')`,
     ),
     check('inbox_ai_turns_tokens_check', sql`${t.tokens} >= 0`),
     check('inbox_ai_turns_seq_check', sql`${t.seq} >= 0`),
@@ -1486,6 +1498,137 @@ export const inboxAiTurns = tenantSchema.table(
       sql`${t.promptVersion} ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'`,
     ),
     index('inbox_ai_turns_conversation_idx').on(t.tenantId, t.conversationId, t.createdAt.desc()),
+  ],
+);
+
+/**
+ * The assessment state of a lead: the last confirmed assessment, one whose record write is open,
+ * and what the inbox last wrote (record data: read only after the lead was read through the store).
+ */
+export const inboxLeadAssessments = tenantSchema.table(
+  'inbox_lead_assessments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    leadId: uuid('lead_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    /** The last assessment whose record write is confirmed. */
+    assessedSeq: integer('assessed_seq').notNull().default(0),
+    /** An assessment whose record write started; null when none. */
+    writingSeq: integer('writing_seq'),
+    /** The `commandId` of the open write, made before it. */
+    commandId: uuid('command_id'),
+    /** The values of the open write, by field id. */
+    pendingValues: jsonb('pending_values'),
+    /** The record version the open write expects (`expectedVersion`). */
+    pendingBaseVersion: integer('pending_base_version'),
+    writtenValues: jsonb('written_values').notNull().default({}),
+    writtenVersion: integer('written_version'),
+    assessmentHash: text('assessment_hash'),
+    notAFitCode: text('not_a_fit_code'),
+    requestedAt: at('requested_at'),
+    lastRunAt: at('last_run_at'),
+    errorCode: text('error_code'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.leadId] }),
+    check('inbox_lead_assessments_assessed_seq_check', sql`${t.assessedSeq} >= 0`),
+    check(
+      'inbox_lead_assessments_writing_seq_check',
+      sql`${t.writingSeq} is null or ${t.writingSeq} > ${t.assessedSeq}`,
+    ),
+    check(
+      'inbox_lead_assessments_command_check',
+      sql`(${t.writingSeq} is null) = (${t.commandId} is null)`,
+    ),
+    check(
+      'inbox_lead_assessments_base_version_check',
+      sql`(${t.writingSeq} is null) = (${t.pendingBaseVersion} is null)`,
+    ),
+    check(
+      'inbox_lead_assessments_pending_object',
+      sql`${t.pendingValues} is null or jsonb_typeof(${t.pendingValues}) = 'object'`,
+    ),
+    check(
+      'inbox_lead_assessments_pending_size',
+      sql`${t.pendingValues} is null or octet_length(${t.pendingValues}::text) <= 65536`,
+    ),
+    check(
+      'inbox_lead_assessments_written_object',
+      sql`jsonb_typeof(${t.writtenValues}) = 'object'`,
+    ),
+    check(
+      'inbox_lead_assessments_written_size',
+      sql`octet_length(${t.writtenValues}::text) <= 65536`,
+    ),
+    check('inbox_lead_assessments_hash_check', sql`${t.assessmentHash} ~ '^[0-9a-f]{64}$'`),
+    check('inbox_lead_assessments_not_a_fit_check', sql`${t.notAFitCode} ~ '^[a-z][a-z_]{0,39}$'`),
+    check('inbox_lead_assessments_error_check', sql`${t.errorCode} ~ '^[a-z][a-z_]{0,39}$'`),
+    index('inbox_lead_assessments_writing_idx')
+      .on(t.tenantId, t.updatedAt)
+      .where(sql`${t.writingSeq} is not null`),
+  ],
+);
+
+/** Two leads that may be one person (`leadId < otherLeadId`), once per pair and reason. */
+export const inboxMergeSuggestions = tenantSchema.table(
+  'inbox_merge_suggestions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    leadId: uuid('lead_id').notNull(),
+    otherLeadId: uuid('other_lead_id').notNull(),
+    reason: text('reason').notNull(),
+    /** The kind of the shared key, never the key; null only for the reason `member`. */
+    keyKind: text('key_kind'),
+    state: text('state').notNull().default('open'),
+    /** The lead of the pair a merge keeps. */
+    keepLeadId: uuid('keep_lead_id'),
+    /** How far the merge got, so a crash continues it. */
+    mergeCursor: jsonb('merge_cursor').notNull().default({}),
+    decidedBy: uuid('decided_by'),
+    decidedAt: at('decided_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('inbox_merge_suggestions_pair_check', sql`${t.leadId} < ${t.otherLeadId}`),
+    check(
+      'inbox_merge_suggestions_reason_check',
+      sql`${t.reason} in ('shared_channel_key', 'unverified_channel_key', 'conversation_key', 'member')`,
+    ),
+    check('inbox_merge_suggestions_key_kind_check', sql`${t.keyKind} in ('email', 'phone')`),
+    check(
+      'inbox_merge_suggestions_key_kind_given',
+      sql`${t.keyKind} is not null or ${t.reason} = 'member'`,
+    ),
+    check(
+      'inbox_merge_suggestions_state_check',
+      sql`${t.state} in ('open', 'merging', 'merged', 'dismissed')`,
+    ),
+    check(
+      'inbox_merge_suggestions_keep_check',
+      sql`${t.keepLeadId} is null or ${t.keepLeadId} in (${t.leadId}, ${t.otherLeadId})`,
+    ),
+    check(
+      'inbox_merge_suggestions_keep_given',
+      sql`${t.keepLeadId} is not null or ${t.state} not in ('merging', 'merged')`,
+    ),
+    check('inbox_merge_suggestions_cursor_object', sql`jsonb_typeof(${t.mergeCursor}) = 'object'`),
+    check(
+      'inbox_merge_suggestions_cursor_size',
+      sql`octet_length(${t.mergeCursor}::text) <= 16384`,
+    ),
+    uniqueIndex('inbox_merge_suggestions_pair_idx').on(
+      t.tenantId,
+      t.leadId,
+      t.otherLeadId,
+      t.reason,
+    ),
+    index('inbox_merge_suggestions_state_idx').on(t.tenantId, t.state, t.updatedAt),
+    index('inbox_merge_suggestions_other_idx').on(t.tenantId, t.otherLeadId),
   ],
 );
 

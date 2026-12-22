@@ -1,0 +1,22 @@
+{
+  "fields": {
+    "name": "name",
+    "email": "email",
+    "phone": "phone",
+    "address": "address",
+    "service": "service",
+    "urgency": "urgency",
+    "budget": "budget",
+    "score": "score",
+    "qualified": "qualified",
+    "reasons": "reasons",
+    "missing": "missing",
+    "assessedAt": "assessed_at",
+    "mergedInto": "merged_into"
+  },
+  "statusField": "status",
+  "qualifiedValue": "qualified",
+  "notAFitValue": "not_a_fit",
+  "mergedValue": "merged",
+  "closedValues": ["won", "lost"]
+}

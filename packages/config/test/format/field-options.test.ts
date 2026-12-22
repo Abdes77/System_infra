@@ -245,6 +245,8 @@ describe('existing documents', () => {
       '0190f200-0000-7000-8000-000000036201': 'cascade',
       // A quote line goes with its quote (step T10DS01, design part 10, 4.5).
       '0190f200-0000-7000-8000-000000011701': 'cascade',
+      // A merged lead's reference is emptied when the kept lead is deleted (step TINB4S01).
+      '0190f200-0000-7000-8000-000000036319': 'clear',
     },
   };
   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).

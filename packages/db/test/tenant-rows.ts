@@ -544,6 +544,25 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       outcome: 'replied',
     },
   }),
+  // Lead qualification and merging of the inbox (TINB4, migration 3630).
+  inbox_lead_assessments: (tenantId) => ({
+    row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
+  inbox_merge_suggestions: (tenantId) => {
+    // The pair is stored ordered.
+    const [lead, other] = [newId(), newId()].sort();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        type_id: newId(),
+        lead_id: lead as string,
+        other_lead_id: other as string,
+        reason: 'shared_channel_key',
+        key_kind: 'email',
+      },
+    };
+  },
   module_settings: (tenantId) => ({
     row: {
       tenant_id: tenantId,
