@@ -586,5 +586,14 @@ check-in it created itself).
   `pnpm db:online` once (step `1415_money_default_entity`, `docs/HUMAN_TODO.md` 6.7). Running:
   T14F, T14K, test repairs 3 (cause measured: the snapshot compared rows without an order;
   repair pushed and reviewed, its full verify running).
+- 22 December 2026, 04:47 UTC: T14E ended (its check-in deleted, nothing running). Its last
+  local `pnpm verify` on 310c020e was stopped at "done" and is not a pass: on a container that
+  had just restarted and ran every test about twice as slowly, five files had time-outs
+  (`isolation/print` 2 cases, `isolation/offline`, `request-path`, `tools/db/prune-test-tenants`,
+  the hook of `tools/kpi/test/kpi`). With a 60 s limit on the command line only, print, offline
+  and request-path pass; the same files passed in the full verify on 07219608 and GitHub was
+  green on 310c020e. No T14E fault is seen. A reading for whoever repairs slow tests:
+  `print.render` used 4.0 s of its 5 s limit even in the passing run, and its time-out makes
+  the `print.outputs.cleanup` case after it fail too.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
