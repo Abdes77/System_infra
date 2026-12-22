@@ -5,7 +5,7 @@ Part 41, advertising (the owner, 21 December 2026, `docs/REQUIREMENTS.md` sectio
 A22), 7, 8.1 to 8.4, 9, 10, 13.3, 14.3 to 14.5 and 14.8, all corrected by section 11. Where the
 design and the specs of TADK or TADH differ, **the two specs win**. Step ids: `TADSS01` to
 `TADSS33`. Migrations: `4110` to `4116` (block `4110` to `4119`). Branch: `claude/final-build-tads`.
-Needs: TADK and TADH in `main`. The chain rules of this track are `autobuild/CHAIN.md` with the
+Needs: TADK and TADH in `main`. **Read first** `autobuild/specs/part-41/NOTES.md` section 8, "From the running tracks": what the tracks found after this spec was written (the member `endDayMoved` of `GuardItem.since`, Google's budgets below `largestDaily`, end days moved rarely) wins over this file, and the plan says where it differs. The chain rules of this track are `autobuild/CHAIN.md` with the
 differences of `autobuild/CHAIN_E.md`.
 
 This track decides what a tenant's advertising may spend and does it: accounts, limits, plans, the
