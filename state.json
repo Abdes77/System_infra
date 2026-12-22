@@ -59,7 +59,16 @@
  "holds": {},
  "lane": [],
  "laneHeadSince": null,
- "orders": [],
+ "orders": [
+  {
+   "n": 1,
+   "at": "2026-12-22T14:04:38.242Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "a coordinator is not needed as long as the 3 accounts are always well coordinated and can pass work to each other to make sure the accounts that didn't reach the weekly limit are all working at full speed"
+  }
+ ],
  "parts": {
   "39": {
    "name": "Lead finding (design in pull request 50)",
@@ -72,5 +81,39 @@
    "at": "2026-12-21T15:59:49.000Z"
   }
  },
- "handed": {}
+ "handed": {},
+ "accounts": {
+  "first": {
+   "chains": [
+    "a"
+   ],
+   "reset": {
+    "day": 2,
+    "hour": 16
+   },
+   "sessions": "016Vp"
+  },
+  "second": {
+   "chains": [
+    "b",
+    "e"
+   ],
+   "reset": {
+    "day": 4,
+    "hour": 21
+   },
+   "sessions": "01LiN"
+  },
+  "third": {
+   "chains": [
+    "c",
+    "d"
+   ],
+   "reset": {
+    "day": 2,
+    "hour": 21
+   },
+   "sessions": "01Mqr"
+  }
+ }
 }

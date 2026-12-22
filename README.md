@@ -4,7 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
-None yet.
+1. 2026-12-22T14:04Z, to all, heard by chain owner: a coordinator is not needed as long as the 3 accounts are always well coordinated and can pass work to each other to make sure the accounts that didn't reach the weekly limit are all working at full speed
 
 ## Lane into main
 
