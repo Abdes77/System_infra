@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:29:58Z",
   "runner": "01LiNex3cw3y2ucirpZDiMUS",
   "lean": true,
-  "current": {
-    "id": "TADLS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "44a9c8188009a9ac8974e2d9c3bea4ab75a8e7df",
-    "issued": false,
-    "issued_at": "2026-12-22T03:07:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADLS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TADLS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:48:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADLS05": {
       "status": "todo",
