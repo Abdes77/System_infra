@@ -24,10 +24,12 @@ const codeExtensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.
 
 // The places allowed to name a record table: the record store and its copy engine, the
 // migrations, the tools that measure or rehearse the layouts, the self-test's planted fault, the
-// fixtures of the checks, and every test.
+// fixtures of the checks, and every test. The move list of @erp/db names every tenant table, both
+// layouts of the record tables too, with its move policy; it builds no statement from the names.
 export function allowed(rel) {
   if (rel.startsWith('packages/records/src/')) return true;
   if (rel === 'packages/db/src/records-split.ts') return true;
+  if (rel === 'packages/db/src/copy/policies.ts') return true;
   if (rel.startsWith('packages/db/migrations/')) return true;
   if (rel.startsWith('tools/perf/')) return true;
   if (rel.startsWith('tools/records/')) return true;

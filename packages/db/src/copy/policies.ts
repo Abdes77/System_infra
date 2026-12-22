@@ -1,0 +1,390 @@
+// The move list (docs/design/part-30.md 2.18): every table with a `tenant_id` column has a policy
+// that says how a move of one tenant to another database copies its rows.
+// `packages/db/test/copy/policies.test.ts` reads the catalog of every tenant database and fails
+// for a table without an entry, so a track that adds a tenant table adds its entry here. A policy
+// makes the catch-up rounds short; the verification in the window finds and repairs what a policy
+// misses (a deleted `append` row, a change its columns do not show).
+import type { SqlRunner } from '../contract.ts';
+
+/** `<schema>.<table>`. */
+export type TableName = `${string}.${string}`;
+
+/** A `whole` table with more rows of the tenant than this refuses the move at preflight. */
+export const WHOLE_MAX_ROWS = 50_000;
+
+interface PolicyOptions {
+  /** The column that takes its value from a sequence or an identity. */
+  sequence?: string;
+  /** Rows per batch, for a table with big rows. */
+  batchRows?: number;
+}
+
+/** One way the rows of a table belong to a record the change log names by `(type_id, record_id)`. */
+export interface RecordKey {
+  /** The column that holds the record id. */
+  id: string;
+  /** The column that holds the type of that record, where the table has one. */
+  type?: string;
+  /**
+   * The column to bind to the tenant's `field_id`s in `tenant.computed_fields`, where the only
+   * index that finds `id` starts with it.
+   */
+  field?: string;
+}
+
+/** The rows of a set of record ids are copied again when the change log names those ids. */
+export interface RecordPolicy extends PolicyOptions {
+  policy: 'record';
+  /** A link table has one key per end. */
+  keys: readonly [RecordKey, ...RecordKey[]];
+}
+
+/** Rows are added all the time and may be many: a round copies the new and the changed ones. */
+export type AppendPolicy = PolicyOptions & { policy: 'append' } & (
+    | {
+        /**
+         * The columns that say when a row was made or last changed, each an id from `newId()` or a
+         * `timestamptz` every writer sets. Empty only where no column says so; `open` is then set.
+         */
+        since: readonly string[];
+        /** An SQL condition on the table's own columns for the rows that still change. */
+        open?: string;
+        parent?: undefined;
+      }
+    | {
+        /**
+         * The table's rows are copied with the row of `table` they belong to: `column` holds that
+         * row's primary key (the one column after `tenant_id`).
+         */
+        parent: { table: TableName; column: string };
+        since?: undefined;
+        open?: undefined;
+      }
+  );
+
+/** A small table, copied in full every round; refused above `WHOLE_MAX_ROWS` rows of the tenant. */
+export interface WholePolicy extends PolicyOptions {
+  policy: 'whole';
+  /** What keeps the table small. */
+  bounded: string;
+}
+
+/** Not copied. */
+export interface SkipPolicy extends PolicyOptions {
+  policy: 'skip';
+  reason: string;
+}
+
+export type MovePolicy = RecordPolicy | AppendPolicy | WholePolicy | SkipPolicy;
+
+const whole = (bounded: string, options: PolicyOptions = {}): WholePolicy => ({
+  policy: 'whole',
+  bounded,
+  ...options,
+});
+
+export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
+  // ---------- record: written in the transaction of the record they are keyed by ----------
+  'tenant.records': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
+  'tenant.records_v2': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
+  'tenant.rt_sample': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
+  'tenant.record_versions': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
+  'tenant.record_index': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
+  'tenant.record_index_v2': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
+  'tenant.search_index': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
+  // A link is written with its `from` record and removed with either end; no column has the `to` type.
+  'tenant.record_links': {
+    policy: 'record',
+    keys: [{ id: 'from_record_id', type: 'from_type_id' }, { id: 'to_record_id' }],
+  },
+  'tenant.record_unique_keys': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
+  // A save of the source record moves its link; the index is (tenant_id, field_id, source_record_id).
+  'tenant.formula_links': {
+    policy: 'record',
+    keys: [{ id: 'source_record_id', field: 'field_id' }],
+  },
+
+  // ---------- append: grows with use ----------
+  // Never updated.
+  'tenant.audit_log': { policy: 'append', since: ['id'] },
+  'tenant.audit_log_v2': { policy: 'append', since: ['id'] },
+  'tenant.activity': { policy: 'append', since: ['id'] },
+  'tenant.connector_calls': { policy: 'append', since: ['id'] },
+  'tenant.staff_access': { policy: 'append', since: ['id'] },
+  // The result is written in the transaction of the insert; the command id is the caller's own.
+  'tenant.command_log': { policy: 'append', since: ['created_at'] },
+  // Never updated; the outbox id is older than the row.
+  'tenant.jobs_done': { policy: 'append', since: ['done_at'] },
+  // Attempts and times change only until the row is processed.
+  'tenant.outbox': { policy: 'append', since: ['id'], open: 'processed_at is null' },
+  'tenant.outbox_v2': { policy: 'append', since: ['id'], open: 'processed_at is null' },
+  // Never updated.
+  'tenant.config_versions': { policy: 'append', since: ['created_at'] },
+  // One row per object a version changed, written with that version and never updated.
+  'tenant.config_object_revs': {
+    policy: 'append',
+    parent: { table: 'tenant.config_versions', column: 'from_version' },
+  },
+  // Set at the insert and at every status; the id can be a caller's older key.
+  'tenant.email_messages': { policy: 'append', since: ['status_at'] },
+  // One row per address that bounced or complained, never updated.
+  'tenant.email_suppressions': { policy: 'append', since: ['created_at'] },
+  // Each change sets one, but a push result (then no longer `queued`) and a row marked unread.
+  'tenant.notifications': {
+    policy: 'append',
+    since: ['id', 'read_at', 'archived_at', 'email_at'],
+    open: "push_state = 'queued'",
+  },
+  'tenant.comments': { policy: 'append', since: ['id', 'edited_at', 'deleted_at'] },
+  // A made file's id is older than its row; the end of an upload or a failed one sets no time.
+  'tenant.file_objects': {
+    policy: 'append',
+    since: ['created_at', 'scanned_at', 'attached_at', 'detached_at', 'deleted_at'],
+    open: "status in ('uploading', 'scanning')",
+  },
+  // One row per pair and day a member types; every write sets it.
+  'tenant.exchange_rates': { policy: 'append', since: ['updated_at'] },
+  // One row per field, period and record it counts per, moved by a save, and no column says when.
+  'tenant.record_counter_scopes': { policy: 'append', since: [], open: 'true' },
+  // Revoked devices stay.
+  'tenant.offline_devices': { policy: 'append', since: ['id', 'last_check_at', 'revoked_at'] },
+  // Every write of these five sets it.
+  'tenant.inbox_messages': { policy: 'append', since: ['updated_at'] },
+  'tenant.inbox_threads': { policy: 'append', since: ['updated_at'] },
+  'tenant.inbox_lead_state': { policy: 'append', since: ['updated_at'] },
+  'tenant.schedule_holds': { policy: 'append', since: ['updated_at'] },
+  'tenant.knowledge_items': { policy: 'append', since: ['updated_at'] },
+  // A failed part has no time of its own; each write of parts sets the message's `updated_at`.
+  'tenant.inbox_message_parts': {
+    policy: 'append',
+    parent: { table: 'tenant.inbox_messages', column: 'message_id' },
+  },
+  // The lead and the opt-out are written by the ingest that sets `last_seen_at`.
+  'tenant.inbox_identities': { policy: 'append', since: ['id', 'last_seen_at'] },
+  // Written by the ingest that writes the identity.
+  'tenant.inbox_identity_keys': {
+    policy: 'append',
+    parent: { table: 'tenant.inbox_identities', column: 'identity_id' },
+  },
+  // Written once; only the repair of a lost message updates a turn.
+  'tenant.inbox_ai_turns': { policy: 'append', since: ['id'] },
+  // Each change of a run sets `updated_at`.
+  'tenant.workflow_runs': { policy: 'append', since: ['id', 'updated_at'], batchRows: 100 },
+  // A retry makes a new row; a finished one stays as it is.
+  'tenant.workflow_step_runs': { policy: 'append', since: ['id'], open: 'finished_at is null' },
+  'tenant.workflow_approvals': {
+    policy: 'append',
+    since: ['id', 'decided_at'],
+    open: "state = 'open'",
+  },
+  // A person decides only while the approval is open.
+  'tenant.workflow_approval_assignees': {
+    policy: 'append',
+    parent: { table: 'tenant.workflow_approvals', column: 'approval_id' },
+  },
+  // The run id is written in the transaction of the insert.
+  'tenant.workflow_hook_receipts': { policy: 'append', since: ['received_at'] },
+  // Written at the start and the end of a run (no writer yet; migration 1910).
+  'tenant.script_invocations': { policy: 'append', since: ['id'], open: 'finished_at is null' },
+  // A done output is attached or expires later, and expiry sets no time.
+  'tenant.print_outputs': {
+    policy: 'append',
+    since: ['id'],
+    open: "finished_at is null or (state = 'done' and attached_at is null)",
+  },
+  'tenant.portal_users': { policy: 'append', since: ['id', 'updated_at'] },
+  // A wrong try counts without a time; a used code never changes again.
+  'tenant.portal_codes': { policy: 'append', since: ['id'], open: 'used_at is null' },
+  // Only a change of the portal's session limits updates a session.
+  'tenant.portal_sessions': { policy: 'append', since: ['id'] },
+
+  // ---------- whole ----------
+  'tenant.config_state': whole('one row per tenant'),
+  'tenant.config_draft_entries': whole('one row per configuration object the open draft changes'),
+  'tenant.files': whole('one picture of at most 512 kB per logo or app icon upload', {
+    batchRows: 20,
+  }),
+  'tenant.storage_state': whole('one row per storage key'),
+  'tenant.change_feed_epoch': whole('one row per tenant'),
+  'tenant.design_settings': whole('one row per tenant'),
+  'tenant.device_settings': whole('one row per tenant'),
+  'tenant.signin_policy': whole('one row per tenant'),
+  'tenant.module_settings': whole('one row per setting of a module'),
+  'tenant.org_units': whole('one row per unit of the organisation'),
+  'tenant.org_unit_closure': whole('one row per unit and unit above it'),
+  'tenant.user_org_units': whole('one row per user and unit'),
+  'tenant.user_groups': whole('one row per user group'),
+  'tenant.user_group_members': whole('one row per user and group'),
+  'tenant.user_roles': whole('one row per user and role'),
+  'tenant.record_counts': whole('one row per record type'),
+  'tenant.record_counters': whole('one row per numbered field'),
+  'tenant.record_index_fields': whole('one row per indexed field'),
+  'tenant.record_unique_fields': whole('one row per unique field'),
+  'tenant.computed_fields': whole('one row per stored computed field'),
+  'tenant.imports': whole('one row per CSV import of the last 30 days'),
+  'tenant.import_chunks': whole('one row per 500 lines of an import of the last 7 days'),
+  'tenant.notification_defaults': whole('one row per notification kind'),
+  'tenant.notification_prefs': whole('one row per user and notification kind'),
+  'tenant.notification_users': whole('one row per user'),
+  'tenant.push_subscriptions': whole('one row per browser of a user; dead ones are removed'),
+  'tenant.legal_entities': whole('one row per legal entity, which the plan limits'),
+  'tenant.currencies': whole('one row per enabled currency, at most 50'),
+  'tenant.email_senders': whole('one row per sender address'),
+  'tenant.email_settings': whole('one row per tenant'),
+  'tenant.integration_connections': whole('one row per connection'),
+  'tenant.integration_oauth': whole('one row per connection'),
+  'tenant.inbox_settings': whole('one row per tenant'),
+  'tenant.inbox_channels': whole('one row per channel'),
+  'tenant.knowledge_sources': whole('one website per tenant'),
+  'tenant.knowledge_crawl_pages': whole('at most 300 pages of the one website'),
+  'tenant.schedule_settings': whole('one row per tenant'),
+  'tenant.schedule_calendly': whole('one row per tenant'),
+  'tenant.portal_settings': whole('one row per tenant'),
+  'tenant.offline_settings': whole('one row per tenant'),
+  'tenant.offline_working_sets': whole('one row per record type'),
+  'tenant.workflow_definitions': whole(
+    'one row per published body of a workflow; a body no run names is removed',
+    { batchRows: 40 },
+  ),
+  'tenant.workflow_schedules': whole('one row per scheduled workflow'),
+  'tenant.workflow_hooks': whole('one row per webhook address of a workflow'),
+  'tenant.workflow_usage': whole('one row per day of the last 25 months'),
+
+  // ---------- skip ----------
+  'tenant.change_log': { policy: 'skip', reason: 'the feed of the target starts empty' },
+  'feed.ticks': { policy: 'skip', reason: 'the feed of the target starts empty' },
+  'jobs.due': { policy: 'skip', reason: 'rebuilt from the outbox', sequence: 'seq' },
+  'jobs.failures': { policy: 'skip', reason: 'evidence of the database it happened in' },
+  'tenant.restore_stage': {
+    policy: 'skip',
+    reason: 'working rows of a restore; the preflight refuses a tenant in the middle of one',
+  },
+  'tenant.records_copy_dirty': {
+    policy: 'skip',
+    reason: 'working rows of the records split; the preflight refuses a tenant in the middle of it',
+    sequence: 'seq',
+  },
+};
+
+export interface CatalogColumn {
+  name: string;
+  /** As `format_type` prints it. */
+  type: string;
+  /** A generated column (`generated always as (…) stored`): never written. */
+  generated: boolean;
+}
+
+export interface CatalogUniqueIndex {
+  name: string;
+  /** The key parts in order, as SQL: a column (quoted where needed) or an expression. */
+  keys: string[];
+  /** The condition of a partial index, as SQL. */
+  where: string | null;
+  nullsNotDistinct: boolean;
+}
+
+/** One table or partitioned table with a `tenant_id` column, as the catalog has it. */
+export interface CatalogTable {
+  name: TableName;
+  /** In name order. */
+  columns: CatalogColumn[];
+  /** In key order; empty when the table has no primary key. */
+  primaryKey: string[];
+  /** The unique indexes besides the primary key, in name order. */
+  uniqueIndexes: CatalogUniqueIndex[];
+  /** The identity columns and those whose default is a sequence, in name order. */
+  sequences: string[];
+}
+
+// The platform's schemas are named because locally they share the database. A temporary table is
+// in a schema `pg_temp_<n>`, which `pg_` covers.
+const CATALOG = `
+  select n.nspname || '.' || c.relname as name,
+         (select json_agg(json_build_object(
+                   'name', a.attname,
+                   'type', format_type(a.atttypid, a.atttypmod),
+                   'generated', a.attgenerated <> '') order by a.attname)
+            from pg_attribute a
+           where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped) as columns,
+         coalesce((select json_agg(a.attname order by k.at)
+            from pg_index i
+            cross join lateral unnest(i.indkey::int2[]) with ordinality as k(attnum, at)
+            join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
+           where i.indrelid = c.oid and i.indisprimary and k.at <= i.indnkeyatts),
+           '[]'::json) as "primaryKey",
+         coalesce((select json_agg(json_build_object(
+                   'name', x.relname,
+                   'keys', (select json_agg(pg_get_indexdef(i.indexrelid, k, true) order by k)
+                              from generate_series(1, i.indnkeyatts) k),
+                   'where', pg_get_expr(i.indpred, i.indrelid),
+                   'nullsNotDistinct', i.indnullsnotdistinct) order by x.relname)
+            from pg_index i join pg_class x on x.oid = i.indexrelid
+           where i.indrelid = c.oid and i.indisunique and not i.indisprimary),
+           '[]'::json) as "uniqueIndexes",
+         coalesce((select json_agg(a.attname order by a.attname)
+            from pg_attribute a
+            left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+           where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+             and (a.attidentity <> ''
+                  or pg_get_expr(d.adbin, d.adrelid) ~ '\\mnextval\\(')),
+           '[]'::json) as sequences
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where c.relkind in ('r', 'p') and not c.relispartition
+     and n.nspname not in ('platform', 'platform_api', 'auth', 'staff', 'information_schema')
+     and left(n.nspname, 3) <> 'pg_'
+     and exists (select 1 from pg_attribute a
+                  where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped)
+   order by 1`;
+
+/** Every table and partitioned table (never a partition) with a `tenant_id` column. */
+export function catalogTables(sql: SqlRunner): Promise<CatalogTable[]> {
+  return sql.query<CatalogTable & Record<string, unknown>>(CATALOG);
+}
+
+/** The columns a policy names, but its sequence column; those inside `open` are not known here. */
+function namedColumns(policy: MovePolicy): string[] {
+  if (policy.policy === 'record') {
+    return policy.keys.flatMap((k) => [k.id, k.type, k.field].filter((c) => c !== undefined));
+  }
+  if (policy.policy === 'append') return policy.parent ? [policy.parent.column] : [...policy.since];
+  return [];
+}
+
+/**
+ * One message per table without an entry, entry without a table, column an entry names and the
+ * table lacks, sequence or identity column its entry does not declare, and table without a
+ * primary key. Empty when the policies match the catalog.
+ */
+export function comparePolicies(
+  catalog: readonly CatalogTable[],
+  policies: Record<TableName, MovePolicy> = MOVE_POLICIES,
+): string[] {
+  const issues: string[] = [];
+  for (const table of catalog) {
+    if (table.primaryKey.length === 0) issues.push(`${table.name}: no primary key`);
+    const policy = Object.hasOwn(policies, table.name) ? policies[table.name] : undefined;
+    if (!policy) {
+      issues.push(`${table.name}: no entry in MOVE_POLICIES (give it a move policy)`);
+      continue;
+    }
+    const columns = new Set(table.columns.map((c) => c.name));
+    const named = policy.sequence
+      ? [...namedColumns(policy), policy.sequence]
+      : namedColumns(policy);
+    for (const column of new Set(named)) {
+      if (!columns.has(column)) {
+        issues.push(`${table.name}: the entry names column "${column}", which the table lacks`);
+      }
+    }
+    for (const column of table.sequences) {
+      if (column !== policy.sequence) {
+        issues.push(`${table.name}: column "${column}" has a sequence the entry does not declare`);
+      }
+    }
+  }
+  const tables = new Set<string>(catalog.map((t) => t.name));
+  for (const name of Object.keys(policies).sort()) {
+    if (!tables.has(name)) issues.push(`${name}: entry in MOVE_POLICIES without a table`);
+  }
+  return issues;
+}
