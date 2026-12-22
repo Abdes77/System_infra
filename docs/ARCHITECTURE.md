@@ -155,6 +155,11 @@ or (client only) holds any privilege on a table of `platform` or `staff`. The ch
 short-lived connections to the platform URL and every tenant URL of the role, reports the most
 serious reason found, and shares a check that is already running for the same URLs.
 
+Since migration `1220` (T12GS03a) `erp_client` also holds `SELECT` on `tenant.audit_log` and
+`tenant.audit_log_v2` (tenancy §1.4, §5.3): both app roles read the audit log, each only the rows
+of the tenant set in its transaction; it stays append-only for both, and the client serves it only
+through `audit.list` and the export, cut to the fields the reader may see.
+
 Both health routes (client `/api/health`, admin `/api/health`) also ask the database on every
 call (track T01C): `pingDb(role, env, limitMs = 5000)` of `@erp/db` runs `select 1` on the
 pooled connection and rejects, cancelling the query, when the answer takes longer than the
@@ -5817,6 +5822,8 @@ describes what was built; where it differs from the design, the code and `docs/D
   it. Reads and writes go through the parents; the parts live in schema `tenant_time`, on which the
   app roles hold nothing (tenancy §1.5). `erp_client` may only insert into `audit_log_v2`, as into
   `audit_log`; `erp_admin` may select and insert. The outbox has the four verbs for both roles.
+  Since migration `1220` (T12GS03a) `erp_client` may select from both audit tables too, each
+  read bound to the tenant of the transaction (tenancy §1.4, §5.3).
 - **Registered for restore and deletion.** Both are `keep` in `TENANT_TABLES`
   (`packages/db/src/tenant-tables.ts`); `tenant_fn.purge_tenant` reaches them through the parents.
 - **The registry `lifecycle.dated_tables`** (`parent`, `unit` day or month, `ahead`, `retention`
