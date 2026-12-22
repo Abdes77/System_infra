@@ -12,7 +12,7 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
-- 2026-12-22 03:01: T13F merged (PR #106, 694a913e); the lock is released. Main merged by chain B into #107 (f5a278d9, no conflict) and #105 (d7f48a99, FINDINGS only, both sides kept); both wait for GitHub CI. One place is free.
+- 2026-12-22 03:01: T13F merged (PR #106, 694a913e); the lock is released. Main merged by chain B into #107 (f5a278d9, no conflict) and #105 (d7f48a99, FINDINGS only, both sides kept); both wait for GitHub CI. No place is free (T13F was already counted as closing; 10 running).
 
 - 2026-12-22 02:58: PR #107 opened by chain B (claude/final-build-t12d-preview, e4f1b819): T12D's handoff patch for main, applied with git am on d696835a. A preview uses the published roles, types and fields; the draft supplies only what is drawn. Frozen exploit test, CONTRACT lines, independent review approved. Its 22 removed expects asserted the old wider preview rights and are replaced by the opposite. The model id in the commit trailer was rewritten. Merge order after the T13F lock: #107 (security) and #105 (test only), whichever is green first.
 
