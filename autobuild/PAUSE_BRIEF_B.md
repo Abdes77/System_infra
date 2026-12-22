@@ -220,6 +220,9 @@ Where a head here differs from the tables above, this one (after the PAUSE commi
   - At pause: TADKS13 (watchSpend) build, attempt 1. Code and tests are written, and the package tests (3,239), typecheck, lint and check pass. There is no report, gate or review yet.
   - Resume: `resume`, `next`, and the builder checks the work in the tree, runs one full verify and writes the report. Then come the gate and the review. TADS waits for this track.
   - Notes: autobuild/PLAN_REVIEW.md, "Pause of 22 December 2026".
-- **TADG, TADY, TADW**: see chain E's list above (21 of 23, 9 of 25, 18 of 24).
+- **TADG** `38047f232`, 22 of 23 done, no step in progress.
+  - Not verified: e2e (at closing) and a live call to Google. One of its own tests failed once on its 200 ms limit (FINDINGS TADG-F1).
+  - Resume: `resume`, repair TADG-F1 with a review, TADGS16b (documents), closing.
+- **TADY, TADW**: see chain E's list above (9 of 25, 18 of 24).
 
-Still to report: T12D, T12E, T12F, T06D, TADG, TADY, TADW. Their state on the branch is in sections 4 and 7.
+Still to report: T12D, T12E, T12F, T06D, TADY, TADW. Their state on the branch is in sections 4 and 7.
