@@ -226,9 +226,9 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
 | TADC, TADX | design section 5 | TADI and more | designed |
 | TADZ | Wire: Amazon Ads | question C14 | designed, held |
+| T06D | AI use beyond the allowance, billed through a meter (part 6; home chain B) | T06B, T06C (in `main`) | running since 22 December 2026, 14:36 UTC, `session_01LiNex1d3hdsTT4DvCsjuhS`, branch `claude/final-build-t06d`; claimed on the board by chain E |
+| T20C | Portal fair use (part 20; home chain B) | T20A, T06C (in `main`) | running since 22 December 2026, 14:36 UTC, `session_01LiNewzp8RAcHGdYQYFm5qS`, branch `claude/final-build-t20c`; claimed on the board by chain E |
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
 
 The plan, the design and the specs were pull request 104, merged into `main` on 22 December 2026 at 02:10 UTC (`d696835a`) with `verify` and `e2e` green on its head. The chain session's branch was started again from `main`; what it adds since goes into its next pull request.
-| T06D | AI use beyond the allowance, billed through a meter (part 6; home chain B) | T06B, T06C (in `main`) | running since 22 December 2026, 14:36 UTC, `session_01LiNex1d3hdsTT4DvCsjuhS`, branch `claude/final-build-t06d`; claimed on the board by chain E |
-| T20C | Portal fair use (part 20; home chain B) | T20A, T06C (in `main`) | running since 22 December 2026, 14:36 UTC, `session_01LiNewzp8RAcHGdYQYFm5qS`, branch `claude/final-build-t20c`; claimed on the board by chain E |
