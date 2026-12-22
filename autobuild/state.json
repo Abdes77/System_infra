@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01LiNex15go1CQAPNbHyPUEa",
   "lean": true,
-  "current": {
-    "id": "TADYS05a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "9451a70a665d41a2a9681863fc4bb92c452f88e9",
-    "issued": false,
-    "issued_at": "2026-12-22T07:41:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TADYS05a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T09:18:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADYS05b": {
       "status": "todo",
@@ -160,13 +155,5 @@
     "TADYS17"
   ],
   "watchdog": "trig_01EkqCKTdoYLQGXEfzZA89Pt",
-  "runner_started_at": "2026-12-22T00:47:01Z",
-  "last_failure": {
-    "id": "TADYS05a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"test \"$(grep -c 'docs.stripe.com' tools/stripe-mock/invoicing.mjs)\" -ge 8 && grep -qF 'Not confirmed:' autobuild/reports/TADYS05a.md && node --check tools/stripe-mock/invoicing.mjs\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TADYS05a.build.1.log",
-    "at": "2026-12-22T07:41:59Z"
-  }
+  "runner_started_at": "2026-12-22T00:47:01Z"
 }
