@@ -114,6 +114,23 @@ export async function chargeOf(db: Reader, id: string): Promise<ChargeRow> {
   return charge;
 }
 
+/**
+ * The charge that holds this invoice; when none does, the one the invoice names in its metadata.
+ * What our row holds goes before what stands at Stripe, where metadata can be edited.
+ */
+export async function chargeOfInvoice(
+  db: Reader,
+  invoiceId: string,
+  namedId: string | undefined,
+): Promise<ChargeRow | null> {
+  const [row] = await db.query(
+    `${CHARGES} and (stripe_invoice_id = $2 or id::text = $3)
+      order by (stripe_invoice_id is not distinct from $2) desc limit 1`,
+    [db.tenantId, invoiceId, namedId ?? null],
+  );
+  return row ? readRow(COLUMNS, row) : null;
+}
+
 /** The charges that are `draft`, `open` or `failed`, oldest first. */
 export async function unpaidCharges(db: Reader, purpose?: ChargePurpose): Promise<ChargeRow[]> {
   const rows = await db.query(

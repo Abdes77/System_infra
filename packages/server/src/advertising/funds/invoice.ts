@@ -18,7 +18,7 @@ import { changeFunds, type FundsDeps, fundsActor } from './deps.ts';
 import { fundsText } from './text.ts';
 
 /** `metadata.kind` of every invoice of this track. */
-const INVOICE_KIND = 'advertising_funds';
+export const INVOICE_KIND = 'advertising_funds';
 /** "Advertising Services", for both until the accountant answers (docs/HUMAN_TODO.md). */
 const ADVERTISING_TAX_CODE = 'txcd_20060002';
 const FEE_TAX_CODE = 'txcd_20060002';
@@ -59,7 +59,7 @@ const mayPass = (stripe: Stripe, error: unknown): boolean =>
   [401, 403, 409, 429].includes(error.statusCode);
 
 /** The invoice as it is now; null when it was deleted. */
-async function invoiceAt(stripe: Stripe, id: string): Promise<Stripe.Invoice | null> {
+export async function invoiceAt(stripe: Stripe, id: string): Promise<Stripe.Invoice | null> {
   try {
     const invoice = await stripe.invoices.retrieve(id);
     return invoice.deleted ? null : invoice;
@@ -78,14 +78,14 @@ async function deleteDraft(stripe: Stripe, id: string): Promise<void> {
   }
 }
 
-const customerIdOf = (invoice: Stripe.Invoice): string | null =>
+export const customerIdOf = (invoice: Stripe.Invoice): string | null =>
   typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer?.id ?? null);
 
 const lineOf = (invoice: Stripe.Invoice, part: string) =>
   invoice.lines.data.find((line) => line.metadata.part === part);
 
-/** Whether the draft asks for exactly what the charge says, from whom it says, without a discount. */
-const isRight = (invoice: Stripe.Invoice, charge: ChargeRow, customer: string): boolean =>
+/** Whether the invoice asks for exactly what the charge says, from whom it says, without a discount. */
+export const isRight = (invoice: Stripe.Invoice, charge: ChargeRow, customer: string): boolean =>
   customerIdOf(invoice) === customer &&
   !invoice.lines.has_more &&
   invoice.lines.data.length === LINES.length &&

@@ -15,7 +15,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
-import { lockFunding, saveFunding } from '../../../src/advertising/funds/book.ts';
+import { type FundingRow, lockFunding, saveFunding } from '../../../src/advertising/funds/book.ts';
 import {
   type ChargeRow,
   chargeOf,
@@ -358,4 +358,34 @@ export async function invoicesAt(stripe: Stripe, customer: string) {
         .length,
     })),
   );
+}
+
+/** Sets members of the tenant's funding row, as `setBudget` does in its one transaction. */
+export const fund = (db: TenantDb, patch: Partial<FundingRow>): Promise<void> =>
+  change(db, async (tx) => {
+    await lockFunding(tx);
+    await saveFunding(tx, patch);
+  });
+
+/** Every charge of the tenant, oldest first. */
+export async function chargesOf(db: TenantDb): Promise<ChargeRow[]> {
+  const ids = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select id from tenant.ads_charges where tenant_id = $1::uuid order by id`,
+      [db.tenantId],
+    ),
+  );
+  return db.read((tx) => Promise.all(ids.map(({ id }) => chargeOf(tx, id))));
+}
+
+/** The rows of the tenant's ledger in the order written: kind, key, media, fee, tax, charge. */
+export async function ledgerRows(db: TenantDb): Promise<unknown[][]> {
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select kind, source_key, media_minor::int, fee_minor::int, tax_minor::int, charge_id
+        from tenant.ads_funds where tenant_id = $1::uuid order by id`,
+      [db.tenantId],
+    ),
+  );
+  return rows.map((row) => Object.values(row));
 }

@@ -5637,6 +5637,14 @@ Choices of the steps:
 - TADYS06b: the footer is rewritten after reading Google's page: it says that we work as a third party, names the percentage, says that the fee comes on top of the budget on its own line, and links the page as Google's guide for advertisers. It stays English, as the whole catalog of this folder.
 - TADYS06b (review): an attempt whose id is refused deletes its draft only when the row does not hold that same id; else another try found the draft and stored it, and the void or that try ends it.
 - TADYS06b (review): for the live check (`pnpm test:live ads-funds`): no page of Stripe says whether the two items of a deleted draft are deleted with it or become pending items of the customer. Pending ones would be billed with the next invoice of its subscription, so this must be settled before the key goes on.
+- TADYS07a: "not paid" is a refusal like the others, as the brief lists it: syncing an invoice that is a draft or still open books nothing and raises `invoice_mismatch`. A caller that syncs unpaid invoices as a matter of course (webhook of a declined card, the job) will raise it each time; the report names the line to change if that is not wanted.
+- TADYS07a: a refused invoice settles the unsettled void of its charge only when Stripe says `paid`: one that is still open can be paid, so Stripe has yet to be told, and the void must go on blocking the tenant's other charges.
+- TADYS07a: the row that holds the invoice id goes before the one the metadata names, and an invoice that is booked already acts again only on the row that holds it: turning the metadata of a paid invoice to another charge pays nothing.
+- TADYS07a: an invoice that only names the charge, while the row holds another one, counts when it is paid (Q41.512, "or this `chargeId`"); it never voids the row or settles its void, since the invoice the row holds may still be paid.
+- TADYS07a: a charge whose currency is not that of the ledger is a mismatch with an alarm; `bookEntry` would throw, and Stripe would send the event again without anybody being told.
+- TADYS07a: the credit used is taken from `starting_balance` and `ending_balance`; without an ending balance none counts as used. `total_excluding_tax` must be media and fee of the row, else the tax of the ledger would be wrong.
+- TADYS07a: a paid void charge raises the budget no further than `agreed_budget_minor`; none agreed means no raise. A budget for next month that is higher than the raised one stays ("never down"), a lower one is cleared as by `applyPaid`.
+- TADYS07a: after a stop every payment sets `refund_after` to 30 days from then, also when an earlier day stood there, as contract section 7 says; `windDown` itself only moves it forward.
 
 ## Preview repair for main
 

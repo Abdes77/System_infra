@@ -1,0 +1,295 @@
+/**
+ * Money counts when it is paid (track TADY, Q41.512, contract section 7). `syncInvoice` reads the
+ * truth from Stripe and books what the ledger lacks; it alone books `received`. It believes
+ * Stripe's answer and our own row, never an event or a caller.
+ *
+ * Stripe is read first. Then one change under the lock on `ads_funding` books all that was found,
+ * decided by the rows as they stand there, so that a repeat, a late call or a second process
+ * changes nothing. Alarms are raised after the commit.
+ */
+import { getTenantDb, type OutboxEvent, type TenantWriteTx } from '@erp/db';
+import type Stripe from 'stripe';
+import { tenantOfCustomer } from '../../billing/store.ts';
+import { stripeClient } from '../../billing/stripe.ts';
+import { type FundsAlarmCode, fundsAlarm } from './alarm.ts';
+import { bookEntry, type FundingRow, lockFunding, readState, saveFunding } from './book.ts';
+import {
+  applyPaid,
+  type ChargeRow,
+  type ChargeState,
+  chargeOf,
+  chargeOfInvoice,
+  inForce,
+  insertCharge,
+  saveCharge,
+  unpaidCharges,
+} from './charges.ts';
+import { changeFunds, type FundsDeps, fundsActor } from './deps.ts';
+import { customerIdOf, INVOICE_KIND, invoiceAt, isRight, markVoid } from './invoice.ts';
+import { inDays, windDown } from './stop.ts';
+import type { LedgerEntry } from './types.ts';
+
+export interface SyncResult {
+  /** Null when the invoice leads to no single tenant. */
+  tenantId: string | null;
+  chargeId: string | null;
+  /** How many rows of the ledger this call wrote. */
+  booked: number;
+  /** The state of the charge afterwards. */
+  state: ChargeState | null;
+}
+
+/** What Stripe says about an invoice, read once and before the transaction. */
+interface InvoiceFacts {
+  invoice: Stripe.Invoice;
+  customer: string | null;
+  /** What was paid through Stripe; money that somebody only noted there is not in it. */
+  paidMinor: number;
+}
+
+/** What a stage found and did; the caller writes the events and raises the alarm. */
+interface Stage {
+  booked: number;
+  events: OutboxEvent[];
+  alarm: FundsAlarmCode | null;
+}
+const NOTHING: Stage = { booked: 0, events: [], alarm: null };
+
+const isUnpaid = ({ state }: ChargeRow): boolean => state !== 'paid' && state !== 'void';
+
+// ---- Stripe's answers ----
+
+/** Null when the invoice does not exist (any more). */
+async function readInvoiceFacts(stripe: Stripe, invoiceId: string): Promise<InvoiceFacts | null> {
+  const invoice = await invoiceAt(stripe, invoiceId);
+  if (!invoice) return null;
+  let paidMinor = 0;
+  for await (const { payment, amount_paid } of stripe.invoicePayments.list({
+    invoice: invoiceId,
+    status: 'paid',
+    limit: 100,
+  })) {
+    // The third type, `payment_record`, is money that did not go through Stripe.
+    if (payment.type === 'payment_intent' || payment.type === 'charge') {
+      paidMinor += amount_paid ?? 0;
+    }
+  }
+  return { invoice, customer: customerIdOf(invoice), paidMinor };
+}
+
+/**
+ * Whether the money paid and the customer credit used cover the total. A balance is below 0 while
+ * the customer has credit. A debt from before was collected with this invoice but is not for it;
+ * an amount too small to charge ends as a debt, so nothing was paid for it.
+ */
+function isCovered({ invoice, paidMinor }: InvoiceFacts): boolean {
+  const starting = invoice.starting_balance;
+  // Without an ending balance no credit is known to be used.
+  const ending = invoice.ending_balance ?? starting;
+  const creditUsed = Math.max(0, -starting) - Math.max(0, -ending);
+  return paidMinor + creditUsed - Math.max(0, starting) >= invoice.total;
+}
+
+/** Whether the invoice is paid, names this tenant and asks for exactly what the charge says. */
+function isMatch({ invoice, customer }: InvoiceFacts, row: ChargeRow, tenantId: string): boolean {
+  return (
+    invoice.status === 'paid' &&
+    invoice.metadata?.kind === INVOICE_KIND &&
+    invoice.metadata.tenantId === tenantId &&
+    customer !== null &&
+    isRight(invoice, row, customer) &&
+    invoice.currency.toUpperCase() === row.currency &&
+    invoice.total_excluding_tax === row.mediaMinor + row.feeMinor
+  );
+}
+
+const receivedOf = ({ invoice }: InvoiceFacts, row: ChargeRow): LedgerEntry => ({
+  sourceKey: `paid:${invoice.id}`,
+  kind: 'received',
+  mediaMinor: row.mediaMinor,
+  feeMinor: row.feeMinor,
+  taxMinor: invoice.total - (invoice.total_excluding_tax ?? invoice.total),
+  currency: row.currency,
+  accountId: null,
+  day: null,
+  chargeId: row.id,
+  note: null,
+});
+
+// ---- Stage 1: received ----
+
+/**
+ * The money of a void charge raises the budget in force as far as the tenant has agreed, never
+ * down. A higher budget that is already due to begin later stays.
+ */
+async function raiseByVoid(
+  tx: TenantWriteTx,
+  paid: ChargeRow,
+  funding: FundingRow,
+  now: Date,
+): Promise<void> {
+  const target = Math.min(paid.budgetMinor, funding.agreedBudgetMinor ?? 0);
+  if (target <= (inForce(funding, now) ?? 0)) return;
+  const isNextHigher = (funding.nextBudgetMinor ?? 0) > target;
+  await saveFunding(tx, {
+    currency: paid.currency,
+    budgetMinor: target,
+    ...(!isNextHigher && { nextBudgetMinor: null, nextFrom: null }),
+  });
+}
+
+/**
+ * A void charge that was paid all the same stays void; its money counts, and the unpaid charge that
+ * replaced it becomes cheaper by it here, so that the tenant never pays both. An unpaid renewal is
+ * only voided: the job makes it anew from what is left, which holds the money now.
+ */
+async function countVoid(
+  tx: TenantWriteTx,
+  paid: ChargeRow,
+  funding: FundingRow,
+  now: Date,
+): Promise<OutboxEvent[]> {
+  const { id, purpose } = paid;
+  const events: OutboxEvent[] = [
+    { topic: 'advertising.funds.received', payload: { chargeId: id, purpose } },
+  ];
+  if (!funding.renew) return events;
+  if (purpose !== 'renewal') await raiseByVoid(tx, paid, funding, now);
+  for (const unpaid of await unpaidCharges(tx)) {
+    // A renewal pays for its own month, so its money makes no first charge or raise cheaper.
+    if (unpaid.purpose !== 'renewal' && purpose === 'renewal') continue;
+    await markVoid(tx, unpaid.id, now);
+    if (unpaid.purpose === 'renewal') continue;
+    const cheaper = await insertCharge(
+      tx,
+      {
+        purpose: 'raise',
+        month: unpaid.period.slice(0, 7),
+        throughMonth: unpaid.throughMonth,
+        budgetMinor: unpaid.budgetMinor,
+        mediaMinor: Math.max(0, unpaid.mediaMinor - paid.mediaMinor),
+        feeBp: unpaid.feeBp,
+        currency: unpaid.currency,
+      },
+      now,
+    );
+    events.push(...cheaper.events);
+  }
+  return events;
+}
+
+/** What a payment changes besides the ledger. After a stop it is only due back. */
+async function takeEffect(
+  tx: TenantWriteTx,
+  row: ChargeRow,
+  funding: FundingRow,
+  now: Date,
+): Promise<OutboxEvent[]> {
+  const events =
+    row.state === 'void' ? await countVoid(tx, row, funding, now) : await applyPaid(tx, row, now);
+  if (!funding.renew) {
+    const { budgetMinor, nextBudgetMinor, nextFrom } = funding;
+    const refundAfter = inDays(now, 30);
+    await saveFunding(tx, { budgetMinor, nextBudgetMinor, nextFrom, refundAfter });
+  }
+  return events;
+}
+
+/**
+ * Stripe counts the invoice as paid, but no money came for it. The charge ends; for a first charge
+ * or a renewal collection ends too, because the next renewal would do the same again.
+ */
+async function endWithoutMoney(
+  tx: TenantWriteTx,
+  row: ChargeRow,
+  now: Date,
+): Promise<OutboxEvent[]> {
+  if (row.state === 'paid') return [];
+  await saveCharge(tx, row.id, { state: 'void', nextAt: null });
+  return isUnpaid(row) && row.purpose !== 'raise' ? windDown(tx, now, 30) : [];
+}
+
+/** Books the payment of the invoice, or says why it does not count. */
+async function syncReceived(
+  tx: TenantWriteTx,
+  facts: InvoiceFacts,
+  row: ChargeRow,
+  funding: FundingRow,
+  now: Date,
+): Promise<Stage> {
+  const { invoice } = facts;
+  // Only the invoice the row holds may end the row or settle its void: another one says nothing
+  // about whether that one can still be paid.
+  const isHeld = row.stripeInvoiceId === invoice.id;
+  const isUnsettled = row.state === 'void' && row.nextAt !== null;
+  if (invoice.status === 'void') {
+    if (isHeld && (isUnpaid(row) || isUnsettled)) {
+      await saveCharge(tx, row.id, { state: 'void', nextAt: null });
+    }
+    return NOTHING;
+  }
+
+  const entry = receivedOf(facts, row);
+  const { known, currency } = await readState(tx, entry);
+  if (!known) {
+    const isLedgers = currency === null || currency === row.currency;
+    if (!isMatch(facts, row, tx.tenantId) || !isLedgers) {
+      // An invoice that is still open can be paid: then Stripe has yet to be told of the void.
+      if (isHeld && isUnsettled && invoice.status === 'paid') {
+        await saveCharge(tx, row.id, { nextAt: null });
+      }
+      return { ...NOTHING, alarm: 'invoice_mismatch' };
+    }
+    if (!isCovered(facts)) {
+      const isOther = row.stripeInvoiceId !== null && !isHeld;
+      const events = isOther ? [] : await endWithoutMoney(tx, row, now);
+      return { ...NOTHING, events, alarm: 'paid_without_money' };
+    }
+  } else if (!isHeld || !(isUnpaid(row) || isUnsettled)) return NOTHING;
+
+  const booked = await bookEntry(tx, entry);
+  await saveCharge(tx, row.id, {
+    // Kept, so that the invoice is read again later also when an attempt died before storing it.
+    ...(row.stripeInvoiceId === null && { stripeInvoiceId: invoice.id }),
+    ...(row.state === 'void' && { taxMinor: entry.taxMinor, ...(isHeld && { nextAt: null }) }),
+  });
+  const events = await takeEffect(tx, { ...row, taxMinor: entry.taxMinor }, funding, now);
+  return { booked: booked.length, events, alarm: null };
+}
+
+// ---- The sync ----
+
+/**
+ * Brings the ledger up to what Stripe says of the invoice. Safe to call at any time and any number
+ * of times, for a closed tenant and without the feature key too. What does not match books nothing
+ * and raises an alarm.
+ */
+export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Promise<SyncResult> {
+  const facts = await readInvoiceFacts(deps.stripe ?? stripeClient(), invoiceId);
+  if (!facts) return { tenantId: null, chargeId: null, booked: 0, state: null };
+  const { customer, invoice } = facts;
+  const tenantId = customer === null ? null : await tenantOfCustomer(customer, deps.db);
+  const db = tenantId === null ? null : getTenantDb(tenantId);
+  const namedId = invoice.metadata?.chargeId;
+  const found = db && (await db.read((tx) => chargeOfInvoice(tx, invoiceId, namedId)));
+  if (!db || !found) {
+    await fundsAlarm({ code: 'invoice_mismatch', tenantId, invoiceId });
+    return { tenantId, chargeId: null, booked: 0, state: null };
+  }
+
+  const chargeId = found.id;
+  const now = deps.now?.() ?? new Date();
+  const { stage, state } = await changeFunds(db, fundsActor(), {
+    action: 'advertising.funds.synced',
+    apply: async (tx) => {
+      const funding = await lockFunding(tx);
+      const stage = await syncReceived(tx, facts, await chargeOf(tx, chargeId), funding, now);
+      await saveCharge(tx, chargeId, { syncedAt: now });
+      return { stage, state: (await chargeOf(tx, chargeId)).state };
+    },
+    audit: ({ stage: { booked, alarm }, state }) => ({ chargeId, invoiceId, booked, alarm, state }),
+    events: ({ stage }) => stage.events,
+  });
+  if (stage.alarm) await fundsAlarm({ code: stage.alarm, tenantId, chargeId, invoiceId });
+  return { tenantId, chargeId, booked: stage.booked, state };
+}
