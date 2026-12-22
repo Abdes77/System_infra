@@ -7,6 +7,7 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'packages/ads-signals',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -61,6 +62,7 @@ const browserFormula = { subs: ['index', 'eval', 'print'] };
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
+  'packages/ads-signals': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
   'packages/db': [],

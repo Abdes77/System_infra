@@ -1,0 +1,17 @@
+{
+  "id": "workflow.step.ticket-category",
+  "task": "workflow.step",
+  "kind": "quality",
+  "instruction": "Put the support ticket below into one category: Billing, Technical, Sales or Other.\nTicket: \"I was charged twice for my subscription this month and need one payment refunded.\"",
+  "output": {
+    "kind": "choice",
+    "options": ["Billing", "Technical", "Sales", "Other"]
+  },
+  "standIn": {
+    "text": "Billing"
+  },
+  "expect": {
+    "answer": "Billing"
+  },
+  "note": "A double charge is a billing matter."
+}

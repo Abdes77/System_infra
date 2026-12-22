@@ -140,6 +140,8 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
   // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
   // Guesses the encoding of a text file.
   chardet: '2',

@@ -47,6 +47,16 @@ export const RUN_ERROR_CODES = [
    * missing or switched-off connection, a refused input or host); the call's code is the detail.
    */
   'connector_refused',
+  /** The model declined to answer an AI step's instruction. */
+  'ai_declined',
+  /** An AI step's answer broke its output rules (not an option, not a number, empty or cut off). */
+  'ai_invalid_output',
+  /** No model serves an AI step on the tenant's route (no AI set up, or none in the EU). */
+  'ai_unavailable_route',
+  /** The tenant used up its AI requests of the UTC day (`limits.aiRequests`, shared with chat). */
+  'ai_daily_limit',
+  /** The model provider refused an AI step's request for what it is (a 4xx it would repeat). */
+  'ai_request_refused',
 ] as const;
 
 export type RunErrorCode = (typeof RUN_ERROR_CODES)[number];
