@@ -9,7 +9,8 @@
 // rate, and the cache shared by both sources names no tenant. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
 // tenant, and nothing on a second run. Case 3 (the describe before it): the three money
-// tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
+// tables have row factories and the table-driven suite lists them. Case 10 (after it): the same
+// for `country_pack_entities`, the country pack applied to each entity (T14KS01). Case 2 (at the end): the cron job
 // `money-rates-fetch`, run with tenant A's id, writes nothing of A or B and nothing that names a
 // tenant. Case 1: the reference rates, as the client
 // role. A second put of a stored day changes nothing; each batch of the inputs is refused whole
@@ -624,6 +625,27 @@ describe('part 14: the money tables of the tenant database', () => {
       { name: 'exchange_rates', rls: true },
       { name: 'legal_entities', rls: true },
     ]);
+    const suite = readFileSync(new URL('./tables.test.ts', import.meta.url), 'utf8');
+    expect(suite).toContain("n.nspname = 'tenant'");
+    expect(suite).toContain('tenantRows[name]');
+  });
+});
+
+describe('part 14: the country pack table of the tenant database', () => {
+  it('part 14 case 10: country_pack_entities has a row factory, so isolation/tables.test.ts covers it', async () => {
+    const tenantId = newId();
+    const made = tenantRows.country_pack_entities?.(tenantId);
+    expect(made?.row).toMatchObject({ tenant_id: tenantId, pack_id: 'xa' });
+    // As in case 3: the suite reads the catalog, so the table must be there and protected.
+    const catalog = await withConn('migrator', 'tenant', (c) =>
+      c.query(
+        `select c.relrowsecurity as rls, c.relforcerowsecurity as forced
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+            and c.relname = 'country_pack_entities'`,
+      ),
+    );
+    expect(catalog).toEqual([{ rls: true, forced: true }]);
     const suite = readFileSync(new URL('./tables.test.ts', import.meta.url), 'utf8');
     expect(suite).toContain("n.nspname = 'tenant'");
     expect(suite).toContain('tenantRows[name]');

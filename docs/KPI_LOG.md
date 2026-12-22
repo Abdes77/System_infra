@@ -1666,3 +1666,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S066 | K5 | signup 6.36 s; provisioning 1.35 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 78.6 ms; shell 318.65 kB gzip | target met; visited p95 78.6 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | manual | K3 | list p95 34.1 ms; total 495.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T14KS01 | K4 | 0 failed of 5285; old session worked; jobs 1585 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 6561 ms, p95 9724 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | T14KS01 | K6 | navigation p95 88.7 ms; shell 319.02 kB gzip | target met; visited p95 88.7 ms, hovered p95 54.3 ms; browser test e2e/perf/navigation.spec.ts |
