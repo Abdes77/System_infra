@@ -7549,8 +7549,8 @@ package imports it yet; TADL2 binds it.
 **Its rule: it builds and reads, and sends nothing.** `build(ctx, input)` makes one request,
 `parse(ctx, input, response)` reads one answer. It is pure: no network, clock, randomness, database or
 Node module (`test/imports.test.ts`). A credential stands in a request only as
-`{{secret:oauthAccessToken}}`. `build` throws `TypeError` only for an input that breaks the contract;
-`parse` never throws. It has one dependency, `@noble/hashes` (MIT), for SHA-256 and HMAC, and
+`{{secret:oauthAccessToken}}`. `build` throws `TypeError` for an input that breaks the contract, and for
+one that asks what LinkedIn cannot do (below); `parse` never throws. It has one dependency, `@noble/hashes` (MIT), for SHA-256 and HMAC, and
 `"sideEffects": false`.
 
 **`wire.ts` is the shared copy** of design 14.1 and 14.2 after the repository's formatter (SHA-256
@@ -7585,6 +7585,15 @@ Fixtures (a build, an answer and an error per operation, each naming page and da
 - **Accounts.** LinkedIn has no manager account: for manager operations `ctx.accountId` is the id of our
   member who signed in, and `managerId` is null everywhere. `identityId` is the number of the organization
   page. An account's time zone is always `'UTC'` (budget days and figures) and its `cap` is null.
+  `listIdentities` gives no page names: `name` is the id.
+- **What LinkedIn cannot do throws, also where the contract allows the input:** a campaign kind other than
+  `feed`, `localServices`, a budget on a campaign, keywords; an ad group without a page or a place, a place
+  by radius, a language or region outside `src/vendor/locales.json`, an age or gender limit for housing,
+  employment or credit; an ad with a video, a landing page over 500 characters, or without an image, primary
+  text or headline; a lead form with `notify`; an account in a currency LinkedIn does not take.
+- **Not everything is sent:** negative keywords and `requestId`; of an ad only the first image, primary text
+  and headline (no long headlines, logos, descriptions, `businessName`, paths, phone or `productIds`); of a new account only
+  name, currency and the page. `WIRE_NOTES` says it per operation.
 - **`accountOf`** reads the account back from a finished request. It is null for the operations that name
   none: `listAccounts`, `listIdentities`, `findTargets`, `uploadImage`, `sendResults`,
   `manager.createAccount`, `manager.findAccounts`, `manager.requestIdentity`, `manager.identityState`. It
@@ -7613,19 +7622,22 @@ Fixtures (a build, an answer and an error per operation, each naming page and da
   (`test/max-results.test.ts`; LinkedIn itself takes 5,000). E-mail address and phone number leave as
   SHA-256 only. `key`, click ids and lead id leave as they are: never build one from an address or a number.
   LinkedIn has no field for consent, so the caller decides first. One bad entry refuses the whole batch: it
-  is `invalid`, the others `conflict` with code `batch_rejected`, to be sent again without it.
+  is `invalid`, the others `conflict` with code `batch_rejected`, to be sent again without it. When LinkedIn
+  names no entry, the whole call is one error.
 - **A batch with nothing to send** (every result refused by the wire) has an empty `elements`: do not send
   it; give `parse` an empty 200 answer to read each reason.
 - **`setBid` guesses the goal**, which the input lacks. A wrong guess is a 400 that changes nothing; replacing
   the ad group is the safer way.
-- **`setEndDay`** sends one batch over all ad groups with a nested patch of the end alone, unconfirmed. If
+- **`setEndDay`** sends one request over all ad groups (a batch for more than one) with a nested patch of the
+  end alone, unconfirmed. If
   LinkedIn refuses it, the contract needs the start day as an input. After a failure in part (`outcome:
   'unknown'`, `field` the ad group) read the ad groups back. It does not start a `COMPLETED` ad group again,
   and about 400 ad groups do not fit in one request.
 - **Days times daily budget is not a promised limit:** LinkedIn may charge up to 150 % of the daily budget on
   a day, and the wire sends no `pacingStrategy`.
-- **Empty pages with a cursor** can come from `findByMarker`, `manager.findAccounts` and `listLeads`, which
-  filter in `parse`: read to the end before "not there".
+- **Empty pages with a cursor** can come from `findByMarker`, `listIdentities`, `manager.findAccounts` and
+  `listLeads`, which filter in `parse`: read to the end before "not there". `parse` sees only a token that
+  repeats at once, so whoever walks the pages needs a limit of its own.
 - **Leads.** LinkedIn uses a lead's id again when the same person sends the same form again, so know a lead by
   its id and time together. `leadHook.read` gives no time and no lead content; read with `listLeads`.
 - **401** is `permission` when the message says that the member is not authorized or lacks lead access, else
