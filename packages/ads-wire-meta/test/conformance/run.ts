@@ -329,13 +329,18 @@ function readFixture(kind: Kind, text: string): Fixture {
     const request = demandMembers(file.request, REQUEST_NEEDS, REQUEST_MAY, 'request');
     const { body, ...rest } = request;
     const plain = revive(rest, null) as Json;
-    demandHeaders(plain.headers, 'request.headers');
+    const headers = demandHeaders(plain.headers, 'request.headers');
     demand(Array.isArray(plain.secrets), 'request.secrets must be a list');
     try {
       readAddress(plain.url);
     } catch (error) {
       throw new Error(`request.url: ${reason(error)}`);
     }
+    // The contract: `secrets` are exactly the placeholders used in the address and the headers.
+    const texts = [plain.url as string, ...Object.values(headers)].join('\n');
+    const used = new Set([...texts.matchAll(/\{\{secret:([^{}]*)\}\}/g)].map((m) => m[1] ?? ''));
+    const wrong = sameEntries([...used].map(show), plain.secrets.map(show), 'request.secrets');
+    demand(wrong.length === 0, `${wrong.join('; ')} (by the placeholders used)`);
     const hasBody = Object.hasOwn(request, 'body');
     return { ctx, input, request: hasBody ? { ...plain, body: revive(body, '$int') } : plain };
   }

@@ -379,6 +379,18 @@ describe('the runner: what a fixture must be', () => {
       request({ headers: { Authorization: 'x' } }),
       'lower case',
     ],
+    [
+      'a placeholder it does not list as a secret',
+      'build',
+      request({ secrets: ['appSecretProof'] }),
+      'request.secrets: missing "oauthAccessToken"',
+    ],
+    [
+      'a secret without a placeholder',
+      'build',
+      request({ secrets: ['appSecretProof', 'oauthAccessToken', 'clientId'] }),
+      'request.secrets: unexpected "clientId"',
+    ],
     ['a safe number as $int', 'build', request({ body: { lead_id: { $int: '5' } } }), '$int'],
     ['bytes in a request body', 'build', request({ body: { $bytes: 'AAEC' } }), '$bytes'],
     ['bytes that are no base64', 'build', { input: { bytes: { $bytes: '?' } } }, 'base64'],
