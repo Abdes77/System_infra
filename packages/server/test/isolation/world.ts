@@ -345,6 +345,24 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         body: workflowBody(shared, own, sentinel),
       },
       {
+        id: own.dataSourceId,
+        kind: 'data_source',
+        key: 'x_own_source',
+        rev: 1,
+        body: {
+          name: en(`${sentinel} source`),
+          kind: 'connector',
+          connectionKey: `x_${sentinel}`,
+          operation: 'request',
+          input: { method: 'GET', path: `/${sentinel}/orders` },
+          params: [],
+          rows: { format: 'json', pointer: '/items' },
+          columns: [
+            { key: 'number', name: en(`${sentinel} number`), type: 'text', from: '/number' },
+          ],
+        },
+      },
+      {
         id: own.printPageId,
         kind: 'page',
         key: 'x_own_print',
@@ -646,6 +664,7 @@ async function buildTenant(
     printPageId: newId(),
     printEmailPageId: newId(),
     reportPageId: newId(),
+    dataSourceId: newId(),
   };
   await commitVersion(db, actor, {
     source: 'provision',
@@ -1192,6 +1211,7 @@ async function buildTenant(
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
+    dataSourceId: own.dataSourceId,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
     inboxLeadId: inbox.leadId,
@@ -1272,6 +1292,7 @@ async function buildTenant(
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
+      ids.dataSourceId,
       ids.inboxChannelId,
       ids.inboxLeadId,
       ids.inboxConversationId,

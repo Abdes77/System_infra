@@ -77,6 +77,11 @@ export interface TenantIds {
    * (`defineFakeOAuthConnector`, host `oauth-probe.example.test`; `connections.oauth.*`).
    */
   oauthConnectionId: string;
+  /**
+   * A published data source of this tenant alone, for every member; it names the key of
+   * `connectionId` (`x_<subdomain>`), and its name and path carry the sentinel (`dataSources.rows`).
+   */
+  dataSourceId: string;
   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */

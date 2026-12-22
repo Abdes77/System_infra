@@ -9,6 +9,7 @@ import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
 import { csvProcedures } from './csv.ts';
+import { dataSources } from './data-sources.ts';
 import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
@@ -53,6 +54,7 @@ export const procedures = {
   comments,
   config,
   connections,
+  dataSources,
   domains,
   emailDomains,
   emailSenders,

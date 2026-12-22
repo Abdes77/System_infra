@@ -5,6 +5,14 @@ import { defineDataSourceKind } from './kinds.ts';
 
 defineDataSourceKind(connectorKind);
 
+export {
+  type LoadedRows,
+  type RowsAnswer,
+  type RowsCache,
+  rowsCache,
+  setSourceRows,
+  sourceRows,
+} from './cache.ts';
 export { connectorKind } from './connector-kind.ts';
 export {
   type DataSourceContext,
@@ -12,10 +20,12 @@ export {
   dataSourceKind,
   defineDataSourceKind,
 } from './kinds.ts';
+export { callLeft, DATA_SOURCE_CALLS, DATA_SOURCE_ROWS_MAX } from './limits.ts';
 export {
   type ConnectorRowsInput,
   type ConnectorRowsResult,
   connectorRows,
+  isCalendarDay,
   ParamValueError,
   type ParamValues,
   type RowsColumn,

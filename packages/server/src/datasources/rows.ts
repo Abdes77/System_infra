@@ -135,6 +135,16 @@ const isScalar = (value: Json): boolean => value === null || typeof value !== 'o
 const finite = (value: Json): Json =>
   typeof value === 'number' && !Number.isFinite(value) ? null : value;
 
+/**
+ * Whether `text` is a day of the calendar written `YYYY-MM-DD`. `Date` turns 30 February into
+ * 2 March, so only a date that comes back as it went in is one.
+ */
+export function isCalendarDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const iso = convertOutput(`${text}T00:00:00Z`, 'date');
+  return typeof iso === 'string' && iso.startsWith(text);
+}
+
 /** One cell; what does not convert is null, and only `raw` can be a list. */
 function cellOf(value: Json | undefined, type: RowsColumn['type']): Json {
   if (value === undefined || value === null) return null;
@@ -147,12 +157,9 @@ function cellOf(value: Json | undefined, type: RowsColumn['type']): Json {
     case 'datetime':
       return convertOutput(value, 'date');
     case 'date': {
-      // The calendar date as written, never moved by a time zone. `Date` turns 30 February into
-      // 2 March, so only a date that comes back as it went in is one.
-      const day = typeof value === 'string' ? /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0] : undefined;
-      if (day === undefined) return null;
-      const iso = convertOutput(`${day}T00:00:00Z`, 'date');
-      return typeof iso === 'string' && iso.startsWith(day) ? day : null;
+      // The calendar date as written, never moved by a time zone.
+      const day = typeof value === 'string' ? value.slice(0, 10) : '';
+      return isCalendarDay(day) ? day : null;
     }
     default:
       return convertOutput(value, type);

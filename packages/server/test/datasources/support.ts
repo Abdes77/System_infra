@@ -1,5 +1,6 @@
 // The outside system of the data source tests: a local HTTPS server behind the real gate
 // (`createTestEgress`), a tenant of the file's own and connections to it.
+import { type AddressInfo, createServer } from 'node:net';
 import type { DataSourceRows, Json, JsonObject } from '@erp/config';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -8,6 +9,7 @@ import {
   createTestEgress,
   type RecordedRequest,
   startTestServer,
+  type TestHandler,
   type TestReply,
 } from '@erp/egress/testing';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -16,6 +18,8 @@ import { connectorRows, type RowsColumn } from '../../src/datasources/index.ts';
 import { seedTenant } from '../../src/testing.ts';
 
 export const HOST = 'rows.t09fs02.example.com';
+/** Its socket goes to a server that closes every connection at once. */
+export const DOWN_HOST = 'down.t09fs02.example.com';
 const SLACK = 'hooks.slack.com';
 export const FEATURES = ['connectors.http', 'connectors.slack', 'datasources.core'];
 
@@ -26,7 +30,7 @@ export interface Outside {
   actor: Actor;
   requests: RecordedRequest[];
   /** What the server answers next. */
-  answer: (reply: TestReply | ((req: RecordedRequest) => TestReply)) => void;
+  answer: (reply: Reply) => void;
   json: (value: Json) => void;
   /** An `http` connection with the bearer token given. */
   connection: (token?: string) => Promise<{ id: string; key: string }>;
@@ -40,14 +44,32 @@ export interface Outside {
   close: () => Promise<void>;
 }
 
-export async function startOutside(): Promise<Outside> {
-  let reply: TestReply | ((req: RecordedRequest) => TestReply) = { status: 200 };
+/** What the server answers: one reply, or a function of the request (which may wait). */
+type Reply = TestReply | TestHandler;
+
+export interface OutsideServer {
+  requests: RecordedRequest[];
+  answer: (reply: Reply) => void;
+  json: (value: Json) => void;
+  close: () => Promise<void>;
+}
+
+/** The server alone, behind the gate every call of the process now goes through. */
+export async function startServer(): Promise<OutsideServer> {
+  let reply: Reply = { status: 200 };
   const server = await startTestServer((req) => (typeof reply === 'function' ? reply(req) : reply));
+  // A server that closes every connection as it arrives.
+  const down = createServer((socket) => socket.destroy());
+  await new Promise<void>((resolve) => down.listen(0, '127.0.0.1', resolve));
   const target = { address: '127.0.0.1', port: server.port };
   const gate = createTestEgress({
-    resolve: { [HOST]: ['127.0.0.1'], [SLACK]: ['127.0.0.1'] },
+    resolve: { [HOST]: ['127.0.0.1'], [SLACK]: ['127.0.0.1'], [DOWN_HOST]: ['127.0.0.1'] },
     allowAddresses: ['127.0.0.1'],
-    connect: { [HOST]: target, [SLACK]: target },
+    connect: {
+      [HOST]: target,
+      [SLACK]: target,
+      [DOWN_HOST]: { address: '127.0.0.1', port: (down.address() as AddressInfo).port },
+    },
   });
   // A path that never answers is given up soon; the rest is the gate's own.
   const quick: Egress = {
@@ -56,6 +78,28 @@ export async function startOutside(): Promise<Outside> {
       gate.request(req, req.url.includes('/hang') ? { ...policy, timeoutMs: 300 } : policy),
   };
   setEgressForTests(quick);
+  return {
+    requests: server.requests,
+    answer: (next) => {
+      reply = next;
+    },
+    json: (value) => {
+      reply = {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(value),
+      };
+    },
+    close: async () => {
+      setEgressForTests(null);
+      await server.close();
+      await new Promise<void>((resolve) => down.close(() => resolve()));
+    },
+  };
+}
+
+export async function startOutside(): Promise<Outside> {
+  const { requests, answer, json, close } = await startServer();
   const owner = `owner${tag()}@example.test`;
   const tenant = await seedTenant({
     subdomain: `rows${tag()}`,
@@ -85,17 +129,9 @@ export async function startOutside(): Promise<Outside> {
   return {
     db,
     actor,
-    requests: server.requests,
-    answer: (next) => {
-      reply = next;
-    },
-    json: (value) => {
-      reply = {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(value),
-      };
-    },
+    requests,
+    answer,
+    json,
     connection,
     slack: () => add('slack', {}, { webhookPath: `/services/T0PLANT/B0PLANT/hook${tag()}` }),
     rows: (rows, columns, extra = {}) =>
@@ -110,9 +146,6 @@ export async function startOutside(): Promise<Outside> {
         features: FEATURES,
         ...extra,
       }),
-    close: async () => {
-      setEgressForTests(null);
-      await server.close();
-    },
+    close,
   };
 }
