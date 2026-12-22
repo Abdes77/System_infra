@@ -3,9 +3,67 @@
   "status": "running",
   "started_at": "2026-12-22T01:04:33Z",
   "runner": "01LiNex2PAoAGgfwGQ73Rj2f",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T09FS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "42d718d865936f8ffdcbdff9c33b83db9c66fdfa",
+    "issued": false,
+    "issued_at": "2026-12-22T01:04:38Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T09FS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T09FS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09FS11": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T09FS01",
     "T09FS02",

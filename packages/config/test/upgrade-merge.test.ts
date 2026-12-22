@@ -49,6 +49,7 @@ const KEY: Record<ObjectKind, string> = {
   theme: 'theme',
   workflow: 'follow_up',
   view: 'open_tickets',
+  data_source: 'customer_invoices',
 };
 
 const layer = (kind: ObjectKind, version: number, body: Obj | null): ConfigLayer => ({

@@ -287,6 +287,16 @@ export const FEATURES = [
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
+  {
+    key: 'datasources.core',
+    description:
+      'Data sources: rows of an outside system through a connection, for blocks; off unless granted',
+  },
+  {
+    key: 'imports.scheduled',
+    description:
+      'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

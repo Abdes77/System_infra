@@ -1,5 +1,5 @@
 {
-  "about": "A patch entry of every kind on version 2 of the apps template: the record type ticket, the field status with an option added and one relabelled, the navigation item home, the page ticket_list, the role agent, the theme, and the workflow new_ticket_alert, whose step 3911 now goes on to a step of the tenant's own (a unit per step), and the view open_tickets with its English name and its sort changed.",
+  "about": "A patch entry of every kind on version 2 of the apps template: the record type ticket, the field status with an option added and one relabelled, the navigation item home, the page ticket_list, the role agent, the theme, and the workflow new_ticket_alert, whose step 3911 now goes on to a step of the tenant's own (a unit per step), and the view open_tickets with its English name and its sort changed, and the data source customer_invoices on the tenant's own connection, for one role.",
   "on": ["apps-template-v2.json"],
   "doc": {
     "schemaVersion": 2,
@@ -171,6 +171,24 @@
             "/name/en": "Tickets still open",
             "/sort": [{ "field": "updatedAt", "dir": "desc" }]
           }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003f01",
+        "kind": "data_source",
+        "key": "customer_invoices",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "patch": {
+          "set": {
+            "/name/en": "Unpaid invoices",
+            "/connectionKey": "own_accounting",
+            "/roles": ["0190f100-0000-7000-8000-000000003502"]
+          },
+          "unset": ["/cacheSeconds"]
         }
       }
     ]

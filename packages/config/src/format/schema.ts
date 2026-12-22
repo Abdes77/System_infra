@@ -8,10 +8,19 @@ import { FIELD_TYPE_KEYS, SYSTEM_FIELDS } from '@erp/records/model';
 import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
+  DATA_SOURCE_CACHE_MAX,
+  DATA_SOURCE_COLUMN_TYPES,
+  DATA_SOURCE_COLUMNS_MAX,
+  DATA_SOURCE_INPUT_MAX_BYTES,
+  DATA_SOURCE_PARAM_TYPES,
+  DATA_SOURCE_PARAMS_MAX,
+  DATA_SOURCE_PATH_MAX,
+  type DataSourceBody,
   EVENT_PATTERN,
   FEATURE_PATTERN,
   ICON_PATTERN,
   ID_PATTERN,
+  KEY_PATTERN,
   LANGUAGE_PATTERN,
   NAME_PATTERN,
   OBJECT_KINDS,
@@ -25,9 +34,7 @@ import {
   type ViewBody,
   type WorkflowBody,
 } from '../contract.ts';
-
-const isPlain = (x: unknown): x is Record<string, unknown> =>
-  typeof x === 'object' && x !== null && !Array.isArray(x);
+import { isJson, isPlain } from './issues.ts';
 
 /** A lower-case UUID (§1.3). */
 export const idSchema = z.string().regex(ID_PATTERN);
@@ -342,6 +349,67 @@ export const viewBodySchema = z
  */
 export const viewObjectBodySchema = viewBodySchema as unknown as z.ZodType<ViewBody, ViewBody>;
 
+/** Whether a value is JSON of at most `max` bytes; false when it is nested too deep to be written. */
+function jsonWithin(value: unknown, max: number): boolean {
+  if (!isJson(value)) return false;
+  try {
+    return new TextEncoder().encode(JSON.stringify(value)).length <= max;
+  } catch {
+    return false;
+  }
+}
+const dataSourceNameSchema = z.string().regex(KEY_PATTERN);
+/**
+ * §2.12 (part 9): the body of a data source. What its members say to each other (a placeholder
+ * without a param, a pointer that is none, two columns with one key) is judged on the live object
+ * in `stack.ts` (`invalid_data_source`).
+ */
+export const dataSourceBodySchema = z.strictObject({
+  name: localizedTextSchema,
+  kind: z.literal('connector'),
+  connectionKey: dataSourceNameSchema,
+  operation: dataSourceNameSchema,
+  input: z
+    .record(z.string(), z.unknown())
+    .refine((input) => jsonWithin(input, DATA_SOURCE_INPUT_MAX_BYTES)),
+  params: z
+    .array(
+      z.strictObject({
+        name: dataSourceNameSchema,
+        type: z.enum(DATA_SOURCE_PARAM_TYPES),
+        required: z.boolean().optional(),
+      }),
+    )
+    .max(DATA_SOURCE_PARAMS_MAX)
+    .refine((l) => new Set(l.map((p) => p.name)).size === l.length),
+  rows: z.discriminatedUnion('format', [
+    z.strictObject({ format: z.literal('json'), pointer: z.string().max(DATA_SOURCE_PATH_MAX) }),
+    z.strictObject({ format: z.literal('csv') }),
+  ]),
+  columns: z
+    .array(
+      z.strictObject({
+        key: dataSourceNameSchema,
+        name: localizedTextSchema,
+        type: z.enum(DATA_SOURCE_COLUMN_TYPES),
+        from: z.string().max(DATA_SOURCE_PATH_MAX),
+      }),
+    )
+    .min(1)
+    .max(DATA_SOURCE_COLUMNS_MAX),
+  cacheSeconds: z.number().int().min(0).max(DATA_SOURCE_CACHE_MAX).optional(),
+  roles: roleList.optional(),
+});
+/**
+ * §2.12: `dataSourceBodySchema` typed as `DataSourceBody`, exported from the package index as
+ * `viewObjectBodySchema` is. It has no transform, and `input` is JSON, so what it accepts is a
+ * `DataSourceBody`.
+ */
+export const dataSourceObjectBodySchema = dataSourceBodySchema as unknown as z.ZodType<
+  DataSourceBody,
+  DataSourceBody
+>;
+
 /** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
 export const bodySchemas = {
   record_type: recordTypeBodySchema,
@@ -351,6 +419,7 @@ export const bodySchemas = {
   theme: themeBodySchema,
   workflow: workflowObjectBodySchema,
   view: viewBodySchema,
+  data_source: dataSourceBodySchema,
 } as const;
 
 // ---------- the entry and the document (§1.1, §1.2) ----------

@@ -26,10 +26,12 @@ import {
 import type {
   BlockNode,
   ConfigInput,
+  DataSourceBody,
   FieldBody,
   LiveObject,
   ResolvedAccess,
   ResolvedConfig,
+  ResolvedDataSource,
   ResolvedField,
   ResolvedNavItem,
   ResolvedPage,
@@ -310,6 +312,48 @@ function resolveViews(
   return kept;
 }
 
+/** The feature without which no data source is given (§5.12, design part 9, 2.39). */
+const DATA_SOURCES_FEATURE = 'datasources.core';
+
+/**
+ * §5.12: whether a user is given a data source: `datasources.core` is on for the tenant and its
+ * `roles`, if any, name a held role. The one rule: the server asks it again before it gives rows.
+ */
+export function dataSourceKept(
+  body: Pick<DataSourceBody, 'roles'>,
+  heldRoleIds: readonly string[],
+  features: readonly string[],
+): boolean {
+  if (!features.includes(DATA_SOURCES_FEATURE)) return false;
+  return body.roles === undefined || body.roles.some((r) => heldRoleIds.includes(r));
+}
+
+/**
+ * §5.12: the data sources a user is given, by key, then id. Built member by member: the connection,
+ * the operation, the input, how rows are read and the roles never reach the browser, nor does a
+ * member a later version adds to the body.
+ */
+function resolveDataSources(
+  sources: readonly Of<'data_source'>[],
+  heldRoleIds: readonly string[],
+  features: readonly string[],
+): ResolvedDataSource[] {
+  return sources
+    .filter((s) => dataSourceKept(s.body, heldRoleIds, features))
+    .sort(byKeyThenId)
+    .map(({ id, key, body }) => ({
+      id,
+      key,
+      name: body.name,
+      params: body.params.map(({ name, type, required }) => ({
+        name,
+        type,
+        ...(required === undefined ? {} : { required }),
+      })),
+      columns: body.columns.map((c) => ({ key: c.key, name: c.name, type: c.type })),
+    }));
+}
+
 /** configuration.md §5: what one user sees. */
 export function resolveConfig(
   input: ConfigInput,
@@ -389,6 +433,13 @@ export function resolveConfig(
     ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
     : [];
 
+  // §5.12
+  const dataSources = resolveDataSources(
+    ofKind(objects, 'data_source'),
+    heldRoleIds,
+    input.features,
+  );
+
   return {
     recordTypes,
     navigation,
@@ -398,5 +449,6 @@ export function resolveConfig(
     grants,
     ...(homePageId === undefined ? {} : { homePageId }),
     ...(views.length === 0 ? {} : { views }),
+    ...(dataSources.length === 0 ? {} : { dataSources }),
   };
 }
