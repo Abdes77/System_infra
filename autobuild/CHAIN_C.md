@@ -8,7 +8,7 @@ start the accounting tracks that need nothing unmerged and were never started.
 
 Chain C's tracks: T18P, T17P, T16V, T15J, T15P. Each runs in a session of its own on the branch
 `autobuild/tracks.json` names for it (`claude/final-build-<track id>`), started from `main`
-809a598c plus this file. Later tracks (T14S and T14U from 21 December 2026) start the same way
+809a598c plus this file. Later tracks (T14S and T14U from 21 December 2026, T14F and T14K from 22 December) start the same way
 from the commit their first message names.
 
 A chain C track session follows `autobuild/CHAIN.md`, "A track session, step by step", with the
@@ -184,6 +184,9 @@ check-in it created itself).
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
 | T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none: merged 22 December 2026 (its own check-in is its own to remove) |
 | T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none: merged 21 December 2026 (its own check-in is its own to remove) |
+| T14F | session_01Mqro97PiVsuy8t5npJ2CbE | none (its own) |
+| T14K | session_01Mqro96gx4iy36NNcdA9h5s | none (its own) |
+| repairs 3 | session_01Mqro994sVYxgNHeXjza6bi | none |
 
 ## Where chain C is
 
@@ -558,5 +561,19 @@ check-in it created itself).
   snapshot, a reviewer that sees only the diff, product code in permissions, db, records and
   sign-in untouched). T14E pushed 3ef97ac0 (merges of main f5a3aaa6 and 691aa9ae, reviewed)
   and is finishing its full `pnpm verify`.
+- 22 December 2026, 04:05 UTC: main's runs since f5a3aaa6 (the last one that deployed) all
+  have `verify` red in one test each, a different one every time, none touched by the commit:
+  d696835a and 694a913e (not chain C's merges), 691aa9ae (T14S: `oauth.test.ts` TOAU attack 1)
+  and 1c2cd8e5 (chain B's merge: `isolation/limits.test.ts` "T06C attack 6", a 429 body that
+  matched `/\b3217\b/`). The failed job of run 50958490780 (691aa9ae) was re-run once at
+  03:58, the one re-run it gets. T14E pushed 310c020e, which holds main 1c2cd8e5 (five merges
+  of main after "ready"; two merge-only reviews, both APPROVE). The chain session's checks on
+  it exit 0 (nothing deleted, `AWAITING_SECTION_10` empty, 53 restore tables, caps unchanged,
+  typecheck, lint, check, the two `--reviewed` checks, 1,386 tests of `packages/api-contract`
+  and `packages/config`). Pull request 108 is open. By "start before the merge", T14F
+  (`session_01Mqro97PiVsuy8t5npJ2CbE`, the legal-entity field) and T14K
+  (`session_01Mqro96gx4iy36NNcdA9h5s`, country packs in a workspace) are started from commit
+  88abd6c8 of this branch, which holds main 1c2cd8e5 and T14E's head 310c020e. Running: T14E
+  (pull request 108), T14F, T14K, test repairs 3.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
