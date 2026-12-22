@@ -1798,5 +1798,83 @@
         "nextCheckMinutes": 180
       }
     ]
+  },
+  {
+    "name": "A daily budget and more left of a lifetime one",
+    "why": "Q41.123 counts what is left of a lifetime budget only for an item without a daily one: with both the day rule stands, 1,100, not the 3,000 left. At noon Google's 3 hours of delay, 15 to 180 minutes and 30 for the pause touch today only: 2 x 1,000 - 900 = 1,100. 29,999 is under 50 % of 60,000, and the worst case, 30.4 x 1,000 = 30,400, fits: 180.",
+    "tags": ["ok", "lifetime", "interval-180"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 1000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 60000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 29099
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-20",
+              "minor": 900
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": 3000,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "acc",
+        "verdict": "ok",
+        "cause": null,
+        "knownMinor": 29999,
+        "couldComeMinor": 1100,
+        "nextCheckMinutes": 180
+      }
+    ]
   }
 ]
