@@ -405,14 +405,14 @@
     "language": "en",
     "categories": [],
     "field": "descriptions",
-    "line": "Most insurance plans are accepted. Ask us about yours.",
+    "line": "Pick the day that suits you most. Ask us about evening visits.",
     "facts": {
       "proven": [],
       "brands": [],
       "otherBrands": []
     },
     "expect": null,
-    "note": "\"Most\" is a part of a number, no superlative"
+    "note": "\"most\" is about what suits the reader, no claim about the business"
   },
   {
     "id": "superlative_unproven.roofing.near.28",
