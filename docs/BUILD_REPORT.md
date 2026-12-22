@@ -4364,5 +4364,12 @@ Deploy: nothing
 | Split keeps its promises | 0 of 10,000 generated splits | 0 of 10000 | met |
 | K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; TADNS09: 82.2 ms, 317.61 kB (target <= 150 ms, <= 350 kB) | target met; both readings are a little higher than at the start, so "not worse" is not claimed; no app imports the package |
 
-Not verified: `pnpm test:e2e` and the full `pnpm verify` at the track's closing; GitHub's checks, which are
-the other machine for the golden file. No real advertising figures were used.
+Closing, 22 December 2026, on the merge 682a3d726 (main ce9e5f391): full `pnpm verify` exit 0 in 1,701 s,
+`pnpm test:e2e` exit 0 with 190 passed in 2,159 s (limit 2,400 s; main's own recorded run took 2,105 s).
+After the merge of main 9568fb04f (one changed test file and documents) only typecheck, lint, check, this
+package's tests, that test file and the two `--reviewed` checks ran again. K6 there: navigation p95 86 ms,
+shell 319.67 kB, target met; higher than main's last recorded reading, but nothing outside
+`packages/ads-signals` imports the package.
+
+Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
+were used.
