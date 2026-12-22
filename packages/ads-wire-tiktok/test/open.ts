@@ -4,10 +4,6 @@
  */
 export const OPEN: string[] = [
   'readFigures',
-  'setStatus',
-  'setBudget',
-  'setEndDay',
-  'setBid',
   'listLeadForms',
   'listLeads',
   'listConversions',

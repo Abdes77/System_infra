@@ -2,6 +2,7 @@
 // server sends the requests through the gate; this package sends nothing.
 import { accountOf } from './account-of.ts';
 import { getAccount, listAccounts } from './accounts.ts';
+import { setBid, setBudget, setEndDay, setStatus } from './change.ts';
 import { createAd } from './create-ad.ts';
 import { createAdGroup } from './create-ad-group.ts';
 import { createCampaign } from './create-campaign.ts';
@@ -37,10 +38,10 @@ export const wire: AdsWire = {
     createCampaign,
     createAdGroup,
     createAd,
-    setStatus: notBuilt('setStatus'),
-    setBudget: notBuilt('setBudget'),
-    setEndDay: notBuilt('setEndDay'),
-    setBid: notBuilt('setBid'),
+    setStatus,
+    setBudget,
+    setEndDay,
+    setBid,
     uploadImage,
     uploadVideo,
     videoState,

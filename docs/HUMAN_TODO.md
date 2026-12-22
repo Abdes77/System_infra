@@ -1070,3 +1070,7 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, createAd: whether TikTok still takes a custom identity (`CUSTOMIZED_USER`) with TikTok as the placement (its page says no, for old accounts too).
 - TADT-5, uploadVideo: what the same video sent twice gives: the video that exists, or a new id each time (the page says both), and whether the same file name is then refused (40911).
 - TADT-5, videoState: whether a video that is still being worked on is missing from the answer or stands there without `displayable`, how long that lasts, and what the answer is when no video is left (an empty list and `null` are read as `running`).
+- TADT-5, setStatus: what the path for ads (`/smart_plus/ad/status/update/`) answers for an ad it could not change (its page has no `error_list`), whether an entry of `error_list` has a code and under which name, and what stopping a campaign that is stopped already answers.
+- TADT-5, setBudget: whether the path for ad groups answers more than an empty `data`, and whether it can answer code 0 without a change; that it takes the amount as a number (its example has text).
+- TADT-5, setEndDay: whether the answer states the new end at once, what is answered when the end was not changed, and whether an ad group whose end has passed runs again when the end moves on.
+- TADT-5, setBid: whether `conversion_bid_price` can be changed for an ad group with a lead form (the page does not name it), and what is answered for an ad group without a bid.
