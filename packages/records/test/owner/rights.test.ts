@@ -494,6 +494,30 @@ describe.each(STORAGES)('the rights of setRecordOwner on %s storage', (storage: 
     expect(saved.version).toBe(2);
   });
 
+  it('refuses a person under the system policy what is not theirs in both ways: no policy opens the owner rule', async () => {
+    const hand = (row: RecordRow, ownerId: string) =>
+      answerOf(() =>
+        setRecordOwner(depsOf(systemPolicy()), contact.id, row.id, { expectedVersion: 1, ownerId }),
+      );
+    // A colleague's, one the actor made that a colleague owns, one the actor owns but did not
+    // make, and one of nobody.
+    const theirs = [
+      await insert(ANN, ANN),
+      await insert(ME, ANN),
+      await insert(ANN, ME),
+      await insert(null, null),
+    ];
+    for (const row of theirs) {
+      for (const to of [ME, BOB]) expect((await hand(row, to)).outcome).toBe('forbidden');
+    }
+    const stored = await storedOf(theirs);
+    for (const row of theirs) expect(stored.get(row.id)).toEqual(untouched(row));
+    // Control: under the same policy they hand over what they made and own.
+    const mine = await insert(ME, ME);
+    expect((await hand(mine, ANN)).outcome).toBe('done');
+    expect((await storedOf([mine])).get(mine.id)).toEqual(handedOver(mine, ANN));
+  });
+
   it("refuses a colleague's record before it looks at the owner id and the version sent", async () => {
     const bad = [
       { expectedVersion: 1, ownerId: 'nobody' },
