@@ -2085,3 +2085,108 @@ without its own `limits.enforce`:
 - the client app retries a refused read twice and shows one toast for a refused write.
 
 To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
+
+## Rollouts: step by step (track T11E)
+
+Use this to move every customer on a template to a new version of it, in waves, instead of
+choosing up to 100 customers under Upgrades. The screens are not built yet (they wait for the
+owner's mockups), so call the staff API procedures named here with a staff session. You need the
+owner role (`upgrades.run`, `templates.write`). A rollout moves only when the rollout tick runs:
+the staff worker every 30 seconds (`FLEET_TICKS` must not be `off`) or the admin cron route every
+minute.
+
+1. **Make the new template version.** Either edit the template and publish it as before
+   (`templates.draftApply`, `templates.publish`), or, for the same change in several templates, use
+   a change set: `changeSets.create` (a `name` and the operations), `changeSets.preview`
+   (`changeSetId`, `templateIds`; it shows issues, counts and open drafts and writes nothing), then
+   `changeSets.apply`. Apply publishes a new version of each template and cannot be undone as a
+   publish, so preview first, and do not apply to a template whose preview says
+   `no_published_version` (apply could publish it as version 1). A template with an open draft is
+   skipped (`draft_open`): publish the draft, then apply again. Note each template's id and new
+   version (`templates.list`, `templates.versions`).
+2. **Create.** `rollouts.create` with `templateId` and `version`, once per template. Optional:
+   `selector` (`planKeys`, `regions`, `tenantIds`, `excludeTenantIds`), `waveSizes` (default 10,
+   50, 250, then the rest), `observeMinutes` (the watch after each wave, default 30),
+   `maxFailures` (default 0), `errorThreshold` (default 5) and `note`. Tenant number one, when it
+   is among the customers, is wave 0, alone. `CONFLICT` `rollout_open` means the template already has a rollout that is not
+   done, empty or cancelled.
+3. **Wait for the plan.** `rollouts.get` until the state is `ready`. `empty` means no customer
+   needs the version.
+4. **Read the preview report.** `rollouts.targets` (`rolloutId`, filters `state` and `wave`, paged
+   by `cursor`). `planned` customers show the counts of added, changed, removed, kept and merged
+   objects. `blocked` customers show the issues or an error code; they are never upgraded, so
+   decide what to do about each (`upgrades.plan` shows their change list). `skipped` customers are
+   already at the version or closed. Customers not on the template are not listed. The plan reads
+   health snapshots that are up to 15 minutes old: a customer whose template version changed just
+   before (for example just rolled back) can be missing.
+5. **Start.** `rollouts.start`. Nothing is upgraded before this.
+6. **Watch the waves.** `rollouts.get` shows the counts by state and, per wave, how many were
+   applied or failed, when it ended and its gate result. After each wave the rollout waits
+   `observeMinutes`, checks the wave, and goes on by itself. `rollouts.pause` (with a `reason`; do
+   not use exactly `wave_failures`, `job_failures` or `errors` as the text) stops it before the
+   next batch of up to four customers; `rollouts.resume` goes on. The end is `done`.
+   `rollouts.cancel` ends a rollout that is not finished; it undoes nothing.
+
+## Rollouts: a paused rollout (track T11E)
+
+A rollout pauses by itself when the check after a wave fails. You get the warning alert
+`rollout_paused` (email to `ALERT_EMAILS`, and `alerts.list`), and `rollouts.get` shows the state
+`paused`, `pauseReason` and the gate of the wave. No further customer is upgraded until you act.
+
+**Where to look, by reason** (when several hold, `pauseReason` names the first; the wave's gate
+lists all):
+
+- `wave_failures`: more customers of the wave failed to upgrade than `maxFailures`. Call
+  `rollouts.targets` with `state: 'failed'` and the wave: `errorCode` and `errorMessage` say why
+  each was refused (usually the customer's own changes clash with the version; `upgrades.plan` for
+  that customer and version lists the issues without changing anything).
+- `job_failures`: an upgraded customer of the wave has a background job that failed after its
+  upgrade. List the wave's `applied` customers (`rollouts.targets`) and look at `jobs.failures` for
+  them (`tenantId`, `state: 'open'`). Fix the cause, then retry or discard the failures ("Failed
+  jobs").
+- `errors`: an upgraded customer's server errors rose by at least `errorThreshold` since its
+  upgrade. For the wave's `applied` customers read `usage.daily` (metric `api_errors`),
+  `fleet.health` and the error reports ("Where the error reports are"). If the new version causes
+  the errors, cancel the rollout and roll back ("Rollouts: rolling back").
+
+**Then resume or cancel.** `rollouts.resume` accepts the problem and goes on to the next wave; it
+does not check that wave again. `rollouts.cancel` stops for good: customers not yet upgraded stay
+on their old version. The alert resolves by itself within about a minute after either.
+
+**Failed customers are not tried again.** After `rollouts.resume` following a `wave_failures`
+pause, a failed customer stays on its old version until you fix the cause and upgrade it one-off
+(`upgrades.plan`, then `upgrades.apply`; permission `upgrades.run`), or include it in a new
+rollout (possible once this one is `done` or cancelled; select it with `tenantIds`).
+
+A rollout you paused yourself raises no alert, and `rollouts.resume` continues the same wave.
+
+## Rollouts: rolling back (track T11E)
+
+Use this when the new version is wrong for customers who already have it. Each rollback writes a
+new configuration version that copies the one before the upgrade, so history is kept; it is not a
+data restore.
+
+1. If the rollout is `running`, `rollouts.pause` it (otherwise `CONFLICT` `rollout_running`).
+2. `rollouts.rollback` with `rolloutId`, and optionally `wave` (1 or higher) or `tenantIds`;
+   without a filter it takes every applied customer. Tenant number one (wave 0) is taken with
+   `tenantIds` or without a filter; `wave: 0` is refused.
+3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`. One call takes at most
+   100 customers: call again while `left` is above 0. Refused customers stay `applied` and are
+   taken again first by the next call, so when many are refused, name the others with `tenantIds`
+   or a wave. `CONFLICT` `rollout_busy` means another rollback or the tick holds the rollout: wait
+   two minutes and call again.
+4. `rollouts.cancel` (if the rollout was paused and should not continue). A resume would upgrade
+   the customers still `planned`, not the rolled back ones.
+
+**What the refusals mean.** `not_upgraded`: the customer's newest configuration version is no
+longer the one the rollout wrote (they published a change, were rolled back already or upgraded
+again since). Nothing was changed; look at their versions and agree with them before doing
+anything, and if a later upgrade lies on top, undo that one first. `workflow_issues`: going back
+is refused by the customer's workflow checks; `upgrades.rollback` for that customer answers the
+issues in full. `not_provisioned`: the customer has no configuration. `ERROR` or another code:
+read the error reports and try again.
+
+**When to use `upgrades.rollback` instead:** for one customer whose newest upgrade was not made by
+this rollout (an upgrade with `upgrades.apply`), or to see the workflow issues of a refused one. It
+takes only `tenantId`, undoes only the newest upgrade, and does not mark the rollout's target (a
+later `rollouts.rollback` then answers `not_upgraded` for it).
