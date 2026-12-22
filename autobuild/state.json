@@ -61,6 +61,26 @@
     "TVSP2S09": {
       "status": "todo",
       "attempts": 0
+    },
+    "TVSP2S05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:09:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TVSP2S05c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TVSP2S05d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TVSP2S05e": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
