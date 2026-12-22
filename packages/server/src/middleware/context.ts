@@ -7,6 +7,8 @@ import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@er
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
+import type { FrontDoorOutcome } from '../limits/front-door.ts';
+import type { RateStore } from '../limits/rate.ts';
 import type { UsageCounters } from '../usage.ts';
 
 export interface TenantInfo {
@@ -70,6 +72,8 @@ export interface RequestContext {
   runtime: TenantState | null;
   /** What the signed-in member sees (configuration.md §5); null outside a tenant procedure. */
   config: ResolvedConfig | null;
+  /** A preview only: what `config.resolved` answers (configuration.md §8.3); for nothing else. */
+  drawn?: ResolvedConfig | undefined;
   /** Every record type and field, as the record store takes them. */
   schema: SchemaView | null;
   /** What the member may do, by record type. */
@@ -92,6 +96,8 @@ export interface RequestContext {
   attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
+  /** The request buckets that count this request (`limits.status` reads them); default the process's. */
+  rateStore?: RateStore | undefined;
   /**
    * Only for a procedure with `meta.access: 'lazy'`, which gets no access before its handler
    * (`config`, `schema`, `policy`, `store` are null and `grants` all `false`): the context with
@@ -156,6 +162,8 @@ export interface AppEnv {
   Variables: {
     requestId: string;
     host: HostInfo;
+    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` of a tenant. */
+    frontDoor?: FrontDoorOutcome;
   };
 }
 

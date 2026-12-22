@@ -5,8 +5,9 @@
 //   signup_mark_paid (not for a `trial`: it has no payment), provision_tenant (tenant, hostname,
 //   billing user, and for a `trial` its end; the signup becomes `provisioned` and keeps the tenant
 //   id), the organization with its owner, the first configuration version pinned to the newest CRM
-//   template, the owner's `admin` role, and the funnel event `payment_completed` (not for a
-//   card-less trial: `signup.verify` recorded its `trial_started`).
+//   template, the default legal entity (design part 14, D5), the owner's `admin` role, and the
+//   funnel event `payment_completed` (not for a card-less trial: `signup.verify` recorded its
+//   `trial_started`).
 // Runs for the same signup in one process share one run. A run cut short after the signup was
 // paid (for example a database error while the webhook was answered) is finished by
 // `resumeProvision`, which `signup.status` calls while the owner waits: Stripe's retry of the
@@ -19,6 +20,7 @@ import { commitVersion, getPublished } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { ensureDefaultEntity } from '@erp/records/entities';
 import { scrubError } from './adapters/scrub.ts';
 import {
   addOrganizationMember,
@@ -187,6 +189,10 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
       if (!(error instanceof ConfigConflictError) || !(await getPublished(db))) throw error;
     }
   }
+
+  // The tenant's one default legal entity (design part 14, D5), named after the company; a
+  // repeated or resumed run finds it and writes nothing.
+  await ensureDefaultEntity(db, actor, { name: signup.companyName });
 
   const adminRoleId = roleIdOf(template.doc, 'admin');
   if (adminRoleId) {

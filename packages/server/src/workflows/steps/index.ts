@@ -17,6 +17,7 @@ import type { RunRow, StepRunRow } from '../runs.ts';
 export { defineStepRunner, runnerOf, testRunners } from './registry.ts';
 
 // The runners of the step types, one import line each (T08ES04, T08ES06 to T08ES08 add theirs).
+import './ai.ts';
 import './approval.ts';
 import './callConnector.ts';
 import './condition.ts';
@@ -80,7 +81,10 @@ export type StepOutcome =
 
 export type StepRunner = (ctx: StepContext) => Promise<StepOutcome>;
 
-/** The step types that change something when they run: they wait while the tenant cannot write. */
+/**
+ * The step types that change or spend something when they run: they wait while the tenant cannot
+ * write (billing `restricted` or `shut`).
+ */
 export const WRITING_STEP_TYPES: ReadonlySet<string> = new Set([
   'createRecord',
   'updateRecord',
@@ -88,4 +92,6 @@ export const WRITING_STEP_TYPES: ReadonlySet<string> = new Set([
   'notify',
   'approval',
   'callConnector',
+  // Spends: a model call, as the knowledge extraction stops spending while the tenant cannot write.
+  'ai',
 ]);

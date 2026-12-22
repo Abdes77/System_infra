@@ -114,7 +114,7 @@ describe('the expansion of tag rules in loadAccess', () => {
     expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 2 });
   });
 
-  it('a preview never reuses a published entry, and a new version computes again', async () => {
+  it('a preview reuses the published entry whatever its draft says, and a new version computes again', async () => {
     expect(await hiddenOf(a, U1)).toEqual([SALARY]);
     // A draft that moves the tag from the salary to the note.
     const draft = await getDraft(a.db);
@@ -125,18 +125,17 @@ describe('the expansion of tag rules in loadAccess', () => {
     const ops = moved.map((o) => ({ op: 'update', id: o.id, body: o.body })) as DraftOp[];
     const after = await applyDraftOps(a.db, userActor, { expectedRev: draft.rev, ops });
     const preview: PreviewOptions = { stack: 'full', readOnly: true };
-    expect(await hiddenOf(a, U1, preview)).toEqual([NOTE]);
-    expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 0 });
-    // Each preview is a stack of its own; the published entry stays as it was.
-    expect(await hiddenOf(a, U1, preview)).toEqual([NOTE]);
+    // configuration.md §8.3: the policy of a preview is the published one, tags included.
+    expect(await hiddenOf(a, U1, preview)).toEqual([SALARY]);
+    expect(await hiddenOf(a, U1, preview)).toEqual([SALARY]);
     expect(await hiddenOf(a, U1)).toEqual([SALARY]);
-    expect(roleExpansionStats()).toEqual({ expanded: 3, hits: 1 });
+    expect(roleExpansionStats()).toEqual({ expanded: 1, hits: 3 });
 
     await publish(a.db, userActor, { baseVersion: after.baseVersion, expectedRev: after.rev });
     expect(await hiddenOf(a, U1)).toEqual([NOTE]);
-    expect(roleExpansionStats()).toEqual({ expanded: 4, hits: 1 });
+    expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 3 });
     expect(await hiddenOf(a, U1)).toEqual([NOTE]);
-    expect(roleExpansionStats()).toEqual({ expanded: 4, hits: 2 });
+    expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 4 });
   });
 
   it('keeps at most 500 role sets per stack, the least recently used going first', async () => {

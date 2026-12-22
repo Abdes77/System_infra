@@ -17,6 +17,8 @@ import {
 } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { createRecordStore, type RecordTypeDef } from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { publishCheck } from '../../src/procedures/builder.ts';
@@ -116,6 +118,17 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
       );
       const body = (await res.json()) as { json?: unknown };
       return { status: res.status, data: (body.json ?? {}) as Res['data'] };
+    };
+    /** A record of a type only a draft has, as a live preview of `who` once left one. */
+    const leaveRecord = async (who: Member, typeId: string): Promise<void> => {
+      const type = { id: typeId, key: 'x_left', storage: 'json', fields: [] } as RecordTypeDef;
+      const store = createRecordStore({
+        db: t().ws.db,
+        schema: { types: [type] },
+        policy: systemPolicy(),
+        actor: { userId: who.userId, staffId: null, requestId: 'publish-delegation-left' },
+      });
+      await store.create(typeId, { values: {} });
     };
     const publishAs = async (who: Who) => {
       const d = await draft(who);
@@ -252,8 +265,9 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
       await published(() => publishAs(t().builder));
     });
 
-    // Second review: a holder of `config.publish` may write records of a type that only the draft has
-    // (a preview with live actions, configuration.md §8.3), and discarding the draft keeps them.
+    // Second review: records of a type no version ever held may exist all the same. A preview with
+    // live actions wrote them until configuration.md §8.3 gave previews the published record types;
+    // now it cannot, so the records such a preview left are made here through the store.
     it("a new type with another person's records is judged as any other; the publisher's own trial is not in the way", async () => {
       const allow = { allow: true };
       const all = { read: allow, create: allow, update: allow, delete: allow };
@@ -277,7 +291,8 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
         },
       ]);
       const made = await previewLive(t().owner, 'records.create', { typeId, values: {} });
-      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      expect(made.status, JSON.stringify(made.data)).toBe(404);
+      await leaveRecord(t().owner, typeId);
       await discard();
 
       const reader = newId();
@@ -302,8 +317,7 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
           body: { ...builderBody, rules: { ...builderBody.rules, [own]: all } },
         },
       ]);
-      const trial = await previewLive(t().builder, 'records.create', { typeId: own, values: {} });
-      expect(trial.status, JSON.stringify(trial.data)).toBe(200);
+      await leaveRecord(t().builder, own);
       await published(() => publishAs(t().builder));
     });
 

@@ -21,7 +21,7 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 2400,
-      "minPassed": 184
+      "minPassed": 190
     },
     {
       "id": "test:a11y",
@@ -34,7 +34,7 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 240
+      "timeout": 60
     },
     {
       "id": "test:split",
@@ -151,6 +151,13 @@
       "step": "T11BS05",
       "timeout": 130,
       "kpi": "KF1"
+    },
+    {
+      "id": "kpi:rollout",
+      "command": "pnpm kpi:rollout --gate",
+      "step": "T11ES05b",
+      "timeout": 180,
+      "kpi": "KF3"
     },
     {
       "id": "kpi:device",
@@ -551,13 +558,19 @@
       "id": "portal:signin",
       "command": "pnpm test packages/server/test/portal/signin.test.ts",
       "step": "T20AS09",
-      "timeout": 60
+      "timeout": 40
     },
     {
       "id": "portal:containment",
       "command": "pnpm test packages/server/test/portal/containment.test.ts",
       "step": "T20AS10",
-      "timeout": 60
+      "timeout": 40
+    },
+    {
+      "id": "portal:domains",
+      "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
+      "step": "T20ES03b",
+      "timeout": 40
     },
     {
       "id": "kpi:ai",

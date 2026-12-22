@@ -9,7 +9,9 @@
 import {
   buildAccessPolicy,
   EXPORT_ACTION,
+  GRANT_KEYS,
   grantsOf,
+  intersectPolicies,
   namedRule,
   type PolicyUser,
   type RoleDef,
@@ -18,6 +20,7 @@ import {
   usesRoleVars,
 } from '@erp/permissions';
 import {
+  type AccessPolicy,
   type AccessRule,
   effectivePolicy,
   type FormulaPlace,
@@ -29,6 +32,7 @@ import {
 import type {
   BlockNode,
   ConfigInput,
+  EffectiveConfig,
   FieldBody,
   LiveObject,
   ResolvedAccess,
@@ -339,18 +343,160 @@ function resolveViews(
   return kept;
 }
 
+/**
+ * §5.8: the record types of `effective` as `built` gives them; `roles` are the roles `built` was
+ * made of; `schemaOf` gives the schema of `effective` when the caller has made it. The policy is made effective (permissions.md §3.10) when the stack has formulas: a
+ * computed field over a hidden input is hidden, every computed field read-only, and a number
+ * pattern over a hidden field hides its number field. Without formulas it is the same.
+ */
+function resolveTypes(
+  effective: EffectiveConfig,
+  built: AccessPolicy,
+  roles: readonly RoleDef[],
+  schemaOf: () => SchemaView = () => toSchemaView(effective),
+): ResolvedRecordType[] {
+  const { objects } = effective;
+  const schema = hasFormulas(objects) ? schemaOf() : undefined;
+  const policy = schema === undefined ? built : effectivePolicy(built, schema);
+  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
+  const fields = ofKind(objects, 'field');
+  const recordTypes: ResolvedRecordType[] = [];
+  for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
+    const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
+    if (typePolicy === undefined) continue;
+    if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
+    const readsHidden: ReadsHidden | undefined =
+      hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
+    recordTypes.push(
+      resolveType(
+        type,
+        typePolicy,
+        fields,
+        personalActions(roles, type.id),
+        personalExport(roles, type.id),
+        readsHidden,
+      ),
+    );
+  }
+  return recordTypes;
+}
+
+/** The published side of a preview (§8.3): what the user may do, whatever the draft says. */
+export interface LiveSide {
+  /** The published stack. */
+  effective: EffectiveConfig;
+  /** The published roles the user holds. */
+  held: readonly RoleDef[];
+  /** A preview as roles: those of them that are published; absent for the user's own preview. */
+  viewed?: readonly RoleDef[] | undefined;
+}
+
+/**
+ * §8.3: a field only the draft has, as a preview draws it: what its label, its place and its
+ * (empty) widget need, read-only and marked. Nothing that computes, numbers, requires or defaults
+ * a value: the record store does not know the field, so it never has one.
+ */
+function unpublishedField(field: ResolvedField): ResolvedField {
+  const { id, key, typeId, type, name, order, options, targetTypeId } = field;
+  return {
+    typeId,
+    type,
+    name,
+    order,
+    ...(options === undefined ? {} : { options }),
+    ...(targetTypeId === undefined ? {} : { targetTypeId }),
+    id,
+    key,
+    readonly: true,
+    unpublished: true,
+  };
+}
+
+/**
+ * §8.3: the record types a preview draws: `recordTypes`, the published ones, each with the fields
+ * only the draft has that the draft's own rules show to the drawn roles. An id the published
+ * stack has in any place (hidden, of another type, no field at all) is not added, so a published
+ * field keeps its published answer. Nor is one with the key of a published field of the type that
+ * is not among these fields: a hidden field made again under another id stays hidden.
+ */
+function withDraftFields(
+  recordTypes: readonly ResolvedRecordType[],
+  published: EffectiveConfig,
+  draft: EffectiveConfig,
+  drawnRoles: readonly RoleDef[],
+  user: PolicyUser,
+): ResolvedRecordType[] {
+  const known = new Set(published.objects.map((o) => o.id));
+  const policy = buildAccessPolicy(drawnRoles, { id: user.id });
+  const drawn = new Map(resolveTypes(draft, policy, drawnRoles).map((t) => [t.id, t.fields]));
+  const publishedFields = ofKind(published.objects, 'field');
+  return recordTypes.map((type) => {
+    const shown = new Set(type.fields.map((f) => f.id));
+    const hiddenKeys = new Set(
+      publishedFields
+        .filter((f) => f.body.typeId === type.id && !shown.has(f.id))
+        .map((f) => f.key),
+    );
+    const added = (drawn.get(type.id) ?? []).filter(
+      (f) => !known.has(f.id) && !hiddenKeys.has(f.key),
+    );
+    if (added.length === 0) return type;
+    const fields = [...type.fields, ...added.map(unpublishedField)];
+    fields.sort((a, b) => a.order - b.order || byCodeUnit(a.id, b.id));
+    return { ...type, fields };
+  });
+}
+
 /** configuration.md §5: what one user sees. */
 export function resolveConfig(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
 ): ResolvedConfig {
+  return resolve(input, roles, user).config;
+}
+
+/** What `resolvePreview` gives. */
+export interface ResolvedPreview {
+  /** The configuration the request works with: it names nothing the record store does not know. */
+  config: ResolvedConfig;
+  /**
+   * What the preview draws, the answer of `config.resolved`: `config` with the fields only the
+   * draft has (`ResolvedField.unpublished`) and the views that name them.
+   */
+  drawn: ResolvedConfig;
+}
+
+/**
+ * configuration.md §8.3: `resolveConfig` of the stack a preview draws, with the record types, the
+ * roles and the grants of the published stack, within the user's own published rights (and, in a
+ * preview as roles, within those of these roles as published). So the browser is told of no type,
+ * field or action the record store of the preview refuses for want of a published right, and a
+ * view that names such a type or field is not given (§5.11). `drawn` has the fields only the
+ * draft has as well, marked, for the browser to draw empty.
+ */
+export function resolvePreview(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  live: LiveSide,
+): ResolvedPreview {
+  return resolve(input, roles, user, live);
+}
+
+function resolve(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  live?: LiveSide,
+): ResolvedPreview {
   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
   const effective = effectiveConfig(input);
   const { objects } = effective;
 
   // The schema of this stack, made once: the tag rules of the held roles are expanded with it
   // (design part 12, 2.12), and the policy is made effective on it when the stack has formulas.
+  // The roles of a preview's published side (`live`) come expanded with the published schema.
   let schemaView: SchemaView | undefined;
   const schemaOf = (): SchemaView => {
     schemaView ??= toSchemaView(effective);
@@ -361,16 +507,18 @@ export function resolveConfig(
   const heldRoles = user.id === null ? [] : rolesOf(effective, roles, schemaOf);
   const heldRoleIds = heldRoles.map((r) => r.id);
   const held = new Set(heldRoleIds);
+  // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
+  const data: LiveSide = live ?? { effective, held: heldRoles };
   // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
   // user's attributes; a rule that uses them is opaque (§5.8).
-  // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
-  // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
-  // field hides its number field. Without formulas it is the same.
-  const built = buildAccessPolicy(heldRoles, { id: user.id });
-  const schema = hasFormulas(objects) ? schemaOf() : undefined;
-  const policy = schema === undefined ? built : effectivePolicy(built, schema);
-  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
-  const grants = grantsOf(heldRoles);
+  let policy = buildAccessPolicy(data.held, { id: user.id });
+  let grants = grantsOf(data.held);
+  if (data.viewed !== undefined) {
+    policy = intersectPolicies(policy, buildAccessPolicy(data.viewed, { id: user.id }));
+    const theirs = grantsOf(data.viewed);
+    grants = { ...grants };
+    for (const key of GRANT_KEYS) grants[key] = grants[key] && theirs[key];
+  }
 
   // §5.4, §5.6
   const features = new Set(input.features);
@@ -395,25 +543,12 @@ export function resolveConfig(
   const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
 
   // §5.8
-  const fields = ofKind(objects, 'field');
-  const recordTypes: ResolvedRecordType[] = [];
-  for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
-    const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
-    if (typePolicy === undefined) continue;
-    if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
-    const readsHidden: ReadsHidden | undefined =
-      hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
-    recordTypes.push(
-      resolveType(
-        type,
-        typePolicy,
-        fields,
-        personalActions(heldRoles, type.id),
-        personalExport(heldRoles, type.id),
-        readsHidden,
-      ),
-    );
-  }
+  const recordTypes = resolveTypes(
+    data.effective,
+    policy,
+    [...data.held, ...(data.viewed ?? [])],
+    live === undefined ? schemaOf : undefined,
+  );
 
   // §5.9
   const resolvedPages: ResolvedPage[] = pages.map(({ page: p, root }) => ({
@@ -424,23 +559,31 @@ export function resolveConfig(
     vars: p.body.vars,
     root,
   }));
-  const resolvedRoles: ResolvedRole[] = ofKind(objects, 'role')
+  const resolvedRoles: ResolvedRole[] = ofKind(data.effective.objects, 'role')
     .sort(byKeyThenId)
     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
 
   // §5.11
-  const views = features.has(VIEWS_FEATURE)
-    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
-    : [];
-
+  const withTypes = (types: ResolvedRecordType[]): ResolvedConfig => {
+    const views = features.has(VIEWS_FEATURE)
+      ? resolveViews(ofKind(objects, 'view'), types, held)
+      : [];
+    return {
+      recordTypes: types,
+      navigation,
+      pages: resolvedPages,
+      roles: resolvedRoles,
+      heldRoleIds,
+      grants,
+      ...(homePageId === undefined ? {} : { homePageId }),
+      ...(views.length === 0 ? {} : { views }),
+    };
+  };
+  const config = withTypes(recordTypes);
+  if (live === undefined) return { config, drawn: config };
+  // §8.3
   return {
-    recordTypes,
-    navigation,
-    pages: resolvedPages,
-    roles: resolvedRoles,
-    heldRoleIds,
-    grants,
-    ...(homePageId === undefined ? {} : { homePageId }),
-    ...(views.length === 0 ? {} : { views }),
+    config,
+    drawn: withTypes(withDraftFields(recordTypes, live.effective, effective, heldRoles, user)),
   };
 }
