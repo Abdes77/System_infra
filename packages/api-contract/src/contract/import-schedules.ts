@@ -8,6 +8,7 @@
 import { DATA_SOURCE_PATH_MAX, type JsonObject } from '@erp/config';
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
+import { importStatusSchema } from './records.ts';
 
 const manage = {
   feature: 'imports.scheduled',
@@ -21,6 +22,12 @@ export const IMPORT_MAPPING_MAX = 100;
 export const IMPORT_INPUT_MAX_BYTES = 16_384;
 /** The most rows `importSchedules.preview` answers. */
 export const IMPORT_PREVIEW_ROWS = 20;
+/** The most runs `importSchedules.list` gives of each schedule, the newest. */
+export const IMPORT_RUNS_LISTED = 5;
+/** The most characters of a schedule's name. */
+const NAME_MAX = 100;
+/** Longer than every name of a time zone. */
+const TIME_ZONE_MAX = 64;
 
 /** A lower-case UUID, as `newId()` makes them. */
 const idSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -112,6 +119,70 @@ export const importDefinitionSchema = z.strictObject({
 });
 export type ImportDefinition = z.infer<typeof importDefinitionSchema>;
 
+/**
+ * A scheduled import as a person writes it. `schedule` is a workflow's schedule trigger without its
+ * `kind`; whether it is a sound one is `invalid_schedule`.
+ */
+export const importScheduleDefinitionSchema = importDefinitionSchema.extend({
+  name: z
+    .string()
+    .max(NAME_MAX)
+    .refine((name) => name.trim() !== '' && storable(name)),
+  schedule: z.strictObject({
+    every: z.enum(['hour', 'day', 'week', 'month']),
+    minute: z.number(),
+    hour: z.number().optional(),
+    /** 1 Monday to 7 Sunday. */
+    weekday: z.literal([1, 2, 3, 4, 5, 6, 7]).optional(),
+    monthDay: z.number().optional(),
+    timeZone: z.string().max(TIME_ZONE_MAX),
+  }),
+});
+export type ImportScheduleDefinition = z.infer<typeof importScheduleDefinitionSchema>;
+
+export const importScheduleStatusSchema = z.enum(['active', 'paused']);
+
+/** One import a schedule started. Its row errors quote cells: `records.importStatus`, the owner's. */
+export const importRunSchema = z.object({
+  importId: z.string(),
+  status: importStatusSchema,
+  rows: z.number().int(),
+  created: z.number().int(),
+  updated: z.number().int(),
+  failed: z.number().int(),
+  createdAt: z.string(),
+  finishedAt: z.string().nullable(),
+});
+
+export const importScheduleSchema = z.object({
+  ...importScheduleDefinitionSchema.shape,
+  id: z.string(),
+  version: z.number().int(),
+  status: importScheduleStatusSchema,
+  /** Whose rights the imports write with. */
+  ownerUserId: z.string(),
+  /** Null while paused. */
+  nextAt: z.string().nullable(),
+  lastFiredAt: z.string().nullable(),
+  /** Why the last firing started no import; null when it started one. */
+  lastCode: z.string().nullable(),
+  /** The newest first, at most `IMPORT_RUNS_LISTED`. */
+  runs: z.array(importRunSchema),
+});
+export type ImportScheduleItem = z.infer<typeof importScheduleSchema>;
+
+export const importScheduleStateSchema = z.object({
+  id: z.string(),
+  version: z.number().int(),
+  status: importScheduleStatusSchema,
+  nextAt: z.string().nullable(),
+});
+export type ImportScheduleState = z.infer<typeof importScheduleStateSchema>;
+
+const byId = z.strictObject({ id: idSchema });
+const atVersion = z.strictObject({ id: idSchema, expectedVersion: z.number().int() });
+const done = z.object({ ok: z.literal(true) });
+
 export const importPreviewSchema = z.object({
   /** The columns of `rows`, in the order of the definition's `mapping`. */
   columns: z.array(z.object({ fieldId: z.string(), part: z.literal('currency').optional() })),
@@ -121,7 +192,52 @@ export const importPreviewSchema = z.object({
   truncated: z.boolean(),
 });
 
+/**
+ * A schedule writes as its owner. Whoever creates, updates or resumes one becomes its owner, and the
+ * definition is judged with their rights, so nobody decides what is written in another's name. A
+ * support session may do none of these three nor `runNow`, and in a builder preview everything but
+ * `list` is refused (`FORBIDDEN`). An unknown id is `NOT_FOUND`.
+ */
 export const importSchedules = {
+  /** The workspace's schedules, the oldest first, with their newest runs. */
+  list: procedure({ ...manage, effect: 'read' }).output(
+    z.object({ items: z.array(importScheduleSchema) }),
+  ),
+  /**
+   * Adds an active schedule with the id the client made (`newId()`). `VALIDATION`: the codes of
+   * `preview` before its call, `invalid_schedule` at `schedule`, and `limit_reached` at `id` when
+   * the workspace has as many as `imports.schedules` allows, paused ones counted. `CONFLICT`:
+   * `id_taken`; `connection` when the connection changed meanwhile.
+   */
+  create: procedure({ ...manage, effect: 'change' })
+    .input(importScheduleDefinitionSchema.extend({ id: idSchema }))
+    .output(importScheduleStateSchema),
+  /**
+   * Replaces the whole definition; a paused schedule stays paused. Codes as `create`, and
+   * `CONFLICT` `version` for a stale `expectedVersion`.
+   */
+  update: procedure({ ...manage, effect: 'change' })
+    .input(importScheduleDefinitionSchema.extend(atVersion.shape))
+    .output(importScheduleStateSchema),
+  /** Stops the firings; a paused schedule stays as it is. */
+  pause: procedure({ ...manage, effect: 'change' })
+    .input(byId)
+    .output(importScheduleStateSchema),
+  /** Starts the firings again; judges the stored definition anew, with the codes of `update`. */
+  resume: procedure({ ...manage, effect: 'change' })
+    .input(atVersion)
+    .output(importScheduleStateSchema),
+  /** Removes the schedule; its imports and what they wrote stay. */
+  remove: procedure({ ...manage, effect: 'change' })
+    .input(byId)
+    .output(done),
+  /**
+   * Fires an active schedule once now, as its owner; its next firing stays. `VALIDATION` at `id`:
+   * `paused`, `rate_limited` (more than 6 in an hour).
+   */
+  runNow: procedure({ ...manage, effect: 'change' })
+    .input(byId)
+    .output(done),
   /**
    * Calls the operation once and answers its first rows as the import would read them; nothing is
    * written. `VALIDATION` codes of the definition, before any call: at `feature` `feature_off`

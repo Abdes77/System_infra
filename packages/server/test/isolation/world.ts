@@ -52,7 +52,7 @@ import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
-import { createConnection } from '../../src/connectors/index.ts';
+import { connectionPin, createConnection, readConnection } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
@@ -1166,6 +1166,26 @@ async function buildTenant(
       },
     },
   ]);
+  // A paused scheduled import of the owner (T09FS07b) over the connection above.
+  const importScheduleId = newId();
+  const outside = await readConnection(db, connection.id);
+  if (!outside) throw new Error('world: the connection is gone');
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'import_schedules',
+      values: {
+        id: importScheduleId,
+        name: `${sentinel} schedule`,
+        connection_id: connection.id,
+        connection_pin: connectionPin(outside),
+        rows: { format: 'json', pointer: '/items' },
+        mapping: [{ from: '/name', fieldId: shared.nameFieldId }],
+        type_id: shared.sharedTypeId,
+        owner_user_id: user(ownerEmail),
+        status: 'paused',
+      },
+    },
+  ]);
   // Offline use allowed for every member (part 21) and one active device of the owner, its label
   // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
   const offlineDeviceId = newId();
@@ -1232,6 +1252,8 @@ async function buildTenant(
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
     dataSourceId: own.dataSourceId,
+    importScheduleId,
+    importScheduleVersion: 1,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
     inboxLeadId: inbox.leadId,
@@ -1316,6 +1338,7 @@ async function buildTenant(
       ids.connectionId,
       ids.oauthConnectionId,
       ids.dataSourceId,
+      ids.importScheduleId,
       ids.inboxChannelId,
       ids.inboxLeadId,
       ids.inboxConversationId,
@@ -1535,8 +1558,8 @@ async function seedInbox(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the inbox conversation, the schedule settings, the org unit, the
- * group and the legal entity.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the scheduled import,
+ * the org unit, the group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -1571,6 +1594,10 @@ export async function refresh(t: Tenant): Promise<void> {
       'select version from tenant.knowledge_items where id = $1::uuid',
       [t.ids.knowledgeItemId],
     );
+    const importSchedules = await c.query(
+      'select version from tenant.import_schedules where id = $1::uuid',
+      [t.ids.importScheduleId],
+    );
     await c.query('commit');
     if (!rows[0]) return [];
     return [
@@ -1581,6 +1608,7 @@ export async function refresh(t: Tenant): Promise<void> {
         scheduleVersion: schedule[0]?.version,
         knowledgeSourceVersion: knowledgeSources[0]?.version,
         knowledgeItemVersion: knowledgeItems[0]?.version,
+        importScheduleVersion: importSchedules[0]?.version,
       },
     ];
   });
@@ -1595,6 +1623,7 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
+  t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

@@ -82,6 +82,13 @@ export interface TenantIds {
    * `connectionId` (`x_<subdomain>`), and its name and path carry the sentinel (`dataSources.rows`).
    */
   dataSourceId: string;
+  /**
+   * A paused scheduled import of the owner (`importSchedules.*`), over `connectionId` into
+   * `sharedTypeId`; its name carries the sentinel.
+   */
+  importScheduleId: string;
+  /** Read again before every call: the `version` of `importScheduleId`. */
+  importScheduleVersion: number;
   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */
