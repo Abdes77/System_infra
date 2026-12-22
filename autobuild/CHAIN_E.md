@@ -111,6 +111,12 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   the lines stand alone, at the end of what is there, and whoever merges second takes `main` in
   and keeps both. Other tracks of part 41 that must register something at start-up follow the
   same pattern and say so in their "ready" message.
+- 22 December 2026: `pnpm verify` was red on `main` (nine tests of
+  `packages/server/test/limits/import-start.test.ts`; a fresh database's test plan lacks
+  `records.csv`), which stops every build step of every track. The fix of chain B's pull request
+  103 (commit `511d6c20`, five test files that grant the feature themselves) was taken into the
+  chain session's branch unchanged, without its line in `docs/DECISIONS.md`; the tracks merge that
+  branch. When pull request 103 is in `main` the same lines meet and merge cleanly.
 
 ## Where chain E is
 
