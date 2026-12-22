@@ -4,7 +4,16 @@
   "started_at": "2026-12-21T22:48:25Z",
   "runner": "01Mqro95kbJptQ4J21buPhWv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPKS03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2f3ee090eefce28f9a4ee7bfe2ed91e89c5c9785",
+    "issued": false,
+    "issued_at": "2026-12-22T07:52:32Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPKS01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TIMPKS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPKS04": {
       "status": "todo",
