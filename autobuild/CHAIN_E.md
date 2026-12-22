@@ -238,6 +238,15 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   wants: TADP (policies), TADA (planner), TADX (text tests).** The board refuses their claim;
   their specs are not written before he has. Chain B, as keeper, lands the lane: pull request
   115 first, then 116 and 117. `autobuild/PAUSE_BRIEF_E.md` stays as the record of the pause.
+- 22 December 2026, 19:34 UTC: orders 9 to 11 read. All eight building tracks are running
+  again (each merged `main` `6befe96f` and went on from its `PAUSE:` commit). Standing rules
+  of order 10, kept by chain E from now on: the owner speaks only in his coordinating
+  conversation on the first account, and an order "via owner" on the board is his own word; the
+  chain session's hourly check-in is never switched off, a pause is a hold on the board; every
+  new order is passed to the running track sessions within the hour (done for orders 10 and 11
+  at 19:36 UTC); what only the owner can do or answer goes on the board as
+  `order "NEEDS THE OWNER: ..." --chain e --scope owner`, rarely, and is never asked in a
+  conversation. Order 11 concerns the first account only.
 
 ## Where chain E is
 
