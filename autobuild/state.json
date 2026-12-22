@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPFBS01",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "af5d81b5956addc53aa1e72e4bd66a6dc05e2053",
-    "issued": true,
-    "issued_at": "2026-12-22T02:54:24Z"
+    "issued": false,
+    "issued_at": "2026-12-22T02:54:24Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPFBS01": {
