@@ -37,8 +37,9 @@ import { availableParallelism } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** The commit the track is built on: nothing of `@erp/ads` is in it. */
-const START = 'f087b06e';
+/** What the track is built on: the chain session's branch with `main`, merged into ours by 703e00eb.
+ *  Nothing of `@erp/ads` is in it. */
+const START = '23b327381';
 const root = resolve(new URL('../..', import.meta.url).pathname);
 const pkg = process.env.TADK_PKG ?? join(root, 'packages', 'ads');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -121,7 +122,8 @@ function declarations() {
       const doc = i > 0 && lines[i - 1].startsWith('/**') ? lines[i - 1] : '';
       const body = [lines[i]];
       while (i + 1 < lines.length && lines[i + 1] !== '' && !/^(export |\/\*\*)/.test(lines[i + 1])) body.push(lines[++i]);
-      out.push({ kind: m[1], name: m[2], doc, body: body.join('\n') });
+      // Design 14.5 writes `Platform` in LiveObject; the kernel's name for that type is AdsPlatform (14.4).
+      out.push({ kind: m[1], name: m[2], doc, body: body.join('\n').replace(/\bplatform: Platform;/, 'platform: AdsPlatform;') });
     }
   }
   return out;
@@ -153,9 +155,9 @@ function checkSignatures() {
 const GROWS = [
   ['TADKS01', []], ['TADKS02', ['CAPABILITIES']], ['TADKS03', ['checkPlan', 'planHash']], ['TADKS04', []],
   ['TADKS05', ['changeKey', 'objectMarker', 'parseLanding', 'landingUrl']], ['TADKS06', ['planChanges']],
-  ['TADKS07', ['planVersionProblems']], ['TADKS08', []], ['TADKS09', []], ['TADKS09B', []], ['TADKS10', ['itemAfter']],
+  ['TADKS07', ['planVersionProblems']], ['TADKS07A', []], ['TADKS08', []], ['TADKS09', []], ['TADKS09B', []], ['TADKS10', ['itemAfter']],
   ['TADKS11', ['worstCase']], ['TADKS12', ['guardChanges']], ['TADKS13', ['watchSpend']],
-  ['TADKS14', ['largestDaily', 'largestBudget', 'fundedUntil']],
+  ['TADKS14', ['largestDaily', 'largestBudget', 'largestMovableDaily', 'fundedUntil']],
 ];
 async function checkExports() {
   const at = GROWS.findIndex(([id]) => id === baseId(rest[0] ?? ''));
@@ -280,7 +282,11 @@ const SPOT = {
     eq([off.status, off.since, off.edits], ['paused', null, []], 'itemAfter: a status change does not move since');
     const move = { kind: 'set_end_day', objectId: 'c', fromDay: '2027-02-10', toDay: '2027-02-08' };
     const near = m.itemAfter(it, move, at('2027-01-10T12:00:00Z'));
-    eq([near.endDay, near.since, near.edits], ['2027-02-08', { day: '2027-01-10', previousMaxMinor: 1000 }, []], 'itemAfter: a moved end day starts the month anew at Google');
+    eq([near.endDay, near.since, near.edits], ['2027-02-08', { day: '2027-01-10', previousMaxMinor: 1000, endDayMoved: true }, []], 'itemAfter: a moved end day starts the month anew at Google');
+    const cutAfter = (t) => m.itemAfter(near, { kind: 'set_budget', objectId: 'c', fromMinor: 1000, toMinor: 950 }, at(t)).since;
+    eq(cutAfter('2027-01-12T12:00:00Z'), { day: '2027-01-12', previousMaxMinor: 1000 }, 'itemAfter: a budget change after a moved end day takes endDayMoved away');
+    // Cut and end day on one day: the highest budget of the day stays in previousMaxMinor.
+    eq(m.itemAfter(cut, move, at('2027-01-10T14:00:00Z')).since, { day: '2027-01-10', previousMaxMinor: 1000, endDayMoved: true }, 'itemAfter: an end day moved on the day of a cut');
     eq(m.itemAfter(it, move, { ...at('2027-01-10T12:00:00Z'), platform: 'microsoft' }).since, null, 'itemAfter: not at Microsoft');
     // Meta, 30 minutes of effect. Within a week x = 1,000: 1000 + ceil(2000 * 1000 / 1750) = 2143. From
     // Saturday 16 to Sunday 17 a whole week is left, so x = 0.
@@ -288,7 +294,7 @@ const SPOT = {
     eq(m.itemAfter(it, raise, { ...at('2027-01-12T23:50:00Z'), platform: 'meta' }).since, { day: '2027-01-13', previousMaxMinor: 2143 }, 'itemAfter: Meta, over midnight within a week');
     eq(m.itemAfter(it, raise, { ...at('2027-01-16T23:50:00Z'), platform: 'meta' }).since, { day: '2027-01-17', previousMaxMinor: 1000 }, 'itemAfter: Meta, over midnight into a new week');
   },
-  /** E1 to E9 of Q41.115. Google and Microsoft settle after 24 h: `now` is noon of the day the table
+  /** E1 to E12 of Q41.115. Google and Microsoft settle after 24 h: `now` is noon of the day the table
    *  names. Meta and LinkedIn settle after 48 h, so the table's last settled day is only settled at
    *  noon of the next day (autobuild/steps/TADKS09.md, "Settled by the plan"). */
   spend(m) {
@@ -300,9 +306,14 @@ const SPOT = {
       E5: [20, [...row(1, 19, 1000), ...row(20, 20, 1200)], row(1, 18, 1000), { dailyMinor: 1200, since: { day: jan(20), previousMaxMinor: 1000 } }, [36400, 36480, 36400, 33600, 37100, 35700, 37400, 36900, 48800, 67200]],
       E6: [20, row(1, 20, 1000), row(1, 18, 1000), { status: 'paused' }, [22000, 0, 22000, 0, 21500, 0, 21500, 0, 22000, 0]],
       E7: [20, row(1, 20, 1000), row(1, 18, 500), { since: { day: jan(20), previousMaxMinor: 0 } }, [35000, 30400, 35000, 28000, 26500, 29750, 26750, 30750, 35000, 56000]],
-      // E2 and E3 with the end day moved today: Google starts the month anew (5d), Microsoft does not.
-      E8: [13, row(1, 13, 1000), row(1, 11, 1000), { since: { day: jan(13), previousMaxMinor: 1000 } }, [46000, 30400]],
-      E9: [10, row(1, 10, 1000), row(1, 8, 2000), { since: { day: jan(10), previousMaxMinor: 1000 } }, [51000, 30400]],
+      // E2 and E3 with the end day moved today: Google starts the month anew (5c).
+      E8: [13, row(1, 13, 1000), row(1, 11, 1000), { since: { day: jan(13), previousMaxMinor: 1000, endDayMoved: true } }, [34000, 30400]],
+      E9: [10, row(1, 10, 1000), row(1, 8, 2000), { since: { day: jan(10), previousMaxMinor: 1000, endDayMoved: true } }, [42000, 30400]],
+      E10: [1, row(1, 1, 1000), [], { since: { day: jan(1), previousMaxMinor: 1000, endDayMoved: true } }, [33000, 30400]],
+      // The budget was cut after the move: the member is gone. E12 and the last: without it 5d, as before.
+      E11: [16, row(1, 16, 1000), row(1, 14, 1000), { dailyMinor: 900, since: { day: jan(16), previousMaxMinor: 1000 } }, [32400, 27360]],
+      E12: [16, row(1, 16, 1000), row(1, 14, 1000), { since: { day: jan(16), previousMaxMinor: 1000 } }, [48000, 30400]],
+      'E8 without endDayMoved': [13, row(1, 13, 1000), row(1, 11, 1000), { since: { day: jan(13), previousMaxMinor: 1000 } }, [46000, 30400]],
     };
     for (const [name, [today, days, spend, item, want]] of Object.entries(E)) {
       // Meta stands twice: without an end day (a connected account) and with one.
@@ -337,8 +348,8 @@ const SPOT = {
     const e8 = { now: `${jan(13)}T12:00:00Z`, days: row(1, 13, 1000), spend: row(1, 11, 1000) };
     for (const toDay of ['2027-02-08', '2027-02-12']) {
       const move = change({ kind: 'set_end_day', objectId: 'c', fromDay: '2027-02-10', toDay }, { kind: 'runner', day: jan(13) }, 'k4');
-      eq(ask(one({ ...e8, limit: 45999 }), [move]), [['refused', ['month_cap']]], `E8: the end day to ${toDay} is refused at 45,999`);
-      eq(ask(one({ ...e8, limit: 46000 }), [move]), [['allowed', []]], `E8: the end day to ${toDay} is allowed at 46,000`);
+      eq(ask(one({ ...e8, limit: 33999 }), [move]), [['refused', ['month_cap']]], `E8: the end day to ${toDay} is refused at 33,999`);
+      eq(ask(one({ ...e8, limit: 34000 }), [move]), [['allowed', []]], `E8: the end day to ${toDay} is allowed at 34,000`);
     }
   },
   watch(m) {
@@ -356,6 +367,9 @@ const SPOT = {
       });
     }
     eq(m.largestDaily({ platform: 'google', limitMinor: 100, spentThisMonthMinor: 200, startDay: '2027-01-01' }), 0, 'largestDaily with nothing left');
+    const plan = (platform, moveBy) => m.largestMovableDaily({ platform, limitMinor: 60000, spentThisMonthMinor: 0, startDay: '2027-01-01', moveBy });
+    for (const [moveBy, b] of [[1, 1818], [2, 1764], [3, 1714], [5, 1621], [10, 1428], [15, 1276], [28, 1224], [0, 0], [29, 0], [1.5, 0]]) eq(plan('google', moveBy), b, `largestMovableDaily google, moveBy ${moveBy}`);
+    ['meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'].forEach((platform, i) => { eq(plan(platform, 3), want['2027-01-01'][i + 1], `largestMovableDaily ${platform}`); });
   },
 };
 async function checkSpot() {
@@ -368,8 +382,8 @@ async function checkSpot() {
 const PLATFORMS = Object.keys(CAPS);
 const RULE6 = ['no_limit', 'no_rate', 'below_minimum', 'unknown_budget', 'no_end_day', 'no_figures', 'month_cap', 'next_month_cap', 'total_cap', 'next_total_cap', 'funds'];
 const KINDS = {
-  spend: { min: 80, tags: ['settled-edge', 'open-past', 'end-day', 'end-day-past', 'week-edge', 'week-cut', 'week-before-from', 'linkedin-no-end', 'linkedin-end', 'month-edge', 'month-before-from', 'month-since-later', 'month-full', 'month-since', 'month-since-zero', 'month-since-equal', 'month-amazon', 'negative-part', 'lifetime', 'lifetime-only', 'unknown', 'no-end-managed', 'no-end-connected', 'flight-status', 'flight-end-day', 'flight-budget-week', 'flight-budget-month', 'flight-crosses-month', 'flight-create', 'february', 'day-23h', 'day-25h', 'late-change-day', 'late-change-month', 'uncertain-two-days', 'figures-null', 'figures-late', 'figures-complete', 'costless', 'malformed', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'meta-no-end-day', 'meta-end-day', 'meta-since', 'meta-since-zero', 'meta-since-equal', 'tiktok-since', 'linkedin-since', 'week-since-later', 'week-since-other-month', 'two-budgets-no-since', 'google-end-day', 'flight-end-day-google'] },
-  item: { min: 15, tags: ['same-day', 'crosses-midnight', 'crosses-month', 'two-days', 'status', 'end-day', 'edits-trimmed', 'paused-item', 'other-action', 'google-end-day', 'end-day-elsewhere', 'crosses-week'] },
+  spend: { min: 80, tags: ['settled-edge', 'open-past', 'end-day', 'end-day-past', 'week-edge', 'week-cut', 'week-before-from', 'linkedin-no-end', 'linkedin-end', 'month-edge', 'month-before-from', 'month-since-later', 'month-full', 'month-since', 'month-since-zero', 'month-since-equal', 'month-amazon', 'negative-part', 'lifetime', 'lifetime-only', 'unknown', 'no-end-managed', 'no-end-connected', 'flight-status', 'flight-end-day', 'flight-budget-week', 'flight-budget-month', 'flight-crosses-month', 'flight-create', 'february', 'day-23h', 'day-25h', 'late-change-day', 'late-change-month', 'uncertain-two-days', 'figures-null', 'figures-late', 'figures-complete', 'costless', 'malformed', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'end-day-moved-nearer', 'end-day-moved-later', 'end-day-moved-on-the-1st', 'budget-after-moved-end-day', 'moved-without-member', 'meta-no-end-day', 'meta-end-day', 'meta-since', 'meta-since-zero', 'meta-since-equal', 'tiktok-since', 'linkedin-since', 'week-since-later', 'week-since-other-month', 'two-budgets-no-since', 'google-end-day', 'flight-end-day-google'] },
+  item: { min: 15, tags: ['same-day', 'crosses-midnight', 'crosses-month', 'two-days', 'status', 'end-day', 'edits-trimmed', 'paused-item', 'other-action', 'google-end-day', 'end-day-elsewhere', 'crosses-week', 'budget-after-moved-end-day', 'end-day-on-the-day-of-a-cut'] },
   guard: { min: 70, tags: ['raise-status', 'raise-costless', 'raise-budget', 'raise-budget-cost', 'raise-budget-unknown', 'raise-end-day', 'end-day-nearer-google', 'end-day-from-null', 'cut-meta-week', 'never-raising', 'limit-equal', 'limit-plus-one', 'two-raises', 'cut-makes-no-room', 'create-and-start', 'start-of-create-in-flight', 'refund', 'pause-broken-data', 'approved'] },
   watch: { min: 40, tags: ['ok', 'near', 'limit', 'total', 'funds', 'blind', 'malformed', 'nothing-active', 'unknown-budget', 'lifetime', 'midnight', 'month-end', 'funds-other-month', 'interval-180', 'interval-60', 'interval-15', 'missing-rate', 'null-limit', 'in-flight', 'effect-60'] },
 };
@@ -448,7 +462,7 @@ async function checkRun() {
 // ---------- mending ----------
 const OWN = {
   TADKS02: ['capabilities'], TADKS03: ['plan', 'hash'], TADKS04: ['plan-rules', 'plan', 'convert'], TADKS05: ['change', 'landing'], TADKS06: ['diff'],
-  TADKS07: ['diff'], TADKS08: ['calendar'], TADKS10: ['spend', 'item'], TADKS11: ['funds', 'spend'], TADKS12: ['guard'], TADKS13: ['watch'], TADKS14: ['budget'],
+  TADKS07: ['diff'], TADKS07A: ['change', 'guard', 'diff'], TADKS08: ['calendar'], TADKS10: ['spend', 'item'], TADKS11: ['funds', 'spend'], TADKS12: ['guard'], TADKS13: ['watch'], TADKS14: ['budget'],
 };
 const changedNow = (dir) => [...git('diff', '--name-only', 'HEAD', '--', dir).split('\n'), ...git('ls-files', '--others', '--exclude-standard', '--', dir).split('\n')].filter(Boolean);
 function checkMended() {
@@ -528,6 +542,11 @@ function checkTime() {
     else ok((a.duration ?? 0) <= 1500, `${a.fullName}: ${Math.round(a.duration)} ms alone; at most 1,500, because the full verify runs it beside everything else with a 5 s limit`);
   }
   ok(all.length > 0, 'no tests ran');
+  // fast-check 5 answers with a promise: a property nobody waits for fails under no test's name.
+  for (const f of tree(join(pkg, 'test')).filter((x) => x.endsWith('.ts'))) {
+    const text = readFileSync(f, 'utf8');
+    for (const m of text.matchAll(/(?<!await |return |=> )\bfc\.assert\(/g)) bad.push(`${basename(f)}:${text.slice(0, m.index).split('\n').length}: fc.assert without await or return`);
+  }
   // From the first test file's start to the last one's end: the package's tests without vitest's own set-up.
   const s = files.length ? (Math.max(...files.map((f) => f.endTime)) - Math.min(...files.map((f) => f.startTime))) / 1000 : 0;
   ok(s <= limit, `the package's tests took ${s.toFixed(1)} s; at most ${limit} s at this step`);
@@ -709,14 +728,14 @@ function checkDocs() {
   }
   const section = (rel, heading) => { const t = readRoot(rel); const i = t.indexOf(`\n${heading}\n`); if (i < 0) { bad.push(`${rel} lacks "${heading}"`); return ''; } const e = t.indexOf('\n## ', i + 2); return t.slice(i, e < 0 ? undefined : e); };
   const arch = section('docs/ARCHITECTURE.md', '## The kernel of advertising (track TADK)');
-  for (const w of ['guardChanges', 'watchSpend', 'worstCase', 'itemAfter', 'largestBudget', 'planVersionProblems', '@erp/ads/simulate', 'KAD1']) ok(arch.includes(w), `the ARCHITECTURE section lacks ${w}`);
+  for (const w of ['guardChanges', 'watchSpend', 'worstCase', 'itemAfter', 'largestBudget', 'largestMovableDaily', 'planVersionProblems', '@erp/ads/simulate', 'KAD1']) ok(arch.includes(w), `the ARCHITECTURE section lacks ${w}`);
   ok(/^ads +-> .*money/m.test(readRoot('docs/ARCHITECTURE.md')) && readRoot('docs/ARCHITECTURE.md').includes('`packages/ads`'), 'ARCHITECTURE section 2 lacks the line and bullet of packages/ads');
   section('docs/HOWTO.md', "## Change a platform's spending rule");
   section('docs/HOWTO.md', '## Read a failing KAD1 history');
   const dec = section('docs/DECISIONS.md', '## Final build, track TADK');
   for (const n of [1, 2, 3, 4, 5, 6]) ok(new RegExp(`^- TADKS19 \\(spec decision ${n}\\): `, 'm').test(dec), `DECISIONS lacks "- TADKS19 (spec decision ${n}): "`);
   const rep = section('docs/BUILD_REPORT.md', '## Final build, track TADK');
-  for (const w of ['KAD1', 'K6', 'Not verified', 'planted', 'TADKS09B', 'TADKS16B', 'TADKS17B']) ok(rep.includes(w), `the BUILD_REPORT section lacks ${w}`);
+  for (const w of ['KAD1', 'K6', 'Not verified', 'planted', 'TADKS07A', 'TADKS09B', 'TADKS16B', 'TADKS17B']) ok(rep.includes(w), `the BUILD_REPORT section lacks ${w}`);
   ok(/\*\*TADK-1\*\*/.test(readRoot('docs/HUMAN_TODO.md')), 'HUMAN_TODO lacks **TADK-1**');
   finish('documents ok');
 }

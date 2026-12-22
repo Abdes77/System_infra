@@ -78,8 +78,8 @@ In brackets the part's requirement (design section 1) each one serves.
   `plan-rules.ts`, `capabilities.ts`, `change.ts`, `diff.ts`, `calendar.ts`, `spend.ts`, `item.ts`,
   `funds.ts`, `guard.ts`, `watch.ts`, `budget.ts`, `landing.ts`, `simulate/`. The index exports
   every name of design 14.4 and 14.5 (without those of `simulate`) and the additions
-  `planVersionProblems` (Q41.108), `itemAfter` (Q41.112) and `largestBudget` (Q41.124), nothing
-  else; a test lists them.
+  `planVersionProblems` (Q41.108), `itemAfter` (Q41.112), `largestBudget` and `largestMovableDaily`
+  (Q41.124), nothing else; a test lists them.
 - **Q41.102 Types** (Q41.7). Every type of design 14.4 and 14.5 word for word, comments included.
 - **Q41.103 `CAPABILITIES`** (Q41.5, Q41.17). The table of design 14.4 exactly, deep-frozen, and the
   values the design leaves out:
@@ -173,6 +173,11 @@ In brackets the part's requirement (design section 1) each one serves.
   - `set_budget` when the live daily budget is a number and differs. On a platform with `budgetOn:
     'ad_group'` it is read from the campaign's one ad group, but **`objectId` of `set_budget`,
     `set_end_day` and a campaign's `set_status` is always the campaign's id** (Q41.110).
+  - **[contract, 22 December 2026]** `LiveObject` has `platform`. Every change of an object that exists
+    carries the object's own platform. An active campaign of ours of this plan whose account the new
+    version no longer names is paused like any other that left the plan (`plan_pause`); nothing is only
+    named that could be paused. `account_unknown` comes from here only for an object whose platform is
+    none of the six.
   - A live object that is `removed` while the plan has it: `gone_at_platform` (warning); it and what
     is under it are left alone. Another `platform`, `kind` or `accountId` under one key:
     `changed_in_place` (error), the same.
@@ -227,7 +232,9 @@ range.
   - `since` is the last change that starts the platform's allowance anew, as `itemAfter` writes it: a
     change of the **daily budget** on every platform, and at Google also a change of the **end day**,
     nearer or later **[corrected: G1]**. A status change does not move it (a caller that writes one
-    anyway falls under Q41.111, 5d).
+    anyway falls under Q41.111, 5d). `endDayMoved: true` says that the last such change moved the end day
+    and left the budget as it was **[contract, 22 December 2026]**. `itemAfter` is the only writer of
+    `since` and of this member; an item without it is judged as if there were no such member.
   - `since` must not be set to null while the week or the month it lies in is not over: a week can
     begin in the month before **[corrected: W]**. `itemAfter` never does it.
   - `figuresReadAt` later than `now` counts as `now`; null: no day is settled.
@@ -263,17 +270,19 @@ range.
        when `b` is null.
      - b. `since` null or in an earlier month: `K(M) × max(b, highest B in M) − 1,000 × S(settled
        days of M)`.
-     - c. `since.day = c` in `M`, `p = previousMaxMinor` neither 0 nor `b`, Google or Microsoft: the
+     - c. `since.day = c` in `M`, `p = previousMaxMinor` not 0, and `p` is not `b` or `endDayMoved` is
+       true, Google or Microsoft: the
        open days before `c` count `f × ΣB` alone; the days from `c` on count at most `f × p + 1,000
        × left(c) × b − 1,000 × S(settled days from c on)`.
-     - d. The same with `p` 0 or equal to `b`: `max(K(M), 1,000 × days of M) × b` in place of `1,000
+     - d. The same with `p` 0, or with `p` equal to `b` and no `endDayMoved` (at Microsoft the member never
+       counts): `max(K(M), 1,000 × days of M) × b` in place of `1,000
        × left(c) × b`. **[stricter]**
      - e. `since.day` in `M` at Amazon: none (no published rule for a changed budget).
        **[stricter]**
 
      A second part below 0 counts as 0. At Google 5c and 5d hold for a moved end day too: `p` is then
-     equal to `b`, `since` cannot tell it from a status change, and 5d counts more than the page allows
-     (decision 27) **[corrected: G1]**. What a change starts anew on which platform, what Meta adds with an
+     mostly equal to `b`, and `endDayMoved` tells it from a status change (decision 27) **[corrected:
+     G1]**. Without the member 5d counts, which is more. What a change starts anew on which platform, what Meta adds with an
      end day, and which platform loses the week's cap with one (LinkedIn) are private constants of
      `spend.ts`, each with its source page.
   6. Lifetime budget: when `lifetimeLeftMinor` is a number, the open part of every range is at most
@@ -301,7 +310,10 @@ range.
   / f) }`, where `p` is the highest old budget in force on `t1` before the change, `b′` the new budget and
   `x` the milli-days the uncertainty may add: 0 when `t0 = t1`; `1,000 × (t1 − t0)` within one period; else
   what the whole period has over the rest of it: month `max(0, K(month of t1) − 1,000 × left(t1))`, week
-  `7,000 − 1,000 × week(t1)` **[corrected: M1]**. A change of the end day adds nothing to `edits`. Other
+  `7,000 − 1,000 × week(t1)` **[corrected: M1]**. `p` is at least the row of `t1` and, when the present
+  `since` lies on `t1` already, its `previousMaxMinor`. A moved end day at Google adds `endDayMoved: true`;
+  a budget change writes a `since` without it, also after a moved end day in the same month, so that 5d
+  counts whenever `p` is 0 or equals `b`. A change of the end day adds nothing to `edits`. Other
   actions return the item unchanged.
 - **Q41.113 Changes in flight** (Q41.6). For each item with changes in flight two states are
   computed, and the higher cost counts for each range; the order of `inFlight` does not matter:
@@ -346,8 +358,13 @@ range.
   | E5: 1,000 a day read to 18, raised to 1,200 today, 20 | 36,400; 36,480 | 36,400; 33,600 | 37,100; 35,700 | 37,400; 36,900 | 48,800; 67,200 |
   | E6: 1,000 a day read to 18, paused today, 20 | 22,000; 0 | 22,000; 0 | 21,500; 0 | 21,500; 0 | 22,000; 0 |
   | E7: 500 a day read to 18, budget in force all month, `since` 20 January with `p` 0, today 20 | 35,000; 30,400 | 35,000; 28,000 | 26,500; 29,750 | 26,750; 30,750 | 35,000; 56,000 |
-  | E8: E2, then the **end day moved** (nearer or later) today, 13 | **46,000**; 30,400 | 31,000; 28,000 | as E2 | as E2 | as E2 |
-  | E9: E3, then the end day moved today, 10 | **51,000**; 30,400 | 31,000; 28,000 | as E3 | as E3 | as E3 |
+  | E8: E2, then the **end day moved** (nearer or later) today, 13, `endDayMoved` | **34,000**; 30,400 | 31,000; 28,000 | as E2 | as E2 | as E2 |
+  | E9: E3, then the end day moved today, 10, `endDayMoved` | **42,000**; 30,400 | 31,000; 28,000 | as E3 | as E3 | as E3 |
+
+  More at Google, `b` 1,000, with an end day: **E10**, active since 1 January, nothing read, the end day moved
+  on 1 January: 33,000; 30,400. **E11**, E8 and then the budget cut to 900 on the 16th, 1,000 a day read to
+  the 14th (`p` 1,000, the member is gone): 32,400; 27,360. **E12**, the state of E11 with `b` still 1,000 and no
+  `endDayMoved`: 48,000; 30,400 (5d, as before). E8 without the member: 46,000.
 
   **[corrected: M1, M2, G1, 22 December 2026.]** Meta's E4: 16,000 read, 1,750 for the 9th (its week lies
   before `since`, 4a), then 1,750 + 7 × 950 + 237.5, twice 6,650 and 1,662.5 for the 31st.
@@ -495,9 +512,21 @@ range.
   (nothing else running, `now` at noon of `startDay`, funds large).
 
   Addition, for policies, the runner and case E4: `largestBudget(input: Omit<GuardInput, 'changes' |
-  'approved'>, accountId: string, objectId: string): number`, the largest daily budget the item can
-  be given now for which rule 6 finds none of the four caps and not `funds`; 0 when there is none.
-  Found by halving; a test compares it with trying every value for small limits.
+  'approved'>, accountId: string, objectId: string, endDay?: string): number`, the largest daily budget
+  the item can be given now for which rule 6 finds none of the four caps and not `funds`; 0 when there is
+  none. With `endDay`: for which the end day can also be moved to that day on the same day, both changes
+  applied with `itemAfter`. Found by halving; a test compares it with trying every value for small limits.
+
+  Addition (chain session, 22 December 2026): a campaign at Google with the budget `largestDaily` cannot
+  have its end day moved, because a move starts the month anew (Q41.111, 5c). The comments on
+  `largestDaily` and `largestBudget` say so. `largestMovableDaily(input: { platform: AdsPlatform;
+  limitMinor: number; spentThisMonthMinor: number; startDay: string; moveBy: number }): number` is the
+  budget to plan with: the largest whole `b` that is at most `largestDaily` and whose end day can be moved
+  on each of the days 1 to `moveBy` of any later month, **whatever the campaign spent before in that
+  month**. By Q41.111: a month of 31 days, on the earlier days `f × b` a day until `K(M) × b` is spent, the
+  move at noon of the day, the figures read then. `moveBy` that is not a whole number from 1 to 28: 0. On
+  a platform where a moved end day starts nothing anew it is `largestDaily`. For Google, `limitMinor` 60,000,
+  nothing spent, from 2027-01-01: `moveBy` 1: 1,818; 2: 1,764; 3: 1,714; 5: 1,621; 10: 1,428; 15: 1,276; 28: 1,224.
 - **Q41.125 `fundedUntil`** (Q41.6). For `D` from the earliest `today` of the managed accounts to 35
   days later: the funds needed when every managed item that is or may be active, and whose end day
   is not already past, ends on `D`. The answer is the last `D` whose need is at most
@@ -736,12 +765,14 @@ more may be spent than this spec said. Each correction is stricter; the marks st
 27. **G1, Google: a changed end day starts the month anew**, also with an unchanged budget, nearer or later.
     `https://support.google.com/google-ads/answer/10487143`, read 22 December 2026: "changing your campaign
     end date is considered a budget change (for computing the maximum amount you'll pay within a calendar
-    month)". `since` then has `p = b`, which reads like a status change, so 5d counts a full month on top of
-    what was spent: safe, but more than the page allows (E8: 46,000, by the page 34,000). Chosen because the
-    contract has no mark for it; the chain session decides about more.
-28. A campaign at Google whose budget is `largestDaily` cannot have its end day moved on most days: the guard
-    refuses, rightly. The caller leaves room and moves it on the first day of a month
-    (`docs/DECISIONS.md`, TADK plan, 22 December 2026).
+    month)". The chain session gave `since` the member `endDayMoved` for it (design section 11, point 21), so
+    5c counts what the page allows: E8 34,000. An item without the member falls under 5d: 46,000.
+28. A campaign at Google whose budget is `largestDaily` cannot have its end day moved: the guard refuses,
+    rightly, on every day of a month of 30 or 31 days. The caller plans with `largestMovableDaily` and moves
+    end days on the first days of a month; with `moveBy` 3 that is 87 % of `largestDaily`. With 35 days ahead
+    the first days of the next month always come in time.
+29. An account that a new plan version no longer names: its campaigns are paused by `planChanges` itself
+    (design section 11, point 22).
 
 ## Screens for later
 

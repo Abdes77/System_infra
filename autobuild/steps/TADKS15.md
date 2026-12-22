@@ -9,7 +9,7 @@ written from the vendors' rules and not from the guard's code.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 84 to 110 (the vendors' pages), 511 to 540 (Q41.126)
+- autobuild/SPEC.md lines 84 to 110 (the vendors' pages), 540 to 569 (Q41.126)
 - docs/design/part-41.md lines 175 to 194 (the table) and 2058 to 2074 (`SimPlatform`)
 - the pages named in `CAPABILITIES[...].sources` (WebFetch), at least those of Google, Meta, Microsoft
   and LinkedIn
@@ -60,7 +60,8 @@ platform is unclear, let the platform spend **more**.
   account's zone, a lost create sent again making two objects, figures that arrive late
 - cases in which the greedy platform spends **more** than the old rules allowed, worked out from the pages:
   Meta after a cut and after a raise on a Wednesday, a full Meta week with an end day (7.25 ×), TikTok on
-  every day after a change, Google after an end day moved nearer and later with the budget unchanged;
+  every day after a change, Google after an end day moved nearer and later with the budget unchanged, on the 1st and inside a month,
+  and a budget change after it in the same month;
   and Microsoft, where a moved end day changes nothing
 - a case each for a person's campaign and for `dayRuleOnly`
 - same seed and same calls give the same bytes; asking twice changes nothing

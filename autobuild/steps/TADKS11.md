@@ -9,7 +9,7 @@ rounded up.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 212 to 355 (above all Q41.111, 6 to 8, and Q41.114) and 359 to 366 (Q41.116)
+- autobuild/SPEC.md lines 217 to 372 (above all Q41.111, 6 to 8, and Q41.114) and 376 to 383 (Q41.116)
 - docs/design/part-41.md lines 158 to 220 and 1939 to 2006
 - packages/ads/src/spend.ts, src/item.ts, src/convert.ts, src/calendar.ts, src/guard.ts,
   test/run/spend.ts

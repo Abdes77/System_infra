@@ -9,8 +9,8 @@ included. This is the figure every later decision rests on.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 212 to 320 (Q41.110 to Q41.113) and 652 to 686
-- the marks **[corrected: ...]** there and decisions 23 to 28 of the spec (lines 720 to 747)
+- autobuild/SPEC.md lines 217 to 332 (Q41.110 to Q41.113) and 681 to 715
+- the marks **[corrected: ...]** there and decisions 23 to 29 of the spec (lines 749 to 778)
 - docs/design/part-41.md lines 175 to 220 (the spec is stricter; see below)
 - packages/ads/src/calendar.ts, src/capabilities.ts, src/guard.ts, test/run/spend.ts
 
@@ -29,7 +29,12 @@ worth more than one.
 
 ## Interfaces
 
-- `itemAfter(item, action, at)` with the signature of Q41.112, exported by `src/index.ts`.
+- `itemAfter(item, action, at)` with the signature of Q41.112, exported by `src/index.ts`. It is the only
+  writer of `since`: `endDayMoved: true` for a `set_end_day` at Google and nowhere else; a budget change
+  writes `since` without the member. `previousMaxMinor` never falls on one day: it is at least the row of
+  that day and what `since` already holds for it.
+- With `endDayMoved` 5c counts although `p` equals `b`; with `p` 0, or at Microsoft, it changes nothing. An item
+  without the member costs what it cost before the member existed.
 - `src/spend.ts`, internal: the cost of one item over the ranges `this` and `next`, its settled and open
   parts apart (TADKS11 adds the range `end` and lifetime budgets there; TADKS13 needs `B(d)`), and one
   function `accountRange(input, account, range): bigint | null` that adds the items of an account with
@@ -57,6 +62,8 @@ worth more than one.
 - a test shows the jump the spec wants (Q41.111, 5c and 5d): Google, 1,000 a day read to the 18th, `since`
   20 January with `p` 1,000: a budget of 999 costs 33,988, of 1,000 costs 44,000, of 1,001 costs 34,012.
   Do not smooth it; TADKS14 has to live with it. The same jump stands at Meta (4c, 4d)
+- the cost with `endDayMoved` is never higher than without it and never lower than 5c; a budget change after
+  a moved end day falls back to 5d whenever `p` is 0 or equals the new budget
 - tests of their own: `itemAfter` with an end day at Google and at the other five; over midnight into a new
   week; a week that began in the month before `since`'s month and one after it
 - `node autobuild/steps/tadk-checks.mjs kept spend item guard watch` and

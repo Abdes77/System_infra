@@ -3,13 +3,13 @@
 ## Outcome
 
 The planner and the runner can ask for the largest daily budget that fits (`largestDaily` for a new
-campaign, `largestBudget` for a running one) and for the last day the money pays for (`fundedUntil`),
+campaign, `largestMovableDaily` for a new one whose end day will be moved, `largestBudget` for a running one) and for the last day the money pays for (`fundedUntil`),
 and the guard agrees to the unit.
 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 482 to 509 (Q41.124, Q41.125) and 422 to 435 (case E4)
+- autobuild/SPEC.md lines 499 to 538 (Q41.124, Q41.125) and 439 to 452 (case E4)
 - docs/design/part-41.md lines 256 to 264 and 2002 to 2006
 - packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/item.ts; the lines `Provides:` of
   autobuild/reports/TADKS11.md and TADKS12.md
@@ -26,12 +26,17 @@ and the guard agrees to the unit.
 
 ## Interfaces
 
-- `largestDaily`, `fundedUntil`: signatures of design 14.5. `largestBudget(input, accountId, objectId)`:
-  signature of Q41.124.
+- `largestDaily`, `fundedUntil`: signatures of design 14.5. `largestBudget(input, accountId, objectId,
+  endDay?)` and `largestMovableDaily({ platform, limitMinor, spentThisMonthMinor, startDay, moveBy })`:
+  signatures and meaning of Q41.124.
+- **Honest comments.** On `largestDaily`: at Google the end day of a campaign with this budget cannot be moved;
+  to plan one that runs on, ask `largestMovableDaily`. On `largestBudget`: without `endDay` the same holds; with
+  it, both changes fit when they are made on one day. On `largestMovableDaily`: what `moveBy` promises, and
+  that total and funds are not looked at.
 - `largestDaily` is for an item with an end day: Meta 1,751 and 1,951, not 1,804 and 2,016.
 - `fundedUntil` at Google counts what moving the end day itself costs (`itemAfter`), or the guard would refuse
   the day it gives; the need can fall when `D` is the present end day, so look from the latest day down.
-- All three ask the functions of TADKS10 to TADKS12. No second formula. If halving needs the cost to
+- All four ask the functions of TADKS10 to TADKS12. No second formula. If halving needs the cost to
   grow with the budget and somewhere it does not (a changed budget starts a new allowance), prove the
   answer is still the largest that fits, or search so that it is; a budget too high is the mistake
   that costs money, so in doubt the lower one.
@@ -39,7 +44,7 @@ and the guard agrees to the unit.
 ## Done when
 
 - `node autobuild/steps/tadk-checks.mjs spot budget`,
-  `... signatures largestDaily fundedUntil` and `... exports TADKS14` pass
+  `... signatures largestDaily fundedUntil`, `... kept spend item guard watch` and `... exports TADKS14` pass
 - property over at least 1,000 generated limits, days and platforms: the guard allows a start with
   `largestDaily` and refuses it with one minor unit more (limits large enough for the smallest budget)
 - `largestBudget` equals the result of trying every value for limits up to 300 minor units, on at least
@@ -49,19 +54,24 @@ and the guard agrees to the unit.
   nothing else applies: such small budgets are `below_minimum` in `USD`, so those cases use an account
   and a total in another currency. Keep the states small (one or two accounts) and split them over
   several tests: that is some 60,000 guard answers
-- `test/hard-limit.test.ts` of TADKS13 also covers `largestDaily`, `largestBudget` and `fundedUntil`, and
+- `test/hard-limit.test.ts` of TADKS13 also covers `largestDaily`, `largestMovableDaily`, `largestBudget` and `fundedUntil`, and
   `node autobuild/steps/tadk-checks.mjs hardlimit` passes
 - the report has the line `Plan changes needed: ` (this step closes the money half: which later brief no
   longer fits the code, or `none`)
-- the guard finds no `funds` for a `set_end_day` to the day `fundedUntil` gives, at Google too
+- `largestMovableDaily`: the numbers of Q41.124; property over at least 500 generated limits, months and
+  spending patterns at Google: with its budget the guard finds no cap for the end day moved on any of the days
+  1 to `moveBy`, and with one unit more it finds one for the greediest pattern; at the other platforms it
+  equals `largestDaily`
+- `largestBudget` with `endDay`: after a change to it, applied, the guard allows the move to `endDay` on the
+  same day as far as caps and funds go
 - `fundedUntil`: the need on its day is covered and on no later one; each null of Q41.125 has a case;
-  no answer is later than 35 days; several accounts in different zones
-- `... kept spend item guard watch` pass
+  no answer is later than 35 days; several accounts in different zones; and the guard finds no `funds` for a
+  `set_end_day` to that day, at Google too
 - `pnpm test packages/ads/`, typecheck, lint and check pass; the report lines of TADK-common.md
 
 ## Out of scope
 
 - Deciding when to change a budget (tracks TADS, TADP).
 
-**Fable owed**: independent review of the three functions (money), above all the search in
+**Fable owed**: independent review of the four functions (money), above all the search in
 `largestBudget`.

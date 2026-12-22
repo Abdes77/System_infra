@@ -8,7 +8,7 @@ TADKS13 are judged by answers their builders did not choose.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 220 to 355, 357 to 444 (Q41.116 to Q41.122), 448 to 481 (Q41.123)
+- autobuild/SPEC.md lines 225 to 372, 374 to 461 (Q41.116 to Q41.122), 465 to 498 (Q41.123)
 - docs/design/part-41.md lines 1939 to 2042
 - packages/ads/test/reference/spend.ts, test/run/spend.ts, src/change.ts, src/capabilities.ts
 
@@ -26,7 +26,8 @@ TADKS13 are judged by answers their builders did not choose.
 
 - Keep `days` and `spend` as short as each case allows.
 - Among the cases: at Google an end day moved nearer and one moved later, each refused and, one unit of
-  limit more, allowed (E8: 46,000); the same change at Microsoft, not raising when nearer; a safety
+  limit more, allowed (E8: 34,000), and one on the 1st (E10: 33,000); a budget change after a moved end
+  day in one list and in flight; the same change at Microsoft, not raising when nearer; a safety
   `set_end_day` at Google that costs more (`not_lowering`); a small cut at Meta that costs more than the
   week before it; a second change of one item after an end day in flight at Google (state B).
 - The same form as TADKS09: `{ name, why, tags, input, expected }`. `guard`: `input` is the full

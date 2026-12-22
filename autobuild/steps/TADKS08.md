@@ -8,7 +8,7 @@ fast enough for 100,000 histories. A day that is one hour wrong moves spending i
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 201 to 210 (Q41.109)
+- autobuild/SPEC.md lines 206 to 215 (Q41.109)
 - packages/print/src/report/range.ts lines 60 to 125 (`startOfDay`, own code to adapt)
 - packages/money/src/fiscal.ts (`localDay`, the reference of the test)
 

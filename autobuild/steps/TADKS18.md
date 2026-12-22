@@ -10,7 +10,7 @@ Design 10.1 asks for exactly this before the track is merged.
 
 - autobuild/steps/TADK-common.md
 - docs/design/part-41.md lines 146 to 340 (section 4), 1939 to 2042
-- autobuild/SPEC.md lines 212 to 509 and 652 to 703; lines 558 to 576 (what must hold)
+- autobuild/SPEC.md lines 217 to 538 and 681 to 732; lines 587 to 605 (what must hold)
 - packages/ads/src/index.ts and the comments of the exported functions
 - the vendors' pages in `CAPABILITIES[...].sources`
 
@@ -37,7 +37,8 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
   design, the spec's rules and the pages, with its own local days, its own conversion and its own constants: each platform
   constant is typed from the vendor's page with the address in a comment, not from `CAPABILITIES`. Of the
   package it imports `src/index.ts` alone (`tadk-checks.mjs proof-imports independent` looks). It calls
-  `guardChanges`, `itemAfter`, `worstCase`, `watchSpend`, `largestDaily`, `largestBudget`, `fundedUntil`
+  `guardChanges`, `itemAfter`, `worstCase`, `watchSpend`, `largestDaily`, `largestBudget`, `largestMovableDaily`,
+  `fundedUntil`
   as a server would. It checks at least: no month over the account limit or the total, managed
   spending never over the funds, each compared with the last allowed raise (Q41.129). To show that it
   can see, it must find a violation when the guard's next-month check and when its changes in flight
@@ -45,7 +46,7 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
   minutes for 20,000 histories. It must hold for any seed; the gate also uses one of its own.
 - Its own table of what starts anew at which change comes from the pages (Google 10487143 for the end day,
   Meta 190490051321426, TikTok's page on daily budgets), not from the spec's marks.
-- Aim where the other generator may be thin: end days moved at Google, budgets changed within a week at Meta
+- Aim where the other generator may be thin: end days moved at Google and then budgets, budgets changed within a week at Meta
   and TikTok, weeks over a month end, budgets changed several times in a day, changes around
   midnight and month ends, two zones, a refund between claim and answer, figures that stop, limits
   that are met exactly, items with lifetime budgets, a cut that costs more (E4).

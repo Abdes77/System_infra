@@ -30,6 +30,7 @@ marked **[stricter]**. Every exported shape of design 14.4 and 14.5 stays word f
 ## Working on this machine
 
 - `pg_ctlcluster 16 main start` first (the checks need the database).
+- `fc.assert` and `fc.check` of fast-check 5 give a promise: always `await` or `return` them. The gate looks.
 - Tests of the package: `pnpm test packages/ads/` (with the slash). They run in happy-dom; a file
   that needs Node has `// @vitest-environment node` as its first line. Test files are type-checked.
 - The three phases: `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.

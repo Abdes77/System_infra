@@ -8,7 +8,7 @@ week and month, with the guard's month rules worthless, the watchdog pauses in t
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 448 to 481 (Q41.123, the last property above all) and 677 to 679
+- autobuild/SPEC.md lines 465 to 498 (Q41.123, the last property above all) and 706 to 708
 - docs/design/part-41.md lines 265 to 286
 - packages/ads/src/watch.ts, src/simulate/world.ts, src/capabilities.ts; the line `Provides: ` of
   autobuild/reports/TADKS15.md
@@ -47,7 +47,7 @@ week and month, with the guard's month rules worthless, the watchdog pauses in t
 - the test can see: with a watchdog that looks half as often as it says, or that takes 0 for
   `effectMinutes`, at least one history passes a limit
 - `node autobuild/steps/tadk-checks.mjs run spend item guard watch`, `... kept spend item guard watch` and
-  `... time 25` pass; typecheck, lint and check pass; the report lines of TADK-common.md
+  `... time 27` pass; typecheck, lint and check pass; the report lines of TADK-common.md
 
 ## Out of scope
 

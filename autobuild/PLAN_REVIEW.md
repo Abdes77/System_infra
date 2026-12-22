@@ -163,7 +163,77 @@ before any money step was built; every rule became stricter; done steps and thei
   week; but `since` lies in a later week, and rule 4a, like 5a for months, gives no cap then.
 - `CAPS` stays: no number of `CAPABILITIES` changed. The line references to `autobuild/SPEC.md` in the briefs were
   moved with the text.
-- Open for the chain session: a moved end day at Google with `p + 1` in `itemAfter` (rule 5c), and the room the
+- (Answered on 22 December 2026, see the next window.) Open for the chain session: a moved end day at Google with `p + 1` in `itemAfter` (rule 5c), and the room the
   server has to leave below `largestDaily` (docs/DECISIONS.md, `TADK plan`). If it says yes: Q41.112, E8 and E9
   (34,000 and 42,000 plus 2 for the extra unit), `SPOT` (`item`, `spend`, `guard`), the briefs of TADKS09 to TADKS12,
   then `seal`; best before TADKS09 is issued.
+
+## Integrate window after TADKS07 (22 December 2026)
+
+The branch holds the chain session's branch and `main` (703e00eb). Two contract changes of design 14.5 came
+with it (section 11, points 21 and 22). The plan has 23 steps now; done steps are untouched.
+
+| What | Where |
+| --- | --- |
+| New step TADKS07A: both type members, the pause of a dropped account, `fc.assert` waited for | before TADKS08; TADKS09 and TADKS16 need it |
+| `endDayMoved`: 5c for a moved end day at Google | Q41.110 to 41.112, E8 to E12 in Q41.115, decision 27; TADKS09, 09B, 10, 12, 15 to 18; `SPOT` |
+| `largestMovableDaily`, `largestBudget` with `endDay`, honest comments | Q41.124, decision 28; TADKS14, 16, 19; exports |
+| What the caller of `planChanges` owes, played by the stand-in | TADKS16, documented by TADKS19 |
+| Seconds of `time`: one to two more per step from TADKS08 on (the plan half takes 6.4 s, 8 planned); 30 at the end stays | `plan.json` |
+
+- `START` is 23b327381, the merged tip of the chain session's branch: it holds `main` and nothing of `@erp/ads`.
+  It is used by `base` only. `kept`, `verified` and `docs` look for the commits of TADKS09, TADKS09B and TADKS18 by
+  their subject, `mended` compares with `HEAD`: a merge changes none of them. If a worktree of the old base stands
+  at `/tmp/tadk-base`, remove it first (`git worktree remove --force /tmp/tadk-base`).
+- Design 14.5 writes `platform: Platform`; no such type is declared there. The kernel uses `AdsPlatform` and the
+  check `types` reads it so. For the chain session: write `AdsPlatform` in the design.
+- The planner worked E8 to E12 and the budgets out with its model of one item; 20,000 histories each against
+  the greedy platform passed the worst case in none (Meta, TikTok, Google with `endDayMoved`, Microsoft).
+
+**Open points of TADKS03 to TADKS07 and their home**
+
+| Point | Home |
+| --- | --- |
+| A plan can have over a million problems | ready message (TADA, staff screens) |
+| Amazon: an ad without `productIds`; an age or gender is accepted | ready message (TADZ). No rule now: Amazon is held and connected only |
+| Google `demand_gen` with negative keywords, unchecked on Google's pages | ready message (TADG2) |
+| Meta: a form and a phone in one ad | ready message (TADF2) |
+| Amounts TikTok cannot state (HUF, IDR, TWD); Meta amounts that round to 0 | ready message (TADT2, TADF2) |
+| Microsoft: over 100 places and excluded places together | ready message (TADB2) |
+| `dates` at the `startDay` of a running campaign; a last day that is over; every saved version | TADKS16, TADKS19, ready message |
+| `still_runs` | TADKS07A |
+| `fc.assert` not waited for | TADKS07A, check in `time` |
+| A new ad group keeps an earlier end day when the runner moves the campaign's | ready message (TADS); safe side |
+| Keywords that differ in capitals only: one is made, one paused | ready message (bindings) |
+| A second campaign with a smaller id and nothing under it | TADKS17, property 7 (Repeat); ready message; no money at risk |
+| New: a nearer end day of a new version costs at Google and can be refused | TADKS16, ready message |
+
+## For the ready message
+
+1. **Exports beside design 14.5:** `itemAfter`, `largestBudget` (with an optional `endDay`), `largestMovableDaily`,
+   `planVersionProblems`. `LiveObject.platform` is `AdsPlatform`.
+2. **TADS, TADA: budgets at Google are planned with `largestMovableDaily`**, not `largestDaily`. With `largestDaily` the
+   guard refuses every later move of the end day in a month of 30 or 31 days, and the campaign ends. With
+   `moveBy: 3` it is 87 % of it and holds whatever was spent; the "89 %" of the design needs even spending.
+   End days are moved on the first days of a month; with 35 days ahead they always come in time. It looks at
+   the account limit only, not at the total or the funds.
+3. **TADS: a running campaign whose move is refused:** `largestBudget` with that `endDay`, then the cut and the
+   move on the same local day, the move after the cut is confirmed.
+4. **TADS: `since` is written by `itemAfter` alone**, kept with `endDayMoved` (a column for it), and never set to null
+   before its week and its month are over.
+5. **`planChanges` pauses the campaigns of a dropped account itself.** `account_unknown` comes from it only for a
+   row whose platform is none of the six: then the caller stops the object by hand and tells staff.
+6. **The caller of `planChanges`:** runs `planVersionProblems` against every version saved before; passes over
+   `dates` at the `startDay` of a campaign that already runs; does not send a last day that is over but pauses;
+   at Google a nearer end day can be refused by the guard: then it pauses the campaign on the plan's last day.
+7. **TADS:** a new ad group in a running campaign gets the campaign's present end day; the next move of the end
+   day must reach every ad group. A list of problems can be very long: cut it before showing it or giving it
+   to an AI (TADA).
+8. **Bindings:** TADB2: more than 100 places and excluded places together do not fit one request. TADT2: amounts in
+   HUF, IDR and TWD. TADF2: amounts that round to 0; an ad with a form and a phone. TADG2: negative keywords on
+   Demand Gen. All: two keywords that differ in capitals only.
+9. **TADZ (Amazon):** `checkPlan` accepts an ad without `productIds` and a limit of age or gender; the wire must
+   refuse or the rule be added, else the limit is dropped unseen.
+10. **Meta's figures** of the last 28 days are read again each time (TADKS02).
+11. **Design:** 14.5 should say `AdsPlatform`; the figure "about 89 %" in section 11 point 21 needs its condition.
+12. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.

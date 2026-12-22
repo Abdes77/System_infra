@@ -8,7 +8,7 @@ planted faults show that the checks can see. If a property breaks, the function 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 558 to 601 (Q41.129 to Q41.132), 785 to 787
+- autobuild/SPEC.md lines 587 to 630 (Q41.129 to Q41.132), 816 to 818
 - packages/ads/test/kad1/history.ts, pipeline.ts, pipeline.test.ts; autobuild/reports/TADKS16.md and
   its review
 - packages/ads/src/** where a violation leads you
@@ -40,7 +40,7 @@ planted faults show that the checks can see. If a property breaks, the function 
   `--plant` it does not shrink, stops at the first violation found and exits 0, or exits 1 when there is
   none. The lines carry the counts TADKS17B adds up (its brief, "raw counts").
 - Two more planted faults beside the ten, not counted among them, in a test of their own: the guard's input
-  without the new week at Meta, and without the moved end day at Google; each must give a violation, or
+  without the new week at Meta, and without the moved end day at Google (`since` left as it was); each must give a violation, or
   simulator or generator do not reach the rules of 22 December 2026.
 - `cases/`: each failing history found, by name, with a line on what was wrong. Four files
   `kad1-1.test.ts` to `kad1-4.test.ts` run all of them and 500 generated histories, 125 each, about 20 per
