@@ -85,6 +85,8 @@ function targetOf({ callToAction, finalUrl, leadFormId, phone }: CreateAdInput) 
     };
   }
   const link = webLink(finalUrl);
+  // Meta's limit for a creative; its page names none for the link a video is fetched from.
+  if (link.length > 1_000) throw new TypeError('a link in an ad has at most 1,000 characters');
   if (phone === null) {
     if (button === 'CALL_NOW') throw new TypeError('a button to call needs a phone');
     return { link, type: button, value: { link } };

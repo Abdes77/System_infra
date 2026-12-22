@@ -23,10 +23,10 @@ export function imageHash(hash: unknown): string {
   return hash;
 }
 
-/** A link as it will be sent; Meta takes 1,000 characters at most. */
+/** A link as it will be sent. */
 export function webLink(link: string): string {
-  if (typeof link !== 'string' || !/^https?:\/\/[^\s/]\S*$/.test(link) || link.length > 1_000) {
-    throw new TypeError('a link must be a web address of at most 1,000 characters');
+  if (typeof link !== 'string' || !/^https?:\/\/[^\s/]\S*$/.test(link)) {
+    throw new TypeError('a link must be a web address');
   }
   return link;
 }

@@ -117,6 +117,15 @@ describe('uploadVideo', () => {
     expectSturdy(uploadVideo, input, [{ id: '8001' }, { video_id: '8001', success: true }]);
   });
 
+  it('media: a signed link over 1,000 characters goes out unchanged', () => {
+    // Links that storage signs for a short time are often this long; the limit is the ad's alone.
+    const url = `https://example.com/v.mp4?token=${'a'.repeat(1_500)}`;
+    expect(bodyOf(uploadVideo.build(ctx, { name: 'Spring', url }))).toEqual({
+      file_url: url,
+      name: 'Spring',
+    });
+  });
+
   it('media: a video whose link is no web address throws', () => {
     for (const url of ['', 'spring.mp4', 'ftp://example.com/v.mp4', 'https://a b', undefined]) {
       expect(() => uploadVideo.build(ctx, { name: 'Spring', url: url as string })).toThrow(
