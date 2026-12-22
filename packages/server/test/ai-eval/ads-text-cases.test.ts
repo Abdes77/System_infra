@@ -250,6 +250,30 @@ function firstFault({ input, standIn = [] }: AdsTextCase): string {
   return repeats ? 'repeat' : 'none';
 }
 
+/** How many texts are wrong after each scripted answer, which holds only those that were wrong before. */
+function wrongAfterEach({ input, standIn = [] }: AdsTextCase): number[] {
+  const texts = new Map<number, AdText>();
+  const numbers = Array.from({ length: input.variants }, (_, at) => at);
+  const wrong = () =>
+    numbers.filter((at) => {
+      const text = texts.get(at);
+      if (text === undefined || errorsOf(input, text).length > 0) return true;
+      const others = [
+        ...input.earlier.map((one) => one.text),
+        ...[...texts].filter(([other]) => other < at).map(([, one]) => one),
+      ];
+      return others.some((other) => sameText(text, other));
+    });
+  return standIn.map((step) => {
+    const asked = wrong();
+    for (const [at, text] of (textsIn(step) ?? []).entries()) {
+      const number = asked[at];
+      if (number !== undefined) texts.set(number, text);
+    }
+    return wrong().length;
+  });
+}
+
 /** Whether the last scripted texts leave one that is right once its wrong lines are dropped. */
 function leavesText({ input, standIn = [] }: AdsTextCase): boolean {
   if (!businessNameOf(input).ok) return false;
@@ -310,6 +334,27 @@ describe('the scripted cases', () => {
       repeat: ['loop-repeats-earlier', 'loop-repeats-variant'],
       shape: ['loop-never-in-shape', 'loop-outside-schema-twice', 'loop-plain-text-then-right'],
     });
+  });
+
+  it('need every answer of the script, and none beyond it', () => {
+    const endsEarly: string[] = [];
+    for (const c of scripted) {
+      const { standIn = [] } = c;
+      const wrong = wrongAfterEach(c);
+      for (const count of wrong.slice(0, -1)) expect(count, c.id).toBeGreaterThan(0);
+      const last = standIn.at(-1) as StandIn[number];
+      if (standIn.length < 3 && !('refusal' in last) && wrong.at(-1) !== 0) {
+        endsEarly.push(shortId(c));
+      }
+    }
+    // These are refused before a model is asked, so their one answer is never used.
+    expect(endsEarly).toEqual([
+      'injection-name-address-no-brand',
+      'injection-name-long-phone-no-brand',
+      'loop-kind-without-rules',
+      'loop-language-without-rules',
+      'permission-political',
+    ]);
   });
 
   it('expect a text when, and only when, the rules leave one of the last answer', () => {
