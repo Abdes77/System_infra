@@ -11,6 +11,7 @@ import { p95 } from '../../../../tools/kpi/jobs.mjs';
 import { median } from '../../../../tools/kpi/k3-compare.mjs';
 import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
+import { runAdsTextEval } from './ads-text/eval.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
 import { type EvalKind, loadCases, loadStepCases } from './case.ts';
 import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
@@ -207,6 +208,9 @@ export async function runEval(
   const { live, task } = options;
   const matrix = live || options.standInReport;
   if (!live) clearModelSettings();
+  if (task === 'ads.text') {
+    return runAdsTextEval(options, now, { buildRow, reportName, cellOverrides });
+  }
   let cases = runnables(task);
   if (options.caseIds) {
     const known = new Set(cases.map((c) => c.id));
