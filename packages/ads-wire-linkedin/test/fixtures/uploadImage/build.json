@@ -1,0 +1,28 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/vector-asset-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: `Content-Type`. The page shows only `Authorization` for an image, and a type only for a video.",
+  "ctx": {},
+  "input": {
+    "name": "roof.png",
+    "mime": "image/png",
+    "bytes": {
+      "$base64": "iVBORw0KGgo="
+    },
+    "url": null,
+    "uploadUrl": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example"
+  },
+  "request": {
+    "method": "PUT",
+    "url": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "image/png"
+    },
+    "body": {
+      "$base64": "iVBORw0KGgo="
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

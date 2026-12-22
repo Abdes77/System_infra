@@ -1,0 +1,78 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: `distribution`. No sample of createInline shows it; the schema of the post requires it, and the sample of image ads sends exactly this for a post that is only an ad.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupId": "140000001",
+    "name": "Text 1 [ef56]",
+    "marker": "ef56",
+    "status": "paused",
+    "campaignKind": "feed",
+    "finalUrl": "https://example.com/r?erp=ef56",
+    "businessName": "Example Roofing",
+    "headlines": ["New roof"],
+    "longHeadlines": [],
+    "descriptions": [],
+    "primaryTexts": ["A new roof in a day (free quote)"],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "C4E10AQExampleImage",
+        "ratio": "1.91:1"
+      }
+    ],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/creatives?action=createInline",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "creative": {
+        "inlineContent": {
+          "post": {
+            "adContext": {
+              "dscAdAccount": "urn:li:sponsoredAccount:510000001",
+              "dscStatus": "ACTIVE"
+            },
+            "author": "urn:li:organization:2414183",
+            "commentary": "A new roof in a day \\(free quote\\)",
+            "visibility": "PUBLIC",
+            "distribution": {
+              "feedDistribution": "NONE",
+              "thirdPartyDistributionChannels": []
+            },
+            "lifecycleState": "PUBLISHED",
+            "isReshareDisabledByAuthor": false,
+            "contentCallToActionLabel": "LEARN_MORE",
+            "contentLandingPage": "https://example.com/r?erp=ef56",
+            "content": {
+              "media": {
+                "title": "New roof",
+                "id": "urn:li:image:C4E10AQExampleImage"
+              }
+            }
+          }
+        },
+        "campaign": "urn:li:sponsoredCampaign:140000001",
+        "intendedStatus": "PAUSED",
+        "name": "Text 1 [ef56]"
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

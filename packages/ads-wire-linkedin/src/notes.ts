@@ -16,6 +16,8 @@ const CAMPAIGNS = `${DOC}integrations/ads/account-structure/create-and-manage-ca
 const CAMPAIGN_GROUPS = `${DOC}integrations/ads/account-structure/create-and-manage-campaign-groups${VIEW}`;
 const CREATIVES = `${DOC}integrations/ads/account-structure/create-and-manage-creatives${VIEW}`;
 const TARGETING = `${DOC}integrations/ads/advertising-targeting/ads-targeting${VIEW}`;
+const IMAGES = `${DOC}community-management/shares/images-api${VIEW}`;
+const UPLOADS = `${DOC}community-management/shares/vector-asset-api${VIEW}`;
 const PAGE_ROLES = `${DOC}community-management/organizations/organization-access-control-by-role${VIEW}`;
 
 export const WIRE_NOTES: Record<string, WireNote> = {
@@ -72,5 +74,23 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     read: '2026-12-22',
     confirmed: false,
     note: 'Not confirmed: CAP_COST_AND_MAXIMIZE_LEADS (target_cost with the goal leads) for the objective LEAD_GENERATION; one page lists it, two leave it out. A refusal is a 400 that creates nothing. paused is sent as DRAFT, which cannot spend and is read back as paused: a draft campaign takes only drafts, so active works only once the campaign itself is active. To start: setStatus active for the campaign, then for its ad groups, then for the ads. The end is 00:00 UTC of the day after endDay. LinkedIn may charge up to 150 % of the daily budget on one day. That the whole run costs not more than its days times the budget is promised only under lifetime pacing (pacingStrategy LIFETIME), which is not sent: do not count on it. Ages are widened to the ranges LinkedIn has. A start of today can be refused as DATE_TOO_EARLY, as for createCampaign.',
+  },
+  createAd: {
+    page: CREATIVES,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: no sample of createInline shows distribution (required by the schema of the post; always NONE, so the ad is never a post on the page) or leadgenCallToAction (required for the goal leads). A refusal is a 400 that creates nothing. One image, the first primary text and the first headline are sent; further ones, videos, logos, descriptions, businessName, paths, phone, productIds and requestId are not. The first text is plain: mentions and hashtags are escaped. contact_us, book_now and call_now have no button of their own and are LEARN_MORE.',
+  },
+  startImageUpload: {
+    page: IMAGES,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'The page of the context owns the image, and the image is listed in the media library of the account. The member needs the administrator or sponsored content role on the page. An answer whose address uploadImage would refuse is class unknown.',
+  },
+  uploadImage: {
+    page: UPLOADS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: no page shows Content-Type for an image, and none promises that the path of the address holds the id of the image, so use the id that startImageUpload gave. The token goes to uploadUrl: only an address under https://www.linkedin.com/dms-uploads/ is accepted, and the call must not follow a redirect. url is not used. Errors are read by their status alone. After the answer LinkedIn can still be processing the image.',
   },
 };

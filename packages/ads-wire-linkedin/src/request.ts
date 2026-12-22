@@ -7,7 +7,10 @@ import type { WireRequest } from './wire.ts';
 const ROOT = 'https://api.linkedin.com/rest/';
 const MAX_ADDRESS = 8_000;
 const MAX_QUERY = 4_000;
-const MAX_BODY = 262_144;
+/** The most the gate sends without `maxRequestBytes`. */
+export const MAX_BODY = 262_144;
+/** The credential by its name. The gate puts the token in its place. */
+export const BEARER = 'Bearer {{secret:oauthAccessToken}}';
 
 export interface RestRequest {
   method: 'GET' | 'POST' | 'PUT';
@@ -54,7 +57,7 @@ export function restRequest(r: RestRequest): WireRequest {
     method: r.method,
     url,
     headers: {
-      Authorization: 'Bearer {{secret:oauthAccessToken}}',
+      Authorization: BEARER,
       'LinkedIn-Version': constants.apiVersion,
       'X-Restli-Protocol-Version': '2.0.0',
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),

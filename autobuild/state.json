@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:29:58Z",
   "runner": "01LiNex3cw3y2ucirpZDiMUS",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADLS08",
+    "phase": "review",
+    "attempt": 2,
+    "base": "c6857122c039d750b35554d17c2296747b0c5a45",
+    "issued": false,
+    "issued_at": "2026-12-22T07:47:56Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADLS01": {
       "status": "done",
@@ -80,7 +89,7 @@
     },
     "TADLS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADLS09": {
       "status": "todo",
@@ -131,5 +140,13 @@
     "TADLS15"
   ],
   "watchdog": "trig_01FJNffUcuuYgDmcfdMgdmkJ",
-  "runner_started_at": "2026-12-22T00:30:00Z"
+  "runner_started_at": "2026-12-22T00:30:00Z",
+  "last_failure": {
+    "id": "TADLS08",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/tadl-checks.mjs report TADLS08 'Fixtures first:' 'Fable owed:'\" exited with code 1 (twice in a row). Last output:\ntadl report:\n  the report of TADLS08 has no line \"Fixtures first:\"",
+    "log": "autobuild/logs/TADLS08.build.1.log",
+    "at": "2026-12-22T07:47:56Z"
+  }
 }

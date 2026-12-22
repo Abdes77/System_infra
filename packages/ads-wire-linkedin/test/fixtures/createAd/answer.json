@@ -1,0 +1,47 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "201 and the ID in `x-restli-id`, for example a whole URN. The body repeats the creative and is not read.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupId": "140000001",
+    "name": "Text 1 [ef56]",
+    "marker": "ef56",
+    "status": "paused",
+    "campaignKind": "feed",
+    "finalUrl": "https://example.com/r?erp=ef56",
+    "businessName": "Example Roofing",
+    "headlines": ["New roof"],
+    "longHeadlines": [],
+    "descriptions": [],
+    "primaryTexts": ["A new roof in a day (free quote)"],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "C4E10AQExampleImage",
+        "ratio": "1.91:1"
+      }
+    ],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "x-restli-id": "urn:li:sponsoredCreative:120000001"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "120000001"
+    }
+  }
+}

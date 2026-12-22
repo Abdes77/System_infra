@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/vector-asset-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the body. The page lists 415 UNSUPPORTED_MEDIA_TYPE in a table and shows no body, so only the status is read.",
+  "ctx": {},
+  "input": {
+    "name": "roof.png",
+    "mime": "image/png",
+    "bytes": {
+      "$base64": "iVBORw0KGgo="
+    },
+    "url": null,
+    "uploadUrl": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example"
+  },
+  "response": {
+    "status": 415,
+    "headers": {
+      "content-type": "text/html"
+    },
+    "bodyText": "<html>UNSUPPORTED_MEDIA_TYPE</html>"
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "415",
+      "message": "LinkedIn answered with status 415 and no message",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

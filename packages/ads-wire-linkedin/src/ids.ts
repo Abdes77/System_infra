@@ -1,5 +1,6 @@
 // Ids at our side are bare ('123'); the wire adds and removes the URN prefix (Q41.1007).
 import words from './vendor/words.json' with { type: 'json' };
+import type { WireContext } from './wire.ts';
 
 const DIGITS = /^[0-9]{1,30}$/;
 
@@ -14,6 +15,8 @@ const FORMS = {
   organizationBrand: DIGITS,
   image: /^[A-Za-z0-9_-]{1,100}$/,
   person: /^[A-Za-z0-9_-]{1,64}$/,
+  /** A lead form, as a creative names it. Every other place names it `leadGenForm`. */
+  adForm: DIGITS,
   /** A lead. */
   leadGenFormResponse: /^[A-Za-z0-9-]{1,100}$/,
   /** A conversion rule, the one kind with the prefix `urn:lla:`. */
@@ -35,6 +38,12 @@ export function bareId(kind: UrnKind, id: string): string {
 /** `urn:li:<kind>:<id>`; a conversion rule is `urn:lla:llaPartnerConversion:<id>`. */
 export function urn(kind: UrnKind, id: string): string {
   return prefix(kind) + bareId(kind, id);
+}
+
+/** The page the context speaks for: the author of an ad, the owner of an image. */
+export function identityUrn(ctx: WireContext): string {
+  if (ctx.identityId === null) throw new TypeError('The context names no page to speak for');
+  return urn('organization', ctx.identityId);
 }
 
 function decoded(text: unknown): string | null {

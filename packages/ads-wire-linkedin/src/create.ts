@@ -36,7 +36,7 @@ function runSchedule(
   return { start, end };
 }
 
-function onlyFeed(kind: WireCampaignKind): void {
+export function onlyFeed(kind: WireCampaignKind): void {
   if (kind !== 'feed') throw new TypeError('LinkedIn takes only campaigns of the kind feed');
 }
 

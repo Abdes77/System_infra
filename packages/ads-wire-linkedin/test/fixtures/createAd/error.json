@@ -1,0 +1,56 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the form of the body. The page lists UNSAFE_HREF with 400 in its column of error messages, and shows no body.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupId": "140000001",
+    "name": "Text 1 [ef56]",
+    "marker": "ef56",
+    "status": "paused",
+    "campaignKind": "feed",
+    "finalUrl": "https://example.com/r?erp=ef56",
+    "businessName": "Example Roofing",
+    "headlines": ["New roof"],
+    "longHeadlines": [],
+    "descriptions": [],
+    "primaryTexts": ["A new roof in a day (free quote)"],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "C4E10AQExampleImage",
+        "ratio": "1.91:1"
+      }
+    ],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "UNSAFE_HREF",
+      "status": 400
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "400",
+      "message": "UNSAFE_HREF",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
