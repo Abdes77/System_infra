@@ -5424,6 +5424,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS06: emoji are what Unicode calls so (`Emoji_Presentation`, `Extended_Pictographic`, flags, keycaps, U+FE0F), but the signs ©, ® and ™ alone pass. Chinese, Japanese and Korean punctuation and wide forms count 2 like the letters, a character outside the basic plane counts 2. Why: TikTok names no list; the signs stand in ordinary names, and the longer count is the careful side.
 - TADTS06: the marker must stand in a name as `findByMarker` looks for it, not inside a longer word (`holds` of `src/find.ts`, now exported). Why: a name that only contains its letters could not be found again.
 - TADTS06: a language is read with `Intl.Locale`: Chinese in the traditional script, also by region (`zh-TW`, `zh-HK`), is `zh-Hant`, else `zh`. The upper age 100 means the same as no upper age (`AGE_55_100`), and no lower age means 18.
+- TADTS06 (review): `createCampaign` also answers `unknown` when TikTok returns `current_budget` or `scale_budget_setting`, which it returns only for a budget that raises itself; `null` in a field we did not send is no difference. Why: the page's example leaves `budget_auto_adjust_strategy` out of the answer, and then only these two fields tell it.
 
 ## Final build, track T11E
 

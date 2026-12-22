@@ -350,6 +350,7 @@ describe('the answer', () => {
   it('is success with the id, whatever of the campaign TikTok returns', () => {
     expect(parse(made)).toEqual(success);
     expect(parse({ campaign_id: made.campaign_id })).toEqual(success);
+    expect(parse({ ...made, current_budget: null, scale_budget_setting: null })).toEqual(success);
     expect(parse(`{"code":0,"data":{"campaign_id":${made.campaign_id}}}`)).toEqual(success);
     for (const budget of ['25.5', '25.50', '"25.5"', '"25.50"', '2.55e1']) {
       const text = `{"code":0,"data":{"campaign_id":"${made.campaign_id}","budget":${budget}}}`;
@@ -368,6 +369,18 @@ describe('the answer', () => {
     ['a budget on the ad groups', { budget_optimize_on: false }],
     ['a budget that raises itself', { budget_auto_adjust_strategy: 'AUTO_BUDGET_INCREASE' }],
     ['a budget that is scaled', { budget_auto_adjust_strategy: 'SCALE_BUDGET' }],
+    // The example of the page has no strategy: then only these fields tell it.
+    [
+      'the budget of today, which comes only when it raises itself',
+      { budget_auto_adjust_strategy: undefined, current_budget: 25.5 },
+    ],
+    [
+      'the settings of a scaled budget',
+      {
+        budget_auto_adjust_strategy: undefined,
+        scale_budget_setting: { target_cpa: 20, increase_budget: 50 },
+      },
+    ],
   ])('is unknown with %s', (_what, changes) => {
     expect(parse({ ...made, ...changes })).toEqual({
       ok: false,
@@ -399,6 +412,9 @@ describe('sameAsSent', () => {
     expect(sameAsSent(sent, { c: 'true' }, ['c'])).toBe(false);
     // A field that was not sent and comes back is another one too.
     expect(sameAsSent(sent, { d: 'x' }, ['d'])).toBe(false);
+    // Null: there is none, as asked when it was not sent.
+    expect(sameAsSent(sent, { d: null }, ['d'])).toBe(true);
+    expect(sameAsSent(sent, { a: null }, ['a'])).toBe(false);
   });
 
   it('compares amounts as amounts, and no others', () => {

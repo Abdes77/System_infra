@@ -25,6 +25,10 @@ const MONEY = [
   'budget_mode',
   'budget_optimize_on',
   'budget_auto_adjust_strategy',
+  // Never sent. TikTok returns them only for a budget that raises itself, so they tell it also
+  // where the answer leaves the strategy out, as the example of the page does.
+  'current_budget',
+  'scale_budget_setting',
 ];
 
 /**

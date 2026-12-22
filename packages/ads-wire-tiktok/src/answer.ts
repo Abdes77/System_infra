@@ -99,7 +99,8 @@ function sameValue(sent: unknown, got: unknown): boolean {
 
 /**
  * Whether each of `fields` that TikTok returns in `data` has the value of `sent`. A field that is
- * not returned says nothing; one that is null says that there is no such value, so it differs.
+ * not returned says nothing; one that is null says that there is no such value, so it differs
+ * unless it was not sent either.
  */
 export function sameAsSent(
   sent: Readonly<Record<string, unknown>>,
@@ -108,6 +109,6 @@ export function sameAsSent(
 ): boolean {
   return fields.every((field) => {
     const got = at(data, field);
-    return got === undefined || sameValue(sent[field], got);
+    return got === undefined || sameValue(sent[field] ?? null, got);
   });
 }

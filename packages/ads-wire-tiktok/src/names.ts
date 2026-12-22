@@ -10,9 +10,9 @@ import { refuse } from './refuse.ts';
 const EMOJI =
   /\p{Emoji_Presentation}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u{FE0F}|\u{20E3}|[\u{E0020}-\u{E007F}]|(?![©®™])\p{Extended_Pictographic}/u;
 
-/** Chinese, Japanese and Korean, with their punctuation and the wide and narrow forms. */
+/** Chinese, Japanese and Korean, with their punctuation, signs like ㈱ and the wide and narrow forms. */
 const COUNTS_TWO =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\u{3000}-\u{303F}\u{30FB}\u{30FC}\u{FF01}-\u{FFEF}]/u;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\u{3000}-\u{303F}\u{3200}-\u{33FF}\u{30FB}\u{30FC}\u{FF01}-\u{FFEF}]/u;
 
 /** The length as TikTok counts it. A character outside the basic plane is taken for two. */
 function lengthOf(text: string): number {
