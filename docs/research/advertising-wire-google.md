@@ -10,7 +10,7 @@ For the package `@erp/ads-wire-google` (track TADG, requirement Q41.601). Accoun
 - **"The definition"** is Google's machine-readable description: <https://googleads.googleapis.com/$discovery/rest?version=v26> (revision 20261216) and <https://datamanager.googleapis.com/$discovery/rest?version=v1> (revision 20261212). Field names, enum values and codes here were looked up in it. "The proto files" are the same shapes at <https://raw.githubusercontent.com/googleapis/googleapis/master/google/ads/googleads/v26/resources/ad_group.proto> (and `resources/campaign.proto`, `common/ad_type_infos.proto`, `errors/errors.proto` beside it). They also show which fields have presence.
 - **"Field page"** is Google's page of one resource, for example <https://developers.google.com/google-ads/api/fields/v26/campaign>. It says per field whether it can be selected, filtered and sorted.
 - **Confirmed.** *yes*: a Google page or the definition says it. *partly*: the shape is confirmed, but the named detail is not. *no*: nothing we could read says it. "Confirmed" never means "tried": only a live check proves behaviour (section 7).
-- **Section 6 wins** over `autobuild/SPEC.md` for every later step.
+- **Section 6 wins** over `autobuild/archive/TADG/SPEC.md` for every later step.
 - **All values are invented**: accounts `1234567890` (customer) and `9876543210` (manager), object numbers such as `111`, addresses at `example.com`.
 
 ## 2. What exists and is used
@@ -814,7 +814,7 @@ Safe reading: a notification is only a bell. It says that something came in; the
 
 ## 6. Corrections to the spec
 
-Each line wins over `autobuild/SPEC.md`.
+Each line wins over `autobuild/archive/TADG/SPEC.md`.
 
 - **C1 (Q41.614) No lead form and no phone on Demand Gen.** Google: `LeadFormAsset` cannot be linked to Demand Gen campaigns, ad groups or ads; trying gives `contextError.OPERATION_NOT_PERMITTED_FOR_CONTEXT`. The same table lists only text, image, video and carousel card for Demand Gen, no call asset. Page: <https://developers.google.com/google-ads/api/docs/assets/working-with-assets>. **Do:** in `createAd` with `demand_gen`, refuse `leadFormId` with `lead_form_not_supported` and `phone` with `phone_not_supported`, before anything is sent. `linkCampaignAssets` refuses the same for a campaign id of kind `D`. Links in `createAd` exist for search only.
 - **C2 (Q41.613, Q41.614) On Demand Gen Google's own pictures and videos are switched off on the ad.** The campaign takes no type for this kind. Page: <https://developers.google.com/google-ads/api/docs/assets/asset-automation-settings>. **Do:** `createCampaign` sends no `assetAutomationSettings` for Demand Gen; `createAd` sends the three types of OP4 in `adGroupAd.adGroupAdAssetAutomationSettings`. Otherwise Google makes videos and pictures nobody checked.
