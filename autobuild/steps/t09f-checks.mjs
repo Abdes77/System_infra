@@ -419,7 +419,7 @@ function docs() {
   need('docs/ARCHITECTURE.md', '## Data sources and scheduled imports (track T09F)', [
     'data_source', 'datasources.core', 'imports.scheduled', 'defineDataSourceKind', 'connectorRows',
     'substituteParams', 'dataSources.rows', 'datasources.calls_month', 'useDataSourceRows',
-    'import_schedules', 'importSchedules.fire', 'importSchedules.arm', 'connection_pin',
+    'import_schedules', 'import_schedules.fire', 'import_schedules.arm', 'connection_pin',
     'match_field_id', 'timeout', 'prepareImport', 'imports.schedules', 'nextRunAt',
   ]);
   need('docs/HOWTO.md', '## Add a data source kind', ['defineDataSourceKind', 'packages/server/src/datasources/', 'source']);

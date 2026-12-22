@@ -24,7 +24,7 @@
     "Q9.99": "Migrations 0950 (tenant.import_schedules, two columns of tenant.imports) and 0952 (concurrent index); protected, classified, Drizzle, factories, extras; db:migrate passes twice",
     "Q9.100": "The match branch in T06C's records.import: none creates, one updates, two is ambiguous_match, with the importer's store, exactly once per row",
     "Q9.101": "importSchedules.list, create, update, pause, resume, remove, runNow, preview with their checks, limits and audit actions; feature key imports.scheduled",
-    "Q9.102": "The job importSchedules.fire: only for the row's current next_at, as the owner with their present rights, T06C's import, the next firing armed in the same commit",
+    "Q9.102": "The job import_schedules.fire: only for the row's current next_at, as the owner with their present rights, T06C's import, the next firing armed in the same commit",
     "Q9.103": "The page /settings/imports: deferred, listed in autobuild/UI_DEFERRED.md",
     "Q9.104": "K1 counts the new table, procedures and jobs; the five T09F cases of design section 5 pass; a planted connection secret is in no answer",
     "Q9.105": "The staff usage view of datasource_calls: deferred, listed in autobuild/UI_DEFERRED.md",
