@@ -214,7 +214,22 @@ describe('reading values', () => {
     expect(idFrom('9007199254740993')).toBe('9007199254740993');
     expect(idFrom(9000000301)).toBe('9000000301');
     expect(idFrom(Number.MAX_SAFE_INTEGER)).toBe('9007199254740991');
-    const none = [0, -1, 1.5, 2 ** 53, Number.NaN, '', 'x', '1 ', '1'.repeat(20), null, true, {}];
+    const none = [
+      0,
+      '0',
+      '000',
+      -1,
+      1.5,
+      2 ** 53,
+      Number.NaN,
+      '',
+      'x',
+      '1 ',
+      '1'.repeat(20),
+      null,
+      true,
+      {},
+    ];
     for (const value of [...none, undefined, ['1']]) expect(idFrom(value)).toBeNull();
   });
 

@@ -5478,3 +5478,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS04: `partialErrors` and `nestedErrors` take the response as a third, optional argument, so that `rate` can use its `retry-after`; an error without a usable `Index` stands on every entry that has no error of its own; an entry with neither code nor name, or a list that is no list, is `unreadable` there.
 - TADBS04: `accountOf` reads the members of the body without regard to case and refuses a body that names a member twice in one object: `JSON.parse` keeps only the last, Microsoft may read the other.
 - TADBS04: `toVendor` refuses `Number.MAX_SAFE_INTEGER` at 2 and 3 digits: no float holds that decimal (it would be sent a cent or a thousandth lower); reading its text gives it back exactly.
+- TADBS05: a search by marker (`findByMarker`, `findAccounts`) is `unreadable` when the name of one row, or the landing address of one ad, is there but cannot be read (for a name also when it is missing): that row may be ours, and "none" would lead to a second one.
+- TADBS05: a `BudgetId` that is there but is no id makes the budget null: it is shared, and we cannot say with which campaigns.
+- TADBS05: `getObject` answers `unreadable` for an object with another id than the one asked for and for a list of more than one entry; an object that is there wins over a `notFound` partial error.
+- TADBS05: `idFrom` reads the text `"0"` as no id, as it did for the number 0; Microsoft writes 0 for "none".
+- TADBS05: `findAccounts` and `createAccount` check the marker like `findByMarker` (12 characters without white space, `bad_marker`): an empty one would be "found" in every name.
+- TADBS05: in the address of `createAccount` white space around a text falls away, a text of white space only counts as empty, and in the street any run of white space, a line break too, is one space.

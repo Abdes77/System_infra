@@ -134,9 +134,12 @@ export function readJson(response: WireResponse): unknown {
   }
 }
 
-/** An id in an answer. A number over the safe range has lost digits and would name another object. */
+/**
+ * An id in an answer. A number over the safe range has lost digits and would name another object;
+ * 0, as a number or as text, is Microsoft's word for "none".
+ */
 export function idFrom(value: unknown): string | null {
-  if (typeof value === 'string') return /^[0-9]{1,19}$/.test(value) ? value : null;
+  if (typeof value === 'string') return /^(?!0+$)[0-9]{1,19}$/.test(value) ? value : null;
   return Number.isSafeInteger(value) && (value as number) > 0 ? String(value) : null;
 }
 
