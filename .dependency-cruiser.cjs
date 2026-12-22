@@ -180,6 +180,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('intake'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [

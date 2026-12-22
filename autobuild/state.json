@@ -3,9 +3,47 @@
   "status": "running",
   "started_at": "2026-12-22T22:02:47Z",
   "runner": "01Mqro95aKfv1JPUjGiVzQk7",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPL1S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0ca33e523fe89a5cd7f2b5c80f62f95d447d09d1",
+    "issued": false,
+    "issued_at": "2026-12-22T22:02:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TIMPL1S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPL1S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPL1S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPL1S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPL1S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPL1S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPL1S07": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPL1S01",
     "TIMPL1S02",

@@ -6033,3 +6033,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPKS09C: nobody may change a fresh table, its expectations included, after TIMPKS09D measured it; until then only the reviewer of TIMPKS09C may correct one, against design 14.3 and the "Expectations" of TIMPKS02.
 - TIMPKS09C: in a fresh list of organisations the columns of a contact person (title, direct number, e-mail) expect no field, and in a fresh list of people the columns about the employer (town, web, size) expect none: the value belongs to somebody else than the row.
 - TIMPKS09C: cells the design leaves open are avoided in the fresh tables (numbers with few different values, amounts with a unit), so that every expected kind follows from design 14.3 and not from a guess.
+
+## Final build, track TIMPL1
+
+- TIMPL1S01: the date and boolean lists are this track's own; they are checked with `planIssues` too, because `planSchema` takes any text as a format. `also` holds 1 to 5 keys; an empty normalized header is refused; a header such as `Org.no` reads as a web address and is refused (the safe side).
+- TIMPL1S01: `headerIssue` also judges the NFKC form of a header, so that an address written with full-width signs is refused and does not leave as its normalized words.
+- TIMPL1S01: the size of a body is that of its `jsonb` text. Two tables of a body may have one signature (sheets of one shape). A signature is lower-case hexadecimal, as `signatureHash` writes it.
+- TIMPL1S01: familiar means equal after `normalizeHeader` to a word of the English or Swedish dictionary or of the template.
+- TIMPL1S01: `ownerId` (the plan's `{ system: 'ownerId' }`) has no place in the format: a column of owners is not learned. `packages/server-admin` takes no dependency on `@erp/intake`. L3 to L7 and L9 of the design are taken as written there.
+- TIMPL1S01: zod passes over an own `__proto__` member of a strict object, so `readLearnedBody` refuses it itself; a caller reads a body with `readLearnedBody`, not with `learnedBodySchema` alone.
