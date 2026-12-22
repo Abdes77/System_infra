@@ -2,8 +2,8 @@ STATUS: DONE
 
 # TIMPS1S06a · The collect job: collectors, scanning, slices, pausing and going on
 
-Verify: exit 0 in 1420 s
-Added to verify: 15.3 s
+Verify: exit 0 in 1355 s
+Added to verify: 12.3 s
 
 Yield: the queue works as design 4.5 says. An import queued in the middle of a collect's slice ends before the next slice; one queued
 when the next slice already waits comes after that one slice. Proven two ways:

@@ -330,8 +330,22 @@ describe('intake.collect', () => {
     expect(await stateOf(runId)).toEqual(paused);
     expect(await runAll(), 'nothing resumes it by itself').toEqual([]);
     signedOut = false;
+    // Paused for longer than a run may stand still (design 5.4): going on, it counts from now.
+    await sql(
+      ws,
+      `update tenant.intake_runs set progress_at = now() - interval '20 days'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [runId],
+    );
     expect(await start(projectId)).toBe(runId);
     expect(await stateOf(runId)).toEqual({ ...paused, state: 'queued', error: null });
+    const [stood] = await sql<{ fresh: boolean }>(
+      ws,
+      `select progress_at > now() - interval '1 hour' as fresh from tenant.intake_runs
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [runId],
+    );
+    expect(stood?.fresh).toBe(true);
     expect(await runAll()).toEqual(['again', 'done']);
     expect(await pagesOf(projectId)).toEqual(PAGES);
     expect(await stateOf(runId)).toMatchObject({ state: 'done', error: null });

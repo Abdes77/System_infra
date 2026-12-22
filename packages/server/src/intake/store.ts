@@ -856,8 +856,11 @@ export async function startCollect(
       const active = await activeRunOf(tx, project.id);
       if (active?.kind === 'collect' && active.state === 'paused') {
         await touch(tx, project.id);
+        // A pause may last for weeks: from here on it counts as moving again, else the sweep would
+        // take the run for one that is stuck before its job comes to it.
         await tx.query(
-          `update tenant.intake_runs set state = 'queued', error_code = null
+          `update tenant.intake_runs
+              set state = 'queued', error_code = null, progress_at = now()
             where tenant_id = $1::uuid and id = $2::uuid`,
           [tx.tenantId, active.id],
         );
