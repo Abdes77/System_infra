@@ -103,6 +103,8 @@ list still works, only slower.
 
 Since track T09F `pnpm db:migrate` itself handles such a left-over index: before a file that builds an index concurrently it drops an invalid index of that name and builds it again, and it fails, instead of recording the file, when it cannot (`packages/db/src/migrate.ts`).
 
+This holds only for a file written with `create index concurrently if not exists`, such as `0952_imports_schedule_idx.sql`. The two files of T11B are written without `if not exists`, so they still need the recovery by hand above.
+
 ### The configuration storage steps (0400 and 0401)
 
 `pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
@@ -2252,6 +2254,10 @@ A scheduled import writes records as its **owner**: whoever last created, update
 
 **Act.** `update` and `resume` judge the definition with the caller's rights and make the caller the owner. A support session can `list`, `pause` and `remove`, not `update`, `resume` or `runNow`. `runNow` fires an active schedule once, as its owner, at most 6 times an hour.
 
+A support session can also `preview` (it calls outside and writes nothing) and may not `create`. The row errors of an import are only for whoever owned the schedule when it fired, so a new owner does not see those of earlier imports.
+
+Every change of a connection (its name, its address, its secrets, off and on again) changes its pin, so each schedule that uses it pauses with `connection_changed` at its next firing. To lose no firing, an administrator checks the connection and calls `resume` right after the change; `resume` also works on a schedule that is still active.
+
 | `lastCode` | What to do |
 | --- | --- |
 | `owner_gone`, `owner_no_grant` | paused: an administrator who may write the mapped fields resumes it and becomes its owner |
@@ -2270,8 +2276,16 @@ A scheduled import writes records as its **owner**: whoever last created, update
 | `feature_off` | switch on `imports.scheduled` and `records.csv`; it goes on by itself |
 | `workspace_read_only` | settle the workspace's status or billing; it goes on by itself |
 
+Three rows more exactly:
+
+- `connection_missing`: the connection was removed; `update` the schedule with another one, or `remove` it. `connector_off`: switch the connector's feature on; the schedule goes on by itself.
+- `upstream_invalid` and `too_large` do not mend themselves at the next firing: the answer has not the rows the definition names, or is larger than 5 MB. `update` the definition or narrow the call.
+- `secrets_unavailable`, `host_blocked`, `invalid_input` and the like: the platform refused the call. Mend the connection and then `resume`, or `update` the definition.
+
 **Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows` and `importSchedules.preview`; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. Firings do not count in `datasources.calls_month`.
 
 **A silent schedule** (active, `nextAt` in the past, nothing fires): check that the job worker runs. `import_schedules.arm` queues a firing for each active schedule without a pending job, after each publish and once a day.
 
 **After a tenant restore** ("Restore one tenant to a past moment") connections stay as they are and schedules go back, so a schedule whose connection changed since that moment pauses with `connection_changed` when it fires; `import_schedules.arm` arms the others.
+
+A schedule that was paused, removed or taken over since the restored moment is again as it was then, so it can be active and have its earlier owner: look through `importSchedules.list` and pause or remove what should not run.
