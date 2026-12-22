@@ -32,6 +32,16 @@ export interface FakeVendorOptions {
   clientId?: string;
   clientSecret?: string;
   redirectUri?: string;
+  /** More hosts of the vendor that reach the same server; default none. */
+  hosts?: readonly string[];
+  /** Where the token endpoint answers: only on this host and path. Default `/token` on any host. */
+  tokenUrl?: string;
+  /** Where the revoke endpoint answers. Default `/revoke` on any host. */
+  revokeUrl?: string;
+  /** false: the vendor knows no PKCE and refuses a request that has a verifier. Default true. */
+  pkce?: boolean;
+  /** false: the vendor gives no refresh token for a code. Default true. */
+  refreshTokens?: boolean;
 }
 
 /** Switches of the token endpoint; change them between calls. */
@@ -166,15 +176,19 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
         // A code is good once, whatever happens next.
         codes.delete(code);
         if (issued === undefined) return json(400, { error: 'invalid_grant' });
-        const verifier = form.get('code_verifier') ?? '';
-        const s256 = createHash('sha256').update(verifier).digest('base64url');
-        if (!/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier) || s256 !== issued.challenge) {
-          return json(400, { error: 'invalid_grant', error_description: 'PKCE mismatch' });
+        if (opts.pkce === false) {
+          if (form.has('code_verifier')) return json(400, { error: 'invalid_request' });
+        } else {
+          const verifier = form.get('code_verifier') ?? '';
+          const s256 = createHash('sha256').update(verifier).digest('base64url');
+          if (!/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier) || s256 !== issued.challenge) {
+            return json(400, { error: 'invalid_grant', error_description: 'PKCE mismatch' });
+          }
         }
         if (form.get('redirect_uri') !== issued.redirectUri) {
           return json(400, { error: 'invalid_grant', error_description: 'redirect mismatch' });
         }
-        return issueTokens(true);
+        return issueTokens(opts.refreshTokens !== false);
       }
       case 'refresh_token': {
         const old = form.get('refresh_token') ?? '';
@@ -209,22 +223,26 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
     return json(200, { id: 'fake-user-1', name: 'Fake User' });
   };
 
+  /** Whether a request came to an endpoint: its own host and path, or the default path. */
+  const isAt = (req: RecordedRequest, url: string | undefined, path: string): boolean => {
+    if (url === undefined) return req.path === path;
+    const own = new URL(url);
+    return req.path === own.pathname && req.headers.host === own.host;
+  };
+
   const server = await startTestServer((req) => {
-    switch (req.path) {
-      case '/token':
-        return tokenEndpoint(req);
-      case '/revoke':
-        return revokeEndpoint(req);
-      case '/api/me':
-        return meEndpoint(req);
-      default:
-        return json(404, { error: 'not_found' });
-    }
+    if (isAt(req, opts.tokenUrl, '/token')) return tokenEndpoint(req);
+    if (isAt(req, opts.revokeUrl, '/revoke')) return revokeEndpoint(req);
+    if (req.path === '/api/me') return meEndpoint(req);
+    return json(404, { error: 'not_found' });
   });
+  const hosts = [opts.host, ...(opts.hosts ?? [])];
   const gate = createTestEgress({
-    resolve: { [opts.host]: ['127.0.0.1'] },
+    resolve: Object.fromEntries(hosts.map((host) => [host, ['127.0.0.1']])),
     allowAddresses: ['127.0.0.1'],
-    connect: { [opts.host]: { address: '127.0.0.1', port: server.port } },
+    connect: Object.fromEntries(
+      hosts.map((host) => [host, { address: '127.0.0.1', port: server.port }]),
+    ),
   });
 
   return {

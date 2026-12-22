@@ -9,10 +9,13 @@
 // form body, which the gate never records; none of it is handed over as a secret, so a vendor that
 // gives a refresh token back unchanged gives back the real value. No function here returns,
 // throws or logs a token, a code, a verifier, the client secret or the vendor's error text.
+// What a vendor wants otherwise (no PKCE, another name for the client id, members from the
+// environment) is its connector's entry in `dialects.ts`; without an entry nothing differs.
 // The authorize URL's parameter order follows `authorizationUrl` of the owner's customer-support
 // repository (THIRD_PARTY.md).
 import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
 import type { ConnectorDef, ConnectorOAuth } from '../registry.ts';
+import { type OAuthDialect, oauthDialect } from './dialects.ts';
 import { isVerifierShape } from './pkce.ts';
 import { isStateShape } from './state.ts';
 
@@ -65,17 +68,38 @@ function oauthOf(def: ConnectorDef, fn: string): ConnectorOAuth {
   return def.oauth;
 }
 
-/** The client id and secret from the environment; null when either is empty. */
+/**
+ * The authorize URL's members a dialect reads from the environment, in its order; null when a
+ * variable is missing or blank.
+ */
+function envParams(dialect: OAuthDialect | undefined): [name: string, value: string][] | null {
+  const params: [string, string][] = [];
+  for (const [name, variable] of Object.entries(dialect?.paramsFromEnv ?? {})) {
+    const value = process.env[variable] ?? '';
+    if (value.trim() === '') return null;
+    params.push([name, value]);
+  }
+  return params;
+}
+
+/**
+ * The client id and secret from the environment; null when either is empty, or a variable the
+ * connector's dialect needs (`paramsFromEnv`).
+ */
 export function oauthClient(def: ConnectorDef): OAuthClient | null {
   const o = def.oauth;
   if (o === undefined) return null;
   const id = process.env[o.clientIdEnv] ?? '';
   const secret = process.env[o.clientSecretEnv] ?? '';
   if (id.trim() === '' || secret.trim() === '') return null;
+  if (envParams(oauthDialect(def.key)) === null) return null;
   return { id, secret };
 }
 
-/** The URL the browser opens: code flow, PKCE S256, scopes joined by one space, then extras. */
+/**
+ * The URL the browser opens: code flow, PKCE S256 (unless the dialect has none), scopes joined by
+ * one space, then the extras, then the dialect's members from the environment.
+ */
 export function authorizeUrl(
   def: ConnectorDef,
   input: { clientId: string; redirectUri: string; state: string; challenge: string },
@@ -91,16 +115,22 @@ export function authorizeUrl(
   if (input.clientId === '' || input.redirectUri === '') {
     throw new TypeError('authorizeUrl: no client id or redirect URI');
   }
+  const dialect = oauthDialect(def.key);
+  const fromEnv = envParams(dialect);
+  if (fromEnv === null) throw new TypeError(`authorizeUrl: ${def.key} is not configured`);
   const url = new URL(o.authorizeUrl);
   const params = url.searchParams;
   params.set('response_type', 'code');
-  params.set('client_id', input.clientId);
+  params.set(dialect?.clientIdParam ?? 'client_id', input.clientId);
   params.set('redirect_uri', input.redirectUri);
   if (o.scopes.length > 0) params.set('scope', o.scopes.join(' '));
   params.set('state', input.state);
-  params.set('code_challenge', input.challenge);
-  params.set('code_challenge_method', 'S256');
+  if (dialect?.pkce !== false) {
+    params.set('code_challenge', input.challenge);
+    params.set('code_challenge_method', 'S256');
+  }
   for (const [name, value] of Object.entries(o.extraParams ?? {})) params.set(name, value);
+  for (const [name, value] of fromEnv) params.set(name, value);
   return url.toString();
 }
 
@@ -168,6 +198,11 @@ export function tokenRequest(
 ): OAuthRequest {
   const o = oauthOf(def, 'tokenRequest');
   checkClient(client, 'tokenRequest');
+  const dialect = oauthDialect(def.key);
+  // Never a form request to a vendor that takes none: it would only spend the code.
+  if ((dialect?.token ?? 'form') !== 'form') {
+    throw new TypeError(`tokenRequest: ${def.key} takes no form`);
+  }
   const form = new URLSearchParams();
   switch (grant.type) {
     case 'authorization_code':
@@ -179,7 +214,7 @@ export function tokenRequest(
       form.set('grant_type', 'authorization_code');
       form.set('code', grant.code);
       form.set('redirect_uri', grant.redirectUri);
-      form.set('code_verifier', grant.verifier);
+      if (dialect?.pkce !== false) form.set('code_verifier', grant.verifier);
       break;
     case 'refresh_token':
       if (!nonEmpty(grant.refreshToken)) throw new TypeError('tokenRequest: no refresh token');
