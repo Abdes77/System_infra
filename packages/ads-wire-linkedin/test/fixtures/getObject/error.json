@@ -1,0 +1,28 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the text. `BILLING_HOLD` is a serving status on the page of accounts; no page shows an error that names it.",
+  "ctx": {},
+  "input": { "kind": "ad", "id": "120000001", "parentId": "140000001" },
+  "response": {
+    "status": 403,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "message": "The account has the serving status BILLING_HOLD.",
+      "serviceErrorCode": 403,
+      "status": 403
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "billing",
+      "code": "BILLING_HOLD",
+      "message": "The account has the serving status BILLING_HOLD.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the text. Day limits exist and end at midnight UTC (page `rate-limits`), but no page shows an answer that names one.",
+  "ctx": {},
+  "input": { "kind": "campaign", "parentId": null, "cursor": null },
+  "response": {
+    "status": 429,
+    "headers": { "content-type": "application/json" },
+    "body": { "message": "The daily limit for calls to this resource is reached.", "status": 429 }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "quota",
+      "code": "429",
+      "message": "The daily limit for calls to this resource is reached.",
+      "retryAfterMs": 50400000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

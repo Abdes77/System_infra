@@ -1,0 +1,42 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Only the named fields come. `servingHoldReasons` is missing while the ad is served.",
+  "ctx": {},
+  "input": { "kind": "ad", "id": "120000001", "parentId": "140000001" },
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "id": "urn:li:sponsoredCreative:120000001",
+      "name": "Text 1 [ef56]",
+      "campaign": "urn:li:sponsoredCampaign:140000001",
+      "intendedStatus": "ACTIVE",
+      "review": { "status": "APPROVED" },
+      "metadata": {
+        "adFormat": "TEXT_AD",
+        "adHeadline": "New roof",
+        "adLine": "Ask for a quote.",
+        "landingPage": "https://example.com/r?erp=ef56"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "kind": "ad",
+      "id": "120000001",
+      "parentId": "140000001",
+      "name": "Text 1 [ef56]",
+      "status": "active",
+      "review": "approved",
+      "reviewReasons": [],
+      "dailyMinor": null,
+      "lifetimeMinor": null,
+      "sharedBudgetId": null,
+      "endDay": null,
+      "finalUrl": "https://example.com/r?erp=ef56"
+    }
+  }
+}

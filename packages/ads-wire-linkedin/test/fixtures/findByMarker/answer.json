@@ -1,0 +1,59 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One match: a name must end with the marker in brackets.",
+  "ctx": {},
+  "input": { "kind": "ad_group", "parentId": "610000001", "marker": "cd34", "cursor": null },
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "elements": [
+        {
+          "id": 140000002,
+          "name": "Roofers [cd34] copy",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+          "type": "SPONSORED_UPDATES",
+          "status": "PAUSED",
+          "servingStatuses": ["STOPPED"]
+        },
+        {
+          "id": 140000001,
+          "name": "Roofers [cd34]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+          "type": "SPONSORED_UPDATES",
+          "status": "PAUSED",
+          "dailyBudget": { "amount": "30.0", "currencyCode": "USD" },
+          "runSchedule": { "start": 1798761600000 },
+          "servingStatuses": ["STOPPED"]
+        }
+      ],
+      "metadata": { "nextPageToken": null }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "140000001",
+          "parentId": "610000001",
+          "name": "Roofers [cd34]",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": ["STOPPED"],
+          "dailyMinor": 3000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

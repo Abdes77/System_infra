@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One account as in the search, without `elements`.",
+  "ctx": {},
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "id": 510000001,
+      "name": "Example Roofing [ab12]",
+      "currency": "USD",
+      "type": "BUSINESS",
+      "status": "ACTIVE",
+      "servingStatuses": ["RUNNABLE"],
+      "test": false
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "accountId": "510000001",
+      "managerId": null,
+      "name": "Example Roofing [ab12]",
+      "currency": "USD",
+      "timeZone": "UTC",
+      "usable": true,
+      "payable": true,
+      "cap": null
+    }
+  }
+}

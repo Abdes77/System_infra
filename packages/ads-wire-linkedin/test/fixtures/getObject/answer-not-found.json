@@ -1,0 +1,14 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An object that does not exist is an answer, not an error. The text is that of the page of LinkedIn campaigns (batch get).",
+  "ctx": {},
+  "input": { "kind": "ad", "id": "120000001", "parentId": "140000001" },
+  "response": {
+    "status": 404,
+    "headers": { "content-type": "application/json" },
+    "body": { "message": "Not Found.", "status": 404 }
+  },
+  "expected": { "ok": true, "value": null }
+}

@@ -1,0 +1,24 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page's name for the status and its general form of the body.",
+  "ctx": {},
+  "input": { "kind": "ad_group", "parentId": "610000001", "marker": "cd34", "cursor": null },
+  "response": {
+    "status": 500,
+    "headers": { "content-type": "application/json" },
+    "body": { "message": "Internal Server Error", "status": 500 }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "500",
+      "message": "Internal Server Error",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

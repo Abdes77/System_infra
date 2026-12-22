@@ -1,0 +1,24 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names the status and the form of the body; the text is that of a missing campaign on the page of LinkedIn campaigns (batch get).",
+  "ctx": {},
+  "input": {},
+  "response": {
+    "status": 404,
+    "headers": { "content-type": "application/json" },
+    "body": { "message": "Not Found.", "status": 404 }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "notFound",
+      "code": "404",
+      "message": "Not Found.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
