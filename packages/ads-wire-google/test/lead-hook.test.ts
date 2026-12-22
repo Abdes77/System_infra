@@ -98,6 +98,8 @@ describe('verify', () => {
       expect(verify(written('"google_key":"key\\ud800"'), secret)).toBe(false);
     }
     expect(verify(notification({ google_key: 'key\ufffd' }), 'key\ufffd')).toBe(true);
+    // The same the other way round: a whole key sent, half a pair in ours.
+    expect(verify(notification({ google_key: 'key\ufffd' }), 'key\ud800')).toBe(false);
   });
 
   it('refuses bytes that are not UTF-8', () => {
