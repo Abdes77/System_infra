@@ -1,7 +1,7 @@
 // The pinned request (step T08AS02): one lookup, every answer public, the socket on the first
 // answer, no proxy, one timer, the size limits, forbidden headers, the connect map of the test
 // factory, and the gate built from the environment.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as egressIndex from '../src/index.ts';
 import { EgressError, type EgressPolicy, egressFromEnv } from '../src/index.ts';
 import { createEgress } from '../src/request.ts';
@@ -11,6 +11,12 @@ import {
   type TestHandler,
   type TestServer,
 } from '../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const HOST = 'api.example.com';
 let server: TestServer;

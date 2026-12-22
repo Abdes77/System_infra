@@ -5,7 +5,7 @@
 // under VERCEL_ENV=production. The staff sign-in's base URL for calls without a request is
 // `https://<ADMIN_HOST>` in test mode and `admin.<APP_DOMAIN>` otherwise, and staff cannot give a
 // workspace the name of a platform host.
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
 import {
   createStaffAuthInstance,
@@ -13,6 +13,12 @@ import {
   staffInstanceOf,
 } from '../../src/auth/instance.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -70,7 +76,7 @@ const ROUTES = [
 ] as const;
 
 describe('the staff API in test hosting', () => {
-  const app = createAdminApp();
+  const app = createAdminApp({ fleetTick: false, rolloutTick: false });
   const get = (host: string, path: string, method = 'GET') =>
     app.fetch(
       new Request(`https://${host}${path}`, {
@@ -105,7 +111,7 @@ describe('the staff API in test hosting', () => {
     honour({ APP_ENV: 'Production ' });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      createAdminApp();
+      createAdminApp({ fleetTick: false, rolloutTick: false });
       expect(log.mock.calls.map((c) => c.join(' '))).toEqual([
         'admin api: refusing to serve: DEPLOY_MODE=test is refused with APP_ENV=production',
       ]);

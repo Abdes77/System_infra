@@ -467,6 +467,55 @@ function editWorkflow(rng: Rng, b: Obj, focus: Focus): void {
   else changeStep(rng, b, focus.steps);
 }
 
+// ---------- views (part 9): bodies `viewBodySchema` accepts ----------
+
+/** The unit paths of a view written whole: every member but `name`. */
+const VIEW_MEMBERS = [
+  '/typeId',
+  '/filter',
+  '/sort',
+  '/columns',
+  '/groupBy',
+  '/thenBy',
+  '/measures',
+  '/roles',
+];
+const SYSTEM_NAMES = ['id', 'ownerId', 'createdAt', 'updatedAt', 'version'];
+const PERIODS = ['day', 'week', 'month', 'quarter', 'year'];
+const viewField = (rng: Rng): string => (rng.chance(0.2) ? rng.pick(SYSTEM_NAMES) : rng.id());
+function viewFields(rng: Rng, n: number): string[] {
+  const out = new Set<string>();
+  while (out.size < n) out.add(viewField(rng));
+  return [...out];
+}
+const viewSort = (rng: Rng): Obj[] =>
+  viewFields(rng, 1 + rng.int(3)).map((field) => ({ field, dir: rng.pick(['asc', 'desc']) }));
+const viewGroup = (rng: Rng): Obj => ({
+  field: viewField(rng),
+  ...(rng.chance(0.4) ? { period: rng.pick(PERIODS) } : {}),
+});
+const viewMeasures = (rng: Rng): Obj[] =>
+  Array.from({ length: 1 + rng.int(3) }, () =>
+    rng.chance(0.3) ? { fn: 'count' } : { fn: rng.pick(['sum', 'avg']), field: viewField(rng) },
+  );
+
+/**
+ * One edit of a view. `groupBy` is changed or added, never removed, so no edit, and no merge of
+ * two edits, leaves a `thenBy` without its `groupBy` (the format refuses that body).
+ */
+function editView(rng: Rng, b: Obj): void {
+  const r = rng.int(9);
+  if (r === 0) editText(rng, b.name as Obj);
+  else if (r === 1) b.typeId = rng.id();
+  else if (r === 2) toggle(rng, b, 'filter', () => expr(rng));
+  else if (r === 3) toggle(rng, b, 'sort', () => viewSort(rng));
+  else if (r === 4) toggle(rng, b, 'columns', () => viewFields(rng, 1 + rng.int(5)));
+  else if (r === 5 || (r === 6 && b.groupBy === undefined)) b.groupBy = viewGroup(rng);
+  else if (r === 6) toggle(rng, b, 'thenBy', () => viewGroup(rng));
+  else if (r === 7) toggle(rng, b, 'measures', () => viewMeasures(rng));
+  else toggle(rng, b, 'roles', () => roleList(rng));
+}
+
 /** A body of the kind that the format accepts. */
 export function genBody(kind: ObjectKind, rng: Rng): Obj {
   switch (kind) {
@@ -560,6 +609,20 @@ export function genBody(kind: ObjectKind, rng: Rng): Obj {
       };
       for (let n = rng.int(6); n > 0; n--) addLeaf(rng, b, () => false);
       return b;
+    }
+    case 'view': {
+      const grouped = rng.chance(0.5);
+      return {
+        name: text(rng),
+        typeId: rng.id(),
+        ...(rng.chance(0.5) ? { filter: expr(rng) } : {}),
+        ...(rng.chance(0.5) ? { sort: viewSort(rng) } : {}),
+        ...(rng.chance(0.6) ? { columns: viewFields(rng, 1 + rng.int(5)) } : {}),
+        ...(grouped ? { groupBy: viewGroup(rng) } : {}),
+        ...(grouped && rng.chance(0.5) ? { thenBy: viewGroup(rng) } : {}),
+        ...(rng.chance(0.5) ? { measures: viewMeasures(rng) } : {}),
+        ...(rng.chance(0.4) ? { roles: roleList(rng) } : {}),
+      };
     }
   }
 }
@@ -894,6 +957,9 @@ export function edit(kind: ObjectKind, body: Obj, rng: Rng, steps = 3, focus = N
       case 'workflow':
         editWorkflow(rng, b, focus);
         break;
+      case 'view':
+        editView(rng, b);
+        break;
     }
   }
   return b;
@@ -957,6 +1023,8 @@ function unitPath(kind: ObjectKind, rng: Rng, base: Obj): string {
       const ids = Array.isArray(base.steps) ? (base.steps as Obj[]).map((x) => String(x.id)) : [];
       return `/steps/${ids.length > 0 && rng.chance(0.7) ? rng.pick(ids) : rng.id()}`;
     }
+    case 'view':
+      return rng.pick([`/name/${lang()}`, ...VIEW_MEMBERS]);
   }
 }
 
@@ -1307,6 +1375,8 @@ export const TABLE_ROWS: Record<ObjectKind, string[]> = {
   // Part 8, 4.3: every top-level member is one unit, a step is one by its id; steps that stand
   // in another order are written whole (`/steps`).
   workflow: [...WORKFLOW_MEMBERS, '/steps', 'step:add', 'step:remove', 'step:change'],
+  // Part 9 (§2.11): the name by language, every other member one unit.
+  view: ['/name/en', '/name/other', ...VIEW_MEMBERS],
 };
 
 // ---------- L1: what only a whole member can say ----------

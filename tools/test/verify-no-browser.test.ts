@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import config from '../../vitest.config.ts';
+import config, { globMatches } from '../../vitest.config.ts';
 
 type Project = { test: { name: string; include: string[]; exclude: string[] } };
 const projects = (config as { test: { projects: Project[] } }).test.projects;
@@ -37,8 +37,8 @@ const reasons = (text: string): string[] =>
 const inProjects = (file: string) =>
   projects.some(
     ({ test }) =>
-      test.include.some((g) => matchesGlob(file, g)) &&
-      !test.exclude.some((g) => matchesGlob(file, g)),
+      test.include.some((g) => globMatches(file, g)) &&
+      !test.exclude.some((g) => globMatches(file, g)),
   );
 
 /** The test files, as paths relative to the root, that some Vitest project collects. */
@@ -63,6 +63,14 @@ describe('the fast gate starts no browser', () => {
   it('tools/verify.mjs names no browser and no browser command', () => {
     const text = read('tools/verify.mjs');
     for (const n of names) expect(text, n).not.toContain(n);
+  });
+
+  it('tools/verify-run.mjs, the runner of verify, names no browser and no browser command', () => {
+    for (const file of ['tools/verify.mjs', 'tools/verify-run.mjs']) {
+      const text = read(file);
+      for (const n of names) expect(text, `${file}: ${n}`).not.toContain(n);
+      expect({ file, reasons: reasons(text) }).toEqual({ file, reasons: [] });
+    }
   });
 
   it('no project of vitest.config.ts collects a browser spec', () => {

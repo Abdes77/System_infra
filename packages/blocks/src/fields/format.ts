@@ -1,4 +1,5 @@
 // Pure conversions between stored values and what a person types or reads. No React here.
+import { currencyDigits } from '@erp/money';
 import type { FieldDef, Money, FieldValue as StoredValue } from '@erp/records/model';
 
 /** The field as a widget needs it: a `FieldDef` plus the parts of a resolved field it shows. */
@@ -11,14 +12,9 @@ export type WidgetField = Omit<FieldDef, 'options'> & {
 
 /** Digits after the decimal point of a currency's minor unit (2 for EUR, 0 for JPY, 3 for KWD). */
 export function minorDigits(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
+  // The table of `@erp/money` (design part 14, D6), not `Intl`: browser and server agree whatever
+  // a browser's `Intl` says.
+  return currencyDigits(currency);
 }
 
 /** 1234 EUR becomes "12.34"; always exact, no floating-point arithmetic. */

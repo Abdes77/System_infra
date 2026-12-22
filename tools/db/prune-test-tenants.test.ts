@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createTestTenant, tenantDatabases, withConn } from '../../packages/db/src/testing.ts';
 import { SETUP_DELETE } from './global-setup.mjs';
-import { literal, psql } from './lib.mjs';
+import { literal, psql, TEST_LOCKS } from './lib.mjs';
 import {
   assertLocalTestDatabases,
   deleteClosedTestTenants,
@@ -602,6 +602,106 @@ describe('assertLocalTestDatabases (e)', () => {
       });
       await expect(deleteClosedTestTenants()).rejects.toThrow(refused);
     });
+  });
+});
+
+describe('deleteClosedTestTenants: the delete lock and parallel work', () => {
+  /** Holds the delete lock of the platform database on a connection of its own until released. */
+  async function holdDeleteLock(): Promise<{ release: () => Promise<void> }> {
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => {};
+    const ready = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const held = withConn('migrator', 'platform', async (conn) => {
+      await conn.query('select pg_advisory_lock($1, $2)', [
+        TEST_LOCKS.namespace,
+        TEST_LOCKS.delete,
+      ]);
+      locked();
+      await released;
+    });
+    await ready;
+    return {
+      release: async () => {
+        release();
+        await held;
+      },
+    };
+  }
+
+  it('without wait deletes nothing while another process holds the lock, and says so', async () => {
+    const old = await seedTenant();
+    await age(old, 10 * YEARS, 10 * YEARS - 60);
+    const lock = await holdDeleteLock();
+    try {
+      expect(await deleteClosedTestTenants({ ...OWN, wait: false })).toEqual({
+        deleted: 0,
+        failed: 0,
+        left: 1,
+        busy: true,
+      });
+      expect(await present(old)).toBe(true);
+    } finally {
+      await lock.release();
+    }
+    expect(await deleteClosedTestTenants({ ...OWN, wait: false })).toEqual({
+      deleted: 1,
+      failed: 0,
+      left: 0,
+    });
+    expect(await present(old)).toBe(false);
+  });
+
+  it('with wait (the default) waits for the lock, then deletes', async () => {
+    const old = await seedTenant();
+    await age(old, 10 * YEARS, 10 * YEARS - 60);
+    const lock = await holdDeleteLock();
+    let settled = false;
+    const run = deleteClosedTestTenants(OWN).finally(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(settled).toBe(false);
+    expect(await present(old)).toBe(true);
+    await lock.release();
+    expect(await run).toEqual({ deleted: 1, failed: 0, left: 0 });
+    expect(await present(old)).toBe(false);
+  });
+
+  describe('several at a time', () => {
+    const ids: string[] = [];
+    let bystander = '';
+    // Seeded in the hook (its default limit), the delete and the checks in the test.
+    beforeAll(async () => {
+      for (let n = 0; n < 4; n += 1) ids.push(await seedTenant());
+      bystander = await seedTenant();
+    });
+
+    it('deletes a group several at a time, each tenant whole, the same as one at a time', async () => {
+      for (const [n, id] of ids.entries()) await age(id, 10 * YEARS, 10 * YEARS - 60 - n);
+      await age(bystander, 3 * 60, null);
+      const before = allRows(bystander);
+      expect(await deleteClosedTestTenants({ ...OWN, parallel: 2, groupSize: 3 })).toEqual({
+        deleted: 4,
+        failed: 0,
+        left: 0,
+      });
+      for (const id of ids) {
+        expect(await present(id)).toBe(false);
+        expect(allRows(id)).toEqual({});
+      }
+      expect(allRows(bystander)).toEqual(before);
+    });
+  });
+
+  it('rejects a parallel count that is not a whole number from 1', async () => {
+    for (const parallel of [0, -1, 1.5]) {
+      await expect(deleteClosedTestTenants({ ...OWN, parallel })).rejects.toThrow(/parallel/);
+    }
   });
 });
 

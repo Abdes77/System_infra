@@ -1,8 +1,10 @@
 // Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split).
+// Every node project of vitest.config.ts names this file; the work runs once per vitest process,
+// whichever project asks first, and every project is given the same counts.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { psql, root } from './lib.mjs';
+import { lockedSql, psql, root, TEST_LOCKS } from './lib.mjs';
 import {
   deleteClosedTestTenants,
   pruneTestTenants,
@@ -73,6 +75,45 @@ function setTestRecordDefaults(target) {
 }
 
 /**
+ * The flag `logs` of this run's test databases: `LOGS_TEST_FLAG`, `legacy` (the default) or `v2`
+ * (`pnpm test:logs-v2`); any other value is refused, so a typo never runs the suite on a state
+ * nobody asked for.
+ */
+export function logsTestFlag(env = process.env) {
+  const value = env.LOGS_TEST_FLAG ?? '';
+  if (value === '') return 'legacy';
+  if (value === 'legacy' || value === 'v2') return value;
+  throw new Error(`LOGS_TEST_FLAG must be "legacy" or "v2", not "${value}"`);
+}
+
+/**
+ * Sets `lifecycle.settings` `logs` of one database to `value`, as the local superuser. A database
+ * without the table (before migration 1120) is left alone.
+ */
+export function setLogsFlagOf(db, value) {
+  if (value !== 'legacy' && value !== 'v2') throw new Error(`unknown logs flag "${value}"`);
+  psql(
+    `do $$ begin
+       if to_regclass('lifecycle.settings') is not null then
+         update lifecycle.settings set value = '${value}', updated_at = now()
+          where key = 'logs' and value <> '${value}';
+       end if;
+     end $$`,
+    { db },
+  );
+}
+
+/**
+ * Sets the flag `logs` of every tenant database of the run (`test`, `split`) to `LOGS_TEST_FLAG`
+ * (default `legacy`; decision "Final build, track T11A"): the shared test databases do not
+ * depend on whether they held an audit row when `1120` ran.
+ */
+function setTestLogsFlag(target) {
+  const value = logsTestFlag();
+  for (const db of testTenantDatabases(target)) setLogsFlagOf(db, value);
+}
+
+/**
  * Deletes pointers older than `olderThanMinutes` from `jobs.due` of the test tenant databases,
  * as the local superuser: tests write a pointer with every change and nothing consumes them.
  * A database without the table is left alone.
@@ -80,11 +121,14 @@ function setTestRecordDefaults(target) {
 function pruneTestPointers(target, olderThanMinutes = 5) {
   for (const db of testTenantDatabases(target)) {
     psql(
-      `do $$ begin
-         if to_regclass('jobs.due') is not null then
-           delete from jobs.due where created_at < now() - make_interval(mins => ${olderThanMinutes});
-         end if;
-       end $$`,
+      lockedSql(
+        'prune',
+        `do $$ begin
+           if to_regclass('jobs.due') is not null then
+             delete from jobs.due where created_at < now() - make_interval(mins => ${olderThanMinutes});
+           end if;
+         end $$`,
+      ),
       { db },
     );
   }
@@ -98,15 +142,18 @@ function pruneTestPointers(target, olderThanMinutes = 5) {
 function pruneScratchQueues(target, olderThanMinutes = 15) {
   for (const db of testTenantDatabases(target)) {
     psql(
-      `do $$ declare s text; begin
-         for s in select nspname from pg_namespace
-                   where nspname ~ '^pgboss_t_[0-9]+_[0-9a-f]+$'
-                     and split_part(nspname, '_', 3)::bigint
-                         < extract(epoch from now()) - ${olderThanMinutes * 60}
-         loop
-           execute format('drop schema %I cascade', s);
-         end loop;
-       end $$`,
+      lockedSql(
+        'prune',
+        `do $$ declare s text; begin
+           for s in select nspname from pg_namespace
+                     where nspname ~ '^pgboss_t_[0-9]+_[0-9a-f]+$'
+                       and split_part(nspname, '_', 3)::bigint
+                           < extract(epoch from now()) - ${olderThanMinutes * 60}
+           loop
+             execute format('drop schema %I cascade', s);
+           end loop;
+         end $$`,
+      ),
       { db },
     );
   }
@@ -135,13 +182,20 @@ function pruneFakePdfs(olderThanMinutes = 5) {
 /**
  * The cutoffs and the time limit of the delete in the setup: only tenants made more than 2 hours
  * ago and closed more than 60 minutes ago, so a suite that is still running never loses one.
- * One tenant took 32 to 34 ms to delete (200 tenants, one or two tenant databases), and one
- * `pnpm test` run left 1,117 tenants: 55 seconds delete about 1,600, more than a run leaves.
+ * One tenant took 32 to 34 ms to delete one at a time (200 tenants, one or two tenant
+ * databases), and one `pnpm test` run left 1,117 tenants: 55 seconds delete about 1,600, more
+ * than a run leaves. The setup deletes four at a time (`parallel`) in groups of 100: 11.5 ms a
+ * tenant instead of 32.9 on 4 CPUs while no test runs yet (TVSPS04), so a run's leftover takes
+ * about 13 s. `wait: false`: when another process holds the delete lock, that one deletes and
+ * this setup goes on.
  */
 export const SETUP_DELETE = {
   closedMinutes: 60,
   createdMinutes: 120,
   timeLimitMs: 55_000,
+  parallel: 4,
+  groupSize: 100,
+  wait: false,
 };
 
 /**
@@ -150,12 +204,13 @@ export const SETUP_DELETE = {
  */
 export async function deleteStaleTestTenants(options = SETUP_DELETE) {
   try {
-    const { deleted, failed } = await deleteClosedTestTenants({
+    const { deleted, failed, busy } = await deleteClosedTestTenants({
       ...options,
       onError: (id, error) =>
         console.warn(`global setup: tenant ${id} not deleted: ${error?.message ?? error}`),
     });
     if (failed > 0) console.warn(`global setup: ${failed} closed test tenants were not deleted`);
+    if (busy) console.warn('global setup: another process is deleting closed test tenants');
     return deleted;
   } catch (error) {
     console.warn(`global setup: closed test tenants not deleted: ${error?.message ?? error}`);
@@ -163,15 +218,116 @@ export async function deleteStaleTestTenants(options = SETUP_DELETE) {
   }
 }
 
-export default async function setup(project) {
+/** Scratch templates: this checkout's (`erp_tpl_<16 hex>`) and a build in progress (`…_new_<pid>`). */
+const TEMPLATE_NAME = /^erp_tpl_[0-9a-f]{16}(_new_[0-9]+)?$/;
+
+/**
+ * Builds the scratch template of this checkout (`scratchTemplateName` of `@erp/db/testing`) when
+ * it is missing: a database migrated by `migrate` with every URL of the local `test` target
+ * pointed at it, renamed into place when done and closed to connections, so that
+ * `createFromScratchTemplate` can copy it. Templates of other migrations are dropped (a drop that
+ * fails, because a copy is being made from it, is left for a later run). Runs under the template
+ * lock, which is taken in the `postgres` database because a template serves every database of the
+ * server: two processes never build or drop at the same time. Returns the template's name.
+ */
+export async function buildScratchTemplate() {
+  const { scratchTemplateName } = await import('../../packages/db/src/testing.ts');
+  const { localDbEnv } = await import('../../packages/db/src/env.ts');
+  const { migrate } = await import('../../packages/db/src/migrate.ts');
+  const { default: postgres } = await import('postgres');
+  const name = scratchTemplateName();
+  const local = localDbEnv('test');
+  const lockUrl = new URL(local.MIGRATOR_PLATFORM_DATABASE_URL);
+  lockUrl.pathname = '/postgres';
+  const lock = postgres(lockUrl.toString(), { max: 1, onnotice: () => {} });
+  try {
+    await lock.unsafe('select pg_advisory_lock($1, $2)', [
+      TEST_LOCKS.namespace,
+      TEST_LOCKS.template,
+    ]);
+    const present = psql('select datname from pg_database order by 1')
+      .split('\n')
+      .filter((d) => TEMPLATE_NAME.test(d));
+    for (const old of present.filter((d) => d !== name)) {
+      try {
+        psql(`drop database if exists "${old}"`);
+      } catch (error) {
+        console.warn(`global setup: template ${old} not dropped: ${error?.message ?? error}`);
+      }
+    }
+    if (present.includes(name)) return name;
+    const building = `${name}_new_${process.pid}`;
+    psql(`create database "${building}" owner erp_migrator`);
+    try {
+      const env = {};
+      for (const [key, value] of Object.entries(local)) {
+        const url = new URL(value);
+        url.pathname = `/${building}`;
+        env[key] = url.toString();
+      }
+      await migrate({ env, log: () => {}, retryPauseMs: 50 });
+      // Migrated from empty, it says `v2`; its copies write as the shared databases of the run do
+      // (the flag is part of the template's name, `scratchTemplateName`).
+      setLogsFlagOf(building, logsTestFlag());
+      psql(`alter database "${building}" rename to "${name}"`);
+      psql(`alter database "${name}" with allow_connections false`);
+    } catch (error) {
+      psql(`drop database if exists "${building}" with (force)`);
+      throw error;
+    }
+    return name;
+  } finally {
+    await lock.end({ timeout: 5 });
+  }
+}
+
+/** The setup's work, once per process: what it gives the projects. */
+async function prepare() {
+  const started = Date.now();
   pruneFakeInbox();
   pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
   setTestRecordDefaults(target);
+  setTestLogsFlag(target);
   pruneTestPointers(target);
   pruneScratchQueues(target);
-  project.provide('staleTenantsClosed', pruneTestTenants(testPlatformDatabase()));
-  project.provide('staleTenantsDeleted', await deleteStaleTestTenants());
+  try {
+    await buildScratchTemplate();
+  } catch (error) {
+    // The helpers then create and migrate their scratch databases themselves.
+    console.warn(`global setup: scratch template not built: ${error?.message ?? error}`);
+  }
+  const staleTenantsClosed = pruneTestTenants(testPlatformDatabase());
+  const staleTenantsDeleted = await deleteStaleTestTenants();
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  console.log(
+    `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants)`,
+  );
+  return { staleTenantsClosed, staleTenantsDeleted };
 }
+
+/**
+ * A global setup that runs `work` once for every project of a vitest process that names it (each
+ * project loads the file on its own and calls its setup in turn): the first call starts the work,
+ * every call gives its project what the work answered (`provide`), and the last teardown forgets
+ * it, so a later run of the same process (watch mode) works again. The work leaves nothing
+ * running behind it: whatever it starts, it has awaited before it answers.
+ */
+export function onceForAllProjects(work, key = Symbol.for('erp.test.global-setup')) {
+  return async function setup(project) {
+    if (!globalThis[key]) globalThis[key] = { users: 0, work: undefined };
+    const shared = globalThis[key];
+    shared.users += 1;
+    shared.work ??= work();
+    const provided = await shared.work;
+    for (const [name, value] of Object.entries(provided)) project.provide(name, value);
+    return () => {
+      shared.users -= 1;
+      if (shared.users === 0) delete globalThis[key];
+    };
+  };
+}
+
+export default onceForAllProjects(prepare);

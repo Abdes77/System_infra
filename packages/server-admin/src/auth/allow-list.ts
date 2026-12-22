@@ -18,10 +18,41 @@ export const STAFF_AUTH_ALLOWED: readonly StaffAuthRoute[] = [
   // step 2: the authenticator-app code (and enrolment of an authenticator, once)
   'POST /two-factor/verify-totp',
   'POST /two-factor/enable',
+  // a passkey instead of both steps (docs/design/part-05.md 2.14 and 4.7)
+  'GET /passkey/generate-authenticate-options',
+  'POST /passkey/verify-authentication',
+  // passkeys of the signed-in staff member: a marked session only, the first two and the last in
+  // one no older than 15 minutes (STAFF_PASSKEY_SESSION_ROUTES, checked by ./router.ts)
+  'GET /passkey/generate-register-options',
+  'POST /passkey/verify-registration',
+  'GET /passkey/list-user-passkeys',
+  'POST /passkey/delete-passkey',
   // session
   'GET /get-session',
   'POST /sign-out',
 ];
+
+/**
+ * The allowed passkey routes that work inside a session: `staffAuthRouter()` answers 401 before
+ * the library unless the session is one the admin API accepts (marked: it passed the second
+ * factor or a passkey).
+ */
+export const STAFF_PASSKEY_SESSION_ROUTES: readonly StaffAuthRoute[] = [
+  'GET /passkey/generate-register-options',
+  'POST /passkey/verify-registration',
+  'GET /passkey/list-user-passkeys',
+  'POST /passkey/delete-passkey',
+];
+
+/** Of those, the routes that add or remove a passkey: also a session no older than this. */
+export const STAFF_PASSKEY_FRESH_ROUTES: readonly StaffAuthRoute[] = [
+  'GET /passkey/generate-register-options',
+  'POST /passkey/verify-registration',
+  'POST /passkey/delete-passkey',
+];
+
+/** How old (seconds since sign-in) a session may be to add or remove a passkey. */
+export const STAFF_PASSKEY_FRESH_SECONDS = 15 * 60;
 
 export const STAFF_AUTH_BLOCKED: readonly StaffAuthRoute[] = [
   'GET /account-info',
@@ -57,6 +88,7 @@ export const STAFF_AUTH_BLOCKED: readonly StaffAuthRoute[] = [
   'POST /get-access-token',
   'POST /get-session',
   'POST /link-social',
+  'POST /passkey/update-passkey',
   'GET /list-accounts',
   'GET /list-sessions',
   'GET /ok',

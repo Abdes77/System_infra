@@ -8,14 +8,21 @@ catalog:
   "@aws-sdk/lib-storage": 3.1186.0
   "@aws-sdk/s3-request-presigner": 3.1186.0
   "@axe-core/playwright": 4.14.1
+  "@better-auth/passkey": 1.7.29
   "@better-auth/stripe": 1.7.29
+  "@better-auth/utils": 0.5.1
   "@biomejs/biome": 2.6.10
   "@hono/node-server": 2.1.11
+  "@noble/hashes": 2.4.0
   "@orpc/client": 1.17.3
   "@orpc/contract": 1.17.3
+  "@orpc/openapi": 1.17.3
   "@orpc/server": 1.17.3
+  "@orpc/zod": 1.17.3
   "@playwright/test": 1.65.2
   "@puckeditor/core": 0.24.2
+  "@simplewebauthn/browser": 13.3.0
+  "@simplewebauthn/server": 13.3.3
   "@react-pdf/renderer": 4.9.2
   "@sentry/node": 11.23.0
   "@swc/core": 1.16.30
@@ -27,7 +34,10 @@ catalog:
   "@types/react-dom": 19.3.0
   "@vitejs/plugin-react": 6.3.1
   "@ai-sdk/anthropic": 4.0.115
+  # The Bedrock provider of `ai` 7 for the EU route of askModel (T13CS08; Apache-2.0).
+  "@ai-sdk/amazon-bedrock": 5.0.154
   "ai": 7.1.1
+  ajv: 8.20.0
   "better-auth": 1.7.29
   "create-better-t-stack": 3.49.3
   "dependency-cruiser": 18.9.0
@@ -41,9 +51,11 @@ catalog:
   "hono": 4.13.23
   "pg-boss": 12.41.0
   "postal-mime": 4.2.1
+  "robots-parser": 3.1.2
   "htmlparser2": 12.0.0
   "i18next": 27.2.11
   "image-dimensions": 2.6.0
+  "jose": 6.3.0
   "license-checker-rseidelsohn": 5.0.1
   "postgres": 4.2.0
   "qrcode-generator": 2.0.4
@@ -84,6 +96,7 @@ catalog:
   "imapkit": 5.3.2
   "smtp-server": 3.21.7
   "libphonenumber-js": 1.13.17
+  "simple-statistics": 8.0.0
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
@@ -96,8 +109,15 @@ onlyBuiltDependencies:
 # or their licences (pnpm check:licences). better-auth names vitest as an optional peer for its
 # test utilities, which made vitest, vite and lightningcss (MPL-2.0) production dependencies of
 # packages/server; react-email lists css-tree (data package mdn-data, CC0) for its preview CLI,
-# which the product never runs. No code of either package is changed.
+# which the product never runs. No code of either package is changed. The @chevrotain parts
+# (used by chevrotain, the parser of @erp/formula) list their entry point under "import" only;
+# a "default" entry naming the same file lets CommonJS loaders (`tsx -e` scripts that import
+# @erp/records or @erp/api-contract) resolve them too.
 patchedDependencies:
+  "@chevrotain/cst-dts-gen@13.2.0": patches/@chevrotain__cst-dts-gen@13.2.0.patch
+  "@chevrotain/gast@13.2.0": patches/@chevrotain__gast@13.2.0.patch
+  "@chevrotain/regexp-to-ast@13.2.0": patches/@chevrotain__regexp-to-ast@13.2.0.patch
+  "@chevrotain/utils@13.2.0": patches/@chevrotain__utils@13.2.0.patch
   better-auth@1.7.29: patches/better-auth@1.7.29.patch
   react-email@6.11.19: patches/react-email@6.11.19.patch
 

@@ -17,6 +17,7 @@ import {
   COMPANY,
   COMPANY_FIELDS,
   crmWorkspace,
+  ensureFeatures,
   SALES_ROLE,
   staffAuditRows,
   unique,
@@ -70,6 +71,7 @@ let support: StaffTestSession;
 beforeAll(async () => {
   owner = await signInStaff('owner');
   support = await signInStaff('support');
+  await ensureFeatures('workflows.core');
 });
 
 const call = (name: string, input: unknown, as = owner) => staff.call(name, input, as.cookie);
@@ -221,6 +223,23 @@ describe('plan and limits', () => {
         422,
       );
     }
+  });
+
+  it('sets a limit above 2 GiB: a storage.bytes quota of 10 GiB is kept whole (T06CS04)', async () => {
+    const key = 'storage.bytes';
+    const value = 10_737_418_240;
+    const set = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+      override: value,
+      effective: value,
+    });
+    const runtime = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(runtime?.limits[key]).toBe(value);
+    expect(
+      (await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: null })).status,
+    ).toBe(200);
+    expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toBeUndefined();
   });
 
   it('sets the four workflow limits, whose camelCase keys workflowLimitsOf then reads (T08ES02)', async () => {

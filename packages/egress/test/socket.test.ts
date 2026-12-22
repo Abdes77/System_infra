@@ -4,7 +4,7 @@
 // a port outside the policy; after the one lookup, a name with one private address among public
 // ones. The cases of the source's `core.test.ts` ("mail server addresses") are kept.
 import { createServer } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkSocketHost,
   EgressError,
@@ -14,6 +14,12 @@ import {
   validateSocketPolicy,
 } from '../src/index.ts';
 import { createTestSocketResolver } from '../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const IMAP: SocketPolicy = { ports: [993] };
 const SMTP: SocketPolicy = { ports: [465, 587] };
@@ -48,8 +54,7 @@ function counted(answers: Record<string, string[]>) {
 const saved = { ...process.env };
 afterEach(() => {
   for (const name of ['EGRESS_BLOCKED_HOSTS', 'APP_DOMAIN', 'TENANT_DOMAIN']) {
-    if (saved[name] === undefined) delete process.env[name];
-    else process.env[name] = saved[name];
+    vi.stubEnv(name, saved[name]);
   }
 });
 
@@ -301,9 +306,9 @@ describe('the socket resolver', () => {
 
 describe('resolveSocketTarget from the environment', () => {
   it('refuses the platform own domains and EGRESS_BLOCKED_HOSTS', async () => {
-    process.env.APP_DOMAIN = 'app.erp.example:8443';
-    process.env.TENANT_DOMAIN = 'tenants.erp.example';
-    process.env.EGRESS_BLOCKED_HOSTS = 'metadata.cloud.example, *.corp.example';
+    vi.stubEnv('APP_DOMAIN', 'app.erp.example:8443');
+    vi.stubEnv('TENANT_DOMAIN', 'tenants.erp.example');
+    vi.stubEnv('EGRESS_BLOCKED_HOSTS', 'metadata.cloud.example, *.corp.example');
     expect(await codeOf(resolveSocketTarget('imap.app.erp.example', 993, IMAP))).toBe('self_host');
     expect(await codeOf(resolveSocketTarget('acme.tenants.erp.example', 993, IMAP))).toBe(
       'self_host',
@@ -320,7 +325,7 @@ describe('resolveSocketTarget from the environment', () => {
     expect(() => socketResolverFromEnv({ EGRESS_BLOCKED_HOSTS: 'bad host' })).toThrow(
       /EGRESS_BLOCKED_HOSTS/,
     );
-    process.env.EGRESS_BLOCKED_HOSTS = 'bad host';
+    vi.stubEnv('EGRESS_BLOCKED_HOSTS', 'bad host');
     await expect(resolveSocketTarget('mail.acme-roofing.com', 993, IMAP)).rejects.toThrow(
       /EGRESS_BLOCKED_HOSTS/,
     );

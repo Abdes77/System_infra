@@ -24,7 +24,14 @@ import {
   type UserAttributes,
 } from '@erp/permissions';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
-import { createRecordStore, type RecordStore } from '@erp/records';
+import {
+  createRecordStore,
+  createTotalsMemory,
+  type RecordStore,
+  type TotalsMemory,
+} from '@erp/records';
+import { effectivePolicy } from '@erp/records/model';
+import { feedHeads } from './feed/heads.ts';
 import { noGrants, type RequestContext } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -44,9 +51,10 @@ const ROLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * header, the tenant's features and the user's grants in the **published** configuration.
  * Null (the header ignored, no error) unless the header is `1` or `live`, the tenant has the
  * feature `builder` and the user holds one of the five `config.*` grants. A holder of
- * `config.publish` previews the whole draft, anyone else the published configuration with the
+ * `config.publish` sees the whole draft drawn, anyone else the published configuration with the
  * draft's pages, navigation items and theme; every preview is read-only unless the header is
- * `live` and the user holds `config.publish`.
+ * `live` and the user holds `config.publish`. Records are read and written with the published
+ * roles, record types and fields in every preview (`loadAccess`).
  */
 export function previewOptions(
   header: string | null,
@@ -80,6 +88,21 @@ export function previewRoles(
   const ids = header.split(',').map((part) => part.trim());
   if (ids.length > PREVIEW_ROLES_MAX || !ids.every((id) => ROLE_ID.test(id))) return null;
   return [...new Set(ids)];
+}
+
+/** The feature whose tenants' requests keep and share totals in memory (design part-06 2.6). */
+export const TOTALS_MEMORY_FEATURE = 'changes.feed';
+
+/** The process's one totals memory (design part-06 2.6, 4.1); keyed in `@erp/records`. */
+const processTotals: TotalsMemory = createTotalsMemory();
+let totalsMemory: TotalsMemory = processTotals;
+
+/**
+ * Test seam: the totals memory the stores of requests use from now on; null puts the process's
+ * one back. A test that needs its own clock or counts computations passes its own memory.
+ */
+export function setTotalsMemoryForTests(memory: TotalsMemory | null): void {
+  totalsMemory = memory ?? processTotals;
 }
 
 /** The access of a tenant that has no configuration yet: no record type, no right, no grant. */
@@ -163,11 +186,19 @@ export interface AccessForInput {
   previewHeader?: string | null | undefined;
   /** The value of `PREVIEW_ROLES_HEADER`, for a preview as roles (`previewRoles`). */
   previewRolesHeader?: string | null | undefined;
+  /**
+   * Whether the store may keep and share totals in the process's totals memory (design part-06
+   * 2.6): set by a request (`withAccess`) only, and used only when the tenant has
+   * `TOTALS_MEMORY_FEATURE` and the request is not a preview. A job never sets it.
+   */
+  sharedTotals?: boolean | undefined;
 }
 
 /** The access parts of a context: what the member sees and may do, and their record store. */
 export interface MemberAccess {
   config: Access['config'];
+  /** A preview only: what `config.resolved` answers (`Access.drawn`); for nothing else. */
+  drawn?: Access['config'];
   schema: Access['schema'];
   policy: Access['policy'];
   store: RecordStore;
@@ -203,33 +234,53 @@ export async function accessFor(
   let access: Access;
   let configVersion = 0;
   let grants: Grants = noGrants();
+  let isPreview = false;
   try {
     access = await loadAccess(base);
     // Read once, from the published configuration, before a preview can replace `access`.
     grants = { ...access.config.grants };
     const preview = previewOptions(input.previewHeader ?? null, features, grants);
+    isPreview = preview !== null;
     const asRoles = previewRoles(input.previewRolesHeader ?? null, preview, features);
     if (preview)
       access = await loadAccess({ ...base, preview: asRoles ? { ...preview, asRoles } : preview });
-    configVersion = (await loadConfigInput(tenantId, preview ? { preview } : {})).version;
+    // The published version: a preview's schema and policy come from it too (§8.3).
+    configVersion = (await loadConfigInput(tenantId)).version;
   } catch (error) {
     if (!isNotProvisioned(error)) throw error;
     access = emptyAccess(base.user, features);
     grants = noGrants();
   }
+  // The policy as the store applies it (permissions.md §3.10): the CSV export and `device.open`
+  // read `policy` directly, so they see the same hidden and read-only computed fields.
+  const policy = effectivePolicy(access.policy, access.schema);
   // The creator's primary unit when the attributes were read; absent otherwise, and the store
   // reads it itself, only for a create that needs it (`orgUnitDefault`).
   const store = createRecordStore({
     db,
     schema: access.schema,
-    policy: access.policy,
+    policy,
     actor,
     ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
+    // Totals shared between callers with an equal key (tenant, type, version, query, compiled
+    // read rule with its parameters, hidden fields): only for a request of a tenant with the
+    // feature that is not a preview, whose read-only or intersected policy may differ from the
+    // published one. `head` reads the process memory of the feed's heads only, never the database.
+    ...(input.sharedTotals === true && !isPreview && features.includes(TOTALS_MEMORY_FEATURE)
+      ? {
+          totals: {
+            memory: totalsMemory,
+            head: () => feedHeads.headOf(tenantId),
+            version: configVersion,
+          },
+        }
+      : {}),
   });
   return {
     config: access.config,
+    ...(access.drawn ? { drawn: access.drawn } : {}),
     schema: access.schema,
-    policy: access.policy,
+    policy,
     store,
     configVersion,
     grants,
@@ -241,11 +292,11 @@ export async function accessFor(
  * The context with its access parts. Without a tenant, a member and a database (an `app` or
  * `public` procedure) it is returned unchanged. `grants` are always the user's own grants of the
  * access loaded without preview: the published configuration (all `false` for a tenant without
- * one), whatever the preview header asks. Whether the request is a preview, and which stack and
- * policy answer it, is decided from those grants only (`previewOptions`); the record store of
- * the request is built from the policy `loadAccess` returned for that stack, so a read-only
- * preview refuses every record write. A preview as roles (`previewRoles`) is answered with the
- * configuration of those roles and a read-only policy that never allows more than the user's own.
+ * one), whatever the preview header asks. Whether the request is a preview, and which stack is
+ * drawn, is decided from those grants only (`previewOptions`); the record store of the request
+ * works with the published schema and the user's published policy, never the draft's, and a
+ * read-only preview refuses every record write. A preview as roles (`previewRoles`) is drawn as
+ * those roles, with a read-only policy that never allows more than the user's own.
  */
 export async function withAccess(
   ctx: RequestContext,
@@ -263,6 +314,7 @@ export async function withAccess(
       actor: ctx.actor,
       previewHeader: request.headers.get(PREVIEW_HEADER),
       previewRolesHeader: request.headers.get(PREVIEW_ROLES_HEADER),
+      sharedTotals: true,
     },
     options,
   );

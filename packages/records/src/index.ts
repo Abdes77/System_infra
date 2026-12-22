@@ -11,6 +11,15 @@ export {
   fillRecordIndex,
   type IndexFieldRef,
 } from './index-fill.ts';
+export {
+  formatPattern,
+  type NumberPattern,
+  PATTERN_DIGITS_DEFAULT,
+  PATTERN_MAX,
+  type PatternPart,
+  parsePattern,
+  patternPeriod,
+} from './model/pattern.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,
@@ -22,7 +31,42 @@ export {
   fileForDownload,
   type HeldFile,
 } from './store/attachments.ts';
+export {
+  type ComputedChange,
+  computeJobValues,
+  FieldNotReadyError,
+  FORMULA_RECALC_PROGRESS,
+  FORMULA_RECALCULATED,
+  FORMULA_RECOMPUTED,
+  FORMULA_VALUES_CHANGED,
+  type FormulaReconcilePlan,
+  failComputed,
+  fieldReady,
+  type JobValuesResult,
+  type NotReadyPath,
+  overlayFilling,
+  RECALC_ERROR_DEFAULT,
+  RECALC_JOB_PAGE_MAX,
+  RECALC_PAGE_MAX,
+  RECOMPUTE_CAUSES,
+  RECOMPUTE_PAGE_MAX,
+  type Readiness,
+  type RecalcInput,
+  type RecalcResult,
+  type RecomputeCause,
+  type RecomputeInput,
+  type RecomputeNext,
+  type RecomputeResult,
+  readinessOf,
+  recalcComputed,
+  recomputeChanged,
+  recomputeReaches,
+  reconcileComputed,
+  withReadiness,
+  writeComputed,
+} from './store/computed.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
+export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,
   GUARD_REFUSE_FROM,
@@ -70,11 +114,15 @@ export {
   type FillNumbersResult,
   fillNumbers,
   formatNumber,
+  hasPattern,
   NUMBER_FILL_JOB,
   NUMBER_PAGE_MAX,
+  nextPatternNumber,
+  type PatternRow,
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
+export { mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,
@@ -85,6 +133,13 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export {
+  createTotalsMemory,
+  TOTALS_MEMORY_MAX,
+  TOTALS_MEMORY_MIN_MS,
+  TOTALS_MEMORY_TTL_MS,
+  type TotalsMemoryOptions,
+} from './store/totals-memory.ts';
 export {
   buildUniqueKeys,
   type FieldSettingsContext,

@@ -10,9 +10,15 @@ import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { seedTenant, testApp } from '@erp/server/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { redeemUrl } from '../../src/procedures/support.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
@@ -307,23 +313,22 @@ describe('redeemUrl', () => {
   const saved = process.env.APP_DOMAIN;
   afterEach(() => {
     // Assigning `undefined` to `process.env` would store the text "undefined".
-    if (saved === undefined) delete process.env.APP_DOMAIN;
-    else process.env.APP_DOMAIN = saved;
+    vi.stubEnv('APP_DOMAIN', saved);
   });
 
   it('is https on the hostname without a port for a hosted domain', () => {
-    process.env.APP_DOMAIN = 'erp.example';
+    vi.stubEnv('APP_DOMAIN', 'erp.example');
     expect(redeemUrl('acme.erp.example', 'ab')).toBe(
       'https://acme.erp.example/api/handoff/redeem?token=ab',
     );
-    process.env.APP_DOMAIN = 'erp.example:8443';
+    vi.stubEnv('APP_DOMAIN', 'erp.example:8443');
     expect(redeemUrl('acme.erp.example', 'ab')).toBe(
       'https://acme.erp.example/api/handoff/redeem?token=ab',
     );
   });
 
   it('keeps the port of a local domain, over plain HTTP', () => {
-    process.env.APP_DOMAIN = 'localhost:3000';
+    vi.stubEnv('APP_DOMAIN', 'localhost:3000');
     expect(redeemUrl('acme.localhost', 'ab')).toBe(
       'http://acme.localhost:3000/api/handoff/redeem?token=ab',
     );

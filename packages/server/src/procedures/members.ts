@@ -1,7 +1,7 @@
 // `members`: the people of a workspace, their invitations and roles. Every procedure needs the
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
-import { ForbiddenError, ValidationError } from '@erp/db';
+import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import {
@@ -47,15 +47,28 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 }
 
 /**
- * The distinct role ids, sorted. Refuses a role id the tenant's configuration does not define
- * and more roles than the tenant's `roles.perUser` (an invitation carrying them could not be accepted).
+ * The distinct role ids, sorted, and one `unknown_role` issue (path `roleIds`) for each that the
+ * tenant's configuration does not define. The one known-role check of every procedure that takes
+ * role ids (`members.invite`, `members.setRoles`, `offline.settingsSet`); each adds its own limit.
  */
-function checkRoles(t: TenantContext, roleIds: readonly string[], errors: unknown): string[] {
+export function knownRoles(
+  t: Pick<TenantContext, 'config'>,
+  roleIds: readonly string[],
+): { roleIds: string[]; issues: ValidationIssue[] } {
   const known = new Set(t.config.roles.map((r) => r.id));
   const distinct = [...new Set(roleIds)].sort();
   const issues = distinct
     .filter((id) => !known.has(id))
     .map(() => ({ path: 'roleIds', code: 'unknown_role' }));
+  return { roleIds: distinct, issues };
+}
+
+/**
+ * The distinct role ids, sorted. Refuses a role id the tenant's configuration does not define
+ * and more roles than the tenant's `roles.perUser` (an invitation carrying them could not be accepted).
+ */
+function checkRoles(t: TenantContext, roleIds: readonly string[], errors: unknown): string[] {
+  const { roleIds: distinct, issues } = knownRoles(t, roleIds);
   if (distinct.length > rolesPerUserLimit(t.limits))
     issues.push({ path: 'roleIds', code: 'out_of_range' });
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });

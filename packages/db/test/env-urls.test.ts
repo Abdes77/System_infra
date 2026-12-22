@@ -1,0 +1,110 @@
+// T06CS11a (KL1, docs/DECISIONS.md): `platformUrlOf` and `tenantUrlOf` give what `loadDbEnv`
+// gives (the same URL, the same error) for every role and database id, reading only the names they
+// need instead of a scan of the environment per call. Nothing is kept between calls: a change of
+// `process.env` or another `env` object is seen by the next call.
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from '../src/env.ts';
+import { tenantPool } from '../src/tenant-db.ts';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const ROLES = ['client', 'admin', 'migrator', 'dispatch'] as const;
+const IDS = ['main', 'MAIN', 'b', 'B', 'eu_2', 'x-y', 'c', 'constructor', '__proto__', 'ß', ''];
+
+/** What `fn` gives, or the message of what it throws. */
+const outcome = (fn: () => unknown): unknown => {
+  try {
+    return { value: fn() };
+  } catch (error) {
+    return { error: (error as Error).message, name: (error as Error).name };
+  }
+};
+
+/** The answer of `loadDbEnv` for one id, as `tenantPool` read it (own entries only). */
+const expected = (role: (typeof ROLES)[number], id: string, env: Env) =>
+  outcome(() => {
+    const { tenantUrls } = loadDbEnv(role, env);
+    const key = id.toLowerCase();
+    return Object.hasOwn(tenantUrls, key) ? tenantUrls[key] : undefined;
+  });
+
+const u = (name: string) => `postgres://u:p@localhost:5432/${name}`;
+
+/** Environments that cover every form: plain, the role's own, extra ids, empty values, nothing. */
+const ENVS: Env[] = [
+  {},
+  { PLATFORM_DATABASE_URL: u('p') },
+  { PLATFORM_DATABASE_URL: u('p'), TENANT_DATABASE_URL: u('t') },
+  {
+    PLATFORM_DATABASE_URL: u('p'),
+    TENANT_DATABASE_URL: u('t'),
+    TENANT_DATABASE_URL_B: u('tb'),
+    TENANT_DATABASE_URL_EU_2: u('teu'),
+    TENANT_DATABASE_URL_MAIN: u('tmain'),
+    TENANT_DATABASE_URL_c: u('lower'),
+  },
+  {
+    CLIENT_PLATFORM_DATABASE_URL: u('cp'),
+    CLIENT_TENANT_DATABASE_URL: u('ct'),
+    CLIENT_TENANT_DATABASE_URL_B: u('ctb'),
+    TENANT_DATABASE_URL_B: u('tb'),
+    ADMIN_PLATFORM_DATABASE_URL: '',
+    PLATFORM_DATABASE_URL: u('p'),
+    ADMIN_TENANT_DATABASE_URL: u('at'),
+    MIGRATOR_PLATFORM_DATABASE_URL: u('mp'),
+    MIGRATOR_TENANT_DATABASE_URL: u('mt'),
+    MIGRATOR_TENANT_DATABASE_URL_B: '',
+    DISPATCH_TENANT_DATABASE_URL: u('dt'),
+    DISPATCH_TENANT_DATABASE_URL_B: u('dtb'),
+    DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
+  },
+  { DISPATCH_TENANT_DATABASE_URL: '', TENANT_DATABASE_URL: u('t'), PLATFORM_DATABASE_URL: u('p') },
+];
+
+describe('database URLs read by name', () => {
+  it('give what loadDbEnv gives, for every role, id and environment', () => {
+    for (const env of ENVS) {
+      for (const role of ROLES) {
+        expect(
+          outcome(() => platformUrlOf(role, env)),
+          `${role} platform in ${JSON.stringify(env)}`,
+        ).toEqual(outcome(() => loadDbEnv(role, env).platformUrl));
+        for (const id of IDS) {
+          expect(
+            outcome(() => tenantUrlOf(role, id, env)),
+            `${role} "${id}" in ${JSON.stringify(env)}`,
+          ).toEqual(expected(role, id, env));
+        }
+      }
+    }
+  });
+
+  it('see a change of process.env at the next call', () => {
+    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_ZZ', '');
+    expect(tenantUrlOf('client', 'zz')).toBeUndefined();
+    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_ZZ', u('zz'));
+    expect(tenantUrlOf('client', 'zz')).toBe(u('zz'));
+    expect(tenantPool('zz', 'client')).toBeDefined();
+    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_ZZ', '');
+    expect(() => tenantPool('zz', 'client')).toThrow('no tenant database "zz" is configured');
+    const before = platformUrlOf('client');
+    vi.stubEnv('CLIENT_PLATFORM_DATABASE_URL', u('moved'));
+    expect(platformUrlOf('client')).toBe(u('moved'));
+    vi.stubEnv('CLIENT_PLATFORM_DATABASE_URL', before);
+    expect(platformUrlOf('client')).toBe(before);
+  });
+
+  it('see a change of an env object passed by the caller at the next call', () => {
+    const env: Env = { PLATFORM_DATABASE_URL: u('p'), TENANT_DATABASE_URL: u('t') };
+    expect(tenantUrlOf('admin', 'b', env)).toBeUndefined();
+    env.TENANT_DATABASE_URL_B = u('tb');
+    expect(tenantUrlOf('admin', 'b', env)).toBe(u('tb'));
+    env.ADMIN_TENANT_DATABASE_URL_B = u('atb');
+    expect(tenantUrlOf('admin', 'b', env)).toBe(u('atb'));
+    env.PLATFORM_DATABASE_URL = u('p2');
+    expect(platformUrlOf('admin', env)).toBe(u('p2'));
+  });
+});

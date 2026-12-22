@@ -2,7 +2,7 @@
 // store id come from HKDF-SHA256 over `authSecret()` and the session; the sealed index is opened
 // exactly as the browser seals it (Web Crypto AES-GCM, 12-byte IV, 128-bit tag at the end of the
 // data, additional data `erp-device-index-v1`, base64url) and anything else gives `null`.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { offDeviceFields, typeDigest } from '../../src/device/digest.ts';
 import {
   DEVICE_CHANGED_MAX,
@@ -14,6 +14,13 @@ import {
   openIndex,
   type Sealed,
 } from '../../src/device/key.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 const SESSION = '0190f400-0000-7000-8000-000000000001';
 const USER = '0190f400-0000-7000-8000-000000000002';
@@ -56,11 +63,10 @@ const indexText = (items: unknown = ITEMS) => JSON.stringify({ v: 1, items });
 
 const saved = { secret: process.env.AUTH_SECRET };
 beforeEach(() => {
-  process.env.AUTH_SECRET = SECRET;
+  vi.stubEnv('AUTH_SECRET', SECRET);
 });
 afterEach(() => {
-  if (saved.secret === undefined) delete process.env.AUTH_SECRET;
-  else process.env.AUTH_SECRET = saved.secret;
+  vi.stubEnv('AUTH_SECRET', saved.secret);
   vi.restoreAllMocks();
 });
 
@@ -121,7 +127,7 @@ describe('deriveDevice', () => {
       deriveDevice(SESSION, other, TENANT),
       deriveDevice(SESSION, USER, other),
     ];
-    process.env.AUTH_SECRET = `${SECRET}-rotated`;
+    vi.stubEnv('AUTH_SECRET', `${SECRET}-rotated`);
     variants.push(deriveDevice(SESSION, USER, TENANT));
     const keys = new Set([base, ...variants].map((d) => d.key.toString('hex')));
     const stores = new Set([base, ...variants].map((d) => d.storeId));
@@ -172,14 +178,13 @@ describe('deriveDevice', () => {
   });
 
   it('throws when AUTH_SECRET is missing outside a local environment', () => {
-    delete process.env.AUTH_SECRET;
+    vi.stubEnv('AUTH_SECRET', undefined);
     const env = process.env.APP_ENV;
-    process.env.APP_ENV = 'production';
+    vi.stubEnv('APP_ENV', 'production');
     try {
       expect(() => deriveDevice(SESSION, USER, TENANT)).toThrow('AUTH_SECRET is not set');
     } finally {
-      if (env === undefined) delete process.env.APP_ENV;
-      else process.env.APP_ENV = env;
+      vi.stubEnv('APP_ENV', env);
     }
   });
 });

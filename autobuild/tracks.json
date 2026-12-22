@@ -130,12 +130,11 @@
       "groups": "foundation for the mockups (owner, 11 December 2026)",
       "needs": [],
       "steps_estimate": 12,
-      "state": "paused",
+      "state": "merged",
       "priority": 1,
       "branch": "claude/final-build-tdsn",
-      "session": "session_016VpDmoJZyfZKKA7Kx7JMrm",
-      "pr": null,
-      "paused_reason": "verify 900 s gate at TDSNS08 attempt 1 (7 of 15 done, head 6ed61eb4); resume after TVSP merges: merge main, ab.mjs resume"
+      "session": "session_016VpDmmVVFCQm8fLGDx3LCA",
+      "pr": null
     },
     {
       "id": "TPERF",
@@ -157,7 +156,7 @@
       "groups": "repair: build speed (14 December 2026)",
       "needs": [],
       "steps_estimate": 4,
-      "state": "running",
+      "state": "merged",
       "priority": 1,
       "branch": "claude/final-build-tvsp",
       "session": "session_016VpDmk5CintHhsrZHPyQ2e",
@@ -451,13 +450,12 @@
         "T04"
       ],
       "steps_estimate": 17,
-      "state": "paused",
+      "state": "merged",
       "branch": "claude/final-build-t07d",
       "session": "session_016VpDmp912vFecqKCjN7cVV",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2,
-      "paused_reason": "blocked by verify time (~1,310 s > 1,000 s) at the rescue of T07DS13, 14/20, work saved; resumes after TVSP merges (merge main, then continue to the end). No limit raise (owner's conversation, 14 Dec)."
+      "order_before_9dec": 2
     },
     {
       "id": "T08A",
@@ -708,13 +706,12 @@
         "T02B"
       ],
       "steps_estimate": 11,
-      "state": "paused",
+      "state": "merged",
       "branch": "claude/final-build-t10b",
       "session": "session_016VpDmobM2i6AWTcFaR34bm",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2,
-      "paused_reason": "verify 1,083 s > 1,000 s gate after merging main; resumes after TVSP merges: merge main, ab.mjs resume, enable trig_01165y4GkJjAfg27P6YL7h5b, start; brief corrections by replan after T10BS03 review. Head 4e5ae4a9, 3/14."
+      "order_before_9dec": 2
     },
     {
       "id": "T10C",
@@ -2108,9 +2105,9 @@
       "groups": "S9",
       "needs": [],
       "steps_estimate": 9,
-      "state": "prepared",
+      "state": "running",
       "branch": "claude/final-build-ts9a",
-      "session": null,
+      "session": "session_016VpDmk2rLkBb6BY7pTjP86",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
@@ -2122,9 +2119,9 @@
       "groups": "S9",
       "needs": [],
       "steps_estimate": 7,
-      "state": "prepared",
+      "state": "merged",
       "branch": "claude/final-build-ts9m",
-      "session": null,
+      "session": "session_016VpDmm52aRYEgBBeq4JAes",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
@@ -2172,9 +2169,9 @@
       "groups": "S10",
       "needs": [],
       "steps_estimate": 11,
-      "state": "prepared",
+      "state": "running",
       "branch": "claude/final-build-ts10a",
-      "session": null,
+      "session": "session_016VpDmmSUvdwFYu7qaRSAy4",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
@@ -2219,9 +2216,9 @@
       "groups": "S6",
       "needs": [],
       "steps_estimate": 13,
-      "state": "prepared",
+      "state": "running",
       "branch": "claude/final-build-ts6a",
-      "session": null,
+      "session": "session_016VpDmmYUaty63GoAJrArpd",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
@@ -2305,9 +2302,9 @@
       "groups": "S7, standby part",
       "needs": [],
       "steps_estimate": 13,
-      "state": "prepared",
+      "state": "running",
       "branch": "claude/final-build-ts7a",
-      "session": null,
+      "session": "session_016VpDmm795ZB1KZbFQSyBGr",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
@@ -2319,9 +2316,9 @@
       "groups": "S7, North American part",
       "needs": [],
       "steps_estimate": 4,
-      "state": "prepared",
+      "state": "merged",
       "branch": "claude/final-build-ts7d",
-      "session": null,
+      "session": "session_016VpDmjrJ5wSi95Cr1tNJnL",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
@@ -2481,12 +2478,11 @@
         "TINB"
       ],
       "steps_estimate": 14,
-      "state": "paused",
+      "state": "running",
       "priority": 2,
       "branch": "claude/final-build-tinb2",
       "session": "session_016VpDmneYyxFyhp4iuMspVL",
-      "pr": null,
-      "paused_reason": "verify 1,350 s > 1,000 s gate at TINB2S01 (built); resumes after TVSP merges (merge main, gate S01, continue). Plan: 20 steps."
+      "pr": null
     },
     {
       "id": "TINB3",
@@ -2497,12 +2493,11 @@
         "TINB"
       ],
       "steps_estimate": 11,
-      "state": "paused",
+      "state": "merged",
       "priority": 2,
       "branch": "claude/final-build-tinb3",
-      "session": "session_016VpDmnQhJE7SsJE8fy9upU",
-      "pr": null,
-      "paused_reason": "verify 900 s gate at TINB3S01 attempt 1; resume after TVSP merges: merge main, git apply autobuild/failed/TINB3S01.wip.patch, node autobuild/ab.mjs resume, start"
+      "session": "session_016VpDmjsqMwdUSDXVF3FMCR",
+      "pr": null
     },
     {
       "id": "TINB4",
@@ -2513,10 +2508,10 @@
         "TINB3"
       ],
       "steps_estimate": 11,
-      "state": "prepared",
+      "state": "running",
       "priority": 2,
       "branch": "claude/final-build-tinb4",
-      "session": null,
+      "session": "session_016VpDmmeQWy74ZJ2Swpfb34",
       "pr": null
     },
     {
@@ -2526,10 +2521,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 14,
-      "state": "prepared",
+      "state": "merged",
       "priority": 3,
       "branch": "claude/final-build-tknw",
-      "session": null,
+      "session": "session_016VpDmma3avvqpNFZM22Zaw",
       "pr": null
     },
     {
@@ -2542,10 +2537,10 @@
         "TINB3"
       ],
       "steps_estimate": 9,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-tknw2",
-      "session": null,
+      "session": "session_016VpDmmLwnyxet4GLjQL6Qy",
       "pr": null
     },
     {
@@ -2555,10 +2550,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 14,
-      "state": "prepared",
+      "state": "merged",
       "priority": 4,
       "branch": "claude/final-build-tsch",
-      "session": null,
+      "session": "session_016VpDmnubc6Uf4fWBo5w83n",
       "pr": null
     },
     {
@@ -2572,10 +2567,10 @@
         "TOAU"
       ],
       "steps_estimate": 10,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-tsch2",
-      "session": null,
+      "session": "session_016VpDmn71B6eCykWV8NqTL5",
       "pr": null
     },
     {
@@ -2585,10 +2580,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 10,
-      "state": "prepared",
+      "state": "merged",
       "priority": 4,
       "branch": "claude/final-build-toau",
-      "session": null,
+      "session": "session_016VpDmmjQucwnvfpwLGDq18",
       "pr": null
     },
     {
@@ -2598,10 +2593,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 14,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-tint",
-      "session": null,
+      "session": "session_016VpDmnLmuDPZEVFLkCUh1H",
       "pr": null
     },
     {
@@ -2627,10 +2622,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 7,
-      "state": "prepared",
+      "state": "merged",
       "priority": 4,
       "branch": "claude/final-build-tevl",
-      "session": null,
+      "session": "session_016VpDmo4xBKBTBDsTxVCpHR",
       "pr": null
     },
     {
@@ -2656,10 +2651,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 10,
-      "state": "prepared",
+      "state": "merged",
       "priority": 4,
       "branch": "claude/final-build-tset",
-      "session": null,
+      "session": "session_016VpDmoYUPZtG4grciuTzdK",
       "pr": null
     },
     {
@@ -2669,10 +2664,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 5,
-      "state": "prepared",
+      "state": "merged",
       "priority": 6,
       "branch": "claude/final-build-tobx",
-      "session": null,
+      "session": "session_016VpDmn5CmzkCuBDuVCsWHx",
       "pr": null
     },
     {
@@ -2865,6 +2860,18 @@
       "pr": null,
       "note": "Designed as a port of that repository only when every other track is merged; never if the build is paused first.",
       "order_before_9dec": 4
+    },
+    {
+      "id": "TVSP2",
+      "part": 0,
+      "name": "pnpm verify back under its limit, second pass",
+      "groups": "repair: build speed (14 December 2026)",
+      "needs": [],
+      "steps_estimate": 5,
+      "state": "running",
+      "priority": 1,
+      "branch": "claude/final-build-tvsp2",
+      "session": "session_016VpDmnuBYi12xSJ4F4zMYG"
     }
   ]
 }

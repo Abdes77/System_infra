@@ -4,8 +4,10 @@
 // warms the cache: it never throws, and a failed read is simply read again by the block. A list
 // is read with the sort the list block reads it with (`knownSort`): a sort on a field the user's
 // record type does not have is refused by the record store, and would warm a key no block reads.
-import { type BlockNode, type DataNeed, knownSort, migrateNode, preloadBlock } from '@erp/blocks';
-import type { QueryClient } from '@tanstack/react-query';
+// `loadPage` is the same work as a promise, for a route that keeps the previous page on screen
+// until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
+import { type BlockNode, type DataNeed, knownSort, loadBlock, migrateNode } from '@erp/blocks';
+import type { FetchQueryOptions, QueryClient, QueryKey } from '@tanstack/react-query';
 import { ME_KEY } from '../data/keys.ts';
 import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
 import { isVisible } from '../render/BlockTree.tsx';
@@ -25,50 +27,72 @@ function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
   return into;
 }
 
-function prefetchNeed(rt: RuntimeShared, client: QueryClient, tenantId: string, need: DataNeed) {
-  const ignore = () => {};
-  const staleTime = PREFETCH_STALE_MS;
-  switch (need.kind) {
-    case 'list': {
-      const { source: _s, kind: _k, ...declared } = need;
-      const type = rt.config.recordTypes.find((t) => t.id === declared.typeId);
-      const query =
-        type && declared.sort ? { ...declared, sort: knownSort(type, declared.sort) } : declared;
-      void client
-        .prefetchInfiniteQuery({ ...listOptions(rt.api, tenantId, query), staleTime })
-        .catch(ignore);
-      return;
-    }
-    case 'record':
-      void client
-        .prefetchQuery({ ...recordOptions(rt.api, tenantId, need.typeId, need.id), staleTime })
-        .catch(ignore);
-      return;
-    case 'totals': {
-      const { source: _s, kind: _k, ...query } = need;
-      void client
-        .prefetchQuery({ ...totalsOptions(rt.api, tenantId, query), staleTime })
-        .catch(ignore);
-      return;
-    }
-  }
+/** What a page's prefetch needs of the runtime: never its location or its way to navigate. */
+export type PageSource = Pick<RuntimeShared, 'config' | 'registry' | 'api' | 'openable'>;
+
+/** The user a prefetch keys its reads by, as `me.get` answers it. */
+export interface PrefetchMe {
+  tenant: { id: string };
+  user: { id: string };
+  features: string[];
 }
 
 /**
- * Warms the page behind `href` (a `/p/<pageId>?…` link): loads the chunk of each of its blocks
- * and starts the reads they declare. Does nothing for another address, a page that does not
- * open, or before `me.get` has answered (the cache is keyed by tenant and user).
+ * Starts one declared read. Returns what a page that waits for it must await: the read, which
+ * settles when it has answered (it never rejects), or nothing when the cache already holds an
+ * answer under its key: the block draws that answer at first paint while it is refreshed.
  */
-export function prefetchPage(rt: RuntimeShared, client: QueryClient, href: string): void {
+function prefetchNeed(
+  rt: PageSource,
+  client: QueryClient,
+  tenantId: string,
+  need: DataNeed,
+  features: readonly string[],
+): Promise<void> | undefined {
+  let options: { queryKey: QueryKey };
+  if (need.kind === 'list') {
+    const { source: _s, kind: _k, ...declared } = need;
+    const type = rt.config.recordTypes.find((t) => t.id === declared.typeId);
+    const query =
+      type && declared.sort ? { ...declared, sort: knownSort(type, declared.sort) } : declared;
+    options = listOptions(rt.api, tenantId, query);
+  } else if (need.kind === 'record') {
+    options = recordOptions(rt.api, tenantId, need.typeId, need.id);
+  } else {
+    const { source: _s, kind: _k, ...query } = need;
+    options = totalsOptions(rt.api, tenantId, query, features);
+  }
+  const had = client.getQueryData(options.queryKey) !== undefined;
+  const staleTime = PREFETCH_STALE_MS;
+  const read = (
+    need.kind === 'list'
+      ? client.prefetchInfiniteQuery({
+          ...(options as ReturnType<typeof listOptions>),
+          staleTime,
+        })
+      : client.prefetchQuery({ ...(options as FetchQueryOptions), staleTime })
+  ).catch(() => {});
+  return had ? undefined : read;
+}
+
+/**
+ * Starts the work of the page behind `href`: the chunk of each of its blocks and the reads they
+ * declare, as promises that never reject (a read already answered in the cache is refreshed without
+ * a promise to wait for). Nothing for another address, a page that does not open,
+ * or without a user (`me`, by default the `me.get` answer in `client`).
+ */
+function startPage(
+  rt: PageSource,
+  client: QueryClient,
+  href: string,
+  given?: PrefetchMe,
+): Promise<void>[] {
+  const work: Promise<void>[] = [];
   try {
     const where = parseHref(href);
     const page = openablePage(rt, pageIdOf(where.pathname));
-    const me = client.getQueryData<{
-      tenant: { id: string };
-      user: { id: string };
-      features: string[];
-    }>(ME_KEY);
-    if (!page || !me) return;
+    const me = given ?? client.getQueryData<PrefetchMe>(ME_KEY);
+    if (!page || !me) return work;
     const scope = {
       user: { id: me.user.id },
       now: new Date().toISOString(),
@@ -79,11 +103,12 @@ export function prefetchPage(rt: RuntimeShared, client: QueryClient, href: strin
       const def = rt.registry.get(node.type);
       if (!def || !me.features.includes(def.feature) || !isVisible(node.visibleWhen, scope))
         continue;
-      preloadBlock(def);
+      work.push(loadBlock(def));
       try {
         const settings = migrateNode(def, node).settings;
         for (const need of def.data?.(settings, scope) ?? []) {
-          prefetchNeed(rt, client, me.tenant.id, need);
+          const read = prefetchNeed(rt, client, me.tenant.id, need, me.features);
+          if (read) work.push(read);
         }
       } catch {
         // Settings that do not open are shown as a placeholder by the page itself.
@@ -92,4 +117,32 @@ export function prefetchPage(rt: RuntimeShared, client: QueryClient, href: strin
   } catch {
     // A prefetch is an optimisation; nothing it meets is worth showing.
   }
+  return work;
+}
+
+/**
+ * Warms the page behind `href` (a `/p/<pageId>?…` link): loads the chunk of each of its blocks
+ * and starts the reads they declare. Does nothing for another address, a page that does not
+ * open, or before `me.get` has answered (the cache is keyed by tenant and user).
+ */
+export function prefetchPage(rt: PageSource, client: QueryClient, href: string): void {
+  startPage(rt, client, href);
+}
+
+/**
+ * The awaitable form of `prefetchPage`: resolves once every block of the page behind `href` has
+ * its code (or failed to load it) and every read the blocks declare has an answer in `client`,
+ * under the keys the blocks' hooks read. A read already answered in the cache is not waited for:
+ * the block draws that answer at once while it is refreshed, as without this wait. It never rejects: a failed read stays a failed query,
+ * which the block reads again and shows as its own error state. `me` is the user to key the reads
+ * by when `client` has no `me.get` answer yet (a first load, before the runtime is mounted).
+ * Resolves at once for another address, a page that does not open, or without a user.
+ */
+export async function loadPage(
+  rt: PageSource,
+  client: QueryClient,
+  href: string,
+  me?: PrefetchMe,
+): Promise<void> {
+  await Promise.all(startPage(rt, client, href, me));
 }

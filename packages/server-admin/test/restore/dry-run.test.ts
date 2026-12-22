@@ -30,6 +30,13 @@ import {
   seedRestoreTenant,
 } from './support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 const kit = restoreKit('admin-restore-dry-run');
 const HOOK_MS = 120_000;
 /** A case that runs a whole dry or real run (a snapshot of copies), under the load of `pnpm verify`. */
@@ -303,7 +310,7 @@ beforeAll(async () => {
   await kit.cleanUp();
   filesDirBefore = process.env.FILES_DIR;
   objectsDir = mkdtempSync(join(tmpdir(), 'erp-restore-dry-run-'));
-  process.env.FILES_DIR = objectsDir;
+  vi.stubEnv('FILES_DIR', objectsDir);
   store = createLocalObjectStore(objectsDir);
   // The staff member and the tenants are independent of each other: made side by side.
   [staff, a, b, s, q, v, w] = await Promise.all([
@@ -429,8 +436,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await kit.cleanUp();
-  if (filesDirBefore === undefined) delete process.env.FILES_DIR;
-  else process.env.FILES_DIR = filesDirBefore;
+  vi.stubEnv('FILES_DIR', filesDirBefore);
   if (objectsDir) rmSync(objectsDir, { recursive: true, force: true });
   expect(await kit.leftovers()).toEqual([]);
 }, HOOK_MS);

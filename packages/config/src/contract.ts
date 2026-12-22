@@ -27,7 +27,10 @@ import type { ConfigLimits } from './limits.ts';
 
 /** The format every document is written in; older ones are migrated when read (§11). */
 export const CONFIG_SCHEMA_VERSION = 2;
-/** `workflow` since part 8 (§1.2, §2.10): format 2 gained the kind without a new version. */
+/**
+ * `workflow` since part 8 (§1.2, §2.10) and `view` since part 9 (§2.11): format 2 gained each kind
+ * without a new version.
+ */
 export const OBJECT_KINDS = [
   'record_type',
   'field',
@@ -36,6 +39,7 @@ export const OBJECT_KINDS = [
   'role',
   'theme',
   'workflow',
+  'view',
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
@@ -87,6 +91,18 @@ export interface RecordTypeBody {
   table?: string;
   /** A field of this type whose value labels a record. */
   labelFieldId?: string;
+  /** Formulas a record must satisfy to be saved, at most 50; `RecordTypeDef.rules`. */
+  rules?: RecordRuleBody[];
+}
+/** A rule of a record type (docs/design/part-07.md 4.6): `check` is a boolean formula. */
+export interface RecordRuleBody {
+  /** A lower-case UUID, unique within the type. */
+  id: string;
+  check: string;
+  /** Shown when the rule does not hold. */
+  message: LocalizedText;
+  /** The field the message is shown at. */
+  fieldId?: string;
 }
 export interface FieldOption {
   id: string;
@@ -112,8 +128,23 @@ export interface FieldBody {
   unique?: boolean;
   /** `reference` and `multiReference`: what deleting the target does; `FieldDef.onDelete`. */
   onDelete?: 'clear' | 'block' | 'cascade';
-  /** `text`: the store numbers new records; `FieldDef.autoNumber`. */
-  autoNumber?: { prefix?: string; digits?: number };
+  /**
+   * `text`: the store numbers new records; `FieldDef.autoNumber`. `pattern`, `dateFieldId` and
+   * `perFieldId` are the number patterns of docs/design/part-07.md 2.27.
+   */
+  autoNumber?: {
+    prefix?: string;
+    digits?: number;
+    pattern?: string;
+    dateFieldId?: string;
+    perFieldId?: string;
+  };
+  /** The value is computed by a formula; `FieldDef.computed` (docs/design/part-07.md 2.20, 2.21). */
+  computed?: { formula: string; stored?: boolean };
+  /** A formula that gives the value of a new record that has none; `FieldDef.defaultValue`. */
+  defaultValue?: { formula: string };
+  /** A boolean formula: the field is shown when it is true; `FieldDef.showWhen`. */
+  showWhen?: { formula: string };
   /** `orgUnit` only: an empty value on create is the creator's primary unit; `FieldDef.orgUnitDefault`. */
   orgUnitDefault?: 'creator';
 }
@@ -226,6 +257,55 @@ export interface ThemeBody {
  */
 export type { WorkflowBody } from '@erp/workflow';
 
+/**
+ * Part 9 (§2.11): a field a view names: the id of a field (a lower-case UUID) or the name of a
+ * system field (`SYSTEM_FIELDS` of `@erp/records/model`: `id`, `ownerId`, `createdAt`, ...), as
+ * `FieldRef` of `@erp/blocks` is.
+ */
+export type ViewFieldName = string;
+/** At most this many columns in a view. */
+export const VIEW_COLUMNS_MAX = 50;
+/** At most this many sort keys: `SORT_KEYS_MAX` of records.md (not exported by `@erp/records/model`). */
+export const VIEW_SORT_MAX = 3;
+/** At most this many measures: `MEASURES_MAX` of records.md (not exported by `@erp/records/model`). */
+export const VIEW_MEASURES_MAX = 10;
+/** The shape of `RecordSort` of `@erp/blocks` (this package may not import that one). */
+export interface ViewSort {
+  field: ViewFieldName;
+  dir: 'asc' | 'desc';
+}
+/** The periods a grouping by a date or date-time may take (`Period` of `@erp/blocks`). */
+export const VIEW_PERIODS = ['day', 'week', 'month', 'quarter', 'year'] as const;
+export type ViewPeriod = (typeof VIEW_PERIODS)[number];
+/** The shape of `RecordGroupBy` of `@erp/blocks`. */
+export interface ViewGroupBy {
+  field: ViewFieldName;
+  period?: ViewPeriod;
+}
+/** The shape of `RecordMeasure` of `@erp/blocks`. */
+export type ViewMeasure = { fn: 'count' } | { fn: 'sum' | 'avg'; field: ViewFieldName };
+/**
+ * Part 9 (§2.11, design 2.34): a saved query over one record type, the `records.list` and
+ * `records.totals` queries of `@erp/blocks` with an expression of version 1 as `filter`.
+ */
+export interface ViewBody {
+  name: LocalizedText;
+  /** The record type the view reads. */
+  typeId: string;
+  filter?: Expr;
+  /** 1 to 3 entries on different fields. */
+  sort?: ViewSort[];
+  /** 1 to 50 different fields, in the order they are shown. */
+  columns?: ViewFieldName[];
+  groupBy?: ViewGroupBy;
+  /** Only with `groupBy`. */
+  thenBy?: ViewGroupBy;
+  /** 1 to 10. */
+  measures?: ViewMeasure[];
+  /** Limited to these roles; absent: for everyone. */
+  roles?: string[];
+}
+
 export interface ObjectBodies {
   record_type: RecordTypeBody;
   field: FieldBody;
@@ -234,6 +314,7 @@ export interface ObjectBodies {
   role: RoleBody;
   theme: ThemeBody;
   workflow: WorkflowBody;
+  view: ViewBody;
 }
 export type ObjectBody = ObjectBodies[ObjectKind];
 
@@ -403,6 +484,8 @@ export const CONFIG_ISSUE_CODES = [
   'run_as_required',
   'start_missing',
   'trigger_needs_type',
+  // a live view (§4.2, part 9); `message` says which rule
+  'invalid_view',
   // a patch entry that does not apply to the object live below it (§3.2, §4.2)
   'stale_patch',
   // operations and store inputs (§6, §7, §9, §10)
@@ -418,8 +501,25 @@ export const CONFIG_ISSUE_CODES = [
   // the builder's check of a publish or a rollback (part 8, design 2.25, 4.3)
   'run_as_exceeds',
   'too_many_active',
+  // the formulas of record types and fields (§4.2, records.md §3.2, docs/design/part-07.md 4.6)
+  'formula_type',
+  'formula_cycle',
+  'too_many_formulas',
+  'needs_index',
 ] as const;
 export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
+/**
+ * The `message` of an `invalid_view` (§4.2, part 9), in the order the rules are checked: the
+ * first one found is the one reported.
+ */
+export const VIEW_ISSUE_MESSAGES = [
+  'field_of_other_type',
+  'measure_needs_number',
+  'not_groupable',
+  'not_sortable',
+  'group_without_measure',
+] as const;
+export type ViewIssueMessage = (typeof VIEW_ISSUE_MESSAGES)[number];
 /** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */
 export interface ConfigIssue {
   path: string;
@@ -458,8 +558,17 @@ export class ConfigConflictError extends Error {
  * condition names a role variable (configuration.md §5.8).
  */
 export type ResolvedAccess = { allow: false } | { allow: true; when?: Expr; opaque?: true };
-/** Assignable to `FieldDef` of `@erp/records/model`. */
-export type ResolvedField = FieldBody & { id: string; key: string; readonly: boolean };
+/**
+ * Assignable to `FieldDef` of `@erp/records/model`. `unpublished`: only in the configuration a
+ * preview draws, a field only the draft has (configuration.md §8.3): the record store does not
+ * know it, so it is drawn empty and never named in a record call.
+ */
+export type ResolvedField = FieldBody & {
+  id: string;
+  key: string;
+  readonly: boolean;
+  unpublished?: true;
+};
 /** Assignable to `RecordTypeDef` of `@erp/records/model`. */
 export type ResolvedRecordType = RecordTypeBody & {
   id: string;
@@ -488,6 +597,22 @@ export interface ResolvedRole {
   key: string;
   name: LocalizedText;
 }
+/**
+ * Part 9 (§5.11, design 2.35, 2.36): a view kept for one user, its body as stored without `roles`.
+ * A block that names it asks the runtime for the `records.list` or `records.totals` query it holds.
+ */
+export interface ResolvedView {
+  id: string;
+  key: string;
+  name: LocalizedText;
+  typeId: string;
+  filter?: Expr;
+  sort?: ViewSort[];
+  columns?: ViewFieldName[];
+  groupBy?: ViewGroupBy;
+  thenBy?: ViewGroupBy;
+  measures?: ViewMeasure[];
+}
 /** What one user sees; the only form of a configuration the server sends to the browser. */
 export interface ResolvedConfig {
   recordTypes: ResolvedRecordType[];
@@ -501,6 +626,12 @@ export interface ResolvedConfig {
   grants: Grants;
   /** The home page of the first held role (by `order`, key, id) that names a page in `pages`. */
   homePageId?: string;
+  /**
+   * §5.11: the views kept for this user (`views.core` on, a held role when it has `roles`, its
+   * record type kept, every field it names one of that type's `fields` or a system field), by key,
+   * then id; absent when none is kept.
+   */
+  views?: ResolvedView[];
 }
 
 // ---------- draft operations (configuration.md §6) ----------
@@ -531,6 +662,13 @@ export interface DraftTarget {
    */
   patches?: boolean;
 }
+
+/**
+ * Part 13 (design 2.29, 4.4): what a request for proposed draft operations is about — pages,
+ * data (record types and fields), workflows, or anything the caller may change.
+ */
+export const BUILDER_FOCUSES = ['page', 'data', 'workflow', 'any'] as const;
+export type BuilderFocus = (typeof BUILDER_FOCUSES)[number];
 
 // ---------- versions (configuration.md §7) ----------
 

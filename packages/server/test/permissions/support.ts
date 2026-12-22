@@ -1,6 +1,7 @@
 // Helpers of the builder permission tests: the CRM workspace of the procedure tests with one
 // published tenant role per grant set (none, and each of the seven keys alone), and the `mover`
 // member, whose role a test sets to one of them.
+import { getDraft } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { GRANT_KEYS, type GrantKey } from '@erp/permissions';
@@ -37,7 +38,7 @@ export interface GrantWorkspace {
     input?: unknown,
     headers?: Record<string, string>,
   ) => Promise<{ status: number; data: unknown }>;
-  /** The draft as the admin (`customize`) reads it. */
+  /** The draft as the store holds it (the `draft` of `builder.draftGet`, without `limits`). */
   draft: () => Promise<View>;
   /** Discards the open draft as the admin, if one is open. */
   discard: () => Promise<void>;
@@ -46,6 +47,33 @@ export interface GrantWorkspace {
 }
 
 const actor = { userId: null, staffId: null, requestId: 'server-permissions-seed' };
+
+/** The draft operation that adds a page with one text block: what shows that a preview is drawn. */
+export const pageOp = (id: string, key: string) => ({
+  op: 'add',
+  object: {
+    id,
+    kind: 'page',
+    key,
+    body: {
+      title: { en: key },
+      params: [],
+      vars: [],
+      root: { id: newId(), type: 'text', v: 1, settings: { text: { en: key } } },
+    },
+  },
+});
+
+/** The ids of the pages `config.resolved` gives a member with these headers. */
+export async function pageIdsOf(
+  g: Pick<GrantWorkspace, 'call'>,
+  m: Member,
+  headers: Record<string, string> = {},
+): Promise<string[]> {
+  const res = await g.call(m, 'config.resolved', undefined, headers);
+  if (res.status !== 200) throw new Error(`config.resolved answered ${res.status}`);
+  return (res.data as { config: { pages: { id: string }[] } }).config.pages.map((x) => x.id);
+}
 
 /** Sets features of a tenant by override; an app made afterwards reads them. */
 export async function overrideFeatures(
@@ -99,8 +127,14 @@ export async function grantWorkspace(
     return { status: res.status, data: text ? (JSON.parse(text) as { json?: unknown }).json : {} };
   };
   const admin = ws.members.admin;
-  const draft = async () =>
-    (await answer<{ draft: View }>(call(admin, 'builder.draftGet'))).data.draft;
+  // Read from the store: what `builder.draftGet` answers as `draft` without its `limits`. The
+  // procedure loads and parses every template layer for its `layers` as well, which the helper
+  // does not use and which cost most of a builder test's time.
+  const draft = async () => {
+    const view = await getDraft(ws.db);
+    if (!view) throw new Error('the workspace has no configuration');
+    return view as unknown as View;
+  };
   const discard = async () => {
     const d = await draft();
     if (!d.open) return;

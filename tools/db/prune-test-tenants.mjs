@@ -9,7 +9,7 @@
 //     tenant failed or is left, or when the guard refused.
 import { pathToFileURL } from 'node:url';
 import { localDbEnv } from '../../packages/db/src/env.ts';
-import { literal, psql } from './lib.mjs';
+import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
 
 export const STALE_AFTER_MINUTES = 5;
 
@@ -18,19 +18,25 @@ export function testPlatformDatabase() {
   return process.env.ERP_TEST_ENV === 'split' ? 'erp_test_platform' : 'erp_test';
 }
 
-/** Closes active tenants created more than `olderThanMinutes` ago; returns how many. */
+/**
+ * Closes active tenants created more than `olderThanMinutes` ago; returns how many. Holds the
+ * prune lock of the database (`TEST_LOCKS`) for its one transaction.
+ */
 export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTES) {
   if (!Number.isInteger(olderThanMinutes) || olderThanMinutes < 1) {
     throw new Error(`olderThanMinutes must be a positive whole number, got ${olderThanMinutes}`);
   }
   const out = psql(
-    `with closed as (
+    lockedSql(
+      'prune',
+      `with closed as (
        update platform.tenants
           set status = 'closed', closed_at = now()
         where status = 'active'
           and created_at < now() - make_interval(mins => ${olderThanMinutes})
         returning 1)
      select count(*) from closed`,
+    ),
     { db: database },
   );
   return Number(out.split('\n').pop());
@@ -238,6 +244,12 @@ function deleteStrayPlatformRows(platform, ids) {
  * is called with the reason `restore_open`, and it counts in `left`. Refuses (throws, nothing
  * deleted) unless every URL is local. Returns `{ deleted, failed, left }`; `left` counts the closed
  * tenants past both cutoffs that are still there.
+ *
+ * The whole run holds the delete lock of the platform database (`TEST_LOCKS`), so two processes
+ * never delete at the same time: with `wait` (default true) it waits for the lock; without, it
+ * deletes nothing when another process holds it and returns `{ deleted: 0, failed: 0, left, busy:
+ * true }`. Within a group, `parallel` (default 4) tenants are checked, purged and deleted at once,
+ * each tenant still in its own `purge_tenant` call and its own `deleteTenant`, in the order above.
  */
 export async function deleteClosedTestTenants(options = {}) {
   const {
@@ -250,6 +262,8 @@ export async function deleteClosedTestTenants(options = {}) {
     onError,
     onKept,
     clock = Date.now,
+    wait = true,
+    parallel = 4,
   } = options;
   for (const [name, value] of [
     ['closedMinutes', closedMinutes],
@@ -262,6 +276,9 @@ export async function deleteClosedTestTenants(options = {}) {
   if (timeLimitMs !== undefined && !(timeLimitMs >= 0)) {
     throw new Error(`timeLimitMs must be a number from 0, got ${timeLimitMs}`);
   }
+  if (!Number.isInteger(parallel) || parallel < 1) {
+    throw new Error(`parallel must be a whole number from 1, got ${parallel}`);
+  }
   prepareLocalEnv();
 
   // Loaded only now, after the guard: they read the URLs of the environment.
@@ -272,6 +289,77 @@ export async function deleteClosedTestTenants(options = {}) {
   const configured = tenantDatabases().map((d) => d.id);
   const databases = [...new Set(tenantDatabases().map((d) => d.name))];
   const platform = testPlatformDatabase();
+  return withConn('migrator', 'platform', async (lock) => {
+    const key = [TEST_LOCKS.namespace, TEST_LOCKS.delete];
+    if (wait) {
+      await lock.query('select pg_advisory_lock($1, $2)', key);
+    } else {
+      const [row] = await lock.query('select pg_try_advisory_lock($1, $2) as got', key);
+      if (!row?.got) {
+        return {
+          deleted: 0,
+          failed: 0,
+          left: countClosed(platform, closedMinutes, createdMinutes),
+          busy: true,
+        };
+      }
+    }
+    // The connection's end releases the lock, also when the run throws.
+    return deleteLocked({
+      platform,
+      databases,
+      configured,
+      closedMinutes,
+      createdMinutes,
+      timeLimitMs,
+      onProgress,
+      progressEvery,
+      groupSize,
+      onError,
+      onKept,
+      clock,
+      parallel,
+      tenantDatabases,
+      withConn,
+      deleteTenant,
+      hasOpenRestoreRun,
+    });
+  });
+}
+
+/** Runs `fn` over `items`, at most `limit` at a time; settles when every call has settled. */
+async function inParallel(items, limit, fn) {
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+}
+
+/** The body of `deleteClosedTestTenants`, under its lock. */
+async function deleteLocked(o) {
+  const {
+    platform,
+    databases,
+    configured,
+    closedMinutes,
+    createdMinutes,
+    timeLimitMs,
+    onProgress,
+    progressEvery,
+    groupSize,
+    onError,
+    onKept,
+    clock,
+    parallel,
+    tenantDatabases,
+    withConn,
+    deleteTenant,
+    hasOpenRestoreRun,
+  } = o;
   const started = clock();
   const timeUp = () => timeLimitMs !== undefined && clock() - started >= timeLimitMs;
   const fail = (id, error) => {
@@ -289,47 +377,60 @@ export async function deleteClosedTestTenants(options = {}) {
     after = batch[batch.length - 1];
 
     // 1. the tenant's rows in every tenant database: `tenant_fn.purge_tenant`, one call per
-    // tenant and database, over one connection per database for the whole group
-    const taken = [];
+    // tenant and database, over `parallel` connections per database for the whole group
+    const candidates = [];
     for (const { id } of batch) {
       if (timeUp()) {
         stopped = true;
         break;
       }
       if (!UUID.test(id)) throw new Error(`prune-test-tenants: unexpected tenant id "${id}"`);
-      // A tenant with an open restore run is kept whole: `tenants.delete` refuses it too.
-      let open;
+      candidates.push(id);
+    }
+    // A tenant with an open restore run is kept whole: `tenants.delete` refuses it too.
+    const open = new Map();
+    await inParallel(candidates, parallel, async (id) => {
       try {
-        open = await hasOpenRestoreRun(id);
+        open.set(id, await hasOpenRestoreRun(id));
       } catch (error) {
-        fail(id, error);
-        continue;
+        open.set(id, error);
       }
-      if (open) {
-        onKept?.(id, 'restore_open');
-        continue;
-      }
-      taken.push(id);
+    });
+    const taken = [];
+    for (const id of candidates) {
+      const answer = open.get(id);
+      if (answer instanceof Error || typeof answer !== 'boolean') fail(id, answer);
+      else if (answer) onKept?.(id, 'restore_open');
+      else taken.push(id);
     }
     const purged = new Set(taken);
     for (const database of tenantDatabases()) {
       if (purged.size === 0) break;
-      try {
-        await withConn('admin', database.target, async (conn) => {
-          for (const id of [...purged]) {
-            try {
-              await conn.query('select tenant_fn.purge_tenant($1::uuid)', [id]);
-            } catch (error) {
-              purged.delete(id);
-              fail(id, error);
+      const ids = [...purged];
+      const lanes = Array.from({ length: Math.min(parallel, ids.length) }, (_, n) =>
+        ids.filter((_, i) => i % parallel === n),
+      );
+      await Promise.all(
+        lanes.map(async (lane) => {
+          try {
+            await withConn('admin', database.target, async (conn) => {
+              for (const id of lane) {
+                try {
+                  await conn.query('select tenant_fn.purge_tenant($1::uuid)', [id]);
+                } catch (error) {
+                  purged.delete(id);
+                  fail(id, error);
+                }
+              }
+            });
+          } catch (error) {
+            // the database could not be reached: none of this lane is purged there
+            for (const id of lane) {
+              if (purged.delete(id)) fail(id, error);
             }
           }
-        });
-      } catch (error) {
-        // the database could not be reached: none of the group is purged there
-        for (const id of purged) fail(id, error);
-        purged.clear();
-      }
+        }),
+      );
     }
     if (purged.size === 0) continue;
 
@@ -352,15 +453,17 @@ export async function deleteClosedTestTenants(options = {}) {
       for (const id of ready) fail(id, error);
       continue;
     }
-    const gone = [];
-    for (const id of ready) {
+    const done = new Set();
+    await inParallel(ready, parallel, async (id) => {
       try {
-        await deleteTenant(id);
-        gone.push(id);
+        // Local test tenants: their Stripe ids are stand-ins, nothing to cancel at Stripe.
+        await deleteTenant(id, undefined, { cancelSubscriptions: false });
+        done.add(id);
       } catch (error) {
         fail(id, error);
       }
-    }
+    });
+    const gone = ready.filter((id) => done.has(id));
     if (gone.length === 0) continue;
     try {
       deleteStrayPlatformRows(platform, gone);

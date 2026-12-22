@@ -1,0 +1,332 @@
+// Booking and cancelling a meeting (step TSCHS05; docs/design/part-37.md M3 and 4;
+// autobuild/SPEC.md Q37.35). The booking rules are ported from
+// https://github.com/Abdes77/customer-support, branch claude/autobuild, commit
+// 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/scheduling/src/server/bookings.ts (`book`,
+// `cancel`): the slot is checked again at booking time, the hold is written under the tenant's
+// lock after checking every other active hold (buffers included), and a repeated call never
+// books twice. Changes: the platform's record store holds the booking (a record of the bound
+// type, ids made first, `commandId`) instead of the source's `bookings` table; the hold is a row
+// of `tenant.schedule_holds` written by `writeHold` (holds.ts) in a `commitChange` instead of an
+// advisory lock; no conversation, lead, calendar or Calendly link (TSCH2, TSCHS07b); a cancelled
+// meeting gives its time back at once.
+import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
+import {
+  type ExprNode,
+  NotFoundError,
+  type RecordRow,
+  type RecordStore,
+  type ValuesPatch,
+} from '@erp/records';
+import { findSlot, parseSlotId } from '@erp/scheduling';
+import type { ScheduleBindings } from './binding.ts';
+import { HOLD_COLUMNS, type HoldInput, type HoldRow, setHoldState, writeHold } from './holds.ts';
+import { ScheduleTypeNotBoundError } from './records.ts';
+import type { ScheduleSettings } from './settings.ts';
+import { BUSY_STATUSES, scheduleSearch } from './slots.ts';
+
+/** The slot was free when offered but another hold took its time meanwhile: the API's `CONFLICT`. */
+export class ScheduleSlotTakenError extends Error {
+  readonly code = 'CONFLICT';
+  readonly reason = 'schedule_slot_taken';
+  constructor() {
+    super('schedule_slot_taken: another booking holds this time');
+    this.name = 'ScheduleSlotTakenError';
+  }
+}
+
+export interface BookingCustomer {
+  name: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface BookSlotInput {
+  db: TenantDb;
+  /** The caller's store: a member's own store, or the schedule's system store. */
+  store: RecordStore;
+  bindings: ScheduleBindings;
+  settings: Pick<ScheduleSettings, 'rules'>;
+  actor: Actor;
+  now: Date;
+  slotId: string;
+  customer: BookingCustomer;
+  title: string;
+  location?: string;
+  notes?: string;
+  /** Made by the client per booking action; the same id again answers the first booking. */
+  commandId: string;
+  source: 'manual' | 'ai';
+}
+
+const unavailable = () =>
+  new ValidationError([{ path: 'slotId', code: 'schedule_slot_unavailable' }]);
+const dayFull = () => new ValidationError([{ path: 'slotId', code: 'schedule_day_full' }]);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The store refused the record write: the hold is released and the refusal thrown unchanged. */
+const isRefusal = (error: unknown): boolean =>
+  error instanceof ForbiddenError ||
+  error instanceof ValidationError ||
+  error instanceof NotFoundError ||
+  error instanceof ScheduleTypeNotBoundError;
+
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
+
+/** The hold a command of this user (or of the system: `created_by` null) wrote, if any. */
+async function holdOfCommand(
+  db: TenantDb,
+  createdBy: string | null,
+  commandId: string,
+): Promise<HoldRow | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<HoldRow>(
+      `select ${HOLD_COLUMNS} from tenant.schedule_holds
+        where tenant_id = $1::uuid and created_by is not distinct from $2::uuid
+          and command_id = $3::uuid`,
+      [tx.tenantId, createdBy, commandId],
+    ),
+  );
+  return row ?? null;
+}
+
+/** The values of the booking record. */
+function bookingValues(input: BookSlotInput, startsAt: Date, endsAt: Date): ValuesPatch {
+  const f = input.bindings.schedule_booking.fields;
+  const values: ValuesPatch = {
+    [f.title]: input.title,
+    [f.starts_at]: startsAt.toISOString(),
+    [f.ends_at]: endsAt.toISOString(),
+    [f.status]: 'confirmed',
+    [f.customer_name]: input.customer.name,
+    [f.source]: input.source,
+  };
+  if (input.customer.email !== undefined) values[f.customer_email] = input.customer.email;
+  if (input.customer.phone !== undefined) values[f.customer_phone] = input.customer.phone;
+  if (input.location !== undefined) values[f.location] = input.location;
+  if (input.notes !== undefined) values[f.notes] = input.notes;
+  return values;
+}
+
+/** Sets a hold's state in its own change (audit `action`), when it is not that state already. */
+async function changeHold(
+  db: TenantDb,
+  actor: Actor,
+  action: 'schedule.confirm' | 'schedule.release' | 'schedule.cancel',
+  bookingId: string,
+  state: 'confirmed' | 'cancelled',
+  detail: Record<string, string> = {},
+): Promise<void> {
+  await commitChange(db, {
+    actor,
+    action,
+    object: { kind: 'schedule_booking', id: bookingId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => setHoldState(tx, bookingId, state),
+    audit: (hold) => ({ state, changed: hold !== null, ...detail }),
+    events: () => [{ topic: action, payload: { bookingId, state } }],
+  });
+}
+
+/**
+ * Writes the booking record of a live hold with the hold's ids and times, then confirms the hold.
+ * A store refusal releases the hold (its own change, audit `schedule.release` with the refusal's
+ * code) and is thrown unchanged. Any other error leaves the hold `held`: the same command again
+ * finishes it, else the sweep (TSCHS08) releases it.
+ */
+async function finish(input: BookSlotInput, hold: HoldRow): Promise<RecordRow> {
+  const typeId = input.bindings.schedule_booking.typeId;
+  let record: RecordRow;
+  try {
+    record = await input.store.create(typeId, {
+      id: hold.bookingId,
+      values: bookingValues(input, hold.startsAt, hold.endsAt),
+      commandId: input.commandId,
+    });
+  } catch (error) {
+    if (isRefusal(error)) {
+      const code = String((error as { code?: unknown }).code ?? 'refused');
+      await changeHold(input.db, input.actor, 'schedule.release', hold.bookingId, 'cancelled', {
+        refused: code,
+      });
+    }
+    throw error;
+  }
+  await changeHold(input.db, input.actor, 'schedule.confirm', hold.bookingId, 'confirmed');
+  return record;
+}
+
+/** Holds a span under the lock in one change (audit `schedule.book`); a refusal is thrown. */
+async function hold(
+  input: BookSlotInput,
+  bookingId: string,
+  startsAt: Date,
+  endsAt: Date,
+): Promise<HoldRow> {
+  const typeId = input.bindings.schedule_booking.typeId;
+  const row: HoldInput & HoldRow = {
+    bookingId,
+    typeId,
+    startsAt,
+    endsAt,
+    state: 'held',
+    source: input.source,
+    commandId: input.commandId,
+    createdBy: input.actor.userId,
+  };
+  await commitChange(input.db, {
+    actor: input.actor,
+    action: 'schedule.book',
+    object: { kind: 'schedule_booking', id: bookingId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const result = await writeHold(tx, row, {
+        rules: input.settings.rules,
+        refuseOverlap: true,
+        dayLimit: true,
+      });
+      if ('refused' in result) {
+        throw result.refused === 'schedule_day_full' ? dayFull() : new ScheduleSlotTakenError();
+      }
+      return row;
+    },
+    audit: () => ({
+      typeId,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      source: input.source,
+    }),
+    events: () => [{ topic: 'schedule.book', payload: { bookingId, typeId } }],
+  });
+  return row;
+}
+
+/**
+ * The same command again: the first booking, written nothing. A `held` hold without its record
+ * (a book that stopped half way) is taken again under the lock (`writeHold`, which moves its
+ * `updated_at`, so the sweep does not take it for abandoned while its record is written; F-33,
+ * review of TSCHS12) and finished with the same ids. A `cancelled` hold whose record
+ * is readable is the first booking, cancelled since. A `cancelled` hold without a record was
+ * refused by the store: the same command runs again on the same ids (the hold taken again under
+ * the lock, then the store's create with the same input), so the answer is the store's refusal
+ * for the same input, and the hold is released again.
+ */
+async function replay(input: BookSlotInput, first: HoldRow): Promise<RecordRow> {
+  const typeId = input.bindings.schedule_booking.typeId;
+  if (first.state === 'held') {
+    return finish(input, await hold(input, first.bookingId, first.startsAt, first.endsAt));
+  }
+  const record = await input.store.get(typeId, first.bookingId);
+  if (record) return record;
+  if (first.state === 'confirmed') throw new NotFoundError();
+  return finish(input, await hold(input, first.bookingId, first.startsAt, first.endsAt));
+}
+
+/**
+ * Books the slot `slotId` for the caller: the slot must still be offered, the hold is written
+ * under the tenant's lock (`writeHold`, overlap and day limit checked), then the booking record
+ * is created through `store` (status `confirmed`) with the booking id made first, then the hold
+ * is confirmed. Answers the booking record. Refusals: `ValidationError` `schedule_slot_unavailable`
+ * or `schedule_day_full` (path `slotId`), `ScheduleSlotTakenError` (`CONFLICT`
+ * `schedule_slot_taken`), or the store's own refusal (the hold released).
+ */
+export async function bookSlot(input: BookSlotInput): Promise<RecordRow> {
+  if (typeof input.commandId !== 'string' || !UUID.test(input.commandId)) {
+    throw new ValidationError([{ path: 'commandId', code: 'invalid_format' }]);
+  }
+  const createdBy = input.actor.userId;
+  // The command first: a booked slot is no longer offered, and the repeat answers the first.
+  const first = await holdOfCommand(input.db, createdBy, input.commandId);
+  if (first) return replay(input, first);
+
+  const start = typeof input.slotId === 'string' ? parseSlotId(input.slotId) : null;
+  if (start === null) throw unavailable();
+  const slot = findSlot(await scheduleSearch(input), start);
+  if (slot === null) throw unavailable();
+
+  const bookingId = newId();
+  let held: HoldRow;
+  try {
+    held = await hold(input, bookingId, new Date(slot.start), new Date(slot.end));
+  } catch (error) {
+    // The same command running at the same time: its hold was written first.
+    if (error instanceof ScheduleSlotTakenError || isUniqueViolation(error)) {
+      const again = await holdOfCommand(input.db, createdBy, input.commandId);
+      if (again) return replay(input, again);
+    }
+    throw error;
+  }
+  return finish(input, held);
+}
+
+export interface CancelBookingInput {
+  db: TenantDb;
+  store: RecordStore;
+  bindings: ScheduleBindings;
+  actor: Actor;
+  bookingId: string;
+  commandId?: string;
+}
+
+/**
+ * Cancels a booking: the record, read through `store` (unreadable is `NotFoundError`), gets the
+ * status `cancelled` with its version, then its hold is `cancelled` in one change (audit
+ * `schedule.cancel`), which gives the time back. A booking cancelled before changes nothing.
+ */
+export async function cancelBooking(input: CancelBookingInput): Promise<RecordRow> {
+  const b = input.bindings.schedule_booking;
+  const record = await input.store.get(b.typeId, input.bookingId);
+  if (!record) throw new NotFoundError();
+  let saved = record;
+  if (record.values[b.fields.status] !== 'cancelled') {
+    saved = await input.store.update(b.typeId, input.bookingId, {
+      expectedVersion: record.version,
+      values: { [b.fields.status]: 'cancelled' },
+      ...(input.commandId !== undefined ? { commandId: input.commandId } : {}),
+    });
+  }
+  const live = await input.db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.schedule_holds
+        where tenant_id = $1::uuid and booking_id = $2::uuid and state <> 'cancelled'`,
+      [tx.tenantId, input.bookingId],
+    ),
+  );
+  if (live.length > 0) {
+    await changeHold(input.db, input.actor, 'schedule.cancel', input.bookingId, 'cancelled');
+  }
+  return saved;
+}
+
+/** The next bookings that are not cancelled, from `now` on, by start; read through `store`. */
+export async function upcomingBookings(input: {
+  store: RecordStore;
+  bindings: ScheduleBindings;
+  now: Date;
+  limit: number;
+}): Promise<RecordRow[]> {
+  const b = input.bindings.schedule_booking;
+  const f = b.fields;
+  const limit = Math.min(Math.max(1, Math.trunc(input.limit) || 1), 200);
+  const filter: ExprNode = {
+    op: 'and',
+    args: [
+      {
+        op: 'in',
+        left: { field: f.status },
+        right: BUSY_STATUSES.map((status) => ({ value: status })),
+      },
+      { op: 'gte', left: { field: f.starts_at }, right: { value: input.now.toISOString() } },
+    ],
+  };
+  const page = await input.store.list({
+    typeId: b.typeId,
+    filter: { v: 1, root: filter },
+    sort: [{ field: f.starts_at, dir: 'asc' }],
+    limit,
+  });
+  return page.rows;
+}

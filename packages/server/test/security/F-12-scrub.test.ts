@@ -3,11 +3,17 @@
 // packages/server-admin/test/security/F-12-reporter.test.ts.
 import { randomUUID } from 'node:crypto';
 import { platformApi } from '@erp/db';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { scrubSecrets } from '../../src/adapters/index.ts';
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const TOKEN = 'a1b2c3d4'.repeat(8);
 const SECRETS = [

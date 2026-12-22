@@ -1,9 +1,15 @@
 // resolveTenant beyond the frozen contract test (docs/contracts/tenancy.md §4.2): how APP_ENV is
 // written must not open the preview parameter in production.
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestTenant } from '../../src/contract.ts';
 import { resolveTenant } from '../../src/index.ts';
 import { createTestTenant } from '../../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('resolveTenant and APP_ENV', () => {
   let one: TestTenant;

@@ -6,11 +6,12 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { passkey } from '@better-auth/passkey';
 import { stripe } from '@better-auth/stripe';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { getSchema } from 'better-auth/db';
-import { admin, emailOTP, organization, twoFactor } from 'better-auth/plugins';
+import { admin, emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
 import Stripe from 'stripe';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -76,6 +77,11 @@ function clientPlugins(extra = {}) {
       organization: { enabled: true },
       subscription: { enabled: true, plans: [{ name: 'research', priceId: 'price_research' }] },
     }),
+    // The sign-in methods (docs/design/part-05.md 4.2, T05S03b): mounted whatever is switched on;
+    // Google and Microsoft are providers of generic OAuth, configured only when switched on.
+    twoFactor({ issuer: 'ERP', allowPasswordless: true }),
+    passkey({ rpID: 'app.erp.test', rpName: 'ERP', origin: 'https://app.erp.test' }),
+    genericOAuth({ config: [] }),
   ];
 }
 function staffPlugins(extra = {}) {
@@ -85,7 +91,8 @@ function staffPlugins(extra = {}) {
 const INSTANCES = [
   {
     key: 'client',
-    title: 'Client instance (email code, organization, Stripe; users cannot create organizations)',
+    title:
+      'Client instance (email code, organization, Stripe, two-factor, passkey, generic OAuth; users cannot create organizations)',
     plugins: clientPlugins,
   },
   { key: 'staff', title: 'Staff instance (email code, two-factor, admin)', plugins: staffPlugins },

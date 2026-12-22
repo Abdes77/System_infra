@@ -14,12 +14,12 @@ Both instances were built in memory from the installed packages, with no databas
 
 The email-code, organization, two-factor and admin plugins ship inside `better-auth` and carry its version. Plugin ids found per instance:
 
-- client: email-otp, organization, stripe
+- client: email-otp, organization, stripe, two-factor, passkey, generic-oauth
 - staff: email-otp, two-factor, admin
 
-## Client instance (email code, organization, Stripe; users cannot create organizations)
+## Client instance (email code, organization, Stripe, two-factor, passkey, generic OAuth; users cannot create organizations)
 
-### Tables and columns (8 tables)
+### Tables and columns (10 tables)
 
 | Table | Column | Type | Notes |
 | --- | --- | --- | --- |
@@ -56,6 +56,17 @@ The email-code, organization, two-factor and admin plugins ship inside `better-a
 | organization | createdAt | date | required |
 | organization | metadata | string | nullable |
 | organization | stripeCustomerId | string | nullable |
+| passkey | id | string | primary key |
+| passkey | name | string | nullable |
+| passkey | publicKey | string | required |
+| passkey | userId | string | required, indexed, references user.id on delete no action |
+| passkey | credentialID | string | required, indexed |
+| passkey | counter | number | required |
+| passkey | deviceType | string | required |
+| passkey | backedUp | boolean | required |
+| passkey | transports | string | nullable |
+| passkey | createdAt | date | nullable |
+| passkey | aaguid | string | nullable |
 | session | id | string | primary key |
 | session | expiresAt | date | required |
 | session | token | string | required, unique |
@@ -82,6 +93,13 @@ The email-code, organization, two-factor and admin plugins ship inside `better-a
 | subscription | seats | number | nullable |
 | subscription | billingInterval | string | nullable |
 | subscription | stripeScheduleId | string | nullable |
+| twoFactor | id | string | primary key |
+| twoFactor | secret | string | required, indexed |
+| twoFactor | backupCodes | string | required |
+| twoFactor | userId | string | required, indexed, references user.id on delete no action |
+| twoFactor | verified | boolean | nullable, default true |
+| twoFactor | failedVerificationCount | number | nullable, default 0 |
+| twoFactor | lockedUntil | date | nullable |
 | user | id | string | primary key |
 | user | name | string | required |
 | user | email | string | required, unique |
@@ -90,6 +108,7 @@ The email-code, organization, two-factor and admin plugins ship inside `better-a
 | user | createdAt | date | required, default computed |
 | user | updatedAt | date | required, default computed |
 | user | stripeCustomerId | string | nullable |
+| user | twoFactorEnabled | boolean | nullable, default false |
 | verification | id | string | primary key |
 | verification | identifier | string | required, indexed |
 | verification | value | string | required |
@@ -97,7 +116,7 @@ The email-code, organization, two-factor and admin plugins ship inside `better-a
 | verification | createdAt | date | required, default computed |
 | verification | updatedAt | date | required, default computed |
 
-### Endpoints (70 HTTP routes, mounted under the auth base path)
+### Endpoints (85 HTTP routes, mounted under the auth base path)
 
 | Method | Path | Function |
 | --- | --- | --- |
@@ -146,6 +165,13 @@ The email-code, organization, two-factor and admin plugins ship inside `better-a
 | POST | `/organization/set-active` | setActiveOrganization |
 | POST | `/organization/update` | updateOrganization |
 | POST | `/organization/update-member-role` | updateMemberRole |
+| POST | `/passkey/delete-passkey` | deletePasskey |
+| GET | `/passkey/generate-authenticate-options` | generatePasskeyAuthenticationOptions |
+| GET | `/passkey/generate-register-options` | generatePasskeyRegistrationOptions |
+| GET | `/passkey/list-user-passkeys` | listPasskeys |
+| POST | `/passkey/update-passkey` | updatePasskey |
+| POST | `/passkey/verify-authentication` | verifyPasskeyAuthentication |
+| POST | `/passkey/verify-registration` | verifyPasskeyRegistration |
 | POST | `/refresh-token` | refreshToken |
 | POST | `/request-password-reset` | requestPasswordReset |
 | POST | `/reset-password` | resetPassword |
@@ -166,13 +192,21 @@ The email-code, organization, two-factor and admin plugins ship inside `better-a
 | POST | `/subscription/restore` | restoreSubscription |
 | GET | `/subscription/success` | subscriptionSuccess |
 | POST | `/subscription/upgrade` | upgradeSubscription |
+| POST | `/two-factor/disable` | disableTwoFactor |
+| POST | `/two-factor/enable` | enableTwoFactor |
+| POST | `/two-factor/generate-backup-codes` | generateBackupCodes |
+| POST | `/two-factor/get-totp-uri` | getTOTPURI |
+| POST | `/two-factor/send-otp` | sendTwoFactorOTP |
+| POST | `/two-factor/verify-backup-code` | verifyBackupCode |
+| POST | `/two-factor/verify-otp` | verifyTwoFactorOTP |
+| POST | `/two-factor/verify-totp` | verifyTOTP |
 | POST | `/unlink-account` | unlinkAccount |
 | POST | `/update-session` | updateSession |
 | POST | `/update-user` | updateUser |
 | GET | `/verify-email` | verifyEmail |
 | POST | `/verify-password` | verifyPassword |
 
-Functions with no HTTP route (callable only from server code): `addMember`, `createVerificationOTP`, `getVerificationOTP`, `setPassword`.
+Functions with no HTTP route (callable only from server code): `addMember`, `createVerificationOTP`, `generateTOTP`, `getVerificationOTP`, `setPassword`, `viewBackupCodes`.
 
 ## Staff instance (email code, two-factor, admin)
 
@@ -369,8 +403,10 @@ Client instance:
 | invitation | create, deleteMany, findMany, findOne |
 | member | count, create, delete, deleteMany, findMany, findOne, update |
 | organization | create, delete, findOne, update |
+| passkey | not touched in the flow |
 | session | create, delete, findMany, findOne, update |
 | subscription | not touched in the flow |
+| twoFactor | not touched in the flow |
 | user | create, findOne |
 | verification | create, deleteMany, findMany |
 

@@ -25,6 +25,13 @@ import {
   tenant,
 } from './tenant-support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 const actor: Actor = { userId: null, staffId: null, requestId: 'email-daily-test' };
 const open: Budget = { remainingMs: () => 60_000, expired: () => false };
 const spent: Budget = { remainingMs: () => 0, expired: () => true };
@@ -45,12 +52,11 @@ async function newTenant(label: string): Promise<string> {
 const savedVerified = process.env.EMAIL_FAKE_VERIFIED;
 beforeEach(async () => {
   await freshEnv();
-  delete process.env.EMAIL_FAKE_VERIFIED;
+  vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
 });
 afterEach(() => {
   restoreEnv();
-  if (savedVerified === undefined) delete process.env.EMAIL_FAKE_VERIFIED;
-  else process.env.EMAIL_FAKE_VERIFIED = savedVerified;
+  vi.stubEnv('EMAIL_FAKE_VERIFIED', savedVerified);
 });
 afterAll(async () => {
   for (const id of tenants) await dropTenant(id);
@@ -132,7 +138,7 @@ describe('pending domains', () => {
     const t = await newTenant('dv');
     const name = fresh();
     await addEmailDomain(t, actor, name);
-    process.env.EMAIL_FAKE_VERIFIED = name;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
     const result = await runEmailDaily(t, open);
     expect(result.checked).toBe(1);
     const d = await row(t, name);
@@ -176,11 +182,11 @@ describe('pending domains', () => {
 
 describe('verified domains', () => {
   it('fails at once when it no longer verifies; mail falls back and the alert goes out once', async () => {
-    process.env.FALLBACK_EMAIL_DOMAIN = 'mail.erp.test';
+    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', 'mail.erp.test');
     const t = await newTenant('dfail');
     const name = fresh();
     await addEmailDomain(t, actor, name);
-    process.env.EMAIL_FAKE_VERIFIED = name;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
     await runEmailDaily(t, open);
     expect((await row(t, name)).status).toBe('verified');
     await addSender(t, { localPart: 'hello', domain: name, displayName: 'Hello', isDefault: true });
@@ -196,7 +202,7 @@ describe('verified domains', () => {
     expect((await messageRows(t)).at(-1)).toMatchObject({ via: 'own' });
 
     // The records break: the provider stops counting the domain as verified.
-    delete process.env.EMAIL_FAKE_VERIFIED;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
     await makeDue(t, name);
     await runEmailDaily(t, open);
     const failed = await row(t, name);
@@ -230,9 +236,9 @@ describe('verified domains', () => {
     const t = await newTenant('dnoalert');
     const name = fresh();
     await addEmailDomain(t, actor, name);
-    process.env.EMAIL_FAKE_VERIFIED = name;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
     await runEmailDaily(t, open);
-    delete process.env.EMAIL_FAKE_VERIFIED;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
     await makeDue(t, name);
     await runEmailDaily(t, open);
     expect((await row(t, name)).status).toBe('failed');
@@ -242,7 +248,7 @@ describe('verified domains', () => {
     const t = await newTenant('dkeep');
     const name = fresh();
     await addEmailDomain(t, actor, name);
-    process.env.EMAIL_FAKE_VERIFIED = name;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
     await runEmailDaily(t, open);
     const first = await row(t, name);
     await makeDue(t, name);
@@ -285,7 +291,7 @@ describe('which domains are asked', () => {
     const t = await newTenant('derr');
     const name = fresh();
     await addEmailDomain(t, actor, name);
-    process.env.EMAIL_FAKE_VERIFIED = name;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
     await runEmailDaily(t, open);
     await makeDue(t, name);
     const before = await row(t, name);

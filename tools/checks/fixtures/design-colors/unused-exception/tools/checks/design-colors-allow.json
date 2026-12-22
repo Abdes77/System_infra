@@ -1,0 +1,1 @@
+[{ "file": "packages/ui/src/clean.tsx", "match": "#abcdef", "reason": "A colour that is no longer there." }]

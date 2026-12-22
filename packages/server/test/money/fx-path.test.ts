@@ -16,10 +16,16 @@ import {
   platformApi,
 } from '@erp/db';
 import { withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FxAdapter, type FxDay, fxAdapter } from '../../src/adapters/fx.ts';
 import { FX_FETCH_MAX_ITEMS, fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
 import { fakeBudget, type LogSpy, shiftDay, spyLogs, trimRate } from './fakes.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const TENANT = '0193d1f4-7d3a-7c55-9a1e-5e1a7e9a3b21';
 const BAND = { from: 118, to: 105 } as const;

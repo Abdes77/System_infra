@@ -6,11 +6,17 @@
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testRecordTable } from '@erp/records/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAX_ATTACHMENT_BYTES, type ObjectStore, objectStore } from '../../src/adapters/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { sha256Hex, useLocalStore } from '../files/support.ts';
 import { crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const LIMIT = 2 * 1024 * 1024;
 let ws: Workspace;

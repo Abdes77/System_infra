@@ -8,6 +8,11 @@ import { unsafeDbEnv } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminTestApp } from '../../src/testing.ts';
 
+// A test that starts an entry with `spawnSync` gives the child 60 s: a cold `tsx` start on a busy
+// runner can take longer than vitest's 5 s. The test waits a little longer than its child, so the
+// child's own limit ends a slow start (the 19 December 2026 decision in docs/DECISIONS.md).
+const SPAWN_TIMEOUT = 70_000;
+
 const root = resolve(__dirname, '../../../..');
 const entry = resolve(root, 'apps/admin/server/index.ts');
 
@@ -88,28 +93,36 @@ describe('health with a ping', () => {
 });
 
 describe('the entry', () => {
-  it("refuses to start under unsafeDbEnv('superuser') and says why", () => {
-    const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
-      cwd: root,
-      env: { ...process.env, ...unsafeDbEnv('superuser'), TENANT_SECRETS_KEYS: '', PORT: '0' },
-      encoding: 'utf8',
-      timeout: 60_000,
-    });
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain('superuser');
-    expect(run.stdout).not.toContain('listening');
-  });
+  it(
+    "refuses to start under unsafeDbEnv('superuser') and says why",
+    () => {
+      const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
+        cwd: root,
+        env: { ...process.env, ...unsafeDbEnv('superuser'), TENANT_SECRETS_KEYS: '', PORT: '0' },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain('superuser');
+      expect(run.stdout).not.toContain('listening');
+    },
+    SPAWN_TIMEOUT,
+  );
 
-  it('refuses to start while TENANT_SECRETS_KEYS is set', () => {
-    const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
-      cwd: root,
-      env: { ...process.env, TENANT_SECRETS_KEYS: 'k1:not-a-real-key', PORT: '0' },
-      encoding: 'utf8',
-      timeout: 60_000,
-    });
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain('TENANT_SECRETS_KEYS must not be set on the admin API');
-  });
+  it(
+    'refuses to start while TENANT_SECRETS_KEYS is set',
+    () => {
+      const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
+        cwd: root,
+        env: { ...process.env, TENANT_SECRETS_KEYS: 'k1:not-a-real-key', PORT: '0' },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain('TENANT_SECRETS_KEYS must not be set on the admin API');
+    },
+    SPAWN_TIMEOUT,
+  );
 
   // The hosted function (apps/admin/server/hosted.ts) never runs `start()`: it refuses at each call.
   const hosted = (env: Record<string, string>) => {
@@ -130,54 +143,66 @@ describe('the entry', () => {
     return { answers, stderr: run.stderr, stdout: run.stdout };
   };
 
-  it('the hosted function answers no call while TENANT_SECRETS_KEYS is set, and says why', () => {
-    const key = `k1:${Buffer.alloc(32, 7).toString('base64')}`;
-    const { answers, stderr, stdout } = hosted({ TENANT_SECRETS_KEYS: key });
-    expect(answers.map((a) => a.status)).toEqual([503, 503, 503]);
-    for (const a of answers) {
-      expect(JSON.parse(a.body)).toEqual({
-        ok: false,
-        reason: 'TENANT_SECRETS_KEYS must not be set on the admin API',
-      });
-    }
-    expect(stderr).toContain('TENANT_SECRETS_KEYS must not be set on the admin API');
-    // The reason names the variable, never its value.
-    expect(`${stdout}\n${stderr}`).not.toContain(key.slice(3));
-  });
-
-  it('the hosted function serves the staff API without the key', () => {
-    const { answers } = hosted({ TENANT_SECRETS_KEYS: '' });
-    expect(answers[0]).toMatchObject({ path: '/api/health', status: 200 });
-    expect(JSON.parse(String(answers[0]?.body))).toEqual({ ok: true });
-    // The gate, not the refusal, answers a call without a staff session.
-    expect(answers[1]?.status).toBe(401);
-  });
-
-  it('starts with the safe role', async () => {
-    const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', entry], {
-      cwd: root,
-      env: { ...process.env, TENANT_SECRETS_KEYS: '', PORT: '0' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    try {
-      const out = await new Promise<string>((done, fail) => {
-        let text = '';
-        const timer = setTimeout(() => fail(new Error(`no start: ${text}`)), 45_000);
-        child.stdout?.on('data', (d) => {
-          text += String(d);
-          if (text.includes('listening')) {
-            clearTimeout(timer);
-            done(text);
-          }
+  it(
+    'the hosted function answers no call while TENANT_SECRETS_KEYS is set, and says why',
+    () => {
+      const key = `k1:${Buffer.alloc(32, 7).toString('base64')}`;
+      const { answers, stderr, stdout } = hosted({ TENANT_SECRETS_KEYS: key });
+      expect(answers.map((a) => a.status)).toEqual([503, 503, 503]);
+      for (const a of answers) {
+        expect(JSON.parse(a.body)).toEqual({
+          ok: false,
+          reason: 'TENANT_SECRETS_KEYS must not be set on the admin API',
         });
-        child.stderr?.on('data', (d) => {
-          text += String(d);
-        });
-        child.on('exit', (code) => fail(new Error(`exited ${code}: ${text}`)));
+      }
+      expect(stderr).toContain('TENANT_SECRETS_KEYS must not be set on the admin API');
+      // The reason names the variable, never its value.
+      expect(`${stdout}\n${stderr}`).not.toContain(key.slice(3));
+    },
+    SPAWN_TIMEOUT,
+  );
+
+  it(
+    'the hosted function serves the staff API without the key',
+    () => {
+      const { answers } = hosted({ TENANT_SECRETS_KEYS: '' });
+      expect(answers[0]).toMatchObject({ path: '/api/health', status: 200 });
+      expect(JSON.parse(String(answers[0]?.body))).toEqual({ ok: true });
+      // The gate, not the refusal, answers a call without a staff session.
+      expect(answers[1]?.status).toBe(401);
+    },
+    SPAWN_TIMEOUT,
+  );
+
+  it(
+    'starts with the safe role',
+    async () => {
+      const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', entry], {
+        cwd: root,
+        env: { ...process.env, TENANT_SECRETS_KEYS: '', PORT: '0' },
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
-      expect(out).toContain('admin API listening');
-    } finally {
-      child.kill('SIGKILL');
-    }
-  });
+      try {
+        const out = await new Promise<string>((done, fail) => {
+          let text = '';
+          const timer = setTimeout(() => fail(new Error(`no start: ${text}`)), 45_000);
+          child.stdout?.on('data', (d) => {
+            text += String(d);
+            if (text.includes('listening')) {
+              clearTimeout(timer);
+              done(text);
+            }
+          });
+          child.stderr?.on('data', (d) => {
+            text += String(d);
+          });
+          child.on('exit', (code) => fail(new Error(`exited ${code}: ${text}`)));
+        });
+        expect(out).toContain('admin API listening');
+      } finally {
+        child.kill('SIGKILL');
+      }
+    },
+    SPAWN_TIMEOUT,
+  );
 });

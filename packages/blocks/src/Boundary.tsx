@@ -96,6 +96,18 @@ export function preloadBlock(def: AnyBlockDefinition): void {
   load(def).catch(() => {});
 }
 
+/**
+ * The awaitable form of `preloadBlock`, for a route that waits for a page's blocks before it shows
+ * the page: resolves once the component has loaded, or once its load failed (never rejects; a
+ * failed load shows its placeholder when the block is rendered, and the next render tries again).
+ */
+export function loadBlock(def: AnyBlockDefinition): Promise<void> {
+  return load(def).then(
+    () => {},
+    () => {},
+  );
+}
+
 /** One lazy component per definition; a failed load is forgotten so a later mount retries. */
 function lazyComponent(def: AnyBlockDefinition): LazyBlock {
   let found = lazyComponents.get(def);

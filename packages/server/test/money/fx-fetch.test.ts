@@ -1,7 +1,7 @@
 // The hourly fetch of reference rates (docs/design/part-14.md D15, 4.1 "Fetch"), with the shared
 // fakes: the guards that make an idle run free, KR1 with the fixture adapter, the choice of
 // `latest()` or `recent()`, mismatches, refused days, failures and the tenant id left unused.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fxAdapter } from '../../src/adapters/fx.ts';
 import { jobs } from '../../src/cron.ts';
 import {
@@ -24,6 +24,13 @@ import {
   spyLogs,
 } from './fakes.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 // A Wednesday; the fixture's five weekdays before it are 2026-12-02 to 2026-12-08.
 const START = '2026-12-09T10:05:00Z';
 const TODAY = '2026-12-09';
@@ -45,7 +52,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   logs.restore();
-  delete process.env.FX_SOURCE;
+  vi.stubEnv('FX_SOURCE', undefined);
 });
 
 const fixture = () => fxAdapter({ FX_SOURCE: 'fixture' }, { now: clock.now });
@@ -182,7 +189,7 @@ describe('money-rates-fetch: the guards', () => {
   });
 
   it('an invalid FX_SOURCE is logged fx.fetch_failed once in the hour and run never rejects', async () => {
-    process.env.FX_SOURCE = 'nonsense';
+    vi.stubEnv('FX_SOURCE', 'nonsense');
     const job = fxFetchJob({ now: clock.now, platform: platform.api, memory });
     for (let i = 0; i < 50; i++) {
       await expect(job.run(TENANT, enough)).resolves.toBeUndefined();
@@ -200,11 +207,11 @@ describe('money-rates-fetch: the guards', () => {
   });
 
   it('the adapter is resolved at each run, not when the job is made', async () => {
-    process.env.FX_SOURCE = 'off';
+    vi.stubEnv('FX_SOURCE', 'off');
     const job = fxFetchJob({ now: clock.now, platform: platform.api, memory });
     await job.run(TENANT, enough);
     expect(platform.calls).toEqual([]);
-    process.env.FX_SOURCE = 'fixture';
+    vi.stubEnv('FX_SOURCE', 'fixture');
     await job.run(TENANT, enough);
     expect(platform.count('fx_rates_put')).toBe(5);
   });

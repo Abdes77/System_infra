@@ -8,20 +8,15 @@
 // codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
 // they make live (`publishCheck`, design part 8, 2.25, 2.26). `themeUpload` checks a file of the theme by its bytes and stores
 // it through the file adapter.
-import { isDeepStrictEqual } from 'node:util';
 import {
-  accessRuleUnits,
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
   configLimitsOf,
-  type DraftOp,
   parseConfigDoc,
-  roleAppUnits,
 } from '@erp/config';
 import {
   applyDraftOps,
-  type DraftOpsTarget,
   type DraftView,
   discardDraft,
   getDraft,
@@ -35,10 +30,10 @@ import {
   rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import { type GrantKey, type Grants, grantsOf } from '@erp/permissions';
-import { workflowFeatureUnits } from '@erp/workflow';
+import { grantsOf } from '@erp/permissions';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
+import { featureIssue, forbiddenOp } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
 import {
   publishedHolder,
@@ -47,30 +42,21 @@ import {
 } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 
-type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+// The rules of an edit live in `config-edit-rules.ts`, shared with the builder help (T13ES02).
+export {
+  ACCESS_RULES_FEATURE,
+  addsFormula,
+  FORMULAS_FEATURE,
+  featureIssue,
+  forbiddenOp,
+  grantOfKind,
+  ROLE_APPS_FEATURE,
+  THEME_FEATURE,
+  VIEWS_FEATURE,
+  WORKFLOWS_FEATURE,
+} from '../config-edit-rules.ts';
 
-/**
- * The grant an operation on an object of a kind needs; null for a kind no grant opens (such an
- * operation is refused). The one table of the per-operation check.
- */
-export function grantOfKind(kind: string): GrantKey | null {
-  switch (kind) {
-    case 'page':
-    case 'nav_item':
-    case 'theme':
-      return 'config.edit.pages';
-    case 'record_type':
-    case 'field':
-      return 'config.edit.data';
-    case 'role':
-      return 'config.edit.roles';
-    // Part 8 (configuration.md §7.3); its features are judged by `featureIssue`.
-    case 'workflow':
-      return 'config.edit.workflows';
-    default:
-      return null;
-  }
-}
+type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
 /** An operation of `draftApply` the user lacks the grant for; nothing of the call is applied. */
 export class DraftOpForbiddenError extends Error {
@@ -78,189 +64,6 @@ export class DraftOpForbiddenError extends Error {
     super(`operation ${index} touches an object the user may not edit`);
     this.name = 'DraftOpForbiddenError';
   }
-}
-
-type StoredEntry = { id: unknown; kind: unknown; removed?: unknown; body?: unknown };
-const objectsOf = (doc: unknown): StoredEntry[] => {
-  const objects = (doc as { objects?: unknown } | null)?.objects;
-  return Array.isArray(objects) ? (objects as StoredEntry[]) : [];
-};
-
-/**
- * The index of the first operation whose object kind the grants do not open, or null when every
- * operation may be applied. The kind of `update`, `remove` and `restore` is the one of the entry
- * in the draft or, without one, of the object live in the layers below; never one the request
- * states. An entry of the draft that covers an object of another kind below (an id whose kind
- * changed under the draft) needs the grants of both kinds: restoring it shows the object below
- * again. An `add` takes the kind of its new object, and an operation on an id an earlier `add`
- * of the same list added takes that kind. An id the draft and the layers do not know is left to
- * the store, which refuses it (`not_found`).
- */
-export function forbiddenOp(
-  target: DraftOpsTarget,
-  ops: readonly DraftOp[],
-  grants: Grants,
-): number | null {
-  // What is live below, as the store reads the layers: a later layer wins, a tombstone removes.
-  const below = new Map<string, string>();
-  for (const layer of target.layers) {
-    for (const o of objectsOf(layer.doc)) {
-      if (typeof o.id !== 'string') continue;
-      if (o.removed === true) below.delete(o.id);
-      else if (typeof o.kind === 'string') below.set(o.id, o.kind);
-    }
-  }
-  // The draft's entries: an override, a tombstone or the tenant's own object.
-  const entries = new Map<string, string>();
-  for (const o of objectsOf(target.doc)) {
-    if (typeof o.id === 'string' && typeof o.kind === 'string') entries.set(o.id, o.kind);
-  }
-  const allowed = (kind: string): boolean => {
-    const grant = grantOfKind(kind);
-    return grant !== null && grants[grant] === true;
-  };
-  /** An id that has no entry, or nothing live below, asks for nothing on that side. */
-  const open = (kind: string | undefined): boolean => kind === undefined || allowed(kind);
-  for (const [index, op] of ops.entries()) {
-    if (op.op === 'add') {
-      if (!allowed(op.object.kind)) return index;
-      entries.set(op.object.id, op.object.kind);
-      continue;
-    }
-    if (!open(entries.get(op.id)) || !open(below.get(op.id))) return index;
-  }
-  return null;
-}
-
-/** The feature a tenant needs to set block roles, a role's home page or a role's order. */
-export const ROLE_APPS_FEATURE = 'builder.role_apps';
-/** The feature a tenant needs to touch a `theme` object (and to upload its files). */
-export const THEME_FEATURE = 'builder.theme';
-/** The feature a tenant needs to touch a `workflow` object at all (design part 8, 2.29). */
-export const WORKFLOWS_FEATURE = 'workflows.core';
-/**
- * The feature a tenant needs to write role variables, link rules and `orgUnit` fields (design
- * part 12, 4.1).
- */
-export const ACCESS_RULES_FEATURE = 'access.rules';
-
-type Before = { kind: string; body: unknown };
-
-/**
- * The index of the first operation the tenant's features do not allow, or null (design part 4,
- * 4.5, and part 8, 2.29). Three rules, each operation judged by all of them in turn:
- *
- * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
- * `forbiddenOp` reads it, never from what the request states about an existing id: an `add`
- * touches a theme when it adds one, or when its id is a theme in the draft or live below; any
- * other operation when its id is a theme in the draft, live below, or added as a theme by an
- * earlier `add` of the call.
- *
- * Without `builder.role_apps` an operation may not give its object other `roleAppUnits` than the
- * object had before the call: its entry in the draft (a tombstone has no body), else the object
- * live in the layers below. Every operation is compared with that state before the call, never
- * with what an earlier operation of the same call wrote, so a change cannot be split over two
- * operations; an `add`, and an `update` of an id an earlier `add` of the call added, are compared
- * with nothing. `remove` passes, and so does `restore`: it only deletes the tenant's own entry, so
- * what comes back is the body of the layers below as they wrote it. An `update` of an id nobody
- * knows is left to the store, which refuses it.
- *
- * An operation that touches a `workflow` object needs `workflows.core`. The kind is read as for
- * themes: an `add` touches a workflow when it adds one, or when its id is a workflow in the draft,
- * live below or added as one by an earlier `add` of the call; any other operation when its id is
- * one of those. An `add` or `update` that touches a workflow also needs every key of
- * `workflowFeatureUnits` of the body it writes (the trigger's key and each step type's), and a
- * `restore` every key of the body it shows again: the one live in the layers below, when that is a
- * workflow. A `remove` needs `workflows.core` only. Every key is read from the body the operation
- * writes or shows, never from what an earlier operation of the call wrote, so a key cannot be
- * avoided by splitting a change over two operations.
- *
- * Without `access.rules` (design part 12, 4.1) an operation may not give its object other
- * `accessRuleUnits` than the object had before the call: a role's action rules that name a role
- * variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. They are compared
- * exactly as the units of `builder.role_apps` are: with the state before the call (an `add`, and an
- * `update` of an id an earlier `add` of the call added, with nothing), so an unchanged link rule
- * next to an edited name passes and no change can be split over two operations; `remove` and
- * `restore` pass.
- */
-export function featureIssue(
-  target: DraftOpsTarget,
-  ops: readonly DraftOp[],
-  features: readonly string[],
-): number | null {
-  const roleApps = features.includes(ROLE_APPS_FEATURE);
-  const accessRules = features.includes(ACCESS_RULES_FEATURE);
-  const themes = features.includes(THEME_FEATURE);
-  const on = (key: string): boolean => features.includes(key);
-  // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
-  // covers what is below it. `belowKinds` and `entryKinds` keep the kind of each side apart.
-  const before = new Map<string, Before>();
-  const belowKinds = new Map<string, string>();
-  /** The body live below each id: what a `restore` shows again. */
-  const belowBodies = new Map<string, unknown>();
-  for (const layer of target.layers) {
-    for (const o of objectsOf(layer.doc)) {
-      if (typeof o.id !== 'string') continue;
-      if (o.removed === true) {
-        before.delete(o.id);
-        belowKinds.delete(o.id);
-        belowBodies.delete(o.id);
-      } else if (typeof o.kind === 'string') {
-        before.set(o.id, { kind: o.kind, body: o.body });
-        belowKinds.set(o.id, o.kind);
-        belowBodies.set(o.id, o.body);
-      }
-    }
-  }
-  const entryKinds = new Map<string, string>();
-  for (const o of objectsOf(target.doc)) {
-    if (typeof o.id !== 'string' || typeof o.kind !== 'string') continue;
-    before.set(o.id, { kind: o.kind, body: o.removed === true ? undefined : o.body });
-    entryKinds.set(o.id, o.kind);
-  }
-  /** The kinds of the ids an `add` of this call added. */
-  const added = new Map<string, string>();
-  const isTheme = (kind: string | undefined): boolean => kind === 'theme';
-  const touchesTheme = (op: DraftOp): boolean => {
-    const id = op.op === 'add' ? op.object.id : op.id;
-    if (op.op === 'add' && isTheme(op.object.kind)) return true;
-    return isTheme(entryKinds.get(id)) || isTheme(belowKinds.get(id)) || isTheme(added.get(id));
-  };
-  const isWorkflow = (kind: string | undefined): boolean => kind === 'workflow';
-  const touchesWorkflow = (op: DraftOp): boolean => {
-    const id = op.op === 'add' ? op.object.id : op.id;
-    if (op.op === 'add' && isWorkflow(op.object.kind)) return true;
-    return (
-      isWorkflow(entryKinds.get(id)) || isWorkflow(belowKinds.get(id)) || isWorkflow(added.get(id))
-    );
-  };
-  /** Whether the features hold every key the workflow operation needs. */
-  const workflowAllowed = (op: DraftOp): boolean => {
-    if (!on(WORKFLOWS_FEATURE)) return false;
-    if (op.op === 'add') return workflowFeatureUnits(op.object.body).every(on);
-    if (op.op === 'update') return workflowFeatureUnits(op.body).every(on);
-    if (op.op === 'restore' && isWorkflow(belowKinds.get(op.id))) {
-      return workflowFeatureUnits(belowBodies.get(op.id)).every(on);
-    }
-    return true;
-  };
-  /** Whether the units the features off govern differ between two bodies of a kind. */
-  const changes = (kind: string, from: unknown, to: unknown): boolean =>
-    (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
-    (!accessRules && !isDeepStrictEqual(accessRuleUnits(kind, from), accessRuleUnits(kind, to)));
-  for (const [index, op] of ops.entries()) {
-    if (!themes && touchesTheme(op)) return index;
-    if (touchesWorkflow(op) && !workflowAllowed(op)) return index;
-    if (op.op === 'add') {
-      if (changes(op.object.kind, undefined, op.object.body)) return index;
-      added.set(op.object.id, op.object.kind);
-    } else if (op.op === 'update') {
-      const fresh = added.get(op.id);
-      const was = fresh === undefined ? before.get(op.id) : { kind: fresh, body: undefined };
-      if (was !== undefined && changes(was.kind, was.body, op.body)) return index;
-    }
-  }
-  return null;
 }
 
 /** The feature every builder procedure needs; `themeUpload` checks it in its handler. */

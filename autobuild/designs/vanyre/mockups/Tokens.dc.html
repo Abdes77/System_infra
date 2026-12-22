@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Color variables for the app</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Manrope,'Segoe UI',system-ui,sans-serif}
+a{color:#1C3D63}a:hover{color:#0E1A2B}
+input::placeholder,textarea::placeholder{color:#55627A;opacity:1}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1000px; box-sizing: border-box; padding: 56px; background: #F5F7FA; color: #0E1A2B; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Color variables</h1>
+<div style="font-size: 14px; font-weight: 500; color: #55627A">Route A mapped to every color variable the app already uses</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em">Core</h2></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE3EA; border-radius: 12px; overflow: hidden">
+<table class="t">
+<thead>
+<tr>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 32%">VARIABLE</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 19%">LIGHT</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 19%">DARK</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 30%">USED FOR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--background</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #F5F7FA; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#F5F7FA</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0B1624; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0B1624</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Page background</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #F1F5F9; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#F1F5F9</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Main text</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--card</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#FFFFFF</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #122033; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#122033</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Cards, tables, panels</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--card-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #F1F5F9; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#F1F5F9</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text on cards</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--popover</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#FFFFFF</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #122033; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#122033</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Menus, dialogs, tooltips</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--popover-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #F1F5F9; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#F1F5F9</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text in menus and dialogs</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--primary</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1C3D63; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1C3D63</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #8FB3DE; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#8FB3DE</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Main buttons, links, active states</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--primary-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#FFFFFF</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text on main buttons</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--secondary</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #E8EEF5; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#E8EEF5</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1B2C44; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1B2C44</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Secondary buttons, quiet badges</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--secondary-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1C3D63; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1C3D63</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #F1F5F9; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#F1F5F9</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text on secondary</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--muted</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #E8EEF5; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#E8EEF5</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1B2C44; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1B2C44</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Sign-in background, tab bars</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--muted-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #55627A; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#55627A</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #A9B6C8; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#A9B6C8</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Secondary text, captions</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--accent</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #E8EEF5; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#E8EEF5</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1B2C44; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1B2C44</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Hover and selected rows</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--accent-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #F1F5F9; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#F1F5F9</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text on hover and selected</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--destructive</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #B3261E; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#B3261E</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #F28B82; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#F28B82</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Delete actions, errors</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--border</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #DDE3EA; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#DDE3EA</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #243247; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#243247</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Lines and outlines</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--input</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #DDE3EA; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#DDE3EA</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #2C3B52; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#2C3B52</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Field outlines</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--ring</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #3A6EA5; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#3A6EA5</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #5B8BC2; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#5B8BC2</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Keyboard focus ring</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em">Sidebar</h2></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE3EA; border-radius: 12px; overflow: hidden">
+<table class="t">
+<thead>
+<tr>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 32%">VARIABLE</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 19%">LIGHT</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 19%">DARK</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 30%">USED FOR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Sidebar background</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #D5DDE8; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#D5DDE8</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #D5DDE8; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#D5DDE8</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Sidebar text and icons</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar-primary</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1C3D63; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1C3D63</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1C3D63; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1C3D63</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Brand highlights in the sidebar</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar-primary-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#FFFFFF</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#FFFFFF</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text on those highlights</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar-accent</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1C3D63; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1C3D63</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1C3D63; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1C3D63</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Active and hovered menu item</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar-accent-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#FFFFFF</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#FFFFFF</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text on the active item</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar-border</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1F2E44; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1F2E44</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #1F2E44; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#1F2E44</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Lines inside the sidebar</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--sidebar-ring</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #3A6EA5; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#3A6EA5</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #5B8BC2; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#5B8BC2</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Focus ring in the sidebar</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em">New for AI items</h2></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE3EA; border-radius: 12px; overflow: hidden">
+<table class="t">
+<thead>
+<tr>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 32%">VARIABLE</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 19%">LIGHT</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 19%">DARK</th>
+<th scope="col" style="padding: 9px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #55627A; background: #F5F7FA; width: 30%">USED FOR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--signal</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #D9973B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#D9973B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #E0A64F; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#E0A64F</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">AI badges and markers only</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px">--signal-foreground</th>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 22px; height: 22px; border-radius: 6px; background: #0E1A2B; box-shadow: inset 0 0 0 1px rgba(14, 26, 43, 0.14); flex-shrink: 0"></div><div style="font-variant-numeric: tabular-nums">#0E1A2B</div></div></td>
+<td style="padding: 7px 12px; border-bottom: 1px solid #DDE3EA; text-align: left; vertical-align: middle; font-size: 13px; color: #55627A">Text on AI badges</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em">Notes for the build</h2></div>
+<ul style="margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; color: #0E1A2B"><li style="font-size: 13px; line-height: 1.5">Values go in packages/ui/src/styles.css; no component file changes for the 26 existing variables.</li><li style="font-size: 13px; line-height: 1.5">Signal is new: add the two signal variables above, plus one badge variant that uses them.</li><li style="font-size: 13px; line-height: 1.5">A workspace that sets its own primary color overrides primary and sidebar-primary, as today.</li><li style="font-size: 13px; line-height: 1.5">Dark values are defined for later; the app has no dark switch yet.</li><li style="font-size: 13px; line-height: 1.5">Corner radius stays at the current 0.625rem.</li><li style="font-size: 13px; line-height: 1.5">Font: Manrope for Latin text, Alexandria for Arabic, self-hosted with the app.</li></ul>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

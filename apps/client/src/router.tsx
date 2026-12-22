@@ -13,6 +13,7 @@ import {
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
 import { pageChunk } from './page-chunk';
+import { homePageId, loadRuntimePage } from './page-data';
 import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
@@ -23,7 +24,17 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
+import {
+  DesignSettingsPage,
+  DesignSettingsPending,
+  loadDesignSettingsPage,
+} from './views/settings/design';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
+import {
+  loadNavigationSettingsPage,
+  NavigationSettingsPage,
+  NavigationSettingsPending,
+} from './views/settings/navigation';
 import { orgDeps } from './views/settings/org-deps';
 import {
   loadOrganisationPage,
@@ -35,7 +46,7 @@ import {
   StaffAccessPage,
   StaffAccessPending,
 } from './views/settings/staff-access';
-import { TenantShell } from './views/shell';
+import { registry, TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
@@ -124,6 +135,17 @@ const authRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
+  // A workspace with a home page goes there from the route (QDSN.8): nothing of `/` shows, the
+  // previous content stays until the home page has loaded, and the history entry is replaced.
+  // Without a home page (or on the app host) it goes on to `Home`, whose effect stays the
+  // fallback. No loop: only `/` goes anywhere. Every visit runs it again.
+  gcTime: 0,
+  loader: () => {
+    const pageId = homePageId();
+    if (pageId !== undefined) {
+      throw redirect({ to: '/p/$pageId', params: { pageId }, replace: true });
+    }
+  },
   component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
@@ -131,6 +153,12 @@ const pageRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/p/$pageId',
   // The runtime's page: the page id from the address, its parameters from the query string.
+  // The blocks' code and declared data, in the runtime's client, before the page shows; the
+  // previous page stays meanwhile (QDSN.8). Every visit waits; a change of the query string on
+  // the same page does not, nor a start from the device copy (TDSNS14a, `loadRuntimePage`). No
+  // pending view: the previous content stays.
+  gcTime: 0,
+  loader: ({ location }) => loadRuntimePage(registry, location.href),
   component: () => (isAppHost() ? <NotFound /> : <PageView />),
 });
 
@@ -163,6 +191,26 @@ const staffAccessRoute = createRoute({
   loader: () => loadStaffAccessPage(),
   pendingComponent: StaffAccessPending,
   component: () => (isAppHost() ? <NotFound /> : <StaffAccessPage />),
+});
+
+const navigationSettingsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/navigation',
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadNavigationSettingsPage(),
+  pendingComponent: NavigationSettingsPending,
+  component: () => (isAppHost() ? <NotFound /> : <NavigationSettingsPage />),
+});
+
+const designSettingsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/design',
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadDesignSettingsPage(),
+  pendingComponent: DesignSettingsPending,
+  component: () => (isAppHost() ? <NotFound /> : <DesignSettingsPage />),
 });
 
 const organisationRoute = createRoute({
@@ -292,6 +340,8 @@ export const router = createRouter({
       builderRoute,
       membersRoute,
       staffAccessRoute,
+      navigationSettingsRoute,
+      designSettingsRoute,
       organisationRoute,
       groupsRoute,
       domainRoute,
