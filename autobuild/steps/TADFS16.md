@@ -26,11 +26,16 @@ The shared documents describe the package as built, so that TADF2, TADH and TADS
   section 2's list; at the end `## Wire: Meta (track TADF)`: files, units of money, errors and their order, what proves a
   success, 100/33, `accountOf`, `PAGE_TOKEN_OPERATIONS`, `maxResults`, one ad set per `setEndDay`, tests, and what the binding must do: hand over bytes,
   loop, read the cap back after every change and wait 15 minutes for it, repeat nothing for currencies without decimals,
-  set both European defaults, give each object its own `requestId`, look for the marker after an unknown create.
+  set both European defaults, give each object its own `requestId`, look for the marker after an unknown create;
+  hand `parse` of `sendResults` the same input and `ctx.now` as `build`; hand over click ids ready as `fb.1.<milliseconds>.<fbclid>`;
+  with more than 100 client Pages look in `listIdentities`; remember each `requestIdentity` and never repeat it on `none` alone;
+  after `createAccount`, and once `identityState` says `granted`, settle by hand or with the admin system user whether the user of
+  our token still needs a task at the account or Page (`POST /act_<id>/assigned_users`, `POST /<page>/assigned_users`: no wire
+  operation does it).
 - HOWTO: `## Move the Meta wire to a new API version`: changelog, constant, tables, fixtures with new page and day,
   conformance run, notes, live check.
 - BUILD_REPORT: `## Final build, track TADF` in the shape of T16V's: steps, commands, measures; not verified: each
-  operation with `confirmed: false`, and that Meta itself was never called; gaps in the contract: no text for the open
+  operation with `confirmed: false` (read them from `WIRE_NOTES`; 26 of 31 after TADFS12), and that Meta itself was never called; gaps in the contract: no text for the open
   question of a lead form (constant `Message`), no instant for when an `fbclid` was first seen.
 - KPI_LOG: one row `| <date> | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; ... |`.
 - HUMAN_TODO, at the end of "Advertising (part 41)", in the shape of its lines: `- **TADF-1** ...`: after TADF2 is merged
@@ -40,7 +45,9 @@ The shared documents describe the package as built, so that TADF2, TADH and TADS
   `destination_spec` in `POST /ads`; music added without being asked for; one space as description; a city without radius;
   whether ads of leads and calls need the Page's token; filter names at campaign and ad set level; `value` with named
   windows; `stop_time`; both lists of identityState in one request and the fields of a pending one; a test lead; `status` of
-  forms; `tasks` of a newer Page; a dataset for results of leads. Whether `bid_amount` counts one click or 1,000
+  forms; `tasks` of a newer Page; a dataset for results of leads; whether the answer of `identityState` holds the `id` of the
+  business and whether a waiting request names its `page` without being asked; which user of our business needs a task at a new
+  account or Page; whether 3944 is what `requestIdentity` answers for a Page we have. Whether `bid_amount` counts one click or 1,000
   impressions shows only in a running ad, which costs money: the line says that this check is a separate one. `- **TADF-2** ...`: read the changelog when Meta names an end day for v27.0.
 
 ## Done when

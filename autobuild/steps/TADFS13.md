@@ -15,6 +15,7 @@ it as an attacker and as a careless caller.
 ## Owns
 
 - src/** except `wire.ts`; test/harden.test.ts and further tests; test/fixtures/** by the correction rule
+- docs/DECISIONS.md: added lines at the end of the track's section only
 - THIRD_PARTY.md: a row for a copied file, only if one is found
 
 ## Do not change
@@ -36,6 +37,10 @@ Try at least, over all 31 operations where it applies:
 - the key against repeats: line breaks, a placeholder or 129 characters in `requestId`;
 - with a special category every way to reach a city, a zip or a small radius;
 - frozen inputs (`Object.freeze`): nothing changes its input, two calls give equal requests.
+
+- `createAd` with a phone and a video (decided by the orchestrator, 22 December 2026): `video_data` has no place for the web
+  address, so `finalUrl` would be lost in silence, and no page of Meta shows such an ad. It throws a `TypeError` that names the
+  reason; test, `WIRE_NOTES` and a line at the end of docs/DECISIONS.md. A phone with an image stays as it is.
 
 A finding that is no fault is written down too, with its test. Also look through `src` for notices, "copyright",
 "@license", links to source code and anything of Meta's SDK: `Notices:` says what was found.
