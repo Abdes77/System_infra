@@ -124,6 +124,12 @@ describe('the table', () => {
     });
   });
 
+  it('counts such a row against the limit, since it is parsed like any other', async () => {
+    const text = 'a,b\n1,2\n,,x\n,,,x\n';
+    expect(await read(text, { maxRows: 3 })).toMatchObject({ rows: [['1', '2']] });
+    expect(await read(text, { maxRows: 2 })).toBe('too_many_rows (maxRows)');
+  });
+
   it('gives a column that gets its first value late to all rows', async () => {
     expect(await read('a,,\n1,,\n2,x,\n')).toMatchObject({
       columns: ['a', 'column_2'],
@@ -176,9 +182,8 @@ it('a cut text does not keep the long one in memory', () => {
     return (heapUsed + external) / 1e6;
   };
   const before = used();
-  const cuts = Array.from({ length: 20 }, () =>
-    cutText(Buffer.alloc(5_000_000, 'x').toString('latin1'), 1_000),
-  );
+  // Not made from buffers: those are freed on another thread, some of them after `collect` returns.
+  const cuts = Array.from({ length: 20 }, () => cutText('x'.repeat(5_000_000), 1_000));
   // 100 MB when each cut held its text.
   expect(used() - before).toBeLessThan(30);
   expect(cuts.every((cut) => cut.length === 1_000)).toBe(true);

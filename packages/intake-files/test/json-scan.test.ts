@@ -56,6 +56,8 @@ describe('scanJson', () => {
     ['values in a list', '[{"a":[1,[],{}]}]', { maxCells: 4 }, 'too_many_cells (maxCells)'],
     ['empty rows', '[{},{}]', { maxCells: 2 }, 'too_many_cells (maxCells)'],
     ['empty rows under a key', '{"a":[{},{}]}', { maxCells: 2 }, 'too_many_cells (maxCells)'],
+    ['empty lists as rows', '{"a":[[],[]],"b":[[]]}', { maxCells: 3 }, 'too_many_cells (maxCells)'],
+    ['scalars as rows', '{"a":[1,"x"],"b":[null]}', { maxCells: 3 }, 'too_many_cells (maxCells)'],
     ['all lists', '{"a":[{"x":1}],"b":[{"x":1}]}', { maxCells: 2 }, 'too_many_cells (maxCells)'],
     ['no table', '{"a":{"x":[1,2]}}', { maxCells: 3 }, 'too_many_cells (maxCells)'],
   ])('counts %s', (_what, text, limits, refusal) => {

@@ -173,6 +173,8 @@ export function readCsv(
       width = used;
       continue;
     }
+    // Counted though it may be left out: each such row costs the parser as much as a kept one.
+    budget.takeRow();
     // Every value of the row was behind the last column.
     if (!used) continue;
     const wider = used - width;
@@ -180,7 +182,6 @@ export function readCsv(
       budget.takeCells(wider * rows.length);
       width += wider;
     }
-    budget.takeRow();
     budget.takeCells(width);
     const row: Cell[] = [];
     for (let i = 0; i < width; i++) {

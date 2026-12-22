@@ -55,7 +55,8 @@ type Due = 'value' | 'first' | 'key' | 'next';
  *
  * Throws a `ReadStop` for more than `maxRows` elements in the top array or in an array directly
  * under a key of the top object, for more top-level keys than 50 times `maxTables`, and for more
- * than `maxCells` values below these. An empty object as a row counts as one value.
+ * than `maxCells` values below these. A row that holds nothing counts as one value: a scalar, an
+ * empty object or an empty list.
  */
 export function scanJson(
   text: string,
@@ -84,8 +85,8 @@ export function scanJson(
     }
     if (due === 'first' || due === 'next') {
       if (depth > 0 && c === (isObject[depth] ? CLOSE_OBJECT : CLOSE_ARRAY)) {
-        const emptyObject = due === 'first' && isObject[depth];
-        if (emptyObject && depth === rowLevel() + 1 && !isObject[depth - 1]) takeValue();
+        // An empty list costs `JSON.parse` as much as an empty object, and a scalar is counted below.
+        if (due === 'first' && depth === rowLevel() + 1 && !isObject[depth - 1]) takeValue();
         depth--;
         due = 'next';
         at++;
@@ -113,6 +114,7 @@ export function scanJson(
 
     if (depth > 0 && depth === rowLevel() && !isObject[depth]) {
       if (++rows > limits.maxRows) throw new ReadStop('too_many_rows', 'maxRows');
+      if (c !== OPEN_OBJECT && c !== OPEN_ARRAY) takeValue();
     } else if (depth > 1) takeValue();
     due = 'next';
     if (c === OPEN_OBJECT || c === OPEN_ARRAY) {
