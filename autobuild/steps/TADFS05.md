@@ -29,6 +29,9 @@ Rule 14: no search (the fixed line of the common file).
 
 - `src/accounts.ts` exports `readAccount(json)` (TADFS12 uses it for `findAccounts`).
 - Budgets, ends, absent objects and figures: points 5, 7 and 8 of the common file's section 2.
+- An ad's link is that of `object_story_spec` (its link, or the video's button); `creative.link_url` is never asked for.
+  `issues_info[].level` stands in the reason, because an ad's `WITH_ISSUES` can come from its campaign.
+- Purchases are the action `omni_purchase`, leads the action `lead`, never a sum of several. No filter holds `DELETED`.
 
 ## Tags
 
@@ -43,8 +46,8 @@ Rule 14: no search (the fixed line of the common file).
 - `marker-exact:` only objects that hold the marker in name or link are kept, archived ones too
 - `marker-empty-page:` a page without a hit still returns its cursor
 - `figures-windows:` the attribution windows and `time_increment=1` in every request, at every level, with and without cursor
-- `figures-filter:` no status filter at level `account`; archived included below it
-- `figures-missing:` a row without day, id or `spend` makes the answer `unknown`; another absent number is 0
+- `figures-filter:` no status filter at level `account`; below it archived included and `DELETED` never
+- `figures-missing:` a row without day, id or `spend` makes the answer `unknown`; another absent number is 0; other purchase and lead actions beside `omni_purchase` and `lead` change nothing
 - `figures-keyword:` `keyword` throws
 - `figures-too-much:` 100/1487534 is `invalid` with that code
 - `figures-money:` `"12.345"` USD is 1,235 minor units; JPY; more digits than a number holds is an error
@@ -53,7 +56,7 @@ Rule 14: no search (the fixed line of the common file).
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s05`, `node autobuild/steps/tadf-checks.mjs open s05` and `node autobuild/steps/tadf-checks.mjs fixtures all` pass: listAccounts, getAccount, listIdentities, listObjects, getObject, findByMarker, readFigures are built and all their fixtures pass
-- the report has an accepted `Verify:` line and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
 
 ## Out of scope
 

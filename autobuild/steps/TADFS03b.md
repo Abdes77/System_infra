@@ -32,15 +32,23 @@ Operations: listAccounts, getAccount, listIdentities, listObjects, getObject, fi
     (`stop_time`);
   - getObject `answer-bare-id` (a 17-digit id sent as a bare number, by `bodyText`), `error-absent` (803, `value`
     null), `error-100-33` (an error); getLead `error-absent`, `error-100-33`; findByMarker `answer-empty-page`;
+  - findTargets `answer-other-type` (a `subcity` in the list is left out; the key of a zip already holds the country:
+    `US:94304`); videoState `answer-expired` (`failed`); listLeadForms `answer-no-status` (absent or unknown is not active);
   - readFigures `build-account` (no status filter), `build-campaign` (filter), `answer-usd`, `answer-jpy`,
     `error-missing-day`, `error-too-much`;
-  - identityState `answer-granted`, `answer-pending`, `answer-none`, `error-truncated`.
+  - identityState `answer-granted`, `answer-pending`, `answer-none` (one list absent, one empty),
+    `error-truncated`, `error-unreadable` (a pending entry whose Page cannot be told is `unknown`).
 - The request: `https://graph.facebook.com/v27.0/...`, header `authorization` `Bearer
   {{secret:oauthAccessToken}}`, query part `appsecret_proof={{secret:appSecretProof}}` never percent-encoded, both
-  secrets named; a JSON body with header `content-type` `application/json`.
+  secrets named; a JSON body with header `content-type` `application/json`. `headers` holds all of them, names in lower case.
 - `error` holds the whole `WireError` by points 2 to 5 of the common file's section 2.
 - `confirmed` is true only when the page itself shows the shape; `note` says what does not stand there. An answer
   made up to test us (no `success`, no id) is `confirmed` false with that note.
+- `creative.link_url` is never asked for: it is not the destination. The filters of findByMarker and readFigures never
+  hold `DELETED`.
+- The purchase value is the action `omni_purchase` and the leads the action `lead`: one action each, never a sum.
+- `confirmed` is false for every file of identityState, for readFigures at level campaign and ad set (the filter's name)
+  and for listLeadForms (`status`).
 
 ## Done when
 

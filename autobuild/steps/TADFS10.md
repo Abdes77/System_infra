@@ -26,13 +26,23 @@ arrives on an open address, so its signature check is a security boundary.
 `src/lead-hook.ts` exports `leadHook: WireLeadHook`; TADFS12 puts it into `wire`. `verify` uses HMAC of `@noble/hashes`
 over the raw bytes and compares all bytes in constant time.
 
+`src/leads.ts` exports `OPEN_QUESTION_LABEL = 'Message'`: the text people read at the open question, because the contract has
+no field for it. One line `- TADFS10: ...` in `docs/DECISIONS.md` says so and calls it a gap in the contract.
+
 ## Rules
 
 Builder rule 14: this step holds generic code. One short search (installed packages, then npm) before you
 write it; the only dependency allowed stays `@noble/hashes`; `Rule 14:` says what was searched and used.
 
+- createLeadForm: `thank_you_page` with `title` (the `headline`), `button_type` `VIEW_WEBSITE` and `website_url`; `postal_code` is
+  `POST_CODE`.
+- subscribeLeads is proven by `success` `true` or `"true"`. A form with an absent or unknown `status` is not active.
+- No field marks a test lead: `test` is false, and a missing `ad_id` proves nothing.
+
 ## Tags
 
+- `form-label:` the open question holds `OPEN_QUESTION_LABEL`; the thank-you page has title, button and address
+- `forms-status:` only `ACTIVE` is active
 - `form-throws:` `notify` not null, an unsafe address, no question, or a name without the marker
 - `leads-from:` a UTC instant, and a day counted from 00:00 in the account's zone; `formId` null throws
 - `lead-absent:` 803 gives null, 100/33 is an error; `clickId` null; an answer without id or time is `unknown`
@@ -44,7 +54,7 @@ write it; the only dependency allowed stays `@noble/hashes`; `Rule 14:` says wha
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s10`, `node autobuild/steps/tadf-checks.mjs open s10` and `node autobuild/steps/tadf-checks.mjs fixtures all` pass: listLeadForms, createLeadForm, subscribeLeads, listLeads, getLead are built and all their fixtures pass
-- the report has an accepted `Verify:` line and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
 
 ## Out of scope
 

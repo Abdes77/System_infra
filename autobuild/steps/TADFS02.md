@@ -30,8 +30,8 @@ The package exists, stands alone, and holds the contract file and the constants.
   ['graph.facebook.com'], `MEDIA_BY` 'bytes', `MAX_RESULTS` 250 (common file, 2.1, with the reason beside it).
 - `src/registry.ts` as the common file's 2.14, both objects empty. `src/index.ts`: `export type * from
   './wire.ts';` for now; no half-built `wire`.
-- `docs/DECISIONS.md`: the heading `## Final build, track TADF` and one short line `- TADFS02: ...` for each of
-  the 16 points of the common file's section 2, with its reason.
+- `docs/DECISIONS.md`: under the heading `## Final build, track TADF` (it is there already) one short line `- TADFS02: ...` for each of
+  the 21 points of the common file's section 2, with its reason.
 
 ## Rules
 
@@ -47,7 +47,7 @@ Rule 14 needs no search here: the package is a copy of the shape of `packages/st
 
 - `node autobuild/steps/tadf-checks.mjs package` and `node autobuild/steps/tadf-checks.mjs cases s02` pass
 - `pnpm install --frozen-lockfile` exits 0
-- the report has an accepted `Verify:` line and the lines `Rule 14:` and `Copied files:`
+- the report has the lines `Verify: exit 0`, `Rule 14:` and `Copied files:`
 
 ## Out of scope
 

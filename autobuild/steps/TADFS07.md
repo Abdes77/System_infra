@@ -28,8 +28,12 @@ Rule 14: no search (the fixed line of the common file).
 
 - The switched-off changes are the list in the research's `## Tables`; a comment names page and day.
 - Base64 without `node:` modules; a 4.7 MB image must not overflow the call stack.
-- If the research names another host for videos than `graph.facebook.com`, that host is added to `HOSTS` and the report
-  says so: TADF2's policy of the gate depends on it.
+- Groups 1 (25 names) and 2 (19) are sent as `OPT_OUT`, group 3 is not. Outside that list, on the creative:
+  `contextual_multi_ads` `{"enroll_status":"OPT_OUT"}` and `destination_spec`
+  `{"destination_type":"WEBSITE_AND_SHOP_OPT_OUT"}`. Music has a switch whose form no page shows: not sent.
+- createAd sends `requestId` as `repeatKey`. The host for videos is `graph.facebook.com`, as for all.
+- A call ad: `link_data.link` is `finalUrl`, the button's link is `tel:`. In every other ad both links are equal.
+- The answer to an uploaded video is read by `id`, else `video_id`.
 
 ## Tags
 
@@ -37,16 +41,17 @@ Rule 14: no search (the fixed line of the common file).
 - `ad-throws:` `paths`, `longHeadlines`, `logos` or `productIds` in use, a video without a still, a name without the marker
 - `ad-lead-form:` link `https://fb.me/` and only the allowed buttons
 - `ad-call:` a phone gives `CALL_NOW` with `tel:`; without the Page it throws
-- `ad-no-changes:` every switch of the table is sent as opted out, `product_extensions` among them
+- `ad-no-changes:` all 44 switches are sent as opted out, `product_extensions` among them, and so are the shop and the ads of other advertisers; nothing of group 3, no `asset_feed_spec`
+- `ad-repeat-key:` `requestId` is in the header; a bad one throws
 - `media-limit:` a body over 6,291,456 bytes throws, one just under passes and sets `maxRequestBytes`; `bytes` null throws
 - `media-hash:` the `hash` of the answer is the id, whatever key Meta uses; without a hash `unknown`
-- `video-state:` ready, error and everything else
-- `ad-no-id:` a 200 without an id is `unknown`, `unknown`
+- `video-state:` ready; `error` and `expired` are failed; everything else is running
+- `ad-no-id:` an ad without an id, and a video with neither `id` nor `video_id`, is `unknown`, `unknown`
 
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s07`, `node autobuild/steps/tadf-checks.mjs open s07` and `node autobuild/steps/tadf-checks.mjs fixtures all` pass: createAd, uploadImage, uploadVideo, videoState are built and all their fixtures pass
-- the report has an accepted `Verify:` line and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
 
 ## Out of scope
 

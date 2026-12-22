@@ -33,6 +33,8 @@ Try at least, over all 31 operations where it applies:
 - clock changes, 29 February, the turn of the year, zones with a day that lacks 00:00; no `end_time` empty, 0 or past;
 - mixed results: refused, too old and good ones together, equal keys;
 - the size of every body against 262,144 bytes at the greatest input, or a clear `TypeError`;
+- the key against repeats: line breaks, a placeholder or 129 characters in `requestId`;
+- with a special category every way to reach a city, a zip or a small radius;
 - frozen inputs (`Object.freeze`): nothing changes its input, two calls give equal requests.
 
 A finding that is no fault is written down too, with its test. Also look through `src` for notices, "copyright",
@@ -46,7 +48,7 @@ Rule 14: no search (the fixed line of the common file).
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s13`, `kad14`, `package`, `fixtures all` and `drift TADFS13` pass
-- the report has an accepted `Verify:` line and the lines `Findings:` (each with test and repair), `Notices:`, `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
+- the report has the line `Verify: exit 0` and the lines `Findings:` (each with test and repair), `Notices:`, `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
 
 ## Out of scope
 

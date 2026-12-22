@@ -47,7 +47,7 @@ A budget or bid that becomes 0 throws here; what the cap does with 0 is TADFS08'
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s04b` passes
-- the report has an accepted `Verify:` line and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
 
 ## Out of scope
 

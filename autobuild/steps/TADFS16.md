@@ -24,24 +24,31 @@ The shared documents describe the package as built, so that TADF2, TADH and TADS
 
 - ARCHITECTURE: a row that starts `` | `packages/ads-wire-meta` | `` in section 1; `ads-wire-meta -> (none)` in
   section 2's list; at the end `## Wire: Meta (track TADF)`: files, units of money, errors and their order, what proves a
-  success, 100/33, `accountOf`, `PAGE_TOKEN_OPERATIONS`, `maxResults`, one ad set per `setEndDay`, what the binding must do
-  (hand over bytes, loop, read the cap back, repeat nothing for currencies without decimals, European places), tests.
+  success, 100/33, `accountOf`, `PAGE_TOKEN_OPERATIONS`, `maxResults`, one ad set per `setEndDay`, tests, and what the binding must do: hand over bytes,
+  loop, read the cap back after every change and wait 15 minutes for it, repeat nothing for currencies without decimals,
+  set both European defaults, give each object its own `requestId`, look for the marker after an unknown create.
 - HOWTO: `## Move the Meta wire to a new API version`: changelog, constant, tables, fixtures with new page and day,
   conformance run, notes, live check.
 - BUILD_REPORT: `## Final build, track TADF` in the shape of T16V's: steps, commands, measures; not verified: each
-  operation with `confirmed: false`, and that Meta itself was never called.
+  operation with `confirmed: false`, and that Meta itself was never called; gaps in the contract: no text for the open
+  question of a lead form (constant `Message`), no instant for when an `fbclid` was first seen.
 - KPI_LOG: one row `| <date> | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; ... |`.
 - HUMAN_TODO, at the end of "Advertising (part 41)", in the shape of its lines: `- **TADF-1** ...`: after TADF2 is merged
   and Meta has approved the app, run `node tools/ads/live-meta.mjs` (TADF2 builds it); it must answer every operation with
-  `confirmed: false` and the open points of `docs/research/advertising-wire-meta.md`, how `amount_spent` counts after a
-  cap change first; it spends nothing. `- **TADF-2** ...`: read the changelog when Meta names an end day for v27.0.
+  `confirmed: false` and the points below; it spends nothing. Points, money first: the first cap (does `amount_spent` start
+  again), the smallest cap, a cap as text; units of `amount_spent` and budgets when read; the 19 names of group 2;
+  `destination_spec` in `POST /ads`; music added without being asked for; one space as description; a city without radius;
+  whether ads of leads and calls need the Page's token; filter names at campaign and ad set level; `value` with named
+  windows; `stop_time`; both lists of identityState in one request and the fields of a pending one; a test lead; `status` of
+  forms; `tasks` of a newer Page; a dataset for results of leads. Whether `bid_amount` counts one click or 1,000
+  impressions shows only in a running ad, which costs money: the line says that this check is a separate one. `- **TADF-2** ...`: read the changelog when Meta names an end day for v27.0.
 
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs docs` passes: every part is there and no line of these files was removed
 - `node tools/verify.mjs --only check` and `node tools/checks/kpi-log.mjs KAD14` exit 0
 - each number in the documents stands in the report of TADFS15 or in the code
-- the report has the line `Shared documents:` naming the added parts
+- the report has the lines `Shared documents:` naming the added parts and `For the chain session:` with the gaps in the contract, the label `Message` first
 
 ## Out of scope
 

@@ -25,7 +25,7 @@ read-only critics reviewed it: completeness and architecture (A; on opus at high
 | B16 | Runner repairable, then frozen | Applied: frozen from TADFS08 |
 | B17 | Fixture changes named; required cases | Applied: `drift`, `fixtures all`, fixed file names |
 | B18 | Research check demands content | Applied |
-| B19 | Red tests outside the track | Applied: one exact line; the start commit is tried in a copy outside the repository (the way was tried out) |
+| B19 | Red tests outside the track | First applied with one accepted red form; replaced on 22 December 2026 by the chain session's rule: only `Verify: exit 0`, no exception; an outside test red under load goes into the step report and `autobuild/FINDINGS.md`, and the run is repeated |
 | B20 | Narrow scope and exact shared lines | Applied. The orchestrator commits its own files under `autobuild/` before a gate, or `scope` fails |
 | B21, B22 | Shared modules; TADFS12 and TADFS13 ownership; bare id | Applied |
 | B23 | K6 once, a missed time is reported | Applied; a shell over 350 kB still fails |
@@ -41,6 +41,15 @@ read-only critics reviewed it: completeness and architecture (A; on opus at high
 Not a planner's fact but a question to TADFS01 (nothing in the plan asserts it): `is_transient` on rate limits, the
 meaning of `spend_cap` after a change, the smallest cap, the host for videos, the filter for archived objects,
 European payor fields.
+
+## Refresh after TADFS01b (22 December 2026)
+
+Every item of `Plan changes needed:` is in the later briefs, the common file (points 2, 4, 13, 17 to 21) and
+`tadf-checks.mjs`; no step changed. Decided by the orchestrator: the label `Message`; `bid_amount` unchanged; a city with a
+special category throws; European places go out without payor and beneficiary (TADF2 sets the account's defaults).
+Added by the planner: the runner and the JSON writer carry whole numbers of 17 digits (`$int`, `bareNumber`), without which
+a wrong `lead_id` would pass; `OPEN_QUESTION_LABEL` is exported by the entry; whether a bid counts a click or 1,000
+impressions needs a running ad, so it is not part of the live check that spends nothing.
 
 ## Warnings of `node autobuild/ab.mjs validate`
 

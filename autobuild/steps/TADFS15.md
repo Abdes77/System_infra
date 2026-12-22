@@ -37,7 +37,7 @@ Repairs nothing. Run in this order, each to its end:
 
 ## Done when
 
-- an accepted `Verify:` line, and `Whole suite:` with files, tests, failures and time of that run
+- the line `Verify: exit 0`, and `Whole suite:` with files, tests, failures and time of that run
 - `node autobuild/steps/tadf-checks.mjs fullrun TADFS15`, `kad14`, `package`, `cases s13`, `importers` and `k6 TADFS15` pass
 - the lines `KAD14:`, `K6:` (reading, target, met or missed), `Before (main):`, `Not confirmed:`, `Copied files:`, `Dependencies:` (name, version, licence) and `Deploy: nothing new runs until a feature key is on and the platform's variables are set`
 

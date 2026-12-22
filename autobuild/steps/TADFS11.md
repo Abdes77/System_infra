@@ -32,10 +32,13 @@ write it; the only dependency allowed stays `@noble/hashes`; `Rule 14:` says wha
   down to a multiple of 50 and compares with `MAX_RESULTS`. `Measured maxResults:` gives bytes per entry, how many fit
   and the constant. TADFS12 names this test in `WIRE_NOTES`.
 - What cannot be proven is said, not claimed: see point 12.
+- `lead_id` goes out as a bare number with every digit (`bareNumber` of `src/json.ts`), 15 to 17 digits; another length is
+  a bad lead id.
+- `fbc` wants the instant the `fbclid` was first seen; the contract has only `at`, so `at` it is (a note in TADFS12).
 
 ## Tags
 
-- `results-table:` each row of the table with name, `action_source` and value; `lead_id` in digits, not hashed
+- `results-table:` each row of the table with name, `action_source` and value; `lead_id` with 17 digits stands in the body text without quotes, every digit right, not hashed
 - `results-value:` decimal text in whole units: USD 12.50, JPY 1250, HUF, JOD with three digits, also when the result's currency is not the account's; 0 counts as no value
 - `results-age:` one second under 7 days minus 1 hour is sent, exactly that age is `too_old`; the future is `in_future`
 - `results-refused:` a bad currency, value, time or lead id, and no identifier, refuse only that result; refused ones are not in the body and stand in the output in input order; all refused gives empty `data`; phones without `+` are not hashed
@@ -49,7 +52,7 @@ write it; the only dependency allowed stays `@noble/hashes`; `Rule 14:` says wha
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s11`, `node autobuild/steps/tadf-checks.mjs open s11` and `node autobuild/steps/tadf-checks.mjs fixtures all` pass: listConversions, createConversion, sendResults are built and all their fixtures pass
-- the report has an accepted `Verify:` line and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`, `Measured maxResults:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`, `Measured maxResults:`
 
 ## Out of scope
 

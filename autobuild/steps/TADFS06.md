@@ -30,32 +30,40 @@ Rule 14: no search (the fixed line of the common file).
 - `src/bid.ts` maps `WireBid` to strategy (campaign) and amount (ad set); TADFS08 uses it.
 - Place ids are of our own form (`country:US`, `region:US:3847`, `city:US:2430536`, `zip:US:94304`); one function takes
   them apart, any other form throws. The country is always in them.
-- **European places** (common file 2.13), by what the research says: if Meta demands payor and beneficiary in the
-  request, such a place throws, because the input does not hold them; if account defaults are enough, the request
-  goes out and `WIRE_NOTES` (TADFS12) names setting them as TADF2's duty. If the page is unclear, it throws. With
-  radius places only, the country is that of the account's zone. One line in `docs/DECISIONS.md`.
+- **European places** (common file 2.13): the request goes out without payor and beneficiary, because the account's
+  defaults are enough.
+- **A category and a city:** Meta wants 25 km around a city too, and a city place has no radius. So with a category a city
+  throws like a zip; the caller uses a radius place of 25 km or more.
+- `distance_unit` `kilometer` is sent with every radius (Meta counts in miles without it); `location_types` never;
+  `user_age_unknown` false whenever an age limit is set. An ad set's name has at most 400 characters, else it throws.
+- `bid_strategy` is **always** sent: Meta's default without it is the one with a cap.
+- `bid_amount` is the amount for one click or one result in Meta's smallest unit, never times 1,000. Meta's pages
+  contradict each other here; a comment says so.
+- createCampaign and createAdGroup send `requestId` as `repeatKey`.
+- findTargets leaves out every type but country, region, city and zip.
 
 ## Tags
 
-- `targets-facet:` places and interests work, every other facet throws; labels name region and country
+- `targets-facet:` places and interests work, every other facet throws; labels name region and country; a `subcity` is left out; the key of a zip is not doubled
 - `campaign-paused:` PAUSED, AUCTION and budget sharing 0, whatever else the input holds
 - `campaign-throws:` each case Q41.716 names, and a name that does not end with the marker
-- `category-net:` with a category: age, gender, excluded place, zip and a radius under 25 km throw in campaign and ad set; `political` throws; radius places use the zone's country
+- `category-net:` with a category: age, gender, excluded place, zip, city and a radius under 25 km throw in campaign and ad set; `political` throws; radius places use the zone's country
 - `category-none:` without a category Meta's value for none is sent
 - `adset-end:` `end_time` always; a start of today or before is left out
 - `adset-bad-end:` an end that is empty, impossible, before the start or past throws; no body holds an empty, 0 or past `end_time`
-- `adset-advantage:` `advantage_audience` 0 for every goal; the shop is opted out
-- `adset-places:` no place throws; radius 1 to 80 km; ages 18 to 65; each kind of place
+- `adset-advantage:` `advantage_audience` 0 for every goal; no switch for the shop here
+- `adset-places:` no place throws; radius 1 to 80 km, always with `kilometer`; ages 18 to 65 with `user_age_unknown` false; each kind of place; `location_types` never
 - `adset-throws:` `dailyMinor`, a facet other than interest, a name without the marker, leads or calls without the Page
-- `adset-eu:` a European place does what the rule above settled
+- `adset-eu:` a German place builds, and no body holds `dsa_payor` or `dsa_beneficiary`
 - `adset-language:` one language without a number drops the whole limit
-- `bid-create:` each strategy and amount of Q41.723; `maxClickMinor` with leads or calls throws
+- `bid-create:` each strategy and amount of Q41.723; `maxClickMinor` with leads or calls throws; the strategy is always sent; `maxClickMinor` 300 is `300`
+- `create-repeat-key:` both creates send `requestId` in the header; a bad one throws
 - `create-no-id:` a 200 without an id is `unknown`, `unknown`
 
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s06`, `node autobuild/steps/tadf-checks.mjs open s06` and `node autobuild/steps/tadf-checks.mjs fixtures all` pass: findTargets, createCampaign, createAdGroup are built and all their fixtures pass
-- the report has an accepted `Verify:` line and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
 
 ## Out of scope
 
@@ -64,4 +72,4 @@ Rule 14: no search (the fixed line of the common file).
 ## For the reviewer
 
 - Could any input give a campaign that starts at once, has no end, or shows to people or places nobody asked for?
-- Compare the special-category and European rules with the research and its page; both are law, not taste.
+- Compare the special-category and European rules with the research and its page; both are law, not taste. A city, a zip or a small radius with a category must never go out.

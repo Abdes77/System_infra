@@ -26,8 +26,9 @@ units, rounding and the 0 of the cap are proven with odd amounts and currencies.
 Rule 14: no search (the fixed line of the common file).
 
 - `spend_cap` is **read in cents and written in whole units**; budgets are written in Meta's unit.
-- The smallest cap is the one the research's "Open points" names; if none was found, 0.01, or 1 in a currency without
-  decimals. A cap below it is raised to it, never sent as 0.
+- No page names a smallest cap: it is 0.01, or 1 in a currency without decimals. A cap below it is raised to it, never sent
+  as 0. Meta refuses a cap under what is already spent; the sum keeps to that while `spentMinor` is fresh.
+- `bid_amount` goes out unchanged, for one click or one result, never times 1,000 (common file 2.17).
 
 ## Tags
 
@@ -36,7 +37,7 @@ Rule 14: no search (the fixed line of the common file).
 - `budget-zero:` an amount that becomes 0, a negative, broken or unsafe number throws; kind `ad_group` throws
 - `end-day-one:` none or two ids throw; the end of the day in the account's zone
 - `end-day-bad:` an empty, impossible or past day throws; no body holds an empty, 0 or past `end_time`
-- `bid-change:` a new amount on an ad group; only taking the cap away on a campaign; every other pair throws
+- `bid-change:` a new amount on an ad group, 300 is `300`; only taking the cap away on a campaign; every other pair throws
 - `cap-units:` spent 1000 plus more 1350 USD minor units is `"23.50"`, not `2350`; JPY without decimals; the sum rounds down
 - `cap-never-zero:` 0 and 0, and every small sum in five currencies: no body holds a cap equal to 0
 - `cap-no-action:` no request of the package holds `spend_cap_action`
@@ -46,7 +47,7 @@ Rule 14: no search (the fixed line of the common file).
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s08`, `node autobuild/steps/tadf-checks.mjs open s08` and `node autobuild/steps/tadf-checks.mjs fixtures all` pass: setStatus, setBudget, setEndDay, setBid, setAccountCap are built and all their fixtures pass
-- the report has an accepted `Verify:` line and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:`, `Copied files:`, `Fixture corrections:`, `Shared ground changed:`
 
 ## Out of scope
 

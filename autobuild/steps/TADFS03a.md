@@ -31,10 +31,17 @@ zone or currency can never be corrected at Meta once an account exists.
 - `src/tables.ts`: `zoneOf(iana): { id: string; country: string } | null`, `currencyUnit(code): 'whole' |
   'hundredths' | null`, `digitsOf(code): number | null`, `localesOf(tag): number[] | null` (`en-US` falls back to
   `en`).
+- Numbers stand on a page only for `en-us` 6, `en-gb` 24 (so `en` is both), `de` 5 and `fr` 9 with 44. Leave out 51 (a joke
+  language) and the currency `FBZ`.
+- 433 of the 480 zones are places. Where a place has an old and a new name with a number each (Calcutta 476, Kolkata
+  71), each name keeps its own; a place with only one name at Meta gives its number to both names. Nine old names are
+  not in this machine's `zone.tab` and are mapped by hand: Kiev, Godthab, Indianapolis, Uzhgorod, Zaporozhye, Enderbury,
+  Calcutta, Katmandu, Buenos_Aires. Meta has no `America/Ciudad_Juarez` and no `America/Coyhaique`: null.
 - The runner as in the common file's section 3. `run.ts` holds pure functions that take operations, files and
   `open.json`, so `runner.test.ts` proves them on a small invented wire. It knows the 31 names; compares the
   address by host and path exactly and by decoded query parts in any order; demands the proof's placeholder plainly
-  in the raw address; compares `body` as JSON, `secrets` in any order, `effect` (Q41.704), and what `parse`
+  in the raw address; compares `headers` (names in lower case, all of them, values exactly), `body` as JSON with bare
+  whole numbers beyond `Number.MAX_SAFE_INTEGER` read as `{ "$int": "<digits>" }`, `secrets` in any order, `effect` (Q41.704), and what `parse`
   returns. At the end of this step both lists of `open.json` hold all 31 names.
 
 ## Tags
@@ -42,13 +49,13 @@ zone or currency can never be corrected at Meta once an account exists.
 - `tables-zones:` New York 7, Chicago 6, Los Angeles 1, London 58; every name is valid for `Intl.DateTimeFormat`; no number twice except for old and new names of one place; at least 400 entries
 - `tables-currencies:` the eleven currencies of the spec are `whole`; USD, EUR, GBP and JOD `hundredths`; an unknown code gives null
 - `tables-digits:` equal to the table of `packages/money`, imported by relative path in the test only
-- `tables-locales:` an unknown language gives null; a region falls back to its language
-- `runner:` on the invented wire: a wrong path, query part, encoded placeholder, body, secret, value or error fails; a missing kind, page or day fails; built but listed open, or open but not listed, fails; the KAD14 line is right at 0, part and 31
+- `tables-locales:` `en-US` 6, `en-GB` 24, `en` both, `de` and `de-AT` 5, `fr` 9 and 44; Spanish and every other language null
+- `runner:` on the invented wire: a wrong path, query part, encoded placeholder, header, body, long bare number sent as text, secret, value or error fails; a missing kind, page or day fails; built but listed open, or open but not listed, fails; the KAD14 line is right at 0, part and 31
 
 ## Done when
 
 - `node autobuild/steps/tadf-checks.mjs cases s03a` passes, and the conformance run prints `KAD14 meta: 0 of 31 operations complete (0 %)`
-- the report has an accepted `Verify:` line and the lines `Rule 14:` and `Copied files:`
+- the report has the line `Verify: exit 0` and the lines `Rule 14:` and `Copied files:`
 
 ## Out of scope
 

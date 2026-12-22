@@ -23,25 +23,28 @@ const CASES = {
   listObjects: ['build-campaign', 'build-ad-group', 'build-ad', 'build-parent', 'answer-campaign', 'answer-ad-group', 'answer-ad', 'answer-no-budget', 'answer-campaign-end'],
   getObject: ['answer-bare-id', 'error-absent', 'error-100-33'],
   findByMarker: ['answer-empty-page'],
+  findTargets: ['answer-other-type'],
+  videoState: ['answer-expired'],
+  listLeadForms: ['answer-no-status'],
   readFigures: ['build-account', 'build-campaign', 'answer-usd', 'answer-jpy', 'error-missing-day', 'error-too-much'],
   getLead: ['error-absent', 'error-100-33'],
-  identityState: ['answer-granted', 'answer-pending', 'answer-none', 'error-truncated'],
+  identityState: ['answer-granted', 'answer-pending', 'answer-none', 'error-truncated', 'error-unreadable'],
   createCampaign: ['build-leads', 'build-calls', 'build-sales', 'build-visits', 'build-category', 'error-no-id'],
-  createAdGroup: ['build-leads', 'build-calls', 'build-sales', 'build-visits', 'error-rate-transient', 'error-no-id'],
+  createAdGroup: ['build-leads', 'build-calls', 'build-sales', 'build-visits', 'build-bid-cap', 'build-europe', 'error-rate-transient', 'error-no-id'],
   createAd: ['build-image', 'build-video', 'build-lead-form', 'build-phone', 'error-policy', 'error-no-id'],
   uploadImage: ['error-no-hash'],
-  uploadVideo: ['error-no-id'],
+  uploadVideo: ['answer-video-id', 'error-no-id'],
   setStatus: ['build-removed', 'error-no-success'],
   setBudget: ['build-usd', 'build-jpy', 'error-no-success'],
   setEndDay: ['error-no-success'],
   setBid: ['build-campaign', 'build-ad-group', 'error-no-success'],
   setAccountCap: ['build-usd', 'build-jpy', 'build-zero', 'error-too-often', 'error-no-success'],
   createLeadForm: ['error-no-id'],
-  subscribeLeads: ['error-no-success'],
+  subscribeLeads: ['answer-text', 'error-no-success'],
   createConversion: ['error-exists', 'error-no-id'],
   sendResults: ['build-lead-id', 'build-qualified', 'build-won', 'build-won-no-value', 'answer-refused', 'error-whole', 'error-count'],
   createAccount: ['build-billing-none', 'build-billing-group', 'build-billing-text', 'error-limit', 'error-standing', 'error-no-id'],
-  requestIdentity: ['error-no-success'],
+  requestIdentity: ['answer-confirmed', 'error-no-success'],
 };
 const BUILT = {
   s05: ['listAccounts', 'getAccount', 'listIdentities', 'listObjects', 'getObject', 'findByMarker', 'readFigures'],
@@ -56,13 +59,13 @@ const BUILT = {
 const TAGS = {
   s02: ['wire-hash:', 'imports:', 'no-clock:'],
   s03a: ['tables-zones:', 'tables-currencies:', 'tables-digits:', 'tables-locales:', 'runner:'],
-  s04a: ['request-secrets:', 'request-encoding:', 'account-of:', 'account-free-text:', 'errors-order:', 'errors-5xx:', 'errors-retry:', 'errors-broken:', 'json-long-id:'],
+  s04a: ['request-secrets:', 'request-encoding:', 'request-repeat-key:', 'account-of:', 'account-free-text:', 'errors-order:', 'errors-field:', 'errors-5xx:', 'errors-retry:', 'errors-broken:', 'json-long-id:'],
   s04b: ['money-write:', 'money-read:', 'time-dst:', 'time-start:', 'time-bad-day:'],
   s05: ['accounts-usable:', 'accounts-cap:', 'objects-status:', 'objects-review:', 'objects-budget:', 'objects-end:', 'objects-keyword:', 'objects-absent:', 'marker-exact:', 'marker-empty-page:', 'figures-windows:', 'figures-filter:', 'figures-missing:', 'figures-keyword:', 'figures-too-much:', 'figures-money:', 'figures-page-size:'],
-  s06: ['targets-facet:', 'campaign-paused:', 'campaign-throws:', 'category-net:', 'category-none:', 'adset-end:', 'adset-bad-end:', 'adset-advantage:', 'adset-places:', 'adset-throws:', 'adset-eu:', 'adset-language:', 'bid-create:', 'create-no-id:'],
-  s07: ['ad-one-each:', 'ad-throws:', 'ad-lead-form:', 'ad-call:', 'ad-no-changes:', 'media-limit:', 'media-hash:', 'video-state:', 'ad-no-id:'],
+  s06: ['targets-facet:', 'campaign-paused:', 'campaign-throws:', 'category-net:', 'category-none:', 'adset-end:', 'adset-bad-end:', 'adset-advantage:', 'adset-places:', 'adset-throws:', 'adset-eu:', 'adset-language:', 'bid-create:', 'create-repeat-key:', 'create-no-id:'],
+  s07: ['ad-one-each:', 'ad-throws:', 'ad-lead-form:', 'ad-call:', 'ad-no-changes:', 'ad-repeat-key:', 'media-limit:', 'media-hash:', 'video-state:', 'ad-no-id:'],
   s08: ['status-archived:', 'budget-units:', 'budget-zero:', 'end-day-one:', 'end-day-bad:', 'bid-change:', 'cap-units:', 'cap-never-zero:', 'cap-no-action:', 'cap-broken:', 'change-no-success:'],
-  s10: ['form-throws:', 'leads-from:', 'lead-absent:', 'leads-no-success:', 'hook-forged:', 'hook-cut:', 'hook-read:'],
+  s10: ['form-label:', 'forms-status:', 'form-throws:', 'leads-from:', 'lead-absent:', 'leads-no-success:', 'hook-forged:', 'hook-cut:', 'hook-read:'],
   s11: ['results-table:', 'results-value:', 'results-age:', 'results-refused:', 'results-throws:', 'results-hash:', 'results-plain:', 'results-size:', 'results-whole-error:', 'results-count:'],
   s12: ['manager-permanent:', 'manager-throws:', 'manager-billing:', 'manager-truncated:', 'manager-no-success:', 'entry-members:', 'entry-absent:', 'entry-notes:', 'page-token:'],
   s13: ['harden:'],
@@ -80,7 +83,7 @@ const LINES = {
   TADFS12: [...BUILD, 'Plan changes needed:'],
   TADFS13: [...BUILD, 'Findings:', 'Notices:'],
   TADFS15: [V, 'Whole suite:', 'KAD14:', 'K6:', 'Before (main):', 'Not confirmed:', 'Deploy:', 'Copied files:', 'Dependencies:'],
-  TADFS16: ['Shared documents:'],
+  TADFS16: ['Shared documents:', 'For the chain session:'],
 };
 const SHARED = ['request', 'json', 'errors', 'account-of', 'money', 'time'].map((n) => `src/${n}.ts`);
 const OWN_SHARED = { TADFS04a: ['src/request.ts', 'src/json.ts', 'src/errors.ts', 'src/account-of.ts'], TADFS04b: ['src/money.ts', 'src/time.ts'] };
@@ -114,17 +117,9 @@ function under(text, label) {
 }
 const reports = (id, label) => under(read(`autobuild/reports/${id}.md`), label) + under(read(`autobuild/reports/${id}.review.md`), label);
 
-// The one accepted red: tests outside the package that fail on the start commit too.
-const RED = /^Verify: exit 1, only (\S+\.test\.tsx?(?:, \S+\.test\.tsx?)*), fails on the start commit too$/;
 function verifyLine(id) {
-  const lines = (read(`autobuild/reports/${id}.md`) ?? '').split('\n').filter((l) => /^Verify: exit/.test(l));
-  if (lines.length !== 1) return { error: `autobuild/reports/${id}.md needs exactly one line "Verify: exit ..." (${lines.length} found)` };
-  if (lines[0] === 'Verify: exit 0') return { tests: [] };
-  const m = RED.exec(lines[0]);
-  if (!m) return { error: `not accepted: "${lines[0]}" (TADF-common.md, section 1)` };
-  const tests = m[1].split(', ');
-  for (const t of tests) if (t.startsWith(`${PKG}/`) || !existsSync(t)) return { error: `${t} is a test of this package or does not exist` };
-  return { tests };
+  const lines = (read(`autobuild/reports/${id}.md`) ?? '').split('\n').filter((l) => l.startsWith(V));
+  if (lines.length !== 1 || lines[0] !== 'Verify: exit 0') bad.push(`autobuild/reports/${id}.md needs the one line "Verify: exit 0" (found: ${lines.join(' / ') || 'none'})`);
 }
 
 const commands = {
@@ -206,6 +201,9 @@ const commands = {
           if (!/^https:\/\/graph(-video)?\.facebook\.com\/v27\.0\//.test(url)) bad.push(`${op}/${f}: request.url`);
           if (!url.includes('appsecret_proof={{secret:appSecretProof}}')) bad.push(`${op}/${f}: no plain proof placeholder`);
           if (JSON.stringify([...(j.request?.secrets ?? [])].sort()) !== '["appSecretProof","oauthAccessToken"]') bad.push(`${op}/${f}: secrets`);
+          // Only the three creates send the key against repeats, and they always do.
+          const key = j.request?.headers?.['x-client-idempotent-key'];
+          if (['createCampaign', 'createAdGroup', 'createAd'].includes(op) ? !key || key !== j.input?.requestId : key !== undefined) bad.push(`${op}/${f}: x-client-idempotent-key`);
           if (JSON.stringify(j.request).includes('access_token')) bad.push(`${op}/${f}: names access_token`);
         }
       }
@@ -262,6 +260,10 @@ const commands = {
     const files = git('status', '--porcelain', '-uall').split('\n').filter(Boolean).flatMap((l) => l.slice(3).split(' -> ')).map((f) => f.replace(/^"|"$/g, ''));
     for (const f of files) {
       if (mine.includes(f) || f.startsWith('autobuild/failed/')) continue;
+      if (f === 'autobuild/FINDINGS.md' && LINES[arg].includes(V)) {
+        if (git('diff', '--numstat', 'HEAD', '--', f).split('\t')[1] !== '0') bad.push(`${f}: lines were removed or changed; only add lines at its end`);
+        continue;
+      }
       if (f.startsWith(`${PKG}/`) && !NO_PACKAGE.includes(arg)) continue;
       bad.push(`changed outside the step: ${f}`);
     }
@@ -270,11 +272,8 @@ const commands = {
     const text = read(`autobuild/reports/${arg}.md`) ?? '';
     const lines = text.split('\n');
     for (const l of LINES[arg]) {
-      if (l === V) {
-        const v = verifyLine(arg);
-        if (v.error) bad.push(v.error);
-        else if (v.tests.length && !under(text, 'Outside failure:').trim()) bad.push('a red verify needs the line "Outside failure:" with the runs that prove it');
-      } else if (!lines.some((x) => x.startsWith(l))) bad.push(`autobuild/reports/${arg}.md has no line "${l}"`);
+      if (l === V) verifyLine(arg);
+      else if (!lines.some((x) => x.startsWith(l))) bad.push(`autobuild/reports/${arg}.md has no line "${l}"`);
       else if (!under(text, l).trim()) bad.push(`nothing stands under "${l}" (write "none")`);
     }
   },
@@ -283,10 +282,8 @@ const commands = {
     const j = json('.tmp/verify/vitest.json');
     if (!j) return bad.push('.tmp/verify/vitest.json is missing: the full pnpm verify must be the last verify run');
     if (j.startTime < Number(git('log', '-1', '--format=%ct')) * 1000) bad.push('the full run is older than the last commit');
-    const v = verifyLine(arg);
-    if (v.error) return bad.push(v.error);
-    const failed = j.testResults.filter((f) => f.status !== 'passed').map((f) => f.name.replace(`${root}/`, ''));
-    for (const f of failed) if (!v.tests.includes(f)) bad.push(`failed in the full run: ${f}`);
+    verifyLine(arg);
+    for (const f of j.testResults) if (f.status !== 'passed') bad.push(`failed in the full run: ${f.name.replace(`${root}/`, '')}`);
     if (j.testResults.length < 1200) bad.push(`only ${j.testResults.length} test files ran; main has about 1,300`);
     if (!j.testResults.some((f) => f.name.includes(`/${PKG}/`))) bad.push('the full run holds no test of the package');
   },
