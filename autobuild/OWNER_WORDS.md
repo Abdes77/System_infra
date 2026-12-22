@@ -1,0 +1,127 @@
+# The owner's words since 22 December 2026, and what is understood so far
+
+Hand-over file of the owner's coordinating conversation (first account, session_016VpDmkshStw6cc2dZ2YMze).
+It is on a side branch on purpose: nothing here has been written into docs/REQUIREMENTS.md, docs/DECISIONS.md or the
+catalog yet. The owner said: "Your only goal now is to understand everything that I want without correcting the plan or
+anything. When you get there, I will tell you so you can go and correct the plan." His messages are quoted word for word;
+everything else is the conversation's own reading and is marked as such.
+
+Pages made for him (private to him): the walkthrough "How the app works today"
+https://claude.ai/artifact/Mc9nmn2RAqjvtp4L3cpRc6 (14 sections, his corrections come as comments or in chat) and
+"The app today in pictures" https://claude.ai/artifact/8RawwidPsy6V3sKJJyo5tN (130 screenshots). He reviews the screens
+himself and will give mock-ups; the conversation's job is the behaviour behind them.
+
+Settled earlier the same day: order of work = fastest overall finish, no area favoured; scale work (parts 30 to 33) keeps
+being built; lead finding (part 39) is redesigned together with advertising (part 41), run by his staff, customers only
+order; pull request 50 must not land as it is.
+
+
+Mode set by the owner: "Your only goal now is to understand everything that I want without correcting the plan or anything. When you get there, I will tell you so you can go and correct the plan. And then create the plan that all the sessions are going to follow, and you're going to coordinate them on all 3 accounts."
+
+## Message 1 (verbatim)
+"What I want is first through the admin panel to be able to have free trials without a card. And different plans that I can A/B test as well as different websites different offers, copywriting, everything should be able to A/B test even the automations that we have, we should be able to create a new version and compare it to the performance of the one we have. And then for our customers, I want a website to be pre-built, not only for our customers, but also for us, as we will also be a tenant. On our own app. And so there should be a pre-built website that we can use, that has tracking and everything, so we can just change the copywriting and design just the CSS, etc. And create as many websites as we need that have the same standards without having to recode. Everything that doesn't change, which is everything but design."
+
+## What exists today next to each point (checked in the repo)
+- Trials: REQUIREMENTS section 9 already says staff decide when a trial is offered, its length and card or no card. Engine built (T06B in main): offers by campaign code, plan or one prospect's e-mail; reminders 7 and 1 days before the end; read-only 30 days, then closed. No staff page to create an offer; signup cannot take a no-card trial (stops with "Something went wrong").
+- Plans: one plan (Standard, 8 of 63 features). Admin has plans.list / plans.get / plans.setFeature only; no create-plan found.
+- A/B tests: nothing. Draft/publish/rollback versions exist for workspace configuration and templates, one live version at a time, no performance comparison.
+- Website: nothing. Nearby: apps/portal (sign-in for a tenant's own customers), custom domains, website chat channel (TINB2, on a branch), knowledge base crawl of an existing site, packages/ads-signals.
+
+## Questions put to the owner (awaiting answers)
+1. Who makes and changes a customer's website; many sites for whom.
+2. What a customer's website is for.
+3. Who runs A/B tests; which automations; how compared.
+4. What "performance" means and who picks the winner.
+5. What differs between plans; is the no-card trial the normal way in.
+
+## Message 2 (verbatim)
+"Tell me how you see the UI and the user experience being, and I will tell you what needs to change."
+(I answered with my picture: customer gets results and makes few choices, staff run everything; checklist first screen; home = today; menu by job; one card per automation; staff: customers, plans and offers, websites, tests, automations with versions. Guesses marked: hidden not locked modules; workflow builder moves to staff; customers ask staff for website changes; page builder not shown to customers.)
+
+## Message 3 (verbatim) — his reply to that picture; he corrected nothing else in it
+"I want to have an ai assistant on the website that you can writte or speak to to input information or to receive information either through voice response or displaying a screen. It should also be able to make changes to the app to customize it"
+
+Today next to it: AI chat is a block a customer admin can place on a page; it answers questions about records the user may read, text only, no voice; it changes nothing ("AI that changes records": designed only; saved conversations: being built); 200 requests per customer per day; no AI key set, feature off on the Standard plan.
+
+Questions put: where it lives (app / public site), who may customise through it and whether changes are drafts, what "displaying a screen" means, whether it is the main way to use the app.
+
+## Message 4 (verbatim) — answers on the assistant
+"1it lives on the app, the one on the website could share parts with it. 2Any user should be able to customize his app3it shows only the module that are relevant, it builds the page but from the existing modules for example sales of this week would load the module giving the weekly sales and the one with the chart of the weekly sales"
+(Question 4, whether the assistant is the main way to use the app, not answered. "Apply at once or wait for a yes" not answered.)
+
+Today next to it: pages are made of blocks (figure, chart, list, board, detail, form, tabs, text, button, chat...), so "existing modules" maps onto blocks. Pages belong to the whole workspace and are changed by an admin through draft / preview / publish; there is no per-user version of a page.
+
+Questions put: "his app" = for himself only or the whole company; keep a built screen or temporary; main way or helper; confirm before saving.
+
+## Message 5 (verbatim)
+"I will review the screens first anyway so focus on understanding how the backend should work then I will confirm the screens with you"
+(Screen questions dropped: whether a built screen stays, whether the assistant is the main way to use the app. He reviews screens himself first and confirms them later.)
+I answered with my backend picture for offers/plans/trials, tests, websites, assistant; guesses marked: one trial per company; a visitor keeps the version first seen; automation tests split between customers; staff pick the winner; customers keep the price they signed up at; a customer can have several sites; personal changes for the user only, shared changes need the admin role; assistant confirms before changing the app, saves records at once.
+
+## Message 6 and 7 (verbatim) — resuming
+"get the work to resume on the 2 accounts in a coordinated way then I will finish answering"
+"Resume chain A"
+
+What I did on 22 December, 18:49 to 19:00 UTC (board = branch claude/coord, written with coord.mjs --chain owner):
+- Order 8 (to all): second account (B, E) and third (C, D) resume; chain B keeper repairs main then lands PRs 115, 116, 117; TVSP2 passed from a to b (b claims with: claim TVSP2 --chain b --order 8 --branch claude/final-build-tvsp2-b); held by order 8: T13B, TADP, TADA, TADX.
+- Order 9 (to all): chain A resumes; unheld TINB2, TS6A, TS10A, TS7A, TS9A, TS9B; landing order TINB2, TS6A, TS10A, TS7A, TS9A; chain A names the flaky isolation case (kpi:k1). Still held by order 6: TINB4, TKNW2, TSCH2, part 39. Held by order 5: TINT, TINT2.
+- First account: enabled 7 check-ins (chain session trig_019pUwX2b8YkLrGa6ebNnE4C; TINB2, TS6A, TS10A, TS7A, TS9A, TS9B) and sent each of those 7 sessions a message to follow its PAUSED.md. Left off: TVSP2, TINB4, TKNW2, TSCH2, TINT, part 39 check-ins.
+- Owner must paste one line in chain B's conversation (second account) and one in chain C's (third account; its limit resets 21:00 UTC). Lines were given to him in chat.
+- Scheduled a self check 35 minutes later.
+- All holds above are to be lifted or changed when the owner has finished explaining and says to correct the plan.
+
+## Message 8 (verbatim) — answers on the assistant, the harness, self-improving automations
+"1.only him will see the chart, unless he decides to share it with a quick click to available options such as email. An ordinary user can change their own app to display information in the order that is most relevant and remove what is not relevant to them, change their own navigation, they can add fields if they want but only them will see them.
+2.It disapears but he should have the option to add as a page too besides sharing
+3.Yes the assistant should be the main way by having a button that is clickable anywhere you are in the app to speak to the assistant by voice, or click the agent section in navigation for text or voice + files etc
+I would rather not build a harness that will take a lot of usage if their are open source alternatives under the MIT like the deepseek harness, unless there is a benefit building one, that the results would be better than adapting.
+
+For our automations our own automation that will be designed to upgrade existing automations will try to create a better version or a fork and try it and when it beats the version that is used it will replace it for all customers that us it and for us"
+
+## Message 9 (verbatim): "I resumed TS6A and account B account C will resume when its limit resets"
+
+## Message 10 (verbatim) — answers to the four questions
+"1.on a share of real customers afters making sure it is safe
+2. KPIs will be defined that can measure the performance of an automation, often it is going to be convertion if it is a sales related automation
+3i don't get it
+4.sharing should be able to send both, but live page can only be opened if you have the app"
+(Not answered: whether a person's yes is needed before a version that spends customers' money replaces the old one; what files given to the assistant are for. Question 3 re-asked with an example.)
+
+## Message 11 (verbatim) — coordination from one account
+"find how to make the 3 accounts working fully coordinated even if they can't comunicate directly through a document on the repo or soimething, I should be able to only use one account and that the others coordinate with all the changes"
+
+What I did (19:09 UTC):
+- Order 10 on the board (standing rules): owner speaks only here; "via owner" orders are his word; chain-session check-ins never switched off; pause = board hold; chains pass orders to tracks within the hour; way back = `order "NEEDS THE OWNER: ..." --chain <c> --scope owner`; weekly limit = 6 h silence rule; C and D join after reset.
+- Scheduled task trig_01DdnWEqieqQFxzVL3pnNbAC "Coordinator watch of the three accounts": every 2 hours at :09, fresh session, read-only, messages this session only on problems; push notification on. First run 20:09 UTC, not yet verified (check it has the list_sessions / send_message tools).
+- One-shot self check trig_01PGymH9zzAdmY4y4dcYc6x4 at 19:32 UTC.
+- At 19:07 UTC the board showed: a read 9/9, b 8/9, e 9/9; c and d not joined (reset 21:00 UTC).
+- To do when the owner says to correct the plan: write order 10's rules into autobuild/COORDINATION.md (needs a pull request through the lane); consider a proper `need` command in coord.mjs.
+- Open questions still with the owner: assistant saves at once or asks (example given); what files given to the assistant are for; his reply to two guesses (safe = tests + limits; no person's yes before a winning version replaces the old).
+
+## Message 12 (verbatim) — assistant confirm, and usage of the coordinating account
+"question 3: it should be option B but the user should be able to change it to A
+
+As this is the account that coordinates all the work. It should never run out of usage. For now, it is fine because I have a usage reset that I can use, so you just have to make sure that it never runs out of usage. during the night. Between 8 p.m. and 10 a.m. GMT. But after I tell you that I have used the reset, you should make sure it never reaches the usage limit by stopping, for example, all work that is other than coordination on this account until the usage resets, which is always Tuesday 4 p.m. GMT for this account. Also make sure to manage the fable usage of account so an account never runs out of fable usage."
+
+## Message 13 (verbatim) — a rule for me
+"If something is unclear, always ask questions first and make this a rule."
+RULE (for this coordinating conversation at least; scope for other sessions asked): when something is unclear, ask the owner first, before acting.
+
+Usage facts found (19:16 UTC): get_session shows only rate_limit_info {status:"allowed", rateLimitType:"seven_day", resetsAt} — no percentage. First account's past weeks: 304 steps (hit limit after ~6.9 d? first step 5 Dec), 354 steps (8 Dec 16:22 to 12 Dec 10:44, 3.8 days), 200 steps (15 Dec 19:36 to 18 Dec 18:32, 2.9 days). This week: 1 step so far. This conversation runs on Fable (owner switched it); build sessions use no Fable since the owner's rule of 9 December (autobuild/FABLE_OWED.md).
+Questions put: usage numbers he sees; scope of the ask-first rule; Fable = this account or all, and watch on Sonnet; pass chain A's work to others when this account stops building.
+
+## Message 14 (verbatim) — usage, Fable, the ask-first rule, models
+"The assumption about this account doesn't work because now I don't have the 5-hour limit anymore. So I'm going to reach the weekly limit way faster. I don't know what this rule of 9 December is, but Fable should be used when it is required, but not used if Fable can do the job correctly for cheaper. And yes, you are able to pause the work when reaching a certain usage. Make more research about this. It should be the rule ask first when unclear should apply to everything, but only when I am giving the plan. Once I say to continue with this plan, there should be no questions because I'm not going to be checking if there are questions. So any questions should be recorded for when I'm back. The 2 other accounts can take the work for question 4. You should decide what runs on Sonnet, Fable, or Opus to have the best results, but without using a model that is too expensive when not needed."
+
+RULES now in force for me:
+- Ask first when unclear, for everything, but only while he is giving the plan. After he says "continue with this plan": no questions; record them for when he is back.
+- I decide which model runs what (best result, nothing more expensive than needed). Fable only where required. (My reading of his sentence: not Fable when a cheaper model does the job correctly.)
+- First account must never run out of usage: before he has used his reset, never during the night 20:00 to 10:00 GMT; after he says he used the reset, never at all until Tuesday 16:00 GMT: stop chain A's building, the two other accounts take its work.
+
+HOW USAGE IS READ: list_events(session, kinds ["rate_limit_event"]) -> rate_limit_info.unifiedWindows.seven_day.utilization (0..1) and usageScopes.*.utilization (second meter, scope 264d05e766ec, probably Fable's). Reading 19:16 UTC 22 Dec: 0.07 and 0.07 (week began 16:00 UTC). No five_hour window appears.
+SET UP 19:24 UTC: scheduled task trig_01MMeXeRjTxJNF6BJBP9nT2d "Usage guard of the coordinating account", hourly at :24, fresh session, Sonnet, read-only, alarm to this session at >= 0.80 or fast rise; fired once by hand to test. Watch trig_01DdnWEqieqQFxzVL3pnNbAC also set to Sonnet. Order 11 on the board (usage rule; chain A places stay at 10).
+WHEN AN ALARM COMES: stop chain A's building (message its sessions to commit PAUSE and push; switch off chain A's check-ins, chain session included), then `node autobuild/coord.mjs away a --until <time> --chain owner --order 11`; before the reset is used and by day, tell the owner to use his reset instead. After he says he used the reset: lower the guard's alarm level to about 0.70 (update the trigger prompt).
+STILL TO DECIDE IN THE PLAN: model policy for the chains (the 9 December rule keeps all Fable reviews for the end, autobuild/FABLE_OWED.md).
+
+## Message 15 (verbatim)
+"Do you think it's better to be building the plan in a different session than the one that is coordinating? Find the best way to do this. Maybe starting 2 fresh sessions would be the best, so the two have a clean context."
