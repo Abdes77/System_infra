@@ -4,12 +4,12 @@
 // oRPC router with the base context. A procedure with `meta.access: 'lazy'` (only `changes.since`)
 // gets the way to build the access instead of the access (`ctx.buildAccess`). Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step.
-import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
@@ -62,10 +62,8 @@ export function checkLazyAccess(metas: ReadonlyMap<string, ProcedureMeta>): void
   }
 }
 
-export interface RpcDeps {
-  router: Router<never, RequestContext>;
-  /** The meta of each procedure by its path (`records/list`); default the contract's. */
-  metas?: ReadonlyMap<string, ProcedureMeta> | undefined;
+/** What the checks of a request need, the same for every procedure and signed-in route. */
+export interface AuthorizeDeps {
   auth?: ClientAuth | undefined;
   runtime: RuntimeReader;
   /** Whether the user holds a grant; default: the grants of the user's roles. */
@@ -76,6 +74,12 @@ export interface RpcDeps {
   attributes?: AttributeCache | undefined;
   /** Receives every error of a handler that is answered as a 500; none when absent. */
   report?: ErrorReporter | undefined;
+}
+
+export interface RpcDeps extends AuthorizeDeps {
+  router: Router<never, RequestContext>;
+  /** The meta of each procedure by its path (`records/list`); default the contract's. */
+  metas?: ReadonlyMap<string, ProcedureMeta> | undefined;
 }
 
 /**
@@ -117,6 +121,98 @@ export async function holdsAnyGrant(
   return false;
 }
 
+/** The context of a call that passed every check, or the answer that refuses it. */
+export type Authorized = { ok: true; ctx: RequestContext } | { ok: false; response: Response };
+
+/**
+ * Items 5 to 8 of the request path for one call with `meta`: the kind of host, session and its
+ * tenant (tenancy.md §6.2: 401 before membership), membership, tenant state and non-payment
+ * stage, feature, the member's access and the grant. Every rpc call passes it (`rpcStage`), and
+ * so does a route outside `/api/rpc` that serves a signed-in member
+ * (`routes/audit-export.ts`), with the meta of the procedure it stands for: these checks exist
+ * once. It writes nothing and calls no procedure.
+ */
+export async function authorizeProcedure(
+  c: Context<AppEnv>,
+  meta: ProcedureMeta,
+  deps: AuthorizeDeps,
+): Promise<Authorized> {
+  const refuse = (code: ErrorCode): Authorized => ({ ok: false, response: fail(c, code) });
+  const host = c.get('host');
+  const requestId = c.get('requestId');
+  // A procedure on the wrong kind of host is "not found", like an unknown path.
+  if ((meta.scope === 'app') !== (host.scope === 'app')) return refuse('NOT_FOUND');
+
+  const headers = new Headers(c.req.raw.headers);
+  headers.set('host', new URL(c.req.raw.url).host);
+  let ctx: RequestContext = {
+    requestId,
+    scope: meta.scope,
+    host: host.hostname,
+    tenant: host.tenant,
+    user: null,
+    actor: { userId: null, staffId: null, requestId },
+    headers,
+    auth: deps.auth,
+    features: [],
+    limits: {},
+    db: null,
+    session: null,
+    runtime: null,
+    config: null,
+    schema: null,
+    policy: null,
+    store: null,
+    configVersion: 0,
+    attributesHash: '',
+    grants: noGrants(),
+    usage: usageOf(c.req.raw),
+  };
+
+  if (meta.scope !== 'public') {
+    const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
+    if (!outcome.ok) return refuse(outcome.status);
+    ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
+  }
+
+  if (host.tenant) {
+    const runtime: TenantState | null = await deps.runtime.get(host.tenant.id);
+    if (runtime?.status !== 'active') return refuse('NOT_FOUND');
+    // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
+    const refused = stageRefusal(meta, runtime.billing.stage);
+    if (refused) return refuse(refused);
+    if (!runtime.features.includes(meta.feature)) return refuse('NOT_FOUND');
+    ctx = {
+      ...ctx,
+      runtime,
+      features: runtime.features,
+      limits: runtime.limits,
+      db: getTenantDb(host.tenant.id),
+    };
+  }
+
+  // Item 8: configuration, schema, policy and record store of the member. A lazy procedure
+  // (`changes.since`, checked at startup to have no grant) gets the way to build them instead,
+  // the same `withAccess` with the same request and caches, run only when its handler asks.
+  const access = (base: RequestContext): Promise<RequestContext> =>
+    withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
+  if (meta.access === 'lazy') {
+    const base = ctx;
+    let built: Promise<RequestContext> | undefined;
+    ctx = { ...ctx, buildAccess: () => (built ??= access(base)) };
+  } else {
+    ctx = await access(ctx);
+  }
+
+  if (
+    meta.grant !== undefined &&
+    !(await holdsAnyGrant(ctx, meta.grant, deps.holdsGrant ?? holdsGrant))
+  ) {
+    return refuse('FORBIDDEN');
+  }
+  return { ok: true, ctx };
+}
+
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   const metas = deps.metas ?? METAS;
   checkLazyAccess(metas);
@@ -145,86 +241,17 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   });
   const stage: MiddlewareHandler<AppEnv> = async (c) => {
     const meta = metas.get(procedurePath(c.req.raw));
-    const host = c.get('host');
-    const requestId = c.get('requestId');
-    // An unknown path, and a procedure on the wrong kind of host, are both "not found".
+    // An unknown path is "not found".
     if (!meta) return fail(c, 'NOT_FOUND');
-    if ((meta.scope === 'app') !== (host.scope === 'app')) return fail(c, 'NOT_FOUND');
-
-    const headers = new Headers(c.req.raw.headers);
-    headers.set('host', new URL(c.req.raw.url).host);
-    let ctx: RequestContext = {
-      requestId,
-      scope: meta.scope,
-      host: host.hostname,
-      tenant: host.tenant,
-      user: null,
-      actor: { userId: null, staffId: null, requestId },
-      headers,
-      auth: deps.auth,
-      features: [],
-      limits: {},
-      db: null,
-      session: null,
-      runtime: null,
-      config: null,
-      schema: null,
-      policy: null,
-      store: null,
-      configVersion: 0,
-      attributesHash: '',
-      grants: noGrants(),
-      usage: usageOf(c.req.raw),
-    };
-
-    if (meta.scope !== 'public') {
-      const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
-      if (!outcome.ok) return fail(c, outcome.status);
-      ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
-    }
-
-    if (host.tenant) {
-      const runtime: TenantState | null = await deps.runtime.get(host.tenant.id);
-      if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
-      // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
-      const refused = stageRefusal(meta, runtime.billing.stage);
-      if (refused) return fail(c, refused);
-      if (!runtime.features.includes(meta.feature)) return fail(c, 'NOT_FOUND');
-      ctx = {
-        ...ctx,
-        runtime,
-        features: runtime.features,
-        limits: runtime.limits,
-        db: getTenantDb(host.tenant.id),
-      };
-    }
-
-    // Item 8: configuration, schema, policy and record store of the member. A lazy procedure
-    // (`changes.since`, checked at startup to have no grant) gets the way to build them instead,
-    // the same `withAccess` with the same request and caches, run only when its handler asks.
-    const access = (base: RequestContext): Promise<RequestContext> =>
-      withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
-    if (meta.access === 'lazy') {
-      const base = ctx;
-      let built: Promise<RequestContext> | undefined;
-      ctx = { ...ctx, buildAccess: () => (built ??= access(base)) };
-    } else {
-      ctx = await access(ctx);
-    }
-
-    if (
-      meta.grant !== undefined &&
-      !(await holdsAnyGrant(ctx, meta.grant, deps.holdsGrant ?? holdsGrant))
-    ) {
-      return fail(c, 'FORBIDDEN');
-    }
+    const checked = await authorizeProcedure(c, meta, deps);
+    if (!checked.ok) return checked.response;
 
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: RPC_PREFIX,
-      context: ctx,
+      context: checked.ctx,
     });
     if (!matched) return fail(c, 'NOT_FOUND');
-    response.headers.set('x-request-id', requestId);
+    response.headers.set('x-request-id', c.get('requestId'));
     return response;
   };
   return async (c, next) => {

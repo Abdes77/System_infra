@@ -9,6 +9,7 @@
 // read now gives `{}`. The hold of a booking (`schedule.book`) repeats times and source of the
 // booking record, so it passes the same re-check (`auditDetails`, for every reader of a tenant).
 import {
+  type AuditCursor,
   type AuditLogRow,
   type AuditPageFilter,
   auditDateOf,
@@ -65,55 +66,85 @@ export async function auditDetails(
   );
 }
 
+/** What a reader of the log may filter by, as the caller sent it (`audit.list`, the export). */
+export type AuditFilterInput = Omit<AuditPageFilter, 'actor'>;
+
+/** Why the filter values of `given` are refused; an empty list when they are fine. */
+export function auditFilterIssues(
+  given: AuditFilterInput & { cursor?: string | undefined },
+): { path: string; code: string }[] {
+  const issues: { path: string; code: string }[] = [];
+  if (given.from !== undefined && auditDateOf(given.from) === null) {
+    issues.push({ path: 'from', code: 'invalid_date' });
+  }
+  if (given.to !== undefined && auditDateOf(given.to) === null) {
+    issues.push({ path: 'to', code: 'invalid_date' });
+  }
+  if (given.cursor !== undefined && decodeAuditCursor(given.cursor) === null) {
+    issues.push({ path: 'cursor', code: 'invalid_cursor' });
+  }
+  if (given.actorUserId !== undefined && !UUID.test(given.actorUserId)) {
+    issues.push({ path: 'actorUserId', code: 'invalid_id' });
+  }
+  return issues;
+}
+
+/** The reader's filter of `given` (checked by `auditFilterIssues`), without what is not set. */
+export function auditFilterOf(given: AuditFilterInput): AuditPageFilter {
+  return {
+    ...(given.from !== undefined ? { from: given.from } : {}),
+    ...(given.to !== undefined ? { to: given.to } : {}),
+    ...(given.actorUserId !== undefined ? { actorUserId: given.actorUserId } : {}),
+    ...(given.action !== undefined ? { action: given.action } : {}),
+    ...(given.objectKind !== undefined ? { objectKind: given.objectKind } : {}),
+    ...(given.staffOnly === true ? { staffOnly: true } : {}),
+  };
+}
+
+/**
+ * One page of the log as the member of `t` may see it: the rows of the shared reader with the
+ * staff names and the masked details. `audit.list` and the export (`routes/audit-export.ts`) both
+ * answer with it.
+ */
+export async function auditItems(
+  t: Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor'>,
+  filter: AuditPageFilter,
+  cursor: AuditCursor | null,
+  limit: number,
+) {
+  const { page, names } = await t.db.read(async (tx) => {
+    const page = await readAuditPage(tx, filter, cursor, limit);
+    const staffIds = page.rows.flatMap((r) => (r.actor_staff_id ? [r.actor_staff_id] : []));
+    return { page, names: await auditStaffNames(tx, staffIds) };
+  });
+  const details = await auditDetails(t, page.rows);
+  return {
+    items: page.rows.map((r, i) => ({
+      id: r.id,
+      at: new Date(r.at).toISOString(),
+      actorUserId: r.actor_user_id,
+      actorStaffId: r.actor_staff_id,
+      staffName: r.actor_staff_id ? (names.get(r.actor_staff_id.toLowerCase()) ?? null) : null,
+      action: r.action,
+      objectKind: r.object_kind,
+      objectId: r.object_id,
+      detail: details[i] ?? {},
+      requestId: r.request_id,
+    })),
+    nextCursor: page.nextCursor,
+  };
+}
+
+/** One row of the log as `audit.list` answers it. */
+export type AuditItem = Awaited<ReturnType<typeof auditItems>>['items'][number];
+
 export const audit = {
   list: impl.audit.list.handler(async ({ input, context, errors }) => {
     const t = tenantContext(context);
     const given = input ?? {};
-    const issues: { path: string; code: string }[] = [];
-    if (given.from !== undefined && auditDateOf(given.from) === null) {
-      issues.push({ path: 'from', code: 'invalid_date' });
-    }
-    if (given.to !== undefined && auditDateOf(given.to) === null) {
-      issues.push({ path: 'to', code: 'invalid_date' });
-    }
-    const cursor = given.cursor === undefined ? null : decodeAuditCursor(given.cursor);
-    if (given.cursor !== undefined && cursor === null) {
-      issues.push({ path: 'cursor', code: 'invalid_cursor' });
-    }
-    if (given.actorUserId !== undefined && !UUID.test(given.actorUserId)) {
-      issues.push({ path: 'actorUserId', code: 'invalid_id' });
-    }
+    const issues = auditFilterIssues(given);
     if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
-
-    const filter: AuditPageFilter = {
-      ...(given.from !== undefined ? { from: given.from } : {}),
-      ...(given.to !== undefined ? { to: given.to } : {}),
-      ...(given.actorUserId !== undefined ? { actorUserId: given.actorUserId } : {}),
-      ...(given.action !== undefined ? { action: given.action } : {}),
-      ...(given.objectKind !== undefined ? { objectKind: given.objectKind } : {}),
-      ...(given.staffOnly === true ? { staffOnly: true } : {}),
-    };
-    const limit = given.limit ?? AUDIT_PAGE;
-    const { page, names } = await t.db.read(async (tx) => {
-      const page = await readAuditPage(tx, filter, cursor, limit);
-      const staffIds = page.rows.flatMap((r) => (r.actor_staff_id ? [r.actor_staff_id] : []));
-      return { page, names: await auditStaffNames(tx, staffIds) };
-    });
-    const details = await auditDetails(t, page.rows);
-    return {
-      items: page.rows.map((r, i) => ({
-        id: r.id,
-        at: new Date(r.at).toISOString(),
-        actorUserId: r.actor_user_id,
-        actorStaffId: r.actor_staff_id,
-        staffName: r.actor_staff_id ? (names.get(r.actor_staff_id.toLowerCase()) ?? null) : null,
-        action: r.action,
-        objectKind: r.object_kind,
-        objectId: r.object_id,
-        detail: details[i] ?? {},
-        requestId: r.request_id,
-      })),
-      nextCursor: page.nextCursor,
-    };
+    const cursor = given.cursor === undefined ? null : decodeAuditCursor(given.cursor);
+    return auditItems(t, auditFilterOf(given), cursor, given.limit ?? AUDIT_PAGE);
   }),
 };
