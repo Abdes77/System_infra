@@ -65,6 +65,16 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
     of full entries that fits the gate's request body of 262,144 bytes, measured by a test of the
     wire with every optional field filled, not the number the design or the spec first gave. The
     measured number goes into `WIRE_NOTES` with the test's name.
+12. **A full run that is red in a test outside the track.** The line `Verify: exit 0` is written
+    only after a full `pnpm verify` that ended with exit 0 (`CLAUDE.md`); a step never closes on a
+    red run, however far the failing test is from the track. Under the owner's rule of
+    18 December 2026 (`autobuild/CHAIN.md`, "Keep going") the track does not pause for it: it
+    writes the test to `autobuild/FINDINGS.md` and the step report (file, test, how many runs,
+    that it passes alone), with a finding id that carries the track id, and runs again. The
+    tests that fail now and then have limits of 5 seconds and fail when the processor is busy
+    (isolation tests of print, oauth and inbox, `request-path`, the fleet alert rules, the KPI
+    tool's test): so a full run has the container to itself. No builder, reviewer, second run,
+    browser or dev server works beside it. No limit is raised and no test is changed.
 
 ## The chain session
 
@@ -145,4 +155,4 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
 
-The plan, the design and the specs are pull request 104 into `main`, opened on 21 December 2026; it is merged when `verify` and `e2e` are green on its head.
+The plan, the design and the specs were pull request 104, merged into `main` on 22 December 2026 at 02:10 UTC (`d696835a`) with `verify` and `e2e` green on its head. The chain session's branch was started again from `main`; what it adds since goes into its next pull request.
