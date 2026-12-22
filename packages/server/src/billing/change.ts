@@ -20,6 +20,7 @@ import {
   type ChangePreview,
   type ProrationBehavior,
   previewChange,
+  seatItem,
   stripeClient,
   updateSubscription,
 } from './stripe.ts';
@@ -48,7 +49,7 @@ export class PlanChangeError extends Error {
   }
 }
 
-/** The tenant's current subscription at Stripe, with its one item and its customer. */
+/** The tenant's current subscription at Stripe, with its seat item and its customer. */
 export interface CurrentSubscription {
   subscription: Stripe.Subscription;
   item: Stripe.SubscriptionItem;
@@ -75,15 +76,14 @@ export async function currentSubscription(
   const stripe = deps.stripe ?? stripeClient();
   const listed = await stripe.subscriptions.list({ customer: customerId, limit: 100 });
   const live = listed.data
-    .filter((sub) => seated(sub.status) && sub.items.data.length > 0)
+    .filter((sub) => seated(sub.status) && seatItem(sub) !== undefined)
     .sort(
-      (a, b) =>
-        (b.items.data[0]?.current_period_start ?? 0) - (a.items.data[0]?.current_period_start ?? 0),
+      (a, b) => (seatItem(b)?.current_period_start ?? 0) - (seatItem(a)?.current_period_start ?? 0),
     );
   for (const subscription of live) {
     if (idOf(subscription.customer) !== customerId) continue;
     const row = await findSubscription(subscription.id, deps.db);
-    const item = subscription.items.data[0];
+    const item = seatItem(subscription);
     if (row?.tenantId === tenantId && item) return { subscription, item, customerId };
   }
   return null;

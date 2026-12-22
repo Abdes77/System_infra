@@ -28,6 +28,17 @@
 //          [proration_behavior], [proration_date]: an unsaved invoice (`upcoming_in_...`):
 //          with `always_invoice` the prorations invoiced at once, otherwise the next regular
 //          invoice (at the period's end): pending prorations, these prorations, the new period.
+// Subscriptions with two items (T06DS01b): a seat item and metered ones, in any order.
+//   POST   /v1/subscription_items       subscription, price: adds a metered item (`quantity` is
+//          refused, as Stripe does; a price per seat too, which only the stand-in does). A second
+//          item with the same price is accepted.
+//   POST   /v1/subscription_items/:id   price (a metered item's), quantity (a seat item's; 1 when
+//          only the price changes), proration_behavior, proration_date
+//          Both answer the item and send customer.subscription.updated with `previous_attributes`.
+//   Every subscription has one seat item (`seatItem`): a Checkout takes no metered price, and an
+//   item keeps its kind of price. Invoices, previews and prorations hold the seat item only. A
+//   change takes the item `items[0][id]` names. A trial's end and a renewal start a new period of
+//   every item, now; a renewal of a `past_due` subscription is a new attempt at the same period.
 //   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
@@ -52,8 +63,11 @@
 //   POST /mock/subscriptions/:id/trial-end {outcome}   ends a trial now: "paid" makes it `active`
 //        (invoice.paid), "failed" `past_due` (invoice.payment_failed), each then
 //        customer.subscription.updated; answers `{ subscription, invoice }`
-//   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month'}   adds a
-//        price (the stand-in starts with the `standard` price only); answers the price
+//   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month',
+//                      usage_type?='licensed'}   adds a price (the stand-in starts with the
+//        `standard` price only), `usage_type: 'metered'` one billed by use; answers the price
+//   POST /mock/subscription-items/order {first: 'new' | 'old'}   where POST /v1/subscription_items
+//        puts a new item: before the others, or after them (`old`, the start value)
 //   GET  /mock/events                                  the events sent so far
 //   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
 //                        created?=now, period_days?=30}   plants one invoice, answers it
@@ -113,6 +127,9 @@ const MOCK_ADDRESS = {
 
 const clone = (value) => structuredClone(value);
 const now = () => Math.floor(Date.now() / 1000);
+const isMetered = (price) => price.recurring?.usage_type === 'metered';
+/** The item that carries the seats, wherever it stands among a subscription's items. */
+const seatItem = (sub) => sub.items.data.find((item) => !isMetered(item.price));
 const mockId = (prefix) => `${prefix}_mock${randomBytes(9).toString('hex')}`;
 
 /** The `Stripe-Signature` header of a payload. */
@@ -202,6 +219,8 @@ export async function startStripeMock(options = {}) {
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
+    /** Which item stands first after `POST /v1/subscription_items`: the `new` or the `old` one. */
+    itemsFirst: 'old',
     /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
     events: [],
   };
@@ -252,16 +271,16 @@ export async function startStripeMock(options = {}) {
     return { event, status };
   }
 
-  function subscriptionOf(id) {
+  function subscriptionOf(id, param = 'id') {
     const sub = state.subscriptions.get(id);
-    if (!sub) throw missing(`No such subscription: '${id}'`, 'id');
+    if (!sub) throw missing(`No such subscription: '${id}'`, param);
     return sub;
   }
 
-  /** The invoice of the subscription's current item; `amount` overrides price × quantity (a trial: 0). */
+  /** The invoice of the subscription's seat item; `amount` overrides price × quantity (a trial: 0). */
   function invoiceFor(sub, type, amountOverride) {
     const invoice = clone(fixture(type).data.object);
-    const item = sub.items.data[0];
+    const item = seatItem(sub);
     const amount = amountOverride ?? (item.price.unit_amount ?? 0) * (item.quantity ?? 1);
     const paid = type === 'invoice.paid';
     Object.assign(invoice, {
@@ -301,6 +320,14 @@ export async function startStripeMock(options = {}) {
   const periodOf = (price) =>
     ({ day: DAY, week: 7 * DAY, month: PERIOD, year: 365 * DAY })[price?.recurring?.interval] ??
     PERIOD;
+
+  /** Starts a new period of every item at `at`, each as long as its own price's interval. */
+  function startPeriod(sub, at) {
+    for (const item of sub.items.data) {
+      item.current_period_start = at;
+      item.current_period_end = at + periodOf(item.price);
+    }
+  }
 
   const sum = (lines) => lines.reduce((total, line) => total + line.amount, 0);
 
@@ -364,13 +391,14 @@ export async function startStripeMock(options = {}) {
 
   /**
    * The change the request asks for (`items[0]` of an update or of `subscription_details`), checked
-   * as Stripe checks it: the item must be the subscription's, the price known and of the same
-   * currency, the quantity at least 1, the behaviour known and the date in the current period.
+   * as Stripe checks it: the item must be the subscription's (without `items`: the seat item), the
+   * price known, of the same currency and kind, the quantity at least 1 (none for a metered price),
+   * the behaviour known and the date in the current period.
    */
   function changeOf(sub, items, behaviorParam, dateParam, prefix) {
-    const item = sub.items.data[0];
     const asked = items?.[0];
-    if (asked && asked.id !== item.id) {
+    const item = asked ? sub.items.data.find((i) => i.id === asked.id) : seatItem(sub);
+    if (!item) {
       throw badRequest(
         `The subscription item '${asked.id}' is not part of the subscription '${sub.id}'.`,
         `${prefix}items[0][id]`,
@@ -385,8 +413,17 @@ export async function startStripeMock(options = {}) {
         `${prefix}items[0][price]`,
       );
     }
+    if (isMetered(price) !== isMetered(item.price)) {
+      throw badRequest(
+        'stripe-mock: an item cannot change between a price per seat and a metered price.',
+        `${prefix}items[0][price]`,
+      );
+    }
+    if (isMetered(price) && asked?.quantity !== undefined) {
+      throw badRequest(METERED_QUANTITY, `${prefix}items[0][quantity]`);
+    }
     const quantity = asked?.quantity === undefined ? item.quantity : Number(asked.quantity);
-    if (!Number.isInteger(quantity) || quantity < 1) {
+    if (!isMetered(price) && (!Number.isInteger(quantity) || quantity < 1)) {
       throw badRequest('Invalid integer: quantity', `${prefix}items[0][quantity]`);
     }
     const behavior = behaviorParam ?? 'create_prorations';
@@ -403,10 +440,13 @@ export async function startStripeMock(options = {}) {
     return { item, price, quantity, behavior, at };
   }
 
-  /** The two proration lines of a change: the unused old line (credit) and the remaining new one. */
+  /**
+   * The two proration lines of a change: the unused old line (credit) and the remaining new one.
+   * A metered item has none: it is billed by its use.
+   */
   function prorations(sub, change) {
     const { item, price, quantity, behavior, at } = change;
-    if (behavior === 'none' || sub.status === 'trialing') return [];
+    if (behavior === 'none' || sub.status === 'trialing' || isMetered(price)) return [];
     if (price.id === item.price.id && quantity === item.quantity) return [];
     const start = item.current_period_start;
     const end = item.current_period_end;
@@ -440,7 +480,7 @@ export async function startStripeMock(options = {}) {
     Object.assign(invoice, {
       id,
       created: now(),
-      currency: sub.items.data[0].price.currency,
+      currency: seatItem(sub).price.currency,
       customer: sub.customer,
       customer_email: state.customers.get(sub.customer)?.email ?? null,
       status: preview ? 'draft' : 'paid',
@@ -509,7 +549,7 @@ export async function startStripeMock(options = {}) {
     if (total < 0) creditCustomer(sub.customer, total, invoice);
   }
 
-  /** POST /v1/subscriptions/:id: a change of the item's price and quantity. */
+  /** POST /v1/subscriptions/:id: a change of one item's price and quantity (the seat item's by default). */
   async function updateSubscription(subId, params) {
     const sub = subscriptionOf(subId);
     if (sub.status === 'canceled') {
@@ -527,7 +567,7 @@ export async function startStripeMock(options = {}) {
     const lines = prorations(sub, change);
     const previous = { items: clone(sub.items) };
     change.item.price = clone(change.price);
-    change.item.quantity = change.quantity;
+    if (!isMetered(change.price)) change.item.quantity = change.quantity;
     if (params.metadata) {
       previous.metadata = clone(sub.metadata);
       Object.assign(sub.metadata, params.metadata);
@@ -547,6 +587,72 @@ export async function startStripeMock(options = {}) {
     await send('customer.subscription.updated', sub, previous);
     if (invoice) await send('invoice.paid', invoice);
     return sub;
+  }
+
+  /** POST /v1/subscription_items: one more item, metered, in the subscription's current period. */
+  async function addItem(params) {
+    if (!params.subscription) {
+      throw badRequest('Missing required param: subscription.', 'subscription');
+    }
+    const sub = subscriptionOf(params.subscription, 'subscription');
+    if (sub.status === 'canceled') {
+      throw badRequest('Items cannot be added to a canceled subscription.', 'subscription');
+    }
+    if (!params.price) throw badRequest('Missing required param: price.', 'price');
+    const price = priceOrRefuse(params.price, 'price');
+    if (!isMetered(price)) {
+      throw badRequest('stripe-mock: only an item with a metered price can be added.', 'price');
+    }
+    if (params.quantity !== undefined) throw badRequest(METERED_QUANTITY, 'quantity');
+    const seat = seatItem(sub);
+    if (price.currency !== seat.price.currency) {
+      throw badRequest(
+        'The price specified has a different currency than the existing subscription.',
+        'price',
+      );
+    }
+    const id = mockId('si');
+    const item = {
+      id,
+      object: 'subscription_item',
+      created: now(),
+      current_period_end: seat.current_period_end,
+      current_period_start: seat.current_period_start,
+      metadata: { ...params.metadata },
+      price: clone(price),
+      subscription: sub.id,
+    };
+    const previous = { items: clone(sub.items) };
+    if (state.itemsFirst === 'new') sub.items.data.unshift(item);
+    else sub.items.data.push(item);
+    await send('customer.subscription.updated', sub, previous);
+    return item;
+  }
+
+  /** POST /v1/subscription_items/:id: the change of `updateSubscription`, asked of the item itself. */
+  async function updateItem(itemId, params) {
+    const sub = [...state.subscriptions.values()].find((s) =>
+      s.items.data.some((i) => i.id === itemId),
+    );
+    if (!sub) throw missing(`No such subscription_item: '${itemId}'`, 'id');
+    const item = sub.items.data.find((i) => i.id === itemId);
+    const asked = { id: itemId, price: params.price, quantity: params.quantity };
+    // Stripe: a new price sets the quantity to 1 unless one is given.
+    if (!isMetered(item.price) && params.price && params.price !== item.price.id) {
+      asked.quantity ??= 1;
+    }
+    try {
+      await updateSubscription(sub.id, {
+        items: [asked],
+        proration_behavior: params.proration_behavior,
+        proration_date: params.proration_date,
+      });
+    } catch (error) {
+      // Here the parameters are the item's own.
+      if (error.param) error.param = error.param.replace(/^items\[0\]\[(\w+)\]$/, '$1');
+      throw error;
+    }
+    return item;
   }
 
   /** POST /v1/invoices/create_preview: what a change would invoice, saved nowhere. */
@@ -581,8 +687,11 @@ export async function startStripeMock(options = {}) {
         preview: true,
       });
     }
-    const end = change.item.current_period_end;
-    const regular = periodLine(sub, change.item, change.price, change.quantity, end);
+    // The next period is the seat item's, at the price and quantity asked when it is the one changed.
+    const seat = seatItem(sub);
+    const { price, quantity } = change.item === seat ? change : seat;
+    const end = seat.current_period_end;
+    const regular = periodLine(sub, seat, price, quantity, end);
     return invoiceOfLines(sub, [...pending, ...lines, regular], {
       reason: 'subscription_cycle',
       at: end,
@@ -608,17 +717,13 @@ export async function startStripeMock(options = {}) {
     }
     const failed = outcome === 'failed';
     const at = now();
-    const item = sub.items.data[0];
     const previous = {
       status: sub.status,
       trial_end: sub.trial_end,
       latest_invoice: sub.latest_invoice,
     };
     Object.assign(sub, { trial_end: at, billing_cycle_anchor: at });
-    Object.assign(item, {
-      current_period_start: at,
-      current_period_end: at + periodOf(item.price),
-    });
+    startPeriod(sub, at);
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
     invoice.billing_reason = 'subscription_cycle';
     addPending(sub, invoice);
@@ -629,7 +734,7 @@ export async function startStripeMock(options = {}) {
     return { subscription: sub, invoice };
   }
 
-  /** POST /mock/prices: one more recurring per-unit price, for tests of a second plan. */
+  /** POST /mock/prices: one more recurring price, per seat or metered, for tests of a second plan or item. */
   function addPrice(input) {
     const key = input.lookup_key;
     if (typeof key !== 'string' || key === '') {
@@ -642,6 +747,10 @@ export async function startStripeMock(options = {}) {
     if (!['day', 'week', 'month', 'year'].includes(interval)) {
       throw badRequest(`Invalid interval: ${interval}`, 'interval');
     }
+    const usage = input.usage_type ?? 'licensed';
+    if (!['licensed', 'metered'].includes(usage)) {
+      throw badRequest(`Invalid usage_type: ${usage}`, 'usage_type');
+    }
     const taken = [...state.prices.values()].find((p) => p.lookup_key === key && p.active);
     if (taken) {
       throw badRequest(`A price (\`${taken.id}\`) already uses that lookup key.`, 'lookup_key');
@@ -651,10 +760,10 @@ export async function startStripeMock(options = {}) {
       id: mockId('price'),
       created: now(),
       lookup_key: key,
-      nickname: `${key}, per seat`,
+      nickname: usage === 'metered' ? `${key}, metered` : `${key}, per seat`,
       product: mockId('prod'),
       currency: String(input.currency ?? standard.currency).toLowerCase(),
-      recurring: { ...standard.recurring, interval, interval_count: 1 },
+      recurring: { ...standard.recurring, interval, interval_count: 1, usage_type: usage },
       unit_amount: input.unit_amount,
     };
     state.prices.set(price.id, price);
@@ -936,7 +1045,7 @@ export async function startStripeMock(options = {}) {
       object: 'list',
       data: [
         {
-          ...sub.items.data[0],
+          ...seatItem(sub),
           id: mockId('si'),
           created,
           current_period_start: created,
@@ -974,7 +1083,7 @@ export async function startStripeMock(options = {}) {
 
   async function setQuantity(subId, quantity) {
     const sub = subscriptionOf(subId);
-    const item = sub.items.data[0];
+    const item = seatItem(sub);
     const previous = { items: clone(sub.items) };
     item.quantity = quantity;
     await send('customer.subscription.updated', sub, previous);
@@ -985,6 +1094,8 @@ export async function startStripeMock(options = {}) {
   async function renew(subId, outcome) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
+    // A past-due subscription is in the period it has not paid yet.
+    if (sub.status !== 'past_due') startPeriod(sub, now());
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
     addPending(sub, invoice);
     useBalance(invoice);
@@ -1035,6 +1146,9 @@ export async function startStripeMock(options = {}) {
     if (lines.length !== 1) throw badRequest('exactly one line item is supported');
     const price = state.prices.get(lines[0].price);
     if (!price) throw badRequest(`No such price: '${lines[0].price}'`, 'line_items[0][price]');
+    if (isMetered(price)) {
+      throw badRequest('stripe-mock: a Checkout takes a price per seat.', 'line_items[0][price]');
+    }
     if (!Number.isInteger(lines[0].quantity) || lines[0].quantity < 1) {
       throw badRequest('quantity must be at least 1', 'line_items[0][quantity]');
     }
@@ -1119,6 +1233,8 @@ export async function startStripeMock(options = {}) {
     return session;
   }
 
+  const METERED_QUANTITY = 'Quantity should not be specified where usage_type is `metered`.';
+
   const badRequest = (message, param) =>
     Object.assign(new Error(message), { status: 400, param, type: 'invalid_request_error' });
 
@@ -1185,6 +1301,11 @@ export async function startStripeMock(options = {}) {
     m = path.match(/^\/v1\/subscriptions\/([^/]+)$/);
     if (m && req.method === 'POST') return json(res, 200, await updateSubscription(m[1], params));
     if (m && req.method === 'DELETE') return json(res, 200, await cancelApi(m[1]));
+    if (req.method === 'POST' && path === '/v1/subscription_items') {
+      return json(res, 200, await addItem(params));
+    }
+    m = req.method === 'POST' ? path.match(/^\/v1\/subscription_items\/([^/]+)$/) : null;
+    if (m) return json(res, 200, await updateItem(m[1], params));
     if (req.method === 'POST' && path === '/v1/invoices/create_preview') {
       return json(res, 200, previewInvoice(params));
     }
@@ -1283,9 +1404,9 @@ export async function startStripeMock(options = {}) {
       (s) => s.customer === portal.customer && s.status !== 'canceled',
     );
     const seats = sub
-      ? `<p>Subscription: ${esc(sub.status)}, ${sub.items.data[0].quantity} seats</p>
+      ? `<p>Subscription: ${esc(sub.status)}, ${seatItem(sub).quantity} seats</p>
 <form method="post" action="/portal/${esc(portal.id)}/seats" class="row">
-  <label>Seats <input type="number" name="quantity" min="1" value="${sub.items.data[0].quantity}"></label>
+  <label>Seats <input type="number" name="quantity" min="1" value="${seatItem(sub).quantity}"></label>
   <button type="submit">Update seats</button>
 </form>`
       : '<p>No active subscription.</p>';
@@ -1340,6 +1461,15 @@ export async function startStripeMock(options = {}) {
     if (path === '/mock/prices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, addPrice(body ? JSON.parse(body) : {}));
+    }
+    if (path === '/mock/subscription-items/order') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      const { first } = body ? JSON.parse(body) : {};
+      if (first !== 'new' && first !== 'old') {
+        throw badRequest('first must be "new" or "old"', 'first');
+      }
+      state.itemsFirst = first;
+      return json(res, 200, { first });
     }
     if (path === '/mock/invoices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });

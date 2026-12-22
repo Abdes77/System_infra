@@ -78,6 +78,7 @@ export {
   STRIPE_MOCK_URL,
   STRIPE_MOCK_WEBHOOK_SECRET,
   type SubscriptionChange,
+  seatItem,
   stripeClient,
   stripeWebhookSecret,
   updateSubscription,

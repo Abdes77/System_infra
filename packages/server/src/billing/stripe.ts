@@ -88,6 +88,17 @@ export function stripeClient(): Stripe {
   return shared;
 }
 
+/**
+ * The item of a subscription that carries the seats: the first one whose price is not metered.
+ * A subscription can also have a metered item (the AI use beyond the allowance), and Stripe
+ * promises no order, so the seats, the plan and the period are never read by position.
+ */
+export function seatItem(
+  subscription: Pick<Stripe.Subscription, 'items'>,
+): Stripe.SubscriptionItem | undefined {
+  return subscription.items.data.find((item) => item.price.recurring?.usage_type !== 'metered');
+}
+
 // ---- Subscription change, preview and cancel (T06BS05; design part 6, 2.16 and 4.3) ----
 // Each call is a typed method of the installed SDK; the stand-in of tools/stripe-mock answers
 // all of them, so tests need no Stripe account.
@@ -157,6 +168,8 @@ const isProration = (line: Stripe.InvoiceLineItem): boolean =>
  * `create_prorations` so one preview holds both parts: the proration lines and the next period.
  * A positive net proration is due now (the change then uses `always_invoice`); a negative one is
  * a credit on the next invoice. Amounts exclude tax, as the plans' prices do.
+ * Only the lines of the item `itemId` count: a metered item has a line of its own on the same
+ * invoice, for the use of the period that is ending, so its date is not the next period's.
  */
 export async function previewChange(
   input: ChangePreviewInput,
@@ -177,8 +190,11 @@ export async function previewChange(
   let regular = 0;
   let at: number | null = null;
   for (const line of invoice.lines.data) {
-    if (isProration(line)) proration += line.amount;
-    else {
+    const lineItem = line.parent?.subscription_item_details?.subscription_item;
+    if (isProration(line)) {
+      // A proration kept as an invoice item names no subscription item.
+      if (!lineItem || lineItem === input.itemId) proration += line.amount;
+    } else if (lineItem === input.itemId) {
       regular += line.amount;
       at = at === null ? line.period.start : Math.min(at, line.period.start);
     }
