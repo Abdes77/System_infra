@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T00:00:35Z",
+  "runner": "01LiNewzqJ7G1wHSipk44WoT",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TADWS01",
+    "TADWS02",
+    "TADWS03",
+    "TADWS04",
+    "TADWS05",
+    "TADWS06",
+    "TADWS07",
+    "TADWS08",
+    "TADWS09a",
+    "TADWS09b",
+    "TADWS09c1",
+    "TADWS09c2",
+    "TADWS09c3",
+    "TADWS09d",
+    "TADWS10a",
+    "TADWS10b",
+    "TADWS11",
+    "TADWS12",
+    "TADWS13",
+    "TADWS14"
+  ],
+  "watchdog": null
+}
