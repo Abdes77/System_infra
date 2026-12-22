@@ -191,3 +191,13 @@ Question put: the weekly usage each part costs (table), and which parts he wants
 
 My reading (mine): no part comes first; every part is worked at once. When an account is at its weekly limit, its tracks are taken by another account only when that account has idle places and nothing of its own to fill them with. He wants to go on in this conversation: more parts to add, and corrections or upgrades of what exists.
 
+
+## Message 23 (verbatim) — answers to the four recorded questions
+Questions put (each with the default being built): who keeps an old price when a plan's price changes (existing customers keep theirs); whether the export to other systems resumes (stays paused); which company provides the voice (chosen in the assistant's design); whether a plain working screen may be built where a part cannot be tried without one (yes, replaced by his mock-up).
+
+"1existing customers keep theirs
+2stay paused
+3. Choose who you think is the best provider
+4.Yes, use the mockups as reference for the design, and you can build the screens but make sure you ask me questions or explain from time to time how things will be so I can correct"
+
+My reading (mine): C15 answered: existing customers keep their price. C16 answered: TINT and TINT2 stay paused. C17: the planning conversation chooses the voice provider. C18: yes; screens may be built, with his mock-ups as the reference for the design, and he is asked or told from time to time how things will look so that he can correct. Unclear and asked: whether "you can build the screens" covers only the screens a part cannot be tried without, or every screen that was put off until the mock-ups (autobuild/UI_DEFERRED.md), and which mock-ups he means.
