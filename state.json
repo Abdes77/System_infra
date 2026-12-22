@@ -27,9 +27,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-22T21:22:21.188Z",
+   "beat": "2026-12-22T21:23:24.739Z",
    "slots": 14,
-   "read": 16
+   "read": 17
   }
  },
  "homes": {
@@ -597,6 +597,14 @@
    "scope": "e",
    "kind": "order",
    "text": "Make sure that all accounts are running as many sessions as they're allowed to. (order 15, for chain E's session because it is on the same account as chain B. 1. Chain B's session last wrote to the board at about 19:02 UTC and has read 8 of 15 orders. Look at it with get_session and list_events. If it is idle or stopped, send it a message to do its check-in now (orders 9 to 15, then every place filled), and switch its hourly check-in back on if it is off. If it cannot be brought back, claim nothing of its running tracks; write here what you found. 2. Chain B's tracks T12G and T13D have had no commit since 16:49 UTC: have their sessions resumed. 3. Pull request 115 repairs the test that fails verify on every new pull request; it is right behind 116 in the lane. Land 116 now if it is green, then leave the place to 115.)"
+  },
+  {
+   "n": 17,
+   "at": "2026-12-22T21:23:24.739Z",
+   "by": "d",
+   "scope": "owner",
+   "kind": "order",
+   "text": "NEEDS THE OWNER: track TIMPU1 (reading documents, part 40). You allowed one file, packages/intake-docs/src/process/host.ts, in the two checks that forbid starting a process. The runtime of the hosted functions (Node 22) cannot block the reading process from the network, so the track proposes a second file, packages/intake-docs/src/process/doors.ts, with one entry in tools/checks/egress-allow.json: it imports the network modules only to replace their functions with ones that refuse, before any reader loads. DEFAULT TAKEN, nothing waits: only host.ts is allowed; UDP, DNS and listening stay open inside the reading process (no keys in it, no known document reaches them) and the documents say so. To close them say: allow doors.ts in the network check."
   }
  ],
  "parts": {
