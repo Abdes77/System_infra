@@ -19,7 +19,6 @@ import {
   planOptions,
   type WantedField,
   type WantedOption,
-  wantedField,
   wantedOptions,
   widerType,
 } from './fields.ts';
@@ -33,7 +32,29 @@ import {
   nameKey,
   wishKeys,
 } from './names.ts';
-import type { SetupItem, SetupNote, TemplateHints, Wishes, WishField } from './types.ts';
+import {
+  canHold,
+  closingPick,
+  fitsRole,
+  type HintFields,
+  hintFields,
+  onePipeline,
+  PIPELINE,
+  type PickOption,
+  type SharedRole,
+  type StageUse,
+  sharedRole,
+  sharedStages,
+  wantedByRole,
+} from './stages.ts';
+import type {
+  SetupItem,
+  SetupNote,
+  TemplateHints,
+  Wishes,
+  WishField,
+  WishOption,
+} from './types.ts';
 
 /** The longest name of an app (`themeBodySchema`), in code points. */
 const APP_NAME_MAX = 60;
@@ -99,6 +120,8 @@ interface Known {
   byLabel: Index;
   /** By `keyName`, so that an entry for a name is what `keyMatches` accepts. */
   byKey: Index;
+  /** Those with the key of the pipeline field, whatever they are called. */
+  pipelines: Index;
   /** How many fields of a type have a name (`named`), usable or not. */
   sameName: Map<string, number>;
   optionIds: Set<string>;
@@ -113,6 +136,7 @@ function readLive(live: readonly LiveObject[]): Known {
     fields: new Map(),
     byLabel: new Map(),
     byKey: new Map(),
+    pipelines: new Map(),
     sameName: new Map(),
     optionIds: new Set(),
   };
@@ -151,6 +175,7 @@ function readLive(live: readonly LiveObject[]): Known {
       if (usable) push(known.byLabel, place(body, name), id);
     }
     if (usable && keyIsName(key, names)) push(known.byKey, place(body, keyName(key)), id);
+    if (usable && keyName(key) === PIPELINE) push(known.pipelines, place(body, PIPELINE), id);
   }
   return known;
 }
@@ -217,6 +242,11 @@ interface FieldSlot extends Slot {
   ownerId?: string;
   wanted: WantedField;
   parent?: string;
+  /** The wishes of one role and one record type share a field. */
+  role?: SharedRole;
+  pipeline: boolean;
+  /** Proposed as `leave`: a field for one pipeline. */
+  idle: boolean;
 }
 
 interface OptionsSlot extends Slot {
@@ -237,10 +267,30 @@ interface Source {
   from: Map<readonly string[], number>;
 }
 
+/** By this, wishes of one role and one record type share a field. */
+const groupKey = ({ role, ownerId }: Pick<FieldSlot, 'role' | 'ownerId'>): string =>
+  named(ownerId ?? '', role ?? '');
+
+/** The wishes of one role and one record type. */
+interface Group {
+  role: SharedRole;
+  ownerId: string;
+  members: number[];
+}
+
 /** The choices of all fields and options, with the state they were made in. */
 class Matching {
   readonly fields: Match[] = [];
   readonly options: Match[] = [];
+  /** Wishes with no room in the field they were to share: the matching has no choice for them. */
+  readonly crowdedOut: FieldSlot[] = [];
+  /** The field each group uses. */
+  private readonly shared = new Map<string, string>();
+  /** Of the first wish of a group: the fields the person gave the others, which it may use too. */
+  private readonly mine = new Map<FieldSlot, Set<string>>();
+  /** The groups whose first wish is still to be matched, by that wish. */
+  private readonly waiting = new Map<number, Group>();
+  private readonly picks = new Map<string, { all: PickOption; own: PickOption } | undefined>();
   private readonly created: Index = new Map();
   private readonly sources = new Map<string, Source>();
   private readonly have = new Map<string, OptionLabels>();
@@ -248,20 +298,22 @@ class Matching {
   constructor(
     private readonly known: Known,
     private readonly slots: readonly FieldSlot[],
-    wishes: readonly OptionsSlot[],
+    private readonly wishes: readonly OptionsSlot[],
     private readonly bodyOf: (id: string) => FieldBody | undefined,
+    private readonly hints: HintFields,
     /** Items whose chosen field is gone or belongs to another type. */
-    voided: ReadonlySet<FieldSlot>,
+    private readonly voided: ReadonlySet<FieldSlot>,
+    /** Wishes that get a field of their own although others of their role share one. */
+    private readonly alone: ReadonlySet<FieldSlot>,
   ) {
-    const open: number[] = [];
     for (const [i, slot] of slots.entries()) {
-      if (slot.set === undefined || voided.has(slot)) open.push(i);
-      else this.fields[i] = this.chosen(slot, slot.set);
+      const set = this.setOf(slot);
+      if (set !== undefined) this.fields[i] = this.chosen(slot, set);
     }
     for (const [i, wish] of wishes.entries()) {
       if (wish.set !== undefined) this.options[i] = this.settle(wish, wish.set);
     }
-    this.rounds(open);
+    this.rounds(this.share());
     for (const [i, wish] of wishes.entries()) {
       if (wish.set === undefined) this.options[i] = this.settle(wish, this.propose(wish));
     }
@@ -288,7 +340,153 @@ class Matching {
 
   /** Whether the wished options have no room in their field. */
   crowded(wish: OptionsSlot): boolean {
-    return wish.field !== undefined && !hasRoom(wish.wanted, this.labels(wish.fieldId));
+    return wish.field !== undefined && !this.roomFor(wish);
+  }
+
+  /** Whether the wish has another field than the others of its role, and no room in theirs. */
+  crowdedOff(i: number): boolean {
+    const slot = this.slots[i] as FieldSlot;
+    const shared = this.shared.get(groupKey(slot));
+    const own = this.fieldOf(i);
+    return shared !== undefined && own !== undefined && own !== shared && !this.fits(slot, shared);
+  }
+
+  /** Whether the item uses an existing or shared field that can hold its role. */
+  byRole(i: number): boolean {
+    const { role } = this.slots[i] as FieldSlot;
+    if (role === undefined || this.fields[i]?.choice !== 'map') return false;
+    const body = this.bodyOf(this.fieldOf(i) ?? '');
+    return body !== undefined && canHold(role, body);
+  }
+
+  /**
+   * Won to won and lost to lost, in the field a template names for the stage. An item that adds
+   * nothing cannot meet another one's new option, so there its own outcome is enough.
+   */
+  pickOf(slot: FieldSlot | OptionsSlot, fieldId: string, adds = true): PickOption | undefined {
+    if (!('fieldId' in slot) && slot.role !== 'stage') return undefined;
+    if (!this.picks.has(fieldId)) this.picks.set(fieldId, this.closing(fieldId));
+    const pick = this.picks.get(fieldId);
+    return pick && !adds ? (o) => pick.all(o) ?? pick.own(o) : pick?.all;
+  }
+
+  /** The wished options that are found, or added, by their label. */
+  labelled(slot: FieldSlot | OptionsSlot, fieldId: string): readonly WantedOption[] {
+    const options = 'fieldId' in slot ? slot.wanted : slot.wanted.options;
+    const pick = this.pickOf(slot, fieldId);
+    return pick ? options.filter((o) => pick(o) === undefined) : options;
+  }
+
+  private closing(fieldId: string) {
+    const typeId = this.known.fields.get(fieldId)?.typeId;
+    const field = this.hints.stage.get(typeId ?? '');
+    if (field?.fieldId !== fieldId) return undefined;
+    const fields = this.slots.filter((s) => {
+      if (s.role !== 'stage' || s.ownerId !== typeId || this.alone.has(s)) return false;
+      const set = this.setOf(s);
+      return set === undefined || set.mapTo === fieldId;
+    });
+    const options = this.wishes.filter((o) => o.fieldId === fieldId && o.set?.choice !== 'leave');
+    const wished = [...fields.map((s) => s.wanted.options), ...options.map((o) => o.wanted)];
+    return { all: closingPick(field, wished), own: closingPick(field, []) };
+  }
+
+  private setOf(slot: FieldSlot): Choice | undefined {
+    return this.voided.has(slot) ? undefined : slot.set;
+  }
+
+  /** The field a template names for the role. */
+  private hinted(role: SharedRole | undefined, ownerId = ''): string | undefined {
+    return role === 'stage'
+      ? this.hints.stage.get(ownerId)?.fieldId
+      : role === 'tags'
+        ? this.hints.tags.get(ownerId)
+        : undefined;
+  }
+
+  /**
+   * Gives the wishes of a role their one field: the one a template names, else that of the first
+   * wish with options. Returns the wishes that are matched like any other, that first one included.
+   */
+  private share(): number[] {
+    const groups = new Map<string, Group>();
+    for (const [i, slot] of this.slots.entries()) {
+      const { role, ownerId } = slot;
+      if (role === undefined || ownerId === undefined) continue;
+      getOr(groups, groupKey(slot), () => ({ role, ownerId, members: [] })).members.push(i);
+    }
+    const kept = new Set<number>();
+    for (const group of groups.values()) {
+      const hinted = this.hinted(group.role, group.ownerId);
+      if (hinted !== undefined) {
+        this.join(group, hinted);
+        continue;
+      }
+      const first = this.leader(group);
+      if (first === undefined) {
+        for (const i of group.members) kept.add(i);
+      } else if (this.fields[first] !== undefined) {
+        this.join(group, this.fieldOf(first) as string);
+      } else {
+        this.waiting.set(first, group);
+        const used = group.members.flatMap((i) => this.fieldOf(i) ?? []);
+        this.mine.set(this.slots[first] as FieldSlot, new Set(used));
+        kept.add(first);
+      }
+    }
+    return [...this.slots.keys()].filter((i) => {
+      const slot = this.slots[i] as FieldSlot;
+      if (this.fields[i] !== undefined) return false;
+      return (
+        slot.role === undefined || kept.has(i) || slot.ownerId === undefined || this.alone.has(slot)
+      );
+    });
+  }
+
+  /** The wish whose field the others of its group use. */
+  private leader({ role, members }: Group): number | undefined {
+    const first = members.find((i) => this.leads(i, role));
+    if (first === undefined || this.fields[first] === undefined) return first;
+    // The person gave it the field another one is to create: then that one goes first.
+    const id = this.fieldOf(first);
+    const maker = members.find((i) => this.slots[i]?.objectId === id);
+    return maker !== undefined && this.fields[maker] === undefined && this.leads(maker, role)
+      ? maker
+      : first;
+  }
+
+  /** Whether a wish has, or will get, a field that the others of its role can use. */
+  private leads(i: number, role: SharedRole): boolean {
+    const slot = this.slots[i] as FieldSlot;
+    if (this.alone.has(slot)) return false;
+    if (this.fields[i] === undefined) return slot.wanted.options.length > 0;
+    const body = this.bodyOf(this.fieldOf(i) ?? '');
+    return body !== undefined && canHold(role, body);
+  }
+
+  /** The field an item with a choice uses. */
+  fieldOf(i: number): string | undefined {
+    const match = this.fields[i];
+    return match?.choice === 'create' ? this.slots[i]?.objectId : match?.mapTo;
+  }
+
+  private join(group: Group, fieldId: string): void {
+    this.shared.set(groupKey(group), fieldId);
+    for (const i of group.members) {
+      const slot = this.slots[i] as FieldSlot;
+      if (this.alone.has(slot)) this.source(slot).taken.add(fieldId);
+      else if (this.fields[i] !== undefined) continue;
+      else if (this.fits(slot, fieldId)) {
+        this.fields[i] = this.take(slot, fieldId, mapped(fieldId), true);
+      } else this.crowdedOut.push(slot);
+    }
+  }
+
+  /** The choice of a wish that was matched by its name; the others of its group follow it. */
+  private settled(i: number, match: Match): void {
+    this.fields[i] = match;
+    const group = this.waiting.get(i);
+    if (group) this.join(group, this.fieldOf(i) as string);
   }
 
   private chosen(slot: FieldSlot, set: Choice): Match {
@@ -299,9 +497,10 @@ class Matching {
   }
 
   private rounds(open: readonly number[]): void {
-    const { byLabel, byKey } = this.known;
+    const { byLabel, byKey, pipelines } = this.known;
     let left = open.filter((i) => {
-      if ((this.slots[i] as FieldSlot).ownerId !== undefined) return true;
+      const { ownerId, idle } = this.slots[i] as FieldSlot;
+      if (ownerId !== undefined && !idle) return true;
       this.fields[i] = { ...LEAVE, adds: false };
       return false;
     });
@@ -310,14 +509,17 @@ class Matching {
       [byLabel, true],
       [byKey, false],
       [byKey, true],
+      [pipelines, false],
     ] as const) {
       left = left.filter((i) => {
         const slot = this.slots[i] as FieldSlot;
         if (index === byKey && !keyKeeps(slot.name)) return true;
+        if (index === pipelines && !slot.pipeline) return true;
         const type = wide ? widerType(slot.wanted.type) : slot.wanted.type;
-        const id = type && this.find(slot, index, type);
+        const name = index === pipelines ? PIPELINE : slot.name;
+        const id = type && this.find(slot, index, type, name);
         if (id === undefined) return true;
-        this.fields[i] = this.take(slot, id, mapped(id), true);
+        this.settled(i, this.take(slot, id, mapped(id), true));
         return false;
       });
     }
@@ -329,10 +531,12 @@ class Matching {
         const id =
           this.find(slot, this.created, slot.wanted.type) ??
           (wider && this.find(slot, this.created, wider));
-        this.fields[i] =
+        this.settled(
+          i,
           id === undefined
             ? this.take(slot, slot.objectId, CREATE, true)
-            : this.take(slot, id, mapped(id), true);
+            : this.take(slot, id, mapped(id), true),
+        );
       }
       if (this.creates(i) && slot.ownerId !== undefined) {
         for (const name of new Set([slot.name, nameKey(slot.label)])) {
@@ -347,10 +551,17 @@ class Matching {
   }
 
   /** The first field of a type with the wish's name that its source does not use and that fits. */
-  private find(slot: FieldSlot, index: Index, type: FieldBody['type']): string | undefined {
-    const ids = index.get(place({ ...slot.wanted, type }, slot.name));
+  private find(
+    slot: FieldSlot,
+    index: Index,
+    type: FieldBody['type'],
+    name = slot.name,
+  ): string | undefined {
+    const ids = index.get(place({ ...slot.wanted, type }, name));
     if (ids === undefined) return undefined;
     const { taken, from } = this.source(slot);
+    const mine = this.mine.get(slot);
+    if (mine) return ids.find((id) => (mine.has(id) || !taken.has(id)) && this.fits(slot, id));
     let start = from.get(ids) ?? 0;
     while (start < ids.length && taken.has(ids[start] as string)) start++;
     from.set(ids, start);
@@ -363,12 +574,16 @@ class Matching {
 
   private fits(slot: FieldSlot, id: string): boolean {
     const body = this.bodyOf(id);
-    return body !== undefined && fitsField(slot.wanted, body, this.labels(id));
+    if (body === undefined) return false;
+    const wanted = slot.role
+      ? { ...slot.wanted, options: [...this.labelled(slot, id)] }
+      : slot.wanted;
+    return fitsRole(slot.role, wanted, body, this.labels(id));
   }
 
   private take(slot: FieldSlot, id: string, choice: Choice, adds: boolean): Match {
     this.source(slot).taken.add(id);
-    if (adds) this.add(id, slot.wanted.options);
+    if (adds) this.add(id, this.labelled(slot, id));
     return { ...choice, adds };
   }
 
@@ -388,10 +603,14 @@ class Matching {
     }
   }
 
+  private roomFor(wish: OptionsSlot): boolean {
+    return hasRoom(this.labelled(wish, wish.fieldId), this.labels(wish.fieldId));
+  }
+
   private propose(wish: OptionsSlot): Choice {
-    if (wish.field === undefined || !hasRoom(wish.wanted, this.labels(wish.fieldId))) return LEAVE;
+    if (wish.field === undefined || !this.roomFor(wish)) return LEAVE;
     // Compared with what exists, not with what other items add: each item says what it needs.
-    return lacking(wish.wanted, wish.field.options ?? []).length > 0
+    return lacking(this.labelled(wish, wish.fieldId), wish.field.options ?? []).length > 0
       ? { choice: 'create', order: 'last' }
       : mapped(wish.fieldId);
   }
@@ -400,8 +619,8 @@ class Matching {
     const adds =
       wish.field !== undefined &&
       (choice.choice === 'create' || (choice.choice === 'map' && choice.order !== undefined)) &&
-      hasRoom(wish.wanted, this.labels(wish.fieldId));
-    if (adds) this.add(wish.fieldId, wish.wanted);
+      this.roomFor(wish);
+    if (adds) this.add(wish.fieldId, this.labelled(wish, wish.fieldId));
     return { ...choice, adds };
   }
 }
@@ -416,13 +635,16 @@ function lacking(wished: readonly WantedOption[], existing: readonly FieldOption
 /**
  * Matches fields and options. A chosen `map` is void, and matched as any other, when its field is
  * gone or not of the type its owner now is. Whether another item still creates the field it names
- * is only known afterwards, so then all is matched again: at most three times.
+ * is only known afterwards, so then all is matched again: at most three times. The same goes for a
+ * wish that finds no room in the field its role shares: then it is matched in its place among the
+ * ordinary ones.
  */
 function matchFields(
   known: Known,
   slots: readonly FieldSlot[],
   wishes: readonly OptionsSlot[],
   bodyOf: (id: string) => FieldBody | undefined,
+  hints: HintFields,
 ): Matching {
   const maker = new Map(slots.map((s, i) => [s.objectId, i]));
   const voided = new Set<FieldSlot>();
@@ -435,11 +657,18 @@ function matchFields(
     if (slot.ownerId === undefined || bodyOf(id)?.typeId !== slot.ownerId) voided.add(slot);
     else if (!known.fields.has(id) && i !== undefined) unsure.push([slot, i]);
   }
-  for (let pass = 1; ; pass++) {
-    const matching = new Matching(known, slots, wishes, bodyOf, voided);
+  const alone = new Set<FieldSlot>();
+  for (let pass = 1; ; ) {
+    const matching = new Matching(known, slots, wishes, bodyOf, hints, voided, alone);
+    if (matching.crowdedOut.length > 0) {
+      for (const slot of matching.crowdedOut) alone.add(slot);
+      continue;
+    }
     const lost = unsure.filter(([slot, i]) => !voided.has(slot) && !matching.creates(i));
     if (lost.length === 0) return matching;
     for (const [slot] of pass === 1 ? lost : unsure) voided.add(slot);
+    alone.clear();
+    pass++;
   }
 }
 
@@ -519,7 +748,7 @@ export function reviseSetup(
   items: SetupItem[],
   w: Wishes,
   live: LiveObject[],
-  _hints: TemplateHints,
+  hints: TemplateHints,
   newId: () => string,
   chosen: ReadonlySet<string>,
 ): SetupItem[] {
@@ -549,11 +778,16 @@ export function reviseSetup(
     const wished = itemLabel(wish.label, wish.key, i + 1);
     const ownerId = typeOf.id(wish.owner);
     const parent = typeOf.slot(wish.owner)?.key;
+    const wanted = wantedByRole(wish, ownerId ?? '', wish.target && typeOf.id(wish.target));
+    const role = sharedRole(wish.role, wanted);
     return {
       ...slotOf(keys.fields[i] as string, wished),
       source: 'typeId' in wish.owner ? `id ${wish.owner.typeId}` : `new ${wish.owner.newType}`,
       name: nameKey(wished),
-      wanted: wantedField(wish, ownerId ?? '', wish.target && typeOf.id(wish.target)),
+      wanted,
+      pipeline: wish.role === 'pipeline',
+      idle: onePipeline(wish),
+      ...(role === undefined ? {} : { role }),
       ...(ownerId === undefined ? {} : { ownerId }),
       ...(parent === undefined ? {} : { parent }),
     };
@@ -591,20 +825,12 @@ export function reviseSetup(
     };
   });
 
-  const matching = matchFields(known, fields, options, bodyOf);
+  const matching = matchFields(known, fields, options, bodyOf, hintFields(live, hints));
 
   // The ids of the options.
-  const fieldOf = (i: number): string | undefined => {
-    const [slot, match] = [fields[i] as FieldSlot, matching.fields[i] as Match];
-    return match.choice === 'create'
-      ? slot.objectId
-      : match.choice === 'map'
-        ? match.mapTo
-        : undefined;
-  };
   const uses: Use[] = [];
   for (const [i, { was, wanted }] of fields.entries()) {
-    const fieldId = fieldOf(i);
+    const fieldId = matching.fieldOf(i);
     if (matching.fields[i]?.adds && fieldId !== undefined) {
       uses.push({ ...(was ? { was } : {}), fieldId, options: wanted.options });
     }
@@ -623,15 +849,32 @@ export function reviseSetup(
       const base = live?.options ?? stored(planOptions(own, [], idFor(id)).added);
       return { base, all: [...base] };
     });
-  const idsOf = (fieldId: string, wanted: readonly WantedOption[], adds: boolean) => {
+  /** The wished stages by the item that has them. */
+  const stages: { notes: SetupNote[]; use: StageUse }[] = [];
+  const idsOf = (
+    fieldId: string,
+    wanted: readonly WantedOption[],
+    adds: boolean,
+    pick: PickOption | undefined,
+  ) => {
     const plan = planOf(fieldId);
     if (adds) {
-      const { optionIds, added } = planOptions(wanted, plan.all, idFor(fieldId));
+      const { optionIds, added } = planOptions(wanted, plan.all, idFor(fieldId), pick);
       plan.all.push(...stored(added));
       return optionIds;
     }
-    const { optionIds } = planOptions(wanted, plan.base, () => '');
+    const { optionIds } = planOptions(wanted, plan.base, () => '', pick);
     return Object.fromEntries(Object.entries(optionIds).filter(([, id]) => id !== ''));
+  };
+
+  const stageUse = (
+    fieldId: string,
+    wished: readonly WishOption[] | undefined,
+    wanted: readonly WantedOption[],
+    adds: boolean,
+  ): StageUse => {
+    const { all, base } = planOf(fieldId);
+    return { fieldId, wished: wished ?? [], wanted, options: adds ? [...all] : base };
   };
 
   const out: SetupItem[] = types.map(({ key, label, plural, objectId, choice }) => ({
@@ -647,16 +890,22 @@ export function reviseSetup(
   for (const [i, slot] of fields.entries()) {
     const { adds, ...choice } = matching.fields[i] as Match;
     const { wanted } = slot;
-    const fieldId = fieldOf(i);
+    const fieldId = matching.fieldOf(i);
     const body = fieldId === undefined ? undefined : bodyOf(fieldId);
     const hasOptions = wanted.options.length > 0 && body?.options !== undefined;
     const optionIds =
-      hasOptions && fieldId !== undefined ? idsOf(fieldId, wanted.options, adds) : undefined;
+      hasOptions && fieldId !== undefined
+        ? idsOf(fieldId, wanted.options, adds, matching.pickOf(slot, fieldId, adds))
+        : undefined;
     const missing =
       hasOptions && fieldId !== undefined && choice.choice === 'map' && adds
-        ? lacking(wanted.options, planOf(fieldId).base)
+        ? lacking(matching.labelled(slot, fieldId), planOf(fieldId).base)
         : [];
     if (missing.length > 0) choice.order ??= 'last';
+    const notes = fieldNotes(i, slot, choice, known, matching);
+    if (slot.role === 'stage' && optionIds !== undefined && fieldId !== undefined) {
+      stages.push({ notes, use: stageUse(fieldId, w.fields[i]?.options, wanted.options, adds) });
+    }
     out.push({
       key: slot.key,
       kind: 'field',
@@ -666,27 +915,35 @@ export function reviseSetup(
       objectId: slot.objectId,
       ...(optionIds === undefined ? {} : { optionIds }),
       ...choice,
-      notes: fieldNotes(slot, choice, known, matching),
+      notes,
     });
   }
 
   for (const [i, slot] of options.entries()) {
     const { adds, ...choice } = matching.options[i] as Match;
     const { field, fieldId, wanted } = slot;
-    const missing = field ? lacking(wanted, field.options ?? []) : [];
+    const pick = matching.pickOf(slot, fieldId, adds);
+    const missing = field ? lacking(matching.labelled(slot, fieldId), field.options ?? []) : [];
     const asks = choice.choice !== 'map' || choice.order !== undefined;
+    const used = field !== undefined && choice.choice !== 'leave';
+    const optionIds = used ? idsOf(fieldId, wanted, adds, pick) : undefined;
+    const notes: SetupNote[] = asks && !adds && matching.crowded(slot) ? ['too_many_options'] : [];
+    if (used && pick) {
+      stages.push({ notes, use: stageUse(fieldId, w.options[i]?.options, wanted, adds) });
+    }
     out.push({
       key: slot.key,
       kind: 'options',
       label: slot.label,
       detail: asks ? labelList(missing) : '',
       objectId: slot.objectId,
-      ...(field === undefined || choice.choice === 'leave'
-        ? {}
-        : { optionIds: idsOf(fieldId, wanted, adds) }),
+      ...(optionIds === undefined ? {} : { optionIds }),
       ...choice,
-      notes: asks && !adds && matching.crowded(slot) ? ['too_many_options'] : [],
+      notes,
     });
+  }
+  for (const [i, shared] of sharedStages(stages.map((s) => s.use)).entries()) {
+    if (shared) stages[i]?.notes.push('shared_stage');
   }
 
   const look = wantedLook(w);
@@ -711,9 +968,18 @@ const stored = (added: readonly { id: string; label: string }[]): FieldOption[] 
 const labelList = (options: readonly WantedOption[]): string =>
   cleanLabel(options.map((o) => o.label).join(', '), DETAIL_MAX);
 
-function fieldNotes(slot: FieldSlot, c: Choice, known: Known, matching: Matching): SetupNote[] {
+function fieldNotes(
+  i: number,
+  slot: FieldSlot,
+  c: Choice,
+  known: Known,
+  matching: Matching,
+): SetupNote[] {
+  // A field that is used for its role is not compared by its name or type.
+  const crowded: SetupNote[] = matching.crowdedOff(i) ? ['too_many_options'] : [];
+  if (matching.byRole(i)) return crowded;
   const { wanted, name, ownerId } = slot;
-  const notes = [...wanted.notes];
+  const notes = [...wanted.notes, ...crowded];
   if (ownerId === undefined || c.choice === 'leave') return notes;
   const used = c.choice === 'map' ? known.fields.get(c.mapTo ?? '') : undefined;
   if (used && nameKeys(used.name).has(name)) return notes;
@@ -722,7 +988,7 @@ function fieldNotes(slot: FieldSlot, c: Choice, known: Known, matching: Matching
     .map((type) => known.byLabel.get(place({ ...wanted, type }, name))?.length ?? 0)
     .reduce((a, b) => a + b, 0);
   if ((known.sameName.get(named(ownerId, name)) ?? 0) > fitting) notes.push('other_type_exists');
-  if (matching.full(slot)) notes.push('too_many_options');
+  if (crowded.length === 0 && matching.full(slot)) notes.push('too_many_options');
   return notes;
 }
 
