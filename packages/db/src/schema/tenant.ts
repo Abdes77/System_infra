@@ -1324,6 +1324,8 @@ export const inboxThreads = tenantSchema.table(
     aiPausedReason: text('ai_paused_reason'),
     replyLeaseUntil: at('reply_lease_until'),
     handledThroughSeq: integer('handled_through_seq').notNull().default(0),
+    /** When a person last answered from the provider's own app, as the provider timed it. */
+    lastHumanReplyAt: at('last_human_reply_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.conversationId] }),

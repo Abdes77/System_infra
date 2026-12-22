@@ -19,17 +19,25 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
+import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../../../tools/seed/templates.mjs';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
+import { modelHooks } from '../../../src/adapters/model.ts';
 import { listTenantMembers } from '../../../src/auth/index.ts';
 import { accessFor } from '../../../src/context.ts';
+import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
+import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
+import { releaseLead } from '../../../src/inbox/handoff/locks.ts';
 import { ingestStaged } from '../../../src/inbox/ingest.ts';
+import { PAGE_INBOX_APP_IDS } from '../../../src/inbox/messenger/credentials.ts';
 import { metaSignature } from '../../../src/inbox/meta/signature.ts';
 import { queueOutbound } from '../../../src/inbox/outbound.ts';
+import { inboxRecords } from '../../../src/inbox/records.ts';
 import { INBOX_SEND_JOB, runSend } from '../../../src/inbox/send/job.ts';
 import {
   CONNECTION_REVOKED_CODE,
+  INBOX_PROVIDER_TAKEOVER,
   INBOX_THREAD_HUMAN_REPLIED,
   META_POLICY_BLOCKED_CODE,
   revokesConnection,
@@ -42,11 +50,14 @@ import {
   WHATSAPP_ACCOUNT_ROUTE,
 } from '../../../src/routes/inbox-hooks.ts';
 import { type TestApp, testApp } from '../../../src/testing.ts';
+import { TEST_BUSINESS } from '../ai/fixtures.ts';
 import {
   deliveryFixture,
+  echoMessage,
   FIXTURE_PAGE_ID,
   FIXTURE_TIME_MS,
   INBOUND_FIXTURES as MESSENGER_FIXTURES,
+  mid,
   policyFixture,
   readFixture,
 } from '../messenger/fixtures.ts';
@@ -715,6 +726,186 @@ describe('signals', () => {
     const auditBefore = await snapshot(a);
     expect((await post(ourEcho)).status).toBe(200);
     expect(await snapshot(a)).toEqual(auditBefore);
+  });
+});
+
+describe("a person's reply from Meta's own inbox holds the lead (QINB.47)", () => {
+  /** The moment `seconds` from now, as Meta times an event. */
+  const at = (seconds: number) => Date.now() + seconds * 1000;
+  const channelOf = (kind: 'messenger' | 'instagram') => ({
+    channel: kind,
+    accountId: a[kind].externalId,
+  });
+
+  /** A customer's message through the route, at `timestamp`; its conversation. */
+  const wrote = (kind: 'messenger' | 'instagram', from: string, timestamp: number) => {
+    const body = MESSENGER_FIXTURES.text('Do you fix roofs?', {
+      ...channelOf(kind),
+      from,
+      timestamp,
+    });
+    return conversationVia(a, body, midOf(body));
+  };
+  const threadOf = async (conversationId: string) =>
+    (
+      await rows<{ held: boolean; reason: string | null; seq: number; handled: number }>(
+        a,
+        `select coalesce(ai_paused_until > now(), false) as held, ai_paused_reason as reason,
+                message_seq as seq, handled_through_seq as handled
+           from tenant.inbox_threads where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [conversationId],
+      )
+    )[0];
+  const release = (conversationId: string) =>
+    inChange(a.db, (tx) => releaseLead(tx, [conversationId]));
+  const takeovers = async (conversationId: string) =>
+    (
+      await adminRows(
+        a,
+        `select 1 from tenant.outbox where tenant_id = $1::uuid and topic = any($2)
+           and payload ->> 'conversationId' = $3`,
+        [[INBOX_THREAD_HUMAN_REPLIED, INBOX_PROVIDER_TAKEOVER], conversationId],
+      )
+    ).length;
+
+  /** Runs the AI's turn of the conversation; how often the model was asked. */
+  async function aiTurn(conversationId: string): Promise<number> {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: 'text', text: 'We can come by on Monday.' }],
+        finishReason: { unified: 'stop', raw: 'end_turn' },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+      }),
+    });
+    modelHooks.languageModel = model;
+    try {
+      const context = jobContext(a, newId());
+      await runReply({
+        ...context,
+        job: INBOX_REPLY_JOB,
+        event: {
+          id: newId(),
+          topic: `job.${INBOX_REPLY_JOB}`,
+          payload: { conversationId },
+          createdAt: new Date(),
+        },
+      });
+    } finally {
+      modelHooks.languageModel = null;
+    }
+    return model.doGenerateCalls.length;
+  }
+
+  beforeAll(async () => {
+    await grantFeatures(a.tenantId, ['inbox.ai.reply']);
+    replyHooks.now = () => new Date(Date.now() + 60_000);
+    const ai = { enabled: true, hours: { afterHoursMode: 'normal' }, business: TEST_BUSINESS };
+    await inChange(a.db, async (tx) => {
+      await tx.query('update tenant.inbox_settings set ai = $2::jsonb where tenant_id = $1::uuid', [
+        tx.tenantId,
+        JSON.stringify(ai),
+      ]);
+      await tx.query(
+        `update tenant.inbox_channels set ai_mode = 'draft' where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      );
+    });
+  });
+  afterAll(() => {
+    replyHooks.now = () => new Date();
+  });
+
+  it('on Messenger: the AI makes no turn; delivered again, also after we sent and the lead was released, it has no second effect', async () => {
+    const from = customerPsid();
+    const conversationId = await wrote('messenger', from, at(-60));
+    const reply = echoMessage(
+      { mid: mid('person'), text: 'This is Sam.', app_id: [...PAGE_INBOX_APP_IDS][0] as string },
+      { ...channelOf('messenger'), from, timestamp: at(-30) },
+    );
+    expect((await post(reply)).status).toBe(200);
+    expect(await threadOf(conversationId)).toEqual({
+      held: true,
+      reason: 'provider',
+      seq: 1,
+      handled: 1,
+    });
+    await wrote('messenger', from, at(-20));
+    expect(await aiTurn(conversationId)).toBe(0);
+    expect(await takeovers(conversationId)).toBe(2);
+
+    await release(conversationId);
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_threads set last_outbound_at = now()
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [tx.tenantId, conversationId],
+      ),
+    );
+    expect((await post(reply)).status).toBe(200);
+    expect(await threadOf(conversationId)).toEqual({
+      held: false,
+      reason: null,
+      seq: 2,
+      handled: 1,
+    });
+    expect(await takeovers(conversationId)).toBe(2);
+    expect(await aiTurn(conversationId)).toBe(1);
+  });
+
+  it('a reply delivered late holds the lead but answers no message the customer wrote after it', async () => {
+    const from = customerPsid();
+    const conversationId = await wrote('messenger', from, at(-60));
+    await wrote('messenger', from, at(-10));
+    const late = echoMessage(
+      { mid: mid('late'), text: 'On my way.', app_id: [...PAGE_INBOX_APP_IDS][0] as string },
+      { ...channelOf('messenger'), from, timestamp: at(-30) },
+    );
+    expect((await post(late)).status).toBe(200);
+    expect(await threadOf(conversationId)).toEqual({
+      held: true,
+      reason: 'provider',
+      seq: 2,
+      handled: 0,
+    });
+  });
+
+  it("on Instagram, whose echoes name no app: the echo of our own part under way holds nothing, a person's does", async () => {
+    const from = customerPsid();
+    const conversationId = await wrote('instagram', from, at(-60));
+    // Two parts of 1,000 characters: the first left, its id is not stored yet.
+    const parts = [
+      'We do slate roofs. '.repeat(50).trim(),
+      'We can come by on Monday. '.repeat(35).trim(),
+    ];
+    const { messageId } = await queueOutbound(
+      a.db,
+      { userId: null, staffId: null, requestId: newId() },
+      { conversationId, author: 'ai', text: parts.join('\n\n') },
+      (await inboxRecords(a.tenantId)).store,
+    );
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_messages set state = 'sending'
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, messageId],
+      ),
+    );
+    const echo = (text: string) =>
+      post(
+        echoMessage(
+          { mid: mid('ig'), text },
+          { ...channelOf('instagram'), from, timestamp: at(-5) },
+        ),
+      );
+    expect((await echo(parts[0] as string)).status).toBe(200);
+    expect(await threadOf(conversationId)).toMatchObject({ held: false, handled: 0 });
+    expect(await takeovers(conversationId)).toBe(0);
+    expect((await echo('This is Sam, I will call you.')).status).toBe(200);
+    expect(await threadOf(conversationId)).toMatchObject({ held: true, reason: 'provider' });
   });
 });
 

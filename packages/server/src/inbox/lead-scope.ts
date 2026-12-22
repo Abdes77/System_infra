@@ -13,11 +13,9 @@
 //
 // Read in the caller's tenant only: every statement names `tx.tenantId`.
 import type { TenantDb } from '@erp/db';
+import { GET_MANY_IDS_MAX } from '@erp/records';
 import { CHANNEL_KINDS, type ChannelKind } from './channels/contract.ts';
 import { type LeadKey, UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
-
-/** The most conversations a scope reads (the store's `getMany` takes 200 ids). */
-const SCOPE_CONVERSATIONS_MAX = 200;
 
 const UNPROVEN = `(${UNPROVEN_KEY_CHANNELS.map((kind) => `'${kind}'`).join(', ')})`;
 
@@ -49,7 +47,7 @@ export const SCOPE_IDENTITIES_SQL = `with recursive scope(id) as (
 export interface LeadScope {
   /** Whether every identity of the lead is in the scope: the lead's record is this person's. */
   whole: boolean;
-  /** The scope's conversations, newest first, at most 200. */
+  /** The conversation, then the scope's others, newest first (as many as `getMany` takes). */
   conversationIds: string[];
   /** The scope's own details: the name last given, the channels used, the keys. */
   name: string | null;
@@ -88,7 +86,7 @@ export async function leadScope(
       `select conversation_id from tenant.inbox_threads
         where tenant_id = $1::uuid and identity_id = any($2::uuid[])
         order by (conversation_id = $3::uuid) desc, last_message_at desc nulls last, conversation_id
-        limit ${SCOPE_CONVERSATIONS_MAX}`,
+        limit ${GET_MANY_IDS_MAX}`,
       [tx.tenantId, ids, conversationId],
     );
     const keys = await tx.query<LeadKey & Record<string, unknown>>(

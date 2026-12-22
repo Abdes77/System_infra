@@ -17,10 +17,12 @@
 //   change writes the event `inbox.thread.human_replied { conversationId, at }` (ids and the time
 //   only, never the text). In the same change, when the tenant's `handoff.providerInboxTakeover` is
 //   on, the lead is held (TINB3S07, QINB.47, design D13: `pauseLead`, reason `provider`, by nobody),
-//   the conversation is marked answered and the event `inbox.provider.takeover` is written, so the
-//   AI stays quiet on every channel that reports such a reply. An echo of one of our own sends (its
-//   provider id is a message or a part we recorded on the channel, an `unverified` one included)
-//   and a redelivery of the same reply change nothing.
+//   the conversation is marked answered (unless the customer wrote after the reply: a late delivery
+//   answers nothing newer) and the event `inbox.provider.takeover` is written, so the AI stays
+//   quiet on every channel that reports such a reply. An echo of one of our own sends changes
+//   nothing (its provider id is a message or a part we recorded on the channel; an `unverified`
+//   one that arrives before our part's id is stored is matched by the text of what we are sending:
+//   `ownSendUnderWay`), nor does a reply delivered again (`last_human_reply_at`).
 // - `connection_revoked` (`markConnectionRevoked`, also called by the send job for a Graph
 //   failure judged `connection_revoked`): the channel `error` with `connection_revoked`, and the
 //   administrators notified once (`inbox.channel.error`), when it moves into that error.
@@ -31,18 +33,26 @@
 // - Every other `provider_event` (a template status, until TINB2S07 keeps it; a quality update; an
 //   account update) is counted, not stored.
 // Changed from the source: no message row for a person's reply (its text is never kept here), the
-// takeover lock is `handoff/locks.ts`, no text matching of unattributed echoes (our sends carry the
-// `inbox.send:` marker, which the adapter drops: `messenger/webhook.ts`).
+// takeover lock is `handoff/locks.ts`; an echo with our `inbox.send:` marker never gets here (the
+// adapter drops it: `messenger/webhook.ts`).
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { GET_MANY_IDS_MAX } from '@erp/records';
 import { INBOX_CHANNEL_ERROR } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
 import { readAiSettings } from './ai/settings.ts';
-import type { ChannelKind, ChannelSignal, DeliveryStatusUpdate } from './channels/contract.ts';
+import {
+  CHANNEL_CAPABILITIES,
+  type ChannelKind,
+  type ChannelSignal,
+  type DeliveryStatusUpdate,
+} from './channels/contract.ts';
 import { mirrorAiStates, pauseLead } from './handoff/locks.ts';
+import { fitText } from './messenger/send.ts';
 import { classifyGraphError, graphFailureKind } from './meta/errors.ts';
-import { inboxRecords } from './records.ts';
+import { InboxBindingError, type InboxRecords, inboxRecords } from './records.ts';
 import { applyDeliveryStatus, type StatusOutcome } from './send/deliveries.ts';
+import { splitText } from './send/split.ts';
 
 /** The event of a status that changed a message or one of its parts. */
 export const INBOX_MESSAGE_STATUS = 'inbox.message.status';
@@ -451,8 +461,8 @@ interface HumanReplyResult {
  * named one, open or not, on a channel with threads) gets `last_outbound_at`, never moved
  * backward, and the event `inbox.thread.human_replied { conversationId, at }`. With `takeover`
  * the same change holds the lead (`pauseLead`, reason `provider`) and marks the conversation
- * answered. Nothing for an echo of our own send, an unknown identity or thread, or a redelivery
- * of the same reply.
+ * answered, when the customer wrote nothing after it. Nothing for an echo of our own send, an
+ * unknown identity or thread, or a reply delivered again.
  */
 async function recordHumanReply(
   db: TenantDb,
@@ -461,6 +471,12 @@ async function recordHumanReply(
   options: { requestId?: string; takeover: boolean },
 ): Promise<HumanReplyResult> {
   const at = new Date(signal.occurredAt).toISOString();
+  if (
+    signal.attribution === 'unverified' &&
+    (await ownSendUnderWay(db, channel, signal, options))
+  ) {
+    return { outcome: 'ignored', held: [] };
+  }
   let held: string[] = [];
   const outcome = await oneChange(() =>
     commitChange(db, {
@@ -503,19 +519,23 @@ async function recordHumanReply(
         const pause = options.takeover
           ? await pauseLead(tx, { conversationId, reason: 'provider', by: null })
           : null;
-        const [row] = await tx.query<{ last_outbound_at: Date | null }>(
-          `select last_outbound_at from tenant.inbox_threads
+        const [row] = await tx.query<{ seen: boolean }>(
+          `select coalesce(last_human_reply_at >= $3::timestamptz, false) as seen
+             from tenant.inbox_threads
             where tenant_id = $1::uuid and conversation_id = $2::uuid
             for update`,
-          [tx.tenantId, conversationId],
+          [tx.tenantId, conversationId, at],
         );
-        // The same reply delivered again finds its own time: nothing to do (the hold rolls back).
-        if (!row || row.last_outbound_at?.toISOString() === at) throw new NoChange('ignored');
+        // The same reply delivered again finds its own time (one older than a reply already seen
+        // adds nothing to it): nothing to do, the hold rolls back.
+        if (!row || row.seen) throw new NoChange('ignored');
         await tx.query(
           `update tenant.inbox_threads
               set last_outbound_at = greatest(coalesce(last_outbound_at, $3::timestamptz),
                                               $3::timestamptz),
+                  last_human_reply_at = $3::timestamptz,
                   handled_through_seq = case when $4::boolean
+                                              and coalesce(last_inbound_at <= $3::timestamptz, true)
                                              then greatest(handled_through_seq, message_seq)
                                              else handled_through_seq end,
                   updated_at = now()
@@ -536,6 +556,61 @@ async function recordHumanReply(
     }).then((): SignalOutcome => 'applied'),
   );
   return { outcome, held: outcome === 'applied' ? held : [] };
+}
+
+/**
+ * Whether an `unverified` echo is a part of ours the provider took and whose id is not stored yet:
+ * its text is a part of a message of that identity's conversations on the channel that is on its
+ * way (`queued` counts too: a send whose answer was lost is queued again). Read before the change,
+ * through the inbox's system store; a part stored in between is found by its id there.
+ */
+async function ownSendUnderWay(
+  db: TenantDb,
+  channel: SignalChannel,
+  signal: HumanReply,
+  options: { requestId?: string },
+): Promise<boolean> {
+  if (signal.text === null) return false;
+  const pending = await db.read((tx) =>
+    tx.query<{ message_id: string }>(
+      `select m.message_id from tenant.inbox_identities i
+         join tenant.inbox_threads t
+           on t.tenant_id = i.tenant_id and t.identity_id = i.id and t.channel_id = i.channel_id
+         join tenant.inbox_messages m
+           on m.tenant_id = t.tenant_id and m.conversation_id = t.conversation_id
+        where i.tenant_id = $1::uuid and i.channel_id = $2::uuid and i.external_id = $3
+          and m.direction = 'out' and m.state in ('queued', 'sending')
+        order by m.created_at desc limit ${GET_MANY_IDS_MAX}`,
+      [tx.tenantId, channel.id, signal.identityExternalId],
+    ),
+  );
+  if (pending.length === 0) return false;
+  let records: InboxRecords;
+  try {
+    records = await inboxRecords(db.tenantId, { requestId: options.requestId ?? 'inbox.signal' });
+  } catch (error) {
+    // Without a binding that fits, the send job sends nothing either.
+    if (error instanceof InboxBindingError) return false;
+    throw error;
+  }
+  const { store, bindings } = records;
+  const rows = await store.getMany(
+    bindings.inbox_message.typeId,
+    pending.map((row) => row.message_id),
+  );
+  const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim();
+  const echoed = oneLine(signal.text);
+  const { kind } = channel;
+  return rows.some((row) => {
+    const body = row.values[bindings.inbox_message.fields.body];
+    if (typeof body !== 'string') return false;
+    // As the send job splits it and the adapter fits it.
+    return splitText(body.trim(), CHANNEL_CAPABILITIES[kind].maxTextLength).some(
+      (part) =>
+        oneLine(kind === 'messenger' || kind === 'instagram' ? fitText(part, kind) : part) ===
+        echoed,
+    );
+  });
 }
 
 type Watermark = Extract<ChannelSignal, { type: 'delivery_watermark' }>;
