@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T04:38:33Z",
   "runner": "01Mqro97PiVsuy8t5npJ2CbE",
   "lean": true,
-  "current": {
-    "id": "T14FS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2af053899bee0a1897d9b113507b453ba100308a",
-    "issued": false,
-    "issued_at": "2026-12-22T12:58:44Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T14FS01": {
       "status": "done",
@@ -51,12 +42,16 @@
       "review": "applied"
     },
     "T14FS05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm test:legacy",
         "pnpm kpi:k1 --gate"
-      ]
+      ],
+      "done_at": "2026-12-22T21:47:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T14FS06": {
       "status": "todo",
