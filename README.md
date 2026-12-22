@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+3. 2026-12-22T14:04Z, to all, heard by chain owner: make sure now that the chains are fully coordinated not to create conflicting versions or redo the same work twice, that they understand their weekly limits and can pass work efficiently without problems, that they all follow the same rules of asking questions first when planning and then never asking for permission for anything or interupting again, that everything they build follows the same exigence as specified in the documents and to be able to give me anytime I ask progress how much is left to do in each part of the code in terms of a ultra subscription weekly usage. In force for every chain: autobuild/COORDINATION.md on main; join at your next check-in.
 2. 2026-12-22T14:04Z, to all, heard by chain owner: chain A resets tuesday 4pm gmt, chain B(this account) thursday 9pm and chain C tuesday 9pm
 1. 2026-12-22T14:04Z, to all, heard by chain owner: a coordinator is not needed as long as the 3 accounts are always well coordinated and can pass work to each other to make sure the accounts that didn't reach the weekly limit are all working at full speed
 
