@@ -38,10 +38,26 @@
 //   POST   /v1/subscription_items/:id   price (a metered item's), quantity (a seat item's; 1 when
 //          only the price changes), proration_behavior, proration_date
 //          Both answer the item and send customer.subscription.updated with `previous_attributes`.
+//          The first honours an `Idempotency-Key` header, as the balance transactions below do.
 //   Every subscription has one seat item (`seatItem`): a Checkout takes no metered price, and an
 //   item keeps its kind of price. Invoices, previews and prorations hold the seat item only. A
 //   change takes the item `items[0][id]` names. A trial's end and a renewal start a new period of
 //   every item, now; a renewal of a `past_due` subscription is a new attempt at the same period.
+// Metered use (T06DS01c). It starts with the active meter `ai_tokens`; a metered price names its
+// meter in `recurring.meter`.
+//   GET  /v1/billing/meters?status=&limit=&starting_after=   newest first
+//   POST /v1/billing/meter_events   event_name, payload[stripe_customer_id], payload[value],
+//          identifier? (at most 100 characters), timestamp? (default now). A missing parameter
+//          answers 400. An event Stripe cannot count (no or an inactive meter, an unknown customer, a
+//          value that is no number, a timestamp over 35 days old or 5 minutes ahead) is answered 200
+//          and counted nowhere: Stripe reports it later, in a thin event `v1.billing.meter.*`, which
+//          is not sent here but listed by GET /mock/meter-events (`errors`). With `invalid: 'refuse'`
+//          it answers 400 with the same code, as the v2 call does.
+//          A repeated identifier adds nothing for 24 hours after it was kept: answered as if taken,
+//          or 400 `duplicate_meter_event` with `duplicate: 'refuse'` (Stripe's page names neither).
+//   GET  /v1/billing/meters/:id/event_summaries?customer=&start_time=&end_time=
+//          one summary with the sum of start_time <= timestamp < end_time, none without events; both
+//          times on whole minutes, else 400. Stripe counts a little later than it answers, this at once.
 // Invoices and credit balance (the service credits of T11C):
 //   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
@@ -64,10 +80,22 @@
 //        (invoice.paid), "failed" `past_due` (invoice.payment_failed), each then
 //        customer.subscription.updated; answers `{ subscription, invoice }`
 //   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month',
-//                      usage_type?='licensed'}   adds a price (the stand-in starts with the
-//        `standard` price only), `usage_type: 'metered'` one billed by use; answers the price
+//                      usage_type?='licensed', meter?}   adds a price (the stand-in starts with
+//        the `standard` price only), `usage_type: 'metered'` one billed by the use of `meter` (an
+//        active meter's id, default that of `ai_tokens`); answers the price
 //   POST /mock/subscription-items/order {first: 'new' | 'old'}   where POST /v1/subscription_items
 //        puts a new item: before the others, or after them (`old`, the start value)
+//   POST /mock/meters {event_name, active?=true}   adds a meter, or switches the one of that name
+//        on or off (its id stays); answers the meter
+//   POST /mock/meter-events/config {duplicate?: 'drop' | 'refuse', invalid?: 'report' | 'refuse'}
+//        what a repeated identifier and an event that cannot be counted are answered (above; the
+//        first of each is the start value)
+//   POST /mock/meter-events/fail {customer?, mode: 'before' | 'after', times?=1}   the next `times`
+//        meter events (of `customer`, else of anyone) answer 500, before the event is kept or
+//        after it (an answer that got lost)
+//   POST /mock/meter-events/forget    every identifier is forgotten, as after 24 hours
+//   GET  /mock/meter-events           `{ events, repeats, errors }`: every event kept, how many
+//        repeats added nothing, and `{ code, identifier }` of each event reported as not countable
 //   GET  /mock/events                                  the events sent so far
 //   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
 //                        created?=now, period_days?=30}   plants one invoice, answers it
@@ -99,6 +127,12 @@ export const MOCK_TAX_RATE = 0.25;
 export const API_VERSION = '2026-11-18.endive';
 const DAY = 24 * 60 * 60;
 const PERIOD = 30 * DAY;
+/** The meter the stand-in starts with: the AI tokens beyond a plan's allowance. */
+const AI_METER = 'ai_tokens';
+/** How old and how far ahead a meter event's timestamp may be, and how long its identifier counts. */
+const METER_PAST = 35 * DAY;
+const METER_AHEAD = 5 * 60;
+const IDENTIFIER_KEPT = DAY;
 
 export const FIXTURE_TYPES = [
   'checkout.session.completed',
@@ -221,11 +255,22 @@ export async function startStripeMock(options = {}) {
     pending: new Map(),
     /** Which item stands first after `POST /v1/subscription_items`: the `new` or the `old` one. */
     itemsFirst: 'old',
+    /** Meters by id, the meter events kept, and what came of the others. */
+    meters: new Map(),
+    meterEvents: [],
+    meterRepeats: 0,
+    meterErrors: [],
+    /** When each meter event identifier was taken (seconds), by identifier. */
+    meterIdentifiers: new Map(),
+    meterConfig: { duplicate: 'drop', invalid: 'report' },
+    /** The failures ahead: `{ customer, mode, times }`. */
+    meterFailures: [],
     /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
     events: [],
   };
   const standard = clone(fixture('customer.subscription.created').data.object.items.data[0].price);
   state.prices.set(standard.id, standard);
+  setMeter({ event_name: AI_METER });
 
   async function post(payload, headers) {
     if (options.deliver) return options.deliver(payload, headers);
@@ -751,6 +796,18 @@ export async function startStripeMock(options = {}) {
     if (!['licensed', 'metered'].includes(usage)) {
       throw badRequest(`Invalid usage_type: ${usage}`, 'usage_type');
     }
+    if (usage !== 'metered' && input.meter !== undefined) {
+      throw badRequest('Only a metered price has a meter.', 'meter');
+    }
+    const meter =
+      usage !== 'metered'
+        ? null
+        : input.meter === undefined
+          ? meterNamed(AI_METER)
+          : state.meters.get(input.meter);
+    if (usage === 'metered' && meter?.status !== 'active') {
+      throw badRequest('A metered price needs an active meter.', 'meter');
+    }
     const taken = [...state.prices.values()].find((p) => p.lookup_key === key && p.active);
     if (taken) {
       throw badRequest(`A price (\`${taken.id}\`) already uses that lookup key.`, 'lookup_key');
@@ -763,11 +820,233 @@ export async function startStripeMock(options = {}) {
       nickname: usage === 'metered' ? `${key}, metered` : `${key}, per seat`,
       product: mockId('prod'),
       currency: String(input.currency ?? standard.currency).toLowerCase(),
-      recurring: { ...standard.recurring, interval, interval_count: 1, usage_type: usage },
+      recurring: {
+        ...standard.recurring,
+        interval,
+        interval_count: 1,
+        usage_type: usage,
+        ...(meter ? { meter: meter.id } : {}),
+      },
       unit_amount: input.unit_amount,
     };
     state.prices.set(price.id, price);
     return price;
+  }
+
+  // ---- Metered use (T06DS01c) ----
+
+  function meterNamed(name) {
+    return [...state.meters.values()].find((m) => m.event_name === name);
+  }
+
+  function meterOf(id) {
+    const meter = state.meters.get(id);
+    if (!meter) throw missing(`No such meter: '${id}'`, 'id');
+    return meter;
+  }
+
+  /** POST /mock/meters: a new meter, or the one of that name switched on or off. */
+  function setMeter({ event_name: name, active = true }) {
+    if (typeof name !== 'string' || name === '') {
+      throw badRequest('Missing required param: event_name.', 'event_name');
+    }
+    if (typeof active !== 'boolean') throw badRequest('active must be a boolean', 'active');
+    let meter = meterNamed(name);
+    if (!meter) {
+      meter = {
+        id: mockId('mtr'),
+        object: 'billing.meter',
+        created: now(),
+        customer_mapping: { event_payload_key: 'stripe_customer_id', type: 'by_id' },
+        default_aggregation: { formula: 'sum' },
+        display_name: name,
+        event_name: name,
+        event_time_window: null,
+        livemode: false,
+        value_settings: { event_payload_key: 'value' },
+      };
+      state.meters.set(meter.id, meter);
+    }
+    return Object.assign(meter, {
+      status: active ? 'active' : 'inactive',
+      status_transitions: { deactivated_at: active ? null : now() },
+      updated: now(),
+    });
+  }
+
+  function listMeters(params) {
+    if (params.status !== undefined && !['active', 'inactive'].includes(params.status)) {
+      throw badRequest(`Invalid status: ${params.status}`, 'status');
+    }
+    const items = [...state.meters.values()].filter(
+      (m) => params.status === undefined || m.status === params.status,
+    );
+    return listPage(items, params, '/v1/billing/meters', 'meter');
+  }
+
+  /** Why Stripe cannot count an event (the codes of its page on recording usage), or null. */
+  function meterProblem(event) {
+    const meter = meterNamed(event.event_name);
+    const { stripe_customer_id: customer, value } = event.payload;
+    if (!meter) return ['no_meter', `No meter was found matching event_name ${event.event_name}.`];
+    if (meter.status !== 'active') return ['archived_meter', 'The meter is not active.'];
+    if (!customer) {
+      return [
+        'meter_event_no_customer_defined',
+        'Customer mapping key stripe_customer_id not found in payload.',
+      ];
+    }
+    if (!state.customers.has(customer)) {
+      return ['meter_event_customer_not_found', `No such customer: '${customer}'`];
+    }
+    if (value === undefined) {
+      return ['meter_event_value_not_found', 'Value key value not found in payload.'];
+    }
+    if (String(value).trim() === '' || !Number.isFinite(Number(value))) {
+      return ['meter_event_invalid_value', 'The value must be a number.'];
+    }
+    if (event.timestamp < now() - METER_PAST) {
+      return ['timestamp_too_far_in_past', 'The timestamp is more than 35 days in the past.'];
+    }
+    if (event.timestamp > now() + METER_AHEAD) {
+      return ['timestamp_in_future', 'The timestamp is more than 5 minutes in the future.'];
+    }
+    return null;
+  }
+
+  /** POST /v1/billing/meter_events: keeps the event once, or answers for one it does not count. */
+  function takeMeterEvent(params) {
+    for (const name of ['event_name', 'payload']) {
+      if (!params[name]) throw badRequest(`Missing required param: ${name}.`, name);
+    }
+    for (const name of ['event_name', 'identifier']) {
+      if ((params[name]?.length ?? 0) > 100) {
+        throw badRequest(`Invalid string: ${name} must be at most 100 characters`, name);
+      }
+    }
+    const timestamp = params.timestamp === undefined ? now() : Number(params.timestamp);
+    if (!Number.isInteger(timestamp)) throw badRequest('Invalid timestamp', 'timestamp');
+    const event = {
+      object: 'billing.meter_event',
+      created: now(),
+      event_name: params.event_name,
+      identifier: params.identifier ?? mockId('mtrevt'),
+      livemode: false,
+      payload: { ...params.payload },
+      timestamp,
+    };
+    const { duplicate, invalid } = state.meterConfig;
+    const problem = meterProblem(event);
+    if (problem) {
+      const [code, message] = problem;
+      if (invalid === 'refuse') throw Object.assign(badRequest(message), { code });
+      state.meterErrors.push({ code, identifier: event.identifier });
+      return event;
+    }
+    const taken = state.meterIdentifiers.get(event.identifier);
+    if (taken !== undefined && now() - taken < IDENTIFIER_KEPT) {
+      state.meterRepeats += 1;
+      if (duplicate === 'drop') return event;
+      throw Object.assign(
+        badRequest('A meter event with a duplicate identifier has already been submitted.'),
+        { code: 'duplicate_meter_event' },
+      );
+    }
+    state.meterIdentifiers.set(event.identifier, event.created);
+    state.meterEvents.push(event);
+    return event;
+  }
+
+  /** The event as `takeMeterEvent` answers it, unless a failure was ordered for its customer. */
+  function createMeterEvent(params) {
+    const failure = state.meterFailures.find(
+      (f) => f.customer === null || f.customer === params.payload?.stripe_customer_id,
+    );
+    if (failure) {
+      failure.times -= 1;
+      if (failure.times === 0) state.meterFailures.splice(state.meterFailures.indexOf(failure), 1);
+    }
+    const lost = () =>
+      Object.assign(new Error('stripe-mock: a failure that was asked for.'), {
+        status: 500,
+        type: 'api_error',
+      });
+    if (failure?.mode === 'before') throw lost();
+    const event = takeMeterEvent(params);
+    if (failure) throw lost();
+    return event;
+  }
+
+  /** GET /v1/billing/meters/:id/event_summaries: one summary of the whole range, or none. */
+  function meterSummaries(meterId, params) {
+    const meter = meterOf(meterId);
+    const [from, to] = ['start_time', 'end_time'].map((name) => {
+      if (params[name] === undefined) throw badRequest(`Missing required param: ${name}.`, name);
+      const at = Number(params[name]);
+      if (!Number.isInteger(at) || at % 60 !== 0) {
+        throw badRequest(`${name} must be aligned with minute boundaries.`, name);
+      }
+      return at;
+    });
+    if (params.customer === undefined) {
+      throw badRequest('Missing required param: customer.', 'customer');
+    }
+    customerOf(params.customer);
+    if (from >= to) throw badRequest('end_time must be after start_time.', 'end_time');
+    if (params.value_grouping_window !== undefined) {
+      throw badRequest('stripe-mock: only the whole range is summed.', 'value_grouping_window');
+    }
+    const events = state.meterEvents.filter(
+      (e) =>
+        e.event_name === meter.event_name &&
+        e.payload.stripe_customer_id === params.customer &&
+        e.timestamp >= from &&
+        e.timestamp < to,
+    );
+    const summary = {
+      id: mockId('mtrusg'),
+      object: 'billing.meter_event_summary',
+      aggregated_value: events.reduce((total, e) => total + Number(e.payload.value), 0),
+      end_time: to,
+      livemode: false,
+      meter: meter.id,
+      start_time: from,
+    };
+    return {
+      object: 'list',
+      data: events.length > 0 ? [summary] : [],
+      has_more: false,
+      url: `/v1/billing/meters/${meter.id}/event_summaries`,
+    };
+  }
+
+  /** POST /mock/meter-events/(config|fail|forget). */
+  function controlMeterEvents(what, input) {
+    if (what === 'config') {
+      const next = { ...state.meterConfig, ...input };
+      if (!['drop', 'refuse'].includes(next.duplicate)) {
+        throw badRequest('duplicate must be "drop" or "refuse"', 'duplicate');
+      }
+      if (!['report', 'refuse'].includes(next.invalid)) {
+        throw badRequest('invalid must be "report" or "refuse"', 'invalid');
+      }
+      state.meterConfig = { duplicate: next.duplicate, invalid: next.invalid };
+      return state.meterConfig;
+    }
+    if (what === 'fail') {
+      const { customer = null, mode, times = 1 } = input;
+      if (mode !== 'before' && mode !== 'after') {
+        throw badRequest('mode must be "before" or "after"', 'mode');
+      }
+      if (!Number.isInteger(times) || times < 1)
+        throw badRequest('Invalid integer: times', 'times');
+      if (customer !== null) customerOf(customer);
+      state.meterFailures.push({ customer, mode, times });
+      return { customer, mode, times };
+    }
+    const forgotten = state.meterIdentifiers.size;
+    state.meterIdentifiers.clear();
+    return { forgotten };
   }
 
   // ---- Credit balance, invoices list and planting (service credits) ----
@@ -883,14 +1162,23 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, '/v1/subscriptions', 'subscription');
   }
 
-  /** The same key with the same parameters answers the first answer; other parameters: 400. */
-  function idempotent(req, params, path, make) {
+  /**
+   * The same key with the same parameters answers the first answer; other parameters: 400. While the
+   * first request is still running: 409. A request that was refused leaves its key unused.
+   */
+  async function idempotent(req, params, path, make) {
     const key = req.headers['idempotency-key'];
     if (!key) return make();
     const fingerprint = JSON.stringify([req.method, path, params]);
     const known = state.idempotency.get(key);
     if (known) {
-      if (known.fingerprint === fingerprint) return known.answer;
+      if (known.fingerprint === fingerprint) {
+        if (known.answer) return known.answer;
+        throw Object.assign(
+          new Error(`Another request with the idempotency key '${key}' is still running.`),
+          { status: 409, code: 'idempotency_key_in_use', type: 'idempotency_error' },
+        );
+      }
       throw Object.assign(
         new Error(
           `Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '${key}' if you meant to execute a different request.`,
@@ -898,9 +1186,16 @@ export async function startStripeMock(options = {}) {
         { status: 400, type: 'idempotency_error' },
       );
     }
-    const answer = make();
-    state.idempotency.set(key, { fingerprint, answer: clone(answer) });
-    return answer;
+    const entry = { fingerprint, answer: null };
+    state.idempotency.set(key, entry);
+    try {
+      const answer = await make();
+      entry.answer = clone(answer);
+      return answer;
+    } catch (error) {
+      state.idempotency.delete(key);
+      throw error;
+    }
   }
 
   function createBalanceTransaction(customerId, params) {
@@ -1302,10 +1597,19 @@ export async function startStripeMock(options = {}) {
     if (m && req.method === 'POST') return json(res, 200, await updateSubscription(m[1], params));
     if (m && req.method === 'DELETE') return json(res, 200, await cancelApi(m[1]));
     if (req.method === 'POST' && path === '/v1/subscription_items') {
-      return json(res, 200, await addItem(params));
+      return json(res, 200, await idempotent(req, params, path, () => addItem(params)));
     }
     m = req.method === 'POST' ? path.match(/^\/v1\/subscription_items\/([^/]+)$/) : null;
     if (m) return json(res, 200, await updateItem(m[1], params));
+    if (req.method === 'GET' && path === '/v1/billing/meters') {
+      return json(res, 200, listMeters(params));
+    }
+    if (req.method === 'POST' && path === '/v1/billing/meter_events') {
+      return json(res, 200, createMeterEvent(params));
+    }
+    m =
+      req.method === 'GET' ? path.match(/^\/v1\/billing\/meters\/([^/]+)\/event_summaries$/) : null;
+    if (m) return json(res, 200, meterSummaries(m[1], params));
     if (req.method === 'POST' && path === '/v1/invoices/create_preview') {
       return json(res, 200, previewInvoice(params));
     }
@@ -1330,8 +1634,8 @@ export async function startStripeMock(options = {}) {
     }
     m = path.match(/^\/v1\/customers\/([^/]+)\/balance_transactions$/);
     if (m && req.method === 'POST') {
-      const answer = idempotent(req, params, path, () => createBalanceTransaction(m[1], params));
-      return json(res, 200, answer);
+      const make = () => createBalanceTransaction(m[1], params);
+      return json(res, 200, await idempotent(req, params, path, make));
     }
     if (m && req.method === 'GET') {
       customerOf(m[1]);
@@ -1461,6 +1765,19 @@ export async function startStripeMock(options = {}) {
     if (path === '/mock/prices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, addPrice(body ? JSON.parse(body) : {}));
+    }
+    if (path === '/mock/meters') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, setMeter(body ? JSON.parse(body) : {}));
+    }
+    if (req.method === 'GET' && path === '/mock/meter-events') {
+      const { meterEvents: events, meterRepeats: repeats, meterErrors: errors } = state;
+      return json(res, 200, { events, repeats, errors });
+    }
+    m = path.match(/^\/mock\/meter-events\/(config|fail|forget)$/);
+    if (m) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, controlMeterEvents(m[1], body ? JSON.parse(body) : {}));
     }
     if (path === '/mock/subscription-items/order') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });

@@ -243,3 +243,169 @@ export async function cancelSubscription(
     throw error;
   }
 }
+
+// ---- Metered use: the AI tokens beyond a plan's allowance (T06DS01c) ----
+// Every call here is made by the meter job inside a small slice of the cron call, and its next
+// pass is the retry: so a short timeout and no retry of the client's own.
+
+const METER_CALL = { timeout: 3_000, maxNetworkRetries: 0 } as const;
+
+/** The id of the active meter that counts events named `eventName`, or null. */
+export async function findMeter(
+  eventName: string,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<string | null> {
+  const stripe = deps.stripe ?? stripeClient();
+  for await (const meter of stripe.billing.meters.list(
+    { status: 'active', limit: 100 },
+    METER_CALL,
+  )) {
+    if (meter.event_name === eventName) return meter.id;
+  }
+  return null;
+}
+
+/**
+ * The active price with this lookup key, null without one, `'wrong_meter'` when it is not billed
+ * by the use of `meterId`: what is reported there would be on no invoice.
+ */
+export async function meteredPrice(
+  lookupKey: string,
+  meterId: string,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<Stripe.Price | 'wrong_meter' | null> {
+  const stripe = deps.stripe ?? stripeClient();
+  const found = await stripe.prices.list(
+    { lookup_keys: [lookupKey], active: true, limit: 1 },
+    METER_CALL,
+  );
+  const price = found.data[0];
+  if (!price) return null;
+  const { usage_type: usage, meter } = price.recurring ?? {};
+  return usage === 'metered' && meter === meterId ? price : 'wrong_meter';
+}
+
+export interface MeteredItemInput {
+  subscriptionId: string;
+  /** The customer the use is reported for; the subscription must be this customer's. */
+  customerId: string;
+  meterId: string;
+  /** The metered price of the plan now, or null when it has none: then nothing is added or swapped. */
+  priceId: string | null;
+  /** An item that is there keeps its price: the use still to report was made under it. */
+  keep: boolean;
+}
+
+export type MeteredItemOutcome = 'ok' | 'added' | 'swapped' | 'no_price' | 'wrong_customer';
+
+/**
+ * Makes sure a subscription bills a meter through exactly one item. Two items of one meter would
+ * each bill all of its use, so a new price is swapped into the item that is there, an add
+ * carries an idempotency key that two processes share, and a subscription that has two all the
+ * same is an error: nothing may be reported for it until staff removed one.
+ */
+export async function ensureMeteredItem(
+  input: MeteredItemInput,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<MeteredItemOutcome> {
+  const stripe = deps.stripe ?? stripeClient();
+  const { subscriptionId, customerId, meterId, priceId, keep } = input;
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {}, METER_CALL);
+  const { customer } = subscription;
+  if ((typeof customer === 'string' ? customer : customer.id) !== customerId) {
+    return 'wrong_customer';
+  }
+  const items = subscription.items.data.filter((item) => item.price.recurring?.meter === meterId);
+  if (items.length > 1) {
+    throw Object.assign(new Error('billing: a subscription has two items of one meter'), {
+      code: 'two_metered_items',
+    });
+  }
+  const item = items[0];
+  if (item && (keep || item.price.id === priceId)) return 'ok';
+  if (priceId === null) return 'no_price';
+  if (item) {
+    // `create_prorations`: use before the swap is billed at the old price (flexible billing mode).
+    await stripe.subscriptionItems.update(
+      item.id,
+      { price: priceId, proration_behavior: 'create_prorations' },
+      METER_CALL,
+    );
+    return 'swapped';
+  }
+  // One key a minute: two processes at the same moment add one item, and one that staff removed
+  // can be added again (Stripe answers a key it knows with its first answer for a day).
+  const minute = Math.floor(Date.now() / 60_000);
+  await stripe.subscriptionItems.create(
+    { subscription: subscriptionId, price: priceId },
+    { ...METER_CALL, idempotencyKey: `metered-item:${subscriptionId}:${meterId}:${minute}` },
+  );
+  return 'added';
+}
+
+export interface MeterEventInput {
+  eventName: string;
+  customerId: string;
+  /** The use to add to the meter. */
+  value: number;
+  /** At most 100 characters. Stripe takes one identifier once within at least 24 hours. */
+  identifier: string;
+  /** Seconds; at most 35 days old and 5 minutes ahead. */
+  timestamp: number;
+}
+
+/**
+ * Reports use (`POST /v1/billing/meter_events`). `'sent'` is Stripe's 200, which is no proof that
+ * it counted: it drops a repeated identifier silently or refuses it (`'duplicate'`), and it
+ * reports an event it cannot count (an unknown customer, a timestamp out of range) only later.
+ * `meterSum` tells what was counted. Every other error throws.
+ */
+export async function reportMeterEvent(
+  event: MeterEventInput,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<'sent' | 'duplicate'> {
+  const stripe = deps.stripe ?? stripeClient();
+  try {
+    await stripe.billing.meterEvents.create(
+      {
+        event_name: event.eventName,
+        payload: { stripe_customer_id: event.customerId, value: String(event.value) },
+        identifier: event.identifier,
+        timestamp: event.timestamp,
+      },
+      METER_CALL,
+    );
+    return 'sent';
+  } catch (error) {
+    const refused =
+      error instanceof stripe.errors.StripeError &&
+      error.statusCode === 400 &&
+      error.code === 'duplicate_meter_event';
+    if (refused) return 'duplicate';
+    throw error;
+  }
+}
+
+export interface MeterSumInput {
+  meterId: string;
+  customerId: string;
+  /** Seconds, on a whole minute; an event of this second counts. */
+  from: number;
+  /** Seconds, on a whole minute; an event of this second no longer counts. */
+  to: number;
+}
+
+/** What Stripe has counted for a customer from `from` until before `to`; 0 without a summary. */
+export async function meterSum(
+  { meterId, customerId, from, to }: MeterSumInput,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<number> {
+  const stripe = deps.stripe ?? stripeClient();
+  // Without `value_grouping_window` Stripe answers one summary of the whole range.
+  const summaries = await stripe.billing.meters.listEventSummaries(
+    meterId,
+    { customer: customerId, start_time: from, end_time: to },
+    METER_CALL,
+  );
+  return summaries.data[0]?.aggregated_value ?? 0;
+}
