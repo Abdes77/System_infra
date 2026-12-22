@@ -6,7 +6,8 @@
 // The transport has three doors, and the check is told which one it serves; a caller that names
 // none gets the strictest, the tenant's:
 // - `tenant` (`sendWire`): the row's own account and its own objects;
-// - `discovery` (`sendDiscovery`): a fixed list of reads that name nothing;
+// - `discovery` (`sendDiscovery`): reads with the tenant's own connection, before a row exists. What
+//   they name is compared with nothing, so they can only read, and never at our manager's calls;
 // - `manager` (`sendManager`): a fixed table of calls of our own manager account.
 //
 // Ids are compared as exact text after one percent-decoding in an address, as the platform decodes
@@ -182,7 +183,8 @@ class Look {
   private readQuery(query: string | null): void {
     for (const [rawName, rawValue] of queryMembers(query)) {
       const name = memberName(rawName);
-      if (name === null) throw new Unreadable();
+      // `promoted_object[page_id]=1` hides its member in the brackets; no wire writes one.
+      if (name === null || decoded(rawName).includes('[')) throw new Unreadable();
       const value = decoded(rawValue.replaceAll('+', ' '));
       // A search word may begin like JSON; with a quoted member in it, it is JSON.
       if (/^\s*[[{]/.test(value) && (isJson(value) || value.includes('"')))
@@ -383,8 +385,8 @@ const NAMES_NOTHING: ReadonlySet<string> = new Set([
   'GET api.linkedin.com/rest/adTargetingEntities',
 ]);
 
-/** The door of discovery: what a sign-in can see, before any account is known. */
-const DISCOVERY: ReadonlySet<string> = new Set([
+/** What a sign-in can see at all: refused at the tenant's door, whoever is named beside it. */
+const SIGN_IN_READS: readonly string[] = [
   'GET googleads.googleapis.com/v26/customers:listAccessibleCustomers',
   'GET graph.facebook.com/v27.0/me/adaccounts',
   'GET graph.facebook.com/v27.0/me/accounts',
@@ -392,7 +394,47 @@ const DISCOVERY: ReadonlySet<string> = new Set([
   'GET business-api.tiktok.com/open_api/v1.3/bc/get/',
   'GET api.linkedin.com/rest/adAccounts',
   'GET api.linkedin.com/rest/organizationAcls',
-]);
+];
+
+/**
+ * The door of discovery: a GET must be below the root its wire uses. Another version of the same
+ * API would be a second address for our manager's calls, and no download or upload host is one.
+ */
+const API_ROOTS: Readonly<Record<BuiltAdsPlatform, string>> = {
+  google: 'googleads.googleapis.com/v26/',
+  meta: 'graph.facebook.com/v27.0/',
+  microsoft: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/',
+  tiktok: 'business-api.tiktok.com/open_api/v1.3/',
+  linkedin: 'api.linkedin.com/rest/',
+};
+
+/** The door of discovery: every POST it takes. Each only reads, whatever its body holds. */
+const DISCOVERY_POSTS: readonly { platform: BuiltAdsPlatform; path: string; byUser?: true }[] = [
+  // `listAccounts` and `getAccount`: https://developers.google.com/google-ads/api/rest/common/search
+  { platform: 'google', path: 'googleads.googleapis.com/v26/customers/{id}/googleAds:search' },
+  // The three below, TADB Q41.808: https://learn.microsoft.com/en-us/advertising/guides/get-started
+  {
+    platform: 'microsoft',
+    path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query',
+  },
+  {
+    // Our manager finds its accounts here too, by name or by customer (TADB Q41.822).
+    platform: 'microsoft',
+    path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search',
+    byUser: true,
+  },
+  {
+    platform: 'microsoft',
+    path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Account/Query',
+  },
+];
+
+/** GETs a tenant's own discovery needs at a path of our manager's table: all are LinkedIn's. */
+const DISCOVERY_SHARED: readonly string[] = [
+  'api.linkedin.com/rest/adAccounts', // `listAccounts`, TADL Q41.1010
+  'api.linkedin.com/rest/adAccounts/{id}', // `getAccount`; the manager's POST there closes it
+  'api.linkedin.com/rest/organizationAcls', // `listIdentities`, TADL Q41.1011
+];
 
 interface ManagerCall {
   platform: BuiltAdsPlatform;
@@ -451,11 +493,11 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     target: null,
   },
   {
-    // By name or by our customer; by a user, that user is named and left to the caller.
+    // By name or by our customer. By a user is a tenant's own discovery, and refused here.
     platform: 'microsoft',
     method: 'POST',
     path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search',
-    target: { role: 'identity', always: false },
+    target: null,
   },
   {
     platform: 'tiktok',
@@ -534,37 +576,43 @@ const managerCall = (
       pattern(call.path, escaped(manager), '\\d+', '').test(address),
   );
 
-/** An address without the differences a server may overlook: encoding, letter case, slashes. */
-const widened = (address: string): string =>
+/** An address without the encoding and the slashes a server may overlook. */
+const tidied = (address: string): string =>
   decoded(address)
     .replace(/\/{2,}/g, '/')
-    .replace(/\/$/, '')
-    .toLowerCase();
+    .replace(/\/$/, '');
+
+/** The same without letter case. */
+const widened = (address: string): string => tidied(address).toLowerCase();
 
 const LISTINGS: ReadonlySet<string> = new Set(
-  [...DISCOVERY].map((entry) => {
+  SIGN_IN_READS.map((entry) => {
     const [method = '', address = ''] = entry.split(' ');
     return `${method} ${widened(address)}`;
   }),
 );
 
+/** Whether the address is that of a manager's call; seen more widely than the manager's table. */
+const isPathOf = (call: ManagerCall, address: string, manager: string): boolean =>
+  pattern(widened(call.path), manager, '[^/]+', 'i').test(tidied(address));
+
 /**
  * A call only `sendManager` may make, whoever it names: moving a balance or closing an account
- * names the tenant's own account and would pass every other line. Seen more widely than the
- * manager's own table (`widened`).
+ * names the tenant's own account and would pass every other line. A path at which our manager
+ * changes something takes no other changing method either: DELETE would end an account as well.
  */
-function isManagerOnly(platform: BuiltAdsPlatform, method: string, address: string): boolean {
-  const plain = decoded(address)
-    .replace(/\/{2,}/g, '/')
-    .replace(/\/$/, '');
-  return MANAGER_CALLS.some(
+const isManagerOnly = (platform: BuiltAdsPlatform, method: string, address: string): boolean =>
+  MANAGER_CALLS.some(
     (call) =>
       call.platform === platform &&
-      call.method === method &&
       call.shared !== true &&
-      pattern(widened(call.path), '[^/]+', '[^/]+', 'i').test(plain),
+      (call.method === method || (call.method !== 'GET' && method !== 'GET')) &&
+      isPathOf(call, address, '[^/]+'),
   );
-}
+
+/** TikTok's paths of a Business Center: under ours, its answers name every tenant's account. */
+const OF_BUSINESS_CENTER =
+  /^business-api\.tiktok\.com\/open_api\/[^/]+\/(?:bc\/|advertiser\/balance\/)/;
 
 // ---------------------------------------------------------------------------------------------
 // The check
@@ -607,7 +655,7 @@ export type AccountRefusal =
   | 'no_account' // it names no account, and no objects were given
   | 'objects_missing' // it names an identity or a Microsoft child, and no objects were given
   | 'names_nothing'
-  | 'manager_call' // only `sendManager` may send it
+  | 'manager_call' // a path only `sendManager` may use
   | 'not_listed'; // not on the fixed list of its door
 
 export type AccountAnswer =
@@ -636,10 +684,7 @@ export function checkAccount(input: AccountCheck): AccountAnswer {
   const at = addressParts(request.url);
   if (found.unreadable || at === null) return no('unreadable');
   const address = `${at.host}${at.path}`;
-  if (input.door === 'discovery')
-    return found.ids.length === 0 && DISCOVERY.has(`${request.method} ${address}`)
-      ? FINE
-      : no('not_listed');
+  if (input.door === 'discovery') return checkDiscovery(platform, request, at);
   if (input.door === 'manager') return checkManager(input, found.ids, address);
   return checkTenant(input, found.ids, at);
 }
@@ -657,9 +702,10 @@ function checkTenant(
     // Naming the own account beside it does not turn a listing into a request for that account.
     if (LISTINGS.has(`${request.method} ${widened(address)}`)) return no('not_listed');
   }
-  // The balances of a Business Center are read by its own row alone, not by an account below it.
+  // What a Business Center holds is read by its own row alone, not by an account below it.
   const itself = ids.some(({ role, id }) => role === 'manager' && id === row.externalId);
-  if (platform === 'tiktok' && at.path === TIKTOK_BALANCES && !itself) return no('manager_call');
+  if (platform === 'tiktok' && !itself && OF_BUSINESS_CENTER.test(widened(address)))
+    return no('manager_call');
   if (accountOf !== null && accountOf !== row.externalId) return no('account_of');
   if (ids.some(({ role, id }) => role === 'account' && id !== row.externalId))
     return no('other_account');
@@ -697,7 +743,72 @@ function checkTenant(
       request.secrets.length === 0 &&
       request.body === undefined);
   // Beside our manager alone no tenant is named either.
-  return nothing && ids.length === 0 ? FINE : no('names_nothing');
+  if (!nothing || ids.length > 0) return no('names_nothing');
+  // Meta's `/me` lists the accounts and Pages of its token when `fields` asks for them.
+  return at.path === '/v27.0/me' && !asksForNameOnly(at) ? no('not_listed') : FINE;
+}
+
+const asksForNameOnly = (at: AddressParts): boolean =>
+  queryMembers(at.query).every(
+    ([name, value]) =>
+      memberName(name) !== 'fields' || /^(?:id|name)(?:,(?:id|name))*$/.test(decoded(value)),
+  );
+
+/**
+ * Q41.419: a tenant's own connection before a row exists. There is nothing to compare an id with;
+ * the platform shows the token what its owner may see. So it holds that nothing can change, and
+ * that no path of our manager is reached, but for what discovery itself needs there.
+ */
+function checkDiscovery(
+  platform: BuiltAdsPlatform,
+  request: WireRequest,
+  at: AddressParts,
+): AccountAnswer {
+  const address = `${at.host}${at.path}`;
+  const fits = (path: string) => pattern(path, '', '\\d+', '').test(address);
+  if (request.method === 'POST') {
+    const post = DISCOVERY_POSTS.find((entry) => entry.platform === platform && fits(entry.path));
+    if (post === undefined || at.query !== null) return no('not_listed');
+    return post.byUser && !searchesByUser(request.body) ? no('manager_call') : FINE;
+  }
+  if (request.method !== 'GET' || request.body !== undefined) return no('not_listed');
+  if (!address.startsWith(API_ROOTS[platform])) return no('not_listed');
+  const ours = MANAGER_CALLS.some(
+    (call) =>
+      call.platform === platform &&
+      // Meta's read of our business has the path of any object: a number alone.
+      isPathOf(call, address, call.shared ? '\\d+' : '[^/]+'),
+  );
+  if (ours && !DISCOVERY_SHARED.some(fits)) return no('manager_call');
+  return platform === 'meta' && !isPlainMetaRead(at) ? no('not_listed') : FINE;
+}
+
+/**
+ * Without `ids`, a second path in the query, and without the token of a Page: Meta puts it into an
+ * answer when it is asked for, and into the list of a user's Pages when no `fields` are named.
+ */
+function isPlainMetaRead(at: AddressParts): boolean {
+  const names = queryMembers(at.query).map(([name]) => memberName(name));
+  if (names.includes('ids') || /access_token/i.test(decoded(`${at.path}?${at.query ?? ''}`)))
+    return false;
+  return names.includes('fields') || !widened(at.path).endsWith('/accounts');
+}
+
+/** Microsoft's `Accounts/Search` for the accounts of one user, and by nothing else. */
+function searchesByUser(body: WireRequest['body']): boolean {
+  if (body === undefined) return false;
+  const root = Object(parsed(bodyText(body) ?? '')) as Record<string, unknown>;
+  const lists = Object.keys(root).filter((name) => lower(name) === 'predicates');
+  const list = root.Predicates;
+  if (lists.length !== 1 || !Array.isArray(list) || list.length !== 1) return false;
+  const { Field, Operator, Value, ...more } = Object(list[0]) as Record<string, unknown>;
+  return (
+    Field === 'UserId' &&
+    Operator === 'Equals' &&
+    typeof Value === 'string' &&
+    /^\d+$/.test(Value) &&
+    Object.keys(more).length === 0
+  );
 }
 
 /**

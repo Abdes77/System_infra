@@ -125,6 +125,11 @@ describe('the address', () => {
     expect(refusal(download, {}, ['*.fakereports0001.blob.core.windows.net'])).toBe('host');
   });
 
+  it('has no query at Google', () => {
+    expect(at(`https://googleads.googleapis.com${PATH}?$httpMethod=DELETE`)).toBe('query');
+    expect(at(`https://googleads.googleapis.com${PATH}?`)).toBe('query');
+  });
+
   it('is taken apart as written', () => {
     expect(addressParts('https://a.test/b%2Fc/?d=%20&e')).toEqual({
       host: 'a.test',
@@ -294,6 +299,16 @@ describe('Meta’s own overrides', () => {
       new Uint8Array([255]),
     ])
       expect(refusal(s, { body })).toBe('body');
+  });
+
+  it('has no second credential', () => {
+    const text = 'a second credential';
+    expect(refusal(s, { url: `${s.request.url}&access_token=other` })).toBe(text);
+    expect(refusal(s, { url: `${s.request.url}&Access%5FToken=other` })).toBe(text);
+    expect(refusal(s, { body: '{"access_token":"other"}' })).toBe(text);
+    // Reading the token of a Page (Q41.425) names it as a value.
+    const read = { method: 'GET', body: undefined, url: `${s.request.url}&fields=access_token` };
+    expect(refusal(s, read)).toBe('');
   });
 
   it('a value that is called so is none', () => {

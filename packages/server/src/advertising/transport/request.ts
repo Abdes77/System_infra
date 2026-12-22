@@ -130,6 +130,8 @@ export function checkRequest(
   checkHeaders(platform, request);
   checkPlaceholders(platform, at, request);
   if (platform === 'meta') checkMetaMembers(at, request.body);
+  // No wire writes a query for Google, whose servers also read system parameters there.
+  if (platform === 'google' && at.query !== null) refuse('query');
 
   if (!sizeOk(request.maxRequestBytes, MAX_REQUEST_BYTES)) refuse('maxRequestBytes');
   if (!sizeOk(request.maxResponseBytes, MAX_RESPONSE_BYTES)) refuse('maxResponseBytes');
@@ -185,7 +187,10 @@ function checkPlaceholders(
     refuse('a secret for this path');
 }
 
-/** Meta runs `batch`, and may read `method`, wherever they stand in query or body. */
+/**
+ * Meta runs `batch`, and may read `method`, wherever they stand in query or body. An
+ * `access_token` there would send the request as somebody else than the header says.
+ */
 function checkMetaMembers(at: AddressParts, body: WireRequest['body']): void {
   const names = queryMembers(at.query).map(([name]) => memberName(name));
   if (body !== undefined) {
@@ -201,6 +206,7 @@ function checkMetaMembers(at: AddressParts, body: WireRequest['body']): void {
   }
   if (names.some((name) => name === null || name === 'method' || name === 'batch'))
     refuse('method override');
+  if (names.includes('access_token')) refuse('a second credential');
 }
 
 /** Each byte as one character, as `secretForms` has them. */

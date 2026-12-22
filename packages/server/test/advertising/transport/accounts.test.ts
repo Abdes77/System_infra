@@ -22,22 +22,20 @@ const ALL = PLATFORMS.flatMap((p) => SAMPLES[p]);
 
 type Door = 'tenant' | 'discovery' | 'manager';
 
-/** Written from the orchestrator's ruling, not from the code: reads that name nothing at all. */
+/** Written from the wire specs, not from the code: what a sign-in can see before any row exists. */
 const LISTINGS = [
   /\/customers:listAccessibleCustomers$/,
   /\/v27\.0\/me\/(adaccounts|accounts)\?/,
   /\/User\/Query$/,
+  /\/Accounts\/Search$/,
   /\/v1\.3\/bc\/get\/\?/,
   /\/rest\/(adAccounts|organizationAcls)\?/,
 ];
-/**
- * Microsoft's search of accounts by the signed-in user names that user, so it is on no list of
- * reads that name nothing. Only the manager's table knows its path; the user's id is handed on.
- */
+/** Microsoft's search of accounts by the signed-in user: the sample does not list that user's id. */
 const byUser = (s: Sample) => s.kind === 'none' && s.request.url.endsWith('/Accounts/Search');
 
 function doorOf(s: Sample): Door {
-  if (s.kind === 'manager' || byUser(s)) return 'manager';
+  if (s.kind === 'manager') return 'manager';
   return LISTINGS.some((path) => path.test(s.request.url)) ? 'discovery' : 'tenant';
 }
 
@@ -81,9 +79,27 @@ function accepted(s: Sample, request: WireRequest): boolean {
   }
   const answer = atDoor(s, request);
   if (!answer.ok) return false;
-  const mine = [...idsOf(s), s.target, ...(byUser(s) ? ['3444444444'] : [])];
+  const mine = [...idsOf(s), s.target];
   return answer.open.every(({ id }) => mine.includes(id));
 }
+
+/** The only swapped forms that pass: a read of discovery with a second account beside it. */
+const SECOND_ACCOUNTS: Record<BuiltAdsPlatform, string[]> = {
+  google: [],
+  meta: [
+    'listAccounts: a second account in a further query member account_id',
+    'listIdentities: a second account in a further query member account_id',
+  ],
+  microsoft: ['listAccounts', 'listAccounts', 'findTargets'].flatMap((operation) => [
+    `${operation}: a second account in a further body member AccountId`,
+    `${operation}: a second account in a further header CustomerAccountId`,
+  ]),
+  tiktok: ['listAccounts: a second account in a further query member advertiser_id'],
+  linkedin: [
+    'listAccounts: a second account in a further query member account',
+    'listIdentities: a second account in a further query member account',
+  ],
+};
 
 const label = (s: Sample) => `${s.operation} ${s.request.method} ${s.request.url}`;
 const find = (platform: BuiltAdsPlatform, operation: string, url = ''): Sample => {
@@ -124,12 +140,8 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
     }
   });
 
-  it('are refused at the doors of discovery and the manager when they are a tenant’s', () => {
+  it('are refused at the door of the manager when they are a tenant’s', () => {
     for (const s of SAMPLES[platform].filter((x) => doorOf(x) === 'tenant')) {
-      expect(
-        checkAccount({ door: 'discovery', platform, request: s.request }).ok,
-        `discovery: ${label(s)}`,
-      ).toBe(false);
       // Our manager is another account than the tenant's.
       const manager = '8888888888';
       const answer = checkAccount({
@@ -149,9 +161,14 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
     for (const s of SAMPLES[platform])
       for (const swap of s.swapped) {
         forms += 1;
-        if (accepted(s, swap.request)) through.push(`${label(s)}: ${swap.what}`);
+        if (!accepted(s, swap.request)) continue;
+        // Discovery compares no id: with a second account beside it the same read is still a read
+        // of what the tenant's own connection may see, and no request for the tenant's door.
+        const read = doorOf(s) === 'discovery' && swap.what.startsWith('a second account in');
+        expect(read && !atTenant(s, swap.request).ok, `${label(s)}: ${swap.what}`).toBe(true);
+        through.push(`${s.operation}: ${swap.what}`);
       }
-    expect(through).toEqual([]);
+    expect(through).toEqual(SECOND_ACCOUNTS[platform]);
     expect(forms).toBeGreaterThan(500);
   });
 
@@ -242,6 +259,12 @@ describe('without `objects`', () => {
     const search = find('meta', 'findTargets');
     const me = { ...search.request, url: search.request.url.replace('/search', '/me') };
     expect(atTenant(search, me).ok).toBe(true);
+    // `/me` would list what the token reaches, our manager's too.
+    const asks = (fields: string) =>
+      reason(atTenant(search, { ...me, url: `${me.url}&fields=${fields}` }));
+    expect(asks('id,name')).toBe('ok');
+    for (const fields of ['adaccounts', 'id%2Caccounts%7Bname%7D', 'businesses{id}', ''])
+      expect(asks(fields), fields).toBe('not_listed');
     for (const [from, to] of [
       ['/search', '/search/'],
       ['/search', '/me/'],
@@ -350,6 +373,27 @@ describe('a tenant’s door and calls of our manager', () => {
     }
   });
 
+  it('refuses to delete an account, and what lies in our Business Center', () => {
+    const close = find('linkedin', 'closeAccount');
+    for (const method of ['DELETE', 'PUT', 'PATCH'] as const)
+      expect(tenant(close, { method, body: undefined }), method).toBe('manager_call');
+    expect(tenant(close, { method: 'GET', headers: {}, body: undefined })).toBe('ok');
+    const balance = find('tiktok', 'readBalance');
+    const own = `advertiser_id=${balance.target}&bc_id=${balance.account}`;
+    for (const path of [
+      'advertiser/balance/get/',
+      'advertiser/balance/get',
+      'advertiser/Balance/get/',
+      'advertiser/b%61lance/get/',
+      'bc/asset/get/',
+      'bc/asset/get',
+      'bc/member/get/',
+    ]) {
+      const url = `https://business-api.tiktok.com/open_api/v1.3/${path}?${own}`;
+      expect(tenant(balance, { url }), path).toBe('manager_call');
+    }
+  });
+
   it('refuses a listing, also with the tenant’s own account written into it', () => {
     const member = { google: '', meta: 'account_id', microsoft: '', tiktok: 'advertiser_id' };
     for (const s of ALL.filter((x) => doorOf(x) === 'discovery')) {
@@ -375,39 +419,175 @@ describe('a tenant’s door and calls of our manager', () => {
 });
 
 describe('the door of discovery', () => {
-  const check = (s: Sample, change: Partial<WireRequest> = {}) =>
-    checkAccount({
-      door: 'discovery',
-      platform: s.platform,
-      request: { ...s.request, ...change },
-    }).ok;
-  const listings = ALL.filter((s) => doorOf(s) === 'discovery');
+  /** As the transport asks: the shape first, then this door. */
+  const at = (s: Pick<Sample, 'platform' | 'request'>, change: Partial<WireRequest> = {}) => {
+    const request = { ...s.request, ...change };
+    try {
+      checkRequest(s.platform, ADS_PLATFORMS[s.platform].hosts, request);
+    } catch {
+      return 'shape';
+    }
+    return reason(checkAccount({ door: 'discovery', platform: s.platform, request }));
+  };
+  const get = (platform: BuiltAdsPlatform, address: string) =>
+    at({
+      platform,
+      request: { method: 'GET', url: `https://${address}`, headers: {}, secrets: [] },
+    });
+  const NEEDED = ['listAccounts', 'listIdentities', 'getAccount'];
+  const needed = ALL.filter((s) => s.kind !== 'manager' && NEEDED.includes(s.operation));
+  /** TikTok's list for our Business Center (TADT Q41.909): a tenant's discovery has no manager. */
+  const ofOurs = (s: Sample) => s.request.url.includes('/advertiser/balance/get/');
 
-  it('takes its fixed list, by method and exact path', () => {
-    expect(listings).toHaveLength(8);
-    for (const s of listings) {
-      expect(check(s), label(s)).toBe(true);
+  it.each(PLATFORMS)('takes what discovery and connecting need at %s (TADS Q41.1120)', (p) => {
+    const mine = needed.filter((s) => s.platform === p);
+    const operations = new Set(mine.map((s) => s.operation));
+    // The wires of Google and Microsoft have no `listIdentities`.
+    expect([...operations].sort()).toEqual(
+      p === 'google' || p === 'microsoft' ? ['getAccount', 'listAccounts'] : [...NEEDED].sort(),
+    );
+    for (const s of mine) expect(at(s), label(s)).toBe(ofOurs(s) ? 'manager_call' : 'ok');
+    // Whatever account it names: no row exists to compare with.
+    const s = find(p, 'getAccount');
+    const other = (text: string) => text.replaceAll(s.account, foreignId(s.account));
+    const url = other(s.request.url);
+    const body = s.request.body === undefined ? {} : { body: other(String(s.request.body)) };
+    expect(at(s, { url, ...body })).toBe('ok');
+  });
+
+  it('takes no sample that changes something, and no POST beside its list', () => {
+    const reads = [
+      /\/v26\/customers\/\d+\/googleAds:search$/,
+      /\/CustomerManagement\/v13\/(User\/Query|Accounts\/Search|Account\/Query)$/,
+    ];
+    let refused = 0;
+    for (const s of ALL.filter((x) => x.request.method !== 'GET')) {
+      if (s.request.method === 'POST' && reads.some((path) => path.test(s.request.url))) continue;
+      refused += 1;
+      expect(at(s), label(s)).not.toBe('ok');
+    }
+    expect(refused).toBeGreaterThan(80);
+  });
+
+  it('takes no other method, no override and no POST with a query', () => {
+    for (const s of needed.filter((x) => !ofOurs(x))) {
       for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const)
         if (method !== s.request.method)
-          expect(check(s, { method }), `${method} ${label(s)}`).toBe(false);
-      const [path = '', query] = s.request.url.split('?');
-      const tail = query === undefined ? '' : `?${query}`;
-      for (const url of [
-        `${path}/${tail}`,
-        `${path}%2F${tail}`,
-        `${path}/x${tail}`,
-        `${path}/12345${tail}`,
-      ])
-        expect(check(s, { url }), url).toBe(false);
+          // A bare GET is a read of its own, wherever it goes.
+          for (const body of [s.request.body, undefined, '{}'])
+            if (method !== 'GET' || body !== undefined)
+              expect(at(s, { method, body }), `${method} ${label(s)}`).not.toBe('ok');
+      const { headers, url } = s.request;
+      for (const name of ['X-HTTP-Method-Override', 'x-http-method', 'X-Method-Override'])
+        for (const value of ['DELETE', 'POST', 'GET'])
+          expect(at(s, { headers: { ...headers, [name]: value } })).toBe('shape');
+      for (const value of ['DELETE', 'PARTIAL_UPDATE', 'BATCH_CREATE'])
+        expect(at(s, { headers: { ...headers, 'X-RestLi-Method': value } })).toBe('shape');
+      if (s.request.method === 'POST')
+        for (const tail of ['?', '?x=1', '/', '%2F', '%2Fx', '/x', ':mutate'])
+          expect(at(s, { url: `${url}${tail}` }), `${url}${tail}`).not.toBe('ok');
+      else expect(at(s, { body: '{}' }), label(s)).not.toBe('ok');
+    }
+    const meta = find('meta', 'getAccount');
+    for (const member of ['method=delete', 'METHOD=post', 'batch=%5B%5D', 'batch[0]=x'])
+      expect(at(meta, { url: `${meta.request.url}&${member}` }), member).toBe('shape');
+    const google = find('google', 'getAccount');
+    for (const path of ['googleAds:mutate', 'googleAds:searchStream', 'campaigns:mutate']) {
+      const url = google.request.url.replace('googleAds:search', path);
+      expect(at(google, { url }), path).toBe('not_listed');
     }
   });
 
-  it('takes nothing that names an account, an object or a user', () => {
-    expect(check(find('google', 'listAccounts', 'googleAds:search'))).toBe(false);
-    expect(check(find('microsoft', 'listAccounts', 'Accounts/Search'))).toBe(false);
-    expect(check(find('meta', 'getAccount'))).toBe(false);
-    const user = find('microsoft', 'listAccounts', 'User/Query');
-    expect(check(user, { body: '{"UserId":"3444444444"}' })).toBe(false);
+  it('takes no path of our manager but the five discovery needs itself', () => {
+    const passes = ALL.filter((s) => s.kind === 'manager' && at(s) === 'ok');
+    expect(passes.map((s) => `${s.platform} ${s.operation}`)).toEqual([
+      // All `googleAds:search` of a customer.
+      'google findAccounts',
+      'google closeAccount',
+      // The requests of `listAccounts` and `listIdentities`.
+      'linkedin findAccounts',
+      'linkedin identityState',
+    ]);
+    // The other two: `getAccount` has the path of `closeAccount`, `listAccounts` of `findAccounts`.
+    expect(at(find('linkedin', 'closeAccount'))).toBe('not_listed');
+    expect(at(find('microsoft', 'findAccounts'))).toBe('manager_call');
+    // With GET, and in every form a server may read the same way.
+    const graph = 'graph.facebook.com/v27.0';
+    const tiktok = 'business-api.tiktok.com/open_api/v1.3';
+    for (const [platform, address] of [
+      ['google', 'googleads.googleapis.com/v26/customers/2222222222:createCustomerClient'],
+      ['google', 'googleads.googleapis.com/v26/customers/2222222222/googleAds:search'],
+      ['meta', `${graph}/4222222222222222`],
+      ['meta', `${graph}/4222222222222222/?fields=client_pages`],
+      ['meta', `${graph}/%34222222222222222`],
+      ['meta', `${graph}/4222222222222222/owned_ad_accounts`],
+      ['meta', `${graph}/4222222222222222/owned_ad_accounts/`],
+      ['meta', `${graph}//4222222222222222//owned_ad_accounts`],
+      ['meta', `${graph}/4222222222222222/OWNED_ad_accounts`],
+      ['meta', `${graph}/4222222222222222/%6Fwned_ad_accounts`],
+      ['meta', `${graph}/4222222222222222/adaccount`],
+      ['meta', `${graph}/4222222222222222/client_pages`],
+      ['tiktok', `${tiktok}/advertiser/balance/get/?bc_id=7222222222222222222`],
+      ['tiktok', `${tiktok}/advertiser/balance/get?bc_id=7222222222222222222`],
+      ['tiktok', `${tiktok}/bc/transfer/`],
+      ['tiktok', `${tiktok}/bc/advertiser/create/`],
+      ['linkedin', 'api.linkedin.com/rest/AdAccounts?q=search'],
+      ['linkedin', 'api.linkedin.com/rest/adaccounts/511111111'],
+    ] as const)
+      expect(get(platform, address), address).toBe('manager_call');
+    // Another version or host would be a second way to the same calls.
+    for (const [platform, address] of [
+      ['meta', 'graph.facebook.com/4222222222222222/owned_ad_accounts'],
+      ['meta', 'graph.facebook.com/v26.0/4222222222222222/owned_ad_accounts'],
+      ['meta', `${graph}/?ids=4222222222222222`],
+      ['meta', `${graph}/owned_ad_accounts?IDS=4222222222222222`],
+      ['google', 'googleads.googleapis.com/v25/customers:listAccessibleCustomers'],
+      ['google', 'datamanager.googleapis.com/v1/x'],
+      ['tiktok', 'business-api.tiktok.com/open_api/v1.2/bc/get/'],
+      ['linkedin', 'api.linkedin.com/v2/adAccountsV2'],
+      ['linkedin', 'www.linkedin.com/dms-uploads/x'],
+      ['microsoft', 'fakereports0001.blob.core.windows.net/x.zip'],
+    ] as const)
+      expect(get(platform, address), address).toBe('not_listed');
+  });
+
+  it('takes Microsoft’s search of accounts by one user only', () => {
+    const s = find('microsoft', 'listAccounts', 'Accounts/Search');
+    const user = { Field: 'UserId', Operator: 'Equals', Value: '3444444444' };
+    const by = (root: unknown) => at(s, { body: JSON.stringify(root) });
+    expect(by({ Predicates: [user], PageInfo: { Index: 1, Size: 100 } })).toBe('ok');
+    for (const root of [
+      {},
+      [],
+      null,
+      { Predicates: [] },
+      { Predicates: null },
+      { Predicates: user },
+      { Predicates: [null] },
+      { Predicates: [{ ...user, Field: 'CustomerId' }] },
+      { Predicates: [{ ...user, Field: 'AccountName', Operator: 'Contains' }] },
+      { Predicates: [{ ...user, Operator: 'NotEquals' }] },
+      { Predicates: [{ ...user, Value: '' }] },
+      { Predicates: [{ ...user, Value: 'x' }] },
+      { Predicates: [{ ...user, field: 'CustomerId' }] },
+      { Predicates: [user, { ...user, Field: 'CustomerId' }] },
+      { Predicates: [user], predicates: [{ ...user, Field: 'CustomerId' }] },
+      { predicates: [user] },
+    ])
+      expect(by(root), JSON.stringify(root)).not.toBe('ok');
+    expect(at(s, { body: undefined })).toBe('manager_call');
+  });
+
+  it('gives nobody the token of a Page', () => {
+    for (const address of [
+      'me/accounts',
+      'me/accounts/?limit=100',
+      'me/accounts?fields=id,access_token',
+      'me/accounts?fields=id%2Caccess%5Ftoken',
+      'act_4111111111111111?fields=promote_pages%7Baccess_token%7D',
+      'oauth/access_token?grant_type=fb_exchange_token',
+    ])
+      expect(get('meta', `graph.facebook.com/v27.0/${address}`), address).toBe('not_listed');
   });
 });
 
@@ -445,10 +625,8 @@ describe('the door of our manager', () => {
       'linkedin identityState': none,
       'linkedin closeAccount': { ids: ['511111111'], needs: true },
     });
-    expect(open(find('microsoft', 'listAccounts', 'Accounts/Search'))).toEqual({
-      ids: ['3444444444'],
-      needs: false,
-    });
+    // By a user it is a tenant's own discovery.
+    expect(open(find('microsoft', 'listAccounts', 'Accounts/Search'))).toBe('other_object');
   });
 
   it('refuses another manager, another method and a second id', () => {
@@ -498,6 +676,12 @@ describe('what a request can hide', () => {
     for (const name of ['advertiser_ids[0]', 'ADVERTISER_ID', 'advertiser%5Fid', '%ZZ'])
       refused({ url: `${list.request.url}&${name}=${other}` }, list);
     refused({ url: `${list.request.url}&advertiser_id` }, list);
+  });
+
+  it('refuses a member that is written in brackets', () => {
+    const meta = find('meta', 'createCampaign');
+    for (const name of ['promoted_object[page_id]', 'promoted_object%5Bpage_id%5D', 'ids[]'])
+      refused({ url: `${meta.request.url}&${name}=4999999999999999` }, meta);
   });
 
   it('reads the conditions of a filter', () => {
