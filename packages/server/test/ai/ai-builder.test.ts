@@ -6,7 +6,7 @@
 import { inspect } from 'node:util';
 import type { ConfigObject } from '@erp/config';
 import { getDraft, getPublished } from '@erp/config/server';
-import type { UsageItem } from '@erp/db';
+import type { UsageItem, UsageNow } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -16,10 +16,12 @@ import {
   type ModelStepsInput,
   type ModelTurn,
   ModelUnavailableError,
+  runModelSteps,
   type StepPrompt,
   setMockFixtures,
 } from '../../src/adapters/model.ts';
 import { scrubError } from '../../src/adapters/scrub.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
 import {
@@ -119,6 +121,8 @@ let ws: Workspace;
 let noBuilder: Workspace;
 let off: Workspace;
 let capped: Workspace;
+/** Enforces a month quota of 500 AI tokens, and allows one AI request a day. */
+let metered: Workspace;
 /** The member of `ws` whose one role holds `config.edit.pages` alone. */
 let pagesOnly: Member;
 
@@ -186,6 +190,12 @@ beforeAll(async () => {
   await grant(noBuilder.tenantId, { 'ai.builder': true });
   await grant(off.tenantId, { 'ai.builder': false, ...KIND_FEATURES });
   await grant(capped.tenantId, { 'ai.builder': true, 'ai.chat': true }, { aiRequests: 2 });
+  metered = await crmWorkspace();
+  await grant(
+    metered.tenantId,
+    { 'ai.builder': true },
+    { 'limits.enforce': 1, 'ai.tokens_month': 500, aiRequests: 1 },
+  );
   pagesOnly = ws.mover;
   await setUserRoles(
     ws.db,
@@ -357,6 +367,43 @@ describe('aiBuilder.propose', () => {
     expect(asking.status).toBe(422);
     expect(asking.data.data?.issues).toEqual([{ path: 'aiRequests', code: 'daily_limit' }]);
     expect(usage.filter((u) => u.metric.startsWith('ai_'))).toEqual([]);
+  });
+
+  it('answers 402 once the month’s AI tokens reached the quota, with nothing charged or asked of the model, and 200 below it', async () => {
+    setMockFixtures([proposing('month quota', [pageAdd('quota_page')])]);
+    const day = new Date().toISOString().slice(0, 10);
+    /** A fresh usage cache in which the workspace used `tokens` AI tokens this month. */
+    const tokensUsed = (tokens: number) => {
+      const rows: UsageNow[] = [
+        { metric: 'ai_tokens', latest: tokens, latestDay: day, monthSum: tokens },
+      ];
+      return setQuotaUsage(
+        quotaUsageCache({ read: async (id) => (id === metered.tenantId ? rows : []) }),
+      );
+    };
+    const asked = vi.mocked(runModelSteps);
+    asked.mockClear();
+    const was = tokensUsed(900);
+    try {
+      for (const used of [900, 500]) {
+        tokensUsed(used);
+        const refused = await propose(metered.members.admin, 'month quota: a page', {}, metered);
+        expect(refused.status, JSON.stringify(refused.data)).toBe(402);
+        expect(refused.data.code).toBe('QUOTA_EXCEEDED');
+        expect(refused.data.data).toEqual({ key: 'ai.tokens_month', used, limit: 500 });
+      }
+      expect(asked).not.toHaveBeenCalled();
+      expect(usage.filter((u) => u.metric.startsWith('ai_'))).toEqual([]);
+
+      // The one request of the day is still there: the refusals took nothing from the allowance.
+      tokensUsed(499);
+      const below = await propose(metered.members.admin, 'month quota: a page', {}, metered);
+      expect(below.status, JSON.stringify(below.data)).toBe(200);
+      expect(asked).toHaveBeenCalled();
+      expect(metric(metered, 'ai_requests')).toBe(1);
+    } finally {
+      setQuotaUsage(was);
+    }
   });
 
   it('answers AI_DECLINED with the model when the model declines, and counts the request', async () => {

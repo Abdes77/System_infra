@@ -7062,6 +7062,10 @@ block settings with its registry.
 
 **Metering.** A tenant call counts against the daily limit `ai.ask` uses (`countDaily`,
 `limits.aiRequests`), adds one `ai_requests` and each step's tokens as `ai_tokens.builder.propose`.
+It also carries `meta.quota` `ai.tokens_month`, as `ai.ask` does: once the tenant's AI tokens of the
+month reached that quota, the request path answers `402 QUOTA_EXCEEDED` before the handler runs, so
+the model is not asked and no AI usage is counted. In `observe` the call goes on and
+`over.ai.tokens_month` is counted beside its usage.
 A staff call is not metered per tenant: at most 200 a day per staff member (`countDailyKey`), and a
 call that reached the model writes one staff audit row with its tokens and model, the description
 `[redacted]`.
@@ -7204,6 +7208,7 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `QUOTA_SITES` of `packages/api-contract/src/quota.ts` lists them (`records.create`,
   `records.importStart`, `files.uploadStart`, `ai.ask`); the check `quota-sites`
   (`tools/checks/quota-sites.mjs`) fails when a listed procedure lacks its meta.
+  Track T13E added `aiBuilder.propose` to the list, under `ai.tokens_month` beside `ai.ask`.
 - **`limits.measure`.** The job `packages/server/src/jobs/limits-measure.ts` (queue `bulk`, feature
   `core`) runs every 900 s per tenant; for a tenant with a value for `records.count` or
   `storage.bytes` (its limits with the billing state applied, `tenantAllowance`, so a trial offer's

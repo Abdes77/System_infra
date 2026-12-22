@@ -33,12 +33,14 @@ export const aiBuilder = {
    * `builder` the answer is `VALIDATION` `feature_off`; a focus none of whose kinds the caller
    * may change is `VALIDATION` at `focus` (`not_allowed`); a `pageId` that is no live page of the
    * draft is `VALIDATION` at `pageId` (`not_found`). Counted like `ai.ask`, against the same
-   * daily limit (`daily_limit`).
+   * daily limit (`daily_limit`). A tenant whose AI tokens of the month reached its quota
+   * `ai.tokens_month` gets `QUOTA_EXCEEDED` (when limits are enforced).
    */
   propose: procedure({
     feature: 'ai.builder',
     scope: 'tenant',
     effect: 'spend',
+    quota: 'ai.tokens_month',
     grant: ['config.edit.pages', 'config.edit.data', 'config.edit.workflows'],
   })
     .input(

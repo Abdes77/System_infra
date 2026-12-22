@@ -656,9 +656,11 @@ a draft (a name, a label, a page text) that another person's run will read; a st
   proposal are untrusted text and must be shown as plain text.
 - **The staff path reads no tenant data.** `templates.aiPropose` needs `templates.write` and reads
   the platform's template tables only; no tenant connection is opened.
-- **Cost and records.** A tenant's calls count against its daily AI limit; a staff member has at
-  most 200 a day. The staff audit row holds tokens and model, not the description. A failed run is
-  reported by kind, status and stack frames only, because a provider's error may quote the prompt.
+- **Cost and records.** A tenant's calls count against its daily AI limit and are refused with
+  `QUOTA_EXCEEDED`, before the model is asked, once its AI tokens of the month reached the quota
+  `ai.tokens_month` (when limits are enforced); a staff member has at most 200 a day.
+  The staff audit row holds tokens and model, not the description. A failed run is reported by
+  kind, status and stack frames only, because a provider's error may quote the prompt.
 
 Residual: how a live model behaves is not measured yet. The evaluation runs on scripted answers of
 the stand-in, which prove the checks around the model, until the live run (`docs/HUMAN_TODO.md`).
