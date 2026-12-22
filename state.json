@@ -364,14 +364,6 @@
    "chain": "owner",
    "deploy": "nothing",
    "at": "2026-12-22T20:27:23.753Z"
-  },
-  {
-   "pr": 115,
-   "what": "rules: the board inside each chain's check-in; the owner speaks in one conversation (documents only)",
-   "branch": "claude/adoring-mendel-vby2j0",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-22T15:43:01.977Z"
   }
  ],
  "laneHeadSince": "2026-12-22T21:10:59.780Z",
