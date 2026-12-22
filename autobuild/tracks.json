@@ -951,9 +951,9 @@
         "T05"
       ],
       "steps_estimate": 6,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t12f",
-      "session": null,
+      "session": "session_01LiNex4CBYqzKxFbhehpED6",
       "pr": null,
       "priority": 4,
       "order_before_9dec": 2,
@@ -1099,14 +1099,15 @@
         "T08C"
       ],
       "steps_estimate": 9,
-      "state": "running",
+      "state": "merged",
       "branch": "claude/final-build-t13e",
       "session": "session_01LiNewzhKu1ueYmS9iZzi6F",
       "pr": null,
       "priority": 4,
       "order_before_9dec": 2,
       "prev_state": "prepared",
-      "owner": "chain-b"
+      "owner": "chain-b",
+      "merged_as": "aa4710f4"
     },
     {
       "id": "T13F",

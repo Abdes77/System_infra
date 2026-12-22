@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 08:42: T13E merged (PR #109, aa4710f4). It was green in CI at 8bbb7a40; chain B merged main #110 (independent oauth test and docs) and merged on that result. T12F started in the free place (session_01LiNex4CBYqzKxFbhehpED6; 3 Fable lines in its spec, priority 4, ahead of T20C). Finding left for the owner: the workflow ai step (T13F) does not check ai.tokens_month.
+
 - 2026-12-22 06:25: PR #107 merged (ce9e5f39). The preview role-widening hole is closed on main: a preview reads, writes and exports with the published roles; draft-only fields are drawn read-only and empty. CI green, verify after one KINB9 re-run. T12D replaces T12DS06a with this design at its next merge of main.
 
 - 2026-12-22 05:55: PR #107 merged main 453109cf (T14E, chain C, which touches permission tests and config), new head 105bfba9. e2e green; verify failed only at KINB9 (inbox AI KPI p95, outside, flaky on main too); re-run once. If it fails a second time, #107 merges anyway, because the failure is outside the track and the PR closes a security hole. KINB9 then goes to FINDINGS for its owner.
