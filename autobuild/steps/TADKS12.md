@@ -45,6 +45,11 @@ the same input. No person approves changes in this product, so this function is 
 - Rule 4 compares with the **lowest** budget the item may have now (a cut in flight counts); an unknown budget is
   no matter of rule 4 but `unknown_budget`. The review of TADKS09B found both open; add a fixed case for the
   first, worked out by hand.
+- Broken money limits (reports of TADKS11 and its review; nothing earlier checks them): a `total.limitMinor` or
+  `funds.receivedMinor` that is no safe integer from 0 up, or `approved` data that cannot be read, refuses every
+  raising change; a total that is null because the sum is too large (`isTooLarge`) refuses too, although no
+  rate is missing. Take the refusal the spec and design 14.5 give for "not computable"; invent no new code. A
+  pause always passes. Each gets a fixed case, worked out by hand first.
 - Each allowed change counts from then on both as applied and as not applied, the higher per range.
 
 ## Done when

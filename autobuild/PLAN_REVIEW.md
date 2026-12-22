@@ -79,6 +79,12 @@ Two MUST findings, both applied: `capabilities` also reads the review report of 
 replacement step); the import rule of TADKS01 names what `src/simulate` may import, `./world.ts` and
 types from `../index.ts` included. The other MUST findings of round 1 were confirmed as solved.
 
+## Between TADKS11 and TADKS12 (track session)
+
+The build and the review of TADKS11 found that nothing checks `total.limitMinor` and `funds.receivedMinor`,
+and that a sum that is too large leaves the total null without naming a rate. Both briefs of the callers
+(TADKS12, TADKS13) now say: refuse a raise, count as over, one fixed case each. Stricter only.
+
 ## For the orchestrator
 
 **Before `init`.** `git rev-parse --is-shallow-repository` says `false`; a full verify on the base has ended

@@ -34,6 +34,9 @@ that even a platform that keeps only its day rule cannot pass a limit between tw
   currency count as over; a paused item with only a lifetime budget still counts what is left.
 - Known and what could come are converted and rounded up **each by itself**, then added: never lower than the
   sum converted once. The review of TADKS09B left it open; add a fixed case for it, worked out by hand.
+- Broken money limits (reports of TADKS11 and its review; nothing earlier checks them): a `total.limitMinor` or
+  `funds.receivedMinor` that is no safe integer from 0 up counts as over, and so does a sum that is too large
+  (`isTooLarge`). Each gets a fixed case, worked out by hand first.
 - `B(d)`, the reading of malformed data, the totals and `tooOld` come from the earlier steps, not from a
   second formula. The three tests are always computed for every account before a verdict is given,
   because `total` and `funds` give it to others.
