@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "e3c25f0e0c612ddfdf4f8d1ce7f6a6dcc4486608",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-22T17:24:36Z"
   },
   "steps": {
@@ -181,7 +181,8 @@
     "TADYS16",
     "TADYS17"
   ],
-  "watchdog": "trig_01EkqCKTdoYLQGXEfzZA89Pt",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T00:47:01Z",
-  "reason": "owner pause of 22 December 2026"
+  "reason": "owner pause of 22 December 2026",
+  "taken_over_at": "2026-12-22T19:00:53Z"
 }
