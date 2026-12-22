@@ -259,7 +259,7 @@ type SqlRunner = Pick<TenantReadTx, 'query' | 'tenantId'>;
  * The tenant's entity lock: every change here takes it before it reads anything, so the limit
  * count, the free code and the one default are judged on what the previous change committed.
  */
-async function lockEntities(tx: SqlRunner): Promise<void> {
+export async function lockEntities(tx: SqlRunner): Promise<void> {
   await tx.query(
     `select pg_advisory_xact_lock(hashtextextended('tenant.legal_entities:' || $1, 0))`,
     [tx.tenantId],
@@ -277,7 +277,7 @@ async function idOf(tx: SqlRunner, id: string): Promise<string> {
 }
 
 /** The row of `id` locked for this transaction, read through the entity helpers' shape. */
-async function lockedEntity(tx: SqlRunner, id: string): Promise<LegalEntity> {
+export async function lockedEntity(tx: SqlRunner, id: string): Promise<LegalEntity> {
   await idOf(tx, id);
   const entity = await entityIn(tx, id);
   if (!entity) throw new MoneyEntityNotFound();
@@ -285,7 +285,7 @@ async function lockedEntity(tx: SqlRunner, id: string): Promise<LegalEntity> {
 }
 
 /** One entity read in the caller's transaction (the helpers read in their own). */
-async function entityIn(tx: SqlRunner, id: string): Promise<LegalEntity | null> {
+export async function entityIn(tx: SqlRunner, id: string): Promise<LegalEntity | null> {
   const rows = await tx.query<{ entity: LegalEntity }>(
     `select json_build_object(
         'id', id::text, 'code', code, 'name', name, 'legalName', legal_name, 'country', country,
