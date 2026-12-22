@@ -240,8 +240,8 @@ export const getObject: WireOperations['getObject'] = {
   }),
 };
 
-/** Without a marker every landing address would match. */
-function needed(marker: string): string {
+/** An empty marker is a mistake: every landing address would match it, and no name. */
+export function needed(marker: string): string {
   if (marker === '') throw new TypeError('The marker is empty');
   return marker;
 }

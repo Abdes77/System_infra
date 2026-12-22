@@ -163,6 +163,36 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     confirmed: true,
     note: 'At most 300 results: that many of the greatest length fit in the body the gate sends (measured by test/max-results.test.ts); LinkedIn itself takes 5,000. LinkedIn has no field for consent: the wire sends what it is given, so TADC decides first. E-mail address and phone number leave as SHA-256 only, and one without the right form is left out; key, click id and lead id leave as they are, so never build a key from an address or a number. A value in another currency than that of the account is left out, because the input does not give its digits; the result is sent without it. LinkedIn refuses the whole batch for one bad entry: that one is class invalid, each other one class conflict with the code batch_rejected, and can be sent again without it. When the wire refuses every result, elements is empty: do not send it, and give parse an empty 200 to read the reasons. Only a 201 counts as arrived; the page shows no body for it, and none is read. At most 600 requests a minute.',
   },
+  'manager.createAccount': {
+    page: ACCOUNTS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: the status of the answer (201); the page names it only for each entry of a batch. LinkedIn has no field for timeZone, country, advertiser (legalName, websiteUrl, trade, street, city, region, postalCode, phone) and billingId: they are not sent, so a payment method has to be added at LinkedIn by hand. The page of identityId is sent as reference. One of 31 currencies, another throws. An account in BRL is billed in USD. The member who signed in owns the account. With development access LinkedIn lets an app create only its one test account, which this wire never asks for. After an unknown outcome look with findAccounts first: LinkedIn has no key against a second account.',
+  },
+  'manager.findAccounts': {
+    page: ACCOUNTS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'The request of listAccounts; the marker is compared here, so a page may be empty and still have a nextCursor: read to the end before "not there". The search by name is not used, because the page does not say how it matches. Only active and closed (CANCELED) accounts come: one that closeAccount has sent to PENDING_DELETION does not.',
+  },
+  'manager.requestIdentity': {
+    page: PAGE_ROLES,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'Asks for the role DIRECT_SPONSORED_CONTENT_POSTER, only for the member who signed in; an administrator of the page then decides at LinkedIn, and identityState tells. This page answers 401 "Malformed requests" for wrong fields too: it stays class auth, so it need not mean that the token is bad. What a second request does is not described: read identityState first.',
+  },
+  'manager.identityState': {
+    page: PAGE_ROLES,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: count 500; the page names no greatest count, and LinkedIn may give fewer rows. When the page is not in an answer that has more rows behind it, the result is class unknown, code truncated, never none. Only the role DIRECT_SPONSORED_CONTENT_POSTER is read: an administrator of the page without it is none, although listIdentities shows the page. REJECTED, REVOKED and every new word are none. Both forms of the organization URN are read.',
+  },
+  'manager.closeAccount': {
+    page: ACCOUNTS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'Only the billing admin of the account may do it. The account is that of the input. PENDING_DELETION starts the deletion and does not finish it. A draft account needs DELETE, which this wire does not send; ours are created active.',
+  },
   leadHook: {
     page: WEBHOOKS,
     read: '2026-12-22',

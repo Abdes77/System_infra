@@ -5861,3 +5861,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADLS12: a time that is no instant in UTC, and a value that is no whole number of minor units from zero up, throw in `build`: they break the contract, and the brief names no code for them.
 - TADLS12: an address with nothing before or after its `@` is left out too: its hash could match nobody and would hide `no_identifier`.
 - TADLS12: `listConversions` asks the gate for answers of up to 8,388,608 bytes: LinkedIn describes no paging for the rules, so an account over the default of 1,048,576 would fail on every try.
+- TADLS13: `manager.identityState` is class `unknown`, not `none`, also when the row of the page has no state at all: only a word LinkedIn gave is read as `none`.
+- TADLS13: `manager.findAccounts` with an empty marker throws, as `findByMarker` does. `null` is the way to ask for every account.
+- TADLS13: `manager.identityState` does not compare the member in a row with the member of the context: LinkedIn's finder gives the page roles of the member who is signed in, and `listIdentities` does not compare them either. One sample of the page shows other members in such an answer, so the live check should look at it.
