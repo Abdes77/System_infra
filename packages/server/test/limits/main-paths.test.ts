@@ -428,6 +428,15 @@ describe('a real key on /api/v1 under the tenant limits', () => {
       await held.done;
 
       expect(report).not.toHaveBeenCalled();
+      // Of the three only the last was a call of an accepted key; a full cap is not an error of it.
+      const uses = await withConn('admin', 'platform', (c) =>
+        c.query(
+          `select sum(calls)::int as calls, sum(errors)::int as errors
+             from platform.api_key_hours where tenant_id = $1::uuid and key_id = $2::uuid`,
+          [ws.tenantId, key.id],
+        ),
+      );
+      expect(uses).toEqual([{ calls: 1, errors: 0 }]);
       expect((await call({})).status).toBe(200);
     },
     CASE_MS,
