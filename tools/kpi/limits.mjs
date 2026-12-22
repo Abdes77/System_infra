@@ -13,7 +13,9 @@
 //     - KL3 cost: `me.get` 2,000 times with the memory rate store and 2,000 times with a
 //       pass-through store, interleaved; the p95 difference plus the p95 of each part the
 //       pass-through arm still runs (`chargeRate` and the headers, the database place, the quota
-//       pre-check), each timed alone 2,000 times. Target: at most 1 ms.
+//       pre-check), each timed alone 2,000 times. Then the same for `portal.me` of a portal user
+//       on the portal API (no quota pre-check: no portal procedure has a quota). The reading is
+//       the larger of the two paths. Target: at most 1 ms.
 //     - KL2 accuracy (`enforce`): 1,200 `me.get` of one user, one every 50 ms, against `rate.user`
 //       600. Target: 594 to 606 answered 200, every other answer a 429 with `Retry-After`.
 //     - KL1 neighbour (`enforce`): tenant B's `records.list` (50 rows) p95 over 300 calls alone,
@@ -61,7 +63,7 @@ export const KL4_START_MAX_MS = 2000;
 export const TARGETS = {
   KL1: "tenant B's records.list p95 while tenant A runs 64 requests at once and an import of 5,000 rows <= 1.5 x B alone (enforce)",
   KL2: '1,200 requests of one user evenly over one minute against rate.user 600: 594 to 606 accepted, every refusal with Retry-After',
-  KL3: 'the limit code adds <= 1 ms at p95 to a request',
+  KL3: 'the limit code adds <= 1 ms at p95 to a member or a portal request',
   KL4: '5,000 rows with the worker killed 5 times: every row number exactly once, importStatus.created 5,000, importStart <= 2 s',
   KL5: 'the loads of KL1 and KL2 in observe: 0 refusals, over.rate.* (and over.db.concurrent when places were short) counted',
 };
@@ -151,27 +153,44 @@ export function kl2Reading(r) {
 }
 
 /**
- * KL3. The value is the p95 difference of the two arms (at least 0: a negative difference is
- * noise and lowers nothing) plus the p95 of each part the pass-through arm still runs.
+ * One path of KL3 (`what` is its procedure). The value is the p95 difference of the two arms (at
+ * least 0: a negative difference is noise and lowers nothing) plus the p95 of each part the
+ * pass-through arm still runs. `quota` is absent on the portal, whose procedures have none.
  */
-export function kl3Reading(r) {
+function kl3Path(what, r, { quota }) {
   if (r.calls < KL3_MIN_CALLS || r.partCalls < KL3_MIN_CALLS) {
     throw new Error(
-      `KL3 made ${Math.min(r.calls, r.partCalls)} calls, fewer than ${KL3_MIN_CALLS}`,
+      `KL3 (${what}) made ${Math.min(r.calls, r.partCalls)} calls, fewer than ${KL3_MIN_CALLS}`,
     );
   }
   const notOk = Object.values(r.notOk ?? {}).reduce((s, n) => s + n, 0);
-  if (notOk > 0) throw new Error(`KL3: ${notOk} calls did not answer 200`);
+  if (notOk > 0) throw new Error(`KL3 (${what}): ${notOk} calls did not answer 200`);
   const diff = r.onP95 - r.offP95;
-  const parts = r.parts.charge + r.parts.place + r.parts.quota;
+  const parts = r.parts.charge + r.parts.place + (quota ? r.parts.quota : 0);
   const value = fine(Math.max(0, diff) + parts);
   const detail =
-    `me.get p95 ${fine(r.onP95)} ms with the limiter, ${fine(r.offP95)} ms with a pass-through ` +
-    `store (difference ${fine(diff)} ms; p50 ${fine(r.onP50)} / ${fine(r.offP50)}), ${r.calls} ` +
+    `${what} ${value} ms: p95 ${fine(r.onP95)} ms with the limiter, ${fine(r.offP95)} ms with ` +
+    `a pass-through store (difference ${fine(diff)} ms; p50 ${fine(r.onP50)} / ${fine(r.offP50)}), ${r.calls} ` +
     `interleaved calls each; parts timed alone (p95 of ${r.partCalls} each): chargeRate and ` +
-    `headers ${fine(r.parts.charge)} ms, database place ${fine(r.parts.place)} ms, quota ` +
-    `pre-check ${fine(r.parts.quota)} ms`;
-  return { value, pass: value <= KL3_MAX_MS, detail };
+    `headers ${fine(r.parts.charge)} ms, database place ${fine(r.parts.place)} ms` +
+    `${quota ? `, quota pre-check ${fine(r.parts.quota)} ms` : ''}`;
+  return { value, detail };
+}
+
+/**
+ * KL3. The reading is the larger of the member path (`me.get`) and the portal path (`portal.me`,
+ * `r.portal`); a run without the portal path throws.
+ */
+export function kl3Reading(r) {
+  const member = kl3Path('me.get', r, { quota: true });
+  if (!r.portal) throw new Error('KL3 has no portal part');
+  const portal = kl3Path('portal.me', r.portal, { quota: false });
+  const value = Math.max(member.value, portal.value);
+  return {
+    value,
+    pass: value <= KL3_MAX_MS,
+    detail: `${member.detail}; ${portal.detail}`,
+  };
 }
 
 /** KL4. Throws when fewer than five kills counted. */

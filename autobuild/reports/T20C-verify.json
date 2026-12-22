@@ -1,0 +1,30 @@
+[
+  {
+    "run": 1,
+    "step": "T20CS01",
+    "at": "2026-12-22T15:12:25.030Z",
+    "pid": 27125,
+    "seconds": 1663,
+    "exit": 1,
+    "testFiles": 1495,
+    "passed": 55611,
+    "failed": [
+      "packages/server/test/connectors/call.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "8a7218e2f1f163a16c6a4c33c1c72c92c4fa1fe191e260f02732d13bb2ca7117"
+  },
+  {
+    "run": 2,
+    "step": "T20CS01",
+    "at": "2026-12-22T15:40:29.199Z",
+    "pid": 20942,
+    "seconds": 1638,
+    "exit": 0,
+    "testFiles": 1495,
+    "passed": 55612,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "8a7218e2f1f163a16c6a4c33c1c72c92c4fa1fe191e260f02732d13bb2ca7117"
+  }
+]
