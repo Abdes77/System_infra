@@ -3,9 +3,39 @@
   "status": "running",
   "started_at": "2026-12-22T03:04:13Z",
   "runner": "01Mqro97ViAArSpaZ2HRMQeo",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPDWS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c0f4958ecc269756931b40b295d7bcae8b83ffd0",
+    "issued": false,
+    "issued_at": "2026-12-22T03:04:17Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TIMPDWS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPDWS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPDWS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPDWS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPDWS05": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPDWS01",
     "TIMPDWS02",
