@@ -141,6 +141,26 @@
     "TADWS14": {
       "status": "todo",
       "attempts": 0
+    },
+    "TADWS09e1": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:50:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TADWS09e2": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09e3": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09f": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
