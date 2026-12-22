@@ -3,6 +3,7 @@
 import { readEmail } from './email.ts';
 import { readHtml } from './html.ts';
 import { kindOf } from './kind.ts';
+import { readPdf } from './pdf/read-pdf.ts';
 import type { Emit, Outcome } from './process/entry.ts';
 import type { ReadTaskInput } from './process/protocol.ts';
 import type { Reader } from './reader.ts';
@@ -17,6 +18,7 @@ const READERS: Partial<Record<DocFormat, Reader>> = {
   html: readHtml,
   eml: readEmail,
   docx: readWord,
+  pdf: readPdf,
 };
 
 export async function readHere(input: ReadTaskInput, emit: Emit): Promise<Outcome> {
