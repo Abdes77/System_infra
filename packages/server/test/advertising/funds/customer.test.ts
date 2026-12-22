@@ -107,7 +107,12 @@ describe('customer: which card', () => {
 
   it('a subscription that has ended, or whose row names another tenant, gives no card', async () => {
     const tenant = await rig.tenant({ card: 'subscription' });
-    const other = await rig.tenant({ card: 'none' });
+    const other = await rig.tenant({ card: 'subscription' });
+    expect(await cardFor(other)).toBe(other.card);
+    // Its own subscription pays nothing of another customer.
+    expect(await cardOf(tenant.customer, other.tenantId, rig.deps())).toBeNull();
+    // Also with that customer on its organization: the subscription's row names the first tenant.
+    await setCustomer(other.tenantId, tenant.customer);
     expect(await cardOf(tenant.customer, other.tenantId, rig.deps())).toBeNull();
     const [sub] = (await rig.stripe.subscriptions.list({ customer: tenant.customer })).data;
     await rig.stripe.subscriptions.cancel(sub?.id as string);
