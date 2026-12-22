@@ -95,6 +95,7 @@ table of KPI KAD14.
 
 ## From earlier reviews
 
+- Low, from TADGS12a: `WIRE_NOTES` says that a page of 10,000 very long search terms may pass 8 MiB and then fails visibly (ask for fewer days). `idOfCampaign` stands in `src/figures.ts` and again privately in `src/objects/rows.ts`: keep one.
 - `WIRE_NOTES` takes in the lines that the step reports ask for (search `autobuild/reports/TADGS*.md` for `WIRE_NOTES`).
 - Google says a Data Manager 409 `ABORTED` may be tried again, but correction C9 makes it `conflict`: `WIRE_NOTES` says so.
 
