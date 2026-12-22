@@ -266,7 +266,8 @@ function importChange<T>(
 /**
  * Ends the import `failed` with `errors` added (at most `IMPORT_MAX_ERRORS` kept) and `failed`
  * raised by `failedRows`, and deletes its chunks, in one `ctx.commit` (which records the event
- * done). Nothing is written when the import is no longer active or no longer at `nextRow`.
+ * done). The first of `errors` is why it ended: it is kept also when the rows before filled the
+ * list, in the place of the last of theirs. Nothing is written when the import is no longer active or no longer at `nextRow`.
  */
 async function endFailed(
   ctx: JobContext,
@@ -274,7 +275,8 @@ async function endFailed(
   errors: ImportError[],
   failedRows: number,
 ): Promise<void> {
-  const kept = [...errorsOf(row.errors), ...errors].slice(0, IMPORT_MAX_ERRORS);
+  const before = errorsOf(row.errors).slice(0, IMPORT_MAX_ERRORS - 1);
+  const kept = [...before, ...errors].slice(0, IMPORT_MAX_ERRORS);
   await ctx.commit(
     importChange(
       ctx,

@@ -38,7 +38,12 @@ import {
 } from '../../src/jobs/records-import.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { csvLine } from '../../src/procedures/csv.ts';
-import { matchFieldOf, policyOf, readHeader } from '../../src/procedures/csv-import.ts';
+import {
+  IMPORT_MAX_ERRORS,
+  matchFieldOf,
+  policyOf,
+  readHeader,
+} from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
 
@@ -800,6 +805,25 @@ describe('the match tells nothing of what the importer cannot see', () => {
     });
     expect(await things(F.loose, 'late-change')).toEqual([]);
     expect(await things(F.code, 'late-change')).toEqual([]);
+  });
+
+  it('F6-07 why the import ended is told also when the rows before filled the list of errors', async () => {
+    await roleOf(mover, R.full);
+    const id = await start(mover, {
+      header: ['x_code', 'x_loose'],
+      body: Array.from({ length: IMPORT_MAX_ERRORS + 2 }, () => ['', 'nameless-crowd']),
+    });
+    const opts = { batchRows: IMPORT_MAX_ERRORS + 1 };
+    expect(await runImport(contextOf(id), opts)).toEqual({ again: { afterSeconds: 0 } });
+    expect((await stateOf(id)).errors).toHaveLength(IMPORT_MAX_ERRORS);
+    await roleOf(mover, R.readonly);
+    await runImport(contextOf(id), opts);
+    const state = await stateOf(id);
+    expect(state).toMatchObject({ status: 'failed', failed: IMPORT_MAX_ERRORS + 2, chunks: 0 });
+    expect(state.errors).toHaveLength(IMPORT_MAX_ERRORS);
+    expect(state.errors.at(-1)).toEqual({ row: 1, field: null, message: 'match_unusable' });
+    // The queued event finds the import finished.
+    expect(await runAll()).toEqual(['done']);
   });
 });
 
