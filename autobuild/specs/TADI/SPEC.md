@@ -484,8 +484,10 @@ one, or a time in which only staff vouched for the Page. A gap begins a new `sig
   scope keeps `chain_from` and `chain_until`; its answers never need the port. When a managed
   account of the tenant is on the same Page, a time also counts as proved when TADM's chain covers
   it, so that a change of the reading account drops nothing the other had not read yet. When the
-  Page is refused while the sign-in works, `listIdentities` is read; missing in two complete lists
-  60 minutes apart (`missing_since`): `giveUpPage`.
+  Page is refused while the sign-in works, `listIdentities` is read for every working connection
+  of the tenant on that platform (a tenant can have several sign-ins); only when each of them gave
+  a complete list and none had the Page, twice, 60 minutes apart (`missing_since`): `giveUpPage`.
+  One person who lost the right does not give the Page up while another sign-in still proves it.
 - **A managed account needs TADM:** our manager's access can outlive the tenant's, so an answer
   proves nothing. **Without a registered port the answer is "no":** nothing is read from the Page,
   the leads stay at the platform. A proof counts as newer only when its `until` is not before the
