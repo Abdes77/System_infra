@@ -147,7 +147,12 @@ async function asMigrator<T>(
 const onPlatform = <T>(sql: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query<T & Record<string, unknown>>(sql, params));
 
-/** Every row of every tenant table of a tenant, as text, table by table. */
+/**
+ * Every row of every tenant table of a tenant, as text, table by table, in the order of that text:
+ * without an order the database answers in the order of the plan it picks, and the plan of a table
+ * changes while other files fill it, so two reads of the same rows would differ (`fingerprint` of
+ * `./world.ts` orders them too).
+ */
 async function rowsOf(tenantId: string, label: string): Promise<{ where: string; text: string }[]> {
   return asMigrator(tenantId, async (q) => {
     const tables = await q(
@@ -157,13 +162,13 @@ async function rowsOf(tenantId: string, label: string): Promise<{ where: string;
     const out: { where: string; text: string }[] = [];
     for (const { name } of tables) {
       const rows = await q(
-        `select x::text as t from tenant."${String(name)}" x where x.tenant_id = $1::uuid`,
+        `select x::text as t from tenant."${String(name)}" x where x.tenant_id = $1::uuid order by 1`,
         [tenantId],
       );
       out.push({ where: `${label} tenant.${String(name)}`, text: rows.map((r) => r.t).join('\n') });
     }
     const failures = await q(
-      `select x::text as t from jobs.failures x where x.tenant_id = $1::uuid`,
+      `select x::text as t from jobs.failures x where x.tenant_id = $1::uuid order by 1`,
       [tenantId],
     );
     out.push({ where: `${label} jobs.failures`, text: failures.map((r) => r.t).join('\n') });
