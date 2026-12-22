@@ -48,12 +48,13 @@ export const SSO_CONFIRM_PATH = `${SSO_PATH}/confirm`;
 /**
  * The tenant whose own address the request came on, or null. The hostname alone must name it: the
  * platform address, a host that answers for a tenant only as a preview (outside production) and the
- * staff workspace's address are no address an identity provider sends a person back to.
+ * staff workspace's address are no address an identity provider sends a person back to. Read now: the
+ * host stage may still keep (`HOST_CACHE_MS`) a workspace that was closed a moment ago.
  */
 export async function ownTenant(host: HostInfo): Promise<TenantInfo | null> {
   if (!host.tenant) return null;
   const own = await resolveWorkspace(host.hostname);
-  return own?.tenantId === host.tenant.id ? host.tenant : null;
+  return own?.tenantId === host.tenant.id && own.status === 'active' ? host.tenant : null;
 }
 
 type Ctx = Context<AppEnv>;

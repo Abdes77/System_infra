@@ -18,8 +18,9 @@
 //    offers it; the limits from `limitsFor`.
 //
 // `databaseHooks.session.create.after` reads the policy's `version` again and deletes the session
-// when it changed since the before hook read it (the race with a policy change), or when company
-// sign-on is required of the person by now (a domain verified, a connection switched on meanwhile).
+// when it changed since the before hook read it (the race with a policy change), when company
+// sign-on is required of the person by now (a domain verified, a connection switched on meanwhile),
+// or when that read fails.
 //
 // The second factor (design 2.10, T05S08a): after a challenge the methods are the first factor of
 // the step cookie (./signin-step.ts, checked to be this person's) plus `totp` or `backup-code`; a
@@ -58,6 +59,7 @@ import { SSO_METHOD } from '../sso/connections.ts';
 import {
   limitsFor,
   mustUseSso,
+  type PolicyOf,
   type PolicyUser,
   policyOf,
   survivesMethodCut,
@@ -402,7 +404,16 @@ export function sessionCreateHooks(
     const entry = seen.get(token);
     if (!entry) return;
     seen.delete(token);
-    const { policy, version } = await policyOf(entry.tenantId, deps);
+    let current: PolicyOf;
+    try {
+      current = await policyOf(entry.tenantId, deps);
+    } catch (error) {
+      // The row exists, and this look at the policy failed (`TenantBusyError` of the cap on database
+      // work, say): whoever signs in is told so and gets no cookie, so no session stays behind.
+      await (await adapter(ctx)).deleteSession(token);
+      throw error;
+    }
+    const { policy, version } = current;
     const bound = entry.withoutSso !== null && mustUseSso(policy, entry.withoutSso);
     if (version === entry.version && !bound) return;
     await (await adapter(ctx)).deleteSession(token);

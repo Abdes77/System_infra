@@ -5,7 +5,7 @@
 // `signin.sso`, `strict` also a policy that requires a second factor, `n` does not hold the key.
 import { getTenantDb, setTenantWorkLimit } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setTenantWorkWaitMs } from '@erp/db/testing';
+import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
@@ -626,6 +626,20 @@ describe('where the routes exist', () => {
     await everywhere404(APP, acme.id, { 'x-tenant': a.host.split('.')[0] });
     await everywhere404(n.host, (await connect(n)).id);
     expect(asked.filter((call) => !call.includes('.well-known'))).toEqual([]);
+  });
+
+  it('404 for a workspace another process closed while the host stage still keeps its hostname', async () => {
+    const shut = await seedTenant({
+      subdomain: unique('oidc'),
+      plan: await seedPlan(['core', 'signin.sso']),
+      users: [`${unique('owner')}@example.test`],
+    });
+    const connection = await connect(shut);
+    await start(shut, connection);
+    await withConn('migrator', 'platform', (c) =>
+      c.query("update platform.tenants set status = 'closed' where id = $1", [shut.tenantId]),
+    );
+    await everywhere404(shut.host, connection.id);
   });
 
   it('start: 404 for a connection that is not an active one of this workspace', async () => {

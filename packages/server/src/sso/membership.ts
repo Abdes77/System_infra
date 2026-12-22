@@ -68,11 +68,23 @@ async function seatFree(
   return used === limit && (await invitedHere(tenantId, userId, auth));
 }
 
-/** The code of the library's refusal, or of the database's (`23505`, a member row that exists). */
+/** The code of the library's refusal, or of the database's (`23505`, a row that exists). */
 const codeOf = (error: unknown): unknown =>
   error instanceof APIError
     ? (error.body as { code?: unknown } | undefined)?.code
     : (error as { code?: unknown } | null)?.code;
+
+/** Exactly these roles: roles an unfinished removal left behind are not given back. */
+async function giveRoles(db: TenantDb, userId: string, roleIds: readonly string[]): Promise<void> {
+  if (roleIds.length === 0 && (await getUserRoleIds(db, userId)).length === 0) return;
+  const actor: Actor = { userId, staffId: null, requestId: newId() };
+  try {
+    await setUserRoles(db, actor, userId, roleIds);
+  } catch (error) {
+    // `23505`: a sign-on of this person beside this one has just written them.
+    if (codeOf(error) !== '23505') throw error;
+  }
+}
 
 /**
  * Makes sure `userId` is a member of the tenant; `added` says whether this call made them one. The
@@ -107,20 +119,21 @@ export async function ensureMembership(
     connection.defaultRoleIds,
     rolesPerUserLimit(state.limits),
   );
+  // Again, after the reads above: whoever is a member by now has their roles from whatever made them one.
+  if (await isMember(tenantId, userId, auth)) return { added: false };
+  // The roles come before the membership: should either write fail (`TenantBusyError` of the cap on
+  // database work, say), the next sign-on does both again. The other way round it would find a member
+  // and leave them without roles, or with those an unfinished removal left behind.
+  await giveRoles(db, userId, roleIds);
   try {
     await addOrganizationMember(tenantId, userId, auth);
   } catch (error) {
     const code = codeOf(error);
     if (code === 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED') throw new SsoRefused('seat_limit');
-    // Added by a sign-on beside this one, which also gives the roles.
+    // Added by a sign-on beside this one, which gave the roles too.
     const raced = code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION' || code === '23505';
     if (raced && (await isMember(tenantId, userId, auth))) return { added: false };
     throw error;
-  }
-  // Exactly the default roles: roles an unfinished removal left behind are not given back.
-  if (roleIds.length > 0 || (await getUserRoleIds(db, userId)).length > 0) {
-    const actor: Actor = { userId, staffId: null, requestId: newId() };
-    await setUserRoles(db, actor, userId, roleIds);
   }
   return { added: true };
 }

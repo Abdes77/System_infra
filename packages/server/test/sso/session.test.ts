@@ -2,9 +2,9 @@
 // 2.20; docs/contracts/tenancy.md §6.1, §6.8), called directly, without a protocol:
 // `createSsoSession` with the session hook, the second factor, no hand-off; `ensureMembership` and
 // `scimTokensActive`.
-import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
+import { getTenantDb, platformApi, setTenantWorkLimit, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, setTenantWorkWaitMs, type TestTenant, withConn } from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
@@ -22,7 +22,7 @@ import {
   policyOf,
   satisfies,
 } from '../../src/auth/index.ts';
-import { depsOf } from '../../src/auth/instance.ts';
+import { depsOf, instanceOf } from '../../src/auth/instance.ts';
 import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections.ts';
 import { findOrCreatePerson } from '../../src/sso/identity.ts';
 import { ensureMembership, scimTokensActive } from '../../src/sso/membership.ts';
@@ -86,6 +86,33 @@ const requestOf = (host: string, setCookie: string) =>
 const refused = (code: string) => expect.objectContaining({ name: 'SsoRefused', code });
 const hookRefused = (code: string) =>
   expect.objectContaining({ body: expect.objectContaining({ code }) });
+
+/**
+ * Takes the one place the tenant's cap on database work leaves (tenancy.md §4.1), so its next
+ * transaction fails with `TenantBusyError`; the answer gives the place back and lifts the cap.
+ */
+async function takeAllPlaces({ tenantId }: Owner): Promise<() => Promise<void>> {
+  let release: () => void = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  setTenantWorkWaitMs(50);
+  setTenantWorkLimit(tenantId, { max: 1, enforce: true });
+  let held: Promise<void> = Promise.resolve();
+  await new Promise<void>((begun) => {
+    held = getTenantDb(tenantId).read(async () => {
+      begun();
+      await until;
+    });
+  });
+  return async () => {
+    release();
+    await held;
+    setTenantWorkLimit(tenantId, { max: 4, enforce: false });
+    setTenantWorkWaitMs(null);
+  };
+}
+const busy = expect.objectContaining({ name: 'TenantBusyError' });
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -194,6 +221,31 @@ describe('createSsoSession', () => {
     await expect(createSsoSession(userId, tenant.tenantId, tenant.host, c, auth)).rejects.toEqual(
       refused('sso_connection_changed'),
     );
+    expect(reads).toBe(2);
+    expect(await sessionsOf(userId)).toEqual([]);
+  });
+
+  it('leaves no session when the cap on database work refuses the look at the policy after it', async () => {
+    const userId = await person();
+    let reads = 0;
+    let free = async () => {};
+    const auth = createAuth({
+      tenantFeatures: async () => {
+        reads += 1;
+        if (reads === 2) {
+          expect(await sessionsOf(userId)).toHaveLength(1);
+          free = await takeAllPlaces(tenant);
+        }
+        return [SSO];
+      },
+    });
+    try {
+      await expect(
+        createSsoSession(userId, tenant.tenantId, tenant.host, connection, auth),
+      ).rejects.toEqual(busy);
+    } finally {
+      await free();
+    }
     expect(reads).toBe(2);
     expect(await sessionsOf(userId)).toEqual([]);
   });
@@ -355,6 +407,44 @@ describe('membership (design 2.19)', () => {
     ]);
     expect(both.filter((r) => r.added)).toHaveLength(1);
     expect(await getUserRoleIds(db, userId)).toEqual([ROLE_IDS.sales]);
+  });
+
+  it('the cap on database work, before or after the membership is written: never a member without their roles', async () => {
+    const c = await connect(ws, { defaultRoleIds: [ROLE_IDS.sales] });
+    const userId = await person();
+    // Roles an unfinished removal left behind: they must not come back with the membership.
+    await setUserRoles(db, actor, userId, [ROLE_IDS.admin]);
+    const auth = createAuth();
+    const { api } = instanceOf(auth);
+    const addMember = api.addMember;
+    let free = async () => {};
+    const spy = vi.spyOn(api, 'addMember');
+    try {
+      // The membership is written, and from then on the workspace has no place left.
+      spy.mockImplementationOnce((async (input: Parameters<typeof addMember>[0]) => {
+        const made = await addMember(input);
+        free = await takeAllPlaces(ws);
+        return made;
+      }) as unknown as typeof addMember);
+      expect(await ensureMembership(ws.tenantId, userId, c, auth)).toEqual({ added: true });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      await free();
+    }
+    expect(await isMember(ws.tenantId, userId)).toBe(true);
+    expect(await getUserRoleIds(db, userId)).toEqual([ROLE_IDS.sales]);
+
+    // No place left before anything is written: nobody is added, and the next sign-on adds them.
+    const other = await person();
+    const release = await takeAllPlaces(ws);
+    try {
+      await expect(ensureMembership(ws.tenantId, other, c, auth)).rejects.toEqual(busy);
+    } finally {
+      await release();
+    }
+    expect(await isMember(ws.tenantId, other)).toBe(false);
+    expect(await ensureMembership(ws.tenantId, other, c, auth)).toEqual({ added: true });
+    expect(await getUserRoleIds(db, other)).toEqual([ROLE_IDS.sales]);
   });
 
   it('jit off, or a connection switched off meanwhile: nobody is added', async () => {

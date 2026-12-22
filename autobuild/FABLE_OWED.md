@@ -298,6 +298,7 @@ code).
 | T12E | T12ES09 | independent review of sso_required, break-glass and satisfies with the email domain (sign-in policy) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES10 | independent review of the SSO takeover matrix (KS5) and its repairs done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES11 | independent review of SCIM token handling (sign-in credential) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
+| T12E | merge of main, 22 December 2026 | independent review of the merge (frozen contracts, sign-in path) done on Opus at high in place of Fable | 5dfd6c665 |
 
 ## T05
 
