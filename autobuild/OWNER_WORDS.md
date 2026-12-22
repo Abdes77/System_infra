@@ -125,3 +125,18 @@ STILL TO DECIDE IN THE PLAN: model policy for the chains (the 9 December rule ke
 
 ## Message 15 (verbatim)
 "Do you think it's better to be building the plan in a different session than the one that is coordinating? Find the best way to do this. Maybe starting 2 fresh sessions would be the best, so the two have a clean context."
+
+## New planning conversation (session_016VpDmoUFPHHiPig3zkpZjT) takes over, 22 December 2026
+Listening mode continues; nothing but this file is written. Four questions put: (1) who makes a customer's website and what it is for; (2) what differs between plans, is the no-card trial the normal way in; (3) "safe" = tests + fixed limits, winner replaces with no person's yes, who starts tests and where first; (4) what files given to the assistant are for.
+
+## Message 16 (verbatim) — answers to those four
+"1the customer website should be done by an autoimation from their previous website if they have one and the information about them online and that they give. Their knowledge base in other words that all automations will use
+2. We should be able to change everything, our goal is to be the company that A/B test every possible thing to maximize revenue based on real data
+3. Yes it replaces the old automation with no person saying yes but there should be built in mechanisms that avoid failures and can restore a previous version as soon as a problem is detected; the AI should monitor everything and our staff nothing,
+4.The assistant should be able to have any file as input, even an image of a piece of paper"
+
+My reading (mine, not his words):
+- 1: An automation builds each customer's website from the customer's knowledge base (old website if any, what is public about them online, what they give). The knowledge base is one shared source every automation uses. Not said: what the site is for, whether it goes live without the customer's yes, who changes it afterwards.
+- 2: Nothing about plans is fixed: prices, contents, trial with or without card, offers, websites, text are all things to change and test, judged by revenue on real data. So "is the no-card trial the normal way in" has no fixed answer; it is itself tested. Not said: whether the AI may change prices and plans by itself.
+- 3: A winning version replaces the old one with no person's yes. Required: built-in guards that prevent failures, and automatic return to the previous version as soon as a problem is detected. The AI watches everything; staff watch nothing. Not said: who sets the figures and limits, whether staff are told after the fact, whether this "staff nothing" also covers plans, prices and websites.
+- 4: The assistant accepts any kind of file, a photo of a paper included. What it does with it: not said (my guess: it reads it and does what fits, for example makes a record, under the user's ask-first setting of message 12).
