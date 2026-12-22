@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T04:49:44Z",
   "runner": "01LiNex1LzZEuNPCRkYYedHB",
   "lean": true,
@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "0020a54d8478b0030bd81c4b2761267969108776",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-22T16:56:56Z"
   },
   "steps": {
@@ -184,7 +184,7 @@
     "T12ES18",
     "T12ES19"
   ],
-  "watchdog": "trig_01GGmXaRDkyfHv5G3iRtvRpq",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T04:49:49Z",
-  "reason": "owner order of 2026-12-22 16:47 UTC via chain B, until the owner resumes"
+  "taken_over_at": "2026-12-22T20:12:20Z"
 }
