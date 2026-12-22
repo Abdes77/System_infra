@@ -37,6 +37,11 @@ describe('offers', () => {
       steps: [...CORE_STEPS, 'callConnector'],
       starters: CORE_STARTERS,
     });
+    expect(offered(['workflows.core', 'workflows.ai'])).toEqual({
+      steps: [...CORE_STEPS, 'ai'],
+      starters: CORE_STARTERS,
+    });
+    expect(offered(['workflows.ai'])).toEqual({ steps: [], starters: [] });
   });
 
   it('every key: everything, in the registry and starter order', () => {
