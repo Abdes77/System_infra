@@ -132,6 +132,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   chain session's branch unchanged, without its line in `docs/DECISIONS.md`; the tracks merge that
   branch. Pull request 103 was merged into `main` minutes later (`4c7e7e79`), and `main` was
   merged into the chain session's branch (`777dba10`): the five files are the same.
+- 22 December 2026, 06:40 UTC (TADT, a slow container): TADT had no commit for three hours. Five
+  full `pnpm verify` runs of its step 5 were each red in a different test outside the track, on
+  a machine its builder measured about 1.5 times slower than at step 4 (1,790 s against 1,237 s,
+  also for tests without a database). Repeating the run there has no end, so this is not a
+  "small thing" of the owner's rule of 18 December 2026: the track was told to let the run in
+  flight end, and if it is red again, to push the step's work without closing the step and hand
+  over; the chain session then starts a new session on a new container with `takeover`. No
+  limit, test or rule was loosened.
 
 ## Where chain E is
 
