@@ -433,6 +433,33 @@ describe('plain values', () => {
     expect(say('No.', { Code: null, ErrorCode: 'jo@example.com' })?.code).toBe('withheld');
   });
 
+  it('leave no beginning in a message that quotes a shortened code', () => {
+    const one = result({ email: 'Jo.Example@Example.com' });
+    const hash = sentFor(one)[0]?.HashedEmailAddress as string;
+    for (const [value, start] of [
+      ['Jo.Example@Example.com', 'Jo.Example@Ex'],
+      [hash, hash.slice(0, 13)],
+    ] as const) {
+      // 100 characters of a name are read, so 13 of the value.
+      const ErrorCode = `${'Bad '.repeat(21)}(: ${value}`;
+      const response = answered({ PartialErrors: [partial(0, '', { Code: null, ErrorCode })] });
+      const [error] = errorsOf(inputOf(one), response);
+      expect(error?.code).toMatch(/^(Bad ){21}\(:$/);
+      expect(error?.message).toContain(error?.code);
+      expect(error?.message).not.toContain(start);
+    }
+  });
+
+  it('leave no beginning in a shortened message that also quotes the code', () => {
+    const one = result({ email: 'Jo.Example@Example.com' });
+    const ErrorCode = 'Bad Jo.Example@Example.com';
+    const Message = `${ErrorCode} ${'wrong '.repeat(160)}Jo.Example@Example.com`;
+    const response = answered({ PartialErrors: [partial(0, Message, { Code: null, ErrorCode })] });
+    const [error] = errorsOf(inputOf(one), response);
+    expect(error?.code).toBe('Bad');
+    expect(error?.message).toMatch(/^Bad +(wrong ?){160}$/);
+  });
+
   it('that are no real values do not take a code away', () => {
     const one = result({ email: 'no', phone: '5604' });
     const response = answered({ PartialErrors: [partial(0, 'Not known.')] });
@@ -537,6 +564,7 @@ describe('the notes of the results', () => {
       'sendResults',
     ]);
     expect(RESULT_NOTES.createConversion?.note).toContain('unique in the whole customer');
+    expect(RESULT_NOTES.listConversions?.note).toContain('IsEnhancedConversionsEnabled');
     for (const text of [
       'same ctx (its now)',
       'class auth and rate included',

@@ -194,11 +194,15 @@ const plan = (ctx: WireContext, input: SendResultsInput): Decision[] =>
 function withoutValues(error: WireError, cut: ReturnType<typeof valueCutter>): WireError {
   // The limits are those of `errors.ts`. Microsoft's numbers have at most 6 digits, no telephone
   // number so few: such a code stays, or a value like "5604" would take it away.
-  const code = /^[0-9]{1,6}$/.test(error.code) ? error.code : cut(error.code, 100).trim();
-  const message = cut(error.message, 1000).trim();
+  const kept = /^[0-9]{1,6}$/.test(error.code) ? error.code : cut(error.code, 100).trim();
+  const code = kept || 'withheld';
+  // Without a text of Microsoft's the message quotes the code, which may end in half a value.
+  const quoted = error.message.replaceAll(error.code, () => code);
+  // The limit moves with the length: a text that was shortened still counts as shortened.
+  const message = cut(quoted, 1000 + quoted.length - error.message.length).trim();
   return {
     ...error,
-    code: code || 'withheld',
+    code,
     message: message || "Microsoft's message held a customer's data and is left out.",
     field: error.field === null ? null : cut(error.field, 1000).trim() || null,
   };
@@ -257,7 +261,9 @@ export const RESULT_NOTES: Record<string, WireNote> = {
       'Lists the goals of the account that take results: offline goals that are active, all in one ' +
       'page. The id is the name of the goal, because results name it so; the number is not given. ' +
       'Goals of other kinds and paused goals are left out, so a name that is missing here can still ' +
-      'be taken. A partial error, a missing list and a goal without a name are an error, never a ' +
+      'be taken. A goal that was not made here may lack IsEnhancedConversionsEnabled: a result with ' +
+      'only hashes then counts nothing, and this list does not show it. A partial error, a missing ' +
+      'list and a goal without a name are an error, never a ' +
       'shorter list. Refused: a cursor.',
   },
   createConversion: {
