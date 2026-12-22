@@ -374,6 +374,42 @@ describe('ads_pace_take', () => {
     });
   });
 
+  it('does not read the windows of the last hour to find the old ones', async () => {
+    const ROWS = 5000;
+    // One transaction, rolled back: no other file sees the rows, and the counts are its own.
+    await withConn('migrator', 'platform', async (c) => {
+      const read = async () => {
+        const rows = await c.query(
+          `select relname::text as name, (seq_tup_read + coalesce(idx_tup_fetch, 0))::int as n
+             from pg_stat_xact_user_tables
+            where schemaname = 'platform' and relname in ('ads_pace', 'ads_pace_tenants')
+            order by 1`,
+        );
+        return rows.map((r) => Number(r.n));
+      };
+      await c.query('begin');
+      try {
+        const bucket = own('recent');
+        await c.query(
+          `insert into platform.ads_pace (platform, bucket, window_start)
+           select 'meta', $1 || i, now() from generate_series(1, ${ROWS}) i`,
+          [bucket],
+        );
+        await c.query(
+          `insert into platform.ads_pace_tenants (platform, window_start, tenant_id)
+           select 'meta', now(), gen_random_uuid() from generate_series(1, ${ROWS}) i`,
+        );
+        const before = await read();
+        expect(before).toHaveLength(2);
+        expect(await takeOn(c, { bucket, tenant: { id: newTenantId(), max: 1 } })).toBe(0);
+        const after = await read();
+        for (const [i, n] of after.entries()) expect(n - (before[i] ?? 0)).toBeLessThan(ROWS / 2);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
   it('keeps a window that is not an hour old, and never waits for an old one that is locked', async () => {
     const [young, old] = [own('young'), own('old')];
     const [youngBy, oldBy] = [newTenantId(), newTenantId()];

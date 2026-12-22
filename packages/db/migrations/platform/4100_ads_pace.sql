@@ -103,6 +103,7 @@ declare
   v_tenant_used pg_catalog.int4;
   v_free pg_catalog.bool;
   v_wait pg_catalog.int4;
+  v_before pg_catalog.timestamptz;
   v_old pg_catalog.int4;
 begin
   if p_window_seconds is null or p_window_seconds < 1 or p_window_seconds > 3600
@@ -156,11 +157,14 @@ begin
     )::pg_catalog.int4;
   end if;
 
-  -- At most 100 windows older than one hour, of both tables together.
+  -- At most 100 windows older than one hour, of both tables together. The limit is a variable: a
+  -- comparison with the volatile clock_timestamp() itself cannot bound the index scan, and every
+  -- call would read all windows of the last hour while it holds the bucket's lock.
+  v_before := pg_catalog.clock_timestamp() - '1 hour'::pg_catalog.interval;
   with old as materialized (
     select b.platform, b.bucket, b.window_start
       from platform.ads_pace b
-     where b.window_start < pg_catalog.clock_timestamp() - '1 hour'::pg_catalog.interval
+     where b.window_start < v_before
      order by b.window_start
      limit 100
        for update skip locked
@@ -172,7 +176,7 @@ begin
   with old as materialized (
     select s.platform, s.window_start, s.tenant_id
       from platform.ads_pace_tenants s
-     where s.window_start < pg_catalog.clock_timestamp() - '1 hour'::pg_catalog.interval
+     where s.window_start < v_before
      order by s.window_start
      limit 100 - v_old
        for update skip locked
