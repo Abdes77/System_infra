@@ -4,6 +4,7 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { z } from 'zod';
 import { hashHex } from './hash.ts';
 import type { AdPlan, AdsPlatform } from './model.ts';
+import { planRuleProblems } from './plan-rules.ts';
 
 export type PlanProblemCode =
   | 'shape'
@@ -414,10 +415,7 @@ export function checkPlan(
 ): { plan: AdPlan | null; problems: PlanProblem[] } {
   const read = readPlan(value);
   if (read.plan === null) return read;
-  // The rules of Q41.105 and Q41.106 (`plan-rules.ts`) take `read.plan` and `ctx` here; their
-  // problems go through `inPlanOrder`. The shape needs nothing of the context.
-  void ctx;
-  return { plan: read.plan, problems: [] };
+  return { plan: read.plan, problems: inPlanOrder(planRuleProblems(read.plan, ctx)) };
 }
 
 /** SHA-256 (hex) of the plan's canonical JSON. */

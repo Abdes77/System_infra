@@ -207,7 +207,8 @@ describe('list limits', () => {
       const values = [undefined, -1.5, '', '2027-02-30', []];
       for (const value of values) {
         const plan = withValue(path, value);
-        const alone = check(plan).problems.map((p) => p.path);
+        const { problems } = check(plan);
+        const alone = problems.filter((p) => p.code === 'shape').map((p) => p.path);
         plan.campaigns.push(...times(20, () => aCampaign()));
         expect(shapePaths(plan)).toEqual(['/campaigns', ...alone]);
       }

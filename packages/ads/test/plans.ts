@@ -2,6 +2,9 @@
 // to Q41.106. Each helper gives a fresh object and takes the members to change.
 import type {
   AdPlan,
+  AdsPlatform,
+  CampaignKind,
+  Goal,
   PlanAd,
   PlanAdGroup,
   PlanCampaign,
@@ -122,4 +125,94 @@ export function aContext(change: Partial<PlanContext> = {}): PlanContext {
     usdRates: {},
     ...change,
   };
+}
+
+/** What each kind asks of an ad beside a business name and an address, and the smallest budget in US cents. */
+const SMALLEST: Record<string, { dailyMinor: number; ad: Partial<PlanAd> }> = {
+  'google/search': { dailyMinor: 100, ad: {} },
+  'google/performance_max': {
+    dailyMinor: 100,
+    ad: {
+      longHeadlines: ['A new roof in a week'],
+      images: [
+        { fileId: 'wide', ratio: '1.91:1' },
+        { fileId: 'square', ratio: '1:1' },
+      ],
+      logos: [{ fileId: 'logo', ratio: '1:1' }],
+    },
+  },
+  'google/demand_gen': {
+    dailyMinor: 500,
+    ad: {
+      headlines: ['New roof'],
+      descriptions: ['We repair roofs.'],
+      images: [{ fileId: 'wide', ratio: '1.91:1' }],
+      logos: [{ fileId: 'logo', ratio: '1:1' }],
+    },
+  },
+  'meta/feed': {
+    dailyMinor: 500,
+    ad: {
+      headlines: ['New roof'],
+      descriptions: [],
+      primaryTexts: ['We repair roofs.'],
+      images: [{ fileId: 'square', ratio: '1:1' }],
+    },
+  },
+  'microsoft/search': { dailyMinor: 100, ad: {} },
+  'tiktok/feed': {
+    dailyMinor: 5000,
+    ad: {
+      headlines: [],
+      descriptions: [],
+      primaryTexts: ['We repair roofs.'],
+      images: [{ fileId: 'cover', ratio: '9:16' }],
+      videos: [{ fileId: 'film', ratio: '9:16' }],
+    },
+  },
+  'linkedin/feed': {
+    dailyMinor: 1000,
+    ad: {
+      headlines: ['New roof'],
+      descriptions: [],
+      primaryTexts: ['We repair roofs.'],
+      images: [{ fileId: 'wide', ratio: '1.91:1' }],
+    },
+  },
+  'amazon/product': {
+    dailyMinor: 100,
+    ad: { headlines: [], descriptions: [], productIds: ['product-1'] },
+  },
+};
+
+/** The smallest plan the platform takes for this kind and goal; one campaign, one ad. */
+export function aPlanFor(platform: AdsPlatform, kind: CampaignKind, goal: Goal): AdPlan {
+  const smallest = SMALLEST[`${platform}/${kind}`];
+  if (!smallest) throw new Error(`no ${kind} at ${platform}`);
+  const accountId = `acc-${platform}`;
+  // These three collect leads in a form of their own only.
+  const form = goal === 'leads' && ['meta', 'tiktok', 'linkedin'].includes(platform);
+  const clicks = kind !== 'performance_max' && !(platform === 'tiktok' && goal === 'leads');
+  const ad = anAd({
+    ...smallest.ad,
+    leadFormKey: form ? 'f1' : null,
+    phone: goal === 'calls' ? '+31201234567' : null,
+  });
+  const campaign = aCampaign({
+    accountId,
+    platform,
+    kind,
+    dailyMinor: smallest.dailyMinor,
+    bid: {
+      strategy: clicks ? 'max_clicks' : 'max_conversions',
+      targetMinor: null,
+      maxClickMinor: null,
+    },
+    adGroups: [anAdGroup({ ads: [ad], ...(kind === 'search' ? {} : { keywords: [] }) })],
+  });
+  return aPlan({
+    goal,
+    campaigns: [campaign],
+    leadForms: form ? [aLeadForm({ accountId })] : [],
+  });
 }
