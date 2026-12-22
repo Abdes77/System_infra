@@ -110,17 +110,17 @@ marketing messages). Everything else in those pages uses `access_token` as a par
 - Fields:
   - campaign: `fields=id,name,status,effective_status,daily_budget,lifetime_budget,stop_time,issues_info`
   - ad set: `fields=id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,end_time,issues_info`
-  - ad: `fields=id,name,adset_id,status,effective_status,ad_review_feedback,issues_info,creative{object_story_spec,link_url}`
+  - ad: `fields=id,name,adset_id,status,effective_status,ad_review_feedback,issues_info,creative{object_story_spec}`
   - `effective_status`: list; without it only objects that are neither archived nor deleted. `limit`, `after`
   - `status` enum: ACTIVE, PAUSED, DELETED, ARCHIVED (all three kinds)
   - `effective_status` of a campaign: ACTIVE, PAUSED, DELETED, ARCHIVED, IN_PROCESS, WITH_ISSUES
   - of an ad set: the same and CAMPAIGN_PAUSED
   - of an ad: the same and PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, ADSET_PAUSED
-  - `daily_budget`, `lifetime_budget` numeric strings in the smallest unit of the account's currency by Meta's table (whole yen, cents of USD)
+  - `daily_budget`, `lifetime_budget` numeric strings in the smallest unit of the account's currency by Meta's table (whole yen, cents of USD). The guide says this of the amounts one sets (https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/budgets, `budgets.txt`); see Not confirmed for reading
   - `stop_time` (campaign) and `end_time` (ad set): datetime
   - `issues_info` list of `{ error_code, error_message, error_summary, error_type, level }`; `error_type` HARD_ERROR or SOFT_ERROR; `level` in the example `AD_SET`
   - `ad_review_feedback` `{ "global": { "<reason>": "<description>" }, "placement_specific": ... }`; `global` is a map from reason to text
-  - the link of an ad: `creative.object_story_spec.link_data.link`, or `creative.object_story_spec.video_data.call_to_action.value.link`
+  - the link of an ad: `creative.object_story_spec.link_data.link`, or `creative.object_story_spec.video_data.call_to_action.value.link`. An ad with several texts, made by someone else, has its links in `creative.asset_feed_spec.link_urls[].website_url` instead (`multi-language-ads.txt`). `creative.link_url` is **not** the destination: it names a tab of the Page (`adcreative.txt`), so it is not asked for
 - Answer:
   - campaign: `{"data":[{"id":"4001","name":"Spring [abc]","status":"PAUSED","effective_status":"PAUSED","daily_budget":"2000","stop_time":"2027-01-31T23:59:59-0500"}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
   - ad set: `{"data":[{"id":"5001","name":"Spring [abc]","campaign_id":"4001","status":"ACTIVE","effective_status":"CAMPAIGN_PAUSED","end_time":"2027-01-31T23:59:59-0500"}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
@@ -131,8 +131,10 @@ marketing messages). Everything else in those pages uses `access_token` as a par
 - Confirmed: yes
 - Page differs:
   - `end_time` is described as "in UTC UNIX timestamp" while its type is datetime; the format for reading is settled by v26.0: text, never a chosen format. Read ISO text with `+0000` and `-0500`
-  - objects under a paused, archived or deleted parent take over its state in `effective_status`, so an approved or waiting ad in a paused campaign reads `CAMPAIGN_PAUSED`, and nothing about its review can be told from the status alone
+  - objects under a campaign that is `WITH_ISSUES`, paused, archived or deleted take over its state in `effective_status`. So `WITH_ISSUES` on an ad can be the campaign's trouble, not the ad's own (`issues_info[].level` says whose); and an approved or waiting ad in a paused campaign reads `CAMPAIGN_PAUSED`, and nothing about its review can be told from the status alone
+  - the page on states also names `CREDIT_CARD_NEEDED`, `DISABLED` and `PENDING_PROCESS`, which are in no enum of the reference. Read an unknown state without an error
 - Not confirmed:
+  - the unit of a budget when it is **read**: the reference only says "defined in your account currency". Taken to be the unit it is set in. `spend_cap` shows that Meta can use two units, so it belongs in the live check
   - **how a missing budget reads.** No page shows it. When creating, one of the two must be greater than 0, so `"0"` and absent both mean "no budget here"
   - **what `stop_time` means exactly**: "Merging of stop_times for the ad sets belonging to this campaign, if available", read only. Not said: whether the latest or the earliest end counts, and what stands there when one ad set has no end. Never treat it as proof that every ad set ends
   - an ad set without an end: absent, or a time of 0. Read both as none (0 is what Meta takes for "no end" when writing)
@@ -201,7 +203,7 @@ marketing messages). Everything else in those pages uses `access_token` as a par
   - `inline_link_clicks`: always counted with a window of one day after the click, whatever windows are asked
   - `lead`: "All offsite leads plus all On-Facebook leads", so it is never added to `leadgen_grouped`, `onsite_conversion.lead_grouped` or `offsite_conversion.fb_pixel_lead`
   - purchases: the page names `omni_purchase` ("Purchases", a grouped type), `offsite_conversion.fb_pixel_purchase` and `onsite_conversion.purchase`. Take the grouped one, never a sum: the parts are inside it
-- Errors: 100, 104, 105, 190, 200, 613, 2500, 2635, 2642, 3001, 3018; 100/1487534 too much data; 100/1504018 and 2/1504038 timed out; 4/1504022 and 4/1504039 too many requests; 100/3191001 no right; 2/1504041, 2/1504042 fault in the request; 2/1504043, 2/1504044 Meta's fault
+- Errors: 80000/2446079 (the rate code of `insights`); 100, 104, 105, 190, 200, 613, 2500, 2635, 2642, 3001, 3018; 100/1487534 too much data; 100/1504018 and 2/1504038 timed out; 4/1504022 and 4/1504039 too many requests; 100/3191001 no right; 2/1504041, 2/1504042 fault in the request; 2/1504043, 2/1504044 Meta's fault
 - Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/insights (`account-insights.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights (`insights-api.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights/best-practices (`insights-bp.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights/error-codes (`insights-errors.txt`); https://developers.facebook.com/docs/marketing-api/reference/ads-action-stats/ (`ads-action-stats.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/best-practices/manage-your-ad-object-status (`object-status.txt`)
 - Read: 2026-12-22
 - Confirmed: yes
@@ -341,11 +343,13 @@ The shape (`error-handling.txt`, `error-reference.txt`, `adset.txt`):
 | --- | --- | --- | --- | --- |
 | 102 | | session key invalid | `auth` | `error-reference.txt` |
 | 104 | | incorrect signature | `auth` | `error-reference.txt` |
-| 190 | 458, 459, 460, 463, 464, 467, 492 | token invalid: app removed, check of the person, password changed, expired, not confirmed, invalid, no role at the Page | `auth` | `error-handling.txt` |
+| 457 | | the session has an invalid origin | `auth` | `ad-account.txt`, `business-adaccount-m.txt` |
+| 190 | none, 458, 459, 460, 463, 464, 467, 492 | token invalid: app removed, check of the person, password changed, expired, not confirmed, invalid, no role at the Page | `auth` | `error-handling.txt` |
 | 459, 483 | | as a code of their own on `/me/accounts`: session invalid | `auth` | `user-accounts.txt` |
 | 17 | 1885172 | account cap changed more than 10 times a day | `quota` | `rate-limiting.txt` |
 | 3979 | | no more ad accounts allowed for this business | `quota`, code `account_limit` | `business-adaccounts.txt` |
-| 4 | none, 1504022, 1504039 | too many calls by the app; the two subcodes from `insights` | `rate` | `rate-limiting.txt`, `insights-errors.txt` |
+| 4 | none or any; 1504022, 1504039 | too many calls by the app; the two subcodes from `insights` | `rate` | `rate-limiting.txt`, `insights-errors.txt` |
+| 17 | none, or any but 1885172 | too many calls by the user of the token | `rate` | `error-handling.txt`, `graph-rate-limiting.txt` |
 | 17 | 2446079 | too many calls for the account. Blocked 300 s in the limited tier, 60 s in the full one | `rate` | `rate-limiting.txt` |
 | 32 | | too many calls to a Page with a person's token | `rate` | `graph-rate-limiting.txt` |
 | 341 | | application limit reached | `rate` | `error-handling.txt` |
@@ -355,11 +359,13 @@ The shape (`error-handling.txt`, `error-reference.txt`, `adset.txt`):
 | 613 | 4841018 | same object changed again within 30 s | `rate`, wait 30 s | `rate-limiting.txt` |
 | 613 | 1487632 | an ad set's budget changed more than 4 times an hour | `rate`, wait 1 h | `rate-limiting.txt` |
 | 613 | 1487225 | too many ads made for the daily spending limit | `rate` | `rate-limiting.txt` |
+| 613 | 1996, or any other | the app's number of requests changed in an unusual way (1996) | `rate` | `graph-rate-limiting.txt` |
 | 80000 | 2446079 | `insights` | `rate` | `graph-rate-limiting.txt` |
 | 80001, 80002 | | Page calls; Instagram | `rate` | same |
 | 80003, 80004 | 2446079 | custom audiences; ads management | `rate` | same |
 | 80005 | | **lead forms** | `rate` | same, `page-leadgen-forms.txt` |
 | 80006, 80008, 80009, 80014 | | Messenger; WhatsApp; catalogue; catalogue batch | `rate` | same |
+| 80007, 80010 to 80013 | | on no page; `rate` by the spec's range | `rate` | none |
 | 3 | | the app lacks the ability | `permission` | `error-handling.txt` |
 | 10, 200 to 299 | | right missing or taken away; 270 the app has development access only; 294 `ads_management` missing | `permission` | `error-handling.txt`, `ad.txt`, `error-reference.txt` |
 | 200 | 5258001 to 5258007, 5258009 | our app was blocked or put to sleep by Meta | `permission` | `error-reference.txt` |
@@ -368,23 +374,27 @@ The shape (`error-handling.txt`, `error-reference.txt`, `adset.txt`):
 | 1815694, 1815199, 2708008 | | no right for this action; no access to the Instagram account; not cleared for political ads | `permission` | `error-reference.txt` |
 | 3980 | | an account of our business is in bad standing | `permission` | `business-adaccounts.txt` |
 | 368 | | blocked for breaking the rules, or "deemed abusive" | `policy` | `error-handling.txt`, `ad-account.txt` |
+| 500 | | the message contains banned content (creating an ad) | `policy` | `account-ads.txt` |
 | 1404078, 2859015 | | temporarily blocked from this action | `policy` | `error-reference.txt` |
 | 1404163 | | no longer allowed to advertise | `policy` | `error-reference.txt` |
 | 2490427, 2490468 | | the ad was rejected in review; a new ad is needed | `policy` | `error-reference.txt` |
+| 23007 | | the credit card cannot be the account's main payment method (creating an account) | `billing` | `ad-account.txt`, `business-adaccount-m.txt` |
 | 803 | | "Some of the aliases you requested do not exist: <id>" | `notFound` | `commerce-orders.txt` |
 | 100 | 33 | "Unsupported ... request": not there, no right, or not possible here | `notFound` | `error-reference.txt`, `access-verification.txt` |
 | 506 | | the same post twice | `conflict` | `error-handling.txt` |
 | 3936, 3944 | | asked for already; our business has it already | `conflict` | `business-adaccounts.txt`, `business-owned-pages-m.txt` |
 | 6200, 6202 | | the account has a dataset already | `conflict` | `account-adspixels.txt` |
-| 1 | none | unknown, perhaps for a short time | `transient` | `error-handling.txt` |
+| 1 | none, or any but 99 | unknown, perhaps for a short time | `transient` | `error-handling.txt` |
 | 1 | 99 | wrong `level` in a request for figures | `invalid` | `error-reference.txt` |
-| 2 | none, 1504038, 1504043, 1504044 | service down; `insights` timed out (ask for fewer days when repeating), passing fault, unknown fault | `transient` | `error-handling.txt`, `insights-errors.txt` |
+| 3902 | | technical fault, the new ad account was not created; try again | `transient` | `ad-account.txt`, `business-adaccount-m.txt` |
+| 2 | none, 1504038, 1504043, 1504044, or any but the two below | service down; `insights` timed out (ask for fewer days when repeating), passing fault, unknown fault | `transient` | `error-handling.txt`, `insights-errors.txt` |
 | 2 | 1504041, 1504042 | breakdown or own metric that does not fit | `invalid` | `insights-errors.txt` |
 | below 0 | | faults inside Meta; the subcode says more. -2/2490547 and -3/1504045 only for asynchronous reports | `transient` | `error-reference.txt`, `insights-errors.txt` |
 | 100 | 1487534 | **too much data**: fewer days or objects | `invalid`, code `100/1487534` | `insights-bp.txt` |
 | 100 | 1504018 | `insights` timed out: fewer days | `invalid`, code `100/1504018` | `insights-errors.txt` |
 | 100 | 1349016 | the key against repeats is malformed, or was used with other contents | `invalid` | `idempotent.txt` |
 | 100 | 3858079, 3858081 | payor or beneficiary missing (European Union) | `invalid` | `adset.txt` |
+| 3858152, 3858634, 3858636 | | payer or beneficiary missing: the ad's ad set (3858152); Thailand, Australia, Malaysia, Brazil, securities in the US (the other two) | `invalid` | `error-reference.txt`, `adset.txt` |
 | 100 | other | a field is wrong | `invalid` | `error-reference.txt` |
 | 105, 2500, 2635, 2642, 3001, 3018 | | too many parameters; request cannot be read; version no longer served; cursor invalid; query invalid; start over 37 months ago | `invalid` | `account-insights.txt` |
 | 1885272, 1885650, 1487901, 2238055 | | budget too low | `invalid` | `error-reference.txt` |
@@ -392,14 +402,17 @@ The shape (`error-handling.txt`, `error-reference.txt`, `adset.txt`):
 | 1487007, 1487033 | | the ad set has ended; the end is not in the future | `invalid` | `error-reference.txt` |
 | 1487056, 1487566, 1885088 | | ad set or campaign deleted, ad archived: only the name can change | `invalid` | `error-reference.txt` |
 | 1487990 | | too many archived ads | `invalid` | `error-reference.txt` |
+| 194, 2607, 2641, 2695 | | required field missing; currency not usable for ads; place restricted; limit of ad sets in an iOS 14 campaign | `invalid` | `account-ads.txt`, `error-reference.txt`, `account-adsets.txt` |
+| 300 | | "Edit failure", no cause named | `unknown` | `campaign.txt` |
 | 1150, 5000, 3910001 | | "unknown"; "experiencing some trouble" | `unknown` | `ad-account.txt`, `error-reference.txt` |
+| any other | | a code in no row above, with status 4xx (the spec's rule) | `invalid` | none |
 
 Pages of the table: `error-reference.txt` https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference;
 `error-handling.txt` https://developers.facebook.com/docs/graph-api/guides/error-handling/;
 `rate-limiting.txt` https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting;
 `graph-rate-limiting.txt` https://developers.facebook.com/docs/graph-api/overview/rate-limiting/;
 `insights-errors.txt` https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights/error-codes;
-`access-verification.txt` https://developers.facebook.com/documentation/development/release/access-verification;
+`access-verification.txt` https://developers.facebook.com/documentation/development/release/access-verification (kept by Meta for reference only, see 100/33);
 `commerce-orders.txt` https://developers.facebook.com/documentation/ads-commerce/commerce-platform/best-practices/orders;
 `idempotent.txt` https://developers.facebook.com/documentation/ads-commerce/marketing-api/idempotent-requests. The others are named at
 their operation. The classes are our reading of the meanings, not Meta's words. Read on 2026-12-22.
@@ -414,16 +427,21 @@ Named questions:
 - **What exactly does 803 mean?** Found on one page only, for an id in the path of an order interface: Meta could not
   resolve the id or alias. No page says it for a campaign, a lead or an account, and none says that it can never mean
   a missing right. That it "certainly" means absence is the plan's reading.
-- **What exactly does 100/33 mean?** Three things at once. The error reference explains it with a missing right (token
-  not assigned to the account). The page on access verification gives the text: the object "does not exist, cannot be loaded due to missing
-  permissions, or does not support this operation" - and there the cause is that **our business is not verified as
-  Tech Provider**, though that page names only code 100 without a subcode. So it never proves absence.
-- **Payment subcodes.** None on any page of the Marketing API. Ads can be made without a payment method, they are only not
+- **What exactly does 100/33 mean?** Three things at once: not there, no right, or not possible here. The error reference
+  explains it with a missing right (token not assigned to the account). The full text, "does not exist, cannot be loaded due to missing
+  permissions, or does not support this operation", stands on the page on access verification, for code 100 without a
+  subcode. **The cause named there is gone:** the page says at its top that Access Verification is no longer required and that the
+  rest is kept for reference; since October 2026 calls are no longer refused for it
+  (https://developers.facebook.com/blog/post/2026/10/09/retiring-access-verification-for-tech-provider-apps, `access-verification-retired.txt`). Business
+  Verification and App Review are still needed. So 100/33 never proves absence, and our Tech Provider status does not explain it.
+- **Payment subcodes.** No subcode, but one code: **23007** on creating an ad account (`ad-account.txt`,
+  `business-adaccount-m.txt`), a credit card that cannot be the main payment method. No page gives a payment error for campaigns,
+  ad sets, ads or reading. Ads can be made without a payment method, they are only not
   delivered (`ad-account.txt`, field `funding_source`). A payment problem is read from the account (`account_status`
-  3, 8, 9; `disable_reason` 3 RISK_PAYMENT; no `funding_source`) and from an ad (`PENDING_BILLING_INFO`), not from an error. The only
-  code with that meaning is 2300011 of the marketing messages in Messenger (`ig-mm-ref.txt`), another interface. So class
-  `billing` has no confirmed code, and none must be invented.
-- **Policy subcodes.** 368 and the five numbers above. A rejected ad is not an error of a request: it is read later from
+  3, 8, 9; `disable_reason` 3 RISK_PAYMENT; no `funding_source`) and from an ad (`PENDING_BILLING_INFO`). The codes 2300011
+  (payment method missing) and 2300058 (prepaid balance used up) belong to the marketing messages in Messenger (`ig-mm-ref.txt`), another
+  interface. No other payment code must be invented.
+- **Policy subcodes.** 368, 500 and the five long numbers above. A rejected ad is not an error of a request: it is read later from
   `effective_status` `DISAPPROVED` and `ad_review_feedback`.
 - **Codes of lead forms.** 80005 for the rate; 100, 105, 190, 192 (phone number), 200, 368 on the edge. The limit for
   reading leads per Page and day has no code of its own on the page.
