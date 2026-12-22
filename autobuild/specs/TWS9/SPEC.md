@@ -1,0 +1,105 @@
+# Spec of track TWS9: payments by a tenant's own customers
+
+Part 45 (`docs/design/part-45.md`, sections 2 (D13), 4, 8, 13). A tenant takes money from its own customers through its own Stripe account, connected to the platform's. The tenant is the seller; no money and no card number passes the owner's company. Nothing of this exists in the repository or on another chain's board.
+
+Step ids are `TWS9S01` and so on; requirement ids `Q45.<n>`. Migrations 4530 to 4534. Feature key `payments.tenant`. Branch `claude/final-build-tws9`.
+Needs: nothing. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+
+## Where the track starts
+
+- `packages/server/src/billing/webhook.ts`: `verifiedEvent(request, deps)` checks Stripe's signature. Reuse the check only: `onBillingEvent` notes an event as seen **before** working it off, so a failure loses it.
+- Stripe's documents (read 22 December 2026): direct charges with the `Stripe-Account` header and Stripe's own Checkout page make the connected account the seller; disputes and, with Stripe-handled pricing, fees are the connected
+  account's; events of connected accounts carry `account`; new integrations are advised to use Accounts v2, some functions still need v1. If a dispute cannot be collected, liability follows `losses_collector`: set it to Stripe and check the answer.
+- Outgoing calls through `egress`; keys in the environment: `STRIPE_CONNECT_SECRET_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET`. Without them a stand-in works and the feature says so.
+- Part 15 will post invoices and record payments against them. This track records what Stripe did and offers an event; it posts nothing in the books.
+
+The contract for callers:
+
+```ts
+export interface PaymentPurpose { key: string; paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>; expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>; refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void> }
+export function definePaymentPurpose(p: PaymentPurpose): PaymentPurpose;
+export function startPayment(db: TenantDb, input: { purpose: string; referenceId: string; commandId: string; currency: string;
+  lines: { name: string; quantity: number; unitMinor: number }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ paymentId: string; url: string }>;
+export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: string; amountMinor: number; commandId: string }): Promise<PaymentRow>;
+```
+
+## Rules that hold for every step
+
+- The tenant comes from the host, the handle or the job, never from an input. Tenant rows only through
+  `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`;
+  ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
+  `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
+  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+- Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
+  killed at any point and may run twice.
+- Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
+- A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
+- `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
+
+## Requirements
+
+- **Q45.901 Accounts.** Platform 4530 `platform.payment_accounts`: `tenant_id` primary key, `provider`, `account_id` unique, `state` (`open`, `ready`, `limited`, `closed`), `updated_at`; reached through `platform_api.payment_account_*` only.
+- **Q45.902 Connecting.** `payments.account.get|connect|disconnect` (feature `payments.tenant`, grant `customize`; `connect` needs a fresh sign-in): Stripe's own pages collect everything; we store the id and what it may do. An account is never moved to another tenant.
+- **Q45.903 Payments.** Tenant 4531 `tenant.payments`: `id`, `purpose`, `reference_id`, `amount_minor`, `currency`, `state` (`started`, `paid`, `expired`, `refunded`, `partly_refunded`, `disputed`), `session_id`, `intent_id`, `account_id`; 4532 `tenant.payment_events`: primary key `(tenant_id, event_id)`.
+- **Q45.904 Starting.** `startPayment(db, input): Promise<{ paymentId; url }>` (below): called outside a transaction, with our payment id as Stripe's idempotency key; the row exists before the call; a repeated call gives the same page. Amounts are whole minor units and at least Stripe's minimum.
+- **Q45.905 Events.** `POST /api/hooks/payments` on the client app: signature; `account` → tenant; the session or intent must belong to a payment **of that tenant**; then one `commitChange` that stores the event id, moves the state and calls the purpose's handler in the same transaction. A
+  failure stores nothing, so Stripe's repeat works. Late, repeated and swapped events end in the same state. Amount and currency must equal ours, else state stays and an alarm is raised.
+- **Q45.906 Looking again.** A job asks Stripe about payments `started` for over 30 minutes and once a day about yesterday's, so that a lost event is found.
+- **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than was paid, also with two calls at once; a grant of its own, `payments.refund`.
+- **Q45.908 Never.** No card data, no key and no full event in logs, audit rows or answers. The platform takes no fee; the field for one (`application_fee_amount`) is not sent.
+- **Q45.909 Switched off** for a tenant: no new payment starts; events of running ones are still worked off.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KWS20 money | 1,000 histories with repeated, late, missing, swapped and foreign events and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another tenant's account, 0 refunded beyond what was paid | `node tools/kpi/payments.mjs --only KWS20 --gate` |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+Nothing until `payments.tenant` is on and the tenant has connected an account.
+
+## Independent review
+
+**Fable, high** (code that moves money): account and tenant, foreign events, two refunds at once, the amount, what happens between the row and the call, what an admin of one tenant can do with an id of another.
+
+## Frozen clauses changed
+
+None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
+have it reviewed.
+
+## Owns
+
+`packages/server/src/tenant-payments/**`, `packages/api-contract/src/contract/payments.ts`, migrations 4530 to 4534 (platform and tenant), the route `/api/hooks/payments`, `tools/kpi/payments.mjs`.
+
+## Out of scope
+
+The shop (TWS10), invoices and books (parts 15 and 16), tax rules, terminals, subscriptions of a tenant's customers, other providers (the adapter leaves room).
+
+## Decisions taken by default
+
+- No fee for the owner's company on tenants' sales (open point C45-4).
+- Stripe-hosted Checkout: no card field on our pages, one address in one header.
+- One provider account a tenant.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TWS9S01 | The adapter and its stand-in | build | connected accounts, Checkout, refunds, events; recorded answers | opus, high | opus, high | Q45.902, Q45.908 |
+| TWS9S02 | Tables | build | 4530 to 4532, functions, grants | opus, high | opus, high | Q45.901, Q45.903 |
+| TWS9S03 | Connecting | build | procedures, states | opus, high | opus, high | Q45.902 |
+| TWS9S04 | Starting a payment | build | `startPayment`, crash cases | opus, high | opus, high | Q45.904 |
+| TWS9S05 | Events | build | the route, one transaction, foreign events | opus, high | fable, high | Q45.905 |
+| TWS9S06 | Looking again | build | the two jobs | sonnet, medium | opus, high | Q45.906, Q45.909 |
+| TWS9S07 | Refunds | build | limits under a lock | opus, high | fable, high | Q45.907 |
+| TWS9S08 | Measuring | test | KWS20 | opus, high | opus, high | KPIs |
+| TWS9S09 | Independent review | review | the list above | opus, high | fable, high | all |
+| TWS9S10 | Acceptance | accept | documents, `docs/HUMAN_TODO.md` 12.TWS9-1, the live check with a test account | sonnet, medium | opus, high | all |

@@ -43,3 +43,14 @@ Recorded for when the owner is back; each has the default that is built until he
 - **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Default: it stays paused until he says so; the tracks that need it (TCH) wait.
 - **C17. Which company provides voice for the assistant** (speech to text and back)? Default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
 - **C18. May a plain working screen be built before the mock-ups, where a part cannot be tried without one** (the assistant's button and panel, the staff pages for offers and plans)? Default: yes, from the existing design system, replaced when the mock-up comes (`docs/REQUIREMENTS.md` section 23).
+
+### Part 45: websites and the shared knowledge base (design of 22 December 2026)
+
+Nothing waits for these; the default is built.
+
+- **C45-1. Under which domain name do the websites live** (`<company>.<name>`), for companies without a domain of their own? It must be another name than the app's, so that one bad website never harms the app. Default: the build takes the name from a setting, `SITES_DOMAIN`; until it is bought, no site is online.
+- **C45-2. Must a company say yes to every version that a test shows on its website?** Default: yes, once per version ("may be shown to visitors and may become the site"). The other way: one yes at the start for small changes of text; tests then run without asking the company each time.
+- **C45-3. Is the consent question also shown to visitors outside the EU?** Default: yes, the same question everywhere. Only visitors who agree are counted and take part in tests, so fewer are counted than visit.
+- **C45-4. Does the owner's company take a share of what its customers sell on their websites?** Default: no. The money goes straight to the customer's own Stripe account, and the customer is the seller.
+- **C45-5. Which search provider may the platform use to find what is public about a company?** (A paid service.) Default: none; the platform follows the links of the company's own website and the addresses the company gives.
+- **C45-6. What happens to the website of a company that does not pay?** Default: it stays online while access is restricted and goes offline when access is shut (30 days after the failed payment).

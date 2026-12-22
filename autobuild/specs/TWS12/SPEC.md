@@ -1,0 +1,96 @@
+# Spec of track TWS12: the staff side of sites
+
+Part 45 (`docs/design/part-45.md`, sections 11, 13). The owner's staff see all sites, stop one or all at once, and get reports about bad ones. Watching itself needs no person.
+
+Step ids are `TWS12S01` and so on; requirement ids `Q45.<n>`. Migrations 4565 to 4569. Feature key `sites.core`. Branch `claude/final-build-tws12`.
+Needs: TWS1 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+
+## Where the track starts
+
+- Staff code only in `packages/server-admin`, `packages/api-contract-admin`, `packages/blocks-staff`, `apps/admin`. Staff permissions by role as the fleet pages do (`packages/server-admin/src/fleet/`).
+- `stopSite` (TWS1), `platform.site_switch`, `platform_api.site_switch()`. Staff access to a tenant's data is recorded and the tenant's admins are told.
+- No SQL joins platform and tenant schemas: the list comes from `platform.site_domains`; details are read per tenant.
+
+The door of every public endpoint (`packages/server/src/sites/door/`, TWS8):
+
+```ts
+export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
+export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
+  | { ok: true; body: FormValues; ticket: { versionId: string; pageKey: string; sectionId: string } }
+  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }>;
+export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; commandId: string; person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; visitor: SiteVisitor | null; landingUrl: string | null }): Promise<{ entryId: string }>;
+```
+
+## Rules that hold for every step
+
+- The tenant comes from the host, the handle or the job, never from an input. Tenant rows only through
+  `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`;
+  ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
+  `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
+  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+- Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
+  killed at any point and may run twice.
+- Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
+- A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
+- `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
+
+## Requirements
+
+- **Q45.1201 Overview.** `staff.sites.list` (by tenant, state, flag; pages of 50) and `staff.sites.get`: addresses, state, last yes, sums of the last 30 days; never a visitor, an entry or an order.
+- **Q45.1202 Stopping.** `staff.sites.stop({ siteId, code })`, `allow`: with a reason, an audit row in the tenant and a notice to its admins; a stopped site cannot be put online by the tenant.
+- **Q45.1203 The switch for all.** `staff.sites.switch({ on, reason })`, a permission of its own.
+- **Q45.1204 A look before going online.** `siteRisk(doc)`, in code: words and questions that ask for codes, sign-in or bank details, names of protected brands (banks, authorities, large services; a list as data), addresses that look like them, links to hosts on the list of bad ones. A flagged version waits (`site_waits_for_staff`) and staff are told; everything else goes online at the
+  tenant's yes without anybody.
+- **Q45.1205 Reports.** "Report this site" in the footer of every site → `/_s/report` through the door → platform 4565 `platform.site_reports` (`id`, `tenant_id`, `site_id`, `page`, `reason`, `text`, `state`); three reports from different addresses in a day raise an alarm. The reporter's e-mail is optional and deleted after 90 days.
+- **Q45.1206 Watching.** The rate of errors, slow pages, robots refused and failed entries per site goes to the existing monitoring; an alarm for all, not per tenant.
+- **Q45.1207 Making a site for a tenant** (tier 3): `staff.sites.build` starts the automation if it is in `main`; staff can propose, never say yes.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KWS23 staff | from a stop to the last page at most 90 s, one site and all; list of 10,000 sites p95 at most 300 ms | `node tools/kpi/sites.mjs --only KWS23 --gate` |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+Tenants: a stopped site shows its reason to the admins. Visitors: a link "Report this site".
+
+## Independent review
+
+**Fable, high** (staff permissions): what staff see of tenants, who may use the switch, a report as a way to write into the platform, a stopped site coming back.
+
+## Frozen clauses changed
+
+None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
+have it reviewed.
+
+## Owns
+
+`packages/server-admin/src/sites/**`, `packages/api-contract-admin/src/contract/sites.ts`, `packages/server/src/sites/risk.ts` with its lists, `apps/site/server/routes/report.ts`, migrations 4565 to 4569, `tools/kpi/sites/kws23.mjs`. In `store.ts` of TWS1 the one call of `siteRisk` before going online.
+
+## Out of scope
+
+Screens (mock-ups), tests (part 43), the automation's versions (part 44).
+
+## Decisions taken by default
+
+- A flagged site waits for staff although "our staff nothing" holds for watching automations: a false bank page harms strangers at once. Only flagged ones wait.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TWS12S01 | Overview | build | list, details | sonnet, medium | opus, high | Q45.1201 |
+| TWS12S02 | Stopping and the switch | build | permissions, notices | opus, high | opus, high | Q45.1202, Q45.1203 |
+| TWS12S03 | The look before going online | build | `siteRisk`, lists, 100 good and 50 bad sites | opus, high | opus, high | Q45.1204 |
+| TWS12S04 | Reports | build | route, table, alarm | sonnet, medium | opus, high | Q45.1205 |
+| TWS12S05 | Watching; sites for tenants | build | measures, `staff.sites.build` | sonnet, medium | opus, high | Q45.1206, Q45.1207 |
+| TWS12S06 | Measuring and independent review | review | KWS23; findings repaired | opus, high | fable, high | all |
+| TWS12S07 | Acceptance | accept | documents, runbook "a bad site", 12.TWS12-1 | sonnet, medium | opus, high | all |

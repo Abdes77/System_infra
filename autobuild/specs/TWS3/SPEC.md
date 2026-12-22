@@ -1,0 +1,132 @@
+# Spec of track TWS3: consent, visits and where a lead came from
+
+Part 45 (`docs/design/part-45.md`, sections 7, 11, 13). Asks a visitor once, clearly; keeps an identifier and visits only after a yes; and tells for each lead which visit and which advertisement brought it.
+
+Step ids are `TWS3S01` and so on; requirement ids `Q45.<n>`. Migrations 4520 to 4529. Feature key `sites.tracking`. Branch `claude/final-build-tws3`.
+Needs: TWS1 and TADI in `main`. Steps S01 to S06 need TWS1 only. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+
+## Where the track starts
+
+- The law: ePrivacy Directive art. 5(3), in Sweden lag (2022:482) 9 kap. 28 §: storing on or reading from a device needs information and consent, except what is strictly necessary for what the visitor asked for. The EDPB's guidelines 2/2023 count identifiers in links and scripts that send data back.
+  No Swedish statement was found that frees statistics or tests, so both need consent here.
+- TADI delivers `packages/server/src/origins/record.ts`: `recordOrigin(tx, { typeId, recordId, source, sourceKey, at, landedAt, landingUrl, referrer, country, consent: 'granted' | 'denied' | 'unknown' }): Promise<{ id; first; repeated }>`, `setOriginConsent(tx, { typeId, recordId, consent })`,
+  `eraseOrigins`. It needs no feature key. A new source is one entry `{ "key", "labelKey" }` in `origins/sources.json`. With `denied` it keeps no click id, landing or referrer; campaign and platform stay.
+- Part 43 expects from this track: a visitor id only with consent, at most 120 characters; visits written in batches with one `commitChange`, into which `noteTenantUnits(tx, testId, rows)` fits (TWS6 adds it); `stage` kept beside the visitor.
+- Tables without audit exist for counters (`countRequest`; kinds `counter` and `transient` in `TENANT_TABLES`).
+
+`packages/server/src/sites/outcomes.ts` (TWS1), the one way to say what a visit led to:
+
+```ts
+export interface SiteOutcome {
+  siteId: string; versionId: string; pageKey: string; sectionId: string;
+  kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string; recordId: string;
+  visitorId: string | null; amount: { minor: number; currency: string } | null;
+  landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
+}
+export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
+// one row per (kind, recordId); event site.outcome.recorded { id }
+```
+
+`packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
+
+```ts
+export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
+export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
+export function setVisitorReader(read: typeof visitorOf): void;
+```
+
+The door of every public endpoint (`packages/server/src/sites/door/`, TWS8):
+
+```ts
+export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
+export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
+  | { ok: true; body: FormValues; ticket: { versionId: string; pageKey: string; sectionId: string } }
+  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }>;
+export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; commandId: string; person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; visitor: SiteVisitor | null; landingUrl: string | null }): Promise<{ entryId: string }>;
+```
+
+## Rules that hold for every step
+
+- The tenant comes from the host, the handle or the job, never from an input. Tenant rows only through
+  `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`;
+  ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
+  `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
+  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+- Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
+  killed at any point and may run twice.
+- Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
+- A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
+- `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
+
+## Requirements
+
+- **Q45.301 Tables.** 4520 `tenant.site_visitors`: `id`, `site_id`, `token_hash`, `marketing`, `landing`, `referrer_host`, `landed_at`, `country`, `stage`, `skipped jsonb`, `last_seen_day`. 4521 `tenant.site_consents` (insert only): `id`, `site_id`, `visitor_id`, `at`, `statistics`, `marketing`, `wording`, `language`. 4522 `tenant.site_beacons` (`transient`):
+  `id`, `site_id`, `visitor_id`, `version_id`, `page_key`, `at`. 4523 `tenant.site_visits`: `id`, `site_id`, `visitor_id`, `started_at`, `ended_at`, `pages int`, `first_page`, `landing_page`, `utm jsonb`, `platform`, `outcome`. 4524 `tenant.site_days`: per site, day, page and version: visits, views, outcomes, sums.
+- **Q45.302 The question** in the page's language, from the catalog: two purposes (*statistics and improvement*, *advertising*), "Accept", "Refuse" and "Choose" alike and on one layer, nothing ticked, no blocking of the page, reachable by keyboard, a footer link to change it. It works without script as a form. `Sec-GPC: 1` counts as a refusal. Again after 12 months, after a
+  refusal after 6, or when `wording` changes.
+- **Q45.303 Cookies.** `__Host-vs_c` (the answer, only after one); `__Host-vs_v` (32 random bytes, only with *statistics*, 180 days, not prolonged; the database holds the hash). `Secure`, `HttpOnly`, `SameSite=Lax`. Without consent nothing else is stored or read, and no beacon is sent.
+- **Q45.304 Answers.** `POST /_s/c` through `openDoor`: one `commitChange` (visitor, consent, landing). The landing address comes from the page only with *advertising*; with *statistics* alone only `utm` values and the path.
+- **Q45.305 Beacons.** `POST /_s/v` `{ page, version }`: at most 60 a minute a visitor; writes one row to `site_beacons` by `tenant_fn.site_beacon`, without audit row. The exception to "writes only through `commitChange`" is one line in `docs/DECISIONS.md` with its reason (one audit row per page view) and is in the review.
+- **Q45.306 Folding.** Job `sites.visits`, every minute for tenants that have beacons: at most 5,000 rows, read with `for update skip locked`, folded and deleted **in one `commitChange`** with one audit row. A visit ends after 30 minutes of silence. A list `onVisitsFolded(tx, rows)` lets TWS6 add its units.
+- **Q45.307 The reader** `setVisitorReader`: cookie → hash → visitor of this site, kept 60 s.
+- **Q45.308 Origin of an outcome.** Job on `site.outcome.recorded`: `recordOrigin` with `website_form`, `website_booking` or `website_sale` (new entries in `sources.json`), source key = the outcome's id, `granted` only with *advertising*, else `denied`; then `landing` of the outcome is emptied. The visit gets its `outcome`.
+- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted, `visitor_id` of outcomes emptied, `setOriginConsent(…, 'denied')` for their records, both cookies ended; the consent rows stay as proof without the token.
+- **Q45.310 Kept**: beacons a day, visits 90 days (13 months with an outcome), consents 25 months, sums as long as the site. The cleaning is spread by tenant over the day.
+- **Q45.311 Never**: the visitor's address in a row or log, a fingerprint, a script or picture of another company.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows left after withdrawal | `node tools/kpi/sites.mjs --only KWS11 --gate` |
+| KWS12 visits at scale | 10 million beacons of 5,000 tenants with killed jobs: every beacon in exactly one visit; p95 at most 5 s a tenant and tick | `… --only KWS12 --gate` (10,000 in `pnpm verify`) |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+Visitors of a site with `sites.tracking` on see the question. With it off there is no question, because nothing is stored.
+
+## Independent review
+
+**Fable, high** (isolation, and a write without audit): does anything reach the device or the database before the yes? Can a beacon or token of one site count for another? What stays after withdrawal? Is the working table reachable by any other path?
+
+## Frozen clauses changed
+
+None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
+have it reviewed.
+
+## Owns
+
+`packages/server/src/sites/consent/**`, `sites/visits/**`, `packages/site/src/client/consent.ts` and `visit.ts`, `apps/site/server/routes/{consent,visit}.ts`, migrations 4520 to 4529, `tools/kpi/sites/kws11.mjs`, `kws12.mjs`; entries in `origins/sources.json`.
+
+## Out of scope
+
+Sending results to platforms (TADC), figures and customers (TWS13), tests (TWS6), the texts' legal check (`docs/HUMAN_TODO.md` 12.TWS3-1).
+
+## Decisions taken by default
+
+- The same question everywhere, not only in the EU (open point C45-3).
+- Own consent dialog: the libraries looked at set their cookies in the browser, where scripts can read them.
+- A lead without consent still arrives, with less about its origin.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TWS3S01 | Tables | build | 4520 to 4524, the working table and its function | opus, high | opus, high | Q45.301, Q45.305 |
+| TWS3S02 | The question | build | dialog with and without script | opus, high | opus, high | Q45.302 |
+| TWS3S03 | Answers and cookies | build | `/_s/c`, the reader | opus, high | opus, high | Q45.303, Q45.304, Q45.307 |
+| TWS3S04 | Beacons | build | script and route | sonnet, medium | opus, high | Q45.305, Q45.311 |
+| TWS3S05 | Folding | build | the job, killed and doubled runs | opus, high | opus, high | Q45.306 |
+| TWS3S06 | Taking back and cleaning | build | deletion, jobs | opus, high | opus, high | Q45.309, Q45.310 |
+| TWS3S07 | Origin of an outcome | build | the job on TADI's function | opus, high | opus, high | Q45.308 |
+| TWS3S08 | Measuring | test | KWS11, KWS12 | opus, high | opus, high | KPIs |
+| TWS3S09 | Browser test | test | answer, visit, form, origin; withdrawal | sonnet, medium | opus, high | Q45.302 to Q45.309 |
+| TWS3S10 | Independent review | review | the questions above | opus, high | fable, high | all |
+| TWS3S11 | Acceptance | accept | documents, privacy text's list of cookies | sonnet, medium | opus, high | all |
