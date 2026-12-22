@@ -32,7 +32,7 @@ type Summary = {
 };
 
 /** Runs a store call and raises the contract error for what the store refused. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
+export async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
@@ -52,7 +52,7 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** An id that is none is refused as `VALIDATION`; only a well-formed id can be `NOT_FOUND`. */
-function checkId(errors: unknown, templateId: string): void {
+export function checkId(errors: unknown, templateId: string): void {
   if (UUID.test(templateId)) return;
   throw (errors as Raise).VALIDATION?.({
     data: { issues: [{ path: 'templateId', code: 'invalid_id' }] },

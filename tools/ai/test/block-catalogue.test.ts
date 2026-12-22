@@ -1,0 +1,57 @@
+// The generated block catalogue (pnpm ai:catalogue): its shape, that the committed file is the fresh
+// run, and that the file loads as a JSON module the way packages/server imports it.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import catalogue from '../../../packages/server/src/ai/block-catalogue.json' with { type: 'json' };
+import { buildCatalogue, CATALOGUE_FILE, catalogueText } from '../block-catalogue.ts';
+
+const STANDARD = [
+  'board',
+  'button',
+  'calendar',
+  'chart',
+  'chat',
+  'detail',
+  'figure',
+  'form',
+  'list',
+  'tabs',
+  'text',
+];
+
+describe('block catalogue', () => {
+  it('holds the 11 standard types, sorted, each with feature, version, title and settings', () => {
+    const list = buildCatalogue();
+    expect(list.map((e) => e.type)).toEqual(STANDARD);
+    for (const e of list) {
+      expect(e.feature).toMatch(/\S/);
+      expect(Number.isInteger(e.version) && e.version >= 1).toBe(true);
+      expect(e.title).toMatch(/\S/);
+      expect(e.settings).toMatchObject({ type: 'object' });
+    }
+    expect(list.find((e) => e.type === 'list')?.title).toBe('List');
+  });
+
+  it('names the child lists of a block with slots', () => {
+    const list = buildCatalogue();
+    expect(list.filter((e) => e.slots !== undefined).map((e) => e.type)).toEqual([
+      'figure',
+      'text',
+    ]);
+    expect(list.find((e) => e.type === 'text')?.slots).toBe('children');
+    expect(list.find((e) => e.type === 'button')).not.toHaveProperty('slots');
+  });
+
+  it('is deterministic: two-space JSON, a trailing newline, no paths', () => {
+    const text = catalogueText();
+    expect(text).toBe(catalogueText());
+    expect(text.endsWith('}\n]\n')).toBe(true);
+    expect(text).toBe(`${JSON.stringify(JSON.parse(text), null, 2)}\n`);
+    expect(text).not.toMatch(/\/home\/|node_modules/);
+  });
+
+  it('is the committed file, byte for byte, and loads as a JSON module', () => {
+    expect(readFileSync(CATALOGUE_FILE, 'utf8')).toBe(catalogueText());
+    expect(catalogue.map((e) => e.type)).toEqual(STANDARD);
+  });
+});

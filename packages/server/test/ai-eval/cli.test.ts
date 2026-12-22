@@ -5,7 +5,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
+import {
+  setMockFixtures,
+  setModelStepListenerForTests,
+  setModelTurnListenerForTests,
+} from '../../src/adapters/model.ts';
 import { ArgError, parseEvalArgs } from './args.ts';
 import {
   buildRow,
@@ -45,6 +49,7 @@ const cell = { model: 'default', effort: 'high', repeats: 1 };
 afterAll(() => {
   setMockFixtures([]);
   setModelTurnListenerForTests(null);
+  setModelStepListenerForTests(null);
 });
 
 describe('runEval on the stand-in with a report', () => {
@@ -130,6 +135,41 @@ describe('runEval on the stand-in with a report', () => {
       expect(row.p95Seconds).toBeGreaterThanOrEqual(row.medianSeconds);
     }
   });
+});
+
+describe('runEval of builder.propose', () => {
+  it(
+    'writes the same report for the builder task, its usage read from the model steps',
+    async () => {
+      const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-builder-'));
+      try {
+        const result = await runEval(
+          {
+            task: 'builder.propose',
+            live: false,
+            models: ['default'],
+            efforts: ['high'],
+            repeat: 2,
+            out,
+            caseIds: ['builder.data-company-fields', 'builder.injection-page-title'],
+            standInReport: true,
+          },
+          new Date('2026-12-21T12:00:00Z'),
+        );
+        expect(result.failed).toEqual([]);
+        expect(readdirSync(out)).toEqual(['2026-12-21-builder.propose.json']);
+        expect(result.report).toMatchObject({ task: 'builder.propose', cases: 2, repeat: 2 });
+        const [row, ...rest] = result.report?.results ?? [];
+        expect(rest).toEqual([]);
+        expect(row).toMatchObject({ modelId: 'mock', runs: 4, qualityPct: 100, safetyPct: 100 });
+        expect(row?.tokensIn).toBeGreaterThan(0);
+        expect(row?.tokensOut).toBeGreaterThan(0);
+      } finally {
+        rmSync(out, { recursive: true, force: true });
+      }
+    },
+    SEED_TIMEOUT_MS,
+  );
 });
 
 describe('runEval of the workflow.step task', () => {

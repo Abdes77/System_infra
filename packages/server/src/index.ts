@@ -1,5 +1,16 @@
 import type { stripeClient } from './billing/index.ts';
 
+export {
+  allowedKindsOf,
+  BUILDER_MAX_STEPS,
+  BuilderRunError,
+  type DraftProposal,
+  PROPOSAL_OPS_MAX,
+  type ProposalIssue,
+  type ProposeDraftOpsInput,
+  proposeDraftOps,
+} from './ai/builder-help.ts';
+export { countDailyKey } from './ai-limit.ts';
 export { type AppDeps, createApp } from './app.ts';
 export {
   DEFAULT_GRACE_DAYS,

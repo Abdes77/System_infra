@@ -62,6 +62,19 @@ const deferred = () => {
   });
   return { promise, resolve };
 };
+/**
+ * Called inside a transaction: `seen` is what `currentTenantStorage` gives, from a timer in the
+ * async context of the call, once the test has called `release`. The test does that after the
+ * transaction's call has settled: a timer started inside the transaction could fire before a slow
+ * commit, while the state is rightly still there.
+ */
+const lateRead = () => {
+  const { promise, resolve: release } = deferred();
+  const seen = promise.then(
+    () => new Promise<unknown>((r) => setTimeout(() => r(attempt(currentTenantStorage)), 0)),
+  );
+  return { seen, release };
+};
 
 /** A change that only runs `apply`; the audit row and the event are what commitChange writes. */
 function change(apply: (tx: TenantWriteTx) => Promise<void>): Change<void> {
@@ -147,32 +160,35 @@ describe('the storage state of a tenant transaction (§4.1, design 2.15)', () =>
     const t = await tenant();
     await setRecordStorage(t.tenantId, 'copying');
     expect(attempt(currentTenantStorage)).toBeInstanceOf(Error);
-    let late: Promise<unknown> = Promise.resolve();
+    let late: ReturnType<typeof lateRead> | undefined;
     let kept: () => unknown = () => null;
     await getTenantDb(t.tenantId).read(async (tx) => {
       expect(currentTenantStorage()).toBe(tx.storage);
-      // A timer started inside the transaction runs after it ended, in its async context.
-      late = new Promise((resolve) => setTimeout(() => resolve(attempt(currentTenantStorage)), 30));
+      // What the transaction started runs after it ended, in its async context.
+      late = lateRead();
       kept = () => attempt(currentTenantStorage);
     });
-    expect(await late).toBeInstanceOf(Error);
+    late?.release();
+    expect(await late?.seen).toBeInstanceOf(Error);
     expect(kept()).toBeInstanceOf(Error);
     // Also after a write and after a failed transaction.
-    let lateWrite: Promise<unknown> = Promise.resolve();
+    let lateWrite: ReturnType<typeof lateRead> | undefined;
     await commitChange(
       getTenantDb(t.tenantId),
       change(async () => {
-        lateWrite = new Promise((r) => setTimeout(() => r(attempt(currentTenantStorage)), 30));
+        lateWrite = lateRead();
       }),
     );
-    expect(await lateWrite).toBeInstanceOf(Error);
-    let lateFailed: Promise<unknown> = Promise.resolve();
+    lateWrite?.release();
+    expect(await lateWrite?.seen).toBeInstanceOf(Error);
+    let lateFailed: ReturnType<typeof lateRead> | undefined;
     const failed = getTenantDb(t.tenantId).read(async () => {
-      lateFailed = new Promise((r) => setTimeout(() => r(attempt(currentTenantStorage)), 30));
+      lateFailed = lateRead();
       throw new Error('fn failed');
     });
     await expect(failed).rejects.toThrow('fn failed');
-    expect(await lateFailed).toBeInstanceOf(Error);
+    lateFailed?.release();
+    expect(await lateFailed?.seen).toBeInstanceOf(Error);
   });
 
   it('gives two tenants interleaved in one process each their own value', async () => {
@@ -213,15 +229,16 @@ describe('the storage state of a tenant transaction (§4.1, design 2.15)', () =>
     const b = await tenant();
     await setRecordStorage(a.tenantId, 'copying');
     await setRecordStorage(b.tenantId, 'split');
-    let lateInner: Promise<unknown> = Promise.resolve();
+    let lateInner: ReturnType<typeof lateRead> | undefined;
     const seen = await getTenantDb(a.tenantId).read(async (outer) => {
       const before = currentTenantStorage() === outer.storage;
       const inner = await getTenantDb(b.tenantId).read(async (tx) => {
         // Runs once B's transaction has ended, while A's is still open.
-        lateInner = new Promise((r) => setTimeout(() => r(attempt(currentTenantStorage)), 30));
+        lateInner = lateRead();
         return [tx.storage.records, currentTenantStorage() === tx.storage];
       });
-      const late = await lateInner;
+      lateInner?.release();
+      const late = await lateInner?.seen;
       return { before, inner, late, after: currentTenantStorage() === outer.storage };
     });
     expect(seen).toMatchObject({ before: true, inner: ['split', true], after: true });
