@@ -1,50 +1,78 @@
-# TS9BS06 · Proof: every totals case and generated queries, stored against live
+# TS9BS06 · The record store answers from stored totals
 
 ## Outcome
 
-Two independent proofs that a stored answer equals the live one: every totals case of the frozen store tests, and thousands of generated
-combinations of records, roles and queries. The isolation guarantees proven for live totals hold for stored ones.
+With the option `rollups`, `totals` answers from stored totals exactly when that is provably the answer the caller would get
+live, and says when it was computed; in every other case nothing changes. This is the step where a mistake would show a person a total they may
+not see, so the caller's own read rule decides on every single request and nothing of it is stored.
 
 ## Read
 
 - autobuild/steps/TS9B-common.md (all of it)
-- autobuild/SPEC.md, requirements Q32.33 and Q32.34 and the note of 11 December at its end
-- packages/records/test/contract/store-totals.test.ts, store-cases.json (read only), support.ts
-- packages/records/test/rollup/gen.ts (the seeded generator of types, records, expressions), match-generated.test.ts, and the support file of the maintenance tests
-- packages/permissions/test/contract/matrix.test.ts (only its role sets), packages/records/test/totals-k3-repair.test.ts and totals-parallel.test.ts (plans and workers)
-- docs/HOWTO.md "Write a test that runs beside the whole suite"
+- `sed -n '/^### 2.4/,/^### 2.5/p;/^### 2.10/,/^### 2.13/p;/^## 6/,/^## 7/p' docs/design/part-32.md`
+- packages/records/src/store/totals.ts, totals-sql.ts, rollup/answer.ts, rollup/directory.ts, get.ts (`readAccessOrNull`), condition.ts (`compileCondition`, the scope of a rule), totals-memory.ts, guard.ts, `systemReader` and `ComputedReader` in computed.ts, `rollupByTotals` in packages/records/src/formula/load.ts
+- packages/records/src/rollup/match.ts (`MatchInput`), constraints.ts (`toConstraints`)
+- docs/contracts/permissions.md §3 and §5.2, docs/contracts/records.md §6.7; docs/HOWTO.md "How to change a frozen contract"
+- packages/records/test/totals-memory.test.ts, totals-then-by-policy.test.ts (how policies are tested)
 
 ## Owns
 
-- packages/records/test/rollup/store-rollups.test.ts, oracle.test.ts, oracle.slow.test.ts, isolation.test.ts (and a shared helper file beside them)
-- the script `test:rollups` in package.json
+- packages/records/src/store/rollup/store-totals.ts (the function), get.ts (one member), index.ts, totals.ts (exports only), contract.ts (comments), packages/records/test/rollup/store-answer.test.ts
+- docs/contracts/permissions.md §3.2, §5.2 and §6, docs/contracts/records.md §6.7 (added sentences), tools/contract-frozen.json (by `pnpm contract:record`), its record lines in docs/DECISIONS.md
 
 ## Do not change
 
-- packages/*/test/contract, packages/records/src except to repair a fault a proof finds (with a named test in the step's files)
+- `packages/*/test/contract/**`, the tests of the live path
 
-## Tests
+## Interfaces
 
-- `every-case:` (store-rollups.test.ts) for each of the 25 totals cases, on both storages: a rollup with the fields the case needs is inserted, built with `buildBatch` and synced; a store with `rollups` answers. Read while planning: 5 cases are refusals (the same refusal), 2 stay live
-  ("sum and average of a number under a filter": a range on a number; "a money average is rounded ...": a condition on money), and the other 18 must carry `computedAt` and equal the expected result. Assert the list by name, so a case that silently goes live fails.
-- `oracle:` (oracle.test.ts, in `pnpm test`, under 20 s) and `oracle-5000:` (oracle.slow.test.ts): fixed seeds; generated records (`gen.ts`: missing values, several currencies, long texts, choice options removed since), roles of the shapes none, all, hidden field, own records, a choice condition with a hidden
-  field, unions of two, a rule with a role variable already expanded; queries over count, sum, average, group by dimension or period, filters `eq`, `in`, ranges on and off bucket boundaries; writes, soft deletes and undeletes between the comparisons, followed by a pass. Compared: the stored
-  answer and the live answer of the same caller, in the same state of the data. 0 differences. The slow file makes at least 5,000 comparisons **answered from stored totals** and prints `TS9B-KT2: <n> comparisons, <d> differences, <l> live`.
-- `QT12D-TK3.1:` (isolation.test.ts) grouped and by-period stored totals with parallel workers really launched (`Workers Launched >= 1` in EXPLAIN ANALYZE, plan forced) while the shared tables hold rows and members of another tenant with the same type id, rollup definition and values: sums and
-  counts equal those over the caller's tenant only.
-- `QT12D-TK3.2:` grouped and by-period stored totals under a read condition (own records) and with a hidden field: the hidden field is refused as measure and as grouping, and groups and sums equal those over the rows the caller may read.
+**Where it hooks in.** `rollups` and `explainTotals` are read in `createRecordStore` and used by the public `store.totals` only: a function around today's `totals(ctx, q, options, memory)`. They are **not** members of `StoreContext`, and `totals` itself, which `systemReader` calls inside a save, stays the live one. `readComputed` gets today's live `totals` with the
+memory, not the new function: a formula must not mix a stored COUNT with a live MIN. So the live path, its memory and its statements are untouched.
 
-Script: `"test:rollups": "ERP_SLOW_TESTS=1 vitest run packages/records/test/rollup && RECORDS_TEST_LAYOUT=legacy ERP_SLOW_TESTS=1 vitest run packages/records/test/rollup"`.
+The function, for a store with `rollups`, after the same checks and refusals as today (same order, same messages, before the database):
 
-A difference is a fault of the code, never of the comparison: repair it where it is, or report BLOCKED if the matcher of TS9M is wrong in a way this step cannot repair.
+1. `readAccessOrNull` puts the rule it compiled into its answer (`ReadAccess.read: AccessRule`), so the reduction and the SQL can never start from two different rules.
+2. Read constraints: a rule with `via` is `'unmappable'`; no `when` is `null`; else `toConstraints` over **all** fields of the type with exactly the scope of `compileCondition` (`user.id`, `now`), null meaning `'unmappable'`. Filter constraints: over the fields **visible** to the
+   caller with the query's scope (`scopeOf`). `now` is taken once per call.
+3. In one read transaction: `readSettings`, `rollupsOf`, `matchRollup` with `unknownMembers: q.thenBy !== undefined` and `behind` = rollups that are not `trusted`; that have pending changes and `syncedAt` null or older than `TOTALS_MAX_AGE_SECONDS`; and, with `fresh: true`, all that have any pending change.
+4. A plan: `answerFromRollup` inside `runGuarded` as the live statement is. `computedAt` = `now` of `rollupsOf` when nothing was pending, else `syncedAt`. The answer is returned at once and **never** goes into the totals memory.
+5. No plan, or null: today's `totals`, memory included, in its own transaction. Its key and its results know nothing of rollups.
+6. With `explainTotals` a live result gets `advice: { reason }` on a copy when the type has an active rollup or at least `TOTALS_PLAN_FROM` live records (`preparing` when `answerFromRollup` gave null). Never otherwise, never on a stored answer.
+
+`exactCount` and `moneyCounts` are answered too. Without the option `rollups` not one statement more is sent than today. Correct the comment of `TotalsOptions.fresh`: it says when stored totals may still answer.
+
+**Contracts.** The new sentences must not contradict the clauses that stay:
+
+- permissions.md §3.2: one sentence: `totals` may, instead of a query with that condition, answer from stored totals under §5.2, which gives the total of the same rows.
+- permissions.md §5.2, a paragraph of its own, worded as **the one exception** to "keyed by tenant, type id and record id" and to "no count ... unless it can be recomputed from the rows `getMany` returned": what the copy is (`tenant.totals_rollup_rows`, built from `tenant.totals_rollup_members`, one member per tenant, rollup and record); that only a total leaves it, never a row, id or key of it
+  in another way; that it answers only when the caller's own current read rule and the filter reduce exactly to what is stored and every field is visible (§3.5); **that it may be up to 120 seconds old: it holds every change committed up to `computedAt`, may hold later ones, and may so count a record the caller lost, or miss one the caller gained, in that time by a change of the record (a change of the rule or role counts at once)**; the three guards of
+  common section 2 item 8; no field computed by a formula; not kept in the totals memory; deleted when the feature is off.
+- permissions.md §6: `@erp/records/rollup-maintenance` also reads records without a policy; it gives counts only, and the check `rollup-importers` names who may import it.
+- records.md §6.7: design section 6, with the same age and the rule for `fresh`; `advice` comes only from a store created with `explainTotals`.
+
+## Tests: `store-answer.test.ts`, names with these tags; each compares with a store without `rollups`
+
+- `role-change:` the rollup was built under one role; the policy then gains a condition, then another person's: each answer is that caller's own live answer
+- `field-hidden:` hidden after the build: as measure, group and filter `unknown_field`, the same refusal as live; `hidden-scope:` a rule on a hidden field that is a dimension is served, grouping by it refused
+- `link-rule-live:` a rule with `via`, one with `or` over two fields and one naming a computed field go the live way
+- `stale-live:` pending and synced 121 s ago; `epoch-live:`; `cursor-ahead-live:` a cursor above the horizon, nothing pending; `expired-log-live:` synced over an hour ago, the change-log rows gone; `building-live:`
+- `memory-separate:` a stored answer is not kept: after a later pass the next call has the new number, and the memory never holds a result with `computedAt`
+- `fresh-pending-live:` a save, then `fresh: true`: the save is in the answer (live); with nothing pending `fresh` is answered from stored totals
+- `system-read-live:` a record is saved whose rule and whose stored `job` rollup count records of its type, on a store with `rollups` and a live, synced rollup: the value written holds this very save; `computed-live:` a formula field computed on read with COUNT and MIN gives live numbers
+- `no-option:` (the statements sent are today's); `refusals:` (every refusal of §6.7 is the same with and without the option)
+- `advice:` each reason, and that the object holds the reason only
 
 ## Done when
 
-- `node autobuild/steps/ts9b-checks.mjs cases s06 slow` and `... cases s06 legacy slow` pass
-- `pnpm test:rollups` passes; its wall time is in the report
-- the report says how many of the 25 cases were answered from stored totals (18), and holds the line `TS9B-KT2:` of the slow test
-- the report has `Verify: exit 0`, `Reused:`, `Deviations:`
+- `node autobuild/steps/ts9b-checks.mjs cases s06` and `... cases s06 legacy` pass
+- `pnpm test packages/records/test` and `pnpm test:contract packages/records/test/contract packages/permissions/test/contract` pass, unchanged; `pnpm test:contract:indexed packages/records/test/contract` too
+- `node tools/checks/frozen.mjs` passes with one record line per changed contract file (clause, reason, review `autobuild/reports/TS9BS06.review.md`)
+- the report has `Verify: exit 0`, `Reused:`, `Deviations:` and `Frozen files:` (each by full path)
 
 ## Out of scope
 
-- The permission matrix counted by K2 (TS9BS12); speed (TS9BS13).
+- Who switches the option on (TS9BS10); the wide proofs (TS9BS07, TS9BS13).
+
+## For the reviewer
+
+You did not see the work. Check above all: steps 1 to 4 against permissions.md §3; that a save, a rule and a formula can never read a stored total; that no path answers without `matchRollup`; that nothing about the caller is stored; both contract texts against the code. Name both contract files by full path.

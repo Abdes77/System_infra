@@ -1,65 +1,58 @@
-# TS9BS05 · The record store answers from stored totals
+# TS9BS05 · Answering from stored rows
 
 ## Outcome
 
-With the option `rollups`, `totals` answers from stored totals exactly when that is provably the answer the caller would get
-live, and says when it was computed; in every other case nothing changes. This is the step where a mistake would show a person a total they may
-not see, so the caller's own read rule decides on every single request and nothing of it is stored.
+A plan of the matcher becomes a `TotalsResult` read from the stored rows, with the same keys, order, rounding,
+money lists and limits as a live answer, because both come from one statement builder.
 
 ## Read
 
 - autobuild/steps/TS9B-common.md (all of it)
-- `sed -n '/^### 2.4/,/^### 2.5/p;/^### 2.10/,/^### 2.13/p;/^## 6/,/^## 7/p' docs/design/part-32.md`
-- packages/records/src/store/totals.ts, totals-sql.ts, rollup/answer.ts, rollup/directory.ts, get.ts (`readAccessOrNull`), condition.ts (`compileCondition`, the scope of a rule), totals-memory.ts, guard.ts
-- packages/records/src/rollup/match.ts (`MatchInput`), constraints.ts (`toConstraints`)
-- docs/contracts/permissions.md §3 and §5.2, docs/contracts/records.md §6.7; docs/HOWTO.md "How to change a frozen contract"
-- packages/records/test/totals-memory.test.ts, totals-then-by-policy.test.ts (how policies are tested)
+- packages/records/src/store/totals.ts (whole: the statement `totalsSql`, `checkGroupBy`, the mapping of rows to groups)
+- packages/records/src/rollup/types.ts, match.ts
+- packages/records/test/totals/sql-text.test.ts (the live text is compared byte for byte), packages/records/test/totals-then-by.test.ts (expected orders)
+- packages/records/src/store/rollup/maintain.ts and the tests' support file
+- `grep -n "RollupPlan.buckets\|RollupPlan.empty" docs/DECISIONS.md` (two rules TS9M left for this step)
 
 ## Owns
 
-- packages/records/src/store/totals.ts, get.ts (one member), index.ts, packages/records/test/rollup/store-answer.test.ts
-- docs/contracts/permissions.md §5.2 and docs/contracts/records.md §6.7 (added sentences), tools/contract-frozen.json (by `pnpm contract:record`), its record lines in docs/DECISIONS.md
+- packages/records/src/store/totals-sql.ts (moved out of totals.ts), packages/records/src/store/rollup/answer.ts, directory.ts
+- packages/records/test/rollup/answer.test.ts
 
 ## Do not change
 
-- `packages/*/test/contract/**`, the tests of the live path
+- packages/records/src/rollup, packages/records/test/totals/sql-text.test.ts, test/totals-*.test.ts, test/contract: the live path answers and reads exactly as today
 
 ## Interfaces
 
-In `totals`, after the query was checked exactly as today (same refusals, same order, same messages, before the database):
+- **`store/totals-sql.ts`**: `Checked`, `Key`, `Level`, `checkGroupBy`'s key building, `totalsSql` and the mapping of result rows to `TotalsGroup[]`, moved from `totals.ts` without a change of behaviour. `totals.ts` imports
+  them back; `answer.ts` imports from here (no import cycle with `totals.ts`). `totalsSql` gains one option for a base of partial sums: the base then has columns `n`, `v<i>`, `n<i>`, `c<i>`, and the first level
+  uses `sum(b.n)`, `sum(b.v<i>)`, `sum(b.n<i>)` in place of `count(*)`, `sum(b.v<i>)`, `count(b.v<i>)`. Everything after it stays shared: groups, order, `TOTALS_GROUPS_MAX`, money lists, rounding, `moneyCounts`, the second key.
+- **The base over stored rows**: per stored row one line with its `n` and the number measures, and per money measure and currency one line with `n = 0` and that currency's sum and count, so no record is counted twice.
+- **Keys**: the `Key` the live query builds, with its `sql` replaced: a dimension `(t.k<i> #>> '{}')::<SQL type of the field>`; a period or day of the bucket from `bucket at time zone 'UTC'`, null for `-infinity`.
+- **Rows read**: `tenant_id`, `rollup_id`, dimension sets (`k<i> = any($n::jsonb[])`), buckets. Whenever `plan.buckets` is present, also `{}`, only `bucket > '-infinity'`; `plan.empty` gives the totals of no record, never an unfiltered read.
+- `answerFromRollup(tx: TenantReadTx, input: { plan: RollupPlan; type: RecordTypeDef; query: TotalsQuery; measures: Checked[]; key: Key | null; key2: Key | null }): Promise<TotalsResult | null>`. **Null** when the rollup is no longer `live`
+  after the statement has run (a state read after it: an id never becomes live again, so it was live while its rows were read; its rows may be half deleted otherwise). An ungrouped count is exact, never `capped`. It sets no `computedAt` (TS9BS06 does).
+- `rollupsOf(tx: TenantReadTx, typeId: string): Promise<{ now: Date; rollups: { def: RollupDef; pending: boolean; syncedAt: Date | null; trusted: boolean }[] }>` in `directory.ts`: the `building` and `live` rollups of the type, in **one** statement with, for
+  each, whether a change-log row of the type with `txid >= cursor_txid` exists, and `trusted`: all three guards of common section 2 item 8 hold (epoch, cursor not above the horizon, age at most `TOTALS_TRUST_SECONDS = 3600`, a constant beside it). It uses the SQL expressions TS9BS04 exported; `now` is the transaction's time. Read in every answer's transaction, never cached.
 
-1. `readAccessOrNull` puts the rule it compiled into its answer (`ReadAccess.read: AccessRule`), so the reduction and the SQL can never start from two different rules.
-2. Read constraints: a rule with `via` is `'unmappable'`; no `when` is `null`; else `toConstraints` over **all** fields of the type with exactly the scope of `compileCondition` (`user.id`, `now`), null meaning `'unmappable'`. Filter constraints: over the fields **visible** to the
-   caller with the query's scope (`scopeOf`). `now` is taken once per call for both ways.
-3. In the one read transaction: `readSettings`, `rollupsOf`, `matchRollup` with `unknownMembers: q.thenBy !== undefined` and `behind` = rollups whose epoch is not current, or with pending changes and `syncedAt` null or older than `TOTALS_MAX_AGE_SECONDS`.
-4. A plan: `answerFromRollup` inside the same guard as the live statement (`runGuarded` from the same live count). `computedAt` = `now` of `rollupsOf` when nothing was pending, else `syncedAt`. Null, or no plan: the live way, in the same transaction.
-5. `explainTotals`: a **live** result gets `advice: { reason }` when the type has an active rollup or at least `TOTALS_PLAN_FROM` live records. Never otherwise, never on a stored answer. `preparing` when `answerFromRollup` answered null.
-6. The totals memory: the key holds `rollups` when it is on (an unchanged key text without it). With `explainTotals` the memory is not used at all. A kept stored answer keeps its `computedAt`.
+## Tests: names with these tags
 
-`exactCount` and `moneyCounts` are answered too. Without the option `rollups` not one statement more is sent than today.
+- `answer-keys:` every groupable type, a missing value as `null`; `answer-order:` choice positions, ICU text order, nulls last; `answer-period:` the five periods over `day` and `hour`, day keys, whole-hour ranges
+- `answer-money:` several currencies, averages rounded half away from zero, `moneyCounts`, two money measures in one query
+- `answer-no-date:` a record without a date is in no range and under `null` in a period; `answer-empty:`; `answer-limit:` 1,001 groups; `answer-two-keys:`
+- `directory-guards:` each guard alone makes a rollup untrusted, with and without pending changes
+- `answer-switched-off:` the rollup is disabled and partly purged between the plan and the answer: null, never a number
 
-**Contracts** (records.md §6.7 and permissions.md §5.2): the texts of design section 6, with three corrections: stored totals "may also hold changes committed after `computedAt`, and never miss one committed before it"; a field computed by a formula is never in them; `advice` is given only by a store
-created with `explainTotals`. §5.2 also says that the stored rows and members never reach a caller in any other way and are deleted when the feature is off.
-
-## Tests: `store-answer.test.ts`, names with these tags; each compares with a store without `rollups`
-
-- `role-change:` the rollup was built under one role; the policy then gains a condition, then another person's: each answer is that caller's own live answer
-- `field-hidden:` hidden after the build: as measure, group and filter `unknown_field`, the same refusal as live; `hidden-scope:` a rule on a hidden field that is a dimension is served, grouping by it refused
-- `link-rule-live:` a rule with `via`, one with `or` over two fields and one naming a computed field go the live way
-- `stale-live:` pending and synced 121 s ago; `epoch-live:`; `building-live:`; `memory-separate:`; `no-option:` (the statements sent are today's); `refusals:` (every refusal of §6.7 is the same with and without the option)
-- `advice:` each reason, and that the object holds the reason only
+Each expected value is also compared with the live answer of the same store.
 
 ## Done when
 
 - `node autobuild/steps/ts9b-checks.mjs cases s05` and `... cases s05 legacy` pass
-- `pnpm test packages/records/test` and `pnpm test:contract packages/records/test/contract packages/permissions/test/contract` pass, unchanged; `pnpm test:contract:indexed packages/records/test/contract` too
-- `node tools/checks/frozen.mjs` passes with one record line per changed contract file (clause, reason, review `autobuild/reports/TS9BS05.review.md`)
-- the report has `Verify: exit 0`, `Reused:`, `Deviations:` and `Frozen files:` (each by full path)
+- `pnpm test packages/records/test` passes with no existing expectation changed
+- `pnpm test:contract packages/records/test/contract` passes, unchanged
+- the report has `Verify: exit 0`, `Reused:`, `Deviations:`
 
 ## Out of scope
 
-- Who switches the option on (TS9BS09); the wide proofs (TS9BS06, TS9BS12).
-
-## For the reviewer
-
-You did not see the work. Check above all: steps 1 to 4 against permissions.md §3; that no path answers without `matchRollup`; that nothing about the caller is stored; both contract texts against the code. Name both contract files by full path.
+- When the store uses it (TS9BS06). A public use of the second key (TS9C).

@@ -1,42 +1,53 @@
-# TS9BS16 · Documents
+# TS9BS16 · Independent review of the whole track
 
 ## Outcome
 
-Somebody who runs or changes this later finds in the shared documents what stored totals are, how to switch them on, what to do when something is wrong, and what a new block or an erasure must do.
+Somebody who did not see the work has tried to make a stored total show a person something they may not see, or something that is no longer true, over the whole diff of
+the track. What was found is repaired, each with a test that failed before. `docs/REQUIREMENTS.md` section 12 asks for this before a change of isolation or permissions ships.
+
+You are that person: judge the code, not the builders' reports. Open a report only to look up a decision after you have formed your own view.
 
 ## Read
 
-- autobuild/steps/TS9B-common.md (all of it), autobuild/reports/TS9BS13.md, TS9BS14.md, TS9BS15.md
-- the code named in common section 3, packages/server/src/jobs/totals-*.ts, packages/server/src/totals/plan-tenant.ts: write what the code does, not what the design said
-- docs/ARCHITECTURE.md: only the section `## Stored totals: the matcher (track TS9M)` (`grep -n` its line, then `sed`); docs/HUMAN_TODO.md headings, "Notes kept from the build" and the section "Advertising (part 41)" (the form of an item with a track id); docs/BUILD_REPORT.md section "Final build, track TADF" (the form)
-- docs/THREAT_MODEL.md "The change feed (track T06A)" (the form of a row)
+- autobuild/steps/TS9B-common.md (all of it; also doubt its section 2)
+- `sed -n '/^### 5.3/,/^### 5.4/p' docs/design/part-32.md` (what the reviewer examines), docs/contracts/permissions.md §1.5, §3 and §5.2, docs/contracts/records.md §6.7
+- the track's diff: `base=$(git log --format=%H --grep='^TS9BS01' | tail -1)^; git diff $base..HEAD --stat -- packages tools docs/contracts`, then the diff itself, product code first (if the first commit has another subject, find it with `git log --oneline -40`)
+- CLAUDE.md "Data"
 
-## Owns (added lines only; nothing existing is changed or removed)
+## Owns
 
-- docs/ARCHITECTURE.md, docs/RUNBOOK.md, docs/HOWTO.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, docs/THREAT_MODEL.md, docs/DECISIONS.md
+- every file the track changed, for repairs; tests of the track may gain cases, never lose one
 
 ## Do not change
 
-- code, tests, tools, docs/design, docs/plan, docs/contracts
+- frozen contract tests, limits, checks (a hole in `rollup-importers` may be closed)
 
-## What to write
+## Examine, and write the answer to each under `Findings:`
 
-- **ARCHITECTURE**, section `## Stored totals in the record store (track TS9B)`: the three tables and what they hold; the key hash; when an answer comes from them (`matchRollup`, freshness, epoch) and the meaning of `computedAt`; the three jobs, the lock, rebuild and its reasons; what ends the copies; the entry `rollup-maintenance` and its
-  check; staff procedures; computed fields are never in them; that `kpi_rollup` of docs/plan/DATA_MODEL.md is built as these three tables.
-- **RUNBOOK**: switching `totals.rollups` on for one workspace and what happens within a day; reading `totalsRollups.tenant`; what `totals.mismatch` means and what to do; `totalsRollups.rebuild`; switching off (ignored at once, deleted within a day); after a database restore the epoch step already there makes them rebuild.
-- **HOWTO**: a new block type that asks for totals registers its shape with `defineTotalsShapes`; code that changes record values without a version or a change-log row calls `rebuildRollups` in the same change; the commands `pnpm test:rollups` and `pnpm kpi:totals`.
-- **HUMAN_TODO**: `**TS9B-1**` when the first dashboard over a record type with 50,000 or more records appears, switch the key on for that workspace, how, and that the tenant's stored totals should read `live` within a day; `**TS9B-2**` measure the answer time on the hosted database once, and where to write it. Plain words, ordered, nothing already asked for.
-- **BUILD_REPORT**, section `## Final build, track TS9B`: what it adds, what people notice (nothing while the key is off; a figure can be up to two minutes behind and, until the mock-ups are built, does not say so on screen), each KPI with target, reading and verdict, what is not verified.
-- **THREAT_MODEL**: a row for the new copy of record data (`totals_rollup_members`, `totals_rollup_rows`): the threat, what closes it, the tests.
+1. **Another tenant.** Every statement on the three tables, `change_log`, records and `record_counts`: tenant set, tenant named. The jobs, the staff procedures (ids of another tenant), the swap, the measuring tool. The four SQL functions.
+2. **The caller's rule.** The reduction uses the rule, scope and moment of the live query. Each node `toConstraints` accepts, against null values, types and field classes. Can a save, a rule or a formula reach a stored total (`systemReader`, `readComputed`)? A rule with `via`, a null user id, a union of roles, a preview as roles, `policy.all`, a rule a publish or a new role assignment changed a second ago.
+3. **Hidden fields.** Refusals come before anything that depends on stored totals; advice, errors, timing texts, logs, audit details and events name no field, value, bucket or count they should not.
+4. **Too old or half done.** The three guards when upkeep has stood still for weeks, after a restore of the database whose epoch nobody raised; a field that was computed for a while; `computedAt` under a transaction held open, a crash after each statement, two workers, the lock, a purge while an answer is read, a rollup replaced meanwhile, an epoch change, a restore, the copying state of the record layout, a changed field, clock differences between machines.
+5. **Copies.** Everything that deletes, erases, restores, moves or rewrites records; the key switched off; the export; the totals memory (no stored answer in it); an open page with the change feed on.
+6. **Exactness.** Money in several currencies, averages, null keys, a removed choice option, more than 1,000 groups, counts over 10,000, hour ranges in summer time, values an index or a cast refuses.
+7. **Cost.** What a tenant without the key pays per request and per day; whether a hostile tenant (many publishes, many distinct values, a publish loop) can fill the queue or the disk.
+8. **Duplicates.** A second implementation of something the repository has: a MUST.
+9. **Honest tests.** Break the code at five places of your choice (for example the read constraint, the epoch test, the age guard, the version rule, the state read after the answer, the lock); a test must fail for each. Undo each break. Name the place and the test.
 
-English of these documents: short sentences, exact names, no marketing.
+Findings are MUST (wrong number, leak, lost data) or SHOULD. Repair every MUST and every cheap SHOULD with a named test; a SHOULD left open gets a line in `autobuild/FINDINGS.md` (`TS9B-16-<n>`). A MUST that cannot be repaired here is `STATUS: BLOCKED`. Readings are taken again by TS9BS17, on the code you leave.
 
 ## Done when
 
-- `node autobuild/steps/ts9b-checks.mjs docs` and `scope TS9BS16` pass
-- `node tools/checks/report.mjs`, `node tools/checks/findings.mjs --schema`, `node tools/checks/runbook.mjs` and `node tools/verify.mjs --only check` pass
-- the report has `Shared documents:` (file and heading of each addition) and `For the chain session:` (TS9C's spec still says KT1 and KT2, now TS9B-KT1 and TS9B-KT2; what T12I must call)
+- each of the nine points has its answer with file and line, also where nothing was found
+- the five breaks each made a test fail, and the tree holds none of them
+- `node autobuild/steps/ts9b-checks.mjs cases <group>` passes for s01, s02 and s08 to s13, and `pnpm test:rollups` passes (it contains s03 to s07; the full verify contains the rest, so run nothing of it twice)
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0
+- the report has `Verify: exit 0`, `Findings:`, `Duplicates:`, `Not checked:`
 
 ## Out of scope
 
-- Screens; `docs/acceptance`; the pull request text.
+- New features, taste, speed.
+
+## For the reviewer
+
+Read the repairs as new code. If a contract text (`docs/contracts/**`) changed, name each file by full path in your report: its record line points to it, and the acceptance step looks for it there.

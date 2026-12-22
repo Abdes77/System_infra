@@ -70,55 +70,64 @@ file (`packages/*/test/contract/**`, `docs/contracts/**`) changed by the step is
 3. **Computed fields never go into stored totals.** `writeComputed` (`packages/records/src/store/computed.ts`) changes a
    stored computed value without a new version and without a change-log row, so upkeep could not see it. A field with
    `computed` is refused as dimension, date field and measured field, by the matcher, the planner and the
-   shape extractors (TS9BS03). Such a total is computed live, as today.
+   shape extractors (TS9BS02). Such a total is computed live, as today. A plain field that becomes computed and plain again
+   would leave wrong members that match: `writeComputed` therefore switches off, in its own transaction, every active rollup that names a field it changed.
 4. **What a completed pass proves.** A transaction can commit while an older one still runs: its change-log rows lie at or
    above the horizon `H`. So a pass applies every row it can see with `txid >= cursor_txid`, also those at or above `H`,
    and at its end sets `cursor_txid = H` and `synced_at = T`, where `H` and `T` were read together in one statement
    **before** the first row was read. Rows at or above `H` are read again by the next pass (applying twice changes nothing). Only
    then is "every change committed up to `synced_at` is in" true. (Design 2.9 step 2 reads only below `H`.)
 5. **A member is replaced when its version differs** from the record's (not only when it is lower).
-6. **No `tenant.totals_sync`, no generation, no endless loop.** `runSchedules` now queues a scheduled job only for tenants
-   that have the job's feature, so a schedule is cheap. `totals.sync` is a schedule of 60 seconds; a scheduled run
-   continues itself with `again` a few times inside the minute (TS9BS07). Three tables, not four. The staff procedures have
-   no `generation`.
+6. **No `tenant.totals_sync`, no generation.** `totals.sync` is a loop per tenant that the queue's own keys keep single
+   (TS9BS08): its continuations use the key numbers 1 and 2 in turn, and the queue holds one waiting or running job per
+   key, so two loops merge into one. A schedule of 60 seconds, queued only for tenants with the key, starts it and
+   restarts it if it died. Three tables, not four. The staff procedures have no `generation`.
 7. **`ctx.commit` and `again` do not mix for a job started by an event** (the first commit closes the event, the
    continuation would be skipped). `again` is returned only when `ctx.event` is absent.
-8. **The feed epoch is tested at answer time too**, in the statement that reads the rollups: after a database restore
-   transaction numbers start again and "nothing pending" would be wrong.
+8. **"Nothing pending" is only believed when it can be true.** In the statement that reads the rollups, an answer also needs: the
+   feed epoch is the tenant's; `cursor_txid` is not above the current horizon (after a restore of the database transaction
+   numbers start again, before anybody has raised the epoch); `coalesce(synced_at, created_at)` is at most one hour old (the change log
+   is emptied after 14 days, and a healthy rollup is synced at least every 10 minutes). Else the answer is live.
 9. **Restore kinds.** `totals_rollups`: `keep` (definitions; a staff decision is not rewound). `totals_rollup_rows` and
    `totals_rollup_members`: `transient` (derived; millions of rows rebuilt from the restored records, never copied nor
-   exported). The swap of a restore marks every active rollup for rebuild in its own transaction (TS9BS11), so nothing old is served.
+   exported). The swap of a restore marks every active rollup for rebuild in its own transaction (TS9BS12), so nothing old is served.
 10. **The key off means: ignored at once, deleted within a day.** Members hold copies of values; they must not outlive the
     feature. The daily job `totals.check` has the feature `core` and purges a tenant without the key.
 11. **Only a signed-in person's request answers from stored totals.** Jobs that read as a member (exports, prints,
     notifications) stay live until TS9C, which prints "Data as of".
+    And **never the formula system:** `systemReader` in `computed.ts` calls `totals` inside a save, before the change-log row of
+    that save exists, and stores what it gets. So `rollups` and `explainTotals` are arguments of the public `store.totals` alone, never members of
+    `StoreContext`, and the reader given to `readComputed` is a live one.
+    **Age:** a stored answer is at most 120 s old. It is not kept in the 60 s totals memory. With `fresh: true` (the browser sends it after a
+    person's own save) stored totals answer only when nothing is pending for the type; else live.
 12. **`thenBy` stays live** with advice `group` (TS9C switches it on). The statement builder handles two keys already.
 13. **KPI ids** are `TS9B-KT1` to `TS9B-KT4`. The preview header is `x-config-preview`; it is honoured for a holder of one of
     the `config.*` grants (`previewOptions` in `packages/server/src/context.ts`).
 14. **`MOVE_POLICIES` does not exist** on this branch; nothing to add.
-15. **Dropped by the plan:** nothing of the requirements. TS9BS04 reuses the statement of `store/totals.ts` instead of a second one.
+15. **Dropped by the plan:** nothing of the requirements. TS9BS05 reuses the statement of `store/totals.ts` instead of a second one.
 
 ## 3. The shapes later steps rely on
 
 Existing pieces: `matchRollup`, `defHash`, `planRollups`, `toConstraints`, the constants and types of
 `@erp/records/rollup-plan`; `totalsShapesOf` (`packages/server/src/totals/shapes.ts`); `tableOf`, `readSettings`,
 `readAccess` (`packages/records/src/store/get.ts`); `fieldSql`; `runGuarded`, `liveCountOf` (`store/guard.ts`);
-`commitChange`; `readChanges` and the horizon expression (`packages/db/src/change-feed.ts`); `defaultSchemaOf`
+`commitChange`; the horizon and epoch expressions of `packages/db/src/change-feed.ts` (exported by TS9BS04); `defaultSchemaOf`
 (`packages/server/src/usage-sweep.ts`); `nodesOf` (`packages/config/src/format/refs.ts`); `rolesOf`, `effectiveConfig`,
 `toSchemaView`; `expandRoleVars` (`packages/permissions/src/vars.ts`).
 
 **Tables** (migration 3200, TS9BS01): `tenant.totals_rollups` (definition and state), `tenant.totals_rollup_rows` (`bucket`,
-`k1..k4 jsonb`, `kh`, `n`, `v`), `tenant.totals_rollup_members` (`record_id`, `version`, `bucket`, `k1..k4`, `v`).
+`k1..k4 jsonb`, `kh`, `n`, `v`), `tenant.totals_rollup_members` (`record_id`, `version`, `bucket`, `k1..k4`, `kh`, `v`; index
+`(tenant_id, rollup_id, bucket, kh)` for the daily comparison).
 `v` is `{ "<field id>": { "<currency, '' for a number>": [sum, count] } }`; a field without a value has no entry.
 A dimension without a value is JSON `null`. A record without a date lies in bucket `-infinity`.
 
-**`packages/records/src/store/rollup/maintain.ts`** (TS9BS02)
+**`packages/records/src/store/rollup/maintain.ts`** (TS9BS03)
 
 ```ts
 export interface StoredRollup extends RollupDef {
   source: 'plan' | 'staff'; reason: string | null; epoch: number; cursorTxid: bigint;
   syncedAt: Date | null; backfillAfter: string | null; unneededSince: Date | null;
-  checkedAt: Date | null; checkAfter: string | null; createdAt: Date;
+  checkedAt: Date | null; checkAfter: string | null; checkRow: { bucket: string; kh: string } | null; createdAt: Date;
 }
 export class TotalsBusy extends Error {}                       // the tenant's lock is held elsewhere
 export function lockTotals(tx: TenantWriteTx, mode?: 'wait' | 'try'): Promise<void>;  // 'try' throws TotalsBusy
@@ -127,25 +136,30 @@ export function insertRollup(tx: TenantWriteTx, def: PlannedRollup, source: 'pla
 export function setRollupState(tx: TenantWriteTx, ids: readonly string[], state: 'live' | 'disabled' | 'failed', reason: string | null): Promise<number>;
 export function applyRecords(tx: TenantWriteTx, rollup: StoredRollup, type: RecordTypeDef, ids: readonly string[]): Promise<{ applied: number }>;
 export function buildBatch(tx: TenantWriteTx, rollup: StoredRollup, type: RecordTypeDef): Promise<{ built: number; state: 'building' | 'live' | 'disabled' }>;
+export function markUnneeded(tx: TenantWriteTx, ids: readonly string[], at: Date | null): Promise<void>;
+export function saveCheck(tx: TenantWriteTx, id: string, c: { checkedAt?: Date; checkRow: StoredRollup['checkRow']; checkAfter: string | null }): Promise<void>;
 export function purgeBatch(tx: TenantWriteTx, rollupId: string): Promise<{ deleted: number; more: boolean }>;
 ```
 
-**`.../store/rollup/sync.ts`** (TS9BS03)
+**`.../store/rollup/sync.ts`** (TS9BS04)
 
 ```ts
 export interface Pass { horizon: bigint; at: Date; epoch: number }
 export interface PassPosition { txid: bigint; id: string }
 export type RebuildReason = 'epoch' | 'horizon' | 'config' | 'mismatch' | 'restore' | 'staff' | 'feature' | 'erasure';
-export function readPass(tx: TenantReadTx): Promise<Pass>;     // one statement
+export function readPass(tx: TenantReadTx): Promise<Pass>;     // one statement, before the first row is read
 export function syncBatch(tx: TenantWriteTx, rollup: StoredRollup, type: RecordTypeDef, pass: Pass, after: PassPosition | null): Promise<{ applied: number; next: PassPosition | null }>;
 export function syncNeeded(tx: TenantReadTx, rollup: StoredRollup): Promise<boolean>;
 export function rebuildReasonOf(rollup: StoredRollup, type: RecordTypeDef | undefined, pass: Pass): 'epoch' | 'horizon' | 'config' | null;
 export function rebuildRollups(tx: TenantWriteTx, ids: readonly string[], reason: RebuildReason, schema?: SchemaView): Promise<{ disabled: number; inserted: number }>;
-export function checkSlice(tx: TenantReadTx, rollup: StoredRollup, type: RecordTypeDef): Promise<{ ok: boolean; kind: 'rows' | 'member' | null; next: string | null }>;
+export function checkRows(tx: TenantReadTx, rollup: StoredRollup): Promise<{ ok: boolean; next: StoredRollup['checkRow'] }>;   // next null: all rows compared
+export function checkMembers(tx: TenantReadTx, rollup: StoredRollup, type: RecordTypeDef): Promise<{ ok: boolean; next: string | null }>;
 ```
 
-**`.../store/rollup/directory.ts`, `answer.ts`** and `store/totals-sql.ts` (TS9BS04), the store options `rollups?: boolean`,
-`explainTotals?: boolean` and the result members `computedAt?`, `advice?` (types by TS9BS01, behaviour by TS9BS05).
+`definitionAllowed(def, type): boolean` and the computed-field rule are in `@erp/records/rollup-plan` (TS9BS02), `rebuildRollups` uses them.
+
+**`.../store/rollup/directory.ts`, `answer.ts`** and `store/totals-sql.ts` (TS9BS05), the store options `rollups?: boolean`,
+`explainTotals?: boolean` and the result members `computedAt?`, `advice?` (types by TS9BS01, behaviour by TS9BS06).
 
 **Locks and transactions.** Every write to the three tables happens in a `commitChange` whose `apply` first takes
 `lockTotals`, then re-reads the rollup rows it works on (`storedRollups`), then works. The transactions are READ COMMITTED:
@@ -155,4 +169,5 @@ Every statement names the tenant (`tenant_id = $n`) besides row-level security.
 ## 4. The report
 
 First line `STATUS: DONE` or `STATUS: BLOCKED`, then the "Done when" items with proof, then the lines `Verify: exit 0`,
-`Reused:`, `Deviations:` (and those your brief adds), each with something under or beside it (`none` when nothing).
+`Reused:`, `Deviations:` (and those your brief adds), each with something under or beside it (`none` when nothing). Write a label at the
+start of its own line, as here; what follows it may have any form. `ts9b-checks.mjs report <step>` tells whether the gate finds them.

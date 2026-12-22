@@ -1,51 +1,55 @@
-# TS9BS12 · Isolation cases and the permission matrix of part 32
+# TS9BS12 · Stored totals end with their records
 
 ## Outcome
 
-K1 and K2 count stored totals: who reads what is proven over every role shape and query shape, stored and live, in both record layouts, and no way
-into another tenant's stored totals is left untried.
+Members and stored rows are copies of record data. This step makes sure, and proves, that they never outlive or contradict it:
+after a restore of the tenant, a deleted tenant, a deleted or erased record and a removed field or type, no stored total shows what is gone.
 
 ## Read
 
-- autobuild/steps/TS9B-common.md (all of it)
-- `sed -n '/^### 5.3/,/^### 5.4/p' docs/design/part-32.md` (the cases; items 1, 2, 4 to 6 are covered by TS9BS01, 02, 07, 08, 10: check that they are, do not repeat them)
-- packages/permissions/test/matrix/part-06a.test.ts and part-10b.test.ts with part-10b-oracle.ts (the form of a matrix and its reference model)
-- packages/permissions/test/contract/matrix.test.ts (the frozen role sets), support.ts
-- packages/server/test/isolation/part-14.test.ts, record-storage.test.ts (numbered attacks), world.ts
-- the support files of packages/records/test/rollup; tools/kpi/k2.mjs (what it counts), package.json `test:legacy`
+- autobuild/steps/TS9B-common.md (all of it; section 2 items 9 and 10)
+- packages/server-admin/src/restore/swap.ts (whole), replay.ts (`BUILT_IN_REPLAYS`), packages/db/src/tenant-tables.ts
+- packages/server-admin/test/restore/swap.test.ts, swap-support.ts, other-tenants.test.ts (how a swap is run in tests), imports.test.ts (a built-in replay step)
+- packages/server-admin/src/procedures/export.ts (`TRANSIENT_TABLES`), delete.ts; packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql (`purge_tenant` reads the table list)
+- `grep -n "^\*\*T12I\|2.33" docs/design/part-12.md` and the section around it (the coming erasure of one record: it changes values in place through a narrow function)
+- packages/records/src/store/rollup/sync.ts (`rebuildRollups`), maintain.ts
 
 ## Owns
 
-- packages/permissions/test/matrix/part-32.test.ts (and part-32-oracle.ts), packages/server/test/isolation/part-32.test.ts
-- product files only to repair a leak a case finds, with that case as its test
+- packages/server-admin/src/restore/swap.ts, replay.ts (one built-in step), packages/server-admin/test/totals-lifecycle.test.ts
+- the lists of built-in steps in the restore tests, if a test names them
 
 ## Do not change
 
-- packages/*/test/contract, the tests of earlier steps, tools/kpi
+- the other steps of the swap and their order, packages/db/src, contract tests
 
-## The matrix: at least 300 cases, counted by an assertion, titles starting `part-32 matrix`
+## Interfaces
 
-Role sets of the frozen matrix (none; reads all and hides a field; own records with a read-only field; a condition on a choice field with a hidden field; everything; the pairs) x queries (count; sum of a visible number; sum of a hidden field; average of money; group by a dimension; by month of a date field and of
-`createdAt`; filter `eq` and `in` on a dimension; a whole-day and a whole-hour range; a range not on an hour) x source (live, stored). Expected from a reference model over the rows each role may read, written in the oracle file **without** using the matcher or the store. A stored answer equals it; a hidden field is `unknown_field` from both; `computedAt`
-is there exactly where design 2.4 says the query can be answered. Extra: a rule on a hidden field that is a dimension (served; grouping by it refused); two people with "own records" get different totals from the same stored rows; a pair of roles whose rules are on two fields goes the live way; a person whose role is taken away gets nothing.
+- Built-in replay step `records.totals.rebuild`, inside the swap's transaction, after the rows were replaced and the configuration republished, before the registered hooks: take `lockTotals(tx, 'wait')`, then `rebuildRollups` for every `building` and `live` rollup of the tenant with reason `restore`. From that commit on every answer is live
+  until the new rollups are built from the restored records; the old members are purged by `totals.sync` or, without the key, by `totals.check`. The step's name joins `BUILT_IN_REPLAYS` and the audit detail says how many were marked.
+- A batch of the upkeep job that runs at the same moment either commits before the mark (and its rollup is replaced) or waits for the lock and then finds the rollup disabled. It must not leave a row of the new rollup computed from records of before the swap: the new rollup exists only after the swap.
+- Look for other ways record rows change without a change-log row (`grep -rn "records_v2" packages/db/src packages/server-admin/src tools/db`; the split and its revert keep versions and values). Whatever can change a value or remove a row must end in `rebuildRollups` or be listed in the report with the reason why it is safe.
+- Nothing on this branch deletes a single record for good, holds it for a legal case, or removes it by age: a delete keeps the row (`deleted_at`). The erasure of part 12 (track T12I) is not built. Its hook is ready with this step: `rebuildRollups(tx, ids, 'erasure')`; one line in `docs/DECISIONS.md` tells track T12I to call it for the
+  rollups of the erased record's type in the same change, because its redaction writes no change-log row.
 
-## Isolation, `part-32.test.ts`, names with these tags
+## Tests: `totals-lifecycle.test.ts`, names with these tags
 
-- `two-tenants-one-template:` two tenants with the same type ids, definitions and hashes: A's answers equal A's live totals and never B's; plain SQL as `erp_client` with A set reads, changes and deletes none of B's rows in the three tables, also by B's rollup id
-- `sync-reads-own-log:` change-log rows of B with A's type id and A's record ids: the job of A applies none of them
-- `staff-ids:` the four staff procedures with A's tenant id and B's rollup id
-- `advice-holds-nothing:` over all reasons the object has the one member `reason`; it is absent without preview and for a member without a `config.*` grant
-
-Run the matrix with `RECORDS_TEST_LAYOUT=legacy` too.
+- `restore-rebuilds:` records changed after the snapshot, a real swap as the restore tests run it: each rollup is replaced, `totals.sync` builds the new one, and stored equals live over the restored records
+- `restore-never-stale:` right after the swap, before any job: the answer is live (no `computedAt`) and equals the restored records; also with the change log showing nothing pending
+- `restore-loop-race:` an upkeep change waits on the lock during the swap; afterwards nothing of the undone time is in an active rollup
+- `tenant-deleted:` after `purge_tenant` no row of the three tables is left for the tenant, and another tenant's stay
+- `export-without:` the tenant's export archive holds no members and no stored rows
+- `record-deleted:` a soft-deleted record: after the next pass no member, and its values stand in no stored row (a unique marker text as a dimension)
+- `record-erased:` a value changed in place without version or change-log row, as the coming redaction does, followed by `rebuildRollups(..., 'erasure')`: after the next runs the marker is in none of the tables
+- `type-removed:` a publish without the type, or without a field of the rollup: no answer uses it, no replacement is made, its data is purged
 
 ## Done when
 
-- `node autobuild/steps/ts9b-checks.mjs cases s12` and `... cases s12 legacy` pass
-- `pnpm kpi:k1 --gate` exits 0 and says every tenant table, procedure and job is covered
-- `pnpm kpi:k2 --gate` exits 0 at 100 % and counts the part-32 cases (its total grew by at least 300)
-- `pnpm test:legacy` exits 0
-- the report has `Verify: exit 0`, `Reused:`, `Deviations:`, and where each case of design 5.3 is proven
+- `node autobuild/steps/ts9b-checks.mjs cases s12` passes
+- `pnpm test packages/server-admin/test/restore packages/server-admin/test/export-delete packages/db/test/tenant-tables.test.ts` passes
+- `node --test` or `pnpm test tools/rehearse` passes where it names the restore tables
+- the report has `Verify: exit 0`, `Reused:`, `Deviations:`, and the list of the ways found with their reasons
 
 ## Out of scope
 
-- New behaviour.
+- Building the erasure or a retention rule.

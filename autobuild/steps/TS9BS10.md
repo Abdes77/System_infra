@@ -1,55 +1,56 @@
-# TS9BS10 · Staff procedures
+# TS9BS10 · The request path and the block hook
 
 ## Outcome
 
-Staff can see which stored totals a tenant has and how they are doing, add one by hand, rebuild one and switch one off or on, by API. Every
-change is audited, and no answer holds a record value.
+`records.totals` answers from stored totals for a signed-in person of a tenant with the key, with the time of the answer; a person who may
+change pages sees, in a preview, why a total is still computed on the records. The data of both reaches the block hook, and an open page keeps
+asking for a total that came from stored totals, so an old number does not stay on screen. No visual changes.
 
 ## Read
 
-- autobuild/steps/TS9B-common.md (all of it)
-- the "Staff" table of design 4.3: `grep -n "totalsRollups.tenant" docs/design/part-32.md`, then the lines around it
-- packages/server-admin/src/procedures/record-storage.ts (reads one tenant), jobs.ts lines 330 to 400 (writes in a tenant as the admin role, `actorOf`, the audit), index.ts, base.ts, packages/server-admin/src/audit.ts
-- packages/api-contract-admin/src/contract.ts (`recordStorage`), roles.ts; docs/HOWTO.md "Add a staff permission"
-- packages/server-admin/test/record-storage.test.ts; the lists that name every procedure: packages/api-contract-admin/test/contract.test.ts, packages/server-admin/test/gate/gate.test.ts, packages/server-admin/test/overrides/no-record-data.test.ts, packages/server/test/isolation/staff.test.ts
-- packages/records/src/store/rollup/index.ts
+- autobuild/steps/TS9B-common.md (all of it; section 2 items 11 to 13)
+- packages/server/src/context.ts (whole), packages/server/src/procedures/records.ts (`totals`), packages/server/src/money/convert-totals.ts (the end)
+- packages/server/test/feed/totals.test.ts (a tenant with features, sessions, the totals memory), packages/server/test/permissions/preview-roles.test.ts (previews), packages/server/test/money/convert-totals.test.ts (set-up of a conversion)
+- packages/blocks/src/hooks.ts (`TotalsState`), `useTotalsImpl` in packages/runtime/src/data/RuntimeDataProvider.tsx, packages/runtime/test/data/totals-then-by.test.ts and reads.test.tsx
+- packages/runtime/src/data/cache.ts (`gateFeedPolling`: with the change feed on nothing is polled), feed.ts lines 20 to 40 and 155 to 250 (a total is re-read when an answer names its type), queries.ts (`totalsOptions`), packages/runtime/test/data/changes.test.tsx and polling.test.tsx
+- `grep -rn "accessFor(\|recipientAccess(" packages/server/src` (who else builds a member's store)
 
 ## Owns
 
-- packages/server-admin/src/procedures/totals-rollups.ts and its wiring; the contract group `totalsRollups`; permission `totals.manage`
-- its label and description in packages/i18n/locales/en.json (`admin`, `permissions`), then `pnpm i18n:test-language`
-- packages/server-admin/test/totals.test.ts, the added lines in the lists above
+- packages/server/src/context.ts, packages/blocks/src/hooks.ts, packages/runtime/src/data/RuntimeDataProvider.tsx, queries.ts, cache.ts (this only)
+- packages/server/test/totals/request.test.ts, packages/runtime/test/data/totals-stored.test.tsx
 
 ## Do not change
 
-- packages/records/src, apps, packages/blocks-staff, contract tests
+- packages/blocks/src/blocks (no visual), packages/records/src, contract tests
 
 ## Interfaces
 
-Feature `admin.core`. Input and output as the design's table, **without `generation`**; `feature` says whether the tenant has the key.
+- `accessFor` gives the store `rollups: true` only when the input comes from a request (the mark `withAccess` sets today as `sharedTotals`; widen its comment or its name, one mark, not two) and the tenant has `totals.rollups`; and `explainTotals: true` only when, besides, `isPreview`
+  is true (the published grants decide that, in `previewOptions`). A job, the portal and the public API get neither.
+- `records.totals` returns `computedAt` and `advice` as the store gives them, also with `convert` (it spreads the store's result today: prove it).
+- `TotalsState` gains `computedAt?: string` and `advice?: { reason: ... }`, passed by `useTotalsImpl` when present, absent otherwise. Labels, times and notes are deferred to `autobuild/UI_DEFERRED.md`.
+- **Re-reading.** Why: a save is announced by the feed and the total is read again before the upkeep ran; it comes from stored rows with a `computedAt` before the save, and no later signal follows (`totals.synced` names nothing to clients), so the old number would stay until the type changes again. So a totals query whose last answer has `computedAt` keeps the interval `POLL_MS` also while the feed is on; an answer
+  without it ends the interval. Every other query stays unpolled as today, and a hidden tab asks nothing. The key of the query and what is drawn do not change.
 
-- `totalsRollups.tenant` (`tenants.read`): one read transaction of that tenant; `typeKey` from its published configuration, null when gone; ids, counts, states, times. No bucket, no dimension value, no sum.
-- `totalsRollups.create` (`totals.manage`): checks the definition with `definitionAllowed` and `defHash` of `@erp/records/rollup-plan` (computed fields, groupable dimensions, totalable measures, the date field's type, limits per type and tenant); the first wrong member is `VALIDATION { path, code: 'invalid' }`; an active
-  equal definition is `CONFLICT`. Inserts with source `staff`.
-- `totalsRollups.rebuild`, `totalsRollups.setEnabled`: an id that is not a rollup **of that tenant** is `NOT_FOUND`. Off: `disabled`, reason `staff`. On: a rebuild with a new id.
-- Each write is one `commitChange` as the admin role with the staff member as actor, under `lockTotals(tx, 'wait')`, queues `totals.sync` by `jobEvent` in the same change, and writes the staff audit row (`context.audit.record`) with ids only. A tenant without the key may be prepared: its rollups stay `building`
-  unused, and the daily check purges them (say so in the comment).
-- `totals.manage` is held by `owner` only. No new role, no migration.
+## Tests, names with these tags, through the real request path with sessions
 
-## Tests, names with these tags
-
-- `staff-list:`, `staff-create:`, `staff-create-refused:` (fields of another type, a computed field, five dimensions, the limits, a duplicate), `staff-rebuild:`, `staff-switch:`
-- `staff-other-tenant:` tenant A with a rollup id of B: `NOT_FOUND`, and nothing of A or B changed
-- `staff-support-refused:` support may read, not write; no session, nothing
-- `staff-audit:` the tenant's and the staff audit row of each write; `staff-no-values:` a tenant whose record values are marker texts: no answer, audit row or event holds one
+- `key-off:` a tenant without the key with built rollups: no `computedAt`, no `advice`, the live answer
+- `preview-advice:` a preview by a holder of a `config.*` grant gets the reason; `no-advice:` the same header sent by a member without a grant, and a normal request of the grant holder, get none
+- `role-published:` a publish narrows a role's read rule after the rollup was built: the person's next answer is their live answer under the new rule; the same when their role assignment changes (the role cache is reset as other tests do)
+- `field-hidden-published:` a publish hides the measured field: the same request is now refused as `unknown_field`, also for a total kept in the totals memory
+- `convert-passes:` a converted total keeps `computedAt` and equals the converted live total
+- `jobs-live:` a store built as `recipientAccess` builds it has no `computedAt`
+- `stale-total-followed:` (runtime, feed on, fake timers) a change is announced, the re-read answers with an old `computedAt`, no further change comes: after `POLL_MS` the total is asked again and the screen has the new number; `live-total-unpolled:` a total without `computedAt` and a list are not asked again
+- `hook:` (runtime) `useTotals` gives both members when the server sent them and has neither key otherwise
 
 ## Done when
 
 - `node autobuild/steps/ts9b-checks.mjs cases s10` passes
-- `pnpm test packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/i18n/test` passes
-- `pnpm check` passes; the staff matrix covers the four procedures for owner, support and no session
+- `pnpm test packages/blocks packages/runtime packages/server/test/feed packages/server/test/permissions packages/server/test/money` passes
+- `pnpm check` passes (`contract`: the output only gained optional members)
 - the report has `Verify: exit 0`, `Reused:`, `Deviations:`
 
 ## Out of scope
 
-- The section "Pre-computed totals" on the tenant page (deferred). The restore (TS9BS11).
+- `TotalsNote.tsx`, catalog texts, any block component.

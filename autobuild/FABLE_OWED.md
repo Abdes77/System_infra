@@ -361,5 +361,5 @@ Planned on Opus at high; the commits are filled in at closing.
 | --- | --- | --- | --- |
 | TS9B | plan review | completeness and architecture critic of the plan (run on Opus at high) | see archive |
 | TS9B | TS9BS01 (review) | independent review of the three tenant tables, the hashed key and the four SQL functions (tenant isolation; the spec's review of its TS9BS01) | see archive |
-| TS9B | TS9BS05 (review) | independent review of who gets an answer from stored totals, and of the wording of permissions.md §5.2 and records.md §6.7 (permissions; the spec's review of its TS9BS07) | see archive |
-| TS9B | TS9BS14 | independent review of the whole track diff for tenant isolation and permissions by an agent that did not see the work (`docs/REQUIREMENTS.md` section 12) | see archive |
+| TS9B | TS9BS06 (review) | independent review of who gets an answer from stored totals, and of the wording of permissions.md §3.2, §5.2 and §6 and records.md §6.7 (permissions; the spec's review of its TS9BS07) | see archive |
+| TS9B | TS9BS16 | independent review of the whole track diff for tenant isolation and permissions by an agent that did not see the work (`docs/REQUIREMENTS.md` section 12) | see archive |

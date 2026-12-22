@@ -30,9 +30,10 @@ can say when it was computed. Nothing uses any of it yet: every later step build
 
 ## The migration
 
-`tenant.totals_rollups` exactly as design 3.1, with one change: the state check and columns stay, `cursor_txid bigint not null`.
+`tenant.totals_rollups` exactly as design 3.1, with two columns more, `check_bucket timestamptz` and `check_kh bytea` (the position of the daily comparison).
 Unique index `totals_rollups_active_idx on (tenant_id, type_id, def_hash) where state in ('building','live')`.
-**No `tenant.totals_sync`.** `tenant.totals_rollup_members` as design 3.1. The rows and the functions, tried on PostgreSQL 16
+**No `tenant.totals_sync`.** `tenant.totals_rollup_members` as design 3.1, with the generated column `kh` of the rows table and
+`create index totals_rollup_members_key_idx on tenant.totals_rollup_members (tenant_id, rollup_id, bucket, kh)`: the daily comparison reads members by key range. The rows and the functions, tried on PostgreSQL 16
 and with `check:migrations` while planning:
 
 ```sql
@@ -109,4 +110,4 @@ as `erp_admin`). Say in the header what each table holds and that members and ro
 
 ## Out of scope
 
-- Any code that fills or reads the tables (TS9BS02 on); the swap of a restore (TS9BS11).
+- Any code that fills or reads the tables (TS9BS03 on); the swap of a restore (TS9BS12).

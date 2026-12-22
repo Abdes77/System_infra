@@ -1,51 +1,60 @@
-# TS9BS09 · The request path and the block hook
+# TS9BS09 · The plan job: which stored totals a tenant keeps
 
 ## Outcome
 
-`records.totals` answers from stored totals for a signed-in person of a tenant with the key, with the time of the answer; a person who may
-change pages sees, in a preview, why a total is still computed on the records. The data of both reaches the block hook. Nothing on any screen changes.
+At every publish and once a day, a tenant with the key gets exactly the rollups its published figures and charts over large record
+types need, extended by the fields its roles' read rules use. Nobody has to configure anything, and what is no longer needed goes away after a week.
 
 ## Read
 
-- autobuild/steps/TS9B-common.md (all of it; section 2 items 11 to 13)
-- packages/server/src/context.ts (whole), packages/server/src/procedures/records.ts (`totals`), packages/server/src/money/convert-totals.ts (the end)
-- packages/server/test/feed/totals.test.ts (a tenant with features, sessions, the totals memory), packages/server/test/permissions/preview-roles.test.ts (previews), packages/server/test/money/convert-totals.test.ts (set-up of a conversion)
-- packages/blocks/src/hooks.ts (`TotalsState`), `useTotalsImpl` in packages/runtime/src/data/RuntimeDataProvider.tsx, packages/runtime/test/data/totals-then-by.test.ts and reads.test.tsx
-- `grep -rn "accessFor(\|recipientAccess(" packages/server/src` (who else builds a member's store)
+- autobuild/steps/TS9B-common.md (all of it)
+- `sed -n '/^### 2.3/,/^### 2.4/p;/^### 2.17/,/^## 3/p' docs/design/part-32.md`
+- packages/records/src/rollup/plan.ts, packages/server/src/totals/shapes.ts, packages/records/src/store/rollup/maintain.ts, sync.ts
+- packages/server/src/usage-sweep.ts (`defaultSchemaOf`: how the published configuration is loaded), packages/config/src/format/refs.ts (`nodesOf`), packages/config/src/format/stack.ts (`rolesOf`)
+- packages/permissions/src/vars.ts (`expandRoleVars`, `ROLE_VARIABLES`), packages/permissions/src/org.ts (`UserAttributes`)
+- `grep -n "expandRoleVars" docs/DECISIONS.md` (the TS9M lines addressed to this job)
+- packages/server/src/jobs/formula-reconcile.ts (a job on `config.published`), totals-sync.ts
 
 ## Owns
 
-- packages/server/src/context.ts, packages/blocks/src/hooks.ts, packages/runtime/src/data/RuntimeDataProvider.tsx (these members only)
-- packages/server/test/totals/request.test.ts, packages/runtime/test/data/totals-stored.test.tsx
+- packages/server/src/totals/plan-tenant.ts, packages/server/src/jobs/totals-plan.ts, its line in jobs/index.ts
+- packages/server/test/background/totals-plan.test.ts, the entry in packages/server/test/isolation-jobs/totals.ts
+- one export line each in packages/config/src/index.ts and packages/permissions/src/index.ts, if a function above is not exported
 
 ## Do not change
 
-- packages/blocks/src/blocks (no visual), packages/records/src, contract tests
+- packages/records/src/rollup, packages/server/src/totals/shapes.ts, contract tests
 
 ## Interfaces
 
-- `accessFor` gives the store `rollups: true` only when the input comes from a request (the mark `withAccess` sets today as `sharedTotals`; widen its comment or its name, one mark, not two) and the tenant has `totals.rollups`; and `explainTotals: true` only when, besides, `isPreview`
-  is true (the published grants decide that, in `previewOptions`). A job, the portal and the public API get neither.
-- `records.totals` returns `computedAt` and `advice` as the store gives them, also with `convert` (it spreads the store's result today: prove it).
-- `TotalsState` gains `computedAt?: string` and `advice?: { reason: ... }`, passed by `useTotalsImpl` when present, absent otherwise. Labels, times and notes are deferred to `autobuild/UI_DEFERRED.md`.
+`planTenant(ctx: JobContext, options?): Promise<{ created: number; kept: number; unneeded: number; disabled: number }>`:
 
-## Tests, names with these tags, through the real request path with sessions
+1. Types: those with `live_count >= TOTALS_PLAN_FROM` in `tenant.record_counts` (it counts `json` types only; a typed type gets rollups from staff). An option lowers the number for tests.
+2. Shapes: `totalsShapesOf` over `nodesOf` of every published page, header and footer pages included, whatever role a page is for. `unplannable` ones are dropped.
+3. Roles: every role of the published configuration with the rules of `rolesOf`; each `read.when` through `expandRoleVars` with placeholder attributes (one fixed lower-case UUID per list, one for the primary unit), an error of the expansion counts as unmappable. Reuse, do not copy, the shapes TS9M defined.
+4. `planRollups` with the rollups of the tenant (`storedRollups`); then **one** `ctx.commit` under `lockTotals(tx, 'wait')`: insert the new ones (`insertRollup`, source `plan`), clear `unneeded_since` of the kept, set it on the unneeded, and disable with reason `unused` those unneeded for
+   `TOTALS_UNUSED_DAYS` (`markUnneeded`, `setRollupState`). An active rollup for which `rebuildReasonOf` says `config` goes through `rebuildRollups` at once. Rollups of `source = 'staff'` are only touched by the next line. A rollup switched off with reason `feature_off` whose tenant has the key again: a staff one goes through `rebuildRollups(..., 'feature')`; a planned one is simply planned anew.
+5. When something was inserted or disabled, the same change queues `jobEvent('totals.sync', {})`, so work starts at once and not at the next minute. Nothing to change: no change is written (a daily run over an unchanged tenant leaves no audit row).
 
-- `key-off:` a tenant without the key with built rollups: no `computedAt`, no `advice`, the live answer
-- `preview-advice:` a preview by a holder of a `config.*` grant gets the reason; `no-advice:` the same header sent by a member without a grant, and a normal request of the grant holder, get none
-- `role-published:` a publish narrows a role's read rule after the rollup was built: the person's next answer is their live answer under the new rule; the same when their role assignment changes (the role cache is reset as other tests do)
-- `field-hidden-published:` a publish hides the measured field: the same request is now refused as `unknown_field`, also for a total kept in the totals memory
-- `convert-passes:` a converted total keeps `computedAt` and equals the converted live total
-- `jobs-live:` a store built as `recipientAccess` builds it has no `computedAt`
-- `hook:` (runtime) `useTotals` gives both members when the server sent them and has neither key otherwise
+Audit `totals.plan` with the four counts, no key or field name. Job `totals.plan`: queue `bulk`, feature `totals.rollups`, `onEvent('config.published')` and a schedule of 86,400 seconds. A publish must never fail or wait because of it.
+
+## Tests, names with these tags
+
+- `plan-figure:` a published page with a figure and a chart over a large type gives one merged rollup, and `totals.sync` makes it live
+- `plan-own-records:` a role with "own records" adds `ownerId`; `plan-role-variable:` a rule on the unit variables adds the unit field, and one with an unknown variable adds nothing and does not throw
+- `plan-again:` a second run changes nothing; `plan-publish:` a publish that removes the figure marks the rollup, one that adds a measured field makes a new one
+- `plan-unused:` disabled after 7 days unneeded, not before; a staff rollup never
+- `plan-config:` a publish that gives a measured field a formula disables its rollup in this run
+- `plan-small-type:` below the number of records nothing is planned; `plan-key-back-on:`
+
+The isolation entry: A's publish naming B's version and ids; A gets rollups of A's own pages only, B and C stay as they are.
 
 ## Done when
 
 - `node autobuild/steps/ts9b-checks.mjs cases s09` passes
-- `pnpm test packages/blocks packages/runtime packages/server/test/feed packages/server/test/permissions packages/server/test/money` passes
-- `pnpm check` passes (`contract`: the output only gained optional members)
+- `pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/totals packages/config/test packages/permissions/test` passes
 - the report has `Verify: exit 0`, `Reused:`, `Deviations:`
 
 ## Out of scope
 
-- `TotalsNote.tsx`, catalog texts, any block component.
+- Report blocks as shapes (TS9C); a screen.
