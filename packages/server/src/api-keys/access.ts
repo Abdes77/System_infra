@@ -11,9 +11,10 @@ import type { ApiPrincipal } from './credentials.ts';
  * The context with the access of the principal's role, or `'role_gone'` when the tenant's
  * published configuration has no live role of this id (or the tenant has no configuration).
  *
- * Nothing of a person is kept, whatever `ctx` held: no user, session, resolved configuration,
+ * No access of a person is kept, whatever `ctx` held: no user, session, resolved configuration,
  * attributes or grant, and no way to build a member's access. The record store has no totals
- * memory. `ctx` must have its tenant and database; it is not changed.
+ * memory. `ctx` must have its tenant and database; it is not changed. Its `headers` are kept as
+ * they are: the caller leaves out the cookie and the credential.
  */
 export async function withKeyAccess(
   ctx: RequestContext,
