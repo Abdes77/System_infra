@@ -140,6 +140,12 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Zone offsets (only tzOffset) of @erp/intake (TIMPKS01; MIT, no dependencies).
+  '@date-fns/tz': '1',
+  // UTC context for date-fns parsing in @erp/intake, free of the process's zone (TIMPKS01; MIT).
+  '@date-fns/utc': '2',
+  // Likeness of header names in @erp/intake, packages/intake (TIMPKS01; MIT, no dependencies).
+  leven: '4',
 };
 
 const errors = [];
