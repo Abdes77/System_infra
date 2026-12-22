@@ -75,6 +75,11 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
     (isolation tests of print, oauth and inbox, `request-path`, the fleet alert rules, the KPI
     tool's test): so a full run has the container to itself. No builder, reviewer, second run,
     browser or dev server works beside it. No limit is raised and no test is changed.
+13. **A file from outside part 41 reaches the tracks through `main` only.** A track's `scope`
+    check counts every file that differs from `main` as the track's own change. So a repair of a
+    file outside part 41 that the tracks need is first merged into `main` by a pull request of
+    the chain session, and the tracks then merge `main`. They never take it from the chain
+    session's branch (the lesson of 22 December 2026, TADB's step 6).
 
 ## The chain session
 
@@ -163,19 +168,27 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   `f2ca18aa`, 09:23:36 UTC). The second reads as a race with the clock and is likely the cause
   of "TSCH attack 10" too. Both are tenant isolation or sign-in tests of `main`: a finding, and
   one re-run of the failed job per head, no more.
+- 22 December 2026, 09:40 UTC (the chain session's mistake with the print repair): the tracks
+  were told to merge the repaired `print.test.ts` from the chain session's branch while `main`
+  did not have it. TADB's `scope` check then counted the file as outside the track and its
+  step 6 was blocked, with code complete and a green full verify; five steps that need it were
+  skipped. No other track was blocked. The repair and the notes since pull request 104 went
+  into pull request 112, and difference 13 was added. TADB waits for the merge, then merges
+  `main` and reopens step 6 and the skipped steps.
+- 22 December 2026, 09:48 UTC: TADN is in `main` (pull request 111), the first track of part 41.
 
 ## Where chain E is
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
 | TADK | Kernel and spending guard (`@erp/ads`) | merged only | running since 21 December 2026, `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
-| TADN | Signals (`@erp/ads-signals`) | merged only | ready on 22 December 2026, 08:19 UTC (10 of 10 steps), again at 08:46 after `main` moved (head `f2ca18aa`, main `aa4710f4`); pull request 111: `e2e` green, `verify` red at 09:23 in the test world of `isolation/portal.test.ts` (outside the track), its one re-run for this head started at 09:25; `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
+| TADN | Signals (`@erp/ads-signals`) | merged only | **merged** on 22 December 2026, 09:48 UTC (pull request 111, merge commit `b72034c5`; `verify` green after its one re-run, `e2e` green) |
 | TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
 | TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
 | TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
 | TADF | Wire: Meta | merged only | running since 21 December 2026, `session_01LiNewyb5KSy22DdJd25ANu`, branch `claude/final-build-tadf` |
-| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
+| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb`; 7 of 17 steps closed; step 6 blocked at 09:20 UTC on 22 December by its `scope` check alone (see Decisions), to be reopened when `main` has pull request 112 |
 | TADT | Wire: TikTok | merged only | running, `session_01LiNex1EhHMYJobptab1jmU` since 22 December 2026, 06:38 UTC (takeover at `da16b8a3`, 5 of 17 steps closed; the first session, `session_01LiNex2W1Jh3JbmuBrW9tF6`, handed over and is ended), branch `claude/final-build-tadt` |
 | TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
 | TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
