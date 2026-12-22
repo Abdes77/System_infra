@@ -140,6 +140,27 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
+  // Guesses the encoding of a text file.
+  chardet: '2',
+  // Decodes old encodings to Unicode.
+  'iconv-lite': '0.7',
+  // Parses the rows of a CSV file.
+  'csv-parse': '7',
+  // Finds the separator of a CSV file.
+  papaparse: '5',
+  // Reads the cells of an Excel workbook.
+  'read-excel-file': '9',
+  // Scans the XML of a workbook against the limits before it is read.
+  saxen: '11',
+  // Reads the properties of a vCard.
+  vcf: '2',
+  // Unpacks zip archives.
+  yauzl: '3',
+  // Types of papaparse, vcf and yauzl, which ship none (MIT, development only).
+  '@types/papaparse': '5',
+  '@types/vcf': '2',
+  '@types/yauzl': '3',
 };
 
 const errors = [];

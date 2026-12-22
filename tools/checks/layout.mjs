@@ -30,6 +30,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'intake-files',
     'tax',
     'country-packs',
     'einvoice',
