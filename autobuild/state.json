@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T04:49:44Z",
   "runner": "01LiNex1LzZEuNPCRkYYedHB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12ES12a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "0020a54d8478b0030bd81c4b2761267969108776",
+    "issued": true,
+    "issued_at": "2026-12-22T16:56:56Z"
+  },
   "steps": {
     "T12ES01": {
       "status": "todo",
@@ -109,7 +116,7 @@
     },
     "T12ES12a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T12ES12b": {
       "status": "todo",
@@ -178,5 +185,6 @@
     "T12ES19"
   ],
   "watchdog": "trig_01GGmXaRDkyfHv5G3iRtvRpq",
-  "runner_started_at": "2026-12-19T04:49:49Z"
+  "runner_started_at": "2026-12-19T04:49:49Z",
+  "reason": "owner order of 2026-12-22 16:47 UTC via chain B, until the owner resumes"
 }
