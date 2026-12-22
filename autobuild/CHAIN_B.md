@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 16:52: OWNER (board order 7): "pause all the sessions for now until I coordinate the work between the 3 accounts working on that repo and resume with a unique plan, create a brief…". All 27 check-ins of this account are disabled, not deleted (chain B, chain E, their tracks, and the two reminders of the coordination session). Every running session of chains B and E was told to commit a PAUSE commit, push and report. The brief for the coordinator is autobuild/PAUSE_BRIEF_B.md.
+
 - 2026-12-22 16:36: keeper list (by cause, no limit raised, no test loosened):
   1. main verify red at 6befe96f on two time limits, memory.test.ts "1000 polls" (18 s) and request-path 402 (5 s); re-run once at 16:28.
   2. ai-eval builder.test.ts time limit plus CONFLICT, seen on PR 115.
