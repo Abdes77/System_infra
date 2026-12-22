@@ -1732,3 +1732,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T14KS01 | K6 | navigation p95 88.7 ms; shell 319.02 kB gzip | target met; visited p95 88.7 ms, hovered p95 54.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | T14KS01 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4788 ms, p95 7530 ms; queue empty after 9 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | T14KS01 | K6 | navigation p95 84.2 ms; shell 319.03 kB gzip | target met; visited p95 84.2 ms, hovered p95 47.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T15KS02 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 31 ms, p95 2864 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | T15KS02 | K6 | navigation p95 62.7 ms; shell 319.72 kB gzip | target met; visited p95 62.7 ms, hovered p95 53.7 ms; browser test e2e/perf/navigation.spec.ts |
