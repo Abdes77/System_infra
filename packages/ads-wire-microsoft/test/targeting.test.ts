@@ -198,6 +198,10 @@ describe('setTargets never says done for fewer places', () => {
     ['an id 0', { CampaignCriterionIds: ['9000001001', 0] }],
     ['an id that lost digits', { CampaignCriterionIds: ['9000001001', 2 ** 53] }],
     ['more ids than rows', { CampaignCriterionIds: [...IDS, '9000001003'] }],
+    [
+      'a row without an id beside one id too many',
+      { CampaignCriterionIds: ['9000001001', null, '9000001003'] },
+    ],
     ['a refusal without a row', { CampaignCriterionIds: IDS, NestedPartialErrors: [REFUSAL] }],
     [
       'a refusal of a row that was not sent',
