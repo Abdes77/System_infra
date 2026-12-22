@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 43, tests of everything (docs/REQUIREMENTS.md section 17; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain A. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-43.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 43, tests of everything (docs/REQUIREMENTS.md section 17; docs/design/part-43.md). Home: chain A. Cut by the design of 22 December 2026: TAB7 (the arithmetic and the guard, proven alone) and TAB6 (texts, split from TAB5) are new against the first cut; TAB5 needs TOF1 and TOF2, not TOF3. Specs: autobuild/specs/<id>/SPEC.md. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TAB1",
@@ -11,24 +11,35 @@
    "priority": 3
   },
   {
+   "id": "TAB7",
+   "part": 43,
+   "name": "The arithmetic of tests as a pure package: naming a winner, the hard limits, the guard before a version acts, the way back, with their proof",
+   "needs": [],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tab7",
+   "priority": 3
+  },
+  {
    "id": "TAB2",
    "part": 43,
-   "name": "Figures: KPIs set beforehand, revenue for what is sold, the statistics that name a winner (from packages/ads-signals)",
+   "name": "Figures: KPIs set beforehand, what each company paid, results of units and totals handed in, the verdict on a schedule",
    "needs": [
-    "TAB1"
+    "TAB1",
+    "TAB7"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 11,
    "branch": "claude/final-build-tab2",
    "priority": 3
   },
   {
    "id": "TAB3",
    "part": 43,
-   "name": "Two modes per kind of thing, the staff list of hard limits checked before any version acts, apply and undo with a record",
+   "name": "Two modes per kind of thing, the staff list of hard limits checked before any version acts, apply and undo with a record, automatic return",
    "needs": [
-    "TAB1"
+    "TAB1",
+    "TAB7"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 13,
    "branch": "claude/final-build-tab3",
    "priority": 3
   },
@@ -40,22 +51,34 @@
     "TAB2",
     "TAB3"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tab4",
    "priority": 3
   },
   {
    "id": "TAB5",
    "part": 43,
-   "name": "What is tested first: plans, prices, offers and the platform's texts",
+   "name": "What is tested first: plans, prices and offers at signup",
    "needs": [
-    "TAB3",
-    "TOF2",
     "TAB2",
-    "TOF3"
+    "TAB3",
+    "TOF1",
+    "TOF2"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 11,
    "branch": "claude/final-build-tab5",
+   "priority": 3
+  },
+  {
+   "id": "TAB6",
+   "part": 43,
+   "name": "What is tested first: the texts the platform sends",
+   "needs": [
+    "TAB2",
+    "TAB3"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tab6",
    "priority": 3
   }
  ]
