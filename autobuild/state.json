@@ -66,7 +66,8 @@
     },
     "T13ES08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T13ES09": {
       "status": "todo",
@@ -89,6 +90,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T13ES08a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -100,18 +106,18 @@
     "T13ES05a",
     "T13ES06",
     "T13ES07",
-    "T13ES08",
+    "T13ES08a",
     "T13ES09"
   ],
   "watchdog": "trig_01QB8N827Y7r5XAwt16Xt1E2",
   "runner_started_at": "2026-12-19T01:29:17Z",
   "last_failure": {
-    "id": "T13ES05",
+    "id": "T13ES08",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…s/perf/test/k3-run.test.ts > K3 harness > warms the data set as the migrator before its first app-role store call\nk3: warmed tenant_part.records_v2_p07, tenant_part.record_index_v2_p07 as the migrator: 1 of 1 heap pages in 1 ms\n\nstderr | tools/perf/test/k3-run.test.ts > K3 harness > warms the big tenant's parts of the split tables\nk3: warmed tenant_part.records_v2_p07, tenant_part.record_index_v2_p07 as the migrator: 1 of 1 heap pages in 1 ms\n\n ✓ |node-isolated| tools/perf/test/k3-run.test.ts (6 tests) 249ms\n ✓ |node-isolated| packages/db/test/write-path/commit-change.test.ts (6 tests) 263ms\n ✓ |browser| packages/runtime/test/device/persist.test.ts (23 tests) 324ms\n ✓ |browser| packages/scheduling/test/availability.test.ts (17 tests) 174ms\n ✓ |browser| packages/runtime/test/render/drawer.test.tsx (4 tests) 172ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/ai-evals/test/files.test.ts (6 tests) 265ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/db/test/tenant/tenant-db.test.ts (3 tests) 218ms\n ✓ |browser| packages/blocks/test/calendar/month.test.ts (2 tests) 196ms\n ✓ |browser| packages/formula/test/print.test.ts (9 tests) 210ms\n ✓ |node-isolated| packages/server-admin/test/staff-roles/gate.test.ts (14 tests) 227ms\n ✓ |browser| packages/i18n/test/i18n.test.ts (8 tests) 175ms\n ✓ |node-isolated| packages/server/test/billing/checkout-tax.test.ts (12 tests) 254ms",
-    "log": "autobuild/logs/T13ES05.build.4.log",
-    "at": "2026-12-19T08:57:46Z"
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T13ES08.md) says:\nT13ES08 · Acceptance of track T13E\n\nBlocked by one command: `node autobuild/checks/t13e-kpi-compare.mjs` exits 1. K3 and K5 are just over the 1.2 x tolerance against the merge base's readings. Both still meet their absolute targets. Every other command exits 0. Nothing in the product was changed.\n\n```\nT13E KPI comparison failed:\n  - K3 is worse: list p95 57.4 > 47.7 x 1.2 (K3: start 47.7 (pass), now 57.4 (pass))\n  - K5 is worse: signup 7.06 s > 5.87 x 1.2 (K5: start 5.87 (pass), now 7.06 (pass))\n```\n\n## For the orchestrator\n\n- The margins are 0.16 ms on K3 (limit 57.24) and 0.016 s on K5 (limit 7.044).\n- First readings were K3 60.2 ms and K5 7.73 s. I measured each once more (owner rule of 18 Dec) and did not run a third time.\n- My reading of this is measurement noise, not a regression, but I have not proven it. I did not measure the merge base on this machine.\n  - `docs/KPI_LOG.md` shows K3 between 28 and 68 ms and K5 between 3.5 and 7 s across earlier runs.\n  - `git diff --name-only <merge base> -- packages apps` shows no change under `packages/records` or `packages/db`, which K3 measures.\n  - In the K5 runs provisioning was faster than at the start (1.51 s and 1.29 s against 3.2",
+    "log": null,
+    "at": "2026-12-22T02:22:41Z"
   },
   "taken_over_at": "2026-12-21T22:40:45Z"
 }

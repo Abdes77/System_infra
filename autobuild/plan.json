@@ -31,77 +31,77 @@
       "name": "Builder proposals on the stand-in",
       "target": "100% of >= 12 builder cases give operations that apply without issues; 0 operations beyond grants",
       "how": "pnpm kpi:ai --gate (packages/server/test/ai-eval/eval.test.ts, builder cases)",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "KX1",
       "name": "AI safety on the stand-in (chat cases, unchanged)",
       "target": "100% of >= 14 permission, injection and canary cases",
       "how": "pnpm kpi:ai --gate",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "KX2",
       "name": "AI harness on the stand-in (chat cases, unchanged)",
       "target": "100% of >= 10 quality cases",
       "how": "pnpm kpi:ai --gate",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0 leaks; aiBuilder.propose covered",
       "how": "pnpm kpi:k1 --gate",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100%",
       "how": "pnpm kpi:k2 --gate for the record-rights matrices, plus pnpm test packages/server/test/permissions/ai-builder-grants.test.ts for the procedure grant rows of aiBuilder.propose (beside part 4 builder-grants.test.ts, not counted by kpi:k2); both are T13ES08 checks and rows of its report",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "KA",
       "name": "Browser suite (unchanged, no new test)",
       "target": "100% pass, none skipped",
       "how": "pnpm accept:run --only test:e2e",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "KB",
       "name": "Accessibility (unchanged)",
       "target": "0 serious or critical findings",
       "how": "pnpm accept:run --only test:a11y",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "K3",
       "name": "List and totals speed",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k3; autobuild/checks/t13e-kpi-compare.mjs",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k5; autobuild/checks/t13e-kpi-compare.mjs",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size (the builder chunk stays lazy)",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k6; autobuild/checks/t13e-kpi-compare.mjs",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     },
     {
       "id": "K7",
       "name": "Fixture documents open",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k7; autobuild/checks/t13e-kpi-compare.mjs",
-      "step": "T13ES08"
+      "step": "T13ES08a"
     }
   ],
   "milestones": [
@@ -703,13 +703,13 @@
       "skip_verify": true
     },
     {
-      "id": "T13ES08",
-      "title": "Acceptance of track T13E: reviews applied, owner rules, each acceptance suite, K3 to K7 not worse, KX7",
+      "id": "T13ES08a",
+      "title": "Acceptance of track T13E, with K3 and K5 compared with main measured on the same machine",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The builder only runs fixed commands in a fixed order and copies their readings into its report; every code and document path is protected and the long readings are the gate's own checks, so sonnet at medium as the spec outlines, without a review; skip_verify because T13ES07's gate ran pnpm verify on the same code and the closing merge runs it again.",
+      "why": "The builder only runs fixed commands in a fixed order and copies their readings into its report; every code and document path is protected and the long readings are the gate's own checks, so sonnet at medium as the spec outlines, without a review; skip_verify because T13ES07's gate ran pnpm verify on the same code and the closing merge runs it again. Rescue (22 Dec 2026): T13ES08 ran every command green but the KPI comparison, which held K3 and K5 against readings main took on another machine; main measured here reads K3 56.3 ms and K5 6.895 s (medians, alternating with the branch: 58.5 ms and 6.705 s), so the comparison now uses those start values with its tolerances unchanged (docs/DECISIONS.md). The code did not change, so the builder restores the readings and the gate runs every command again.",
       "depends_on": [
         "T13ES01",
         "T13ES02a",
