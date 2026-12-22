@@ -95,6 +95,7 @@ table of KPI KAD14.
 
 ## From earlier reviews
 
+- `WIRE_NOTES` takes in the lines that the step reports ask for (search `autobuild/reports/TADGS*.md` for `WIRE_NOTES`).
 - Google says a Data Manager 409 `ABORTED` may be tried again, but correction C9 makes it `conflict`: `WIRE_NOTES` says so.
 
 ## Done when

@@ -103,6 +103,7 @@ spending from another one unseen.
 
 ## From earlier reviews
 
+- From TADGS07: `bidOf` returns an empty strategy object when there is no amount; `setBid` leaves that object out and sends only the mask. See `autobuild/reports/TADGS07.md`.
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 
 ## Done when
