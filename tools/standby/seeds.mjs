@@ -390,7 +390,8 @@ async function missingOnPrimary(source, table, targets, rows) {
  * Rows that stay and reference a row that goes (a migration seeds a parent and points existing rows
  * at it) take back the primary's value of the foreign key, or null where the primary lacks the
  * column. The primary's own update of the row, whole, arrives later. Without this the delete
- * would be refused, or a cascade would delete rows whose later updates are then skipped.
+ * would be refused, or a cascade would delete rows whose later updates are then skipped. The rows
+ * are locked as they are read: one the copy changed in between would be missed, and lost to the cascade.
  */
 async function releaseReferences(tx, source, { reference, tables, targets, own }) {
   const child = tables.get(reference.child);
@@ -406,7 +407,8 @@ async function releaseReferences(tx, source, { reference, tables, targets, own }
        join ${parent.only}${parent.ident} p
          on p.ctid = d.at and p.tableoid = d.part and p.xmin = d.xid
        join ${child.only}${child.ident} c on ${join}
-      where not exists (select 1 from ${versions('$2')} where d.at = c.ctid and d.part = c.tableoid)`,
+      where not exists (select 1 from ${versions('$2')} where d.at = c.ctid and d.part = c.tableoid)
+        for update of c`,
     [versionsJson(own.get(parent.name)), versionsJson(own.get(child.name) ?? [])],
   );
   if (rows.length === 0) return;
@@ -423,12 +425,19 @@ async function releaseReferences(tx, source, { reference, tables, targets, own }
     const at = known.indexOf(c);
     return `${quoteIdent(c)} = ${at < 0 ? 'null' : `(d.v ->> ${at})::${child.columns[c]}`}`;
   });
-  await tx.unsafe(
-    `update ${child.only}${child.ident} c set ${set.join(', ')}
-       from ${versions('$1', ', v pg_catalog.json')}
-      where c.ctid = d.at and c.tableoid = d.part and c.xmin = d.xid`,
-    [JSON.stringify(rows.map(({ key, ...r }) => ({ ...r, v: values.get(key) ?? [] })))],
-  );
+  await tx
+    .unsafe(
+      `update ${child.only}${child.ident} c set ${set.join(', ')}
+         from ${versions('$1', ', v pg_catalog.json')}
+        where c.ctid = d.at and c.tableoid = d.part and c.xmin = d.xid`,
+      [JSON.stringify(rows.map(({ key, ...r }) => ({ ...r, v: values.get(key) ?? [] })))],
+    )
+    .catch((e) => {
+      e.message =
+        `rows of ${child.name} on the standby could not be released from the seed rows of ` +
+        `${parent.name} (${reference.columns.join(', ')}): ${e.message}`;
+      throw e;
+    });
 }
 
 /** One purge in one transaction of the standby (`tx`), read against the primary (`source`). */

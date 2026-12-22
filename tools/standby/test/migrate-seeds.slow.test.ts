@@ -302,6 +302,59 @@ describe('a streaming standby', () => {
   );
 
   it(
+    'keeps an existing row that the copy changes while its seeded parent is purged',
+    async () => {
+      const seed = file(
+        '9988_seeded_parent.sql',
+        `create table synth.teams (id uuid primary key default gen_random_uuid(), name text not null);
+         insert into synth.teams (name) values ('one');
+         alter table synth.notes add column team_id uuid references synth.teams on delete cascade;
+         update synth.notes set team_id = (select id from synth.teams) where note = 'old4';`,
+      );
+      // An update of the row from a primary without the new column leaves that column as it is. This
+      // session makes one, open until the purge waits for it.
+      const copy = postgres(pair().b.url('erp', 'migrator'), { max: 1, prepare: false });
+      let change: Promise<unknown> | undefined;
+      const migrateFn: Migrate = async (o) => {
+        const result = await migrate(o);
+        if (change) return result;
+        await new Promise<void>((updated, failed) => {
+          change = copy.begin(async (tx) => {
+            await tx`update synth.notes set note = note where note = 'old4'`;
+            updated();
+            await waitFor(
+              async () =>
+                (
+                  await query(
+                    'b',
+                    `select 1 from pg_stat_activity
+                      where application_name = 'erp-standby-migrate' and wait_event_type = 'Lock'`,
+                  )
+                ).length > 0,
+              { timeoutMs: COPY_MS, intervalMs: 20, label: 'the purge to wait for the row' },
+            );
+          });
+          change.catch(failed);
+        });
+        return result;
+      };
+      try {
+        const r = await run(seed, { migrateFn });
+        await change;
+        expect(r.code, r.lines.join('\n')).toBe(0);
+        expect(r.last).toBe(OK);
+        await settled();
+        const kept = await query('b', `select team_id from synth.notes where note = 'old4'`);
+        expect(kept).toHaveLength(1);
+        expect(kept[0]?.team_id).not.toBeNull();
+      } finally {
+        await copy.end({ timeout: 1 });
+      }
+    },
+    CASE_MS,
+  );
+
+  it(
     'finishes a run whose second file failed, and standby:resume names the command',
     async () => {
       const good = file(
