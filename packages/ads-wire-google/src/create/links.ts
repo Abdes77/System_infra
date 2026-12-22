@@ -67,6 +67,16 @@ export function isLinkThere(error: WireError): boolean {
   return error.code === 'mutateError.RESOURCE_ALREADY_EXISTS';
 }
 
+/**
+ * The same for a link that was sent alone, without `partialFailure`: `error` is that of the whole
+ * answer. It is false when anything else was wrong, or the status leaves open what happened.
+ */
+export function isOnlyLinkThere(error: WireError, json: JsonObject | null): boolean {
+  if (error.outcome !== 'not_applied') return false;
+  const failures = failuresOf(member(json, 'error'));
+  return failures.length > 0 && failures.every((failure) => isLinkThere(failure.error));
+}
+
 /** Of several errors of one operation the first that is not only our wrong input. */
 const decidingOf = (errors: readonly WireError[]): WireError | null =>
   errors.find((error) => error.class !== 'invalid') ?? errors[0] ?? null;
