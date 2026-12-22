@@ -148,13 +148,22 @@ if (cmd === 'scope') {
   }
   done('scope');
 } else if (cmd === 'frozen') {
-  const [commit] = git('log', '-1', '--format=%H', '--grep=^TIMPFBS02[a-z]*: ');
+  // The newest of: TIMPFBS02's last commit, and a merge of main by the orchestrator (a step is
+  // never a merge commit). Such a merge may settle a conflict in these files that git cannot.
+  const [commit] = git(
+    'log',
+    '-1',
+    '--first-parent',
+    '--format=%H',
+    '--extended-regexp',
+    "--grep=^TIMPFBS02[a-z]*: |^Merge remote-tracking branch 'origin/main' into claude/final-build-timpfb$",
+  );
   if (!commit) bad.push('no commit of TIMPFBS02');
   else {
     const changed = git('diff', '--no-renames', '--name-only', withMain(commit), '--', ...FROZEN);
     const untracked = git('ls-files', '--others', '--exclude-standard', '--', ...FROZEN);
     for (const f of [...changed, ...untracked]) {
-      bad.push(`${f}: changed after TIMPFBS02 (${commit.slice(0, 8)}) left it`);
+      bad.push(`${f}: changed after TIMPFBS02 or the last merge of main (${commit.slice(0, 8)}) left it`);
     }
   }
   done('frozen');
