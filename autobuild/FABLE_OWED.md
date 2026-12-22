@@ -307,3 +307,5 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+- TIMPU1 plan review: completeness and architecture critic of the plan (was fable high, runs on opus high; autobuild/CHAIN_C.md difference 4) — commits: (filled in at closing)
+- TIMPU1S12 the independent look at `@erp/intake-docs` as the sender of a hostile document, by an agent that did not see the work (was fable high, runs on opus high, build and review; autobuild/SPEC.md of TIMPU1, "Independent review") — commits: (filled in at closing)
