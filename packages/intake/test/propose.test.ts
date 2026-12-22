@@ -714,6 +714,26 @@ describe('O9, what is open', () => {
     expect(open).toEqual([{ kind: 'date_order', table: 'things', column: 'Gizmo' }]);
   });
 
+  it('O9: a column about something else than the row takes no field and none away', () => {
+    const { plan, open } = propose(
+      [
+        table('firms', {
+          Företag: ['Ek AB', 'Lund AB', 'Berg AB'],
+          'Org nr': ['556000-0001', '556000-0002', '556000-0003'],
+          'E-post': ['info@ek.example', 'info@lund.example', 'info@berg.example'],
+          Fakturamejl: ['faktura@ek.example', 'faktura@lund.example', 'faktura@berg.example'],
+          Webbplats: ['https://ek.example', 'https://lund.example', 'https://berg.example'],
+          Ort: ['Lund', 'Umeå', 'Malmö'],
+          Återförsäljare: ['Nord AB', 'Syd AB', 'Nord AB'],
+        }),
+      ],
+      TARGETS,
+    );
+    expect(typesOf(plan)).toEqual(['organisation']);
+    expect(keysOf(plan)).toEqual(['name', 'number', 'email', 'website', 'city']);
+    expect(open).toEqual([unmatched('Fakturamejl', 'firms'), unmatched('Återförsäljare', 'firms')]);
+  });
+
   it('O9: a clear date, and a text of dates, ask nothing', () => {
     expect(one('date', ['31/05/2024', '07/08/2024']).open).toEqual([]);
     expect(one('text', ['05/06/2024', '07/08/2024']).open).toEqual([]);
