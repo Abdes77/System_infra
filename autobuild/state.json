@@ -4,16 +4,7 @@
   "started_at": "2026-12-19T03:15:44Z",
   "runner": "01LiNewyuCzDBDFi6j49XRs8",
   "lean": true,
-  "current": {
-    "id": "T21CS06b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "51770441ee0ac6006511159f4db6508d3a0ba089",
-    "issued": false,
-    "issued_at": "2026-12-22T06:51:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T21CS01": {
       "status": "done",
@@ -204,9 +195,13 @@
       "attempts": 0
     },
     "T21CS06b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-22T07:49:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T21CS06c": {
       "status": "todo",
