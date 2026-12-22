@@ -19,6 +19,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -28,6 +29,14 @@ export const tenantSchema = pgSchema('tenant');
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType: () => 'bytea',
 });
+
+/** `char(n)`, spelled as PostgreSQL prints it: Drizzle's own `char` says `char(n)`. */
+const character = customType<{
+  data: string;
+  driverData: string;
+  config: { length: number };
+  configRequired: true;
+}>({ dataType: (config) => `character(${config.length})` });
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -2038,5 +2047,185 @@ export const scriptInvocations = tenantSchema.table(
     index('script_invocations_ref_idx')
       .on(t.tenantId, t.triggerRef)
       .where(sql`${t.triggerRef} is not null`),
+  ],
+);
+
+// Advertising money (TADY, migration 4105, autobuild/SPEC.md Q41.501). Amounts are whole minor
+// units; `currency` is upper case.
+
+/**
+ * The ledger of a tenant's advertising money: signed amounts, one row per `sourceKey`. Insert
+ * only: neither app role may update or delete a row.
+ */
+export const adsFunds = tenantSchema.table(
+  'ads_funds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    sourceKey: text('source_key').notNull(),
+    kind: text('kind').notNull(),
+    mediaMinor: bigint('media_minor', { mode: 'number' }).notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+    taxMinor: bigint('tax_minor', { mode: 'number' }).notNull(),
+    currency: character('currency', { length: 3 }).notNull(),
+    accountId: text('account_id'),
+    day: date('day'),
+    chargeId: uuid('charge_id'),
+    note: text('note'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ads_funds_source_key_key').on(t.tenantId, t.sourceKey),
+    check('ads_funds_source_key_len', sql`char_length(${t.sourceKey}) between 1 and 500`),
+    check(
+      'ads_funds_kind_check',
+      sql`${t.kind} in ('received', 'refunded', 'disputed', 'spent', 'corrected', 'absorbed', 'adjusted')`,
+    ),
+    check('ads_funds_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_funds_account_id_len', sql`char_length(${t.accountId}) between 1 and 200`),
+    check('ads_funds_note_len', sql`char_length(${t.note}) <= 500`),
+  ],
+);
+
+/** One charge of advertising money: the first, a renewal of a month or a raise. */
+export const adsCharges = tenantSchema.table(
+  'ads_charges',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    purpose: text('purpose').notNull(),
+    period: text('period').notNull(),
+    throughMonth: character('through_month', { length: 7 }).notNull(),
+    budgetMinor: bigint('budget_minor', { mode: 'number' }).notNull(),
+    mediaMinor: bigint('media_minor', { mode: 'number' }).notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+    feeBp: integer('fee_bp').notNull(),
+    taxMinor: bigint('tax_minor', { mode: 'number' }),
+    currency: character('currency', { length: 3 }).notNull(),
+    stripeInvoiceId: text('stripe_invoice_id'),
+    paymentUrl: text('payment_url'),
+    state: text('state').notNull().default('draft'),
+    tries: smallint('tries').notNull().default(0),
+    /** The plan of tries only; `leaseUntil` alone says that an attempt runs. */
+    nextAt: at('next_at'),
+    leaseUntil: at('lease_until'),
+    syncedAt: at('synced_at'),
+    errorCode: text('error_code'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ads_charges_period_key').on(t.tenantId, t.purpose, t.period),
+    check('ads_charges_purpose_check', sql`${t.purpose} in ('first', 'renewal', 'raise')`),
+    check('ads_charges_period_check', sql`${t.period} ~ '^\\d{4}-\\d{2}(#[1-9]\\d*)?$'`),
+    check('ads_charges_through_month_check', sql`${t.throughMonth} ~ '^\\d{4}-(0[1-9]|1[0-2])$'`),
+    check(
+      'ads_charges_amounts_check',
+      sql`${t.budgetMinor} >= 0 and ${t.mediaMinor} >= 0 and ${t.feeMinor} >= 0 and ${t.taxMinor} >= 0`,
+    ),
+    check('ads_charges_fee_bp_check', sql`${t.feeBp} between 0 and 10000`),
+    check('ads_charges_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_charges_stripe_invoice_id_len', sql`char_length(${t.stripeInvoiceId}) <= 255`),
+    check('ads_charges_payment_url_len', sql`char_length(${t.paymentUrl}) <= 5000`),
+    check(
+      'ads_charges_state_check',
+      sql`${t.state} in ('draft', 'open', 'paid', 'failed', 'void')`,
+    ),
+    check('ads_charges_tries_check', sql`${t.tries} >= 0`),
+    check(
+      'ads_charges_error_code_check',
+      sql`${t.errorCode} in ('card_declined', 'action_needed', 'no_card', 'tax_location', 'stripe')`,
+    ),
+    index('ads_charges_due_idx').on(t.tenantId, t.state, t.nextAt),
+    uniqueIndex('ads_charges_renewal_idx')
+      .on(t.tenantId, t.throughMonth)
+      .where(sql`${t.purpose} = 'renewal' and ${t.state} <> 'void'`),
+    uniqueIndex('ads_charges_first_idx')
+      .on(t.tenantId)
+      .where(sql`${t.purpose} = 'first' and ${t.state} in ('draft', 'open', 'failed')`),
+  ],
+);
+
+/** The funding state, one row per tenant: the budget, what was agreed and the end of collection. */
+export const adsFunding = tenantSchema.table(
+  'ads_funding',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    budgetMinor: bigint('budget_minor', { mode: 'number' }),
+    wantedMinor: bigint('wanted_minor', { mode: 'number' }),
+    currency: character('currency', { length: 3 }),
+    nextBudgetMinor: bigint('next_budget_minor', { mode: 'number' }),
+    /** The month (`YYYY-MM`) from which `nextBudgetMinor` is in force; both null or both set. */
+    nextFrom: character('next_from', { length: 7 }),
+    renew: boolean('renew').notNull().default(false),
+    refundAfter: at('refund_after'),
+    stoppedAt: at('stopped_at'),
+    feeBpOverride: integer('fee_bp_override'),
+    agreedAt: at('agreed_at'),
+    agreedBy: uuid('agreed_by'),
+    agreedFeeBp: integer('agreed_fee_bp'),
+    agreedBudgetMinor: bigint('agreed_budget_minor', { mode: 'number' }),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'ads_funding_amounts_check',
+      sql`${t.budgetMinor} >= 0 and ${t.wantedMinor} >= 0 and ${t.nextBudgetMinor} >= 0 and ${t.agreedBudgetMinor} >= 0`,
+    ),
+    check('ads_funding_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_funding_next_from_check', sql`${t.nextFrom} ~ '^\\d{4}-(0[1-9]|1[0-2])$'`),
+    check('ads_funding_next_check', sql`(${t.nextBudgetMinor} is null) = (${t.nextFrom} is null)`),
+    check('ads_funding_fee_bp_override_check', sql`${t.feeBpOverride} between 0 and 10000`),
+    check('ads_funding_agreed_fee_bp_check', sql`${t.agreedFeeBp} between 0 and 10000`),
+  ],
+);
+
+/** One refund of ours for one charge, written before Stripe is called. */
+export const adsRefunds = tenantSchema.table(
+  'ads_refunds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    chargeId: uuid('charge_id').notNull(),
+    mediaMinor: bigint('media_minor', { mode: 'number' }).notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+    taxMinor: bigint('tax_minor', { mode: 'number' }).notNull(),
+    currency: character('currency', { length: 3 }).notNull(),
+    cause: text('cause').notNull(),
+    via: text('via').notNull(),
+    /** The part that goes to the card, and the part that goes to the customer's credit balance. */
+    refundMinor: bigint('refund_minor', { mode: 'number' }).notNull(),
+    creditMinor: bigint('credit_minor', { mode: 'number' }).notNull(),
+    state: text('state').notNull().default('sending'),
+    stripeCreditNoteId: text('stripe_credit_note_id'),
+    stripeRefundId: text('stripe_refund_id'),
+    errorCode: text('error_code'),
+    nextAt: at('next_at'),
+    syncedAt: at('synced_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'ads_refunds_amounts_check',
+      sql`${t.mediaMinor} >= 0 and ${t.feeMinor} >= 0 and ${t.taxMinor} >= 0 and ${t.refundMinor} >= 0 and ${t.creditMinor} >= 0`,
+    ),
+    check('ads_refunds_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_refunds_cause_check', sql`${t.cause} in ('stopped', 'asked', 'staff', 'deleted')`),
+    check('ads_refunds_via_check', sql`${t.via} in ('credit_note', 'refund')`),
+    check('ads_refunds_state_check', sql`${t.state} in ('sending', 'waiting', 'done', 'failed')`),
+    check(
+      'ads_refunds_stripe_credit_note_id_len',
+      sql`char_length(${t.stripeCreditNoteId}) <= 255`,
+    ),
+    check('ads_refunds_stripe_refund_id_len', sql`char_length(${t.stripeRefundId}) <= 255`),
+    check('ads_refunds_error_code_len', sql`char_length(${t.errorCode}) <= 100`),
+    index('ads_refunds_due_idx').on(t.tenantId, t.state, t.nextAt),
   ],
 );

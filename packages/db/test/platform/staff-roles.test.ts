@@ -147,6 +147,12 @@ const MIGRATION_1205 = readFileSync(
   'utf8',
 );
 const FLEET_NAMES = ['fleet.read', 'alerts.manage'];
+// Migration platform/4106 (track TADY): both names for `owner`, `advertising.read` for `support`.
+const MIGRATION_4106 = readFileSync(
+  new URL('../../migrations/platform/4106_ads_fees.sql', import.meta.url),
+  'utf8',
+);
+const ADVERTISING_NAMES = ['advertising.read', 'advertising.money'];
 
 describe('staff.roles after the merge of main (migration 1201)', () => {
   it('gives owner the four names and support credits.read and jobs.read, once, keeping an edit', async () => {
@@ -217,6 +223,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         // The files after 1200, in name order.
         await c.query(MIGRATION_1201);
         await c.query(MIGRATION_1205);
+        await c.query(MIGRATION_4106);
         return await c.query(
           `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
         );
@@ -224,10 +231,12 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         await c.query('rollback');
       }
     });
-    // What 1200 wrote lacks exactly the four names of 1201 and the two of 1205, so this case
-    // reaches every update of both files.
-    expect(twelve).toHaveLength(OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length);
-    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length);
+    // What 1200 wrote lacks exactly the four names of 1201, the two of 1205 and the two of 4106
+    // (`support`: one), so this case reaches every update of the three files.
+    expect(twelve).toHaveLength(
+      OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length - ADVERTISING_NAMES.length,
+    );
+    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 1);
     const role = (key: string) => result.find((r) => r.key === key);
     const owner = role('owner')?.permissions as string[];
     const support = role('support')?.permissions as string[];
@@ -236,8 +245,8 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
     // The row and `STAFF_ROLES.support` agree: the gate reads the row, the seed and tests the code.
     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
     expect(new Set(support).size).toBe(support.length);
-    expect(role('owner')?.version).toBe(3);
-    expect(role('support')?.version).toBe(3);
+    expect(role('owner')?.version).toBe(4);
+    expect(role('support')?.version).toBe(4);
   });
 
   // A database of `main` before the track: its seed wrote every name of that time into `owner`
@@ -417,5 +426,68 @@ describe('staff.roles and the fleet names (migration 1205)', () => {
       expect(row.permissions, row.key).toEqual(expect.arrayContaining(FLEET_NAMES));
     }
     expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(FLEET_NAMES));
+  });
+});
+
+// Migration platform/4106 (TADYS01): `advertising.read` and `advertising.money` reach the row
+// `owner`, `advertising.read` alone the row `support`; only added, once.
+describe('staff.roles and the advertising names (migration 4106)', () => {
+  it('adds both names to owner and advertising.read to support once, keeps an edit and never changes a custom role', async () => {
+    const custom = `tady-custom-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // In the order every case of this file takes the rows: `owner`, then `support`.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 4 where key = 'owner'`,
+          [OWNER_ROW.filter((p) => !ADVERTISING_NAMES.includes(p))],
+        );
+        // `support` edited by staff: `audit.read` taken away.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 7 where key = 'support'`,
+          [STAFF_ROLES.support.filter((p) => !ADVERTISING_NAMES.includes(p) && p !== 'audit.read')],
+        );
+        await c.query(
+          `insert into staff.roles (key, name, permissions, version) values ($1, $1, '{fleet.read}', 2)`,
+          [custom],
+        );
+        const read = () =>
+          c.query<{ key: string; permissions: string[]; version: number }>(
+            `select key, permissions, version from staff.roles
+              where key = any($1::text[]) order by key`,
+            [['owner', 'support', custom]],
+          );
+        await c.query(MIGRATION_4106);
+        const once = await read();
+        await c.query(MIGRATION_4106);
+        return { once, twice: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.twice).toEqual(result.once);
+    const role = (key: string) => result.once.find((r) => r.key === key);
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(OWNER_ROW));
+    expect(role('owner')?.version).toBe(5);
+    expect(sorted(role('support')?.permissions as string[])).toEqual(
+      sorted(STAFF_ROLES.support.filter((p) => p !== 'audit.read')),
+    );
+    expect(role('support')?.permissions).not.toContain('advertising.money');
+    expect(role('support')?.version).toBe(8);
+    expect(role(custom)).toEqual({ key: custom, permissions: ['fleet.read'], version: 2 });
+  });
+
+  it('the test database, after every migration, gives owner both names and support advertising.read only', async () => {
+    const rows = (await sql(
+      `select key, permissions from staff.roles where key in ('owner', 'support')`,
+    )) as { key: string; permissions: string[] }[];
+    const held = (key: string) =>
+      rows
+        .find((r) => r.key === key)
+        ?.permissions.filter((p) => ADVERTISING_NAMES.includes(p))
+        .sort();
+    expect(held('owner')).toEqual([...ADVERTISING_NAMES].sort());
+    expect(held('support')).toEqual(['advertising.read']);
   });
 });

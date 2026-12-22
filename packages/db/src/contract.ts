@@ -563,6 +563,11 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The advertising fee of a plan in basis points (`platform.ads_fees`, track TADY); null when none
+   * is set or the plan is unknown. A fee of 0 is a value. Platform data of no tenant.
+   */
+  ads_fee_of(planKey: string): Promise<number | null>;
+  /**
    * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
    * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
    * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or

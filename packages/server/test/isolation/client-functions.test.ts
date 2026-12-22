@@ -206,6 +206,9 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the advertising fee of a plan, track TADY (migration 4106; pg_temp last): platform
+  // data of no tenant, read by plan key; no tenant id, no write.
+  ads_fee_of: at('CF-8'),
 };
 
 /**

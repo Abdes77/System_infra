@@ -3,9 +3,119 @@
   "status": "running",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01LiNex15go1CQAPNbHyPUEa",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TADYS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3fd3cd8a8166f6ec60548c4bb31ef98d76b80d12",
+    "issued": false,
+    "issued_at": "2026-12-22T00:47:03Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TADYS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TADYS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS13a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS14a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS14b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS14c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADYS17": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TADYS01",
     "TADYS02",

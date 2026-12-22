@@ -516,3 +516,21 @@ export const scheduleHookRoutes = platformSchema.table(
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * The advertising fee of a plan in basis points (track TADY, migration 4106); no row, no fee set.
+ * Reached by erp_client only through `platform_api.ads_fee_of`.
+ */
+export const adsFees = platformSchema.table(
+  'ads_fees',
+  {
+    planKey: text('plan_key')
+      .primaryKey()
+      .references(() => plans.key),
+    feeBp: integer('fee_bp').notNull(),
+    setBy: uuid('set_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('ads_fees_fee_bp_check', sql`${t.feeBp} between 0 and 10000`)],
+);

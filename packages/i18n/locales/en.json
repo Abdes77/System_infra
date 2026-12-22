@@ -2086,6 +2086,14 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "advertising.read": {
+        "label": "Read advertising",
+        "description": "See the advertising of tenants: accounts, money and state."
+      },
+      "advertising.money": {
+        "label": "Manage advertising money",
+        "description": "Set fees and limits, correct a tenant's advertising funds and refund them."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."

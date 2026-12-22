@@ -1068,6 +1068,19 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The advertising fee of a plan (TADYS01) is platform data of no tenant, read by plan key: the
+  // key `k1-<tenant id>` carries A's id and names no plan, so the call answers null, and with B's
+  // id in its place it answers null too and nothing of B.
+  ads_fee_of: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Calendly routes (TSCHS03b). The world plants for each tenant the route `test` /
   // `k1-sroute-<tenant id>` of a connection with the id of its record. With B's tenant id and A's
   // key the claim is ROUTE_TAKEN and the release finds no row of B's; with A's tenant id and B's

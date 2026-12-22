@@ -831,6 +831,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return ((r as Row).preset as string | null) ?? null;
     },
+    async ads_fee_of(planKey) {
+      const r = await first('select platform_api.ads_fee_of($1::text) as fee_bp', [planKey]);
+      return ((r as Row).fee_bp as number | null) ?? null;
+    },
     async schedule_route_claim(tenantId, kind, externalId, connectionId) {
       await rows(
         'select platform_api.schedule_route_claim($1::uuid, $2::text, $3::text, $4::uuid)',
