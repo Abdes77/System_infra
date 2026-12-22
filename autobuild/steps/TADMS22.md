@@ -59,3 +59,5 @@ somewhere unseen, and has written down what worked.
 
 None of its own: this step is the review. The orchestrator starts it on Fable at high effort (contract section 1), by an agent that
 did not see the work. What it finds is mended and reviewed in the next step.
+
+Also look first at (corrected on 22 December 2026, re-read by nobody): contract 6.14 (an unclear entry never counts as money back until staff settle it) and rule 2 of `matchTransfers` in TADMS20a (for money back, a `done` row without an id is matched before any row in doubt), with `deposits.settle` (20c, 27).
