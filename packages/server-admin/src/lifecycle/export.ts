@@ -55,7 +55,7 @@ import {
   type SliceAnswer,
   type SliceContext,
 } from './operations.ts';
-import { exportKey, isOpsKeyOf, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
+import { exportKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
 import { tarEnd, tarEntry } from './tar.ts';
 import { hashBack, type OpsWriter, openWriter, type WriterCursor } from './writer.ts';
 
@@ -677,8 +677,8 @@ export function createExportExpiry(
         if (ctx.left() < EXPIRY_RESERVE_MS) {
           return { ran: true, units: removed, detail: { stopped: 'budget' } };
         }
-        // Only a file of the operation's own tenant.
-        if (isOpsKeyOf(op.key, op.tenant_id)) {
+        // Only the operation's own file: a noted key of anything else removes nothing.
+        if (op.key === exportKeyOf({ id: op.id, tenantId: op.tenant_id })) {
           await store.remove(op.key);
           await store.remove(`${op.key}${PENDING_SUFFIX}`);
         }

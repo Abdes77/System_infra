@@ -46,7 +46,7 @@ import {
   type OperationRow,
   operationOf,
 } from '../lifecycle/operations.ts';
-import { isOpsKeyOf, opsStore } from '../lifecycle/ops-store.ts';
+import { isRetainedKeyOf, opsStore } from '../lifecycle/ops-store.ts';
 import { impl } from './base.ts';
 import { decodeCursor, encodeCursor } from './tenant-restore.ts';
 
@@ -445,8 +445,8 @@ export const lifecycleArchiveLink = impl.lifecycle.archiveLink.handler(
          from platform.retained_archives where id = $1::uuid and removed_at is null`,
       [input.archiveId],
     );
-    // Only a file of the row's own tenant is linked.
-    if (!row || !isOpsKeyOf(row.object_key, row.tenant_id)) throw errors.NOT_FOUND();
+    // Only a retained file of the row's own tenant is linked.
+    if (!row || !isRetainedKeyOf(row.object_key, row.tenant_id)) throw errors.NOT_FOUND();
     const store = opsStore();
     if (!store) throw errors.CONFLICT({ data: { reason: 'no_store' } });
     if (!(await store.stat(row.object_key))) throw errors.NOT_FOUND();

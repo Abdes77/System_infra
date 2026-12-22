@@ -832,6 +832,42 @@ describe('K1, the keys and links of the ops store (T11F)', () => {
     expect(await createRetainedExpiry()(ctx)).toMatchObject({ units: 1 });
     expect(filesOf(B)).toEqual(before);
   });
+
+  it('lifecycle: an export noted for A under the key of a retained file or of another export of A, and a retained file noted under an export key, are neither linked nor removed', async () => {
+    const [operationA, operationB, archiveId] = [newId(), newId(), newId()];
+    const retained = retainedKey(A.id, 'audit', '2020-01-kinds');
+    await store().put(retained, gzipSync(`{"note":"${A.marker}"}\n`));
+    const [otherExport, noted] = [await plantExport(A), await plantExport(A)];
+    for (const [id, key] of [
+      [operationA, retained],
+      [operationB, otherExport],
+    ]) {
+      await platform(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, finished_at, result)
+         values ($1::uuid, $2::uuid, 'export', 'done', now() - interval '30 days', $3::text::jsonb)`,
+        [id, A.id, JSON.stringify({ key, bytes: 1, fileName: 'a.tar.gz' })],
+      );
+    }
+    await registerRetained(archiveId, A.id, noted, '2021-01-01');
+    const before = filesOf(A);
+    expect(Object.keys(before)).toEqual(expect.arrayContaining([retained, otherExport, noted]));
+
+    const links = [
+      await staff.call('lifecycle.exportLink', { operationId: operationA }),
+      await staff.call('lifecycle.exportLink', { operationId: operationB }),
+      await staff.call('lifecycle.archiveLink', { archiveId }),
+    ];
+    expect(links.map((l) => l.status)).toEqual([404, 404, 404]);
+    const ctx = {
+      now: new Date(),
+      left: () => 60_000,
+      cursorPrefix: CURSOR_PREFIX,
+      tenantIds: [A.id],
+    };
+    expect(await createExportExpiry()(ctx)).toMatchObject({ units: 2 });
+    expect(await createRetainedExpiry()(ctx)).toMatchObject({ units: 1 });
+    expect(filesOf(A)).toEqual(before);
+  });
 });
 
 describe('K1, the files of a deleted tenant (T11F)', () => {

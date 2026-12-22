@@ -46,7 +46,7 @@ import {
   type LifecyclePartReport,
   type LifecyclePartRun,
 } from './operations.ts';
-import { isOpsKeyOf, type OpsStore, opsStore } from './ops-store.ts';
+import { isRetainedKeyOf, type OpsStore, opsStore } from './ops-store.ts';
 import { platformDatabaseIds } from './parts-tick.ts';
 import {
   abortRetainedFile,
@@ -470,8 +470,8 @@ export function createRetainedExpiry(seams: Pick<ArchiveSeams, 'store'> = {}): L
             [file.id, now],
           );
           if (!still) return false;
-          // Only a file of the row's own tenant.
-          if (isOpsKeyOf(file.object_key, file.tenant_id)) await store.remove(file.object_key);
+          // Only a retained file of the row's own tenant.
+          if (isRetainedKeyOf(file.object_key, file.tenant_id)) await store.remove(file.object_key);
           await tx.query(
             `update platform.retained_archives set removed_at = $2::timestamptz
               where id = $1::uuid`,
