@@ -5354,3 +5354,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS08: `advertisingManagers.list` answers `{ managers: [...] }`, as the other staff lists wrap theirs; `lastError` is a plain text in the contract, so a code a later migration adds does not turn the answer into an error.
 - TADHS08: `check` leaves `updated_at` alone, as the lease functions of 4101 do: it moves when the credential or its state does.
 - TADHS08: `tools/ads/manager-key.mjs` ends with an error when it is given an argument, without repeating it.
+- TADHS08 (review): `pnpm dev:stack` gives the admin API and the staff worker neither `TENANT_SECRETS_KEYS` nor `ADS_MANAGER_PRIVATE_KEY` (`NO_CLIENT_KEYS` of `tools/dev/lib.mjs`): with the private key in the shell or in `.env.<target>`, where the client side needs it, the admin API refused to start and the whole local stack stopped.

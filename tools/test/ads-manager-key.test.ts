@@ -7,6 +7,8 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { adminKeysProblem } from '../../packages/server-admin/src/auth/secret.ts';
+import { NO_CLIENT_KEYS } from '../dev/lib.mjs';
 
 const root = resolve(__dirname, '../..');
 const tool = resolve(root, 'tools/ads/manager-key.mjs');
@@ -65,5 +67,16 @@ describe('node tools/ads/manager-key.mjs', () => {
     expect(status).toBe(1);
     expect(stdout).toBe('');
     expect(stderr).not.toContain('marked-argument');
+  });
+});
+
+describe('the local stack (tools/dev/stack.mjs)', () => {
+  it('gives the admin API none of the keys it refuses to start with, whatever the shell holds', () => {
+    const shell = { TENANT_SECRETS_KEYS: 'k1:abc', ADS_MANAGER_PRIVATE_KEY: 'marked-private-key' };
+    expect(adminKeysProblem(shell)).not.toBeNull();
+    expect(adminKeysProblem({ ...shell, ...NO_CLIENT_KEYS })).toBeNull();
+    for (const name of Object.keys(NO_CLIENT_KEYS)) {
+      expect(adminKeysProblem({ [name]: 'x' }), name).toContain(name);
+    }
   });
 });
