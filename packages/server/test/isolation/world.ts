@@ -1728,6 +1728,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.script_operations x where x.tenant_id = $1::uuid',
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.portal_domains': [
+      'x::text',
+      'platform.portal_domains x where x.tenant_id = $1::uuid',
+    ],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',

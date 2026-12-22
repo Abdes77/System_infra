@@ -1118,6 +1118,26 @@ specs read.
     the funds share that sets the watchdog's interval is this month's. Three exports are added to
     14.5 without changing a shape: `itemAfter`, `largestBudget`, `planVersionProblems`. The model
     was a sketch of one item; KAD1 is the proof.
+21. **A change of contract 14.5, decided by the chain session on 22 December 2026** (asked by
+    TADK before its step 9): `GuardItem.since` gains the optional member `endDayMoved?: true`,
+    "the end day was moved and the budget was not changed". Nothing was built on the old shape.
+    The reason, read by TADK's second step and its independent review on the vendors' pages:
+    **Google starts the month's allowance anew when an end day is moved**, nearer or later
+    (support.google.com/google-ads/answer/10487143); **Meta and TikTok start the rest of the week
+    anew at a budget change**, and Meta allows 7.25 times the budget in a week with an end day.
+    In a model the earlier rules were passed in 11,157 (Meta) and 6,452 (TikTok) of 20,000
+    histories, the corrected ones in none. Sections 4.2 and 4.6 are overtaken by the kernel's spec
+    here too (point 20). What follows for the server (TADS, TADP): Google's budgets are planned
+    below `largestDaily` (about 89 % with even spending), because the routine move of the end day
+    of 4.5 is otherwise refused; end days are moved as rarely as possible, best on the 1st of the
+    month; and `since` is written only with the kernel's `itemAfter`.
+22. **A second change of the kernel's contract, decided by the chain session on 22 December 2026**
+    (asked by TADK at its step 7): `LiveObject` gains `platform: Platform`. Without it, a plan
+    version that drops the last campaign of an account leaves `planChanges` unable to plan the
+    pause (it could only answer `account_unknown`), and the campaign would spend until its end
+    day unless the caller remembered to pause it. With it the kernel plans the pause itself. The
+    server (TADS) fills the member from the account's row when it builds the live state. The type
+    is not part of the wires' contract file, so no wire changes.
 
 ## 12. Screens for later
 
@@ -1862,7 +1882,7 @@ caution. Microsoft's Performance Max is left out of the first version.
 
 ```ts
 export interface LiveObject {
-  id: string; accountId: string; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
+  id: string; accountId: string; platform: Platform; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
   externalId: string; parentId: string | null;
   /** Made by the automation. */
   ours: boolean; marker: string | null;
@@ -1946,7 +1966,7 @@ export interface GuardItem {
   /** Highest budget in force on each local day since `from`, today included; missing = 0. */
   days: { day: string; maxMinor: number }[];
   /** Last budget or status change this month; null: none. */
-  since: { day: string; previousMaxMinor: number } | null;
+  since: { day: string; previousMaxMinor: number; endDayMoved?: true } | null;
   /** Budget edits in the last 24 hours (UTC instants). */
   edits: string[];
 }

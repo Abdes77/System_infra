@@ -687,16 +687,27 @@ describe('a portal host that is off, closed, unknown or malformed answers 404 on
       { headers: { 'x-tenant': b } },
       { query: `__tenant=${b}`, headers: { 'x-tenant': b } },
     ];
-    // Outside production the preview name moves A's portal host to B: B's cookie is B's there.
+    // Outside production the preview name moves A's portal host to B: its bootstrap is B's, and
+    // A's cookie finds no session there. (B's cookie is refused on A's host with or without the
+    // name since T20ES02: a portal session is read only on the host it was made on, tenancy §6.7.)
     vi.stubEnv('VERCEL_ENV', '');
     vi.stubEnv('APP_ENV', 'development');
+    const dev = portalApp();
+    const bootstrap = { method: 'GET', path: BOOTSTRAP_PATH } as const;
+    const previewBoot = await send(dev, w.a.ids.portalHost, bootstrap, { query: `__tenant=${b}` });
+    expect(previewBoot.status).toBe(200);
+    expect(JSON.parse(previewBoot.text)).toEqual(
+      JSON.parse((await send(dev, w.b.ids.portalHost, bootstrap)).text),
+    );
+    expect(JSON.parse(previewBoot.text)).not.toEqual(
+      JSON.parse((await send(dev, w.a.ids.portalHost, bootstrap)).text),
+    );
     const preview = await callAs(
-      portalApp(),
-      { host: w.a.ids.portalHost, cookie: w.b.portal.cookie, query: `__tenant=${b}` },
+      dev,
+      { host: w.a.ids.portalHost, cookie: w.a.portal.cookie, query: `__tenant=${b}` },
       'portal.me',
     );
-    expect(preview.status).toBe(200);
-    expect((preview.data as { tenant: { id: string } }).tenant.id).toBe(w.b.ids.tenantId);
+    expect(preview.status).toBe(401);
 
     // Production as a deployment has it: the domain settings it refuses to serve without (a
     // tenant domain apart from the platform's), the workspaces where they are.

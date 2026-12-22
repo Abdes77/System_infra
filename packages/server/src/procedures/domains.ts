@@ -1,8 +1,9 @@
 // `domains`: the custom domain of a workspace. The request path has checked the feature
 // `domains.custom` and the grant `customize` before a handler runs. The platform row is reached
 // only through `platform_api.domain_request` and `domain_activate`; see ../custom-domains.ts.
+// `domainRequestError` is the error mapping of a request, shared with `portalDomains.request`.
 import { PlatformApiError } from '@erp/db';
-import { HostingConflictError } from '../adapters/hosting.ts';
+import { HostingConflictError, HostingUnavailableError } from '../adapters/hosting.ts';
 import { listDomains, removeCustomDomain, requestDomain, verifyDomain } from '../custom-domains.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -12,6 +13,30 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 const invalid = (raise: Raise, code: string): Error =>
   raise.VALIDATION?.({ data: { issues: [{ path: 'hostname', code }] } }) as Error;
 
+/**
+ * The answer to a refused request of a custom name (`domains.request`, `portalDomains.request`):
+ * `INVALID_HOSTNAME`, `RESERVED_HOSTNAME` and `TOO_MANY_DOMAINS` are `VALIDATION` on path
+ * `hostname` with `invalid`, `reserved` and `too_many`; `HOSTNAME_TAKEN` and a hosting that holds
+ * the name are `CONFLICT` `hostname_taken`; a hosting project that cannot be used is `NOT_FOUND`,
+ * like a missing feature. Any other error is returned as it is, to be thrown.
+ */
+export function domainRequestError(errors: unknown, error: unknown): unknown {
+  const raise = errors as Raise;
+  if (error instanceof HostingConflictError) {
+    return raise.CONFLICT?.({ data: { reason: 'hostname_taken' } });
+  }
+  if (error instanceof HostingUnavailableError) return raise.NOT_FOUND?.();
+  if (error instanceof PlatformApiError) {
+    if (error.code === 'INVALID_HOSTNAME') return invalid(raise, 'invalid');
+    if (error.code === 'RESERVED_HOSTNAME') return invalid(raise, 'reserved');
+    if (error.code === 'TOO_MANY_DOMAINS') return invalid(raise, 'too_many');
+    if (error.code === 'HOSTNAME_TAKEN') {
+      return raise.CONFLICT?.({ data: { reason: 'hostname_taken' } });
+    }
+  }
+  return error;
+}
+
 export const domains = {
   list: impl.domains.list.handler(async ({ context }) => {
     const t = tenantContext(context);
@@ -20,22 +45,10 @@ export const domains = {
 
   request: impl.domains.request.handler(async ({ context, input, errors }) => {
     const t = tenantContext(context);
-    const raise = errors as unknown as Raise;
     try {
       return await requestDomain(t.tenant.id, t.actor, input.hostname);
     } catch (error) {
-      if (error instanceof HostingConflictError) {
-        throw raise.CONFLICT?.({ data: { reason: 'hostname_taken' } });
-      }
-      if (error instanceof PlatformApiError) {
-        if (error.code === 'INVALID_HOSTNAME') throw invalid(raise, 'invalid');
-        if (error.code === 'RESERVED_HOSTNAME') throw invalid(raise, 'reserved');
-        if (error.code === 'TOO_MANY_DOMAINS') throw invalid(raise, 'too_many');
-        if (error.code === 'HOSTNAME_TAKEN') {
-          throw raise.CONFLICT?.({ data: { reason: 'hostname_taken' } });
-        }
-      }
-      throw error;
+      throw domainRequestError(errors, error);
     }
   }),
 
