@@ -65,16 +65,10 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADA: order 8
 - TADP: order 8
 - TADX: order 8
-- TINB2: order 6
 - TINB4: order 6
 - TINT: order 5
 - TINT2: order 5
 - TKNW2: order 6
-- TS10A: order 6
-- TS6A: order 6
-- TS7A: order 6
-- TS9A: order 6
-- TS9B: order 6
 - TSCH2: order 6
 - part:39: order 6
 
