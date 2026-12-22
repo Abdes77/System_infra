@@ -82,6 +82,7 @@ empty and unused, remove it and this test, and say so.
 
 ## From earlier reviews
 
+- Open from TADGS08 (very low): `splitAddress` accepts a trailing control character other than white space.
 - Open from TADGS05 (low): a `listAccounts` cursor that was cut or changed but still holds whole numbers is read as a shorter or different list and does not throw. Decide whether `src/cursor.ts` gets a check sum (it is yours here); if not, say why in the report.
 
 ## Done when
