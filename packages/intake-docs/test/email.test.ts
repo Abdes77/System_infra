@@ -173,6 +173,25 @@ const MAILS: Record<string, string> = {
   'only hidden text': htmlOnly(HIDDEN),
   'HTML and then a plain footer': whole('mixed', [html(`<p>body</p>${HIDDEN}`), plain('footer')]),
   'a plain part and then HTML with a table': whole('mixed', [plain('intro'), html(TABLE)]),
+  'parts of HTML that end open': whole('mixed', [
+    html(`<h2>Spring</h2>${TABLE.replace('</table>', '')}`),
+    html('<p>one</p><p class="x">two</p><!-- open'),
+    html('<style>.x{display:none}</style><p>three</p><div style="display:none">'),
+    html(`<h2>Spring</h2>${TABLE}`),
+  ]),
+  'HTML around an attachment': whole('alternative', [
+    plain('the plain body'),
+    group('mixed', [
+      html(TABLE.replace('</table>', '')),
+      file('filename="a"', 'a'),
+      html('<p>Bye</p>'),
+    ]),
+  ]),
+  'two plain parts in an alternative': whole('alternative', [
+    group('mixed', [plain(PLAIN_TABLE), plain('Colour;Count\nred;1\nblue;2')]),
+    html('<p>the HTML body</p>'),
+  ]),
+  'a plain body nobody sees': whole('alternative', [plain('\u200b'), html('<p>the HTML body</p>')]),
   'the body only in an attachment': whole('mixed', [
     file('filename="body.html"', `<p>${SECRET}</p>`, 'text/html'),
   ]),
@@ -216,11 +235,20 @@ const MAILS: Record<string, string> = {
   'a subject only': mail([], ''),
   'no header': 'Hose;5 and so on\n',
   'a byte order mark': `\uFEFF${mail(typed('text/plain'), 'Hello')}`,
+  'a blank line before the headers': `\r\n \n${htmlOnly(`<p>seen</p>${HIDDEN}`)}`,
+  'a blank line and no headers': '\nHose: 5\n',
   'nested too deep': mail(...multi('mixed', [nested(60)])),
   'headers too large': mail([`X-Long: ${'a'.repeat(1_100_000)}`], 'Hello'),
   'HTML of too many elements': whole('alternative', [plain('x'), html('<p>a'.repeat(6_000))]),
+  'parts of too many elements together': whole('mixed', [
+    html('<p>a'.repeat(3_000)),
+    html('<p>a'.repeat(3_000)),
+  ]),
   ...encodedMails,
 };
+
+/** Saved as "Unicode" by an editor. */
+const UTF16 = Buffer.from(`\uFEFF${htmlOnly(`<p>${SWEDISH}</p>${HIDDEN}`)}`, 'utf16le');
 
 /** A message with a base64 text and a base64 attachment, cut at places inside of them. */
 const WHOLE = whole('mixed', [
@@ -243,12 +271,13 @@ describe('an e-mail', () => {
   const madeUp = madeUpDocuments().filter(({ format }) => format === 'eml');
 
   beforeAll(async () => {
-    const names = [...Object.keys(MAILS), ...CUTS.map((at) => `cut at ${at}`)];
+    const names = [...Object.keys(MAILS), ...CUTS.map((at) => `cut at ${at}`), 'in UTF-16'];
     const inputs = [
       ...[...Object.values(MAILS), ...CUTS.map((at) => WHOLE.slice(0, at))].map((text) => ({
         bytes: new Uint8Array(utf8(text)),
         hint: 'eml' as const,
       })),
+      { bytes: new Uint8Array(UTF16) },
       ...madeUp.map((document) => ({ bytes: documentBytes(document), hint: document.hint })),
     ];
     const results = await readMany(inputs, { runner, limits: LIMITS });
@@ -334,6 +363,39 @@ describe('an e-mail', () => {
     expect(got('HTML and then a plain footer')).toEqual(
       gave(['Prices', 'body', 'footer'], { notices: [hidden] }),
     );
+  });
+
+  it('reads each part for itself: what one leaves open does not reach the next', () => {
+    expect(got('parts of HTML that end open')).toEqual(
+      gave(['Prices', 'Spring', 'one', 'two', 'three', 'Spring'], { tables: [PRICES, PRICES] }),
+    );
+    expect(document('parts of HTML that end open').tables.map(({ table }) => table.name)).toEqual([
+      'Spring',
+      'Spring_2',
+    ]);
+    expect(got('HTML around an attachment')).toEqual(
+      gave(['Prices', 'Bye'], { tables: [PRICES], attachments: ['a'] }),
+    );
+    expect(got('two plain parts in an alternative').tables).toEqual([
+      PRICES,
+      [
+        ['Colour', 'Count'],
+        ['red', '1'],
+        ['blue', '2'],
+      ],
+    ]);
+  });
+
+  it('takes the HTML body when nobody sees anything in the plain one', () => {
+    expect(got('a plain body nobody sees')).toEqual(gave(['Prices', 'the HTML body']));
+  });
+
+  it('finds the headers after a blank line and in UTF-16', () => {
+    const notices = [notice('hidden_text', 2 * SECRET.length)];
+    expect(got('a blank line before the headers')).toEqual(gave(['Prices', 'seen'], { notices }));
+    expect(document('in UTF-16').format).toBe('eml');
+    expect(got('in UTF-16')).toEqual(gave(['Prices', SWEDISH], { notices }));
+    expect(got('a blank line and no headers')).toEqual(gave(['Hose: 5']));
   });
 
   it.each(ENCODINGS)('reads $name', ({ name, word }) => {
@@ -431,7 +493,12 @@ describe('an e-mail', () => {
   });
 
   it('is too large past a limit of nesting, headers or elements', () => {
-    for (const name of ['nested too deep', 'headers too large', 'HTML of too many elements']) {
+    for (const name of [
+      'nested too deep',
+      'headers too large',
+      'HTML of too many elements',
+      'parts of too many elements together',
+    ]) {
       expect(read.get(name), name).toEqual({ ok: false, code: 'too_large' });
     }
   });

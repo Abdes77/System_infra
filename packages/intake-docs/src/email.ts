@@ -4,6 +4,7 @@
 import type { Attachment, Email, PostalMimeOptions } from 'postal-mime';
 import { Collector } from './collect.ts';
 import { giveHtml } from './html.ts';
+import { decodeText, kindOf } from './kind.ts';
 import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
@@ -27,18 +28,18 @@ const OPTIONS: PostalMimeOptions = {
 /** What the parser says when a message passes one of its limits. */
 const OVER_A_LIMIT = new Set(['EMAXNESTINGDEPTH', 'EMAXHEADERSIZE', 'EMAXPARTCOUNT']);
 
-/** The plain and the HTML text of one place in the body; '' when it has none. */
+/** The plain and the HTML texts of one place in the body, each with something to see in it. */
 interface Body {
-  plain: string;
-  html: string;
+  plain: string[];
+  html: string[];
 }
-/** A piece of the body that is read. */
+/** Neighbouring texts of the body that are read by one reader. */
 interface Piece {
   isHtml: boolean;
-  text: string;
+  texts: string[];
 }
 
-const SEEN = /\S/;
+const SEEN = /[^\s\p{Default_Ignorable_Code_Point}]/u;
 
 export async function readEmail({ bytes, limits, resume, emit }: ReadContext): Promise<Outcome> {
   const parsed = await parse(bytes);
@@ -47,26 +48,27 @@ export async function readEmail({ bytes, limits, resume, emit }: ReadContext): P
   const collect = new Collector({ emit, limits, resume });
 
   const subject = (email.subject ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
-  if (/[^\s\p{Default_Ignorable_Code_Point}]/u.test(subject)) {
-    collect.line({ text: subject, role: 'heading', page });
-  }
+  if (SEEN.test(subject)) collect.line({ text: subject, role: 'heading', page });
 
   // The HTML body when it holds a table, else the plain one, else the HTML one.
   let preferHtml = true;
-  if (bodies.some(({ plain }) => SEEN.test(plain))) {
-    const tables = await tablesIn(bodies.map(({ html }) => html).join('\n'), limits);
+  if (bodies.some(({ plain }) => plain.length > 0)) {
+    const tables = await tablesIn(
+      bodies.flatMap(({ html }) => html),
+      limits,
+    );
     if (tables === null) return { code: 'too_large' };
     preferHtml = tables > 0;
   }
 
   const before = collect.numbers;
   let hidden = 0;
-  for (const { isHtml, text } of piecesOf(bodies, preferHtml)) {
+  for (const { isHtml, texts } of piecesOf(bodies, preferHtml)) {
     if (!isHtml) {
-      await giveText(text, collect, limits);
+      for (const text of texts) await giveText(text, collect, limits);
       continue;
     }
-    const given = await giveHtml(text, collect, limits);
+    const given = await giveHtml(texts, collect, limits);
     if (!given) return { code: 'too_large' };
     hidden += given.hidden;
   }
@@ -92,11 +94,9 @@ export async function readEmail({ bytes, limits, resume, emit }: ReadContext): P
 async function parse(bytes: Uint8Array): Promise<{ email: Email; bodies: Body[] } | null> {
   const { default: PostalMime } = await import('postal-mime');
   const parser = new PostalMime(OPTIONS);
-  // With a byte order mark the first header would not be seen as one.
-  const marked = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   let email: Email;
   try {
-    email = await parser.parse(marked ? bytes.subarray(3) : bytes);
+    email = await parser.parse(await fromFirstHeader(bytes));
   } catch (error) {
     if (OVER_A_LIMIT.has((error as { code?: string }).code ?? '')) return null;
     throw error;
@@ -106,17 +106,35 @@ async function parse(bytes: Uint8Array): Promise<{ email: Email; bodies: Body[] 
   const { textMap } = parser as unknown as {
     textMap: Map<unknown, Partial<Record<keyof Body, { value: string }[]>>>;
   };
-  const join = (parts: { value: string }[] = []) => parts.map(({ value }) => value).join('\n');
+  const seen = (parts: { value: string }[] = []) =>
+    parts.map(({ value }) => value).filter((text) => SEEN.test(text));
   const bodies = [...textMap.values()].map(({ plain, html }) => ({
-    plain: join(plain),
-    html: join(html),
+    plain: seen(plain),
+    html: seen(html),
   }));
   return { email, bodies };
 }
 
+/**
+ * The message as the parser needs it: in single bytes, with the first header at its start. After a
+ * byte order mark or a blank line it takes the headers, and the HTML source with what is hidden in
+ * it, for a plain body, while `kindOf` looks past both.
+ */
+async function fromFirstHeader(bytes: Uint8Array): Promise<Uint8Array> {
+  let message = bytes;
+  const [a, b, c] = bytes;
+  if ((a === 0xff && b === 0xfe) || (a === 0xfe && b === 0xff)) {
+    message = new TextEncoder().encode(decodeText(bytes).text);
+  } else if (a === 0xef && b === 0xbb && c === 0xbf) message = bytes.subarray(3);
+  const start = message.findIndex((byte) => byte !== 32 && (byte < 9 || byte > 13));
+  if (start <= 0) return message;
+  // Without headers the blank line is the one before the body.
+  const kind = await kindOf(message);
+  return 'format' in kind && kind.format === 'eml' ? message.subarray(start) : message;
+}
+
 /** How many tables the reader of HTML finds in `html`; null when it is too large. */
-async function tablesIn(html: string, limits: DocLimits): Promise<number | null> {
-  if (!SEEN.test(html)) return 0;
+async function tablesIn(html: string[], limits: DocLimits): Promise<number | null> {
   // A trial: nothing of what it gives is kept.
   const trial = new Collector({ emit: { part: async () => {} }, limits, resume: null });
   const given = await giveHtml(html, trial, limits);
@@ -127,13 +145,13 @@ async function tablesIn(html: string, limits: DocLimits): Promise<number | null>
 function piecesOf(bodies: Body[], preferHtml: boolean): Piece[] {
   const pieces: Piece[] = [];
   for (const { plain, html } of bodies) {
-    const isHtml = SEEN.test(html) && (preferHtml || !SEEN.test(plain));
-    const text = isHtml ? html : plain;
-    if (!SEEN.test(text)) continue;
+    const isHtml = html.length > 0 && (preferHtml || plain.length === 0);
+    const texts = isHtml ? html : plain;
+    if (texts.length === 0) continue;
     const last = pieces.at(-1);
-    // Neighbours of one kind are read as one: a table's name is then used only once.
-    if (last?.isHtml === isHtml) last.text += `\n\n${text}`;
-    else pieces.push({ isHtml, text });
+    // Neighbours of one kind go to the reader together: a table's name is then used only once.
+    if (last?.isHtml === isHtml) last.texts.push(...texts);
+    else pieces.push({ isHtml, texts: [...texts] });
   }
   return pieces;
 }

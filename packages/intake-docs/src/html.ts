@@ -26,7 +26,7 @@ export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Pr
   const { text, guessed } = decodeText(bytes);
   const collect = new Collector({ emit, limits, resume });
   if (guessed) collect.notice({ code: 'encoding_guessed', page, detail: guessed });
-  const given = await giveHtml(text, collect, limits);
+  const given = await giveHtml([text], collect, limits);
   if (!given) return { code: 'too_large' };
   const isEmpty = given.lines + given.tables === 0;
   if (isEmpty && given.hidden === 0) return { code: 'empty' };
@@ -35,17 +35,20 @@ export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Pr
 }
 
 /**
- * Gives the lines, tables and notices of `html`, a page or a piece of one, to `collect`; the last
- * of them wait there for a `send`. Null when it has more than `maxElements` elements: then what was
+ * Gives the lines, tables and notices of `pages` to `collect`; the last of them wait there for a
+ * `send`. Each page, or piece of one, ends for itself: what is left open in it, and its styles, do
+ * not reach the next. Null when they have more than `maxElements` elements together: then what was
  * given so far does not count (`visit`).
  */
 export async function giveHtml(
-  html: string,
+  pages: readonly string[],
   collect: Collector,
   { maxElements }: Pick<DocLimits, 'maxElements'>,
 ): Promise<HtmlGiven | null> {
   const reading = new Reading(collect);
-  if (!(await visit(html, maxElements, reading))) return null;
+  for (const html of pages) {
+    if (!(await visit(html, maxElements - reading.elements, reading))) return null;
+  }
   return reading.finish();
 }
 
@@ -56,6 +59,8 @@ const SEEN = /[^\s\p{Default_Ignorable_Code_Point}]/u;
 class Reading implements Visitor {
   readonly #collect: Collector;
   readonly #given: HtmlGiven = { lines: 0, tables: 0, hidden: 0 };
+  /** Opened so far, in all pages. */
+  elements = 0;
   /** Drawings with text in them, and whether the open one has any. */
   #drawings = 0;
   #drawn = false;
@@ -96,6 +101,7 @@ class Reading implements Visitor {
   }
 
   open(element: Element): void {
+    this.elements++;
     const { name, attributes, look } = element;
     if (look.none || element.text !== 'page') return;
     if (element.isBlock) this.lineEnd();
