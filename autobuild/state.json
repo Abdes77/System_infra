@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADBS02",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "aa7d5243ee7e48d848324ca572c6d2689d95f4fe",
     "issued": false,
-    "issued_at": "2026-12-22T00:46:30Z"
+    "issued_at": "2026-12-22T00:59:27Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADBS01a": {
@@ -109,7 +111,7 @@
     "TADBS14",
     "TADBS15"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01HyaHLFwY6fEsWymBjnTG3K",
   "runner_started_at": "2026-12-22T00:09:34Z",
   "taken_over_at": "2026-12-22T00:59:23Z"
 }

@@ -5313,3 +5313,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADB replan: in a report an empty value or `--` in `Spend` makes the file unreadable; in the other figures it is 0, as in Microsoft's client.
 - TADB replan: no request sets `maxRequestBytes`: a picture may have 76,800 bytes at most and fits the gate's normal limit.
 - TADB replan: address parts that are too long for `createAccount` are refused, never cut; only the street is split into lines.
+- TADBS02: `imports.test.ts` reads words with `tokens`, after `parseAst` (part of Vitest, no new dependency) blanked regular expressions and template text, because `tokens` alone loses code behind a quote in a regular expression; it also refuses `require`, `randomBytes` and `performance.now`, and any use of `Date` or `Math` that could reach a clock or a random value.

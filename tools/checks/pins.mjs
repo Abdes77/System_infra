@@ -127,6 +127,7 @@ const allowedMajor = {
   'robots-parser': '3',
   // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
   'libphonenumber-js': '1',
+  'csv-parse': '7',
   // Passkeys of the client and staff sign-in, the Better Auth plugin (T05S01, design part 5 2.1; MIT).
   '@better-auth/passkey': '1',
   // The browser side of passkeys, for the deferred sign-in screens (T05S01; MIT).
