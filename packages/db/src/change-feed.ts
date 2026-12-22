@@ -38,8 +38,17 @@ export interface FeedRead {
   overflow: boolean;
 }
 
-const EPOCH = `select epoch from tenant.change_feed_epoch where tenant_id = $1::uuid`;
-const HORIZON = `select pg_snapshot_xmin(pg_current_snapshot())::text as horizon`;
+/**
+ * SQL expression of a tenant's epoch, 1 without a row. For the select list of a statement whose
+ * first parameter is the tenant's id.
+ */
+export const FEED_EPOCH_SQL = `coalesce((select e.epoch from tenant.change_feed_epoch e
+    where e.tenant_id = $1::uuid), 1)`;
+/** SQL expression of the horizon as text: every transaction with a smaller number has ended. */
+export const FEED_HORIZON_SQL = 'pg_snapshot_xmin(pg_current_snapshot())::text';
+
+const EPOCH = `select ${FEED_EPOCH_SQL} as epoch`;
+const HORIZON = `select ${FEED_HORIZON_SQL} as horizon`;
 const ROWS = `select type_id::text as type_id, record_id::text as record_id, subject,
     user_id::text as user_id, kind, version, txid::text as txid
   from tenant.change_log
@@ -70,7 +79,7 @@ function textOf(value: bigint, what: string): string {
 export async function readChanges(tx: TenantReadTx, fromTxid: bigint): Promise<FeedRead> {
   const from = textOf(fromTxid, 'fromTxid');
   const [epochRow] = await tx.query<{ epoch: number }>(EPOCH, [tx.tenantId]);
-  const epoch = epochRow ? Number(epochRow.epoch) : 1;
+  const epoch = Number(epochRow?.epoch ?? 1);
   const [horizonRow] = await tx.query<{ horizon: string }>(HORIZON);
   const horizon = bigintOf(horizonRow?.horizon, 'the horizon');
   const found = await tx.query<{

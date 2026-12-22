@@ -130,8 +130,9 @@ const WRITES_INTO_TX = ['writeEvent', 'writePointer'];
 // later transactions, which opens none, and the error of a transaction past it.
 const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
-// its commitChange; a string, no function.
-const STATEMENT_TEXT = ['RESTORE_SWAP_SQL'];
+// its commitChange; a string, no function. TS9BS04: the change feed's epoch and horizon as SQL
+// expressions for the select list of a caller's own read; strings too.
+const STATEMENT_TEXT = ['FEED_EPOCH_SQL', 'FEED_HORIZON_SQL', 'RESTORE_SWAP_SQL'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -146,6 +147,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
     expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT].sort());
     expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
+    expect(typeof entry.FEED_EPOCH_SQL).toBe('string');
+    expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
     expect(entry.setTransactionLimitMs.length).toBe(1);

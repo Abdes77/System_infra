@@ -20,3 +20,18 @@ export {
   TOTALS_SAVING_FROM,
   TotalsBusy,
 } from './maintain.ts';
+export {
+  checkMembers,
+  checkRows,
+  type Pass,
+  type PassPosition,
+  type RebuildReason,
+  readPass,
+  rebuildReasonOf,
+  rebuildRollups,
+  syncBatch,
+  syncNeeded,
+  TOTALS_CHECK_KEYS,
+  TOTALS_CHECK_MEMBERS,
+  TOTALS_IDLE_MINUTES,
+} from './sync.ts';

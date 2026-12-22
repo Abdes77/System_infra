@@ -228,7 +228,8 @@ export async function updateRollups(
   return rows.length;
 }
 
-const ACTIVE = ['building', 'live'] as const;
+/** The states in which a rollup is kept up to date. For this folder only. */
+export const ACTIVE = ['building', 'live'] as const;
 
 /**
  * Moves rollups to `state` with the reason; how many. `live` is reached from `building` only,
@@ -445,8 +446,8 @@ export async function applyRecords(
   return { applied: r.changed };
 }
 
-/** Below every record id. */
-const FIRST_ID = '00000000-0000-0000-0000-000000000000';
+/** Below every record id. For this folder only. */
+export const FIRST_ID = '00000000-0000-0000-0000-000000000000';
 
 /**
  * The next batch of building a rollup from the live records of its type, in the order of their
