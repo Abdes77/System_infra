@@ -46,6 +46,11 @@ reviews is closed; and the conformance test now fails on any gap: 28 of 28.
   `test/surface.test.ts`: exactly the 23 and the 5 names. `WIRE_NOTES` has exactly 29 entries (28 and `leadHook`).
 - Read each request against the vendor's page once more for the four operations that cost money
   (`createAdGroup`, `setBudget`, `setBid`, `setEndDay`), and say so.
+- **The size of a list answer** (open risk of TADLS06). `listObjects`, `findByMarker` and the other finders with 100 rows a page carry
+  no `maxResponseBytes`, so the gate's 1,048,576 bytes hold; a page of LinkedIn campaigns with long targeting would be refused and
+  the account could not be listed. Set `maxResponseBytes` 8,388,608 (the most the contract allows) on `listObjects`, `getObject` and
+  `findByMarker`, and on any other list whose page of the greatest rows can pass 1 MiB (say how you worked it out). This is a limit of
+  ours, not a vendor fact: the build fixtures change for this one member without a vendor's sentence; name them under `Fixtures changed:`.
 - Look for the same thing written twice in `src` and merge it; look for exports nobody uses and remove them.
 - The report lists under `Open points:` every open point of the earlier reviews and what became of it.
 
