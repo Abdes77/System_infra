@@ -10,7 +10,7 @@ import type { ExprNode } from '@erp/records/expr';
 import type { AccessRule } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import { deepFreeze } from '../../../config/test/gen.ts';
-import { covers, OWN_RECORDS, type RoleDef } from '../../src/index.ts';
+import { buildAccessPolicy, covers, OWN_RECORDS, type RoleDef } from '../../src/index.ts';
 import { roleSets } from '../contract/matrix-oracle.ts';
 import { ALLOW, DENY, eq, fieldId, OWN, sampleType, USER, when } from '../contract/support.ts';
 import { delegationOracle } from './delegation-oracle.ts';
@@ -50,6 +50,22 @@ const frozenRole = (set: string): RoleDef => {
 };
 const SALES = frozenRole('sales');
 
+/**
+ * What "colleagues own it" becomes in the policy of somebody without colleagues: a condition
+ * without a variable that no record meets. Whoever holds it as written holds nothing, so it may
+ * not hand out the rule with the variable, though the two are one text once expanded.
+ */
+const WITHOUT_COLLEAGUES = ((): AccessRule => {
+  const role: RoleDef = {
+    id: SALES.id,
+    grants: {},
+    rules: { [T]: { read: when(ownerIn('user.colleagues')) } },
+  };
+  const rule = buildAccessPolicy([role], { id: USER }).types[T]?.read;
+  if (rule?.when === undefined) throw new Error('the expanded condition is missing');
+  return { allow: true, when: rule.when };
+})();
+
 /** The roles written here, in ascending order of id; the frozen four sort before them. */
 const OWN_ROLES: Record<string, Partial<RoleDef>> = {
   // conditions, each written in one way
@@ -86,6 +102,10 @@ const OWN_ROLES: Record<string, Partial<RoleDef>> = {
   'reads by a link to todo': { rules: { [T]: { read: via(when(TODO), LINK) } } },
   'reads by the second link to todo': { rules: { [T]: { read: via(when(TODO), LINK_2) } } },
   'reads by both links to todo': { rules: { [T]: { read: via(when(TODO), LINK, LINK_2) } } },
+  // the same two links in the other order: not equal as written (§2.14, "in order")
+  'reads by both links to todo, the second first': {
+    rules: { [T]: { read: via(when(TODO), LINK_2, LINK) } },
+  },
   'reads by a link': { rules: { [T]: { read: via(ALLOW, LINK) } } },
   // variables
   'reads what colleagues own': { rules: { [T]: { read: when(ownerIn('user.colleagues')) } } },
@@ -149,9 +169,8 @@ const OWN_ROLES: Record<string, Partial<RoleDef>> = {
   'reads and approves what colleagues own': {
     rules: { [T]: { read: ALLOW, actions: { approve: when(ownerIn('user.colleagues')) } } },
   },
-  // what that condition becomes for somebody without colleagues (false): not equal as written
   'reads and approves no record': {
-    rules: { [T]: { read: ALLOW, actions: { approve: when(or()) } } },
+    rules: { [T]: { read: ALLOW, actions: { approve: WITHOUT_COLLEAGUES } } },
   },
   'reads, a malformed map of named actions': {
     rules: { [T]: { read: ALLOW, actions: { 'Not-A-Key': ALLOW } } },
@@ -301,6 +320,7 @@ const BY_HAND: [actor: string[], target: string, paths: string[]][] = [
     [],
   ],
   [['reads by both links to todo'], 'reads by a link to todo', NOT_READ],
+  [['reads by both links to todo'], 'reads by both links to todo, the second first', NOT_READ],
 ];
 
 describe('the oracle and the catalogue', () => {
