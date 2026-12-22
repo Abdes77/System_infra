@@ -5,7 +5,7 @@
   "confirmed": true,
   "note": "40 characters, the most the page allows; it may hold any character.",
   "input": {
-    "reportId": "30000000000000901_{a}/b+c=\"d\";é:1234567"
+    "reportId": "30000000000000901_{a}/b+c=\"d\";é:12345678"
   },
   "request": {
     "method": "POST",
@@ -18,7 +18,7 @@
       "CustomerAccountId": "9000000101"
     },
     "json": {
-      "ReportRequestId": "30000000000000901_{a}/b+c=\"d\";é:1234567"
+      "ReportRequestId": "30000000000000901_{a}/b+c=\"d\";é:12345678"
     },
     "secrets": ["oauthAccessToken", "developerToken"]
   },

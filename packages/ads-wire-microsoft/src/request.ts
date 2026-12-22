@@ -153,7 +153,8 @@ export function boolFrom(value: unknown): boolean | null {
   return word === 'false' ? false : null;
 }
 
-function isDay(text: string): boolean {
+/** Is this a day that exists, written `2027-01-31`? */
+export function isDay(text: string): boolean {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text) || text.startsWith('0000')) return false;
   const time = Date.parse(`${text}T00:00:00Z`);
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(text);
