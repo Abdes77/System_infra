@@ -217,6 +217,12 @@ async function giveBack(
 const clearRoles = (t: TenantContext, userId: string): Promise<void> =>
   clearLeftRoles(t.db, t.actor, userId, () => isMember(t.tenant.id, userId, t.auth));
 
+/** Deletes the units and groups of someone who is no member (any more); a member keeps theirs. */
+async function clearOrg(t: TenantContext, userId: string): Promise<void> {
+  if (await isMember(t.tenant.id, userId, t.auth)) return;
+  await removeOrgMember(t.db, t.actor, userId);
+}
+
 /**
  * `members.remove` of someone who is no member (any more). Roles, units and groups in their name
  * are what a removal left behind when it failed between the two databases; asking again removes
@@ -228,7 +234,7 @@ async function leftBehind(t: TenantContext, userId: string, errors: unknown): Pr
     if (!(error instanceof ValidationError)) throw error;
   };
   await clearRoles(t, userId).catch(refused);
-  await removeOrgMember(t.db, t.actor, userId).catch(refused);
+  await clearOrg(t, userId).catch(refused);
   throw (errors as Raise).NOT_FOUND?.();
 }
 
@@ -354,7 +360,7 @@ export const members = {
       // Roles somebody gave them between the two writes go too; from here on nobody can give any.
       await clearRoles(t, input.userId);
       // So do their units and groups, whether or not the tenant has the feature `org.units`.
-      await removeOrgMember(t.db, t.actor, input.userId);
+      await clearOrg(t, input.userId);
       return { userId: input.userId };
     }),
   ),

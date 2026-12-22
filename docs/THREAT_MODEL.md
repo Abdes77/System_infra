@@ -668,7 +668,8 @@ What it protects and what it does not:
   to somebody the sign-in store shows as a member then; an accepted invitation and a refused removal write only
   while the very membership they belong to lasts; a removal, once the membership is gone, waits for the lock and
   takes what is left; and the same clearing runs before an invitation is accepted, so a new membership starts
-  with the roles of its invitation and nothing a removal cut short left behind. The sign-in store is asked
+  with the roles of its invitation and nothing a removal cut short left behind (its units and groups are
+  deleted there too). The sign-in store is asked
   itself, never through the session of whoever asked (who may have signed out meanwhile). When it does not
   answer, the write is rolled back, at the latest at the limit of a tenant transaction (5 s).
   The clearing is not judged by the delegation rule or `last_admin`, because it only takes roles of someone who
@@ -681,6 +682,11 @@ What it protects and what it does not:
   repair it. It takes several finished requests within one call of the library. In the same moment, roles
   taken from that person on purpose come back when the library refuses the removal (roles given to them
   meanwhile stay, unless a second removal, refused as well, took those).
+  A removal that ends in an error of the sign-in store instead of a refusal gives nothing back: the person
+  stays a member without roles until somebody gives them roles or asks for the removal again.
+  Units and groups follow the same steps without a lock: between the look at the sign-in store and the delete,
+  somebody can join again and get a unit, which then goes. A role, unit or group an admin is giving somebody
+  while they are removed and join again counts for the new membership: it is meant for the person.
 - Builder help (T13E) never sees or proposes a role, so no tag rule and no named action either. It does write field
   bodies, and a field body carries the tags that roles hide or lock by: a proposal after which a field
   has lost a tag gets the issue `tags_removed`, goes back to the model once, and is shown to the person when it stays.

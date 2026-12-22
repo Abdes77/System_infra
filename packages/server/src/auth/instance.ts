@@ -17,7 +17,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
 import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setUserRoles } from '@erp/permissions/server';
+import { removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
@@ -790,12 +790,12 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           // membership left (a removal cut short, a role given while it ran) goes first.
           async beforeAcceptInvitation({ invitation, user }) {
             const { organizationId } = invitation;
-            await clearLeftRoles(
-              getTenantDb(organizationId),
-              await currentActor(user.id),
-              user.id,
-              () => hasMember({ organizationId, userId: user.id }),
-            );
+            const db = getTenantDb(organizationId);
+            const actor = await currentActor(user.id);
+            const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+            await clearLeftRoles(db, actor, user.id, isMemberNow);
+            // So do the units and groups such a removal left: role rules read them.
+            if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
           },
           async afterAcceptInvitation({ invitation, member, user }) {
             const actor = await currentActor(user.id);

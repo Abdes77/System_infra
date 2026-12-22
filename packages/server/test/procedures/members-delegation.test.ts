@@ -8,7 +8,14 @@ import { type ConfigObject, type DraftOp, effectiveConfig } from '@erp/config';
 import { applyDraftOps, getDraft, loadConfigInput, publish, rolesOf } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import {
+  createRoleCache,
+  getMembership,
+  getUserRoleIds,
+  saveGroup,
+  setGroupMembers,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listTenantMembers, removeMember } from '../../src/auth/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -888,5 +895,43 @@ describe('roles and membership, whoever asked and in whatever order', () => {
     expect((await accept(target.session, id)).status).toBe(200);
     expect(await memberIds()).toContain(target.userId);
     expect(await held(target)).toEqual([]);
+  });
+
+  it('groups given to somebody who joined again before the removal ended stay', async () => {
+    const target = ws.mover;
+    const name = { key: 'again', name: { en: 'again' } };
+    const group = await saveGroup(ws.db, seedActor, name, { limits: {} });
+    gate.afterRemoval = async () => {
+      expect((await accept(target.session, await invite(target.email, [SALES]))).status).toBe(200);
+      await setGroupMembers(ws.db, seedActor, group.id, [target.userId]);
+    };
+    const removed = await call(owner, 'members.remove', { userId: target.userId });
+    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+    expect(await memberIds()).toContain(target.userId);
+    expect((await getMembership(ws.db, target.userId)).groupIds).toEqual([group.id]);
+  });
+
+  it('nor do the groups a removal cut short left behind come back with a new invitation', async () => {
+    const target = ws.mover;
+    const name = { key: 'left', name: { en: 'left' } };
+    const group = await saveGroup(ws.db, seedActor, name, { limits: {} });
+    await setGroupMembers(ws.db, seedActor, group.id, [target.userId]);
+    // The membership has ended when the sign-in store stops answering: roles, units and groups stay.
+    gate.afterRemoval = async () => {
+      await assign(target, [READER]);
+      gate.storeDown = true;
+    };
+    try {
+      const cut = await call(owner, 'members.remove', { userId: target.userId });
+      expect(cut.status).toBe(500);
+    } finally {
+      gate.storeDown = false;
+    }
+    expect(await memberIds()).not.toContain(target.userId);
+    expect((await getMembership(ws.db, target.userId)).groupIds).toEqual([group.id]);
+    const id = await invite(target.email, [SALES]);
+    expect((await accept(target.session, id)).status).toBe(200);
+    expect(await held(target)).toEqual([SALES]);
+    expect(await getMembership(ws.db, target.userId)).toMatchObject({ units: [], groupIds: [] });
   });
 });
