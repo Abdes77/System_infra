@@ -39,7 +39,9 @@ export function twoShareZ(
   const rateA = hitsA / a.tries;
   const rateB = hitsB / b.tries;
   const pooled = (hitsA + hitsB) / (a.tries + b.tries);
+  // 1 − pooled, from the misses: `pooled` itself rounds to 1 when only a small part of a hit is missing.
+  const missed = (a.tries - hitsA + (b.tries - hitsB)) / (a.tries + b.tries);
   // 0 for a pooled share of 0 or 1, and for one so small that the product vanishes.
-  const spread = Math.sqrt(pooled * (1 - pooled) * (1 / a.tries + 1 / b.tries));
+  const spread = Math.sqrt(pooled * missed * (1 / a.tries + 1 / b.tries));
   return { z: spread === 0 ? 0 : (rateB - rateA) / spread, rateA, rateB, pooled };
 }

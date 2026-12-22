@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:07:47Z",
   "runner": "01LiNex2UYkiYGWBn1cqxMM9",
   "lean": true,
-  "current": {
-    "id": "TADNS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "552976d6b314085ef441cca7f7509c7343aa72bb",
-    "issued": false,
-    "issued_at": "2026-12-22T02:31:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADNS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "none"
     },
     "TADNS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:58:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADNS06": {
       "status": "todo",

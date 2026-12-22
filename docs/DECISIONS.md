@@ -5328,3 +5328,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADNS05: the two-share z is 0 also when the root itself is 0 (a pooled share so small that the product vanishes), and `difference` is 0 when the pooled share is 0 (contract section 2, point 2).
 - TADNS05: "hits together" in `compareRates` adds the hits after they were cut to the tries, and the sum passes `round6` before it is compared with `minHits` (contract section 2, point 3).
 - TADNS05: in the rule of `anomaly` for a MAD of 0 both |x − median| and median / 2 pass `round6`; the row of `day` itself and later rows are never points (contract section 2, point 6).
+- TADNS05: `twoShareZ` takes 1 − p̂ from the misses, (tries − hits of both) / all tries, not from the rounded p̂: the formula is the same, but z does not become 0 when a part of a hit is missing among very many tries.

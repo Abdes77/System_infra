@@ -122,5 +122,16 @@ export function registerCompareTests(windowType: 'object' | 'undefined'): void {
       expect(tiny.pooled).toBeGreaterThan(0);
       expect(tiny.z).toBe(0);
     });
+
+    it('is not 0 when a part of a hit is missing among very many', () => {
+      // The pooled share rounds to 1. By exact fractions: 5e-8 / √(1e-5 / 200000000200 × (1/200 + 1/2e11)).
+      const a = { tries: 200_000_000_000, hits: 200_000_000_000 };
+      const b = { tries: 200, hits: 199.99999 };
+      const { z, pooled } = twoShareZ(a, b);
+      expect(pooled).toBe(1);
+      expect(z).toBeCloseTo(-100, 3);
+      expect(compareRates(a, b, 28).verdict).toBe('a_better');
+      expect(compareRates(b, a, 28).verdict).toBe('b_better');
+    });
   });
 }
