@@ -406,14 +406,27 @@ export function errorShapeProblems(at: string, value: unknown, response: unknown
   return problems;
 }
 
+/** A list with entries, and an error in each: `errorShapeProblems` looks at the errors themselves. */
+function allRefusedProblems(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0) return ['result.value: no list with entries'];
+  return value.flatMap((entry, i) =>
+    isObject(entry) && isObject(entry.error) && Object.hasOwn(entry.error, 'class')
+      ? []
+      : [`result.value[${i}]: has no error, but the whole call failed`],
+  );
+}
+
 function resultShapeProblems(raw: Members, kind: 'answer' | 'error'): string[] {
   const { result } = raw;
   if (!isObject(result)) return ['result: no object'];
+  // A fault of `sendResults` stands on every entry of an answer that is `ok` (Q41.820).
+  const onEntries = kind === 'error' && raw.operation === 'sendResults';
   // Microsoft has no search for targets: the only operation whose normal answer is an error.
-  const ok = kind === 'answer' && raw.operation !== 'findTargets';
+  const ok = onEntries || (kind === 'answer' && raw.operation !== 'findTargets');
   const problems = memberProblems('result', result, ['ok', ok ? 'value' : 'error']);
   if (result.ok !== ok) problems.push(`result: "ok" must be ${ok} here`);
   if (!ok && !isObject(result.error)) problems.push('result: "error" is no object');
+  if (onEntries) problems.push(...allRefusedProblems(result.value));
   const response = bodyValue(raw.response);
   return [...problems, ...errorShapeProblems('result', result, response)];
 }

@@ -28,7 +28,23 @@ results with their hashes. You do not write the code.
   `pnpm-lock.yaml`): TADBS02 added this track's lines, and nothing else may change there
 - the root configuration, `tools/verify.mjs`, `tools/accept`, `autobuild/checks`, `autobuild/specs`,
   `docs/design`, `docs/plan`, `docs/contracts`, `docs/REQUIREMENTS.md`: they judge or rule this track
-- packages/ads-wire-microsoft/src/**; test/fixtures.ts; the fixtures of TADBS03a and TADBS03b (a wrong one: correct it with its row)
+- packages/ads-wire-microsoft/src/**; test/fixtures.ts, except the one change under "Settled by the orchestrator"; the fixtures of TADBS03a and TADBS03b (a wrong one: correct it with its row)
+
+## Settled by the orchestrator (22 December 2026)
+
+The first attempt stopped at a contradiction of this plan: a fault of `sendResults` answers `ok: true` with
+the same error on every sent entry (Q41.820, contract), while the loader took an `error*.json` only with
+`ok: false`. The loader is corrected, not loosened:
+
+- In `test/fixtures.ts`, `resultShapeProblems`: an `error*.json` of `sendResults` must have `ok: true`, a
+  `value` that is a list with at least one entry, and an error in **every** entry (none applied); an
+  `answer*.json` of `sendResults` stays as it is; every other operation stays as it is.
+- `test/fixtures.test.ts` proves it: an error file of `sendResults` with one applied entry, with an empty list
+  and with `ok: false` is refused, and one with every entry refused passes.
+- Rename the five whole-answer faults of `sendResults` to `error-*.json`, contents unchanged where they
+  meet the rule. `CORRECTIONS.md` gets the row for `fixtures.ts` with the word "contract".
+
+The rest of the first attempt stands in the working tree: keep it.
 
 ## Interfaces
 

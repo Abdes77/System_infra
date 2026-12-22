@@ -4,7 +4,17 @@
   "started_at": "2026-12-22T00:09:31Z",
   "runner": "01LiNex3ttVXDaAgweFziXj5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADBS09",
+    "phase": "review",
+    "attempt": 2,
+    "base": "7269a42a3c7d29eeda3eb8ee9457f67345c0d10b",
+    "issued": false,
+    "issued_at": "2026-12-22T12:12:24Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADBS01a": {
       "status": "done",
@@ -86,7 +96,9 @@
     },
     "TADBS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TADBS10": {
       "status": "todo",
@@ -172,11 +184,11 @@
   "runner_started_at": "2026-12-22T00:09:34Z",
   "taken_over_at": "2026-12-22T10:38:54Z",
   "last_failure": {
-    "id": "TADBS06",
+    "id": "TADBS09",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADBS06.md) says:\n# TADBS06: Creating campaigns, ad groups, ads and images\n\nThe code is complete and the full `pnpm verify` is green. One item of \"Done when\" fails: `tadb-checks.mjs scope` (and `scope frozen`).\nIts cause is a merge on this branch, not a file of this step, and I may not repair it.\n\n## What blocks\n\n```\n$ node autobuild/checks/tadb-checks.mjs scope frozen\ntadb scope failed:\n  packages/server/test/isolation/print.test.ts is outside this track\nexit 1\n```\n\n- `scope` lists every file that differs from `git merge-base HEAD origin/main` (d696835a6). Merge a528c96df took in chain E's\n  reviewed repair of that test (1ec1f01b8), which is not on `main`. So the check counts it as a change of this track.\n- A fetch alone does not help. On GitHub (read with `gh api`, 22 December, about 09:20 UTC) `main` lacks 1ec1f01b8 (compare: diverged,\n  7 commits behind) and holds another version of the file.\n- Every later step of this track that runs `scope` fails the same way until this is settled.\n\nFor the orchestrator, one of:\n1. get 1ec1f01b8 onto `main` through chain E, then merge the new `main` into this branch. Nothing in the checks changes;\n2. a replan that lets `scope` pass this one file, with the new ",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADBS09.md) says:\nOne gate check cannot be met without changing a file this brief freezes. Everything else of the step is built and proved.\n\n## What blocks\n\n`packages/ads-wire-microsoft/test/fixtures.ts` (frozen here: \"Do not change\") is wrong for `sendResults`.\n\n- The gate (`tadb-checks.mjs fixtures ... sendResults`) wants an `error*.json` in each folder.\n- The loader accepts an `error*.json` only with `result.ok: false` (`resultShapeProblems`).\n- `sendResults` never gives `ok: false`: Q41.820 (\"A fault puts the same error on every sent entry\") and the \"Settled\" list of TADBS11 (\"The answer is always `ok: true` with one entry for each input\").\n\nSo an `error*.json` is either refused by the loader or says something TADBS11 must not build. I invented no such file and left `fixtures.ts` alone. The words \"(a wrong one: correct it with its row)\" in the brief stand behind the fixtures of TADBS03a/b; I did not stretch them to `fixtures.ts`. Either of these unblocks it:\n\n1. Allow this step the change in `fixtures.ts`, with its row in `CORRECTIONS.md`: in `resultShapeProblems`\n\n       const ok =\n         raw.operation === 'sendResults' || (kind === 'answer' && raw.operation !== 'findTargets');\n\n   (written h",
     "log": null,
-    "at": "2026-12-22T09:20:43Z"
+    "at": "2026-12-22T12:12:23Z"
   }
 }

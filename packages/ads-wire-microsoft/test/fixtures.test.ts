@@ -1,7 +1,9 @@
 // @vitest-environment node
 // The loader judges every later step, so it is judged here first: a made-up operation that is right
 // gives no problem, and each kind of wrong request, answer or refusal is found. Then every fixture
-// file is checked for its form and for invented values only.
+// file is checked for its form and for invented values only, the packed files are made again from
+// their texts, and the hashes are worked out again from the texts in the notes.
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,7 +29,10 @@ import {
   shapeProblems,
   type ThrowsFixture,
 } from './fixtures.ts';
+// @ts-expect-error make-report.mjs has no declaration file
+import { packedFiles as untypedPackedFiles } from './make-report.mjs';
 
+const packedFiles = untypedPackedFiles as Record<string, Uint8Array>;
 const PAGE = 'https://learn.microsoft.com/en-us/advertising/guides/rest-api?view=bingads-13';
 const CASE_FOLDERS = ['accountOf', 'changes', 'errors'];
 
@@ -513,6 +518,44 @@ describe('the loader refuses', () => {
   });
 });
 
+describe('an error file of sendResults', () => {
+  const { message: _, ...refused } = ownError;
+  const wrongWith = (result: object, operation = 'sendResults', file = 'error.json') => {
+    const raw = { ...(files['error-own.json'] as object), operation, result };
+    return shapeProblems(operation, file, raw).join('\n');
+  };
+  const a = { key: 'a', error: refused };
+  const b = { key: 'b', error: refused };
+
+  it('passes with an error in every entry', () => {
+    expect(wrongWith({ ok: true, value: [a, b] })).toBe('');
+    expect(wrongWith({ ok: true, value: [a] })).toBe('');
+  });
+
+  it.each<[string, object, string]>([
+    ['one applied entry', { ok: true, value: [a, { key: 'b', error: null }] }, 'value[1]: has no'],
+    ['an entry without the member', { ok: true, value: [{ key: 'a' }, b] }, 'value[0]: has no'],
+    ['an error that says nothing', { ok: true, value: [{ key: 'a', error: {} }] }, 'has no error'],
+    [
+      'half an error',
+      { ok: true, value: [{ key: 'a', error: { class: 'auth' } }] },
+      '"outcome" is missing',
+    ],
+    ['an empty list', { ok: true, value: [] }, 'no list with entries'],
+    ['a value that is no list', { ok: true, value: a }, 'no list with entries'],
+    ['"ok" false', { ok: false, error: refused }, '"ok" must be true'],
+    ['"ok" false beside the entries', { ok: false, value: [a, b] }, '"ok" must be true'],
+  ])('is refused with %s', (_, result, problem) => {
+    expect(wrongWith(result)).toContain(problem);
+  });
+
+  it('is a rule of that operation and that kind alone', () => {
+    expect(wrongWith({ ok: true, value: [a, b] }, 'createKeywords')).toContain('must be false');
+    const mixed = { ok: true, value: [a, { key: 'b', error: null }] };
+    expect(wrongWith(mixed, 'sendResults', 'answer.json')).toBe('');
+  });
+});
+
 // ---------- every fixture file ----------
 
 const VENDOR_HOSTS = [
@@ -590,5 +633,49 @@ describe('every fixture', () => {
     expect(accounts.filter((c) => 'throws' in c).length).toBeGreaterThan(0);
     const download = accounts.find((c) => c.request.method === 'GET');
     expect(download && 'body' in download.request).toBe(false);
+  });
+});
+
+describe('the packed files', () => {
+  const inFixtures = ['downloadReport', 'placesFile'].flatMap((operation) =>
+    readdirSync(join(FIXTURES, operation)).flatMap((file) => {
+      const { response } = JSON.parse(readFileSync(join(FIXTURES, operation, file), 'utf8'));
+      return response?.base64 === undefined ? [] : [[`${operation}/${file}`, response.base64]];
+    }),
+  );
+
+  it('are the ones make-report.mjs makes, none more and none less', () => {
+    expect(inFixtures.map(([file]) => file).sort()).toEqual(Object.keys(packedFiles).sort());
+  });
+
+  it.each(inFixtures)('%s: the same text gives the same bytes', (file, base64) => {
+    expect(Buffer.from(packedFiles[file] ?? []).toString('base64')).toBe(base64);
+  });
+});
+
+describe('the hashes of sendResults', () => {
+  const builds = loadFixtures('sendResults').filter((f) => f.kind === 'build');
+  const sentBy = (f: BuildFixture) => JSON.stringify(f.request);
+  const hashesOf = (f: BuildFixture) => sentBy(f).match(/[0-9a-f]{64}/g) ?? [];
+
+  it('stand in the requests', () => {
+    expect(builds.filter((f) => hashesOf(f).length > 0).length).toBeGreaterThanOrEqual(6);
+  });
+
+  it.each(builds.map((f) => [f.file, f] as const))(
+    '%s: each is that of a text in the note',
+    (file, f) => {
+      const { note = '' } = JSON.parse(readFileSync(join(FIXTURES, 'sendResults', file), 'utf8'));
+      const texts = [...note.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string);
+      const known = texts.map((text) => createHash('sha256').update(text).digest('hex'));
+      expect(hashesOf(f).filter((hash) => !known.includes(hash))).toEqual([]);
+    },
+  );
+
+  it.each(builds.map((f) => [f.file, f] as const))('%s: nothing plain is sent', (_, f) => {
+    const { results } = f.input as { results: { email: string | null; phone: string | null }[] };
+    const plain = results.flatMap((r) => [r.email, r.phone]).filter((text) => text !== null);
+    expect(plain.filter((text) => sentBy(f).includes(text))).toEqual([]);
+    expect(sentBy(f)).not.toMatch(/@|5550142|555-0142/);
   });
 });
