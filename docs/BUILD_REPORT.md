@@ -4426,7 +4426,7 @@ One full `pnpm verify` exited 0 in 1,674 s: 1,472 test files and 55,660 tests pa
   same two import files (a match field). Whoever lands second merges both, refuses a line with
   `version` in an import with a match field (otherwise the version is compared with the record the
   match found, not the one it was decided on), registers its two kinds in `uses.ts` and has the
-  merged writer reviewed (`autobuild/reports/TIMPDWS05.md`, "Ready").
+  merged writer reviewed (`autobuild/archive/TIMPDW/reports/TIMPDWS05.md`, "Ready").
 
 **Steps and reviews.** TIMPDWS01 (tests first), TIMPDWS02a (the version; TIMPDWS02 was stopped by
 a test limit that `main` has since repaired), TIMPDWS03 (`uses.ts`), TIMPDWS04 (independent

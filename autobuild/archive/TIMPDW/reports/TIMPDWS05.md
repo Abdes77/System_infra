@@ -63,6 +63,8 @@ Left to do after T09F merged:
    - `defineConnectionUse(configUse('data_source', …));` by `connectionKey` (design D17 counts both). The
      body names the connection's key as the member `connectionKey`; a stored patch names it as
      `set['/connectionKey']`, so `names` must read both, and a connection without a key matches nothing.
+     A third form, added at closing after the step's review: a whole stored entry of unreadable kind
+     (`storedObjects` in `uses.ts`), which `names` gets as it is stored; give it a case too.
 4. An independent review of the merged writer and of the two registrations, by an agent that did not see the
    work, before landing.
 5. Correct the sentences of HOWTO and BUILD_REPORT that say T09F is awaited or not counted.
