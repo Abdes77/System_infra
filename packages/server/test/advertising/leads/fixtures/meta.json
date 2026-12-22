@@ -1,0 +1,1262 @@
+{
+  "platform": "meta",
+  "cases": [
+    {
+      "id": "meta-all-six",
+      "title": "All six questions of our own form, the message under its constant label",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000101",
+        "formId": "9001",
+        "at": "2026-12-20T08:01:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Joe Example"
+          },
+          {
+            "name": "email",
+            "value": "joe@example.com"
+          },
+          {
+            "name": "phone_number",
+            "value": "+12025550101"
+          },
+          {
+            "name": "post_code",
+            "value": "00000"
+          },
+          {
+            "name": "city",
+            "value": "Example City"
+          },
+          {
+            "name": "Message",
+            "value": "Please call in the morning."
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Joe Example",
+        "email": "joe@example.com",
+        "phone": "+12025550101",
+        "postalCode": "00000",
+        "city": "Example City",
+        "message": "Please call in the morning.",
+        "left": []
+      }
+    },
+    {
+      "id": "meta-names-written-otherwise",
+      "title": "Question names with other case, blanks and underscores; first and last name",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000102",
+        "formId": "9001",
+        "at": "2026-12-20T08:02:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "First Name",
+            "value": "Ann"
+          },
+          {
+            "name": "LAST_NAME",
+            "value": "Example"
+          },
+          {
+            "name": "Work Email",
+            "value": "ann@example.test"
+          },
+          {
+            "name": "Work_Phone_Number",
+            "value": "+1 202 555 0102"
+          },
+          {
+            "name": "Zip Code",
+            "value": "00001"
+          },
+          {
+            "name": "CITY",
+            "value": "Sample Town"
+          },
+          {
+            "name": "message",
+            "value": "Hello"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Ann Example",
+        "email": "ann@example.test",
+        "phone": "+12025550102",
+        "postalCode": "00001",
+        "city": "Sample Town",
+        "message": "Hello",
+        "left": []
+      }
+    },
+    {
+      "id": "meta-joined-answers",
+      "title": "Several answers to one question, joined by a comma",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer-more-ids.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000103",
+        "formId": "9001",
+        "at": "2026-12-20T08:03:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Pat Example"
+          },
+          {
+            "name": "service",
+            "value": "Repair, New roof"
+          },
+          {
+            "name": "city",
+            "value": "Example City, Sample Town"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Pat Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": "Example City, Sample Town",
+        "message": null,
+        "left": [
+          {
+            "name": "service",
+            "value": "Repair, New roof"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-unanswered",
+      "title": "Unanswered questions give nothing and leave nothing",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000104",
+        "formId": "9001",
+        "at": "2026-12-20T08:04:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": ""
+          },
+          {
+            "name": "email",
+            "value": "sam@example.com"
+          },
+          {
+            "name": "phone_number",
+            "value": ""
+          },
+          {
+            "name": "city",
+            "value": ""
+          },
+          {
+            "name": "Message",
+            "value": ""
+          },
+          {
+            "name": "budget",
+            "value": ""
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "sam@example.com",
+        "email": "sam@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "meta-own-question",
+      "title": "A question of the tenant's own goes to left with its name as written",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000105",
+        "formId": "9001",
+        "at": "2026-12-20T08:05:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Kim Example"
+          },
+          {
+            "name": "When should we start?",
+            "value": "In the spring, if possible"
+          },
+          {
+            "name": "email",
+            "value": "kim@example.com"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Kim Example",
+        "email": "kim@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "When should we start?",
+            "value": "In the spring, if possible"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-two-emails-by-name",
+      "title": "Two fields for the e-mail: the first fills it, the second stays in left",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000106",
+        "formId": "9001",
+        "at": "2026-12-20T08:06:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Lee Example"
+          },
+          {
+            "name": "email",
+            "value": "lee@example.com"
+          },
+          {
+            "name": "work_email",
+            "value": "lee.work@example.test"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Lee Example",
+        "email": "lee@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "work_email",
+            "value": "lee.work@example.test"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-no-name-email",
+      "title": "No name: the e-mail stands for it",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000107",
+        "formId": "9001",
+        "at": "2026-12-20T08:07:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "email",
+            "value": "nobody@example.com"
+          },
+          {
+            "name": "phone_number",
+            "value": "+12025550103"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "nobody@example.com",
+        "email": "nobody@example.com",
+        "phone": "+12025550103",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "meta-no-name-phone",
+      "title": "No name and no e-mail: the phone stands for it",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000108",
+        "formId": "9001",
+        "at": "2026-12-20T08:08:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "phone_number",
+            "value": "+1 (202) 555-0104"
+          },
+          {
+            "name": "city",
+            "value": "Example City"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "+12025550104",
+        "email": null,
+        "phone": "+12025550104",
+        "postalCode": null,
+        "city": "Example City",
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "meta-nothing",
+      "title": "Nothing was answered",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000109",
+        "formId": "9001",
+        "at": "2026-12-20T08:09:00.000Z",
+        "campaignId": null,
+        "adGroupId": null,
+        "adId": null,
+        "fields": [],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Unnamed",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "meta-phone-plus",
+      "title": "A number with + needs no country",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": null,
+      "lead": {
+        "id": "910000000000110",
+        "formId": "9001",
+        "at": "2026-12-20T08:10:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Max Example"
+          },
+          {
+            "name": "phone_number",
+            "value": "+1-202-555-0105"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Max Example",
+        "email": null,
+        "phone": "+12025550105",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "meta-phone-00",
+      "title": "A number with 00 needs no country",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": null,
+      "lead": {
+        "id": "910000000000111",
+        "formId": "9001",
+        "at": "2026-12-20T08:11:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Robin Example"
+          },
+          {
+            "name": "phone_number",
+            "value": "00 1 202 555 0106"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Robin Example",
+        "email": null,
+        "phone": "+12025550106",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "meta-phone-national",
+      "title": "A national number with a known country",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000112",
+        "formId": "9001",
+        "at": "2026-12-20T08:12:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Toni Example"
+          },
+          {
+            "name": "phone_number",
+            "value": "(202) 555-0107"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Toni Example",
+        "email": null,
+        "phone": "+12025550107",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "meta-phone-national-no-country",
+      "title": "A national number without a country stays as written in left",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": null,
+      "lead": {
+        "id": "910000000000113",
+        "formId": "9001",
+        "at": "2026-12-20T08:13:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Toni Example"
+          },
+          {
+            "name": "phone_number",
+            "value": "(202) 555-0108"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Toni Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "phone_number",
+            "value": "(202) 555-0108"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-phone-unreadable",
+      "title": "What is no phone number goes to left; no name is left to fall back to",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000114",
+        "formId": "9001",
+        "at": "2026-12-20T08:14:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "phone_number",
+            "value": "ask at the front desk"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Unnamed",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "phone_number",
+            "value": "ask at the front desk"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-phone-with-words",
+      "title": "A number inside a sentence is not taken out of it",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000115",
+        "formId": "9001",
+        "at": "2026-12-20T08:15:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Alex Example"
+          },
+          {
+            "name": "phone_number",
+            "value": "(202) 555-0109 after five"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Alex Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "phone_number",
+            "value": "(202) 555-0109 after five"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-email-no-address",
+      "title": "An address that is no e-mail goes to left",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000116",
+        "formId": "9001",
+        "at": "2026-12-20T08:16:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "email",
+            "value": "jo.example.com"
+          },
+          {
+            "name": "phone_number",
+            "value": "+12025550110"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "+12025550110",
+        "email": null,
+        "phone": "+12025550110",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "email",
+            "value": "jo.example.com"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-formula-name",
+      "title": "A name that is a formula is kept as written",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000117",
+        "formId": "9001",
+        "at": "2026-12-20T08:17:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "=HYPERLINK(\"https://example.com/x\",\"Open\")"
+          },
+          {
+            "name": "email",
+            "value": "formula@example.com"
+          },
+          {
+            "name": "Message",
+            "value": "+SUM(A1:A9)"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "=HYPERLINK(\"https://example.com/x\",\"Open\")",
+        "email": "formula@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "+SUM(A1:A9)",
+        "left": []
+      }
+    },
+    {
+      "id": "meta-sixty-fields",
+      "title": "60 fields: every answer of the own questions stays",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000118",
+        "formId": "9001",
+        "at": "2026-12-20T08:18:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Sixty Example"
+          },
+          {
+            "name": "email",
+            "value": "sixty@example.com"
+          },
+          {
+            "name": "phone_number",
+            "value": "+12025550111"
+          },
+          {
+            "name": "post_code",
+            "value": "00002"
+          },
+          {
+            "name": "city",
+            "value": "Example City"
+          },
+          {
+            "name": "Message",
+            "value": "Many questions"
+          },
+          {
+            "name": "own question 1",
+            "value": "Answer 1"
+          },
+          {
+            "name": "own question 2",
+            "value": "Answer 2"
+          },
+          {
+            "name": "own question 3",
+            "value": "Answer 3"
+          },
+          {
+            "name": "own question 4",
+            "value": "Answer 4"
+          },
+          {
+            "name": "own question 5",
+            "value": "Answer 5"
+          },
+          {
+            "name": "own question 6",
+            "value": "Answer 6"
+          },
+          {
+            "name": "own question 7",
+            "value": "Answer 7"
+          },
+          {
+            "name": "own question 8",
+            "value": "Answer 8"
+          },
+          {
+            "name": "own question 9",
+            "value": "Answer 9"
+          },
+          {
+            "name": "own question 10",
+            "value": "Answer 10"
+          },
+          {
+            "name": "own question 11",
+            "value": "Answer 11"
+          },
+          {
+            "name": "own question 12",
+            "value": "Answer 12"
+          },
+          {
+            "name": "own question 13",
+            "value": "Answer 13"
+          },
+          {
+            "name": "own question 14",
+            "value": "Answer 14"
+          },
+          {
+            "name": "own question 15",
+            "value": "Answer 15"
+          },
+          {
+            "name": "own question 16",
+            "value": "Answer 16"
+          },
+          {
+            "name": "own question 17",
+            "value": "Answer 17"
+          },
+          {
+            "name": "own question 18",
+            "value": "Answer 18"
+          },
+          {
+            "name": "own question 19",
+            "value": "Answer 19"
+          },
+          {
+            "name": "own question 20",
+            "value": "Answer 20"
+          },
+          {
+            "name": "own question 21",
+            "value": "Answer 21"
+          },
+          {
+            "name": "own question 22",
+            "value": "Answer 22"
+          },
+          {
+            "name": "own question 23",
+            "value": "Answer 23"
+          },
+          {
+            "name": "own question 24",
+            "value": "Answer 24"
+          },
+          {
+            "name": "own question 25",
+            "value": "Answer 25"
+          },
+          {
+            "name": "own question 26",
+            "value": "Answer 26"
+          },
+          {
+            "name": "own question 27",
+            "value": "Answer 27"
+          },
+          {
+            "name": "own question 28",
+            "value": "Answer 28"
+          },
+          {
+            "name": "own question 29",
+            "value": "Answer 29"
+          },
+          {
+            "name": "own question 30",
+            "value": "Answer 30"
+          },
+          {
+            "name": "own question 31",
+            "value": "Answer 31"
+          },
+          {
+            "name": "own question 32",
+            "value": "Answer 32"
+          },
+          {
+            "name": "own question 33",
+            "value": "Answer 33"
+          },
+          {
+            "name": "own question 34",
+            "value": "Answer 34"
+          },
+          {
+            "name": "own question 35",
+            "value": "Answer 35"
+          },
+          {
+            "name": "own question 36",
+            "value": "Answer 36"
+          },
+          {
+            "name": "own question 37",
+            "value": "Answer 37"
+          },
+          {
+            "name": "own question 38",
+            "value": "Answer 38"
+          },
+          {
+            "name": "own question 39",
+            "value": "Answer 39"
+          },
+          {
+            "name": "own question 40",
+            "value": "Answer 40"
+          },
+          {
+            "name": "own question 41",
+            "value": "Answer 41"
+          },
+          {
+            "name": "own question 42",
+            "value": "Answer 42"
+          },
+          {
+            "name": "own question 43",
+            "value": "Answer 43"
+          },
+          {
+            "name": "own question 44",
+            "value": "Answer 44"
+          },
+          {
+            "name": "own question 45",
+            "value": "Answer 45"
+          },
+          {
+            "name": "own question 46",
+            "value": "Answer 46"
+          },
+          {
+            "name": "own question 47",
+            "value": "Answer 47"
+          },
+          {
+            "name": "own question 48",
+            "value": "Answer 48"
+          },
+          {
+            "name": "own question 49",
+            "value": "Answer 49"
+          },
+          {
+            "name": "own question 50",
+            "value": "Answer 50"
+          },
+          {
+            "name": "own question 51",
+            "value": "Answer 51"
+          },
+          {
+            "name": "own question 52",
+            "value": "Answer 52"
+          },
+          {
+            "name": "own question 53",
+            "value": "Answer 53"
+          },
+          {
+            "name": "own question 54",
+            "value": "Answer 54"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Sixty Example",
+        "email": "sixty@example.com",
+        "phone": "+12025550111",
+        "postalCode": "00002",
+        "city": "Example City",
+        "message": "Many questions",
+        "left": [
+          {
+            "name": "own question 1",
+            "value": "Answer 1"
+          },
+          {
+            "name": "own question 2",
+            "value": "Answer 2"
+          },
+          {
+            "name": "own question 3",
+            "value": "Answer 3"
+          },
+          {
+            "name": "own question 4",
+            "value": "Answer 4"
+          },
+          {
+            "name": "own question 5",
+            "value": "Answer 5"
+          },
+          {
+            "name": "own question 6",
+            "value": "Answer 6"
+          },
+          {
+            "name": "own question 7",
+            "value": "Answer 7"
+          },
+          {
+            "name": "own question 8",
+            "value": "Answer 8"
+          },
+          {
+            "name": "own question 9",
+            "value": "Answer 9"
+          },
+          {
+            "name": "own question 10",
+            "value": "Answer 10"
+          },
+          {
+            "name": "own question 11",
+            "value": "Answer 11"
+          },
+          {
+            "name": "own question 12",
+            "value": "Answer 12"
+          },
+          {
+            "name": "own question 13",
+            "value": "Answer 13"
+          },
+          {
+            "name": "own question 14",
+            "value": "Answer 14"
+          },
+          {
+            "name": "own question 15",
+            "value": "Answer 15"
+          },
+          {
+            "name": "own question 16",
+            "value": "Answer 16"
+          },
+          {
+            "name": "own question 17",
+            "value": "Answer 17"
+          },
+          {
+            "name": "own question 18",
+            "value": "Answer 18"
+          },
+          {
+            "name": "own question 19",
+            "value": "Answer 19"
+          },
+          {
+            "name": "own question 20",
+            "value": "Answer 20"
+          },
+          {
+            "name": "own question 21",
+            "value": "Answer 21"
+          },
+          {
+            "name": "own question 22",
+            "value": "Answer 22"
+          },
+          {
+            "name": "own question 23",
+            "value": "Answer 23"
+          },
+          {
+            "name": "own question 24",
+            "value": "Answer 24"
+          },
+          {
+            "name": "own question 25",
+            "value": "Answer 25"
+          },
+          {
+            "name": "own question 26",
+            "value": "Answer 26"
+          },
+          {
+            "name": "own question 27",
+            "value": "Answer 27"
+          },
+          {
+            "name": "own question 28",
+            "value": "Answer 28"
+          },
+          {
+            "name": "own question 29",
+            "value": "Answer 29"
+          },
+          {
+            "name": "own question 30",
+            "value": "Answer 30"
+          },
+          {
+            "name": "own question 31",
+            "value": "Answer 31"
+          },
+          {
+            "name": "own question 32",
+            "value": "Answer 32"
+          },
+          {
+            "name": "own question 33",
+            "value": "Answer 33"
+          },
+          {
+            "name": "own question 34",
+            "value": "Answer 34"
+          },
+          {
+            "name": "own question 35",
+            "value": "Answer 35"
+          },
+          {
+            "name": "own question 36",
+            "value": "Answer 36"
+          },
+          {
+            "name": "own question 37",
+            "value": "Answer 37"
+          },
+          {
+            "name": "own question 38",
+            "value": "Answer 38"
+          },
+          {
+            "name": "own question 39",
+            "value": "Answer 39"
+          },
+          {
+            "name": "own question 40",
+            "value": "Answer 40"
+          },
+          {
+            "name": "own question 41",
+            "value": "Answer 41"
+          },
+          {
+            "name": "own question 42",
+            "value": "Answer 42"
+          },
+          {
+            "name": "own question 43",
+            "value": "Answer 43"
+          },
+          {
+            "name": "own question 44",
+            "value": "Answer 44"
+          },
+          {
+            "name": "own question 45",
+            "value": "Answer 45"
+          },
+          {
+            "name": "own question 46",
+            "value": "Answer 46"
+          },
+          {
+            "name": "own question 47",
+            "value": "Answer 47"
+          },
+          {
+            "name": "own question 48",
+            "value": "Answer 48"
+          },
+          {
+            "name": "own question 49",
+            "value": "Answer 49"
+          },
+          {
+            "name": "own question 50",
+            "value": "Answer 50"
+          },
+          {
+            "name": "own question 51",
+            "value": "Answer 51"
+          },
+          {
+            "name": "own question 52",
+            "value": "Answer 52"
+          },
+          {
+            "name": "own question 53",
+            "value": "Answer 53"
+          },
+          {
+            "name": "own question 54",
+            "value": "Answer 54"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-long-value",
+      "title": "Values of 3,000 characters are not cut here",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000119",
+        "formId": "9001",
+        "at": "2026-12-20T08:19:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Long Example"
+          },
+          {
+            "name": "Message",
+            "value": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore"
+          },
+          {
+            "name": "notes",
+            "value": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Long Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore",
+        "left": [
+          {
+            "name": "notes",
+            "value": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meta-control-characters",
+      "title": "Control characters are not cleaned here (the wire of Meta makes blanks of them before)",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000120",
+        "formId": "9001",
+        "at": "2026-12-20T08:20:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Ctl\u0000Example\u001b"
+          },
+          {
+            "name": "Message",
+            "value": "First line\nSecond line\twith a tab\u0000and\u0007more\u001b[0m\r\n"
+          },
+          {
+            "name": "notes\tmore",
+            "value": "a\u0000b"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Ctl\u0000Example\u001b",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "First line\nSecond line\twith a tab\u0000and\u0007more\u001b[0m\r\n",
+        "left": [
+          {
+            "name": "notes\tmore",
+            "value": "a\u0000b"
+          }
+        ]
+      }
+    }
+  ]
+}

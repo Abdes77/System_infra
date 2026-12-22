@@ -1,0 +1,1362 @@
+{
+  "platform": "linkedin",
+  "cases": [
+    {
+      "id": "linkedin-all-six",
+      "title": "Names as our own form asks them, full_name joined by the wire",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee01-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:01:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Pat Example"
+          },
+          {
+            "name": "email",
+            "value": "pat@example.com"
+          },
+          {
+            "name": "phone",
+            "value": "+12025550120"
+          },
+          {
+            "name": "postal_code",
+            "value": "00000"
+          },
+          {
+            "name": "city",
+            "value": "Example City"
+          },
+          {
+            "name": "message",
+            "value": "Please call"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Pat Example",
+        "email": "pat@example.com",
+        "phone": "+12025550120",
+        "postalCode": "00000",
+        "city": "Example City",
+        "message": "Please call",
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-named-and-own",
+      "title": "Named fields beside a question of the tenant's own: its address and number fill nothing",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee02-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:02:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Joe Example"
+          },
+          {
+            "name": "question_10555",
+            "value": "joe@example.com"
+          },
+          {
+            "name": "question_10556",
+            "value": "+12025550121"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Joe Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "question_10555",
+            "value": "joe@example.com"
+          },
+          {
+            "name": "question_10556",
+            "value": "+12025550121"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-question-one-email",
+      "title": "Only question ids, one value is an e-mail address",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee03-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:03:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "question_1",
+            "value": "In the spring, if possible"
+          },
+          {
+            "name": "question_2",
+            "value": "ann@example.com"
+          },
+          {
+            "name": "question_3",
+            "value": "1,3"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "ann@example.com",
+        "email": "ann@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "question_1",
+            "value": "In the spring, if possible"
+          },
+          {
+            "name": "question_3",
+            "value": "1,3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-question-one-phone",
+      "title": "Only question ids, one value is a phone number",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee04-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:04:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "question_1",
+            "value": "Roof"
+          },
+          {
+            "name": "question_2",
+            "value": "(202) 555-0122"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "+12025550122",
+        "email": null,
+        "phone": "+12025550122",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "question_1",
+            "value": "Roof"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-question-two-emails",
+      "title": "Only question ids, two addresses: neither is chosen",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee05-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:05:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "question_1",
+            "value": "one@example.com"
+          },
+          {
+            "name": "question_2",
+            "value": "two@example.test"
+          },
+          {
+            "name": "question_3",
+            "value": "+12025550123"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "+12025550123",
+        "email": null,
+        "phone": "+12025550123",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "question_1",
+            "value": "one@example.com"
+          },
+          {
+            "name": "question_2",
+            "value": "two@example.test"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-question-none",
+      "title": "Only question ids, no address and no number",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee06-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:06:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "question_1",
+            "value": "In the spring, if possible"
+          },
+          {
+            "name": "question_2",
+            "value": "1,3"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Unnamed",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "question_1",
+            "value": "In the spring, if possible"
+          },
+          {
+            "name": "question_2",
+            "value": "1,3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-test-lead",
+      "title": "A test lead is mapped like any other",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-test-lead.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee07-6",
+        "formId": "3162",
+        "at": "2026-12-20T08:07:00.000Z",
+        "campaignId": null,
+        "adGroupId": null,
+        "adId": null,
+        "fields": [
+          {
+            "name": "question_1",
+            "value": "Test"
+          }
+        ],
+        "clickId": null,
+        "test": true
+      },
+      "expect": {
+        "name": "Unnamed",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "question_1",
+            "value": "Test"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-same-id-first",
+      "title": "One lead id, the first form of a person",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222eeee-9",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T09:00:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Sam Example"
+          },
+          {
+            "name": "email",
+            "value": "sam@example.com"
+          },
+          {
+            "name": "message",
+            "value": "First time"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "First time",
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-same-id-again",
+      "title": "The same lead id sent again at another time",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222eeee-9",
+        "formId": "6755260984438374400",
+        "at": "2026-12-21T14:30:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Sam Example"
+          },
+          {
+            "name": "email",
+            "value": "sam@example.com"
+          },
+          {
+            "name": "message",
+            "value": "Second time"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "Second time",
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-no-name-email",
+      "title": "No name: the e-mail stands for it",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee10-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:10:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "email",
+            "value": "nobody@example.com"
+          },
+          {
+            "name": "phone",
+            "value": "+12025550124"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "nobody@example.com",
+        "email": "nobody@example.com",
+        "phone": "+12025550124",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-no-name-phone",
+      "title": "No name and no e-mail: the phone stands for it",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee11-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:11:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "phone",
+            "value": "+1 (202) 555-0125"
+          },
+          {
+            "name": "city",
+            "value": "Example City"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "+12025550125",
+        "email": null,
+        "phone": "+12025550125",
+        "postalCode": null,
+        "city": "Example City",
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-nothing",
+      "title": "No answers at all",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee12-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:12:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Unnamed",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-phone-plus",
+      "title": "A number with + needs no country",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": null,
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee13-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:13:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Max Example"
+          },
+          {
+            "name": "phone",
+            "value": "+1 202 555 0126"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Max Example",
+        "email": null,
+        "phone": "+12025550126",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-phone-00",
+      "title": "A number with 00 needs no country",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": null,
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee14-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:14:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Robin Example"
+          },
+          {
+            "name": "phone",
+            "value": "0012025550127"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Robin Example",
+        "email": null,
+        "phone": "+12025550127",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-phone-national",
+      "title": "A national number with a known country",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee15-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:15:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Toni Example"
+          },
+          {
+            "name": "phone",
+            "value": "202.555.0128"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Toni Example",
+        "email": null,
+        "phone": "+12025550128",
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-phone-national-no-country",
+      "title": "A national number without a country stays as written in left",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": null,
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee16-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:16:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Toni Example"
+          },
+          {
+            "name": "phone",
+            "value": "202-555-0129"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Toni Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "phone",
+            "value": "202-555-0129"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-question-national-no-country",
+      "title": "Only question ids, a national number and no country: it is no phone",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": null,
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee17-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:17:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "question_1",
+            "value": "(202) 555-0130"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Unnamed",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "question_1",
+            "value": "(202) 555-0130"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-phone-unreadable",
+      "title": "What is no phone number goes to left",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee18-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:18:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Alex Example"
+          },
+          {
+            "name": "phone",
+            "value": "ask at the front desk"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Alex Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "phone",
+            "value": "ask at the front desk"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-email-no-address",
+      "title": "An address that is no e-mail goes to left",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee19-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:19:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "email",
+            "value": "jo(at)example.com"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Unnamed",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": null,
+        "left": [
+          {
+            "name": "email",
+            "value": "jo(at)example.com"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-formula-name",
+      "title": "A name that is a formula is kept as written",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee20-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:20:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "=SUM(A1:A9)"
+          },
+          {
+            "name": "email",
+            "value": "formula@example.com"
+          },
+          {
+            "name": "message",
+            "value": "@cmd"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "=SUM(A1:A9)",
+        "email": "formula@example.com",
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "@cmd",
+        "left": []
+      }
+    },
+    {
+      "id": "linkedin-sixty-fields",
+      "title": "60 fields: every answer of the own questions stays",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee21-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:21:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Sixty Example"
+          },
+          {
+            "name": "email",
+            "value": "sixty@example.com"
+          },
+          {
+            "name": "phone",
+            "value": "+12025550131"
+          },
+          {
+            "name": "postal_code",
+            "value": "00002"
+          },
+          {
+            "name": "city",
+            "value": "Example City"
+          },
+          {
+            "name": "message",
+            "value": "Many questions"
+          },
+          {
+            "name": "question_20000",
+            "value": "Answer 1"
+          },
+          {
+            "name": "question_20001",
+            "value": "Answer 2"
+          },
+          {
+            "name": "question_20002",
+            "value": "Answer 3"
+          },
+          {
+            "name": "question_20003",
+            "value": "Answer 4"
+          },
+          {
+            "name": "question_20004",
+            "value": "Answer 5"
+          },
+          {
+            "name": "question_20005",
+            "value": "Answer 6"
+          },
+          {
+            "name": "question_20006",
+            "value": "Answer 7"
+          },
+          {
+            "name": "question_20007",
+            "value": "Answer 8"
+          },
+          {
+            "name": "question_20008",
+            "value": "Answer 9"
+          },
+          {
+            "name": "question_20009",
+            "value": "Answer 10"
+          },
+          {
+            "name": "question_20010",
+            "value": "Answer 11"
+          },
+          {
+            "name": "question_20011",
+            "value": "Answer 12"
+          },
+          {
+            "name": "question_20012",
+            "value": "Answer 13"
+          },
+          {
+            "name": "question_20013",
+            "value": "Answer 14"
+          },
+          {
+            "name": "question_20014",
+            "value": "Answer 15"
+          },
+          {
+            "name": "question_20015",
+            "value": "Answer 16"
+          },
+          {
+            "name": "question_20016",
+            "value": "Answer 17"
+          },
+          {
+            "name": "question_20017",
+            "value": "Answer 18"
+          },
+          {
+            "name": "question_20018",
+            "value": "Answer 19"
+          },
+          {
+            "name": "question_20019",
+            "value": "Answer 20"
+          },
+          {
+            "name": "question_20020",
+            "value": "Answer 21"
+          },
+          {
+            "name": "question_20021",
+            "value": "Answer 22"
+          },
+          {
+            "name": "question_20022",
+            "value": "Answer 23"
+          },
+          {
+            "name": "question_20023",
+            "value": "Answer 24"
+          },
+          {
+            "name": "question_20024",
+            "value": "Answer 25"
+          },
+          {
+            "name": "question_20025",
+            "value": "Answer 26"
+          },
+          {
+            "name": "question_20026",
+            "value": "Answer 27"
+          },
+          {
+            "name": "question_20027",
+            "value": "Answer 28"
+          },
+          {
+            "name": "question_20028",
+            "value": "Answer 29"
+          },
+          {
+            "name": "question_20029",
+            "value": "Answer 30"
+          },
+          {
+            "name": "question_20030",
+            "value": "Answer 31"
+          },
+          {
+            "name": "question_20031",
+            "value": "Answer 32"
+          },
+          {
+            "name": "question_20032",
+            "value": "Answer 33"
+          },
+          {
+            "name": "question_20033",
+            "value": "Answer 34"
+          },
+          {
+            "name": "question_20034",
+            "value": "Answer 35"
+          },
+          {
+            "name": "question_20035",
+            "value": "Answer 36"
+          },
+          {
+            "name": "question_20036",
+            "value": "Answer 37"
+          },
+          {
+            "name": "question_20037",
+            "value": "Answer 38"
+          },
+          {
+            "name": "question_20038",
+            "value": "Answer 39"
+          },
+          {
+            "name": "question_20039",
+            "value": "Answer 40"
+          },
+          {
+            "name": "question_20040",
+            "value": "Answer 41"
+          },
+          {
+            "name": "question_20041",
+            "value": "Answer 42"
+          },
+          {
+            "name": "question_20042",
+            "value": "Answer 43"
+          },
+          {
+            "name": "question_20043",
+            "value": "Answer 44"
+          },
+          {
+            "name": "question_20044",
+            "value": "Answer 45"
+          },
+          {
+            "name": "question_20045",
+            "value": "Answer 46"
+          },
+          {
+            "name": "question_20046",
+            "value": "Answer 47"
+          },
+          {
+            "name": "question_20047",
+            "value": "Answer 48"
+          },
+          {
+            "name": "question_20048",
+            "value": "Answer 49"
+          },
+          {
+            "name": "question_20049",
+            "value": "Answer 50"
+          },
+          {
+            "name": "question_20050",
+            "value": "Answer 51"
+          },
+          {
+            "name": "question_20051",
+            "value": "Answer 52"
+          },
+          {
+            "name": "question_20052",
+            "value": "Answer 53"
+          },
+          {
+            "name": "question_20053",
+            "value": "Answer 54"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Sixty Example",
+        "email": "sixty@example.com",
+        "phone": "+12025550131",
+        "postalCode": "00002",
+        "city": "Example City",
+        "message": "Many questions",
+        "left": [
+          {
+            "name": "question_20000",
+            "value": "Answer 1"
+          },
+          {
+            "name": "question_20001",
+            "value": "Answer 2"
+          },
+          {
+            "name": "question_20002",
+            "value": "Answer 3"
+          },
+          {
+            "name": "question_20003",
+            "value": "Answer 4"
+          },
+          {
+            "name": "question_20004",
+            "value": "Answer 5"
+          },
+          {
+            "name": "question_20005",
+            "value": "Answer 6"
+          },
+          {
+            "name": "question_20006",
+            "value": "Answer 7"
+          },
+          {
+            "name": "question_20007",
+            "value": "Answer 8"
+          },
+          {
+            "name": "question_20008",
+            "value": "Answer 9"
+          },
+          {
+            "name": "question_20009",
+            "value": "Answer 10"
+          },
+          {
+            "name": "question_20010",
+            "value": "Answer 11"
+          },
+          {
+            "name": "question_20011",
+            "value": "Answer 12"
+          },
+          {
+            "name": "question_20012",
+            "value": "Answer 13"
+          },
+          {
+            "name": "question_20013",
+            "value": "Answer 14"
+          },
+          {
+            "name": "question_20014",
+            "value": "Answer 15"
+          },
+          {
+            "name": "question_20015",
+            "value": "Answer 16"
+          },
+          {
+            "name": "question_20016",
+            "value": "Answer 17"
+          },
+          {
+            "name": "question_20017",
+            "value": "Answer 18"
+          },
+          {
+            "name": "question_20018",
+            "value": "Answer 19"
+          },
+          {
+            "name": "question_20019",
+            "value": "Answer 20"
+          },
+          {
+            "name": "question_20020",
+            "value": "Answer 21"
+          },
+          {
+            "name": "question_20021",
+            "value": "Answer 22"
+          },
+          {
+            "name": "question_20022",
+            "value": "Answer 23"
+          },
+          {
+            "name": "question_20023",
+            "value": "Answer 24"
+          },
+          {
+            "name": "question_20024",
+            "value": "Answer 25"
+          },
+          {
+            "name": "question_20025",
+            "value": "Answer 26"
+          },
+          {
+            "name": "question_20026",
+            "value": "Answer 27"
+          },
+          {
+            "name": "question_20027",
+            "value": "Answer 28"
+          },
+          {
+            "name": "question_20028",
+            "value": "Answer 29"
+          },
+          {
+            "name": "question_20029",
+            "value": "Answer 30"
+          },
+          {
+            "name": "question_20030",
+            "value": "Answer 31"
+          },
+          {
+            "name": "question_20031",
+            "value": "Answer 32"
+          },
+          {
+            "name": "question_20032",
+            "value": "Answer 33"
+          },
+          {
+            "name": "question_20033",
+            "value": "Answer 34"
+          },
+          {
+            "name": "question_20034",
+            "value": "Answer 35"
+          },
+          {
+            "name": "question_20035",
+            "value": "Answer 36"
+          },
+          {
+            "name": "question_20036",
+            "value": "Answer 37"
+          },
+          {
+            "name": "question_20037",
+            "value": "Answer 38"
+          },
+          {
+            "name": "question_20038",
+            "value": "Answer 39"
+          },
+          {
+            "name": "question_20039",
+            "value": "Answer 40"
+          },
+          {
+            "name": "question_20040",
+            "value": "Answer 41"
+          },
+          {
+            "name": "question_20041",
+            "value": "Answer 42"
+          },
+          {
+            "name": "question_20042",
+            "value": "Answer 43"
+          },
+          {
+            "name": "question_20043",
+            "value": "Answer 44"
+          },
+          {
+            "name": "question_20044",
+            "value": "Answer 45"
+          },
+          {
+            "name": "question_20045",
+            "value": "Answer 46"
+          },
+          {
+            "name": "question_20046",
+            "value": "Answer 47"
+          },
+          {
+            "name": "question_20047",
+            "value": "Answer 48"
+          },
+          {
+            "name": "question_20048",
+            "value": "Answer 49"
+          },
+          {
+            "name": "question_20049",
+            "value": "Answer 50"
+          },
+          {
+            "name": "question_20050",
+            "value": "Answer 51"
+          },
+          {
+            "name": "question_20051",
+            "value": "Answer 52"
+          },
+          {
+            "name": "question_20052",
+            "value": "Answer 53"
+          },
+          {
+            "name": "question_20053",
+            "value": "Answer 54"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-long-value",
+      "title": "Values of 3,000 characters are not cut here",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee22-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:22:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Long Example"
+          },
+          {
+            "name": "message",
+            "value": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore"
+          },
+          {
+            "name": "question_1",
+            "value": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Long Example",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore",
+        "left": [
+          {
+            "name": "question_1",
+            "value": "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet. Lore"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linkedin-control-characters",
+      "title": "Control characters are not cleaned here",
+      "source": "packages/ads-wire-linkedin/test/fixtures/listLeads/answer-named.json; https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "aaaabbbb-0000-cccc-1111-dddd2222ee23-6",
+        "formId": "6755260984438374400",
+        "at": "2026-12-20T08:23:00.000Z",
+        "campaignId": null,
+        "adGroupId": "140000001",
+        "adId": "120000001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Ctl\u0000Example\u001b"
+          },
+          {
+            "name": "message",
+            "value": "First line\nSecond line\twith a tab\u0000and\u0007more\u001b[0m\r\n"
+          },
+          {
+            "name": "question_1",
+            "value": "a\u0000bc"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Ctl\u0000Example\u001b",
+        "email": null,
+        "phone": null,
+        "postalCode": null,
+        "city": null,
+        "message": "First line\nSecond line\twith a tab\u0000and\u0007more\u001b[0m\r\n",
+        "left": [
+          {
+            "name": "question_1",
+            "value": "a\u0000bc"
+          }
+        ]
+      }
+    }
+  ]
+}
