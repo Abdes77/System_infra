@@ -325,6 +325,58 @@
     }
   },
   {
+    "id": "style.google.phone_in_text",
+    "kind": "style",
+    "platforms": ["google"],
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848200",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.microsoft.phone_in_text",
+    "kind": "style",
+    "platforms": ["microsoft"],
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://learn.microsoft.com/en-us/advertising/guides/editorial-failure-reason-codes",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.other.phone_in_text",
+    "kind": "style",
+    "platforms": ["meta", "tiktok", "linkedin", "amazon"],
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848200",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.all.url_in_text",
+    "kind": "style",
+    "platforms": "all",
+    "check": "url_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847686",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
     "id": "style.all.duplicate",
     "kind": "style",
     "platforms": "all",
@@ -372,6 +424,32 @@
     "severity": "error",
     "source": {
       "page": "https://www.facebook.com/help/519912414718764",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.name.phone_in_text",
+    "kind": "style",
+    "platforms": "all",
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848200",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.name.url_in_text",
+    "kind": "style",
+    "platforms": "all",
+    "check": "url_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847993",
       "read": "2026-12-22",
       "confirmed": false
     }

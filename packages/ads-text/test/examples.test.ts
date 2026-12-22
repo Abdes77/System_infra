@@ -28,23 +28,10 @@ import {
 } from './examples.ts';
 
 /**
- * The codes whose rules are not finished. A bad line of such a code may still pass; every other code
- * may let none through. All of them are for TADWS07, which leaves the list empty.
- *
- * `superlative_unproven`, `price_unproven` and `number_unproven` have their words since TADWS05, but
- * nothing lifts them yet: a line with a proven claim or an own brand is refused as well, and figures
- * are not seen. The same holds for `credit_terms_missing` since TADWS06 ("Loans at 9.5%"). TADWS07
- * builds both.
+ * The codes whose rules are not finished: none. A bad line of such a code may still pass; every other
+ * code may let none through.
  */
-const OPEN_CODES: TextIssueCode[] = [
-  'phone_in_text',
-  'url_in_text',
-  'superlative_unproven',
-  'price_unproven',
-  'number_unproven',
-  'credit_terms_missing',
-  'other_brand',
-];
+const OPEN_CODES: TextIssueCode[] = [];
 
 const PAIRS: [AdsPlatform, TextKind][] = [
   ['google', 'search'],

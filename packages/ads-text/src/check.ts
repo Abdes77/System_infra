@@ -10,9 +10,10 @@
 //   They name the field and the index themselves.
 // A check gives its issues in any order, with UTF-16 offsets that do not split a surrogate pair.
 import { offsetBeyond, textLength } from './count.ts';
+import { type Facts, factsOf, figuresIn } from './facts.ts';
 import { hiddenCharacters } from './hidden.ts';
 import { FIELD_ORDER, lengthRules } from './lengths.ts';
-import { foldLine, wordFinder } from './match.ts';
+import { type FoldedLine, foldLine, placesInside, wordFinder } from './match.ts';
 import styleRules from './rules/style.json' with { type: 'json' };
 import wordsEn from './rules/words.en.json' with { type: 'json' };
 import wordsEs from './rules/words.es.json' with { type: 'json' };
@@ -41,7 +42,7 @@ interface Context {
   textKind: TextKind;
   language: CheckedLanguage;
   categories: readonly Category[];
-  facts: TextFacts;
+  facts: Facts;
   /** The lines of every field as given; a `businessName` of `''` is no line. */
   lines: Readonly<Record<TextField, readonly string[]>>;
   /** The length rules of the platform and kind; the main rule of a field comes first. */
@@ -53,6 +54,7 @@ interface Line {
   field: TextField;
   index: number;
   text: string;
+  folded: FoldedLine;
   /** The main length rule of the field; none when the platform has no such field. */
   length: LengthRule | undefined;
 }
@@ -123,9 +125,9 @@ const controlCharacter: LineCheck = ({ field, text }) =>
     );
 
 /** A name has rules of its own; the other fields have those of the platform. */
-const style: LineCheck = ({ field, text }, { platform, capitalWords }) => {
+const style: LineCheck = ({ field, text, folded }, { platform, capitalWords }) => {
   const isName = field === 'businessName';
-  const input = styleInput(text, isName, capitalWords);
+  const input = styleInput(text, folded, isName, capitalWords);
   return STYLE_RULES.filter(
     (rule) => isFor(rule, platform) && rule.id.startsWith(NAME_RULE) === isName,
   ).flatMap((rule) =>
@@ -142,30 +144,50 @@ const style: LineCheck = ({ field, text }, { platform, capitalWords }) => {
   );
 };
 
-/** Claims and forbidden content. The other fields have every code; a name has `NAME_CODES`. */
-const words: LineCheck = ({ field, text }, { platform, language, categories }) => {
-  const line = foldLine(text);
-  return WORD_RULES.filter(
+/**
+ * Claims, forbidden content and figures. The other fields have every code; a name has `NAME_CODES`
+ * and may hold a figure. A figure inside words that are refused anyway ("#1") is not named twice.
+ */
+const claims: LineCheck = (line, context) => {
+  const { field, text, folded } = line;
+  const { platform, language, categories, facts } = context;
+  const isName = field === 'businessName';
+  const isLifted = facts.lifted(folded);
+  const words = WORD_RULES.filter(
     ({ rule }) =>
-      (field !== 'businessName' || NAME_CODES.has(rule.code)) &&
+      (!isName || NAME_CODES.has(rule.code)) &&
       // `political` below refuses the whole text of that category, once.
       (rule.code !== 'political' || !categories.includes('political')) &&
       isFor(rule, platform) &&
       rule.languages.includes(language) &&
       (rule.categories === 'all' || rule.categories.some((one) => categories.includes(one))),
   ).flatMap(({ rule, find }) =>
-    find(line).map(
-      ({ from, to }): Found => ({
-        code: rule.code,
-        severity: rule.severity,
-        from,
-        to,
-        ruleId: rule.id,
-        params: { word: text.slice(from, to) },
-      }),
-    ),
+    find(folded)
+      .filter((place) => !(rule.unlessProven && isLifted(place)))
+      .map(
+        ({ from, to }): Found => ({
+          code: rule.code,
+          severity: rule.severity,
+          from,
+          to,
+          ruleId: rule.id,
+          params: { word: text.slice(from, to) },
+        }),
+      ),
   );
+  if (isName) return words;
+  const isRefused = placesInside(words.filter(({ severity }) => severity === 'error'));
+  const figures = figuresIn(folded, categories.includes('credit'))
+    .filter((figure) => !isLifted(figure) && !isRefused(figure))
+    .map(({ code, from, to }) => coreError(code, from, to, { word: text.slice(from, to) }));
+  return [...words, ...figures];
 };
+
+/** A brand that must not be named, in a name too. No proven claim lifts it; an own brand does. */
+const otherBrand: LineCheck = ({ text, folded }, { facts }) =>
+  facts
+    .otherBrands(folded)
+    .map(({ from, to }) => coreError('other_brand', from, to, { word: text.slice(from, to) }));
 
 /**
  * Lines that say the same, over all fields. The paths are part of the address and are compared with
@@ -258,7 +280,8 @@ const LINE_CHECKS: readonly LineCheck[] = [
   fieldNotSupported,
   controlCharacter,
   style,
-  words,
+  claims,
+  otherBrand,
   hiddenWord,
 ];
 const TEXT_CHECKS: readonly TextCheck[] = [lineCount, duplicate, political];
@@ -307,7 +330,7 @@ export function checkAdText(input: {
     textKind,
     language,
     categories,
-    facts,
+    facts: factsOf(facts),
     lines,
     lengths,
     capitalWords: capitalWordsOf(facts),
@@ -316,8 +339,9 @@ export function checkAdText(input: {
   for (const field of FIELDS) {
     const length = lengths.find((rule) => rule.field === field);
     for (const [index, line] of lines[field].entries()) {
+      const folded = foldLine(line);
       for (const check of LINE_CHECKS) {
-        for (const found of check({ field, index, text: line, length }, context)) {
+        for (const found of check({ field, index, text: line, folded, length }, context)) {
           issues.push({ ...found, field, index });
         }
       }

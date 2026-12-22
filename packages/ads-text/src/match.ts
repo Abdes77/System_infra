@@ -60,6 +60,19 @@ export function foldLine(line: string): FoldedLine {
   return { text, from, to, wordBefore, wordAfter };
 }
 
+/** The place in the line as given of a part of the folded text. */
+export const placeIn = ({ from, to }: FoldedLine, start: number, end: number): Place => ({
+  from: from[start] as number,
+  to: to[end - 1] as number,
+});
+
+/** Plain words as one group of a pattern for folded text, the longest first. */
+export const oneOf = (words: readonly string[]): string =>
+  `(?:${[...words]
+    .sort((a, b) => b.length - a.length)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+    .join('|')})`;
+
 /** The words as a tree of UTF-16 units. */
 interface Node {
   next: Map<string, Node>;
@@ -92,7 +105,8 @@ function wordTree(words: readonly string[]): Node {
  */
 export function wordFinder(words: readonly string[], match: Match): (line: FoldedLine) => Place[] {
   const root = wordTree(words);
-  return ({ text, from, to, wordBefore, wordAfter }) => {
+  return (line) => {
+    const { text, wordBefore, wordAfter } = line;
     const found: Place[] = [];
     let last = 0;
     for (let start = 0; start < text.length; start++) {
@@ -109,8 +123,30 @@ export function wordFinder(words: readonly string[], match: Match): (line: Folde
       }
       if (end <= last) continue;
       last = end;
-      found.push({ from: from[start] as number, to: to[end - 1] as number });
+      found.push(placeIn(line, start, end));
     }
     return found;
+  };
+}
+
+/**
+ * Whether a place lies inside one of these places. They are sorted once, so that a long line with
+ * many of both stays quick.
+ */
+export function placesInside(places: readonly Place[]): (place: Place) => boolean {
+  /** By start; `to` is the furthest end so far. */
+  const reach: Place[] = [];
+  for (const { from, to } of [...places].sort((a, b) => a.from - b.from)) {
+    reach.push({ from, to: Math.max(to, reach.at(-1)?.to ?? 0) });
+  }
+  return ({ from, to }) => {
+    let low = 0;
+    let high = reach.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((reach[middle] as Place).from <= from) low = middle + 1;
+      else high = middle;
+    }
+    return low > 0 && (reach[low - 1] as Place).to >= to;
   };
 }

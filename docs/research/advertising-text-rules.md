@@ -349,8 +349,15 @@ checks; when it gives no number, the limit is ours and the row says so. The desi
 | `style.tiktok.emoji` | 0 | "cannot contain emoji" | T-ads | yes |
 | `style.linkedin.emoji` | 4 in a line | "more than four emojis" may be rejected. L-image allows 10 in the introductory text; the stricter page is used | L-video | yes |
 | `style.amazon.emoji` | 0 | nothing | A-guide | **no** |
+| `style.google.phone_in_text` | 0 | not allowed: "Entering a phone number in ad text", as in "Call 1-800-123-4567" (TADWS07, curl) | G-phone | yes |
+| `style.microsoft.phone_in_text` | 0 | S-codes 8155: "phone numbers, which we do not allow"; S-extensions says the same for five countries (TADWS07, curl) | S-codes | yes |
+| `style.other.phone_in_text` | 0 | nothing found for Meta, TikTok, LinkedIn and Amazon; the page is Google's. Refused there too is ours: the phone has a field of its own (Q41.307) | G-phone | **no** |
+| `style.all.url_in_text` | 0 | no page forbids an address in the text; the nearest is "Using the URL field as an additional line of text", and L-image allows one. Refusing it is ours: the address has a field of its own (TADWS07, curl) | G-features | **no** |
 | `style.all.duplicate` | a line once in an ad | Google: no "unnecessary repetition of names, words, or phrases", also across assets. Microsoft: S-codes 49, "repetitive words". No page of the others | G-repeat | **no** (not for all) |
 | `style.name.repeated_punctuation`, `.symbols`, `.emoji` | 1, 0, 0 | Meta, for a Page's name: no "Symbols (example: ®) or unnecessary punctuation"; nothing about emoji. Used for the `businessName` of every platform | M-page-name | **no** (not for all) |
+
+| `style.name.phone_in_text` | 0 | G-phone: a company whose name is a phone number ("1-800-EXAMPLE") may ask for a review; nobody here can, so it is refused (TADWS07, curl) | G-phone | **no** (not for all) |
+| `style.name.url_in_text` | 0 | Google allows more: "You can use your domain name as your business name, using appropriate spacing between words". A name written as an address ("Cars.com") is refused all the same, which is ours (Q41.309) (TADWS07, curl) | G-name | **no** |
 
 - Meta has no rule for the signs, capitals or emoji of an ad text: no page of Meta was found that asks for one.
 
@@ -393,3 +400,14 @@ ours.
 | `words.*.shocking.*`, `core.shocking` | not allowed: "violent language", "obscene or profane language" with "variations and misspellings", promotions that "suggest you may be in danger" | G-shock | yes |
 
 - `core.shocking` is a word with asterisks among its letters ("sh*t", "f***"). M-profanity says that hidden swear words count.
+
+## Facts and figures (`src/facts.ts`, TADWS07)
+
+These errors have no rule file behind them (`core.<code>`): what decides is the list of facts, not a word. The pages
+are those of the tables above, opened for TADWS05 and TADWS06; no other page was needed.
+
+| Rule | What the page says | Page | Confirmed |
+| --- | --- | --- | --- |
+| `core.price_unproven`, `core.number_unproven` | "The law requires that advertisers have proof before the ad runs."; G-offers forbids "promoting a price that is inaccurate". That a claim must stand word for word as it was proven is ours (Q41.309) | FTC-ads, G-offers | yes |
+| `core.credit_terms_missing` | a down payment, a number or amount of payments, a period of repayment or a finance charge calls for the full terms. That every amount of money and every rate is refused is ours (Q41.308) | CFPB-terms | yes |
+| `core.other_brand` | comparing "is legal as long as it is truthful"; the platforms forbid the brands of others without consent. The checker cannot see truth or consent, so it refuses every one; that is ours | FTC-ads, G-marks, G-misrep, M-marks, S-marks, T-marks, L-policy | yes, except the refusal of every use |

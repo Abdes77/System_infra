@@ -1,8 +1,9 @@
 // The style checks (Q41.307): what each counts in a line, and where. The limits stand in
 // `rules/style.json`, one rule for each platform and check, with the page that asks for it.
 // Every pattern is fixed here and looks a bounded way back and ahead, so the work is linear.
+import { phoneNumbers, webAddresses } from './contacts.ts';
 import acronyms from './data/acronyms.json' with { type: 'json' };
-import { foldLine, type Place } from './match.ts';
+import { type FoldedLine, foldLine, type Place } from './match.ts';
 import type { TextFacts, TextRule } from './types.ts';
 
 export type StyleRule = Extract<TextRule, { kind: 'style' }>;
@@ -14,6 +15,7 @@ export interface Excess extends Place {
 }
 export interface StyleInput {
   text: string;
+  folded: FoldedLine;
   pictures: readonly Place[];
   /** The text with spaces for its pictures: they are not signs too. */
   signs: string;
@@ -205,15 +207,18 @@ const EXCESS: Partial<Record<Check, (input: StyleInput, max: number) => Excess[]
   repeated_punctuation: repeatedPunctuation,
   symbols: (input, max) => beyond(symbols(input), max),
   emoji: (input, max) => beyond(emoji(input), max),
+  phone_in_text: ({ text, folded }, max) => beyond(phoneNumbers(text, folded), max),
+  url_in_text: ({ text, folded }, max) => beyond(webAddresses(text, folded), max),
 };
 
 export function styleInput(
   text: string,
+  folded: FoldedLine,
   isName: boolean,
   capitalWords: ReadonlySet<string>,
 ): StyleInput {
   const pictures = picturesOf(text);
-  return { text, pictures, signs: without(text, pictures), isName, capitalWords };
+  return { text, folded, pictures, signs: without(text, pictures), isName, capitalWords };
 }
 
 /** What of a line is above the limit of a rule. */
