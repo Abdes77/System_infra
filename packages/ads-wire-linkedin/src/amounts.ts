@@ -1,0 +1,44 @@
+// Amounts: whole minor units on our side, decimal text at LinkedIn's, never a floating number
+// (Q41.1022).
+import type { WireContext } from './wire.ts';
+
+const goodDigits = (digits: number) => Number.isInteger(digits) && digits >= 0 && digits <= 10;
+
+/** `(1250, 2)` is `12.50`, `(5, 3)` is `0.005`, `(1250, 0)` is `1250`. */
+export function decimalText(minor: number, digits: number): string {
+  if (!Number.isSafeInteger(minor) || minor < 0 || !goodDigits(digits)) {
+    throw new TypeError(
+      'An amount is a whole number of minor units, not negative, in the safe range',
+    );
+  }
+  const text = String(minor).padStart(digits + 1, '0');
+  const point = text.length - digits;
+  return digits === 0 ? text : `${text.slice(0, point)}.${text.slice(point)}`;
+}
+
+export function money(ctx: WireContext, minor: number): { amount: string; currencyCode: string } {
+  return { amount: decimalText(minor, ctx.currencyDigits), currencyCode: ctx.currency };
+}
+
+/** Takes the source text of an amount, or a safe integer as `readJson` gives it. */
+function readMinor(text: unknown, digits: number, up: boolean): number | null {
+  const source = Number.isSafeInteger(text) ? String(text) : text;
+  if (typeof source !== 'string' || source.length > 31 || !goodDigits(digits)) return null;
+  const [, whole, fraction = ''] = /^([0-9]+)(?:\.([0-9]+))?$/.exec(source) ?? [];
+  if (whole === undefined || whole.length + fraction.length > 30) return null;
+  const kept = BigInt(whole + fraction.slice(0, digits).padEnd(digits, '0'));
+  const more = /[1-9]/.test(fraction.slice(digits));
+  if (more && !up) return null;
+  const minor = more ? kept + 1n : kept;
+  return minor > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(minor);
+}
+
+/** The amount in minor units; null when it does not fit them exactly or is no plain amount. */
+export function minorExact(text: unknown, digits: number): number | null {
+  return readMinor(text, digits, false);
+}
+
+/** The amount in minor units, a part of one rounded up; null when it is no plain amount. */
+export function minorUp(text: unknown, digits: number): number | null {
+  return readMinor(text, digits, true);
+}

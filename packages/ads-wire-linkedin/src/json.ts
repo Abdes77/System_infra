@@ -1,0 +1,44 @@
+// Reading an answer's JSON without losing a digit, and the end of the old paging.
+
+type Reviver = (key: string, value: unknown, context: { source?: string }) => unknown;
+/** TypeScript's library does not know the reviver's third argument; Node 22 gives it. */
+const parse = JSON.parse as (text: string, reviver: Reviver) => unknown;
+
+/** A number that is not a safe integer in plain digits stays its source text: `12.50`, a long id. */
+const exact: Reviver = (_, value, { source }) =>
+  typeof value !== 'number' ||
+  source === undefined ||
+  (Number.isSafeInteger(value) && /^-?[0-9]+$/.test(source))
+    ? value
+    : source;
+
+/** `{ ok: false }` for bytes that are not UTF-8, for no JSON, and for JSON too deep to read. */
+export function readJson(body: Uint8Array): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return {
+      ok: true,
+      value: parse(new TextDecoder('utf-8', { fatal: true }).decode(body), exact),
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function isObject(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+
+/**
+ * Old paging (`start`, `count`; page roles, lead forms, leads): the next `start`, or null at the
+ * end. LinkedIn may give fewer rows than asked, so its own `paging` decides too.
+ */
+export function nextStart(answer: unknown, start: number, asked: number): string | null {
+  if (!isObject(answer) || !Array.isArray(answer.elements)) return null;
+  const rows = answer.elements.length;
+  if (rows === 0) return null;
+  const { count, total, links } = isObject(answer.paging) ? answer.paging : {};
+  const full = typeof count === 'number' && count > 0 ? Math.min(asked, count) : asked;
+  const linked = Array.isArray(links) && links.some((l) => isObject(l) && l.rel === 'next');
+  const next = start + rows;
+  return rows >= full || linked || (typeof total === 'number' && next < total) ? `${next}` : null;
+}

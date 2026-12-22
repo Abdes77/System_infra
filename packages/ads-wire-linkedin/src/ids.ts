@@ -1,0 +1,58 @@
+// Ids at our side are bare ('123'); the wire adds and removes the URN prefix (Q41.1007).
+
+const DIGITS = /^[0-9]{1,30}$/;
+
+/** The form of the bare id, by the kind of its URN. */
+const FORMS = {
+  sponsoredAccount: DIGITS,
+  sponsoredCampaignGroup: DIGITS,
+  sponsoredCampaign: DIGITS,
+  sponsoredCreative: DIGITS,
+  organization: DIGITS,
+  image: /^[A-Za-z0-9_-]{1,100}$/,
+  person: /^[A-Za-z0-9_-]{1,64}$/,
+  /** A lead. */
+  leadGenFormResponse: /^[A-Za-z0-9-]{1,100}$/,
+  /** A conversion rule, the one kind with the prefix `urn:lla:`. */
+  llaPartnerConversion: DIGITS,
+} satisfies Record<string, RegExp>;
+
+export type UrnKind = keyof typeof FORMS;
+
+const prefix = (kind: UrnKind) => `urn:${kind === 'llaPartnerConversion' ? 'lla' : 'li'}:${kind}:`;
+
+/** The bare id itself, for a path that takes no URN. Another form is a `TypeError`. */
+export function bareId(kind: UrnKind, id: string): string {
+  if (typeof id !== 'string' || !FORMS[kind].test(id)) {
+    throw new TypeError(`Not the id of a ${kind}`);
+  }
+  return id;
+}
+
+/** `urn:li:<kind>:<id>`; a conversion rule is `urn:lla:llaPartnerConversion:<id>`. */
+export function urn(kind: UrnKind, id: string): string {
+  return prefix(kind) + bareId(kind, id);
+}
+
+function decoded(text: unknown): string | null {
+  if (typeof text !== 'string') return null;
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
+}
+
+/** The bare id in a URN of this kind, plain or encoded; null for everything else. */
+export function idOf(text: unknown, kind: UrnKind): string | null {
+  const plain = decoded(text);
+  if (plain === null || !plain.startsWith(prefix(kind))) return null;
+  const id = plain.slice(prefix(kind).length);
+  return FORMS[kind].test(id) ? id : null;
+}
+
+/** As `idOf`, and a bare id too: LinkedIn's `x-restli-id` holds the one or the other. */
+export function idOrUrn(text: unknown, kind: UrnKind): string | null {
+  const plain = decoded(text);
+  return plain !== null && FORMS[kind].test(plain) ? plain : idOf(text, kind);
+}
