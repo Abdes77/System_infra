@@ -1563,3 +1563,27 @@ meanings of its contract are design `part-41.md` section 14.6. Work in this orde
 6. Run `pnpm test packages/ads-signals`, then `pnpm verify`.
 
 A changed default will reach every policy of TADP that does not set that parameter itself.
+
+## Move the LinkedIn wire to a new monthly version
+
+The package is `packages/ads-wire-linkedin` (`docs/ARCHITECTURE.md`, "LinkedIn ads wire"). LinkedIn
+releases a version each month and ends each about a year later; 202611 ends on 16 November 2027, after
+which its calls answer 426. Move some weeks before. Nothing here calls LinkedIn's API. In this order:
+
+1. Read the pages again with `?view=li-lms-<yyyy-mm>` of the new version: versioning, recent changes and
+   migrations first, then every `page` in `src/notes.ts` (`WIRE_NOTES`), error responses, rate limits,
+   the URN forms of the targeting facets, the supported currencies and the language codes. Write what
+   changed in `docs/research/advertising-wire-linkedin.md`.
+2. Fixtures first: change `test/fixtures/<operation>/` from the pages, with the new day in `read`, and the
+   header `LinkedIn-Version` in the build fixtures. Run the tests and see them fail.
+3. Change the constants `apiVersion` and `apiVersionSunset` in `src/constants.ts`, the view in
+   `src/notes.ts` (`VIEW`), and the tests that hold the old values (`test/surface.test.ts`,
+   `test/conformance.test.ts`, `test/restli.test.ts`).
+4. Change the code where the pages changed. Lists copied from pages are in `src/vendor/` and in
+   `src/manager.ts` (the currencies). `src/wire.ts` does not change with a vendor's version.
+5. Bring `WIRE_NOTES` up to date for each operation: `page`, `read`, `confirmed`, `note`. If a result grew,
+   `test/max-results.test.ts` gives the new `maxResults`.
+6. Run `pnpm test packages/ads-wire-linkedin` (it prints "KAD14 28 of 28"), then `pnpm verify`, and add a
+   line to `docs/DECISIONS.md`.
+7. The live check, with the owner's test account: `node tools/ads/live-linkedin.mjs` (TADL2 builds it;
+   `docs/HUMAN_TODO.md`, line 41-TADL-1).
