@@ -79,18 +79,21 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
   day by `Intl.DateTimeFormat`, no package; an unknown zone or text answers null. TikTok's own zone names
   (doc 1737586324313089, `Etc/GMT+5` among them) are tested, and days with a clock change.
 - **listObjects**: stage one the Smart+ path, stage two the ordinary path, from which rows with
-  `campaign_automation_type: 'UPGRADED_SMART_PLUS'` are dropped. 200 rows for campaigns and ad groups, 20
+  `campaign_automation_type` `UPGRADED_SMART_PLUS` **or `UPGRADED_SMART_PLUS_CREATIVE`** are dropped: `/ad/get/` gives the second value to each creative
+  of our own ads (doc 1854104036724929), which would otherwise look like ads made by hand. 200 rows for campaigns and ad groups, 20
   for ads; `maxResponseBytes` 4,194,304. `keyword` is `not_supported`. **Removed objects too**: by default TikTok leaves deleted ones out (docs
   1843314879617026, 1739314558673922, 1739315828649986, 1735735588640770), so every list path, `getObject` and `findByMarker` send
   `filtering.primary_status: 'STATUS_ALL'` (enumeration "Primary Status"); where a page does not name that default, the fixture's note says so.
   `parentId` narrows to the campaign
   (ad groups) or the ad group (ads) by the page's own filter.
 - **Rows**: `ENABLE` active, `DISABLE` paused, `FROZEN` and deleted `removed`, unknown `active`. Review from the
-  secondary status by one table in words.json covering every value of the enumeration; what is missing is
-  `unknown`. `reviewReasons` holds that status when `limited` or `rejected`.
+  secondary status by one table in words.json covering every value of the enumeration (doc 1737174886619138, two of its values are misprinted: see the
+  research document) and the six more that `/smart_plus/ad/get/` has; what is missing is `unknown`, and so is a paused object, whose status says
+  nothing about its review. Deleted is read from the secondary status (`…_DELETE`, `…_CAMPAIGN_DELETE`, `…_ADGROUP_DELETE`). `reviewReasons` holds that status when `limited` or `rejected`.
 - **Budget**: `BUDGET_MODE_DAY` and `BUDGET_MODE_DYNAMIC_DAILY_BUDGET` give `dailyMinor`, `BUDGET_MODE_TOTAL`
   `lifetimeMinor`; rounded up. An auto adjust strategy other than `UNSET` gives `dailyMinor: null`; an unknown mode
-  gives null in both; an ad group below a campaign budget has null in both.
+  gives null in both; an ad group below a campaign budget (`BUDGET_MODE_INFINITE` with `budget: 0`) has null in both. The ordinary campaign path has no
+  `budget_auto_adjust_strategy`: missing there is no reason for null; missing on the Smart+ path is.
 - An ad's `id` is `smart_plus_ad_id` (ordinary ads: `ad_id`), never the id of a creative; `finalUrl` the first
   landing address. `sharedBudgetId` null.
 - **getObject** reads the Smart+ path by id; an empty list is `null`; a row with another id is an error.
@@ -124,7 +127,7 @@ or repair another track's test.
 ## Done when
 
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
-- build and answer fixtures for each kind and stage; a hand-made campaign beside a Smart+ one appears once
+- build and answer fixtures for each kind and stage; a hand-made campaign beside a Smart+ one appears once, and rows of `/ad/get/` with either Smart+ value never
 - every secondary status of the enumeration stands in the review table (a test compares with the list copied into the test)
 - a budget that raises itself, an unknown budget mode, an unknown status and an id of 19 digits each have a test
 - every build fixture of the three operations holds `STATUS_ALL`; a deleted campaign, ad group and ad each come back as `removed`

@@ -77,7 +77,9 @@ Our Business Center is `ctx.accountId` and goes out as `bc_id`; `ctx.managerId` 
 
 - **createAccount**: `POST /bc/advertiser/create/`: `advertiser_info` `name` (at most 100, `too_long`), `currency`, `timezone`, `type: 'AUCTION'`;
   `customer_info` with the key from words.json (`companyName`: TikTok's `company`) from `legalName` (at most 255), `industry_id` from `trade`
-  (digits only, else `industry_needed`; the old field `industry` never), `registered_area` from `country`;
+  (digits only, else `industry_needed`; the old field `industry` never), `registered_area` from `country`
+  (France, Brazil, Mexico, China and Hong Kong are `not_supported`: they need documents and fields the contract lacks); a `timeZone` without a Region/City name
+  (`Etc/…`) is `not_supported`: TikTok's table has none;
   `qualification_info.promotion_link` from `websiteUrl` (at most 255); `contact_info.number` from `phone` when there is one; `billingId` as
   `payment_info.payment_portfolio_id`, left out when null. No request key exists: the note says that a lost answer is read back with
   `findAccounts`. TikTok refuses `qualification_info` for a Business Center of type `DIRECT`: ours is an agency; the note says so. If the
@@ -85,8 +87,9 @@ Our Business Center is `ctx.accountId` and goes out as `bc_id`; `ctx.managerId` 
 - **findAccounts**: the list of bc-accounts.ts with `keyword` the marker, filtered again by the exact marker in the name; `marker: null` lists all.
 - **readBalance**: the same path with the account id as keyword; the row whose `advertiser_id` is exactly the account; none is `notFound`, two
   pages cannot happen for one id but are an error, not a guess. `balanceMinor` is `account_balance`, the higher of TikTok's readings, so that
-  the ceiling counts too much and never too little (Q41.919); the note says which balance fields were left aside and why. `SHARED` portfolio:
-  class `billing`, `shared_portfolio`.
+  the ceiling counts too much and never too little (Q41.919); the note says which balance fields were left aside and why. **Any** payment
+  portfolio makes the balance doubtful, not only a `SHARED` one: the page says the figures are then the portfolio's. A row with a `payment_portfolio_id` that is
+  neither null, empty nor 0, or with a `payment_portfolio_type`, is an error of class `billing`, code `shared_portfolio` for `SHARED`, else `payment_portfolio`.
 - **moveBalance**: `POST /bc/transfer/`, `transfer_level: 'ADVERTISER'`, `transfer_type` `RECHARGE` above zero and `REFUND` below, `cash_amount` the
   absolute amount, 0 `amount_zero`; `request_id` by `requestId32`. No `amount_info`, `grant_amount` or `payment_portfolio_id`.
   `deltaMinor` that is no whole safe number is `amount_invalid`; `accountId` by `checkId`.
@@ -97,6 +100,7 @@ Our Business Center is `ctx.accountId` and goes out as `bc_id`; `ctx.managerId` 
 - `WIRE_NOTES['manager.moveBalance']` says word for word: "An answer that is lost is never sent again: read the balance and the transaction
   list first." and that TikTok's protection against repeats lasts 30 minutes and only for approved partners; also the minimum amount
   (`min_transferable_amount`) and that a refund needs hours without spending (research document).
+- `WIRE_NOTES['manager.createAccount']` says that TikTok's pages disagree on a new account's spending limit (monthly or none).
 - `accountOf` of a transfer is the Business Center, though the body names the customer's account too (Q41.908): test it. Write under `For the chain
   session:` that therefore nothing in the design's transport compares the **credited** account with the tenant; whoever calls must (TADM).
 
@@ -128,7 +132,7 @@ or repair another track's test.
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
 - the four manager operations are out of `OPEN`; the conformance test passes for them
 - transfers whose answer names another account, another Business Center, or no transaction are `unknown`, 40050 too
-- `test/manager.test.ts` has a describe `money moves once and the right way`: both signs, 0, the largest safe amount, a currency without decimals, the same `requestId` twice gives the same body
+- `test/manager.test.ts` has a describe `money moves once and the right way`: both signs, 0, the largest safe amount (refused as `amount_precision`: the JSON number would lose a cent, autobuild/reports/TADTS03.md), a currency without decimals, the same `requestId` twice gives the same body
 - `company` stands in no code file; `node tools/checks/no-crm-code.mjs` exits 0
 - a test proves that every address field the wire does not send (`street`, `city`, `region`, `postalCode`, `identityId`) is named in the note
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line

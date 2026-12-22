@@ -45,15 +45,16 @@ step measures and writes; it changes no code. A missed target is written down as
    ':!packages/ads-wire-tiktok'` finds nothing, so a difference is the machine's: say so, claim nothing more. K1 and K2 do not move (no table,
    procedure or job): "not run, main's reading stands".
 5. **docs/ARCHITECTURE.md** section: what a wire is; the files; that a cursor may bring an empty page; refusals as `TypeError` with a `WireError` as
-   `cause`; `accountOf` and its two nulls; the text of an identity id; that
+   `cause`; `accountOf` and its two nulls; the text of an identity id; that `listLeads` reads three regions; which signature header is read; that
    `listLeads` starts again with `cursor: null` after an error; that `setBudget` on an ad group always needs a read-back; the measured `maxResults` with its test; what is absent; what TADT2 adds.
 6. **docs/HOWTO.md** section, at most 25 lines: how to read TikTok's pages by program (address and rule from the research document), where the version
    stands, how to compare pages with fixtures, which tests to run.
-7. **docs/HUMAN_TODO.md**, in the track's section: TADT-1 to TADT-4 as the spec's table has them, each one line in plain English (TADT-1 also in
+7. **docs/HUMAN_TODO.md**, in the track's section: TADT-1 to TADT-4 as the spec's table has them, corrected by the research document (TADT-1: approval is per advertising
+   account; TADT-4: notifications are switched on by a call with the app secret, not in the portal), each one line in plain English (TADT-1 also in
    line 41-8: refer to it, do not repeat it), and TADT-5 with its command, followed by the unconfirmed shapes the steps listed. Every `WIRE_NOTES`
    entry with `confirmed: false` is among them.
 8. **docs/DECISIONS.md**: lines for what the steps settled and did not record, and for the spec's corrections: 40016 is `rate`, 40044 and 40042 are
-   not on the page, 40050 has outcome `unknown`, `maxResults` measured, the call to action, `days.ts` built in TADTS05, TADTS03 and TADTS11 split.
+   not on the page, 40050 has outcome `unknown`, `maxResults` measured, the call to action, the lead regions, the signature header, `auto_add_rule` never sent, `days.ts` built in TADTS05, TADTS03 and TADTS11 split.
 9. **docs/BUILD_REPORT.md** section: what was built, that nothing changes for people, the steps TADTS01 to TADTS15 with status, commands and results,
    KPIs with target, reading and verdict, `Not verified:` (KAD14 proves the shapes against TikTok's pages, not against TikTok: TADT-5; `pnpm test:e2e` runs at
    closing), and the line `Deploy: nothing new runs until a feature key is on and the platform's variables are set` (no variable, no start-up check, no

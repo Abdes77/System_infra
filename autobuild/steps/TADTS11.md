@@ -14,7 +14,7 @@ paged list, and a file that is too large or not a file is an error, not an empty
 
 ## TikTok's pages
 
-1820826387779586, 1739052936772610, 1739053563877378 (with a sample file), 1737586324313089 (zones).
+1820826387779586, 1739052936772610, 1739053563877378 (with a sample file), 1806817505894402 (regions), 1737586324313089 (zones).
 
 Read them this way (tried on 21 December 2026; the portal page itself is an empty shell for a program):
 
@@ -77,20 +77,26 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
 - **listLeads**, one request a page, stages in the cursor: (1) `POST /page/lead/task/` with `page_id` makes a task; (2) the same path with
   `task_id` asks for it: `CREATED` and `RUNNING` give an empty page whose `nextCursor` **equals** the cursor given (the note: wait at least
   5 seconds), `SUCCEED` goes on, `FAILED` is an error of class `transient`; (3) `GET /page/lead/task/download/` brings the file, which lives
-  10 minutes. `effect` is `read`. `formId: null` is `lead_form_missing`.
+  10 minutes. `effect` is `read`. These three stages run once for each of the **three regions** below, so that `nextCursor` is null only after the third. `formId: null` is `lead_form_missing`.
 - **After an error** in stage two or three (a failed task, a file that has expired) the task is spent: the caller starts again with `cursor: null`.
   `WIRE_NOTES.listLeads` and `For the chain session:` say so; error fixture for an expired file.
-- **The file**: CSV, or a zip above 10 MB; told apart by its first bytes, not by a header. `maxResponseBytes` 8,388,608. With `fflate`
+- **The file**: CSV, or a zip above 10 MB; told apart by its first bytes, not by a header. `maxResponseBytes` 8,388,608: a CSV
+  between that and 10 MB cannot come through the gate; the note says so (asking per `ad_id` would need a field the contract lacks), with a TADT-5 line. With `fflate`
   read the zip's own sizes and count what really comes out: over 33,554,432 bytes unpacked, or more than one CSV, is class `invalid`,
   code `too_large`, and nothing beyond the limit is ever unpacked (a zip can lie about its sizes: stop while unpacking).
   `readCsv` of src/csv.ts reads it. A JSON body is TikTok's error; a file without the column `lead id` is an error; a row with another
   number of columns than the header is an error.
 - **A row**: `id` from `lead id` as text; `at` from `created_time`, `2020-06-24 12:18:11(UTC+00:00)` on the page, as ISO text in UTC (another
-  form or offset is an error); campaign, ad group and ad ids null when `0` or empty; rows older than `from` are dropped; every column
+  form or offset is an error); campaign, ad group and ad ids null when `0` or empty; rows older than `from` are dropped;
+  the note says that `adId` may be one of our ad's creatives, so it must not be matched with our ads untested; every column
   that is not TikTok's own becomes a `fields` entry with its name as it is, two columns of one name both kept. `clickId` null, `test` false.
-- **lead-region.ts**: header `x-lead-region`: `us` for zones of the United States, `eu` for the EEA, Switzerland and the United Kingdom, none for
-  others, by `ctx.timeZone` from lead-region.json (IANA names; name the source in the note); for `Etc/GMT` zones by currency as Q41.917
-  lists. A wrong region gives an empty file, not an error: the note says so. The same header goes on all three requests.
+- **lead-region.ts**: header `x-lead-region`: `us`, `eu` (EEA, Switzerland, United Kingdom), or no header for all others. The region follows the places
+  the ads **target**, not the account's zone (doc 1806817505894402; this corrects Q41.917): an account in New York that advertises in Sweden has its leads under
+  `eu`, and a wrong region answers without them and without an error. The contract has no field for the places, so `listLeads` asks **all three
+  regions**, one after the other: first the one that `ctx.timeZone` suggests by lead-region.json (IANA names; source in the note; for `Etc/GMT` zones by
+  currency as Q41.917 lists), then the other two. The cursor carries which are done. The same header goes on all three requests of a region. A region
+  without leads (a file with the header row only) adds nothing and goes on; a file without that row stays an error. The note says what this costs, that no lead should come twice but the
+  caller drops by lead id all the same, and that the answer for an empty region is not confirmed (TADT-5).
 - Leads moved to a form library of a Business Center need `library_id`, which the contract does not have: note and TADT-5 line.
 - People's data: no error text holds a value of a row, only the column's name or the row's number.
 
@@ -122,7 +128,7 @@ or repair another track's test.
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
 - fixtures per stage: task made, running, done, failed, CSV, JSON error, text error in the CSV; a zip built in the test with `fflate`
 - tests: quoted commas and line breaks, a byte order mark, a zip bomb stopped below 34 MB of output, a zip that lies about its size, ids of 19 digits
-- the waiting page returns the same cursor; a made-up form of 12,000 leads comes back whole and in order
+- one form with leads in all three regions comes back whole, from an account in New York and one in Stockholm; the waiting page returns the same cursor; a made-up form of 12,000 leads comes back whole and in order
 - a test puts a marked e-mail address into every column of broken files and finds it in no error
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line
 - the report has `Not confirmed:` and `For the chain session:` ("none" when there is nothing), and `Rule 14:` when something generic was written or taken

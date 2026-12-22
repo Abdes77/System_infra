@@ -73,7 +73,7 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
 
 ## Interfaces
 
-- **listConversions**: stage one `GET /crm/list/`, stage two `GET /offline/get/`; ids `crm:<event set id>` and `offline:<event set id>`.
+- **listConversions**: stage one `GET /crm/list/` (`crm_event_sets`), stage two `GET /offline/get/` (`event_set_list`), neither with pages or `page_info`; ids `crm:<event set id>` and `offline:<event set id>`.
   **createConversion**: `POST /crm/create/`, name at most 40 characters after trimming (`too_long`); answers `crm:<id>`.
 - **sendResults**: `POST /event/track/`, at most `wire.maxResults` (`too_many` above it); the event source and set from
   `conversionId`, another form is `id_invalid`.
@@ -86,7 +86,8 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
   - `crm` needs `platformLeadId` as `lead.lead_id`; events `qualified`, `won`, `lost`; `lead_event_source: 'crm'`.
   - `offline` needs a hashed e-mail or phone and takes only `won`, as `Purchase`; other kinds `kind_not_supported`.
   - `event_id` is the result's `key`, `event_time` whole seconds of `at`, `value` and `currency` in `properties` when both exist (the value in
-    the result's own currency and its digits, not the account's: if they cannot be known, leave the value out and say so).
+    the result's own currency and its digits, not the account's: if they cannot be known, leave the value out and say so). A currency that is not among the 62
+    of doc 1771101303285761 leaves out both, `value` and `currency`; the event still goes; the list stands in words.json.
 - **hash.ts**: `hashEmail` (trim, lower case, SHA-256 as hex), `hashPhone` (E.164 with `+` by `libphonenumber-js`, then SHA-256; one that does not
   parse is left out, not sent raw). The two pairs of the page are tests:
   `alice_abc@gmail.com` → `848a7714…3bb4f`, `+12133734253` → `9f7ec22d…d2fd` (copy them whole from the page).
@@ -127,6 +128,7 @@ or repair another track's test.
 - the two printed hash pairs pass under happy-dom and node
 - `test/results.test.ts` has a describe `no plain personal data`: over 500 generated results with marked addresses and numbers, no body, URL, error or refusal holds one, a part of six characters of one, or its lower-case or digits-only form
 - `test/max-results.test.ts` passes; `wire.maxResults`, the note and docs/DECISIONS.md state the measured number
+- a result in a currency TikTok lacks goes without value and currency
 - every reason for leaving a result out has a test, alone and among good ones; the output order is kept
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line
 - the report has `Not confirmed:` and `For the chain session:` ("none" when there is nothing), and `Rule 14:` when something generic was written or taken

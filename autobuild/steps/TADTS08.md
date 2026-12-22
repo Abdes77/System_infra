@@ -77,8 +77,8 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
 - **uploadImage** `POST /file/image/ad/upload/`, **uploadVideo** `POST /file/video/ad/upload/`, both `UPLOAD_BY_URL` in JSON.
   `bytes` or `uploadUrl` without `url` is `not_supported`. File names at most 100 characters (`too_long`); a taken name is
   class `conflict`. The video answer is a list with one entry; `flaw_detect` and `auto_fix_enabled` are sent as false.
-- **videoState** `GET /file/video/ad/info/`: displayable `ready`; missing in the answer `running`; present and not
-  displayable `failed`.
+- **videoState** `GET /file/video/ad/info/`: `displayable: true` `ready`; `false` `failed`; the video missing in the answer, or a row without `displayable`
+  (the page's own example), `running`: TikTok also leaves out videos that can never be used, so the note says that the caller's time limit decides.
 - **createAd** `POST /smart_plus/ad/create/`: `operation_status` always; `adgroup_id`, `ad_name` (checked by names.ts). Each
   video is one `creative_list` entry, format `SINGLE_VIDEO`, with a cover: the first image of the same ratio, else the
   first image; none `cover_missing`; no video `video_missing`; at most 50 (`too_many`). `ad_text_list` from
@@ -86,15 +86,17 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
   `leadFormId` null means `landing_page_url_list` with `finalUrl`; an empty `finalUrl` then is `lead_form_missing`.
   Non-empty `headlines`, `longHeadlines`, `descriptions`, `paths`, `logos`, `productIds`: `text_not_supported`; `phone` or a kind
   other than `feed`: `not_supported`. `businessName` is not sent (the identity carries it); the note says so.
-- **Nothing added by TikTok**: always `ad_configuration.creative_auto_add_toggle: false` and `dark_post_status: 'ON'`; for lead ads
-  every member of `auto_add_rule` at `DISABLE_AUTO_ADD` (`own_content_…`, `creator_content_…`, `aigc_auto_add_toggle`). Read the
-  page for further switches of that kind that default to on, and switch them off. Always `ad_configuration.creative_auto_enhancement_strategy_list: []`:
+- **Nothing added by TikTok**: always `ad_configuration.creative_auto_add_toggle: false`, for website and lead ads. `auto_add_rule` is **never** sent: "You cannot
+  set `creative_auto_add_toggle` and `auto_add_rule` at the same time" (doc 1843317390059522; this corrects Q41.910). `dark_post_status: 'ON'` with `TT_USER` and
+  `BC_AUTH_TT` only: it is valid only with a linked TikTok account, so it is left out with `CUSTOMIZED_USER`. Read the page for further switches of that
+  kind that default to on, and switch them off. Always `ad_configuration.creative_auto_enhancement_strategy_list: []`:
   TikTok's own default may dub, change music or resize; the page does not say in so many words that `[]` means none: say so in the note.
 - **Identity**: `TT_USER` and `BC_AUTH_TT` in each entry's `creative_info`, `CUSTOMIZED_USER` in `ad_configuration`; null is
-  `identity_missing`, another text `identity_shape`. No preference between them.
-- **Call to action.** Send `call_to_action_list` with the one value from words.json. TikTok's pages say more: with a linked
-  TikTok account they require `call_to_action_id`, the id of a call-to-action portfolio, for which `CreateAdInput` has no
-  member. Do not invent one, do not put it into another field, do not change the contract. Build as said, mark those
+  `identity_missing`, another text `identity_shape`. No preference between them; the note says that TikTok no longer takes a custom identity on
+  TikTok itself from any account, old ones included. `BC_AUTH_TT` also sends `identity_authorized_bc_id`.
+- **Call to action.** Send `call_to_action_list` with the one value from words.json, for website and lead ads. TikTok's pages say more: with a linked
+  TikTok account they require `call_to_action_id`, the id of a call-to-action portfolio, and the lead guide (doc 1843324592169986) knows only that, with
+  the list "Not specified". The id belongs to one account, goal and language. `CreateAdInput` has no member for it. Do not invent one, do not put it into another field, do not change the contract. Build as said, mark those
   fixtures and `WIRE_NOTES.createAd` `confirmed: false` with the page's sentence quoted, add the TADT-5 line, and put it
   first under `For the chain session:`: TADT2 needs an extra operation for the portfolio and a way to pass its id.
 - `checkMarked` on the name; `adGroupId`, `leadFormId` by `checkId` (`id_invalid`).

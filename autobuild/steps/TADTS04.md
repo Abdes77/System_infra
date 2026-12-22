@@ -87,11 +87,14 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
 - **listAccounts**: with `ctx.managerId` the list above with that Business Center. Without: stages `/bc/get/`,
   then per Business Center `/bc/asset/get/` (`asset_type: 'ADVERTISER'`, 50 rows), then one
   `/advertiser/info/` per account. The cursor carries what is left to read. Rows only from the last
-  stage; an empty page with a `nextCursor` is normal. Keep the cursor bounded: it holds the position
-  (Business Center, page, row), not a growing list of ids; say in the note how many requests that costs.
+  stage; an empty page with a `nextCursor` is normal. The last stage needs what the stages before it read, so the cursor carries at most one page
+  of Business Centers and one page of accounts still to read (50 each, ids and roles), never more; say in the note how many requests that costs.
+  `/bc/asset/get/` states `advertiser_role`: an account where it is `ANALYST` (views only) is not `usable`, whatever its status; the cursor hands
+  the role on, because `/advertiser/info/` does not say it.
 - **listIdentities**: `GET /identity/get/`, 100 rows, stages by `identity_type`: `TT_USER`; `BC_AUTH_TT` only
   with a `managerId`, sent as `identity_authorized_bc_id`; `CUSTOMIZED_USER`. `AUTH_CODE` left out; an
-  `available_status` that is present and not `AVAILABLE` left out. `kind: 'identity'`.
+  `available_status` that is present and not `AVAILABLE` left out, and so is an identity with `is_gpppa: true` or `can_push_video: false`: no ad can
+  be made with it. The rows stand in `identity_list`, those of the balance path in `advertiser_account_list`, not in `list`. `kind: 'identity'`.
 - **The text of an identity id**: `<type>:<id>`, for `BC_AUTH_TT` `<type>:<id>:<bc id>`. `identityText(…)` and
   `readIdentity(text)` stand in identities.ts; anything else is `identity_shape`. TADTS08 uses them.
 
@@ -122,7 +125,7 @@ or repair another track's test.
 
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
 - each stage has a build and an answer fixture; paging ends at `nextCursor: null` and never gives back the cursor it got (tested over a made-up account list of three Business Centers)
-- every account status of the enumeration has its `usable` in a test; an unknown one is false
+- every account status of the enumeration has its `usable` in a test; an unknown one, null, and the role `ANALYST` are false
 - identity texts go both ways; six malformed ones are refused
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line
 - the report has `Not confirmed:` and `For the chain session:` ("none" when there is nothing), and `Rule 14:` when something generic was written or taken

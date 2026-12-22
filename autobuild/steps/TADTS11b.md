@@ -13,7 +13,8 @@ address is open to anybody, so a wrong "true" lets strangers put leads into a cu
 
 ## TikTok's pages
 
-1759978341579777 (signature, with a sample), 1810521739537409 (section "Subscribe to leads", with a sample body).
+1806817494948930 (leads: "Validate payloads"), 1810521739537409 (section "Subscribe to leads", with a sample body), 1759978341579777 (the other signature, for
+events of TikTok accounts), 1739092028876801 (subscribing).
 
 Read them this way (tried on 21 December 2026; the portal page itself is an empty shell for a program):
 
@@ -71,11 +72,16 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
 
 ## Interfaces
 
-- **verify(headers, body, secret)**: header `tiktok-signature: t=<seconds>,s=<hex>`; HMAC-SHA256 (`@noble/hashes/hmac.js`, `sha2.js`) over the
-  bytes of `<t>.` and the **raw** body bytes, key the app secret as UTF-8; compared in constant time over the full length (no early
-  return on the first difference; say in a comment what is constant). False, never a throw, for: no header, an empty secret, a
-  header with a missing, repeated or unknown part, a `t` that is not digits only, an `s` that is not 64 hexadecimal characters. Header names are
-  lower case by the contract. The contract gives no time, so the age is not checked: the note says that TADI drops repeats by lead id.
+- **verify(headers, body, secret)**: header **`x-open-signature`**, 64 lower-case hexadecimal characters: HMAC-SHA256 (`@noble/hashes/hmac.js`, `sha2.js`) over the
+  **raw** body bytes and nothing else, key the app secret as UTF-8; compared in constant time over the full length (no early return on the first
+  difference; say in a comment what is constant). False, never a throw, for: no such header, an empty secret, any other form of the value
+  (upper case, a prefix, spaces, two values).
+- **TikTok's two pages disagree** (this corrects Q41.917). Doc 1806817494948930, which is about leads, names `X-Open-Signature` over the payload. Doc 1759978341579777
+  describes `Tiktok-Signature: t=<seconds>,s=<hex>` over `<t>.<body>`, but its example is an event of a TikTok account. Only the leads page is followed: a
+  request with only `tiktok-signature` is false, however right that signature is. If this is the wrong one, notifications are refused and nothing false gets in.
+- The leads page signs an "escaped unicode version of the payload" (`\u00e4` for ä). Whether the body arrives escaped is not said: use the raw bytes, never rewrite
+  them; a body that arrives unescaped is then refused. The signature has no time in it, so only dropping known lead ids stops a replay: the note says
+  that TADI does it.
 - **read(body)**: `object` 1 and `entry` a list, else null. Per entry with an `advertiser_id`: `routeKind: 'account'`, `routeId` that id,
   `leadIds: [id]`; without one but with a `page_id`: `routeKind: 'form'`. `0` and empty are "without" (the sample has `library_id: 0`).
   Entries with `lead_source: 'DIRECT_MESSAGE'` are left out (out of scope), so the list may be empty. An entry that names neither
@@ -83,7 +89,8 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
   order kept, no id lost. Ids are numbers larger than JavaScript's safe ones on the page: they come out digit for digit.
 - The body also holds the lead's answers (`changes`): `read` returns none of them and no text of them leaves the function.
 - **Fixtures** for `leadHook` have the form that test/support.ts already knows (its first comment); that file and the conformance test are frozen.
-- TikTok describes the signature for account webhooks; for lead notifications it is not stated: `confirmed: false`, a TADT-5 line.
+- `WIRE_NOTES.leadHook` is `confirmed: false`: it names both pages and both headers, says which one is read and why, and that polling (`listLeads`) brings every lead
+  if the reading is wrong; a TADT-5 line (a test lead, doc 1739047132614722, settles it).
 
 ## Commands
 
@@ -112,7 +119,7 @@ or repair another track's test.
 
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
 - `verify` agrees with `node:crypto` over 200 made-up bodies, bytes that are not UTF-8 included (node test)
-- at least fifteen refused headers, each false; a signature over the re-serialised body (other spaces) is false
+- at least fifteen refused headers, each false, a true `tiktok-signature` alone among them; a signature over the re-serialised body (other spaces) is false
 - ids of 19 digits given as numbers and as text come out alike; the sample body of the page is read
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line
 - the report has `Not confirmed:` and `For the chain session:` ("none" when there is nothing), and `Rule 14:` when something generic was written or taken

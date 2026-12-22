@@ -100,7 +100,9 @@ Write the failing cases first (fixtures `error-list*.json`), then the code.
 - **setEndDay**: `POST /smart_plus/adgroup/update/` with `adgroup_id` and `schedule_end_time` only (`endOfDayUtc`);
   an end instant not after `ctx.now` or an impossible day is `day_invalid`; `adGroupIds` must hold exactly one (`ad_group_count`).
 - **setBid**: the same path; `ad_group` only; `conversion_bid_price` for `target_cost`, `bid_price` for `max_clicks` with an amount;
-  everything else `bid_not_supported`, because TikTok cannot change the way of bidding.
+  everything else `bid_not_supported`, because TikTok cannot change the way of bidding. An answer that states a `bid_type` other than `BID_TYPE_CUSTOM` is
+  `unknown`: the amount then has no effect. The note says that TikTok changes the bid of **every** ad group of the campaign, and that the page does not
+  name a lead form for `conversion_bid_price`.
 - Only the named fields are in each body besides `advertiser_id`: a test pins the exact keys, so that an update never resets something.
 
 ## Commands
@@ -130,7 +132,7 @@ or repair another track's test.
 
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
 - `test/change.test.ts` has a describe `a stop that TikTok did not make` with at least eight answers for each of the three kinds that must not read as success (our id in `error_list`, in both lists, in none, another id only, the other status, empty `data`, no `data`, `data` a list)
-- budget, end day and bid: an answer without the value, with another value, or with another schedule type is `unknown`; the empty `data` too
+- budget, end day and bid: an answer without the value, with another value, or with another schedule type or bid type is `unknown`; the empty `data` too
 - exact body keys are pinned for each request; every refusal has a test, an end already past among them
 - ids of 19 digits given as numbers by TikTok still compare equal to ours
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line

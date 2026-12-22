@@ -80,6 +80,8 @@ Then eight new files in `test/harden/`, over **all** operations at once where po
 4. **ids-cursors.test.ts**: ids of 19 digits as number and text, in every list, in cursors and leads. Cursors cut, swapped between operations, of another stage.
 5. **days-money.test.ts**: zones with half hours, `Etc/GMT+12` to `-14`, a day that a zone skipped, end days up to 35 days ahead; currencies with 0, 2 and 3
    digits; the largest safe amounts; no path that divides a float.
+   Text with half a character as an escape (`"\ud83d"`) in messages and names: PostgreSQL refuses it in `jsonb`, so it
+   leaves the wire as U+FFFD (`toWellFormed`), tested (autobuild/reports/TADTS03.review.md).
 6. **files.test.ts**: zips with nested zips, a wrong size, thousands of names, a CSV of 8 MB in time.
 7. **purity.test.ts**: the source holds no `Date.now`, `new Date()` without an argument, `Math.random`, `fetch`, `console`, module state that changes. The same
    input gives the same output twice; inputs deep-frozen first are not changed.

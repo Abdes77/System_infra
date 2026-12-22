@@ -87,6 +87,8 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
 - A count given as `-` or missing is 0; a `spend` that is missing, `-` or unreadable makes the whole answer an error of class `unknown`.
 - `day` is the first ten characters of `stat_time_day`; a row outside the asked range or with another id than text of digits is an
   error. Two rows with the same id and day are an error: adding or dropping one would both be a guess.
+- **A cut answer.** Above 20,000 objects TikTok leaves the rest out and says so only in the header `x-tt-ads-throttle` (doc 1740302848100353). An answer with
+  that header is an error of class `unknown`, code `x_tt_ads_throttle`, never a page: spending would be missing.
 - Paging by `page_info`: `nextCursor` null on the last page; a page number that does not match the cursor is an error.
 
 ## Commands
@@ -116,7 +118,7 @@ or repair another track's test.
 
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
 - build and answer fixtures for each of the four levels and a two-page answer; the status filter is pinned in the three build fixtures
-- tests: spending with four decimals rounded up, a currency without decimals, `-` in each metric, a missing `spend`, 30 and 31 days
+- tests: spending with four decimals rounded up, a currency without decimals, `-` in each metric, a missing `spend`, the header of a cut answer, 30 and 31 days
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line
 - the report has `Not confirmed:` and `For the chain session:` ("none" when there is nothing), and `Rule 14:` when something generic was written or taken
 

@@ -15,7 +15,7 @@ for is ever left out silently. Places and interests can be searched for the ids 
 
 ## TikTok's pages
 
-1843314887930946 (156 KB: grep), 1847839827327106 (what each targeting mode allows), 1761236883355649 (places), 1796638342793218 (interests), 1737174886619138 (languages), 1745292444424193 (bids).
+1843314887930946 (156 KB: grep), 1843324592169986 (lead campaign, cost target), 1739381236849665 (special categories), 1847839827327106 (what each targeting mode allows), 1761236883355649 (places), 1796638342793218 (interests), 1737174886619138 (languages), 1745292444424193 (bids).
 
 Read them this way (tried on 21 December 2026; the portal page itself is an empty shell for a program):
 
@@ -85,24 +85,32 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
   name; `campaignId` and every target and place id by `checkId` (`id_invalid`).
 - **Bid**: `BID_TYPE_NO_BID` without an amount; `max_clicks` with `maxClickMinor`: `BID_TYPE_CUSTOM` and `bid_price`;
   `target_cost`: `BID_TYPE_CUSTOM` and `conversion_bid_price`. `max_clicks` for leads, `target_cost` without an
-  amount, `maxClickMinor` with another strategy: `bid_not_supported`. The page describes `conversion_bid_price` for
-  `TRAFFIC_LANDING_PAGE_VIEW` and not for `LEAD_GENERATION`: follow what the research document found; if the page
-  leaves it open, send it and mark the fixture `confirmed: false`.
+  amount, `maxClickMinor` with another strategy: `bid_not_supported`. A cost target for a lead form is allowed: doc
+  1843324592169986 states it and has an example, though the path's own page does not list `LEAD_GENERATION`: send it, that fixture names the guide.
 - **Targeting** (in `targeting_spec`, names from the page): `location_ids` from `platform` places, none is
   `place_missing`; a radius is `place_radius`; an excluded place `place_excluded`. `languages` by the table in
-  words.json (language part of BCP 47; unknown refused). Ages only as a union of 18-24, 25-34, 35-44,
+  words.json (language part of BCP 47; the 41 codes of doc 1737174886619138; unknown refused with `not_supported`, Danish and Norwegian, `da`, `no`,
+  `nb`, `nn`, among them: TikTok has no code for them). Ages only as a union of 18-24, 25-34, 35-44,
   45-54, 55+ (`age_range`); 13 to 17 never. `interest` to `interest_category_ids`, `audience` to `audience_ids`, other
-  facets `not_supported`. With age, gender or targets `targeting_optimization_mode: 'MANUAL'`; else `AUTOMATIC`
-  with `suggestion_audience_enabled: false`. A restricted category with any of the three is `restricted_targeting`.
-  `ageMin` 18 with `ageMax` null is no limit asked beyond the platform's own: decide it on the page and record it.
+  facets `not_supported`.
+- **Targeting mode.** `AUTOMATIC` with `suggestion_audience_enabled: false` and `spc_audience_age: 'OVER_EIGHTEEN'` when no age, gender or target is asked, or
+  only 18 and older; 25 and older alone is `AUTOMATIC` with `OVER_TWENTY_FIVE`. Everything else is `MANUAL` and then **always** has `age_groups` (all five
+  adult groups, `AGE_18_24` to `AGE_55_100`, when no age was asked: without them TikTok sets 18+ only in some cases) and `gender`
+  (`GENDER_UNLIMITED` for `all`). Never a field of the other mode: TikTok ignores it without an error.
+- **Restricted category** (`housing`, `employment`, `credit`): never `AUTOMATIC`. Doc 1739381236849665 wants automatic targeting disabled, "Otherwise, an error
+  will occur": send `MANUAL`, the five adult groups and `GENDER_UNLIMITED`. With any age, gender or target asked it is `restricted_targeting`.
+  The page is written for the older paths: say so in the note.
 - **What counts as success**: `code` 0 and `adgroup_id`; a missing id is `unknown`. When `operation_status`, `schedule_type`, `schedule_end_time`,
   `bid_type`, `bid_price` or `conversion_bid_price` is returned and differs from what was sent, the answer is `unknown` (`sameAsSent`): an ad group
   that TikTok made without an end day must not read as made as asked. Error fixture for 40050: `conflict`, outcome `unknown`.
-- **Not sent, and that is allowed** (these three and no others; the note names them): `marker` (it stands in the name), `campaignKind` (always `feed`,
-  another kind is refused), `categories` without targeting (TikTok keeps them on the campaign).
-- **findTargets**: `place`: `POST /tool/targeting/search/` (`effect: 'read'`), `search_type: 'FUZZY_SEARCH'`, one keyword,
-  `region_codes` from `country`, the same placements, `geo_types` without `ZIP_CODE`; only `ENABLED` rows; the label names
-  place, kind and country. `interest`: `GET /targeting/search/` with `GENERAL_INTEREST`. Other kinds `not_supported`.
+- **Not sent, and that is allowed** (these two and no others; the note names them): `marker` (it stands in the name), `campaignKind` (always `feed`,
+  another kind is refused). `categories` have no field here (TikTok keeps them on the campaign) but decide the targeting mode.
+- **findTargets**: `place`: `POST /tool/targeting/search/` (`effect: 'read'`), `search_type: 'FUZZY_SEARCH'`, one text in
+  `keywords`, `region_codes` from `country`, the same placements, `geo_types` without `ZIP_CODE`, and the **required** `objective_type: 'LEAD_GENERATION'` and
+  `promotion_type: 'LEAD_GENERATION'` (the input names no goal; the pair of a lead form; say it in the note). Rows are `targeting_tag_list`; only
+  `status_info.status` `ENABLED`; the id is `geo.geo_id`; the label names place, kind and country. `interest`: `GET /targeting/search/` with the **required**
+  `targeting_type: 'INTEREST_AND_BEHAVIOR'`, `sub_targeting_types: ['GENERAL_INTEREST']` and one text in `search_keywords` (at most 100 characters,
+  `too_long`); the answer `general_interest.search_result` is a **map** from the keyword to a list of `id` and `name`. Other kinds `not_supported`.
 
 ## Commands
 
@@ -130,10 +138,10 @@ or repair another track's test.
 ## Done when
 
 - the plan's fixture check passes: every operation of this step has build, answer and error fixtures with page and day, a complete `WIRE_NOTES` entry, and is out of `test/open.ts`
-- build fixtures: leads, landing page views, clicks with a price, cost target, manual targeting, restricted category
+- build fixtures: leads, landing page views, clicks with a price, cost target, manual targeting without an age, 25 and older, restricted category
 - a table test over every allowed and refused age span from 13 to 100, and every refusal named above
 - answers without an id, or with another status, schedule type, end time, bid type or bid than asked, are `unknown` (one test each)
-- a test proves that each member of `CreateAdGroupInput` that is not empty changes the body or is refused, but for the three named exceptions
+- a test proves that each member of `CreateAdGroupInput` that is not empty changes the body or is refused, but for the two named exceptions
 - the gate's commands under "Commands" exit 0, the full verify ran to its end, and the report has its `Verify:` line
 - the report has `Not confirmed:` and `For the chain session:` ("none" when there is nothing), and `Rule 14:` when something generic was written or taken
 

@@ -94,7 +94,8 @@ operation is `manager.<name>`. The form is the comment at the top of `test/suppo
   `WEB_CONVERSIONS` with `sales_destination: 'WEBSITE'`; `calls` refused. `special_industries` from `categories`;
   `political` is `political_not_allowed`. A kind other than `feed`, `dailyMinor` null, `negativeKeywords` or
   `localServices` is `not_supported`. TikTok takes `special_industries` only from advertisers registered in the
-  US or Canada: the wire cannot know that, so the note says it.
+  US or Canada: the wire cannot know that, so the note says it. TikTok's smallest daily budget (50 US dollars in one table, 20 on another page) is not
+  checked here either: the kernel has it, the note names both, and TikTok refuses what is too small.
 - **What counts as success**: `code` 0 and `campaign_id`. The page returns the campaign as made: when `operation_status`, `budget`, `budget_mode`
   or `budget_auto_adjust_strategy` is returned and differs from what was sent, the answer is `unknown`, not success, so that the server reads
   it back; so is an answer without the id. `sameAsSent(sent, data, fields)` in answer.ts does it for TADTS07 and TADTS08 too (amounts compared as
