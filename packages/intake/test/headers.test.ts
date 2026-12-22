@@ -329,6 +329,26 @@ describe('likeness', () => {
     expect(like(header, label, REAL)).toBe('none');
   });
 
+  it.each([
+    ['Minimum order quantity', 'Maximum order quantity'],
+    ['Preferred supplier north', 'Preferred supplier south'],
+    ['Total annual revenue USD', 'Total annual revenue SEK'],
+    ['Address B', 'Address A'],
+  ])('H6: "%s" is not "%s", although no dictionary knows the word that differs', (one, two) => {
+    for (const dictionary of [NONE, REAL]) {
+      expect(like(one, two, dictionary)).toBe('none');
+      expect(like(two, one, dictionary)).toBe('none');
+    }
+  });
+
+  it('H6: a word that differs is more than three quarters alike', () => {
+    expect(like('Quarterly budget linez', 'Quarterly budget lines')).toBe('x similar 0.764');
+    expect(like('Quarterly budget sitz', 'Quarterly budget site')).toBe('none');
+    // Two letters of nine, then two of eight.
+    expect(like('Quarterly allotmnet', 'Quarterly allotment')).toBe('x similar 0.716');
+    expect(like('Quarterly shipmnet', 'Quarterly shipment')).toBe('none');
+  });
+
   it('H6: a word of a key or a label of the target is known too', () => {
     const near = field('x', 'text', { labels: ['Shipment date'] });
     expect(matched([['Shipmant date']], target(near))).toEqual(['x similar 0.738']);

@@ -236,6 +236,14 @@ function lettersDiffer(a: Uint16Array, b: Uint16Array, limit: number): boolean {
   return more > limit || fewer > limit;
 }
 
+/**
+ * Whether two words may be one word misspelt: more than three quarters alike. In a long name the
+ * likeness of the whole hides another word: `Minimum order quantity` is not `Maximum order
+ * quantity`, `Address B` not `Address A`.
+ */
+const isMisspelling = (word: string, other: string) =>
+  leven(word, other) * 4 < Math.max(word.length, other.length);
+
 /** The fields whose key or label is most like the header, and how much; none under 0.85. */
 function mostSimilar(
   column: Column,
@@ -261,6 +269,11 @@ function mostSimilar(
       // One more than the limit: `leven` answers `maxDistance` for everything beyond it.
       const distance = leven(text, name.text, { maxDistance: limit + 1 });
       if (distance > limit) continue;
+      const isOther = (word: string, w: number) => {
+        const there = name.words[w] ?? '';
+        return word !== there && !isMisspelling(word, there);
+      };
+      if (words.some(isOther)) continue;
       const likeness = 1 - distance / longer;
       if (likeness < best.likeness) continue;
       if (likeness > best.likeness) {
