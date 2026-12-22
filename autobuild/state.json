@@ -87,8 +87,12 @@
       "review": "applied"
     },
     "TADWS09c1": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:58:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TADWS09c2": {
       "status": "todo",
