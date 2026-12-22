@@ -352,7 +352,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS03: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS03'; exit 1; }; out=$(git diff --name-only $s -- 'packages/*/src/*' && git ls-files --others --exclude-standard -- 'packages/*/src/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"product code changed in the contract step: $out\"; exit 1; }",
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS03: ' --grep='^TIMPCO: merge origin/main') && test -n \"$s\" || { echo 'no commit of TIMPCOS03'; exit 1; }; o=$(git log -1 -E --format=%H --grep='^TIMPCOS03: ') && git diff --quiet $o -- packages/records/src/store/owner.ts || { echo 'owner.ts differs from TIMPCOS03'; exit 1; }; out=$(git diff --name-only $s -- 'packages/*/src/*' && git ls-files --others --exclude-standard -- 'packages/*/src/*') || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"product code changed in the contract step: $out\"; exit 1; }",
           "timeout_s": 120
         },
         {
