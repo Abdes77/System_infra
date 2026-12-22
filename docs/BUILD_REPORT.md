@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 40 findings, 34 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 41 findings, 34 closed by a test, 6 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -362,6 +362,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TINB2-1 | low | A channel create whose write failed gave back its route claim without checking the claim was still its own | closed by TINB2S12 (`packages/server/test/inbox/channels-release.test.ts`) |
 | F-TINB2-2 | low | K1 attack case TINB2 9 passed with either widget origin check left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
 | F-TINB2-3 | low | K1 attack case TINB2 7 passed with the WhatsApp account proof left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-TINB2-4 | low | A Meta channel whose access was taken away keeps its account's route and messages until it is removed | accepted: low: it needs an account that changes hands between two workspaces of the platform while Meta still delivers its webhooks to the platform's app, and the holder can end it by removing the channel. Not repaired with the merge review because the change is neither small nor safe in passing: a platform migration with two definer functions across tenants, the pair and business account routes, and a new proof on reactivation. The short form (such a channel takes no hooks, or its route is released at once) would drop the customers' messages of every workspace whose token merely ran out, and Meta does not deliver them again. |
 
 ## Skipped live checks
 
