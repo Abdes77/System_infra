@@ -17,7 +17,8 @@
    "part": 46,
    "name": "Any file in, a photo of a paper included: works out what it is and acts, or asks naming its best guess",
    "needs": [
-    "TAS1"
+    "TAS1",
+    "TIMPU3"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tas2",

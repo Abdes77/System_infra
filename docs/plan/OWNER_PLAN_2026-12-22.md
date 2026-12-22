@@ -17,16 +17,16 @@ Steps are first estimates; the chain that designs a part corrects them. One week
 | 42 | Offers, plans and trials | B | 26 | 0.08 | sections 1, 9, 17 |
 | 43 | Tests of everything | A | 52 | 0.16 | section 17 |
 | 44 | Automations that improve themselves | E | 56 | 0.17 | section 18 |
-| 45 | Websites and the shared knowledge base | D | 58 | 0.18 | section 19 |
+| 45 | Websites and the shared knowledge base | D | 66 | 0.20 | section 19 |
 | 46 | The assistant | A | 64 | 0.19 | sections 10, 20 |
 | 47 | Each user's own app | B | 28 | 0.08 | section 21 |
 | 39 | Lead finding, redesigned with advertising | E | 8 for the redesign; the old design counted 303 to build | 0.02, then about 0.9 | section 15 |
 
-Together about 290 steps, 0.9 weeks of one account, plus lead finding once it is redesigned. Each design adds to this; expect the total to grow by a third.
+Together about 300 steps, 0.9 weeks of one account, plus lead finding once it is redesigned. Each design adds to this; expect the total to grow by a third.
 
 The numbers 42 to 47 are taken by this plan. `coord.mjs part` gives the next free number after them once this page is in `main`.
 
-### What each part builds on (already in `main`)
+### What each part builds on (tracks named by id may still be in progress)
 
 - **42**: the trial and offer engine (`packages/server/src/billing/`, `packages/server-admin/src/procedures/trials.ts`, platform migrations 0640 to 0643), `plans.*` and `billingPolicies.*` of the admin API, the plans page of `apps/admin`. Missing: the client call that completes a trial without a card, several prices per plan, staff pages for offers.
 - **43**: the comparison statistics of `packages/ads-signals` (`compare.ts`, `split.ts`, `anomaly.ts`), draft, publish and rollback of `packages/config`, feature keys. There is no test engine today.
@@ -37,7 +37,7 @@ The numbers 42 to 47 are taken by this plan. `coord.mjs part` gives the next fre
 
 ### Order inside the plan
 
-Nothing waits for a whole part. What can start at once: TOF1, TOF2, TAB1, TSI1, TWS1, TWS5, TUP1, TLFR, and every design. What depends on what:
+Nothing waits for a whole part. Once released, these need no other track: TOF1, TOF2, TAB1, TSI1, TWS1, TWS5, TUP1, TLFR; every design can start at once. What depends on what:
 
 - the test engine (TAB1 to TAB3) comes before the safe trial of automation versions (TSI2, TSI3), before testing plans and prices (TAB5) and before advertising's text tests (TADX);
 - the personal layer (TUP1 to TUP3) comes before the assistant's kept pages and customising (TAS4, TAS6);
@@ -50,7 +50,7 @@ The owner orders the parts after reading the estimates; his order becomes the `p
 
 As `autobuild/COORDINATION.md` section 6 says, from step 3: the home chain designs the part (`docs/design/part-<NN>.md`, one spec per track, the tracks corrected in `autobuild/tracks/part-<NN>.json`), in one pull request with no code. The owner's answers are already in `docs/REQUIREMENTS.md`; no chain asks him again. Each new part is held on the board until its design is in the lane; the home chain then lifts the hold with the number of the owner's order that set it. A track of the first cut that needs no design decision of its part (TOF1 is one) may be released earlier by its home chain the same way.
 
-Every design follows `autobuild/COORDINATION.md` section 15 (scale and reliability) and names, per track, the model and effort of section 13. The designs of parts 43, 44, 46 and 47 get the Fable review of section 13, point 4, because they carry the guards, money and permissions.
+Every design follows `autobuild/COORDINATION.md` section 15 (scale and reliability) and names, per track, the model and effort of section 13. Every new part's design gets the Fable review of section 13, point 4.
 
 ## The tracks that were not yet in `main`
 
@@ -87,5 +87,5 @@ Sorted on 22 December 2026 against the new requirements, from the specs and desi
 ## What the owner still decides
 
 - The order of the parts (asked on 22 December 2026 with the table above).
-- `docs/OPEN_QUESTIONS.md`: C15 (who keeps an old price), C16 (export stays paused?), C17 (voice provider), beside C10, C14, D10 and D12.
+- `docs/OPEN_QUESTIONS.md`: C15 (who keeps an old price), C16 (export stays paused?), C17 (voice provider), C18 (plain screens before the mock-ups), beside C10, C14, D10 and D12.
 - The screens: every part is built behind plain working screens or none until his mock-ups (`docs/REQUIREMENTS.md` section 23).

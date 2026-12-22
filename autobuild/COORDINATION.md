@@ -326,7 +326,9 @@ figures. It needs no chain and changes nothing.
 - **The first account must never run out of usage**, because it carries the coordinator. The
   coordinator reads the account's weekly usage; when it nears the limit it stops chain A's
   building (`away a --until <reset> --chain owner --order 11`) and the two other accounts take
-  chain A's tracks as section 2 says. Chain A's places stay at 10.
+  chain A's tracks as section 2 says. Chain A's places stay at 10. His timing: until he says he
+  has used his reset, the account is never out between 20:00 and 10:00 GMT; after that, never
+  before its weekly reset on Tuesday 16:00 GMT.
 - **No account runs out of Fable usage** (section 13).
 
 ## 13. Which model does what

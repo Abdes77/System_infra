@@ -52,7 +52,9 @@
    "needs": [
     "TSI3",
     "TADP",
-    "TADA"
+    "TADA",
+    "TINB4",
+    "TKNW2"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tsi5",

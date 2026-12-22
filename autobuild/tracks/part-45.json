@@ -15,7 +15,8 @@
    "part": 45,
    "name": "Parts of a site: presentation, forms that create leads in the CRM, bookings, selling online",
    "needs": [
-    "TWS1"
+    "TWS1",
+    "TSCH2"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tws2",
@@ -51,6 +52,18 @@
    "needs": [],
    "steps_estimate": 10,
    "branch": "claude/final-build-tws5",
+   "priority": 3
+  },
+  {
+   "id": "TWS6",
+   "part": 45,
+   "name": "Sites and their texts in tests: versions of a site compared by the test engine on the tracked figures",
+   "needs": [
+    "TWS3",
+    "TAB2"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tws6",
    "priority": 3
   }
  ]

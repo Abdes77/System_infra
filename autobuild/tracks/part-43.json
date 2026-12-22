@@ -50,7 +50,9 @@
    "name": "What is tested first: plans, prices, offers and the platform's texts",
    "needs": [
     "TAB3",
-    "TOF2"
+    "TOF2",
+    "TAB2",
+    "TOF3"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tab5",
