@@ -1,0 +1,122 @@
+// The links of a lead form and of a phone number (Q41.614), and what an answer says about each
+// operation of a request that has them. Such a request is sent with `partialFailure`: status 200
+// alone then does not say that anything was made.
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
+import { failuresOf, unknownError } from '../errors.ts';
+import { digits, lastId, resource } from '../ids.ts';
+import { type JsonObject, listAt, member, textAt, Unreadable } from '../read.ts';
+import type { WireContext, WireError } from '../wire.ts';
+
+/** The call asset does not exist yet; its link names it by this number. */
+const NEW_CALL_ASSET = '-1';
+
+/** `id` is Google's number of the campaign or ad group. */
+export interface LinkOwner {
+  kind: 'campaign' | 'ad_group';
+  id: string;
+}
+
+// ---------- sending ----------
+
+/** Google links a lead form to a campaign only, never to an ad group. */
+export function leadFormLink(ctx: WireContext, campaign: string, leadFormId: string): JsonObject {
+  return {
+    campaignAssetOperation: {
+      create: {
+        campaign: resource(ctx, 'campaigns', digits(campaign, 'campaign')),
+        asset: resource(ctx, 'assets', digits(leadFormId, 'leadFormId')),
+        fieldType: 'LEAD_FORM',
+      },
+    },
+  };
+}
+
+/** A number in E.164 as Google wants it: the country, and the national number beside it. */
+export function callAsset(phone: string): { countryCode: string; phoneNumber: string } {
+  const read = typeof phone === 'string' ? parsePhoneNumberFromString(phone) : undefined;
+  // Without a country Google would read the number as one of another country.
+  if (read?.country === undefined || read.number !== phone || !read.isPossible()) {
+    throw new TypeError('phone is not a full number of a known country');
+  }
+  return { countryCode: read.country, phoneNumber: read.nationalNumber };
+}
+
+/** The phone number as a new asset, and its link. The two stand in this order. */
+export function callLinks(ctx: WireContext, owner: LinkOwner, phone: string): JsonObject[] {
+  const asset = resource(ctx, 'assets', NEW_CALL_ASSET);
+  const link = { asset, fieldType: 'CALL' };
+  const id = digits(owner.id, 'owner');
+  return [
+    { assetOperation: { create: { resourceName: asset, callAsset: callAsset(phone) } } },
+    owner.kind === 'campaign'
+      ? {
+          campaignAssetOperation: {
+            create: { campaign: resource(ctx, 'campaigns', id), ...link },
+          },
+        }
+      : { adGroupAssetOperation: { create: { adGroup: resource(ctx, 'adGroups', id), ...link } } },
+  ];
+}
+
+// ---------- reading ----------
+
+const LINK_OPERATIONS = ['campaignAssetOperation', 'adGroupAssetOperation'];
+
+/** The link was there before (OP1). It counts only on the operation that makes a link. */
+export function isLinkThere(error: WireError): boolean {
+  return error.code === 'mutateError.RESOURCE_ALREADY_EXISTS';
+}
+
+/** Of several errors of one operation the first that is not only our wrong input. */
+const decidingOf = (errors: readonly WireError[]): WireError | null =>
+  errors.find((error) => error.class !== 'invalid') ?? errors[0] ?? null;
+
+/**
+ * The error of the first operation that was not carried out, or null when each one was or its link
+ * was there already. `operations` are those that were sent. The outcome is `not_applied` only when
+ * every operation certainly failed.
+ */
+export function failureOf(operations: readonly JsonObject[], json: JsonObject): WireError | null {
+  const responses = listAt(json, 'mutateOperationResponses');
+  const failures = failuresOf(json.partialFailureError);
+  const parts = operations.map((operation, i) => {
+    const [name = ''] = Object.keys(operation);
+    const result = member(responses[i], name.replace(/Operation$/, 'Result'));
+    const errors = failures.filter(({ index }) => index === i).map(({ error }) => error);
+    const isLink = LINK_OPERATIONS.includes(name);
+    return {
+      isMade: Boolean(member(result, 'resourceName')),
+      errors,
+      // What is wrong with it: that a link is there already is not.
+      faults: errors.filter((error) => !(isLink && isLinkThere(error))),
+    };
+  });
+  // An error that names no operation of ours may be about any of them, so it is never passed over.
+  const unplaced = failures
+    .filter(({ index }) => index === null || index >= operations.length)
+    .map(({ error }) => error);
+
+  const first = parts.find(
+    ({ isMade, errors, faults }) => faults.length > 0 || (errors.length === 0 && !isMade),
+  );
+  if (first === undefined && unplaced.length === 0) return null;
+  const error =
+    decidingOf(first?.faults ?? []) ??
+    decidingOf(unplaced) ??
+    unknownError('The answer of Google has neither a result nor an error for an operation.');
+  const nothingMade = parts.every(
+    ({ isMade, errors }) =>
+      !isMade && errors.length > 0 && errors.every(({ outcome }) => outcome === 'not_applied'),
+  );
+  return { ...error, outcome: nothingMade ? 'not_applied' : 'unknown' };
+}
+
+/** The last part of the name of a made object, which must be one of this account. */
+export function madeIn(ctx: WireContext, made: JsonObject, collection: string): string {
+  const name = textAt(made, 'resourceName');
+  const id = lastId(name);
+  if (id.startsWith('-') || name !== resource(ctx, collection, id)) {
+    throw new Unreadable('resourceName does not name an object of this account');
+  }
+  return id;
+}
