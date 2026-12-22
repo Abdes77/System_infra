@@ -1836,7 +1836,7 @@
           "timeout_s": 400
         },
         {
-          "cmd": "base=$(git log -1 -E --format=%H --grep='^TIMPV1S06: ') && test -n \"$base\" && git diff --quiet $base -- packages/server/src packages/server/test/intake/sources/fakes/sample.ts packages/server/test/intake/sources/fakes/pipedrive.ts || { echo 'only the kit may change in this step'; exit 1; }",
+          "cmd": "base=$(git log -1 -E --format=%H --grep='^TIMPV1: plan holds S06b') && test -n \"$base\" && git diff --quiet $base -- packages/server/src packages/server/test/intake/sources/fakes/sample.ts packages/server/test/intake/sources/fakes/pipedrive.ts || { echo 'only the kit may change in this step'; exit 1; }",
           "timeout_s": 60
         },
         {
