@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
 import { writeCursor } from '../src/cursor.ts';
-import type { WireContext, WireRequest, WireResponse } from '../src/wire.ts';
+import type { WireContext, WireLeadHook, WireRequest, WireResponse } from '../src/wire.ts';
 import { jsonBody, readQuery, unknownNames } from './fields.ts';
 
 export const CONTEXT: WireContext = {
@@ -125,10 +125,39 @@ export function fixtureFolders(): string[] {
     .sort();
 }
 
+/**
+ * The requests and answers of one operation. A notification is neither, so `leadHook` has none here:
+ * see `leadHookFixtures`.
+ */
 export function fixturesOf(operation: string, kind?: Fixture['kind']): Fixture[] {
+  if (operation === 'leadHook') return [];
   return rawFixturesOf(operation)
     .map(({ file, raw }) => readFixture(file, raw))
     .filter((fixture) => kind === undefined || fixture.kind === kind);
+}
+
+/** A notification of Google, and what `verify` and `read` of the `leadHook` have to say to it. */
+export interface LeadHookFixture {
+  /** `leadHook/<answer|error>[-<case>].json` */
+  file: string;
+  note: string;
+  /** The bytes as Google sent them. */
+  body: Uint8Array;
+  /** The key we hold for the form: the `secret` of `verify`. */
+  key: string;
+  verify: boolean;
+  leads: ReturnType<WireLeadHook['read']>;
+}
+
+/** The notifications. `leadHook/build.json` is none: it holds the `webhook` that sets the key. */
+export function leadHookFixtures(): LeadHookFixture[] {
+  return rawFixturesOf('leadHook')
+    .filter(({ file }) => !file.startsWith('leadHook/build'))
+    .map(({ file, raw }) => ({
+      ...(raw as unknown as Omit<LeadHookFixture, 'file' | 'body'>),
+      file,
+      body: new TextEncoder().encode(raw.body as string),
+    }));
 }
 
 const encoded = (body: unknown): Uint8Array => {
@@ -230,11 +259,14 @@ export function expectRequest(request: WireRequest, f: Fixture): void {
 const DEFINITIONS = ['googleads.googleapis.com', 'datamanager.googleapis.com'];
 /** These answer every request with a refusal, so their `answer` holds an error too. */
 const REFUSING = ['setAccountCap', 'manager.closeAccount'];
-const HEAD = ['page', 'read', 'confirmed', 'note', 'context', 'input'];
+const SOURCE = ['page', 'read', 'confirmed', 'note'];
+const HEAD = [...SOURCE, 'context', 'input'];
 const ANSWER = ['status', 'headers', 'body', 'answer'];
 const REQUEST = ['method', 'url', 'headers', 'body'];
 const LIMITS = ['maxRequestBytes', 'maxResponseBytes'];
 const ERROR = ['class', 'code', 'field', 'message', 'outcome', 'retryAfterMs'];
+const HOOK = ['body', 'key', 'verify', 'leads'];
+const ROUTE = ['routeKind', 'routeId', 'leadIds'];
 
 function isGooglePage(page: unknown): boolean {
   if (typeof page !== 'string' || !URL.canParse(page)) return false;
@@ -250,6 +282,17 @@ function isDay(day: unknown): boolean {
   const time = Date.parse(`${day}T00:00:00Z`);
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
 }
+
+/** The `webhook` of a lead form in the request that would set it. */
+const webhookRequest = (webhook: unknown): WireRequest => ({
+  method: 'POST',
+  url: 'https://googleads.googleapis.com/v26/customers/1234567890/assets:mutate',
+  headers: {},
+  secrets: [],
+  body: JSON.stringify({
+    operations: [{ create: { leadFormAsset: { deliveryMethods: [{ webhook }] } } }],
+  }),
+});
 
 /** What is wrong with the members: one is missing, not known, or of the wrong form. */
 function formProblems(file: string, raw: Json): string[] {
@@ -274,8 +317,35 @@ function formProblems(file: string, raw: Json): string[] {
   check(isDay(raw.read), 'read is not a day');
   check(typeof raw.confirmed === 'boolean', 'confirmed is not true or false');
   check(typeof raw.note === 'string' && raw.note.trim() !== '', 'note is empty');
-  // Its files hold a notification and what `verify` and `read` say to it.
-  if (operation === 'leadHook') return problems;
+  if (operation === 'leadHook') {
+    if (kind === 'build') {
+      members(raw, [...SOURCE, 'webhook'], [], 'the fixture');
+      members(raw.webhook, ['advertiserWebhookUrl', 'googleSecret'], [], 'webhook');
+      for (const unknown of unknownNames(webhookRequest(raw.webhook))) {
+        problems.push(`Google does not know ${unknown}`);
+      }
+      return problems;
+    }
+    // A notification and what `verify` and `read` say to it.
+    members(raw, [...SOURCE, ...HOOK], [], 'the fixture');
+    check(typeof raw.body === 'string', 'body is not the raw text');
+    check(typeof raw.key === 'string', 'key is not a text');
+    check(typeof raw.verify === 'boolean', 'verify is not true or false');
+    check(raw.leads === null || Array.isArray(raw.leads), 'leads is not a list or null');
+    for (const route of Array.isArray(raw.leads) ? raw.leads : []) {
+      members(route, ROUTE, [], 'a route');
+      if (!isObject(route)) continue;
+      check(route.routeKind === 'form', 'routeKind is not form');
+      check(
+        typeof route.routeId === 'string' && /^\d+$/.test(route.routeId),
+        'routeId is not a number as text',
+      );
+      const { leadIds } = route;
+      const texts = Array.isArray(leadIds) && leadIds.every((id) => typeof id === 'string');
+      check(texts && leadIds.length > 0, 'leadIds are not texts');
+    }
+    return problems;
+  }
 
   members(raw, [...HEAD, ...(kind === 'build' ? ['request'] : ANSWER)], [], 'the fixture');
   members(raw.context, [], Object.keys(CONTEXT), 'context');
