@@ -23,7 +23,8 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
      hand-built ids (one `- TINB4S07a:` line in `docs/DECISIONS.md`).
   4. `store.update(type, leadId, { expectedVersion: pending_base_version, values: pending_values,
      commandId })`. On `ConflictError`: if the command already landed (the store answers a repeated
-     `commandId` as records.md §6.14 says; read it) only step 5 runs; else the pending write is
+     `commandId` as records.md §6.14 says; `commandIdOf` of `@erp/records` tells which save wrote a
+     version) only step 5 runs; else the pending write is
      dropped (row cleared in one change) and steps 1-4 run again on a fresh read of the lead and its
      history, at most 3 times; then the row keeps `error_code = 'conflict'` and the same change
      queues `job.inbox.leads.assess { leadId }` with `runAt` 60 s later. (The store's merge rule, records.md §6.9, already lets the write pass over a
@@ -42,9 +43,10 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.68, KINB11; `docs/design/part-36.md` D3, D15, 13 L7
 - `packages/server/src/inbox/leads/{binding,contract,merge}.ts`, `leads/assess/{assess,merge}.ts`
-- `packages/server/src/inbox/records.ts`, `inbox/sweep.ts`; `packages/records/src/contract.ts` lines 450-590 (`UpdateInput`, `history`, `ConflictError`); `docs/contracts/records.md` §6.9, §6.14
+- `packages/server/src/inbox/records.ts`, `inbox/sweep.ts`; `packages/records/src/contract.ts` lines 450-515, 560-660 (`UpdateInput`, `history`, `ConflictError`); `docs/contracts/records.md` §6.9, §6.14
 - Source: `packages/leads/src/store/lead-store.ts`, `store.db.test.ts`
 
 ## Owns
@@ -77,13 +79,14 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
 
 ## Done when
 
-- `pnpm verify` exits 0; in it `write.test.ts` runs its short form (10 assessments) and passes:
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line); in it `write.test.ts` runs its
+  short form (10 assessments) and passes:
   a member's value and a member's clearing are kept; a member's status is kept; won, lost and
   merged leads are untouched; a crash between the record write and step 5, then a run, writes the
   record once (one history entry) and confirms the row; a member edit between that crash and the
   retry is kept (the retry's `expectedVersion` fails, the write is recomputed); an ingest updating
   `last_message_*` between steps 1 and 4 does not lose the assessment; the sweeper queues a stale write
-- the new test file takes at most 20 s inside verify (the step's last check)
+- the new test file takes at most 20 s inside verify
 - `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts` passes (KINB11; run it in
   the background, about 2 to 5 minutes; the gate runs it too) with this fixed fixture: 100
   assessments of 20 leads, each preceded by a member edit of a random mapped field (set or clear);
@@ -104,6 +107,6 @@ member's edit. Do not read `autobuild/reports/TINB4S07a.md` before you have form
 
 ## For the orchestrator
 
-After this review, add to `autobuild/FABLE_OWED.md`: `| TINB4 | TINB4S07a | independent review of
+After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S07a | independent review of
 the lead writes (system store writes, member edits) done on Opus at high; Fable second look owed |
 git log --oneline --grep '^TINB4S07a' |`.

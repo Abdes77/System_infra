@@ -60,6 +60,7 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.66, KINB14; `docs/design/part-36.md` D3, 13 L5, L7
 - `packages/server/src/inbox/{records,leads,sweep,jobs,ingest}.ts` (ingest: lines 360-600)
 - `packages/server/src/inbox/leads/{match,binding}.ts`, `inbox/leads-resolve.ts` (`leadLockKeys`)
@@ -90,8 +91,9 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
 
 ## Done when
 
-- `pnpm verify` exits 0; in it `merge.test.ts` runs its short form (20 people) and TINB's tests
-  named above still pass; the new file takes at most 20 s (the step's last check)
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line); in it
+  `merge.test.ts` runs its short form (20 people) and TINB's tests named above still pass; the new
+  file takes at most 20 s
 - `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts` passes (KINB14; run it in
   the background, about 3 to 8 minutes; the gate runs it too) with this fixed fixture: 200 people
   in 2 tenants, each split over 2 to 4 leads by the test channel; every group whose leads share a
@@ -120,6 +122,6 @@ have formed your own findings.
 
 ## For the orchestrator
 
-After this review, add to `autobuild/FABLE_OWED.md`: `| TINB4 | TINB4S04 | independent review of
+After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S04 | independent review of
 mergeLeads and the job inbox.leads.merge (system store writes, tenant isolation) done on Opus at
 high; Fable second look owed | git log --oneline --grep '^TINB4S04' |`.

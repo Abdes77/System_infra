@@ -11,8 +11,9 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
     conversations, read with `leadTimeline` (`inbox/leads.ts`) through `inboxRecords` in pages of
     `TIMELINE_LIMIT_MAX`, as TINB3's `TurnHistoryItem`s marked with their platform. Message bodies
     and platforms only: no field of the lead record (hidden or not) goes to the model.
-  - `extractLeadFacts({ tenantId, history, settings, signal })`: one `inboxModelTurn` (task
-    `inbox.leads`) with the history rendered as data by TINB3's `inbox/ai/prompt/conversation.ts`
+  - `extractLeadFacts({ tenantId, history, settings, signal, route })`: one `inboxModelTurn` (task
+    `inbox.leads`, on the tenant's `route`, which the caller read from the runtime row: TINB4S07b)
+    with the history rendered as data by TINB3's `inbox/ai/prompt/conversation.ts`
     (customer text quoted and marked, never in the system text), English instructions in the
     system text, a `PROMPT_VERSION` id, and one forced tool `record_lead_facts` (AI SDK `tool()`,
     zod input: at most 32 facts `{ key` of `LEAD_FACT_KEYS`, `value`, `confidence`, `quote }`,
@@ -21,22 +22,32 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
     minimum word count, default unchanged, so a one-word email or phone quote can pass; a case in
     its own test), else the fact is dropped; email and phone with `normalizeEmailKey` /
     `normalizePhoneKey`; a budget with `moneyAmounts` of `@erp/knowledge` on its quote, converted
-    once to integer minor units with `currencyDigits` of `@erp/money` in the currency TINB4S05
-    names (no float stored or compared); facts combined with `mergeFields`. Answers `{ facts,
-    keys, tokens, modelId, promptVersion }`, `keys` the email and phone facts as `LeadKey`s. Never
+    once to integer minor units in the currency TINB4S05 names: `toMinor` of `@erp/formula/eval` with
+    `currencyDigits` of `@erp/money` (no own `10 **` rounding; no float stored or compared); facts
+    combined with `mergeFields`. Answers `{ facts, keys, tokens, modelId, promptVersion }`, `keys` the email and phone facts as `LeadKey`s. Never
     inside a transaction; `InboxAiLimitError` passes up.
 - The forced tool through main's seam, no new client, no loop: `InboxModelTurnInput`
-  (`inbox/ai/model.ts`) gains optional `toolChoice: { tool }` and `maxSteps`; `runModelSteps`
-  (`adapters/model.ts`) gains optional `toolChoice: { tool }` (as `askModel` takes it). With
-  `toolChoice` the turn is one step (`maxSteps: 1`), that step carries `{ type: 'tool', toolName }`,
-  and the last-step override (`toolChoice: 'none'` and `LAST_STEP_NOTE`) is skipped. Without it
-  nothing changes. The daily limit and usage counting of `inboxModelTurn` apply unchanged.
+  (`inbox/ai/model.ts`) gains optional `toolChoice: { tool }`, `maxSteps` and `maxOutputTokens`;
+  `runModelSteps` (`adapters/model.ts`) gains optional `toolChoice: { tool }` (as `askModel` takes
+  it). With `toolChoice` the turn is one step (`maxSteps: 1`), that step carries `{ type: 'tool',
+  toolName }`, and the last-step override of `prepareStep` in `stepsRun` (`toolChoice: 'none'` with
+  `LAST_STEP_NOTE` or the caller's `lastStepNote`) is skipped. The extraction passes
+  `maxOutputTokens: 4096`: a run without a task is cut at 1,024 tokens, too few for 32 facts with
+  their quotes. Without the new options nothing changes, for the inbox's replies, for builder help
+  (T13E, `packages/server/src/ai/builder-help.ts`, which now shares `runModelSteps` with a `task`,
+  `stopWhen` and a refusal fallback) and on the eu route. The daily limit and usage counting of
+  `inboxModelTurn` apply unchanged.
+- `inbox.leads` stays a task of the inbox only (`INBOX_AI_TASKS`), not of `AI_TASKS`
+  (`packages/server/src/ai/tasks.ts`, T13C), exactly as `inbox.reply` on main: the run uses the
+  default model as every other. One `- TINB4S06:` line in `docs/DECISIONS.md` and one `FINDINGS:`
+  line say that both inbox tasks still wait for a row there and live evaluation cases.
 - TINB3's tool hook: `updateLeadFieldsTool(noted)` in `fields.ts`, an AI SDK tool
   `update_lead_fields` (input: the fact keys the customer just gave, at most 7; `execute` only sets
   `noted.value = true` and answers a short status). `inbox/ai/reply/generate.ts` passes it as the
-  `extra` of `turnTools(actions, extra)` only when the tenant has `inbox.ai.leads` (runtime of
-  `inboxModelHooks.runtime`) and a stored lead binding; `TurnDecision` gains `leadFactsNoted:
-  boolean`. The system prompt does not change (TINB3's prompt tests forbid naming the tool there).
+  `extra` of `turnTools(actions, extra)` only when the tenant has `inbox.ai.leads` and a stored lead
+  binding. The features come from the runtime row the reply job already read (`activeRuntime` in
+  `inbox/ai/reply/job.ts`, which passes `route` to `decideTurn` the same way), not from a second,
+  cached read; `TurnDecision` gains `leadFactsNoted: boolean`. The system prompt does not change (TINB3's prompt tests forbid naming the tool there).
 - Tests (the AI SDK's `MockLanguageModelV4` through `modelHooks.languageModel`, with the helpers
   `say` and `callTools` of `packages/server/test/inbox/ai/conversations.ts` and the business of
   `test/inbox/ai/fixtures.ts`, reused, not ported again):
@@ -46,7 +57,8 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
     fact; a one-word email quote passes; a budget "$4,999.99" is 499999 minor units, a budget in
     another currency dropped; 250 messages give the last 200 marked with platforms; a lead with a
     hidden field holding a marker and filled fields: no lead field value reaches the mock model;
-    one `ai_requests`; past the limit no call; with the feature off or no binding no extra tool.
+    one `ai_requests`; past the limit no call; an `ai.route_eu` tenant's turn asks for the eu route;
+    with the feature off or no binding no extra tool.
   - `packages/server/test/inbox/leads/kpi.test.ts` (KINB10) over `labelled.ts`: the source's
     labelled conversations: from `packages/ai/src/testing/scripts.ts` `ROOFING_SCRIPT`,
     `HVAC_SCRIPT`, `ELECTRICAL_SCRIPT` (`qualified`), `REMODELING_SCRIPT` (`meeting_booked`:
@@ -67,16 +79,17 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.67, KINB10; `docs/ARCHITECTURE.md` "AI replies and takeover in the inbox (track TINB3)"
-- `packages/server/src/inbox/ai/model.ts`; `packages/server/src/adapters/model.ts` lines 56-80, 330-460
-- `inbox/ai/reply/generate.ts` (lines 80-160, 175-200, 260-300), `ai/tools/definitions.ts` 100-160, `ai/prompt/conversation.ts`
+- `packages/server/src/inbox/ai/model.ts`; `packages/server/src/adapters/model.ts` lines 97-125, 818-902, 1140-1267; `packages/server/test/ai/model-steps.test.ts` (test names)
+- `inbox/ai/reply/generate.ts` (lines 60-110, 185-240, 252-300), `inbox/ai/reply/job.ts` lines 95-205, `ai/tools/definitions.ts` 120-180, `ai/prompt/conversation.ts`
 - `packages/knowledge/src/extract.ts` lines 20-75 and 150-200; `packages/server/test/inbox/ai/{conversations,fixtures}.ts`
 - Source: `packages/ai/src/lead-fields.ts`, `lead-fields.test.ts`, `testing/scripts.ts`; the two files named for KINB10
 
 ## Owns
 
 - `packages/server/src/inbox/leads/fields.ts` (new); `packages/server/test/inbox/leads/lead-fields.test.ts`, `kpi.test.ts`, `labelled.ts` (new)
-- The optional options of `inbox/ai/model.ts` and `adapters/model.ts`; the `extra` and flag of `inbox/ai/reply/generate.ts`; the option of `quoteIsOnPage` and its test in `packages/knowledge`
+- The optional options of `inbox/ai/model.ts` and `adapters/model.ts`; the `extra` and flag of `inbox/ai/reply/generate.ts` and the features passed to it in `reply/job.ts`; the option of `quoteIsOnPage` and its test in `packages/knowledge`
 - `THIRD_PARTY.md` (rows), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
@@ -90,8 +103,10 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
   `runModelSteps`. Source, read-only: `/tmp/claude-0/s/147739543740/scratchpad/cs-src` at commit
   `5e75fe36b576617e6b0c1c77781239d5c18196c1` (or `gh api 'repos/Abdes77/customer-support/contents/<path>?ref=<commit>' --jq .content | base64 -d`).
   Ported files and tests: `THIRD_PARTY.md` rows (URL, branch `claude/autobuild`, path, commit,
-  "owner's own code", changes). Rename `contact`. `@erp/ai-evals` was checked: no labelled lead
-  conversation, a model judge; KINB10 stays a vitest, no second evaluation harness.
+  "owner's own code", changes). Rename `contact`. Both evaluation tools of main were checked:
+  `@erp/ai-evals` has no labelled lead conversation and uses a model judge; `packages/server/test/ai-eval`
+  (T13C, `pnpm ai:eval`, `pnpm kpi:ai`) has cases only for the tasks of `AI_TASKS`. KINB10 stays a
+  vitest, no second evaluation harness.
 - Lines at the end of `docs/DECISIONS.md`, each `- TINB4 (18 December 2026), TINB4S06: reuse
   existing … instead of port …`: `inboxModelTurn and runModelSteps (AI SDK)` instead of the source's
   model client and engine loop; `leadTimeline and prompt/conversation.ts` instead of its history
@@ -103,11 +118,13 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
 
 ## Done when
 
-- `pnpm verify` exits 0; in it `lead-fields.test.ts` passes with the cases above, `kpi.test.ts`
-  runs its short form, and TINB3's AI tests, the adapter's and `@erp/knowledge`'s still pass
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line); in it `lead-fields.test.ts`
+  passes with the cases above, `kpi.test.ts` runs its short form, and TINB3's AI tests (with
+  `inbox/ai/route.test.ts`), the adapter's, builder help's and `@erp/knowledge`'s still pass
 - `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts` passes (about 1 minute; the gate runs it too): n ≥ 20 (or every
   labelled case the sources hold, named in the report) and agreement at least 95 % (KINB10)
-- the new test files take at most 20 s together inside verify (the step's last check)
+- `pnpm kpi:ai --gate` still passes (the adapter it measures is changed here)
+- the new test files take at most 20 s together inside verify
 - `grep -rnE "generateText\(|streamText\(|from '@anthropic-ai" packages/server/src/inbox` prints nothing
 - `pnpm check:no-crm-code` passes
 
@@ -126,6 +143,6 @@ before you have formed your own findings.
 
 ## For the orchestrator
 
-After this review, add to `autobuild/FABLE_OWED.md`: `| TINB4 | TINB4S06 | independent review of
+After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S06 | independent review of
 the lead fact extraction (model input, prompt, forced tool) done on Opus at high; Fable second look
 owed | git log --oneline --grep '^TINB4S06' |`.

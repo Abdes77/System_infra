@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmeQWy74ZJ2Swpfb34",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmeQWy74ZJ2Swpfb34",
   "requirements": {
     "QINB.60": "lead.json gains address, service, urgency, budget, score, qualified, status (required, default new, indexed), reasons, missing, assessed_at (indexed), merged_into (ids 0190f200-0000-7000-8000-000000036309 to ...036319); an upgrade from TINB's version adds them without conflict",
     "QINB.61": "templates/crm/inbox/lead-map.json { fields, statusField, qualifiedValue, notAFitValue, mergedValue } read only as the input of inbox.settings.bindLeads, never imported (no-crm-code)",
@@ -113,7 +113,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Additive migrations, eleven template fields and a data file against a column-by-column brief, proven by migrations run twice, the client-role contract, K1, K4 and the table tests in verify; opus at medium because the brief fixes every shape; an independent opus review at high because it adds tenant tables (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "Additive migrations, eleven template fields and a data file against a column-by-column brief, proven by migrations run twice, the client-role contract, K1, K4 and the table tests; opus at medium because the brief fixes every shape; an independent opus review at high because it adds tenant tables (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [],
       "covers": [
         "QINB.60",
@@ -121,6 +121,15 @@
         "QINB.63"
       ],
       "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S01 '(packages/db/test/inbox-leads-tables\\.test\\.ts|packages/config/test/templates/crm-leads-upgrade\\.test\\.ts)$' 2",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-tables.test.ts packages/db/test/inbox-ai-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract/rls-catalog.test.ts packages/config/test/templates packages/config/test/integration/crm-roles.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server-admin/test/crm-upgrade.test.ts tools/seed/crm-seed.test.ts packages/permissions/test/matrix/part-36.test.ts packages/server/test/inbox",
+          "timeout_s": 1800
+        },
         "pnpm db:migrate && pnpm db:migrate",
         "pnpm db:migrate --target test && pnpm db:migrate --target test",
         "pnpm check:migrations",
@@ -134,12 +143,25 @@
           "cmd": "K4_STEP=TINB4S01 pnpm kpi:k4 --gate",
           "timeout_s": 1800
         },
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'packages/db/test/inbox-leads-tables\\.test\\.ts|packages/config/test/templates/crm-leads-upgrade\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S01.md || { echo 'autobuild/reports/TINB4S01.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -172,7 +194,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Extends the shared binding by keys and TINB3's settings pattern with a fixed key table and a zod port of two source registry files, proven by its tests in verify; opus at medium because the brief fixes keys, types and bounds; an opus review at medium checks no duplicate of by-keys.ts or the AI settings parts.",
+      "why": "Extends the shared binding by keys and TINB3's settings pattern with a fixed key table and a zod port of two source registry files, proven by its tests; opus at medium because the brief fixes keys, types and bounds; an opus review at medium checks no duplicate of by-keys.ts or the AI settings parts, nor a second US state list.",
       "depends_on": [
         "TINB4S01"
       ],
@@ -181,13 +203,35 @@
         "QINB.64"
       ],
       "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/binding.test.ts packages/server/test/inbox/leads/settings.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S02 '(packages/server/test/inbox/leads/binding\\.test\\.ts|packages/server/test/inbox/leads/settings\\.test\\.ts)$' 2",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox/binding.test.ts packages/server/test/inbox/ai/settings.test.ts packages/server/test/binding packages/server/test/schedule/binding.test.ts packages/api-contract/test/contract.test.ts packages/server-admin/test/plans/plans.test.ts tools/seed/platform.test.ts",
+          "timeout_s": 1800
+        },
         "pnpm check:no-crm-code",
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/(binding|settings)\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S02.md || { echo 'autobuild/reports/TINB4S02.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "medium"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -224,7 +268,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Changes resolveLead and every reader of the identity keys inside the ingest's transaction, where a wrong key filter would join two people; opus at high, proven by the match test and TINB's unchanged resolve, ingest and lead tests in verify; an independent opus review at high because it decides which identities join a lead (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "Changes resolveLead and every reader of the identity keys inside the ingest's transaction, where a wrong key filter would join two people; opus at high, proven by the match test and TINB's unchanged resolve, ingest and lead tests; an independent opus review at high because it decides which identities join a lead (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
         "TINB4S01"
       ],
@@ -232,13 +276,35 @@
         "QINB.65"
       ],
       "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/match.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S03 '(packages/server/test/inbox/leads/match\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox packages/server/test/isolation/inbox.test.ts",
+          "timeout_s": 1800
+        },
         "pnpm check:no-crm-code",
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/match\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S03.md || { echo 'autobuild/reports/TINB4S03.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -279,7 +345,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A resumable multi-transaction state machine over system-store writes with commandIds, a crash at every step and an ingest racing it; opus at high, proven by the KINB14 full form, the isolation case and K1; an independent opus review at high because it writes records as the system (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "A resumable multi-transaction state machine over system-store writes with commandIds, a crash at every step and an ingest racing it; opus at high, proven by the KINB14 full form, the isolation case and K1; an independent opus review at high because it writes records as the system (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
         "TINB4S02",
         "TINB4S03"
@@ -289,6 +355,15 @@
       ],
       "checks": [
         {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/merge.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S04 '(packages/server/test/inbox/leads/merge\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/jobs/registry.test.ts",
+          "timeout_s": 1800
+        },
+        {
           "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts",
           "timeout_s": 1800
         },
@@ -296,12 +371,25 @@
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/merge\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S04.md || { echo 'autobuild/reports/TINB4S04.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -346,7 +434,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A port of pure code whose own leads and rules tests judge it in verify, with the settings mapping and reuse points fixed by the brief; opus at medium; an opus review at medium checks the cuts and that nothing duplicates main's text, money and ZIP helpers.",
+      "why": "A port of pure code whose own leads and rules tests judge it, with the settings mapping and reuse points fixed by the brief; opus at medium; an opus review at medium checks the cuts and that nothing duplicates main's text, money, ZIP and state helpers.",
       "depends_on": [
         "TINB4S01",
         "TINB4S02"
@@ -355,13 +443,35 @@
         "QINB.67"
       ],
       "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/leads.test.ts packages/server/test/inbox/leads/rules.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S05 '(packages/server/test/inbox/leads/leads\\.test\\.ts|packages/server/test/inbox/leads/rules\\.test\\.ts)$' 2",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox/leads/binding.test.ts packages/server/test/inbox/leads/settings.test.ts packages/server/test/inbox/ai/prompt packages/scheduling",
+          "timeout_s": 1800
+        },
         "pnpm check:no-crm-code",
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/(leads|rules)\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S05.md || { echo 'autobuild/reports/TINB4S05.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "medium"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -398,7 +508,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The extraction prompt, the forced tool through main's AI SDK seam and the quote rule decide what reaches the rules; opus at high; KINB10 with a scripted model proves the plumbing and the rules on labelled facts, not the prompt, so an independent opus review at high judges the prompt's quality and that only message text reaches the model (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "The extraction prompt, the forced tool through main's AI SDK seam and the quote rule decide what reaches the rules; opus at high; KINB10 with a scripted model proves the plumbing and the rules on labelled facts, not the prompt, so an independent opus review at high judges the prompt's quality and that only message text reaches the model (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
         "TINB4S05"
       ],
@@ -406,18 +516,44 @@
         "QINB.67"
       ],
       "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/lead-fields.test.ts packages/server/test/inbox/leads/kpi.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S06 '(packages/server/test/inbox/leads/lead-fields\\.test\\.ts|packages/server/test/inbox/leads/kpi\\.test\\.ts)$' 2",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox/leads packages/server/test/inbox/ai packages/server/test/ai packages/server/test/knowledge packages/server/test/workflows/ai-step.test.ts packages/server/test/workflows/ai-step-call.test.ts packages/knowledge",
+          "timeout_s": 1800
+        },
         "pnpm check:no-crm-code",
         "test -z \"$(grep -rnE \"generateText\\(|streamText\\(|from '@anthropic-ai\" packages/server/src/inbox)\"",
         {
           "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts",
           "timeout_s": 1200
         },
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/(lead-fields|kpi)\\.test\\.ts'"
+        {
+          "cmd": "pnpm kpi:ai --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S06.md || { echo 'autobuild/reports/TINB4S06.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -458,7 +594,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Ids-first writes through the system store with an expected version, member edits read from record history, won/lost/merged holds and a crash repair; opus at high, proven by the KINB11 full form; an independent opus review at high because it writes records as the system (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "Ids-first writes through the system store with an expected version, member edits read from record history, won/lost/merged holds and a crash repair; opus at high, proven by the KINB11 full form; an independent opus review at high because it writes records as the system (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
         "TINB4S02",
         "TINB4S04",
@@ -468,17 +604,39 @@
         "QINB.68"
       ],
       "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/write.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S07a '(packages/server/test/inbox/leads/write\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox/leads packages/server/test/inbox/sweep.test.ts packages/server/test/inbox/ingest.test.ts packages/server/test/inbox/ai packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1800
+        },
         "pnpm check:no-crm-code",
         {
           "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts",
           "timeout_s": 1800
         },
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/write\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S07a.md || { echo 'autobuild/reports/TINB4S07a.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -526,7 +684,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A job wiring the extraction, rules and writes under the fold, the model-ready gate and the daily limit, plus hooks in TINB3's reply commit and the merge; opus at high, proven by the job test in verify and K1; an independent opus review at high because it sends tenant data to a model and writes as the system (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "A job wiring the extraction, rules and writes under the fold, the model-ready gate and the daily limit, plus hooks in TINB3's reply commit and the merge; opus at high, proven by the job test and K1; an independent opus review at high because it sends tenant data to a model and writes as the system (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
         "TINB4S07a"
       ],
@@ -534,17 +692,39 @@
         "QINB.68"
       ],
       "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/inbox/leads/job.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S07b '(packages/server/test/inbox/leads/job\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox packages/server/test/procedures/inbox-ai.test.ts packages/server/test/jobs/registry.test.ts",
+          "timeout_s": 1800
+        },
         "pnpm check:no-crm-code",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/job\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S07b.md || { echo 'autobuild/reports/TINB4S07b.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -593,7 +773,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Nine procedures whose rights come from the caller's own store before any system-store write; opus at high, proven by the procedure, isolation and stage-matrix tests in verify and K1; an independent opus review at high because it changes permissions (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "Nine procedures whose rights come from the caller's own store before any system-store write; opus at high, proven by the procedure, isolation and stage-matrix tests and K1; an independent opus review at high because it changes permissions (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
         "TINB4S07b"
       ],
@@ -602,15 +782,37 @@
       ],
       "checks": [
         {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tinb4-own.json && pnpm test packages/server/test/procedures/inbox-leads.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tinb4-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tinb4-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' new test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S08 '(packages/server/test/procedures/inbox-leads\\.test\\.ts)$' 1",
+        {
+          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts",
+          "timeout_s": 1800
+        },
+        {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/procedures/inbox-leads\\.test\\.ts'"
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S08.md || { echo 'autobuild/reports/TINB4S08.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -653,7 +855,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Writing attacks against the track's code and repairing what they find is judgment; opus at high; its review is the independent whole-track review docs/REQUIREMENTS.md section 12 requires, focused on the seams and on what had no independent review, opus at high instead of Fable (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "why": "Writing attacks against the track's code and repairing what they find is judgment; opus at high; its review is the independent whole-track review docs/REQUIREMENTS.md section 12 requires, focused on the seams and on what had no independent review, opus at high instead of Fable (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
       "depends_on": [
         "TINB4S08"
       ],
@@ -661,6 +863,10 @@
         "QINB.70"
       ],
       "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/ai packages/permissions/test/matrix/part-36.test.ts packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts",
+          "timeout_s": 1800
+        },
         "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 9",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -672,12 +878,26 @@
         },
         "node tools/checks/findings.mjs --closed TINB4S09",
         "node tools/checks/findings.mjs --schema",
-        "node tools/checks/findings.mjs --report"
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S09.md || { echo 'autobuild/reports/TINB4S09.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -724,7 +944,7 @@
       "kind": "accept",
       "model": "opus",
       "effort": "medium",
-      "why": "Running and recording; opus at medium to diagnose a red suite; no review (as TINB3S11), because every reading is a command the gate repeats, and isolation, merge and write code is protected here so a real defect becomes an open finding; verify runs inside the accept run, so the gate does not run it twice.",
+      "why": "Running and recording; opus at medium to diagnose a red suite; no review (as TINB3S11), because every reading is a command the gate repeats, and isolation, merge and write code is protected here so a real defect becomes an open finding; the full pnpm verify is its own check here, outside the accept run whose verify suite stops at 1,000 s (as T13F).",
       "depends_on": [
         "TINB4S09"
       ],
@@ -743,7 +963,11 @@
       ],
       "checks": [
         {
-          "cmd": "K4_STEP=TINB4S10 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify exit $R in $(( $(date +%s) - S )) s\"; exit $R",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "K4_STEP=TINB4S10 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai --strict",
           "timeout_s": 7200
         },
         {
@@ -757,7 +981,8 @@
         "test -z \"$(git diff --stat origin/main -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
-        "for i in 01 03 04 06 07a 07b 08 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done"
+        "for i in 01 03 04 06 07a 07b 08 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S10.md || { echo 'autobuild/reports/TINB4S10.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": null,
       "skip_verify": true,
@@ -793,11 +1018,12 @@
         "packages/server/src/procedures/inbox.ts",
         "packages/server/src/adapters/model.ts",
         "packages/db/migrations",
-        "autobuild/FABLE_OWED.md",
+        "autobuild/FABLE_OWED.TINB4.md",
         "packages/server/test/inbox/leads/kpi.test.ts",
         "packages/server/test/inbox/leads/labelled.ts",
         "packages/server/test/inbox/leads/write.test.ts",
-        "packages/server/test/inbox/leads/merge.test.ts"
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "autobuild/FABLE_OWED.md"
       ]
     },
     {
@@ -815,20 +1041,38 @@
         "QINB.71"
       ],
       "checks": [
+        {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts tools/checks/test",
+          "timeout_s": 900
+        },
         "grep -q '^## Bind the assessment map' docs/HOWTO.md && grep -q '^## Final build, track TINB4' docs/BUILD_REPORT.md && grep -q '^## Inbox leads: an interrupted merge' docs/RUNBOOK.md",
         "grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md && grep -q 'inbox.leads.suggestions.list' autobuild/UI_DEFERRED.md && grep -q 'inbox.settings.bindLeads' autobuild/UI_DEFERRED.md",
         "n=0; for f in $(grep -rlE 'Abdes77/customer-support|owner.s (own )?repository' packages/server/src/inbox/leads packages/server/test/inbox/leads); do n=$((n+1)); grep -qF \"$f\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f\"; exit 1; }; done; test $n -ge 10 || { echo \"only $n ported files found\"; exit 1; }",
-        "test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 15",
+        "test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 18",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
         "node tools/checks/findings.mjs --report",
         "pnpm check:licences",
-        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TINB4S11.md || { echo 'autobuild/reports/TINB4S11.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
         "effort": "medium"
       },
+      "skip_verify": true,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",

@@ -16,9 +16,13 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   - the fold: the event sets `requested_at` (and `not_a_fit_code` when given); a run within 60 s
     of `last_run_at` answers `{ again: { afterSeconds } }`; a run whose request is older than the
     last run ends (folded); a run sets `last_run_at` before it reads the history;
-  - no model ready (`stepsModelReady()` of `adapters/model.ts` false: no key and no test model) or
-    no stored lead binding: the run ends with no model call, no write and no turn row;
-  - the run: `leadHistory` and `extractLeadFacts` (TINB4S06, no transaction open); `assessLead`
+  - the tenant's runtime row is read once, now (not from the 30 s cache), as the reply job does:
+    export `activeRuntime` of `inbox/ai/reply/job.ts` and use it. No row or not `active`: the run
+    ends. `route = routeOf(runtime.features)` (`packages/server/src/ai/route.ts`);
+  - no model ready on that route (`stepsModelReady(route)` of `adapters/model.ts` false: no key and
+    no test model, or an `ai.route_eu` tenant without the eu settings) or no stored lead binding:
+    the run ends with no model call, no write and no turn row;
+  - the run: `leadHistory` and `extractLeadFacts` (TINB4S06, on that same `route`, no transaction open); `assessLead`
     with `readLeadSettings` and the row's `not_a_fit_code`; `recordConversationKeys` (TINB4S03)
     for the email and phone facts, under the identity of the lead's latest inbound conversation;
     `writeAssessment` (TINB4S07a); one `tenant.inbox_ai_turns` row (task `inbox.leads`; outcome
@@ -27,7 +31,10 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   - the daily AI limit: assessments share the `ai_requests` counter of `ai.ask` and the AI replies
     (`inboxModelTurn`; TINB3 built it for both tasks, `docs/ARCHITECTURE.md` "What TINB4 relies
     on"); past it the turn is `limit`, `error_code = 'ai_limit'`, nothing written. One `-
-    TINB4S07b:` line in `docs/DECISIONS.md` records "shared, no headroom of its own".
+    TINB4S07b:` line in `docs/DECISIONS.md` records "shared, no headroom of its own". The month's
+    quota `ai.tokens_month` (T06C) is not checked by any AI job on main (`inbox.reply`, the workflow
+    step `ai`: `autobuild/FINDINGS.md`, 22 December 2026); this job stays the same and one
+    `FINDINGS:` line names it with them;
 - The reply commit (`packages/server/src/inbox/ai/reply/commit.ts`): when `TurnDecision.leadFactsNoted`
   (TINB4S06) is set, or the turn's actions hold `mark_not_a_fit`, the reply's own change queues
   `job.inbox.leads.assess { leadId }` (with `notAFit: <category>` for the latter).
@@ -43,15 +50,16 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.68; `docs/design/part-36.md` D12, D15; `docs/HOWTO.md` "Add a job", "React to an event"
 - `packages/server/src/inbox/leads/{jobs,merge,match,fields,write,settings,binding}.ts`, `leads/assess/assess.ts`
-- `packages/server/src/inbox/ai/reply/{commit,job,generate}.ts` (the `again` pattern, the decision), `ai/contract.ts` (`mark_not_a_fit`), `adapters/model.ts` (`stepsModelReady`)
+- `packages/server/src/inbox/ai/reply/{commit,job,generate}.ts` (the `again` pattern, the decision), `ai/contract.ts` (`mark_not_a_fit`), `adapters/model.ts` (`stepsModelReady`, line 1087), `ai/route.ts`; `packages/server/test/inbox/ai/route.test.ts` from line 400 (the job on the eu route)
 - `packages/server/test/isolation-jobs/inbox.ts`; source: `handlers.ts`, `observer.ts`, `pipeline/src/composition/leads.db.test.ts`
 
 ## Owns
 
 - `packages/server/src/inbox/leads/job.ts` (new), `leads/jobs.ts` (registration), `leads/merge.ts` (the queue line)
-- `packages/server/src/inbox/ai/reply/commit.ts` (the queue lines); `packages/server/test/isolation-jobs/inbox.ts` (one entry)
+- `packages/server/src/inbox/ai/reply/commit.ts` (the queue lines), `reply/job.ts` (the word `export` on `activeRuntime`); `packages/server/test/isolation-jobs/inbox.ts` (one entry)
 - `packages/server/test/inbox/leads/job.test.ts` (new); `THIRD_PARTY.md`, `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
@@ -66,21 +74,24 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   `/tmp/claude-0/s/147739543740/scratchpad/cs-src` at commit
   `5e75fe36b576617e6b0c1c77781239d5c18196c1`. `THIRD_PARTY.md` rows for `job.ts` and the ported
   cases (URL, branch `claude/autobuild`, paths, commit, "owner's own code", changes). Rename `contact`.
-- Line at the end of `docs/DECISIONS.md`: `- TINB4 (18 December 2026), TINB4S07b: reuse existing
-  @erp/jobs, the commitChange outbox and the event inbox.message.stored instead of port of the
+- Lines at the end of `docs/DECISIONS.md`: `- TINB4 (22 December 2026), TINB4S07b: reuse existing
+  routeOf (ai/route.ts, T13C) and activeRuntime of the reply job instead of port of the source's
+  model choice per business: ...` and `- TINB4 (18 December 2026), TINB4S07b: reuse existing @erp/jobs, the commitChange outbox and the event inbox.message.stored instead of port of the
   source's leads-outbox cron, store/outbox.ts and TurnObserver (observer.ts): ...`. Rule 14 does
   not apply. The reviewer treats any duplicate of main's code as a MUST.
 
 ## Done when
 
-- `pnpm verify` exits 0; in it `job.test.ts` passes (mock model through `modelHooks.languageModel`):
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line); in it `job.test.ts` passes
+  (mock model through `modelHooks.languageModel`):
   the event path for an inbound message only; the 60-second fold (three messages, one model call);
-  feature off, no lead binding, or `stepsModelReady()` false: no model call, no write, no turn; the
-  limit: turn `limit`, nothing written; conversation keys stored and a `conversation_key`
+  feature off, a tenant not `active`, no lead binding, or `stepsModelReady(route)` false (also an
+  `ai.route_eu` tenant when only the default route is configured): no model call, no write, no turn;
+  the limit: turn `limit`, nothing written; conversation keys stored and a `conversation_key`
   suggestion written; the reply commit queues the job for `leadFactsNoted` and for `mark_not_a_fit`,
   and the latter ends with status `not_a_fit`; a merge queues one assessment of the kept lead; the
   turn row holds no text; the ported cases pass
-- the new test file takes at most 20 s inside verify (the step's last check)
+- the new test file takes at most 20 s inside verify
 - TINB3's reply tests and TINB4S04's merge test still pass in that run
 - `pnpm kpi:k1 --gate` passes with `tenant jobs covered n of n` (run it in the background)
 - `pnpm check:no-crm-code` passes
@@ -93,12 +104,12 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
 
 This sends tenant data to a model and writes records as the system. Check: the lead comes only from
 the run's tenant; no lead field or hidden field reaches the model; no model call inside a
-transaction or without a ready model; the fold cannot drop a message for good; the reply and merge
+transaction, without a ready model, or on another route than the tenant's; the fold cannot drop a message for good; the reply and merge
 hooks queue inside their own changes; no text in `inbox_ai_turns`. Do not read
 `autobuild/reports/TINB4S07b.md` before you have formed your own findings.
 
 ## For the orchestrator
 
-After this review, add to `autobuild/FABLE_OWED.md`: `| TINB4 | TINB4S07b | independent review of
+After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S07b | independent review of
 the job inbox.leads.assess and its hooks (model input, system store writes) done on Opus at high;
 Fable second look owed | git log --oneline --grep '^TINB4S07b' |`.

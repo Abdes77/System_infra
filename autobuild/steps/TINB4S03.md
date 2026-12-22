@@ -48,6 +48,7 @@ QINB.65; `docs/design/part-36.md` 13 L2, L5):
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.65; `docs/design/part-36.md` 13 L2, L5, L7; `autobuild/designs/tinb.md` "Wrong joins are worse than missed ones"
 - `packages/server/src/inbox/leads-resolve.ts`; `packages/server/src/inbox/ingest.ts` lines 360-560 and 680-800
 - `packages/server/test/inbox/leads-resolve.test.ts`, `packages/server/test/inbox/support.ts`
@@ -79,8 +80,8 @@ QINB.65; `docs/design/part-36.md` 13 L2, L5):
 
 ## Done when
 
-- `pnpm verify` exits 0; in it `packages/server/test/inbox/leads/match.test.ts` passes, through the
-  ingest on test channels: a person on two leads (one by phone, one by email) then writing with
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line); in it
+  `packages/server/test/inbox/leads/match.test.ts` passes, through the ingest on test channels: a person on two leads (one by phone, one by email) then writing with
   both keys gives one `shared_channel_key` suggestion, also when the message is ingested again; an
   identity with a lead that later proves another lead's key gives one; a widget identity's key (a
   `widget` channel row written by the test, through `resolveLead`: TINB2's adapter is not on main)
@@ -89,7 +90,7 @@ QINB.65; `docs/design/part-36.md` 13 L2, L5):
   never copied into a new lead's email or phone; a channel key is never downgraded; a pair of one
   lead or an unknown id writes nothing; tenant B's lead with the same key is never matched
 - in the same run TINB's resolve, ingest, unread and lead KPI tests still pass unchanged
-- the new test file takes at most 20 s in that run (the step's last check reads `.tmp/verify/vitest.json`)
+- the new test file takes at most 20 s in that run
 - `pnpm check:no-crm-code` passes; the report lists every reader of `inbox_identity_keys`
 
 ## Out of scope
@@ -107,6 +108,6 @@ your own findings.
 
 ## For the orchestrator
 
-After this review, add to `autobuild/FABLE_OWED.md`: `| TINB4 | TINB4S03 | independent review of
+After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S03 | independent review of
 lead matching and verified keys (tenant isolation, identity joins) done on Opus at high; Fable
 second look owed | git log --oneline --grep '^TINB4S03' |`.

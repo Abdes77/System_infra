@@ -60,23 +60,28 @@ What lead qualification and merging store gets a fixed shape (`autobuild/SPEC.md
 - `3631_inbox_identity_keys_source.sql`: `tenant.inbox_identity_keys` gains `source text not null
   default 'channel'`, check `in ('channel', 'conversation')`. Every existing key stays `channel`.
 - Drizzle descriptions in `packages/db/src/schema/tenant.ts` (beside `inboxLeadState`,
-  `inboxAiTurns`, near lines 1400-1470; `inboxSettings` gains the two columns, `inboxIdentityKeys`
+  `inboxAiTurns`, lines 1206-1490; `inboxSettings` gains the two columns, `inboxIdentityKeys`
   `source`); row factories `inbox_lead_assessments`, `inbox_merge_suggestions` in
   `packages/db/test/tenant-rows.ts`; `"SELECT, INSERT, UPDATE, DELETE on tenant.<name>"` lines in
   `packages/db/test/client-role.extras.json`; `TENANT_TABLES` in `packages/db/src/tenant-tables.ts`:
-  both `restore` (derived from the lead records, as `inbox_lead_state`), and the counts of
-  `packages/db/test/tenant-tables.test.ts` updated.
-- First, on the untouched branch, run `pnpm verify` (background, about 15 minutes) and report its
-  wall time and `node tools/test/count.mjs --slowest 15 .tmp/verify/vitest.json` (the baseline;
-  verify runs at about 900 of its 1,000 s). This step's new test files take at most 20 s together
-  inside verify (its last check reads `.tmp/verify/vitest.json`).
+  both `restore` (derived from the lead records, as `inbox_lead_state`), and the count and title of
+  the case "has 53 restore, 36 keep, …" of `packages/db/test/tenant-tables.test.ts` updated (53
+  becomes 55; the 38 `keep` tables stay).
+- First, on the untouched branch, run one full `pnpm verify` (background, 1,000 to 1,900 s; common
+  file section 1) as the baseline: report its wall time, how it ended,
+  `node tools/test/count.mjs --slowest 15 .tmp/verify`, and the seconds of
+  `packages/server/test/isolation/inbox.test.ts` and
+  `packages/permissions/test/matrix/part-36.test.ts` (TINB4S09 compares with them), all read before
+  another `tools/verify.mjs` run empties `.tmp/verify/`. This step's new test files take at most 20 s
+  together inside the full verify.
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.60, QINB.61, QINB.63; `docs/design/part-36.md` 4.2, 13 L2, L5, L7
 - `docs/HOWTO.md` "Add a migration", "Add a tenant table"; migrations `tenant/3606_inbox_leads.sql`, `3621_inbox_ai_turns.sql`, `3723_schedule_connector_calls_source.sql`
-- `packages/db/test/inbox-ai-tables.test.ts` (test shape), `packages/db/test/tenant-rows.ts` lines 395-470
-- `templates/crm/objects/lead.json`; `packages/config/test/templates/crm-inbox-upgrade.test.ts` (pattern)
+- `packages/db/test/inbox-ai-tables.test.ts` (test shape), `packages/db/test/tenant-rows.ts` lines 477-555 (the inbox factories)
+- `templates/crm/objects/lead.json`; `packages/config/test/templates/crm-inbox-upgrade.test.ts` (pattern; `docs/HOWTO.md` "Add a record type to the CRM template": an upgrade test of your own, with its own list of removed objects)
 
 ## Owns
 
@@ -106,7 +111,7 @@ What lead qualification and merging store gets a fixed shape (`autobuild/SPEC.md
 
 ## Done when
 
-- `pnpm verify` exits 0 (start the database first: `pg_ctlcluster 16 main start`); in it,
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line); in it,
   `packages/db/test/inbox-leads-tables.test.ts` passes: every new check refuses a bad value (sizes,
   `writing_seq` not above `assessed_seq`, a command id or base version without a writing seq,
   hash, codes, reason, key kind null for a non-member reason, state, `keep_lead_id` outside the
@@ -114,11 +119,16 @@ What lead qualification and merging store gets a fixed shape (`autobuild/SPEC.md
   accepted as an outcome; existing rows get the defaults; both tables isolated per tenant
 - in the same run `crm-leads-upgrade.test.ts` passes (the upgrade from TINB's lead type plans
   without an issue and adds the eleven fields), TINB's inbox tests still pass (the ingest creates
-  leads with status `new`), and the new files take at most 20 s together (the step's last check)
+  leads with status `new`), as do the CRM template tests main gained since the plan
+  (`packages/server/test/crm-template.test.ts`, `crm-template-reach.test.ts`,
+  `packages/server-admin/test/crm-upgrade.test.ts`, `tools/seed/crm-seed.test.ts`: T10D's quotes and
+  interactions), and the new files take at most 20 s together
 - `pnpm db:migrate && pnpm db:migrate` and the same with `--target test` succeed; `pnpm check:migrations` passes
 - `pnpm test:contract packages/db/test/contract/client-role.test.ts` and `pnpm check:no-crm-code` pass
 - `pnpm kpi:k1 --gate` passes with `tenant tables covered n of n` (run it in the background)
-- `K4_STEP=TINB4S01 pnpm kpi:k4 --gate` passes (run it in the background)
+- `K4_STEP=TINB4S01 pnpm kpi:k4 --gate` passes (run it in the background); since the merge the
+  rehearsal holds back migrations main does not have and applies them in its step 4 under load, so
+  its line "migrations held to step 4" names `tenant/3630_…` and `tenant/3631_…`
 - the report holds the baseline verify time and slowest files
 
 ## Out of scope
@@ -134,6 +144,8 @@ not read `autobuild/reports/TINB4S01.md` before you have formed your own finding
 
 ## For the orchestrator
 
-After this review, add to `autobuild/FABLE_OWED.md`: `| TINB4 | TINB4S01 | independent review of
-tenant 3630, 3631 and the lead fields (tenant isolation) done on Opus at high; Fable second look
-owed | git log --oneline --grep '^TINB4S01' |`.
+After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S01 | independent
+review of tenant 3630, 3631 and the lead fields (tenant isolation) done on Opus at high; Fable
+second look owed | git log --oneline --grep '^TINB4S01' |`.
+
+**Reviewer, the diff of this step:** the range in your prompt starts at 196b224c (18 December), before main was merged, so it also shows main's changes. The step's own changes are only the commit named "built" in that range (`git show <built>`); review that.

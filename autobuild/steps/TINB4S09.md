@@ -30,20 +30,21 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
   fields of `lead` (TINB4S01) are, for each CRM role, neither hidden nor read-only beyond the lead's
   own rights (the oracle says so in its header, as TINB3S09 did for `ai_state`), counted by K2.
 - Repair what the cases find, each repair with the case that failed first. A defect you rate medium
-  or higher goes to `docs/security/findings.json`: ids continue after the last id main has at the
-  track's last merge of main (`F-36` today, so `F-37` first; read the file again before writing; if
-  a merge of main took ids meanwhile, renumber and add one `docs/DECISIONS.md` line), `"step":
-  "TINB4S09"` with `closedBy` naming the test file that contains the id when repaired, else `"step":
-  "open"` with a reason, one `docs/HUMAN_TODO.md` item and `node tools/checks/findings.mjs --report
+  or higher goes to `docs/security/findings.json` under an id of this track, `F-3630` first (common
+  file section 2: the check takes digits only; main's own list ends at `F-37` today; the title
+  starts with `F-TINB4-1: `), `"step": "TINB4S09"` with `closedBy` naming the test file that
+  contains the id when repaired, else `"step": "open"` with a reason that cites its
+  `docs/HUMAN_TODO.md` item `9.<number of the finding>` and `node tools/checks/findings.mjs --report
   --write` (`docs/HOWTO.md` "Close a security finding"); `docs/security/findings.lock.json` the same.
 - Problems outside this track, flaky tests outside it and timings near a limit go into your report
-  under `FINDINGS:` (one line each: where, what); the orchestrator copies them into
+  under `FINDINGS:` (one line each, `F-TINB4-S09-<n>`: where, what); the orchestrator copies them into
   `autobuild/FINDINGS.md` (`autobuild/CHAIN.md` "Keep going"). They are not repaired here.
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.70; `docs/design/part-36.md` 6, 13 L7
-- `packages/server/test/isolation/inbox.test.ts` lines 1-60 and 1230-1300 (the TINB3 attack pattern)
+- `packages/server/test/isolation/inbox.test.ts` lines 1-60, 1228-1300 and 1456-1520 (the TINB3 attack pattern)
 - `packages/permissions/test/matrix/part-36.test.ts`, `part-36-oracle.ts`
 - `packages/server/src/inbox/leads/**`, `packages/server/src/inbox/leads-resolve.ts`, the lead procedures in `packages/server/src/procedures/inbox.ts`
 - `docs/HOWTO.md` "Close a security finding"; `node tools/checks/findings.mjs` header (lines 1-40)
@@ -69,8 +70,8 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
 
 ## Done when
 
-- `pnpm verify` exits 0
-- in that run the attack cases, `part-36.test.ts` and every test of the track pass; the report gives the growth of `isolation/inbox.test.ts` and `part-36.test.ts` in `.tmp/verify/vitest.json` against the baseline of TINB4S01 (at most 20 s)
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
+- in that run the attack cases, `part-36.test.ts` and every test of the track pass; the report gives the growth of `isolation/inbox.test.ts` and `part-36.test.ts`, read from `.tmp/tinb4-verify-TINB4S09.json`, against the seconds in `autobuild/reports/TINB4S01.md` (at most 20 s together)
 - `test $(grep -oE "it\(.TINB4 attack [0-9]+:" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 9` succeeds (distinct case titles)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass (run them in the background)
 - `node tools/checks/findings.mjs --closed TINB4S09`, `--schema` and `--report` exit 0
@@ -101,7 +102,7 @@ seams between steps, from `git diff origin/main --stat`:
 5. The lead binding (S02) and the rules (S05): the binding can point only at the inbox's lead
    type; budgets in integer minor units; no fact without a quote counts.
 6. Duplicates of main's code (a MUST): a second binding resolver, settings registry, model
-   client, tool loop, quote check, money parser, ZIP or text helper, counter table; each "reuse
+   client, tool loop, quote check, money parser, ZIP or text helper, US state list, daily counter; each "reuse
    existing … instead of port" line in `docs/DECISIONS.md` true of the code.
 Spot-check: for attack cases 1, 2, 5, 6 and 9, revert the guarding line, see the case fail,
 restore it (name the line). Repair each defect with a failing-first test; record findings as above
@@ -109,7 +110,7 @@ restore it (name the line). Repair each defect with a failing-first test; record
 
 ## For the orchestrator
 
-After this review, add one row to the table of `autobuild/FABLE_OWED.md`, in its format: `| TINB4 |
+After this review, add one row to the track's `autobuild/FABLE_OWED.TINB4.md`, in its format: `|
 TINB4S09 | independent whole-track review (merges, suggestions, lead writes, model input,
 conversation keys, permissions) done on Opus at high; Fable second look owed | git log --oneline
 --grep '^TINB4S09' |`. Copy the `FINDINGS:` lines of both reports into `autobuild/FINDINGS.md`.

@@ -37,7 +37,8 @@ as stored data with fixed shapes (`autobuild/SPEC.md` QINB.62, QINB.64; `docs/de
   `phone` or `email` may be one requirement "a way to reach them" as the source's contact
   criterion does), `services` (offered services with labels as language maps, and the action for a
   service not offered: `lower_score`, `contact_later`, `disqualify`), `serviceArea` (`mode` `none`,
-  `postal_codes` or `radius`; `postalCodes` at most 2,000; states and places as the source has them;
+  `postal_codes` or `radius`; `postalCodes` at most 2,000; states and places as the source has them (the state
+  codes from the US country pack, see "Reuse and port");
   `radius` `{ center, km }`; the out-of-area action; the source's `service-area.ts` reads these),
   `budgetFloor` (`{ amountMinor, currency }` or null, and its action), `currency` (the ISO code a
   budget the customer states is read in when no `budgetFloor` names one; default `USD`, the
@@ -56,11 +57,12 @@ as stored data with fixed shapes (`autobuild/SPEC.md` QINB.62, QINB.64; `docs/de
   imported here, not written again. The file's header names its source (repository, branch,
   commit, paths), as TINB3's ported files do.
 - Feature key `inbox.ai.leads` (starts off) in `packages/config/src/features.ts`, right after
-  `inbox.ai.reply`, and the same place in the title and the list of the "feature keys" case of
-  `packages/api-contract/test/contract.test.ts` (lines 128-185).
+  `inbox.ai.reply` (line 266), and the same place in the title and the list of the "feature keys"
+  case of `packages/api-contract/test/contract.test.ts` (lines 200-270).
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.62, QINB.64; `docs/design/part-36.md` D2, D15
 - `packages/server/src/binding/by-keys.ts`, `packages/server/src/inbox/binding.ts`, `packages/server/test/inbox/binding.test.ts`
 - `packages/server/src/inbox/ai/settings.ts` (the pattern: one zod schema, `parse`/`read`, size, version); `packages/server/test/inbox/ai/settings.test.ts`
@@ -71,6 +73,7 @@ as stored data with fixed shapes (`autobuild/SPEC.md` QINB.62, QINB.64; `docs/de
 
 - `packages/server/src/inbox/leads/binding.ts`, `settings.ts` (new); `packages/server/test/inbox/leads/binding.test.ts`, `settings.test.ts` (new)
 - `packages/server/src/binding/by-keys.ts` (a minimal extension only, such as the column the binding is stored in, if you reuse it); `packages/server/src/inbox/ai/settings.ts` (the four `export` words only)
+- `packages/server/package.json` and `pnpm-lock.yaml` (the one dependency `@erp/country-packs`)
 - `packages/config/src/features.ts`, `packages/api-contract/test/contract.test.ts` (the feature list); `THIRD_PARTY.md`, `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
@@ -83,7 +86,7 @@ as stored data with fixed shapes (`autobuild/SPEC.md` QINB.62, QINB.64; `docs/de
 - Consumes `readBinding`, `publishedSchema` (`inbox/binding.ts`), the columns of TINB4S01.
 - Provides `LEAD_ASSESSMENT_KEYS`, `LeadBinding`, `resolveLeadBinding`, `bindLeads`,
   `readLeadBinding`, `InboxLeadSettings`, `parseLeadSettings`, `readLeadSettings` to TINB4S04 to
-  TINB4S08. The procedures are TINB4S08's.
+  TINB4S08, and `US_STATES` (code → English name) to TINB4S05. The procedures are TINB4S08's.
 
 ## Reuse and port (builder rules 14 and 15)
 
@@ -96,7 +99,15 @@ as stored data with fixed shapes (`autobuild/SPEC.md` QINB.62, QINB.64; `docs/de
   `settings.ts` gets a `THIRD_PARTY.md` row (file, `https://github.com/Abdes77/customer-support`
   branch `claude/autobuild` and paths, that commit, licence "owner's own code", changes). Rename
   `contact` to `customer` (`pnpm check:no-crm-code`).
-- Lines at the end of `docs/DECISIONS.md`: `- TINB4 (18 December 2026), TINB4S02: reuse existing
+- The US states: main has them since T14U (merged 22 December 2026) in the country pack, checked
+  equal to the source's `US_STATE_CODES` (`packages/settings/src/fields.ts`) and `STATE_NAMES`
+  (`service-area.ts`) plus Puerto Rico. Port neither list: `US_STATES` in `leads/settings.ts` is
+  built once from `packFor('US')` of `@erp/country-packs` (`pack.tax.regions`, each `{ code, name }`);
+  the server may import that package (`.dependency-cruiser.cjs`), it is only missing from
+  `packages/server/package.json` (`"workspace:*"`, then `pnpm install`).
+- Lines at the end of `docs/DECISIONS.md`: `- TINB4 (22 December 2026), TINB4S02: reuse existing US
+  state list of @erp/country-packs (packs/us/tax.json regions, T14U) instead of port of the source's
+  US_STATE_CODES and STATE_NAMES: ...`, `- TINB4 (18 December 2026), TINB4S02: reuse existing
   binding by keys (packages/server/src/binding/by-keys.ts, inbox/binding.ts) instead of port of the
   source's lead mapping: ...` and `- TINB4 (18 December 2026), TINB4S02: reuse existing TINB3
   settings pattern and its zod parts (inbox/ai/settings.ts money, currency, text, stringList;
@@ -106,17 +117,18 @@ as stored data with fixed shapes (`autobuild/SPEC.md` QINB.62, QINB.64; `docs/de
 
 ## Done when
 
-- `pnpm verify` exits 0; in it `packages/server/test/inbox/leads/binding.test.ts` passes: the CRM
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line); in it
+  `packages/server/test/inbox/leads/binding.test.ts` passes: the CRM
   template's lead map (read as a file by the test) binds on the published CRM schema; refused with
   the key for a missing field, a field of another type, a reference to another type, a status
   value that is no option, an invalid map, an unbound inbox; nothing written on a refusal; the
   version bumps once; the audit row holds ids only; a field removed after binding makes
   `readLeadBinding` stale
 - in the same run `packages/server/test/inbox/leads/settings.test.ts` passes: defaults of `{}`,
-  each section's bounds, a bad currency refused, 16,385 bytes refused, `readLeadSettings` on a bad
+  each section's bounds, a bad currency and an unknown state code refused, 16,385 bytes refused, `readLeadSettings` on a bad
   stored value answers the defaults with issues; and TINB's binding test, TINB3's AI settings test
   and `packages/api-contract/test/contract.test.ts` still pass
-- the two new test files take at most 20 s together in that run (the step's last check reads `.tmp/verify/vitest.json`)
+- the two new test files take at most 20 s together in that run
 - `pnpm check:no-crm-code` passes
 
 ## Out of scope
@@ -126,5 +138,5 @@ as stored data with fixed shapes (`autobuild/SPEC.md` QINB.62, QINB.64; `docs/de
 ## For the reviewer
 
 Check: the lead binding can only point at the inbox's bound lead type of the same tenant; no
-second copy of `by-keys.ts`, of the AI settings pattern or of its zod parts (a MUST); every string and list bounded;
+second copy of `by-keys.ts`, of the AI settings pattern, of its zod parts or of the US states (a MUST); every string and list bounded;
 no dead setting; the feature key starts off.

@@ -18,8 +18,8 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   ids first, member edits from record history against `written_values`, won/lost/merged untouched,
   the `inbox_ai_turns` row); tables `3630` and `3631`; the nine procedures in one table (feature,
   grant, effect, input → output; the section 10 rows exist since TINB4S08, so this section adds
-  prose); and what main had that was reused instead of ported (the `docs/DECISIONS.md` lines
-  "TINB4 (18 December 2026)").
+  prose); and what main had that was reused instead of ported (the `docs/DECISIONS.md` lines that
+  start `- TINB4 (`).
 - `docs/HOWTO.md`: "## Bind the assessment map" (publish a CRM version with the qualification
   fields, `inbox.settings.bind`, then `inbox.settings.bindLeads` with the content of
   `templates/crm/inbox/lead-map.json`; the feature `inbox.ai.leads` for the assessment; the
@@ -31,13 +31,16 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `inbox.leads`, `writing_seq` and the sweeper); one added line under "## Inbox: personal data and
   deleting a tenant": `tenant.inbox_lead_assessments.written_values` and the conversation keys of
   `tenant.inbox_identity_keys` hold personal data, so an erasure of one person (T12I) clears them
-  too; and one under the restore section of the inbox: a restore to a time before a merge brings
+  too; and one under "## Restore one tenant to a past moment": a restore to a time before a merge brings
   both leads back unmerged with their suggestion (both tables are `restore`), and the next run of
   `inbox.leads.merge` or a member merges them again.
 - `docs/BUILD_REPORT.md`: "## Final build, track TINB4": what was built; what main already had and
   was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10; what is not
   verified (no live model call: no Anthropic key in the build); the reviews done on Opus with Fable
-  owed.
+  owed. Also one row for the suite `kpi:ai` in the report's suite table (`| kpi:ai | `pnpm kpi:ai
+  --gate` | pass | <seconds> | … |`, result and seconds from `docs/acceptance/suites.json`):
+  tracks T13C and T13E left it out, so `node tools/checks/report.mjs` is red on main since then with
+  `no row for suite kpi:ai`. Added line only; skip it when a merge of main already brought the row.
 - `autobuild/UI_DEFERRED.md` (this brief names it): a subsection "### Track TINB4 (lead matching and
   qualification), added by TINB4S11" under "Screens deferred until the owner's mockups", with the
   rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and any `UI_DEFERRED:`
@@ -47,7 +50,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   conversations), no empty cell; every file under `packages/server/src/inbox/leads/` and
   `packages/server/test/inbox/leads/` whose header names the source has its row (a check).
 - `docs/DECISIONS.md`: every "reuse existing <thing> instead of port" line the step briefs named is
-  there (TINB4S01 two, S02 two, S03 one, S04 one, S05 two, S06 five, S07a two, S07b one, S08 two,
+  there (TINB4S01 two, S02 three, S03 one, S04 one, S05 two, S06 five, S07a two, S07b two, S08 two,
   S09 one); add at the end, in the same format, any that a step left out, a line for each part of
   the spec that was dropped or shrunk because main had it, and the line `- TINB4 (18 December
   2026), plan: the plan's models are haiku, sonnet and opus only, so no retry is sent to fable
@@ -55,10 +58,11 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` "Screens for later", QINB.71; `docs/DECISIONS.md` lines starting `- TINB4`
 - `autobuild/reports/TINB4S*.md` (their `Deviations:`, `Skipped:`, `UI_DEFERRED:` lines), `autobuild/reports/TINB4S10.md` (readings)
 - `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TINB3 sections as the model (`## AI replies and takeover in the inbox (track TINB3)`, `## Final build, track TINB3`)
-- `autobuild/UI_DEFERRED.md` lines 240-250 (TINB3's subsection)
+- `autobuild/UI_DEFERRED.md` lines 256-264 (TINB3's subsection)
 
 ## Owns
 
@@ -76,11 +80,11 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 ## Done when
 
-- `pnpm verify` exits 0
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
 - `grep -q '^## Bind the assessment map' docs/HOWTO.md && grep -q '^## Final build, track TINB4' docs/BUILD_REPORT.md && grep -q '^## Inbox leads: an interrupted merge' docs/RUNBOOK.md` succeeds
 - `grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md && grep -q 'inbox.leads.suggestions.list' autobuild/UI_DEFERRED.md && grep -q 'inbox.settings.bindLeads' autobuild/UI_DEFERRED.md` succeeds
 - every file under `packages/server/{src,test}/inbox/leads/` whose header names the source has its `THIRD_PARTY.md` row, and there are at least 10 (the step's check loops over them)
-- `test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 15` succeeds
+- `test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 18` succeeds
 - `node tools/checks/report.mjs --extras`, `node tools/checks/owner-docs.mjs`, `node tools/checks/findings.mjs --report` and `pnpm check:licences` exit 0
 - `git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md` shows 0 deleted lines
 

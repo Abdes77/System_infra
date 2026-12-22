@@ -27,7 +27,8 @@ only facts with a quote from the conversation):
   - `merge.ts` (`mergeFields`): unchanged rule (the newest statement wins, a guess never replaces a
     firm answer, "would not say" never erases one), on `LeadFact`.
   - `service-area.ts` (`checkServiceArea(address, settings)`): postal codes, states and places as
-    the source; a radius answers `unverified` (no geography in the product, as the source). The ZIP
+    the source, the state names from `US_STATES` of `leads/settings.ts` (TINB4S02: main's US country
+    pack), not the source's `STATE_NAMES`; a radius answers `unverified` (no geography in the product, as the source). The ZIP
     code is read with `zipCodeOf` of `@erp/scheduling` (`packages/scheduling/src/rules.ts`); if a
     ported case needs the source's house-number rule (`zipIn`), add that rule to `zipCodeOf` there
     (with a case in its own test) instead of a second ZIP reader.
@@ -51,6 +52,7 @@ only facts with a quote from the conversation):
 
 ## Read
 
+- `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.67, "Decisions taken by default"
 - `packages/server/src/inbox/leads/settings.ts`, `binding.ts` (TINB4S02)
 - `packages/server/src/inbox/ai/prompt/text.ts`; `packages/scheduling/src/rules.ts` lines 85-100; `packages/server/src/inbox/text.ts`
@@ -70,7 +72,7 @@ only facts with a quote from the conversation):
 
 ## Interfaces
 
-- Consumes `InboxLeadSettings` (TINB4S02).
+- Consumes `InboxLeadSettings` and `US_STATES` (TINB4S02).
 - Provides `LEAD_FACT_KEYS`, `LeadFact`, `LeadAssessment`, `assessLead`, `mergeFields`,
   `checkServiceArea` to TINB4S06 (the facts) and TINB4S07a, S07b (the write, the job).
 
@@ -82,19 +84,20 @@ only facts with a quote from the conversation):
   Every ported file names its source in its header; every ported file and test gets a `THIRD_PARTY.md` row (file, `https://github.com/Abdes77/customer-support`
   branch `claude/autobuild` and path, that commit, licence "owner's own code", changes). Rename
   `contact` to `customer` (`pnpm check:no-crm-code`).
+- The state list is TINB4S02's `US_STATES` (its DECISIONS line covers it).
 - Lines at the end of `docs/DECISIONS.md`: `- TINB4 (18 December 2026), TINB4S05: reuse existing
   inbox/ai/prompt/text.ts (listOf, dataShort, data quoting, amountText) instead of port of the
   source's assess/text.ts listOf, plain, asData and usd: ...` and `- TINB4 (18 December 2026), TINB4S05:
   reuse existing zipCodeOf of @erp/scheduling instead of port of the source's zipIn: ...`.
-- Rule 14: a postal-code or state list is data the source already has; search nothing else. The
+- Rule 14: the state list is on main, postal codes are the tenant's own setting; search nothing else. The
   reviewer treats any duplicate of main's code as a MUST.
 
 ## Done when
 
-- `pnpm verify` exits 0
+- a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
 - in that run `leads.test.ts` and `rules.test.ts` pass, and `settings.test.ts` still does; the report lists the source's cases kept and left out, by group, with counts
 - the same facts and settings give the same assessment (a case runs `assessLead` twice and on shuffled facts)
-- the two new test files take at most 20 s together inside `pnpm verify` (the step's last check)
+- the two new test files take at most 20 s together inside that run
 - `pnpm check:no-crm-code` passes; `grep -n "contact" packages/server/src/inbox/leads/contract.ts packages/server/src/inbox/leads/assess/*.ts | grep -v '^[^:]*:[0-9]*: *//'` prints nothing (code, not comments)
 
 ## Out of scope
@@ -105,4 +108,4 @@ only facts with a quote from the conversation):
 
 Check the cuts against the source case by case (no kept case with a changed expectation without a
 reason in the report), that no fact without a quote counts, and that nothing duplicates main's
-text, amount or ZIP helpers (a MUST).
+text, amount, ZIP or state data (a MUST).
