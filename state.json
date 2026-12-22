@@ -15,9 +15,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-22T16:13:22.757Z",
+   "beat": "2026-12-22T16:13:26.450Z",
    "slots": 10,
-   "read": 4
+   "read": 5
   }
  },
  "homes": {
@@ -274,6 +274,14 @@
    "scope": "all",
    "kind": "order",
    "text": "make sure the way you organized things is the optimal to make all the chains be fully coordinated and avoid mistakes, then tell me how to make all sessions running on all accounts aware of the new rule and how to comunicate new plans or change in plans without having to do that on all accounts but just from a single session"
+  },
+  {
+   "n": 5,
+   "at": "2026-12-22T16:13:26.450Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "pause the export part for now and focus on making a plan for integrations to be able to import data (owner, 21 December 2026, docs/DECISIONS.md: TINT stops where it is and TINT2 is not started; both resume only on the owner's word)"
   }
  ],
  "parts": {
