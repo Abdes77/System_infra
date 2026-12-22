@@ -154,6 +154,30 @@
     "intro": "The DNS check of {{hostname}} failed for 48 hours, so the domain was disconnected and everyone signed in on it was signed out.",
     "action": "To use this domain again, add it in the workspace settings and create the DNS record it shows."
   },
+  "portalDomainNotice": {
+    "note": "You get this email because you manage the members of this workspace. The portal address is the custom address of your workspace's customer portal."
+  },
+  "portalDomainExpired": {
+    "subject": "The request for the portal address {{hostname}} expired",
+    "preview": "The portal address {{hostname}} was not connected in time",
+    "heading": "A portal address request expired",
+    "intro": "The DNS record for the portal address {{hostname}} was not found within 7 days of the request, so the request was removed.",
+    "action": "To use this portal address, connect it to the portal again and create the DNS record it shows."
+  },
+  "portalDomainFailing": {
+    "subject": "The portal address {{hostname}} no longer points to your portal",
+    "preview": "The DNS check of the portal address {{hostname}} failed",
+    "heading": "A portal address fails its check",
+    "intro": "The DNS check of the portal address {{hostname}} failed. Until it is fixed, your portal users may not reach the portal on this address.",
+    "action": "Check that the DNS record is in place. If the check keeps failing, the portal address is disconnected at {{deadline}}."
+  },
+  "portalDomainDeactivated": {
+    "subject": "The portal address {{hostname}} was disconnected",
+    "preview": "The portal address {{hostname}} is no longer connected",
+    "heading": "A portal address was disconnected",
+    "intro": "The DNS check of the portal address {{hostname}} failed for 48 hours, so the portal address was disconnected and every portal user signed in on it was signed out.",
+    "action": "Your portal users can still sign in on the portal's default address. To use this portal address again, connect it to the portal again and create the DNS record again."
+  },
   "serviceCredit": {
     "description": "Service credit {{month}}"
   },

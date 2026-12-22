@@ -1,0 +1,96 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ads-pixel/events",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 100 with this text is in the page's list. Nothing in it says which events were taken: one page says the valid ones are, another that the whole batch is thrown away. So both sent results are open, and the one we refused keeps its own error. No page names the HTTP status.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:c1",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:c2",
+        "kind": "lost",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:c3",
+        "kind": "won",
+        "at": "2026-12-21T09:15:30.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ben.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "Invalid parameter",
+        "code": 100,
+        "fbtrace_id": "Aexample38"
+      }
+    }
+  },
+  "value": [
+    {
+      "key": "result:c1",
+      "error": {
+        "class": "invalid",
+        "code": "100",
+        "message": "Invalid parameter",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    },
+    {
+      "key": "result:c2",
+      "error": {
+        "class": "invalid",
+        "code": "not_supported",
+        "message": "Meta takes a lost customer only with its lead id",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:c3",
+      "error": {
+        "class": "invalid",
+        "code": "100",
+        "message": "Invalid parameter",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  ]
+}

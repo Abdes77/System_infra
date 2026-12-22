@@ -18,6 +18,7 @@ import {
   DomainNoticeEmail,
   type DomainNoticeEmailProps,
   type DomainNoticeKind,
+  type DomainNoticeScope,
   domainNoticeSubject,
 } from './domain-notice.tsx';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
@@ -83,6 +84,7 @@ export type {
   DomainFailedEmailProps,
   DomainNoticeEmailProps,
   DomainNoticeKind,
+  DomainNoticeScope,
   InvitationEmailProps,
   NotificationEmailProps,
   PasswordCodeEmailProps,
@@ -216,7 +218,10 @@ export function staffAccessMessage(
   return message(to, staffAccessSubject(props), createElement(StaffAccessEmail, props));
 }
 
-/** The email about a custom domain (expired, failing, disconnected), ready for `sendEmail`. */
+/**
+ * The email about a custom domain of the workspace or a portal address (expired, failing,
+ * disconnected), ready for `sendEmail`.
+ */
 export function domainNoticeMessage(
   to: string,
   props: DomainNoticeEmailProps,

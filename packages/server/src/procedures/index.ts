@@ -1,5 +1,6 @@
 // The handlers of the tenant API. A later step adds its procedures here, next to these.
 import { ai } from './ai.ts';
+import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
@@ -17,12 +18,15 @@ import { files } from './files.ts';
 import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
+import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalDomains } from './portal-domains.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
@@ -44,6 +48,7 @@ import { workflows } from './workflows.ts';
 export { impl } from './base.ts';
 export const procedures = {
   ai,
+  aiBuilder,
   approvals,
   me,
   billing,
@@ -65,12 +70,15 @@ export const procedures = {
   files,
   formulas,
   inbox,
+  limits,
   schedule,
   knowledge,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
+  money,
   org,
   people,
+  portalDomains,
   portalSettings,
   portalUsers,
   print,

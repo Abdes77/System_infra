@@ -1,0 +1,34 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/overview/rate-limiting/",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 80005 is LeadGen on the page, and so is the header; its unit is minutes: 7 minutes are 420000 ms. The text of the message stands on the page of leadgen_forms. No page names the HTTP status.",
+  "input": {
+    "formId": "9001",
+    "from": "2026-12-20T00:00:00.000Z",
+    "cursor": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8",
+      "x-business-use-case-usage": "{\"1001\":[{\"type\":\"leadgen\",\"call_count\":100,\"total_cputime\":25,\"total_time\":25,\"estimated_time_to_regain_access\":7}]}"
+    },
+    "body": {
+      "error": {
+        "message": "There have been too many leadgen api calls to this Page account.",
+        "type": "OAuthException",
+        "code": 80005,
+        "fbtrace_id": "Aexample12"
+      }
+    }
+  },
+  "error": {
+    "class": "rate",
+    "code": "80005",
+    "message": "There have been too many leadgen api calls to this Page account.",
+    "retryAfterMs": 420000,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

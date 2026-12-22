@@ -1,7 +1,13 @@
 // Item 3 of the request path: the hostname decides the tenant before anything else happens.
 import { normaliseHost, type TenantRef } from '@erp/db';
 import type { Context, MiddlewareHandler } from 'hono';
-import { platformAppHost, resolveWorkspace, tenantDomain } from '../domain.ts';
+import {
+  platformAppHost,
+  resolveWorkspace,
+  tenantDomain,
+  type WorkspaceResolver,
+  workspaceResolver,
+} from '../domain.ts';
 import type { AppEnv, HostInfo, TenantInfo } from './context.ts';
 import { fail } from './errors.ts';
 import type { WorkspaceAlias } from './workspace.ts';
@@ -64,8 +70,15 @@ async function workspaceHost(c: Context<AppEnv>, alias: WorkspaceAlias): Promise
   return { hostname, scope: 'tenant', tenant, workspace: true };
 }
 
-/** Item 3; `workspace`: the alias of `createApp`'s option, which replaces the hostname rules. */
-export function hostStage(workspace: WorkspaceAlias | null = null): MiddlewareHandler<AppEnv> {
+/**
+ * Item 3; `workspace`: the alias of `createApp`'s option, which replaces the hostname rules.
+ * `resolver` keeps found tenants of the hostname rules for a few seconds (`workspaceResolver`),
+ * one per app; the workspace's address reads its tenant on every request (`workspaceHost`).
+ */
+export function hostStage(
+  workspace: WorkspaceAlias | null = null,
+  resolver: WorkspaceResolver = workspaceResolver(),
+): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     if (workspace) {
       const found = await workspaceHost(c, workspace);
@@ -75,7 +88,7 @@ export function hostStage(workspace: WorkspaceAlias | null = null): MiddlewareHa
     }
     const hostname = hostnameOf(c.req.raw);
     const previewTenant = previewAllowed() ? previewTenantOf(c.req.raw) : undefined;
-    const ref = await resolveWorkspace(hostname, previewTenant ? { previewTenant } : undefined);
+    const ref = await resolver.resolve(hostname, previewTenant ? { previewTenant } : undefined);
     // A preview tenant that is honoured replaced the hostname (tenancy.md §4.2).
     const honoured = previewTenant !== undefined;
     let host: HostInfo;

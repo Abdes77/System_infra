@@ -2,6 +2,7 @@
 // (packages/server), clients call it (runtime, builder, apps/client). Procedures are only added;
 // `pnpm check:contract` guards removals and renames against the exported contracts.
 import { ai } from './ai.ts';
+import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
@@ -18,12 +19,15 @@ import { files } from './files.ts';
 import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
+import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalDomains } from './portal-domains.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
@@ -48,9 +52,11 @@ export const contract = {
   config,
   records,
   members,
+  money,
   org,
   builder,
   ai,
+  aiBuilder,
   domains,
   people,
   notifications,
@@ -72,6 +78,7 @@ export const contract = {
   offline,
   files,
   inbox,
+  limits,
   schedule,
   knowledge,
   print,
@@ -80,6 +87,7 @@ export const contract = {
   changes,
   portalSettings,
   portalUsers,
+  portalDomains,
   billing,
 };
 export type TenantContract = typeof contract;

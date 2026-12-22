@@ -161,6 +161,8 @@ export interface TenantIds {
   portalActiveUserId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
+  importId: string;
   /**
    * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
    * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged
@@ -187,6 +189,15 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
+  entityId: string;
+  /** Read again before every call: the `version` of `entityId`. */
+  entityVersion: number;
+  /**
+   * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
+   * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+   */
+  manualRateDay: string;
   /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
   ssoConnectionId: string;
   /** A directory token of this tenant alone (`signin.scimToken*`), not revoked when the world is built. */

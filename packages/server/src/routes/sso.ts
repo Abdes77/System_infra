@@ -15,7 +15,7 @@
 // A refusal of the start or of an answer goes to `/login?error=<code>`: the code only. No refusal creates a
 // session. Who the person is, their membership and the session are ../sso/identity.ts,
 // ../sso/membership.ts and `createSsoSession`; no protocol has rules of its own.
-import { getTenantDb, normaliseHost } from '@erp/db';
+import { getTenantDb, normaliseHost, TenantBusyError } from '@erp/db';
 import type { APIError } from 'better-auth/api';
 import type { Context } from 'hono';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
@@ -101,8 +101,12 @@ function refusalCode(error: unknown): string | null {
   return isHookRefusal(error) ? String((error as APIError).body?.code) : null;
 }
 
-/** Back to the sign-in page. */
+/**
+ * Back to the sign-in page. A refusal of the cap on database work (tenancy.md §4.1) is no refusal of
+ * the sign-in: the app answers it, `429 TENANT_BUSY` (../app.ts).
+ */
 function refuse(c: Ctx, error: unknown): Response {
+  if (error instanceof TenantBusyError) throw error;
   const code = refusalCode(error);
   if (code === null) console.error(`sso: ${scrubError(error)}`);
   return c.redirect(`/login?error=${encodeURIComponent(code ?? 'sso_error')}`);

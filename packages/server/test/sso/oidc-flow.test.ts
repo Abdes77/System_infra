@@ -3,8 +3,9 @@
 // and `/api/sso/confirm`, the state cookie and `sso` of `GET /api/signin/options`. The real library,
 // the real gate and one HTTPS stand-in named `idp.test`; one `testApp`. Workspaces: `a` and `b` hold
 // `signin.sso`, `strict` also a policy that requires a second factor, `n` does not hold the key.
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, setTenantWorkLimit } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setTenantWorkWaitMs } from '@erp/db/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
@@ -552,6 +553,45 @@ describe('refusals', () => {
     await refused('sso_connection_changed', () => get(a.host, path, cookie));
     expect(asked).toEqual([]);
     expect(await userOf(who.email)).toBeUndefined();
+  });
+
+  it("the tenant's cap on database work: 429 TENANT_BUSY as everywhere, not a refused sign-in", async () => {
+    const who = person();
+    await next(who);
+    const { url, cookie } = await start();
+    const callback = await authorize(url);
+    const before = await sessionCount();
+    let release: () => void = () => {};
+    const until = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let begun: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      begun = resolve;
+    });
+    setTenantWorkWaitMs(50);
+    setTenantWorkLimit(a.tenantId, { max: 1, enforce: true });
+    const held = getTenantDb(a.tenantId).read(async () => {
+      begun();
+      await until;
+    });
+    let res: Response;
+    try {
+      await started;
+      res = await get(a.host, callback, cookie);
+    } finally {
+      release();
+      await held;
+      setTenantWorkLimit(a.tenantId, { max: 4, enforce: false });
+      setTenantWorkWaitMs(null);
+    }
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('1');
+    expect(await res.json()).toMatchObject({ json: { code: 'TENANT_BUSY' } });
+    expect(setCookieOf(res, 'session_token')).toEqual([]);
+    expect(await sessionCount()).toBe(before);
+    // The answer was not read, so the same one signs the person in once a place is free.
+    expect(location(await get(a.host, callback, cookie))).toBe('/');
   });
 
   it('a provider that cannot be reached', async () => {

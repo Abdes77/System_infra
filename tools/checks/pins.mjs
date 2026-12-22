@@ -140,6 +140,8 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
   // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
   'openid-client': '6',
   // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).

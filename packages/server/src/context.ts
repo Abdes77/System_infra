@@ -51,9 +51,10 @@ const ROLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * header, the tenant's features and the user's grants in the **published** configuration.
  * Null (the header ignored, no error) unless the header is `1` or `live`, the tenant has the
  * feature `builder` and the user holds one of the five `config.*` grants. A holder of
- * `config.publish` previews the whole draft, anyone else the published configuration with the
+ * `config.publish` sees the whole draft drawn, anyone else the published configuration with the
  * draft's pages, navigation items and theme; every preview is read-only unless the header is
- * `live` and the user holds `config.publish`.
+ * `live` and the user holds `config.publish`. Records are read and written with the published
+ * roles, record types and fields in every preview (`loadAccess`).
  */
 export function previewOptions(
   header: string | null,
@@ -196,6 +197,8 @@ export interface AccessForInput {
 /** The access parts of a context: what the member sees and may do, and their record store. */
 export interface MemberAccess {
   config: Access['config'];
+  /** A preview only: what `config.resolved` answers (`Access.drawn`); for nothing else. */
+  drawn?: Access['config'];
   schema: Access['schema'];
   policy: Access['policy'];
   store: RecordStore;
@@ -241,7 +244,8 @@ export async function accessFor(
     const asRoles = previewRoles(input.previewRolesHeader ?? null, preview, features);
     if (preview)
       access = await loadAccess({ ...base, preview: asRoles ? { ...preview, asRoles } : preview });
-    configVersion = (await loadConfigInput(tenantId, preview ? { preview } : {})).version;
+    // The published version: a preview's schema and policy come from it too (§8.3).
+    configVersion = (await loadConfigInput(tenantId)).version;
   } catch (error) {
     if (!isNotProvisioned(error)) throw error;
     access = emptyAccess(base.user, features);
@@ -260,8 +264,8 @@ export async function accessFor(
     ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
     // Totals shared between callers with an equal key (tenant, type, version, query, compiled
     // read rule with its parameters, hidden fields): only for a request of a tenant with the
-    // feature that is not a preview, whose draft stack and read-only policy differ from the
-    // published ones. `head` reads the process memory of the feed's heads only, never the database.
+    // feature that is not a preview, whose read-only or intersected policy may differ from the
+    // published one. `head` reads the process memory of the feed's heads only, never the database.
     ...(input.sharedTotals === true && !isPreview && features.includes(TOTALS_MEMORY_FEATURE)
       ? {
           totals: {
@@ -274,6 +278,7 @@ export async function accessFor(
   });
   return {
     config: access.config,
+    ...(access.drawn ? { drawn: access.drawn } : {}),
     schema: access.schema,
     policy,
     store,
@@ -287,11 +292,11 @@ export async function accessFor(
  * The context with its access parts. Without a tenant, a member and a database (an `app` or
  * `public` procedure) it is returned unchanged. `grants` are always the user's own grants of the
  * access loaded without preview: the published configuration (all `false` for a tenant without
- * one), whatever the preview header asks. Whether the request is a preview, and which stack and
- * policy answer it, is decided from those grants only (`previewOptions`); the record store of
- * the request is built from the policy `loadAccess` returned for that stack, so a read-only
- * preview refuses every record write. A preview as roles (`previewRoles`) is answered with the
- * configuration of those roles and a read-only policy that never allows more than the user's own.
+ * one), whatever the preview header asks. Whether the request is a preview, and which stack is
+ * drawn, is decided from those grants only (`previewOptions`); the record store of the request
+ * works with the published schema and the user's published policy, never the draft's, and a
+ * read-only preview refuses every record write. A preview as roles (`previewRoles`) is drawn as
+ * those roles, with a read-only policy that never allows more than the user's own.
  */
 export async function withAccess(
   ctx: RequestContext,

@@ -286,6 +286,16 @@ export interface UsageItem {
   /** True replaces the counter (daily gauges); otherwise the value is added. */
   set?: boolean;
 }
+/** One metric of a tenant from `usage_now`: the newest day's value and the month's sum. */
+export interface UsageNow {
+  metric: string;
+  /** The value of the newest day within the last 35 days. */
+  latest: number;
+  /** `YYYY-MM-DD` (UTC) of `latest`. */
+  latestDay: string;
+  /** The sum from the first UTC day of the current month. */
+  monthSum: number;
+}
 export type FunnelEvent =
   | 'signup_started'
   | 'payment_completed'
@@ -409,6 +419,11 @@ export interface PlatformApi {
   signin_invitation_open(tenantId: string, email: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
+  /**
+   * One row per metric the tenant has in `usage_daily` over the last 35 days, by metric; the caller
+   * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
+   */
+  usage_now(tenantId: string): Promise<UsageNow[]>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,
@@ -452,6 +467,33 @@ export interface PlatformApi {
   domain_due(tenantId: string): Promise<DueDomain[]>;
   /** Every custom domain of the tenant with its clocks; oldest first. */
   domain_list(tenantId: string): Promise<ListedDomain[]>;
+  /**
+   * The tenant of an active portal name (`platform.portal_domains`, docs/design/part-20.md 3.3),
+   * as `resolve_host` answers a workspace name; a closed tenant with `status` `closed`. A pending
+   * or unknown name: null.
+   */
+  portal_domain_resolve(hostname: string): Promise<TenantRef | null>;
+  /**
+   * Adds a pending portal name to the tenant and returns the tenant's portal names, oldest first;
+   * a null hostname only lists them. `TENANT_NOT_FOUND`, `INVALID_HOSTNAME`, `HOSTNAME_TAKEN`
+   * (a portal or a workspace name of any tenant), `RESERVED_HOSTNAME` (at or under the parent
+   * domain of any tenant's subdomain address), `TOO_MANY_DOMAINS` (5).
+   */
+  portal_domain_request(tenantId: string, hostname: string | null): Promise<ListedDomain[]>;
+  /**
+   * Activates the tenant's pending portal name (the caller has verified its DNS record) and
+   * returns the tenant's portal names. `DOMAIN_NOT_FOUND` when the tenant has no such name.
+   */
+  portal_domain_activate(tenantId: string, hostname: string): Promise<ListedDomain[]>;
+  /** As `domain_check_record`, for the tenant's portal name. `DOMAIN_NOT_FOUND`. */
+  portal_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /**
+   * Deletes the tenant's portal name. `DOMAIN_NOT_FOUND` when the tenant has no such name. The
+   * caller deletes the portal sessions of that host (tenant rows).
+   */
+  portal_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /** As `domain_due`, for the tenant's portal names. */
+  portal_domain_due(tenantId: string): Promise<DueDomain[]>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch

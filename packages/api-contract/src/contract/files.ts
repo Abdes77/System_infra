@@ -41,7 +41,7 @@ export const files = {
    * minutes and takes exactly these bytes: send `upload.method` to `upload.url` with
    * `upload.headers`. No object storage configured: `CONFLICT` `reason: 'files_not_configured'`.
    */
-  uploadStart: procedure({ ...attachments, effect: 'change' })
+  uploadStart: procedure({ ...attachments, effect: 'change', quota: 'storage.bytes' })
     .input(
       z.object({
         name: z.string().min(1).max(1024),

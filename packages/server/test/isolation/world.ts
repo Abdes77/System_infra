@@ -23,6 +23,8 @@
 // its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
+// Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
+// its own (T14ES05, T14ES06).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,6 +42,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
 import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
@@ -57,6 +60,7 @@ import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
+import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
@@ -107,6 +111,8 @@ export interface Tenant {
   ownerEmail: string;
   /** The address of the member `ids.memberId` (holds the shared role, as the owner does). */
   memberEmail: string;
+  /** The address of the member `ids.spareId` (holds the shared role; a case may remove them). */
+  spareEmail: string;
   /** Ids of this tenant alone (not shared with the other tenant): an answer to A never holds one. */
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
@@ -611,6 +617,8 @@ interface TenantPlan {
   /** Published versions besides the first. */
   extraVersions: number;
   dualEmail: string;
+  /** The tenant's manual USD to SEK `spot` rate: its day (different per tenant) and value. */
+  manualRate: { day: string; rate: string };
 }
 
 async function buildTenant(
@@ -923,6 +931,20 @@ async function buildTenant(
     groupIds: [group.id],
   });
 
+  // The tenant's default legal entity, as provisioning makes it, its name holding the sentinel.
+  const entity = await ensureDefaultEntity(db, actor, { name: `${sentinel} entity` });
+  // A manual USD to SEK rate of the tenant alone, its note holding the sentinel.
+  await setRate(
+    { db, actor, tenant: { id: seeded.tenantId, name: sentinel }, limits: {} },
+    {
+      base: 'USD',
+      quote: 'SEK',
+      day: plan.manualRate.day,
+      rate: plan.manualRate.rate,
+      note: `${sentinel} rate`,
+    },
+  );
+
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
     kind: 'system.test',
@@ -1104,6 +1126,29 @@ async function buildTenant(
   };
   const reportPdfOutputId = await reportOutput('pdf');
   const reportXlsxOutputId = await reportOutput('xlsx');
+  // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
+  const importId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'imports',
+      values: {
+        id: importId,
+        type_id: shared.sharedTypeId,
+        mode: 'create',
+        status: 'running',
+        header: ['name'],
+        rows: 1,
+        created_by: user(ownerEmail),
+      },
+    },
+    {
+      table: 'import_chunks',
+      values: {
+        import_id: importId,
+        lines: [{ commandId: newId(), cells: [`${sentinel} import`] }],
+      },
+    },
+  ]);
   // Offline use allowed for every member (part 21) and one active device of the owner, its label
   // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
   const offlineDeviceId = newId();
@@ -1206,6 +1251,9 @@ async function buildTenant(
     orgUnitVersion: unit.version,
     groupId: group.id,
     groupVersion: group.version,
+    entityId: entity.id,
+    entityVersion: entity.version,
+    manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
@@ -1221,6 +1269,7 @@ async function buildTenant(
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
+    importId,
     offlineDeviceId,
     scheduleBookingId: schedule.bookingId,
     scheduleSlotId: schedule.slotId,
@@ -1242,6 +1291,7 @@ async function buildTenant(
     ownerApp,
     ownerEmail,
     memberEmail: email('member'),
+    spareEmail: email('spare'),
     ownIds: [
       ids.tenantId,
       ids.ownerId,
@@ -1277,6 +1327,7 @@ async function buildTenant(
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
+      ids.entityId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
@@ -1292,6 +1343,7 @@ async function buildTenant(
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
+      ids.importId,
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
@@ -1486,8 +1538,8 @@ async function seedInbox(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the inbox conversation, the schedule settings, the org unit and the
- * group.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the org unit, the
+ * group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -1550,6 +1602,7 @@ export async function refresh(t: Tenant): Promise<void> {
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
   t.ids.groupVersion = group?.version ?? 1;
+  t.ids.entityVersion = (await getEntity(t.db, t.ids.entityId))?.version ?? 1;
 }
 
 /**
@@ -1600,8 +1653,18 @@ export async function createWorld(app: TestApp): Promise<World> {
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;
-  const a = await buildTenant(app, shared, { sentinel: `k1a${run}`, extraVersions: 0, dualEmail });
-  const b = await buildTenant(app, shared, { sentinel: `k1b${run}`, extraVersions: 2, dualEmail });
+  const a = await buildTenant(app, shared, {
+    sentinel: `k1a${run}`,
+    extraVersions: 0,
+    dualEmail,
+    manualRate: { day: '2026-01-05', rate: '10.5' },
+  });
+  const b = await buildTenant(app, shared, {
+    sentinel: `k1b${run}`,
+    extraVersions: 2,
+    dualEmail,
+    manualRate: { day: '2026-01-06', rate: '99' },
+  });
   const onA = await signInAs(dualEmail, a.tenant.ids.host);
   const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
   return {
@@ -1724,6 +1787,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.script_operations x where x.tenant_id = $1::uuid',
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.portal_domains': [
+      'x::text',
+      'platform.portal_domains x where x.tenant_id = $1::uuid',
+    ],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',

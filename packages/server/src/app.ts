@@ -6,6 +6,7 @@
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 // With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
 // that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
+import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -18,6 +19,9 @@ import {
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
+import { workspaceResolver } from './domain.ts';
+import { type FrontDoor, frontDoor, frontDoorStage } from './limits/front-door.ts';
+import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import {
   bodyLimitStage,
@@ -28,7 +32,7 @@ import {
   settingsRefusalStage,
 } from './middleware/common.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError } from './middleware/errors.ts';
+import { errorResponse, fail, internalError, tenantBusyResponse } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
@@ -76,8 +80,18 @@ export interface AppDeps {
   reportError?: ErrorReporter;
   /** Writes the usage of a request (one call per request); default: `usage_add`. */
   usage?: UsageWriter;
-  /** The clock of the tenant-state cache. */
+  /** The clock of the tenant-state cache and of the hostname cache of the host stage. */
   now?: () => number;
+  /**
+   * The request buckets of this app (design part 6, 2.8); default the process's (`rateStore()`,
+   * replaceable with `setRateStore`).
+   */
+  rateStore?: RateStore;
+  /**
+   * The cap on each tenant's requests in flight in this app (`limits/front-door.ts`); default a
+   * fresh one per app.
+   */
+  frontDoor?: FrontDoor;
   /**
    * The staff workspace's address (design part 19, 2.36): `host` is served as an alias of the
    * tenant host `tenantHost`, and no other hostname is. Only the workspace deployment sets it,
@@ -97,8 +111,11 @@ export interface AppDeps {
 const STRIPE_WEBHOOK_ROUTE = 'POST /stripe/webhook';
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-/** A CSV import is the one request of up to 5 MB of text (and the JSON around it). */
-const IMPORT_PATH = '/api/rpc/records/importCsv';
+/** A CSV import is the one request of up to 5 MB of text (and the JSON around it), either form. */
+const IMPORT_PATHS: ReadonlySet<string> = new Set([
+  '/api/rpc/records/importCsv',
+  '/api/rpc/records/importStart',
+]);
 const IMPORT_BODY_BYTES = 12 * 1024 * 1024;
 /**
  * The upload of the local object store takes one attachment (routes/files-local.ts), but only
@@ -116,7 +133,7 @@ const isLocalUpload = (method: string, path: string): boolean =>
  * answer 256 KB.
  */
 function bodyLimitOf(method: string, path: string): number {
-  if (path === IMPORT_PATH) return IMPORT_BODY_BYTES;
+  if (IMPORT_PATHS.has(path)) return IMPORT_BODY_BYTES;
   if (isLocalUpload(method, path)) return MAX_ATTACHMENT_BYTES;
   if (path === SAML_ACS_PATH) return SAML_ACS_BODY_BYTES;
   return MAX_BODY_BYTES;
@@ -177,6 +194,11 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   app.use('/api/*', bodyLimitStage(bodyLimitOf));
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    // The cap on database work refused a transaction of a route outside `/api/rpc` (design part
+    // 6, 2.9): an answer, not a failure.
+    if (error instanceof TenantBusyError) {
+      return tenantBusyResponse(error.retryAfterSeconds, requestId);
+    }
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });
@@ -196,11 +218,27 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   for (const m of modules) if (servesOpenRoute(m, alias)) m.mount(app);
 
   // 3. host.
-  app.use('/api/*', hostStage(alias));
+  // The tenant of a hostname is kept a few seconds (`workspaceResolver`, `HOST_CACHE_MS`); the
+  // workspace's address reads its tenant on every request.
+  app.use('/api/*', hostStage(alias, workspaceResolver(deps.now)));
 
   // The workspace's address serves a tenant only while it is active and holds `staff`; a refused
   // request writes no usage.
   if (alias) app.use('/api/*', staffGate(runtime));
+
+  // The app's own request buckets, when it was given some, for `chargeRate`.
+  const rate = deps.rateStore;
+  if (rate) {
+    app.use('/api/*', (c, next) => {
+      bindRateStore(c.req.raw, rate);
+      return next();
+    });
+  }
+
+  // The front door (design part 6, 2.9; docs/DECISIONS.md T06CS11a): each tenant's requests of
+  // `/api/rpc` in flight in this app are capped. Before the usage stage, so a place is held until
+  // the request's usage is written, and a request refused there is still counted.
+  app.use('/api/*', frontDoorStage(deps.frontDoor ?? frontDoor(), runtime));
 
   // Usage (item 9): one `usage_add` call when the request ends, for requests of a tenant.
   app.use('/api/*', usageStage(deps.usage ?? defaultUsageWriter));
