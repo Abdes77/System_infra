@@ -7,15 +7,23 @@
 //     address;
 //   - the website chat: `POST /api/inbox/widget/session` with the name, email and phone the visitor
 //     gives, then `POST /api/inbox/widget/messages` (the first message confirms them as keys);
-//   - WhatsApp: a signed `POST /api/inbox/hooks/meta` from the person's phone (WhatsApp proves it).
-// One person on the three ends with one lead whose `channels` holds `email`, `widget` and
-// `whatsapp` and whose timeline (`inbox.leads.timeline`, as the tenant's admin) holds the three
-// conversations. A set of people does the same, each with keys of their own, and two people who
-// share no proven key (one types the other's address into the text) never share a lead.
+//   - WhatsApp: a signed `POST /api/inbox/hooks/meta` from the person's phone (WhatsApp proves it);
+//   - the test channel, staged as its hook stages it: the one channel that proves an address and
+//     a phone number together, so it stands for the proven key email and WhatsApp share.
+// What a channel proves joins (every order of those three in which each message shares a proven key
+// with one before it: one lead, whose `channels` holds the three). What a visitor typed into the
+// website chat joins one way only (review repair F-1, docs/DECISIONS.md): the chat is on the lead
+// of the person who proved the address before, for the members to see in its timeline
+// (`inbox.leads.timeline`, as the tenant's admin), and changes nothing of the lead's record; a
+// proven person who writes after the visitor has a lead of their own. Until that repair this suite
+// asserted that WhatsApp joined the email's lead through the phone typed into the chat, so whoever
+// typed two people's keys made one lead of them. Two people who share no key (one types the other's
+// address into the text) never share a lead.
 //
-// `pnpm test` (and so `pnpm verify`) runs the set with 5 people; with `INBOX_KPI=1` it runs 30
-// people, then 300 for the timing (the ingest of every message, timed one by one). Each round
-// prints `KINB13 ...`; there is no time target, only the count: every person one lead.
+// `pnpm test` (and so `pnpm verify`) runs the set with 8 people, one per order with the chat first
+// and last; with `INBOX_KPI=1` it runs 30 people, then 300 for the timing (the ingest of every
+// message, timed one by one). Each round prints `KINB13 ...`; there is no time target, only the
+// count: every person one lead.
 import { performance } from 'node:perf_hooks';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -28,12 +36,14 @@ import { INBOX_EMAIL_POLL_JOB, pollEmail } from '../../src/inbox/email/poll.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
 import { metaSignature } from '../../src/inbox/meta/signature.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
+import { type StageChannel, stageInbound } from '../../src/inbox/stage.ts';
 import { INBOX_META_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
 import { type TestApp, testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { IMAP_HOST, MAIL_PASSWORD, rawEmail, SMTP_HOST } from './email/fixtures.ts';
 import { createFakeMailTransport, type FakeMailTransport } from './email/mail-server.ts';
 import {
+  addChannel,
   addVerifiedEmailChannel,
   grantFeatures,
   type InboxTenant,
@@ -42,6 +52,7 @@ import {
   metaChannel,
   releaseFixtureRoutes,
   rows,
+  testMessage,
   unique,
   uniqueGraphId,
 } from './support.ts';
@@ -58,15 +69,25 @@ import {
 
 const FULL = process.env.INBOX_KPI === '1';
 /** The people of each round of the set; the last round is the timed one. */
-const ROUNDS = FULL ? [30, 300] : [5];
+const ROUNDS = FULL ? [30, 300] : [8];
 const run = newId().replaceAll('-', '').slice(-8);
 const APP_SECRET = `kinb13-app-secret-${newId()}`;
 const savedSecret = process.env.META_APP_SECRET;
+const UUID = /^[0-9a-f-]{36}$/;
 /** US area codes the phone numbers are made in (100 numbers each, 555-0100 to 555-0199). */
 const AREAS = ['512', '415', '312', '617', '206', '303', '404', '702', '919', '614'];
 
+/** The orders in which each proven message shares a proven key with one before it. */
+const ORDERS = [
+  ['email', 'test', 'whatsapp'],
+  ['whatsapp', 'test', 'email'],
+  ['test', 'email', 'whatsapp'],
+  ['test', 'whatsapp', 'email'],
+] as const;
+
 interface ChannelsTenant extends InboxTenant {
   ws: Workspace;
+  test: StageChannel;
   mailbox: { id: string; address: string };
   widget: WidgetChannel;
   whatsapp: MetaChannel;
@@ -194,6 +215,13 @@ async function byWhatsApp(p: { phone: string; name: string }, text: string): Pro
   return id;
 }
 
+/** The person writes on the test channel, which proves their address and their phone; the message id. */
+async function byTest(p: Person): Promise<string> {
+  const { name, email, phone } = p;
+  const message = testMessage({ name, email, phone, text: `Hello from ${name}` });
+  return (await stageInbound(t.db, t.test, message)).messageId;
+}
+
 /** The lead of each stored message (by message id or provider id), through its thread. */
 async function leadsOf(ids: { messageIds?: string[]; externalIds?: string[] }) {
   return rows<{ key: string; mid: string; lead_id: string; state: string; channel: string }>(
@@ -251,7 +279,8 @@ beforeAll(async () => {
   });
   const widget = await widgetChannel(base, { origins: [SITE] });
   const whatsapp = await metaChannel(base, 'whatsapp', { externalId: uniqueGraphId() });
-  t = { ...base, ws, mailbox: { id: mailboxId, address: mailboxAddress }, widget, whatsapp };
+  const test = await addChannel(base, 'test');
+  t = { ...base, ws, test, mailbox: { id: mailboxId, address: mailboxAddress }, widget, whatsapp };
   // The poll's first run places the cursor at the mailbox's next message.
   await pollUntilDone();
 }, 120_000);
@@ -265,7 +294,7 @@ afterAll(async () => {
 }, 60_000);
 
 describe('KINB13: every channel resolves to the lead', () => {
-  it('one person by email, then in the widget giving that email and a phone, then on WhatsApp from that phone: one lead, three channels, three conversations', async () => {
+  it('one person by email, then in the widget giving that email and a phone: one lead, two conversations; WhatsApp from the typed phone is a lead of its own', async () => {
     const p = person();
     const email = byEmail(p);
     await pollUntilDone();
@@ -280,11 +309,13 @@ describe('KINB13: every channel resolves to the lead', () => {
 
     const found = await leadsOf({ messageIds: [widget], externalIds: [email, whatsapp] });
     expect(found.map((f) => f.state)).toEqual(['stored', 'stored', 'stored']);
-    expect(new Set(found.map((f) => f.channel))).toEqual(new Set(['email', 'widget', 'whatsapp']));
-    const leads = new Set(found.map((f) => f.lead_id));
-    expect(leads.size).toBe(1);
-    const [leadId] = [...leads] as [string];
-    expect((await channelsOf([leadId])).get(leadId)).toEqual(['email', 'whatsapp', 'widget']);
+    const leadOf = Object.fromEntries(found.map((f) => [f.channel, f.lead_id]));
+    const leadId = leadOf.email as string;
+    expect(leadOf.widget).toBe(leadId);
+    expect(leadOf.whatsapp).not.toBe(leadId);
+    const channels = await channelsOf([leadId, leadOf.whatsapp as string]);
+    expect(channels.get(leadId)).toEqual(['email']);
+    expect(channels.get(leadOf.whatsapp as string)).toEqual(['whatsapp']);
 
     const timeline = await answer<{ items: { conversationId: string; channel: string | null }[] }>(
       app.as(t.ws.members.admin.session, t.ws.host).call('inbox.leads.timeline', { leadId }),
@@ -293,8 +324,8 @@ describe('KINB13: every channel resolves to the lead', () => {
     const conversations = new Map(
       timeline.data.items.map((i) => [i.conversationId, i.channel] as const),
     );
-    expect(conversations.size).toBe(3);
-    expect(new Set(conversations.values())).toEqual(new Set(['email', 'widget', 'whatsapp']));
+    expect(conversations.size).toBe(2);
+    expect(new Set(conversations.values())).toEqual(new Set(['email', 'widget']));
   }, 60_000);
 
   it('two people who share no proven key never share a lead, whatever one types', async () => {
@@ -318,62 +349,78 @@ describe('KINB13: every channel resolves to the lead', () => {
   }, 60_000);
 
   it(
-    `a set of people on email, the widget and WhatsApp with proven shared keys: each ends with one lead (${ROUNDS.join(', then ')} people)`,
+    `a set of people on email, WhatsApp and the test channel with proven shared keys, in every order that shares them, and in the widget: each ends with one lead (${ROUNDS.join(', then ')} people)`,
     async () => {
       for (const size of ROUNDS) {
         const set = Array.from({ length: size }, () => person());
+        const orderOf = (i: number) => ORDERS[i % ORDERS.length] as (typeof ORDERS)[number];
+        /** Whether the person's website chat comes before or after their proven messages. */
+        const chatFirst = (i: number) => Math.floor(i / ORDERS.length) % 2 === 0;
         const started = performance.now();
-        // Email first: the lead is made with the proven address.
-        const emails = set.map((p) => byEmail(p));
-        await pollUntilDone();
-        const emailTimes = await ingestAll();
-        // The widget with that address and a phone: the phone joins the lead.
-        const widgets: string[] = [];
-        for (const p of set) {
-          widgets.push(
-            await byWidget({ name: p.name, email: p.email, phone: p.phone }, `Website ${p.name}`),
-          );
+        const proven = set.map((): string[] => []);
+        const chats: string[] = [];
+        const times: number[] = [];
+        const chat = async (first: boolean) => {
+          for (const [i, p] of set.entries()) {
+            if (chatFirst(i) !== first) continue;
+            const { name, email, phone } = p;
+            chats[i] = await byWidget({ name, email, phone }, `Website ${name}`);
+          }
+          times.push(...(await ingestAll()));
+        };
+        await chat(true);
+        for (const step of [0, 1, 2] as const) {
+          for (const [i, p] of set.entries()) {
+            const kind = orderOf(i)[step];
+            if (kind === 'email') proven[i]?.push(byEmail(p));
+            else if (kind === 'test') proven[i]?.push(await byTest(p));
+            else proven[i]?.push(await byWhatsApp(p, `WhatsApp ${p.name}`));
+          }
+          await pollUntilDone();
+          times.push(...(await ingestAll()));
         }
-        const widgetTimes = await ingestAll();
-        // WhatsApp from that phone: the same lead.
-        const whatsapps: string[] = [];
-        for (const p of set) whatsapps.push(await byWhatsApp(p, `WhatsApp ${p.name}`));
-        const whatsappTimes = await ingestAll();
+        await chat(false);
         const totalMs = performance.now() - started;
 
+        const ids = proven.flat();
         const found = await leadsOf({
-          messageIds: widgets,
-          externalIds: [...emails, ...whatsapps],
+          messageIds: [...chats, ...ids.filter((id) => UUID.test(id))],
+          externalIds: ids.filter((id) => !UUID.test(id)),
         });
-        const byPerson = set.map((p, i) => {
-          const mine = found.filter(
-            (f) => f.key === emails[i] || f.key === whatsapps[i] || f.mid === widgets[i],
-          );
-          return { p, mine, leads: new Set(mine.map((f) => f.lead_id)) };
+        const byPerson = set.map((_, i) => {
+          const mine = found.filter((f) => proven[i]?.some((id) => id === f.key || id === f.mid));
+          const visitor = found.find((f) => f.mid === chats[i])?.lead_id;
+          return { mine, visitor, leads: new Set(mine.map((f) => f.lead_id)) };
         });
         const stored = found.filter((f) => f.state === 'stored').length;
         const oneLead = byPerson.filter((b) => b.mine.length === 3 && b.leads.size === 1);
         const leadIds = oneLead.map((b) => [...b.leads][0] as string);
         const channels = await channelsOf(leadIds);
         const allThree = leadIds.filter(
-          (id) => channels.get(id)?.join(',') === 'email,whatsapp,widget',
+          (id) => channels.get(id)?.join(',') === 'email,test,whatsapp',
         );
         const distinct = new Set(leadIds).size;
-        const times = [...emailTimes, ...widgetTimes, ...whatsappTimes].sort((a, b) => a - b);
+        // The chat is on the person's lead when they had proven the address before, only then.
+        const asDecided = byPerson.filter(
+          (b, i) => b.visitor !== undefined && b.leads.has(b.visitor) === !chatFirst(i),
+        );
+        times.sort((a, b) => a - b);
         const p95 = times[Math.max(0, Math.ceil(times.length * 0.95) - 1)] ?? Number.NaN;
         const line =
-          `KINB13 people=${size} messages=${found.length}/${size * 3} stored=${stored} ` +
+          `KINB13 people=${size} messages=${found.length}/${size * 4} stored=${stored} ` +
           `one_lead=${oneLead.length}/${size} three_channels=${allThree.length}/${size} ` +
-          `distinct_leads=${distinct} ingest_p95_ms=${p95.toFixed(1)} total_s=${(totalMs / 1000).toFixed(1)}` +
+          `distinct_leads=${distinct} typed_as_decided=${asDecided.length}/${size} ` +
+          `ingest_p95_ms=${p95.toFixed(1)} total_s=${(totalMs / 1000).toFixed(1)}` +
           `${size === ROUNDS.at(-1) && FULL ? ' (timed round)' : ''}`;
         // Written past the reporter's silence for passing tests, so every run shows the reading.
         process.stdout.write(`${line}\n`);
-        expect(found).toHaveLength(size * 3);
-        expect(stored).toBe(size * 3);
+        expect(found).toHaveLength(size * 4);
+        expect(stored).toBe(size * 4);
         expect(oneLead).toHaveLength(size);
         expect(allThree).toHaveLength(size);
         // Nobody shares a lead with another person of the set.
         expect(distinct).toBe(size);
+        expect(asDecided).toHaveLength(size);
       }
     },
     FULL ? 1_200_000 : 60_000,

@@ -1293,10 +1293,13 @@ export const inboxIdentities = tenantSchema.table(
     leadId: uuid('lead_id'),
     leadTypeId: uuid('lead_type_id'),
     leadCommandId: uuid('lead_command_id'),
+    /** The kind of its channel, also after the channel was removed; null on rows before 3616. */
+    channelKind: text('channel_kind'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
     uniqueIndex('inbox_identities_external_idx').on(t.tenantId, t.channelId, t.externalId),
+    index('inbox_identities_lead_idx').on(t.tenantId, t.leadId).where(sql`${t.leadId} is not null`),
   ],
 );
 

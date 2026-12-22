@@ -93,6 +93,8 @@ import { channelAdapter } from '../channels/registry.ts';
 import { openChannelSecrets } from '../channels/secrets.ts';
 import type { TestChannelTransport } from '../channels/test/transport.ts';
 import { CLOCK_SQL, leadPaused } from '../handoff/locks.ts';
+import { leadPeople } from '../lead-scope.ts';
+import { UNPROVEN_KEY_CHANNELS } from '../leads-resolve.ts';
 import { INBOX_SEND_JOB } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
 import { markConnectionRevoked, revokesConnection } from '../signals.ts';
@@ -808,7 +810,9 @@ async function touchRecords(
       }
       return values;
     });
-    if (plan.leadId) {
+    // An answer to a website visitor is nothing of a proven person's record (`leadPeople`).
+    const typed = UNPROVEN_KEY_CHANNELS.includes(plan.channel.kind);
+    if (plan.leadId && !(typed && (await leadPeople(ctx.db, plan.leadId)).proven)) {
       const l = bindings.lead.fields;
       await updateLatest(store, bindings.lead.typeId, plan.leadId, (row) => {
         const values: Record<string, unknown> = {};

@@ -27,9 +27,10 @@
 //      command id is answered by the store's replay.
 //   4. Update the conversation's `last_message_at`, `last_message_preview` and its empty customer
 //      fields, and the lead's `channels`, `last_message_at`, `last_message_preview`,
-//      `last_channel` (and its empty email and phone, but never with what a website visitor typed
-//      on a lead someone else is on): a value only moves forward in time, so a repeat changes
-//      nothing.
+//      `last_channel` (and its empty email and phone): a value only moves forward in time, so a
+//      repeat changes nothing. A website visitor writes nothing of the lead record of a person
+//      who is proven (`leadPeople`): the members find the chat by the unread count, in the
+//      lead's timeline and in the conversation list.
 //   5. Finish with the run's one `ctx.commit`: the thread's counters, `inbox_lead_state` (unread
 //      + 1, the times), the row `stored` with `payload` cleared, the event
 //      `inbox.message.stored` and the notification `inbox.message.received` (QINB.16, TINBS12)
@@ -86,7 +87,7 @@ import {
 } from './channels/contract.ts';
 import { channelAdapter } from './channels/registry.ts';
 import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
-import { leadScope } from './lead-scope.ts';
+import { leadPeople } from './lead-scope.ts';
 import {
   type LeadKey,
   leadLockKeys,
@@ -248,12 +249,17 @@ async function ingestOnce(
   checkCut(ctx);
   const preview = cut(oneLine(bodyOf(message) ?? ''), PREVIEW_MAX);
   await updateConversation(store, bindings, conversationId, message, keys, at, preview);
-  // An email or phone a website visitor only typed never becomes the contact of a lead someone
-  // else is on (`lead-scope.ts`): anything that writes to the lead's address would reach the
-  // visitor. The members see it on the conversation.
-  const typed = keys.length > 0 && UNPROVEN_KEY_CHANNELS.includes(channel.kind);
-  const fill = typed && !(await leadScope(ctx.db, conversationId, leadId))?.whole ? [] : keys;
-  await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview);
+  // What a website visitor typed or wrote is nothing of a proven person's record (`leadPeople`),
+  // and an email or phone they typed is the contact of a lead only while they are alone on it:
+  // anything that writes to the lead's address would reach the visitor. The members see it on the
+  // conversation.
+  const people = UNPROVEN_KEY_CHANNELS.includes(channel.kind)
+    ? await leadPeople(ctx.db, leadId)
+    : null;
+  if (!people?.proven) {
+    const fill = people && people.identities > 1 ? [] : keys;
+    await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview);
+  }
   await ingestHooks.afterStep?.(4, messageId);
 
   // Who hears about it: read before step 5, with no transaction open.
@@ -550,13 +556,14 @@ async function assignIds(
         // replaces the old one; a phone or address is filled only when none is known.
         const [identity] = await tx.query<{ id: string; lead_id: string | null; blocked: boolean }>(
           `insert into tenant.inbox_identities
-             (tenant_id, id, channel_id, external_id, display_name, phone, email)
-           values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7)
+             (tenant_id, id, channel_id, external_id, display_name, phone, email, channel_kind)
+           values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8)
            on conflict (tenant_id, channel_id, external_id) do update
              set last_seen_at = now(),
                  display_name = coalesce(excluded.display_name, tenant.inbox_identities.display_name),
                  phone = coalesce(tenant.inbox_identities.phone, excluded.phone),
-                 email = coalesce(tenant.inbox_identities.email, excluded.email)
+                 email = coalesce(tenant.inbox_identities.email, excluded.email),
+                 channel_kind = excluded.channel_kind
            returning id, lead_id, blocked`,
           [
             tx.tenantId,
@@ -566,6 +573,7 @@ async function assignIds(
             displayNameOf(message),
             keys.find((k) => k.kind === 'phone')?.value ?? null,
             keys.find((k) => k.kind === 'email')?.value ?? null,
+            channel.kind,
           ],
         );
         if (!identity) throw new Error('inbox.ingest: the identity could not be written');

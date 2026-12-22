@@ -8,14 +8,15 @@
 // The scope of a conversation: its identity, and every identity of the same lead reached from it
 // over equal keys (`inbox_identity_keys`) in steps where both sides are of a channel that proves
 // its keys (any but `UNPROVEN_KEY_CHANNELS`). A website visitor's scope is so the visitor alone, in
-// both directions, and a visitor who types A's email and B's phone joins A and B for the members
-// but is no step between them here. Two proven channels of one person see each other.
+// both directions, and a visitor who types A's email and B's phone is no step between A and B
+// (nor does `leads-resolve.ts` put the two on one lead). Two proven channels of one person see each
+// other.
 //
 // Read in the caller's tenant only: every statement names `tx.tenantId`.
 import type { TenantDb } from '@erp/db';
 import { GET_MANY_IDS_MAX } from '@erp/records';
 import { CHANNEL_KINDS, type ChannelKind } from './channels/contract.ts';
-import { type LeadKey, UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
+import { type LeadKey, provenIdentitySql, UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
 
 const UNPROVEN = `(${UNPROVEN_KEY_CHANNELS.map((kind) => `'${kind}'`).join(', ')})`;
 
@@ -43,6 +44,32 @@ export const SCOPE_IDENTITIES_SQL = `with recursive scope(id) as (
         where mine.tenant_id = $1::uuid and mine.identity_id = i.id)
   )
   select id from scope`;
+
+/** Who is on a lead. */
+export interface LeadPeople {
+  /** The identities resolved to it. */
+  identities: number;
+  /** Whether one of them is of a channel that proves its keys (any but the website chat). */
+  proven: boolean;
+}
+
+/**
+ * Who is on the lead `leadId` of `db`'s tenant. A lead with a proven identity is that person's: a
+ * website visitor who typed their address is on it for the members to see, but writes nothing of
+ * its record (`ingest.ts`, `send/job.ts`) and is never who the server picks to answer
+ * (`replyConversation`).
+ */
+export async function leadPeople(db: TenantDb, leadId: string): Promise<LeadPeople> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ identities: number; proven: boolean | null }>(
+      `select count(*)::int as identities, bool_or(${provenIdentitySql('i')}) as proven
+         from tenant.inbox_identities i
+        where i.tenant_id = $1::uuid and i.lead_id = $2::uuid`,
+      [tx.tenantId, leadId],
+    ),
+  );
+  return { identities: Number(row?.identities ?? 0), proven: row?.proven === true };
+}
 
 export interface LeadScope {
   /** Whether every identity of the lead is in the scope: the lead's record is this person's. */

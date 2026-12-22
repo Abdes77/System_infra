@@ -7,6 +7,7 @@
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
@@ -17,8 +18,12 @@ import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
 import type { NormalizedInbound } from '../../../src/inbox/channels/contract.ts';
 import { leadPaused, pauseLead } from '../../../src/inbox/handoff/locks.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../../src/inbox/ingest.ts';
+import { leadTimeline, listLeads } from '../../../src/inbox/leads.ts';
+import { queueOutbound } from '../../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
+import { INBOX_SEND_JOB, runSend } from '../../../src/inbox/send/job.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
+import { inboxText } from '../../../src/inbox/text.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import {
   addChannel,
@@ -126,25 +131,39 @@ const byTest = (input: MessageInput) => inbound('test', testMessage(input));
 const byWidget = (input: MessageInput) =>
   inbound('widget', { ...testMessage(input), channel: 'widget' });
 
-function run(conversationId: string) {
+/** The context of a run of `job` for an event of `topic`, as the runner builds it. */
+function contextOf(job: string, topic: string, payload: Json): JobContext {
   const eventId = newId();
-  return runReply({
-    job: INBOX_REPLY_JOB,
+  return {
+    job,
     tenantId: t.tenantId,
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
-    event: {
-      id: eventId,
-      topic: INBOX_MESSAGE_STORED,
-      payload: { conversationId, messageId: newId(), direction: 'in', author: 'customer' } as Json,
-      createdAt: new Date(),
-    },
-    idempotencyKey: `${INBOX_REPLY_JOB}:${eventId}`,
+    event: { id: eventId, topic, payload, createdAt: new Date() },
+    idempotencyKey: `${job}:${eventId}`,
     commit: (change) => commitChange(t.db, change),
-  });
+  };
+}
+const run = (conversationId: string) =>
+  runReply(
+    contextOf(INBOX_REPLY_JOB, INBOX_MESSAGE_STORED, {
+      conversationId,
+      messageId: newId(),
+      direction: 'in',
+      author: 'customer',
+    }),
+  );
+/** An answer in `conversationId`, queued and sent; its delivery state. */
+async function answerIn(conversationId: string, text: string): Promise<string | undefined> {
+  const { store } = await inboxRecords(t.tenantId);
+  const from = { userId: null, staffId: null, requestId: newId() };
+  const input = { conversationId, author: 'system' as const, text };
+  const { messageId } = await queueOutbound(t.db, from, input, store);
+  await runSend(contextOf(INBOX_SEND_JOB, `job.${INBOX_SEND_JOB}`, { messageId }));
+  return (await messageRow(t, messageId))?.state;
 }
 
 /** What the model is told in the turn of `conversationId`, with the context the guard gets. */
@@ -176,6 +195,20 @@ async function expectOneLead(...conversationIds: string[]) {
   expect(new Set(leads).size).toBe(1);
   return leads[0] as string;
 }
+/** What a visitor must not decide of the lead record `leadId`. */
+async function leadRecord(leadId: string) {
+  const row = (await recordsOf(t, 'lead')).find((r) => r.id === leadId);
+  const names = ['name', 'email', 'phone', 'channels', 'last_channel', 'last_message_preview'];
+  return Object.fromEntries(names.map((name) => [name, fieldValue(t, 'lead', row, name)]));
+}
+/** The channel's row goes, as `inbox.channels.remove` deletes it. */
+const removeChannelRow = (id: string) =>
+  inChange(t.db, (tx) =>
+    tx.query('delete from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid', [
+      tx.tenantId,
+      id,
+    ]),
+  );
 let line = 100;
 const phone = () => {
   line += 1;
@@ -222,23 +255,33 @@ describe('the AI sees only what a proven key joins', () => {
     }
   });
 
-  it("a visitor who types A's email and B's phone bridges their leads, never their context", async () => {
+  it("a visitor who types A's email and B's phone is on one of their leads, never brings the two together, nor their context", async () => {
     const aEmail = `${unique('ann')}@example.test`;
     const bPhone = phone();
     const a = await byEmail(aEmail, 'Ann Ash', 'ANN-FACT the roof is slate.');
     const bridge = await byWidget({ email: aEmail, phone: bPhone, name: 'Mal', text: 'BRIDGE hi' });
     // The phone a visitor typed does not become the contact of Ann's lead: the members see it on
     // the chat.
-    const record = async (type: 'lead' | 'inbox_conversation', id: string) =>
-      (await recordsOf(t, type)).find((r) => r.id === id);
-    const lead = await record('lead', await expectOneLead(a, bridge));
-    expect(fieldValue(t, 'lead', lead, 'email')).toBe(aEmail);
-    expect(fieldValue(t, 'lead', lead, 'phone')).toBeUndefined();
-    const chat = await record('inbox_conversation', bridge);
+    const annLead = await expectOneLead(a, bridge);
+    expect(await leadRecord(annLead)).toMatchObject({ email: aEmail, phone: undefined });
+    const chat = (await recordsOf(t, 'inbox_conversation')).find((r) => r.id === bridge);
     expect(fieldValue(t, 'inbox_conversation', chat, 'customer_phone')).toBe(bPhone);
 
+    // Bob writes from that very phone: a lead of his own. Until the review repair F-1 he was put on
+    // Ann's lead (this test asserted it); only a key a channel proved on both sides joins two
+    // people (design 13 L5).
     const b = await byTest({ phone: bPhone, name: 'Bob Birch', text: 'BOB-FACT the shed is red.' });
-    await expectOneLead(a, bridge, b);
+    const bobLead = await leadIdOf(b);
+    expect(bobLead).not.toBe(annLead);
+    expect(await leadIdOf(bridge)).toBe(annLead);
+    expect(await leadRecord(bobLead)).toEqual({
+      name: 'Bob Birch',
+      email: undefined,
+      phone: bPhone,
+      channels: ['test'],
+      last_channel: 'test',
+      last_message_preview: 'BOB-FACT the shed is red.',
+    });
     const all = ['ANN-FACT', 'BRIDGE', 'BOB-FACT'];
     for (const [conversationId, own] of [
       [a, 'ANN-FACT'],
@@ -249,6 +292,98 @@ describe('the AI sees only what a proven key joins', () => {
       expect(all.filter((fact) => text.includes(fact))).toEqual([own]);
       if (own !== 'ANN-FACT') expect(text).not.toContain('Ann');
     }
+  });
+});
+
+describe('a key a visitor typed decides nothing of a proven person (review repair F-1)', () => {
+  it("the visitor first, then V on a channel that proves the typed phone: V's own lead, which holds nothing the visitor typed; whoever types it next is with V", async () => {
+    const vPhone = phone();
+    const theirs = `${unique('mal')}@example.test`;
+    const from = unique('w');
+    const visitor = await byWidget({
+      from,
+      phone: vPhone,
+      email: theirs,
+      name: 'Vera Quill',
+      text: 'PRE-SEED hello',
+    });
+    // Alone on a lead, the visitor is its person.
+    const visitorLead = await leadIdOf(visitor);
+    const seeded = { name: 'Vera Quill', email: theirs, phone: vPhone, last_channel: 'widget' };
+    expect(await leadRecord(visitorLead)).toMatchObject(seeded);
+
+    const v = await byTest({ phone: vPhone, name: null, text: 'It is really me.' });
+    const vLead = await leadIdOf(v);
+    expect(vLead).not.toBe(visitorLead);
+    const own = {
+      name: inboxText('lead.unknown'),
+      email: undefined,
+      phone: vPhone,
+      channels: ['test'],
+      last_channel: 'test',
+      last_message_preview: 'It is really me.',
+    };
+    expect(await leadRecord(vLead)).toEqual(own);
+    expect(await leadRecord(visitorLead)).toMatchObject(seeded);
+
+    // The visitor's lead is the more recently active one; a proven key names V's all the same.
+    await byWidget({ from, phone: vPhone, name: 'Vera Quill', text: 'again' });
+    const again = await byWidget({ phone: vPhone, name: 'Mal', text: 'hi' });
+    expect(await leadIdOf(again)).toBe(vLead);
+    expect(
+      await leadIdOf(await byTest({ phone: vPhone, name: null, text: 'My second line.' })),
+    ).toBe(vLead);
+    expect(await leadRecord(vLead)).toEqual({ ...own, last_message_preview: 'My second line.' });
+  });
+
+  it('the channel the visitor wrote on is removed: what they typed is no proof then either', async () => {
+    const vPhone = phone();
+    const gone = await addChannel(t, 'widget');
+    const { messageId } = await stageInbound(t.db, gone, {
+      ...testMessage({ phone: vPhone, text: 'hello' }),
+      channel: 'widget',
+    });
+    await ingestStaged(jobContext(t, messageId));
+    const visitor = (await messageRow(t, messageId))?.conversation_id as string;
+    await removeChannelRow(gone.id);
+    const v = await byTest({ phone: vPhone, text: 'It is really me.' });
+    expect(await leadIdOf(v)).not.toBe(await leadIdOf(visitor));
+  });
+
+  it("which of two leads of proven keys is the most recently active is not a visitor's to say", async () => {
+    const older = `${unique('old')}@example.test`;
+    const newer = phone();
+    const first = await byEmail(older, 'Ola', 'first');
+    const second = await byTest({ phone: newer, text: 'second' });
+    await byWidget({ email: older, text: 'the latest message of all' });
+    const both = await byTest({ email: older, phone: newer, text: 'me on both' });
+    expect(await leadIdOf(both)).toBe(await leadIdOf(second));
+    expect(await leadIdOf(both)).not.toBe(await leadIdOf(first));
+  });
+
+  it("V first, then the visitor: V's record stays as it was, the chat is on the lead and unread", async () => {
+    const email = `${unique('val')}@example.test`;
+    const v = await byEmail(email, '', 'Is the roof done?');
+    const leadId = await leadIdOf(v);
+    const before = (await recordsOf(t, 'lead')).find((r) => r.id === leadId);
+    expect(fieldValue(t, 'lead', before, 'name')).toBe(inboxText('lead.unknown'));
+    const visitor = await byWidget({ email, phone: phone(), name: 'Mal', text: 'RELABEL' });
+    // Nor does an answer in that chat.
+    expect(await answerIn(visitor, 'We are open until six.')).toBe('sent');
+    const after = (await recordsOf(t, 'lead')).find((r) => r.id === leadId);
+    expect(after?.values).toEqual(before?.values);
+
+    // Where the members find it: the lead's timeline, and its unread count.
+    const { store, bindings } = await inboxRecords(t.tenantId);
+    const timeline = await leadTimeline(t.db, store, bindings, { leadId });
+    expect(timeline.items.map((i) => [i.conversationId, i.channel])).toEqual(
+      expect.arrayContaining([
+        [visitor, 'widget'],
+        [v, 'email'],
+      ]),
+    );
+    const unread = await listLeads(t.db, store, bindings, { filter: { unreadOnly: true } });
+    expect(unread.items.find((i) => i.row.id === leadId)?.unreadCount).toBe(2);
   });
 });
 
