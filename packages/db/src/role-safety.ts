@@ -84,3 +84,22 @@ export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
   }
   return pending;
 }
+
+/**
+ * The check of `assertSafeDbRole` on the given URLs of a `kind` role, for a database that is not
+ * in the environment yet. Rejects with UnsafeDbRoleError; with a fixed sentence when a URL could
+ * not be checked, because the error of a malformed URL holds the URL and its password.
+ */
+export async function assertSafeDbRoleAt(
+  kind: 'client' | 'admin',
+  urls: readonly string[],
+): Promise<void> {
+  if (urls.length === 0) throw new Error('no database URL to check the login role at');
+  try {
+    await check(kind, [...new Set(urls)]);
+  } catch (error) {
+    if (error instanceof UnsafeDbRoleError) throw error;
+    const state = error instanceof postgres.PostgresError ? ` (SQLSTATE ${error.code})` : '';
+    throw new Error(`the login role of a database URL could not be checked${state}`);
+  }
+}

@@ -259,6 +259,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
+        // TS6BS01: the login roles of a new database, made on the host's owner connection; owner
+        // code only (not exported from the entry), no tenant data.
+        'hosts/roles.ts',
         'isolation-probe.ts',
         // T11AS07: the switch of the audit log, owner code only (not exported from the entry): the
         // flag of each database on the migrator pool and the tenant list on a platform connection.
