@@ -1,3 +1,4 @@
+// @vitest-environment node
 // `checkPlan`, size and shape (Q41.104): a plan comes from an AI, so broken and hostile input is
 // normal. Every value gets an answer; none makes it throw.
 import { describe, expect, it } from 'vitest';

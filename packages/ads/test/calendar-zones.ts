@@ -27,18 +27,27 @@ export const ZONES: [zone: string, changes: number][] = [
 
 export const iso = (instant: number) => new Date(instant).toISOString();
 
+/** What `changesOf` found so far: two tests of a zone ask for 2027. */
+const changes = new Map<string, readonly number[]>();
+
 /** The first minutes of a year with another offset than the minute before, found without `src`. */
-function changesOf(year: number, zone: string): number[] {
+function changesOf(year: number, zone: string): readonly number[] {
+  const known = changes.get(`${year} ${zone}`);
+  if (known !== undefined) return known;
   const format = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' });
   const offset = (at: number) =>
     format.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value;
   const found: number[] = [];
+  let after = offset(Date.UTC(year, 0, 1));
   for (let day = Date.UTC(year, 0, 1); day < Date.UTC(year + 1, 0, 1); day += DAY) {
-    if (offset(day) === offset(day + DAY)) continue;
+    const before = after;
+    after = offset(day + DAY);
+    if (before === after) continue;
     let at = day + MINUTE;
-    while (offset(at) === offset(day)) at += MINUTE;
+    while (offset(at) === before) at += MINUTE;
     found.push(at);
   }
+  changes.set(`${year} ${zone}`, found);
   return found;
 }
 

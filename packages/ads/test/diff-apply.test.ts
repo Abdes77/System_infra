@@ -2,11 +2,16 @@
 // Q41.108: applied twice, `planChanges` gives nothing. What is proven stands in `pairs.ts`.
 import { canonicalJson } from '@erp/workflow/canonical';
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkPlan, type LiveObject, planChanges } from '../src/index.ts';
 import { applyChanges } from './apply.ts';
 import { expectWorth, pairs, provePairs } from './pairs.ts';
 import { aContext, generatedPlan, liveOf } from './plans.ts';
+
+vi.mock('../src/change.ts', async (original) => {
+  const { withKeptHashes } = await import('./kept-hashes.ts');
+  return withKeptHashes(await original());
+});
 
 describe('planChanges, an old plan applied and disturbed, and a new plan', () => {
   const seen = new Map<string, number>();

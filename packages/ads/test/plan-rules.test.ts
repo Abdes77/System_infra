@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The rules of a plan (Q41.105, Q41.106), written from the table before the code. `CASES` holds broken
 // plans: each starts from the smallest valid plan of its platform and must give exactly its problems.
 import { describe, expect, it } from 'vitest';

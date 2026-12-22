@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The calendar (Q41.109). The comparison with `localDay` of `@erp/money` is written in
 // `calendar-zones.ts`.
 import * as fc from 'fast-check';

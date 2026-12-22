@@ -11,7 +11,16 @@ import { accountRange, readAccount, type SpendInput, type SpendRange } from '../
 export const PLATFORMS = Object.keys(CAPABILITIES) as AdsPlatform[];
 const MINUTE = 60_000;
 const DAY = 86_400_000;
-export const iso = (ms: number): string => new Date(ms).toISOString();
+const texts = new Map<number, string>();
+/** The text of an instant; the generators ask for the same few hundred again and again. */
+export function iso(ms: number): string {
+  const known = texts.get(ms);
+  if (known !== undefined) return known;
+  const text = new Date(ms).toISOString();
+  if (texts.size >= 2000) texts.clear();
+  texts.set(ms, text);
+  return text;
+}
 
 // March and November hold the changes of the clock, February has 28 or 29 days, and St. John's and Lord
 // Howe are zones with half hours.
@@ -68,6 +77,15 @@ const PLAN_KEY = 'k1';
 
 /** A change in flight on one of the items, on a campaign that is made, or the making of it. */
 export function changeInFlight(platform: AdsPlatform, today: string): fc.Arbitrary<InFlight> {
+  const key = `${platform} ${today}`;
+  const known = changesInFlight.get(key) ?? madeChangeInFlight(platform, today);
+  changesInFlight.set(key, known);
+  return known;
+}
+/** Made once for a platform and a day; each value is an object of its own. */
+const changesInFlight = new Map<string, fc.Arbitrary<InFlight>>();
+
+function madeChangeInFlight(platform: AdsPlatform, today: string): fc.Arbitrary<InFlight> {
   const objectId = fc.constantFrom(...NAMES, 'c', `acc/${PLAN_KEY}`);
   const toDay = fc.integer({ min: -3, max: 45 }).map((n) => addDays(today, n));
   const action = fc.oneof(
@@ -124,65 +142,79 @@ export function changeInFlight(platform: AdsPlatform, today: string): fc.Arbitra
   return action.map((a) => change('acc', platform, a));
 }
 
-/** What an item and its figures are, day by day; row and figure `n` are of `n` days before tomorrow. */
-function item(id: string, today: string, from: string) {
+const daysBefore = new Map<string, Map<number, string>>();
+/** `n` days before a day; kept, because every row of every item asks for one around the same few todays. */
+export function dayBefore(day: string, n: number): string {
+  let known = daysBefore.get(day);
+  if (known === undefined) {
+    known = new Map();
+    daysBefore.set(day, known);
+  }
+  const before = known.get(n) ?? addDays(day, -n);
+  known.set(n, before);
+  return before;
+}
+
+/** What an item and its figures are, day by day; made once for all accounts. */
+const itemParts = (() => {
   const row = fc.option(
     budget.filter((b) => b < 3000),
     { freq: 4 },
   );
   const figure = fc.option(fc.integer({ min: 0, max: 2500 }), { freq: 4 });
   const length = 45;
-  return fc
-    .record({
-      status: fc.constantFrom('active' as const, 'active' as const, 'paused' as const),
-      dailyMinor: fc.option(budget, { freq: 12 }),
-      lifetimeLeftMinor: fc.option(fc.integer({ min: 0, max: 60_000 }), { freq: 1, nil: null }),
-      hasLifetime: fc.boolean(),
-      end: fc.option(fc.integer({ min: -4, max: 45 }), { freq: 4 }),
-      // most rows hold one budget, as they do in life
-      usual: fc.option(
-        budget.filter((b) => b < 3000),
-        { freq: 2 },
-      ),
-      rows: fc.array(row, { minLength: length, maxLength: length }),
-      figures: fc.array(figure, { minLength: length, maxLength: length }),
-      since: fc.option(
-        fc.record({
-          ago: fc.oneof(fc.integer({ min: -1, max: 8 }), fc.integer({ min: 9, max: 40 })),
-          previousMaxMinor: budget.filter((b) => b < 3000),
-          moved: fc.boolean(),
-        }),
-        { freq: 2 },
-      ),
-    })
-    .map((x) => {
-      const dayOf = (n: number) => addDays(today, 1 - n);
-      const days = x.rows.flatMap((minor, n) => {
-        const maxMinor = x.usual ?? minor;
-        return maxMinor === null || (n === 0 && minor === null)
-          ? []
-          : [{ day: dayOf(n), maxMinor }];
-      });
-      const made: GuardItem = {
-        id,
-        ours: true,
-        status: x.status,
-        dailyMinor: x.dailyMinor,
-        lifetimeLeftMinor: x.hasLifetime && x.dailyMinor !== 1000 ? x.lifetimeLeftMinor : null,
-        endDay: x.end === null ? null : addDays(today, x.end),
-        days,
-        since: x.since && {
-          day: addDays(today, -x.since.ago),
-          previousMaxMinor: x.since.previousMaxMinor,
-          ...(x.since.moved ? { endDayMoved: true as const } : {}),
-        },
-        edits: [],
-      };
-      const spend = x.figures.flatMap((minor, n) =>
-        minor === null || n === 0 || dayOf(n) < from ? [] : [{ itemId: id, day: dayOf(n), minor }],
-      );
-      return { item: made, spend };
+  return fc.record({
+    status: fc.constantFrom('active' as const, 'active' as const, 'paused' as const),
+    dailyMinor: fc.option(budget, { freq: 12 }),
+    lifetimeLeftMinor: fc.option(fc.integer({ min: 0, max: 60_000 }), { freq: 1, nil: null }),
+    hasLifetime: fc.boolean(),
+    end: fc.option(fc.integer({ min: -4, max: 45 }), { freq: 4 }),
+    // most rows hold one budget, as they do in life
+    usual: fc.option(
+      budget.filter((b) => b < 3000),
+      { freq: 2 },
+    ),
+    rows: fc.array(row, { minLength: length, maxLength: length }),
+    figures: fc.array(figure, { minLength: length, maxLength: length }),
+    since: fc.option(
+      fc.record({
+        ago: fc.oneof(fc.integer({ min: -1, max: 8 }), fc.integer({ min: 9, max: 40 })),
+        previousMaxMinor: budget.filter((b) => b < 3000),
+        moved: fc.boolean(),
+      }),
+      { freq: 2 },
+    ),
+  });
+})();
+
+/** Row and figure `n` are of `n` days before tomorrow. */
+function item(id: string, today: string, from: string) {
+  return itemParts.map((x) => {
+    const dayOf = (n: number) => dayBefore(today, n - 1);
+    const days = x.rows.flatMap((minor, n) => {
+      const maxMinor = x.usual ?? minor;
+      return maxMinor === null || (n === 0 && minor === null) ? [] : [{ day: dayOf(n), maxMinor }];
     });
+    const made: GuardItem = {
+      id,
+      ours: true,
+      status: x.status,
+      dailyMinor: x.dailyMinor,
+      lifetimeLeftMinor: x.hasLifetime && x.dailyMinor !== 1000 ? x.lifetimeLeftMinor : null,
+      endDay: x.end === null ? null : addDays(today, x.end),
+      days,
+      since: x.since && {
+        day: addDays(today, -x.since.ago),
+        previousMaxMinor: x.since.previousMaxMinor,
+        ...(x.since.moved ? { endDayMoved: true as const } : {}),
+      },
+      edits: [],
+    };
+    const spend = x.figures.flatMap((minor, n) =>
+      minor === null || n === 0 || dayOf(n) < from ? [] : [{ itemId: id, day: dayOf(n), minor }],
+    );
+    return { item: made, spend };
+  });
 }
 
 export interface Made {
@@ -191,68 +223,74 @@ export interface Made {
   today: string;
 }
 
+const readParts = fc.record({
+  back: fc.constantFrom(0, 0, 3, 7, 40),
+  readAgo: fc.option(
+    fc.oneof(fc.integer({ min: -2 * 1440, max: 6 * 1440 }), fc.constantFrom(0, 1440, 20 * 1440)),
+    { freq: 9 },
+  ),
+});
+
 /** One connected account of the platform with one or two items; `most` changes in flight at most. */
 export function madeAccount(platform: AdsPlatform, most = 3): fc.Arbitrary<Made> {
   return now.chain(({ zone, at }) => {
     const today = localDayAt(at, zone);
     const monthStart = firstDay(monthOf(today));
-    return fc
-      .record({
-        back: fc.constantFrom(0, 0, 3, 7, 40),
-        readAgo: fc.option(
-          fc.oneof(
-            fc.integer({ min: -2 * 1440, max: 6 * 1440 }),
-            fc.constantFrom(0, 1440, 20 * 1440),
+    return readParts.chain(({ back, readAgo }) => {
+      const from = addDays(monthStart, -back);
+      return fc
+        .record({
+          made: fc.oneof(
+            { weight: 3, arbitrary: fc.tuple(item('c', today, from)) },
+            {
+              weight: 1,
+              arbitrary: fc.tuple(item('c', today, from), item('d', today, from)),
+            },
           ),
-          { freq: 9 },
-        ),
-      })
-      .chain(({ back, readAgo }) => {
-        const from = addDays(monthStart, -back);
-        return fc
-          .record({
-            made: fc.oneof(
-              { weight: 3, arbitrary: fc.tuple(item('c', today, from)) },
-              {
-                weight: 1,
-                arbitrary: fc.tuple(item('c', today, from), item('d', today, from)),
-              },
-            ),
-            inFlight: fc.array(changeInFlight(platform, today), { maxLength: most }),
-          })
-          .map(({ made, inFlight }) => {
-            const account: GuardAccount = {
-              id: 'acc',
-              platform,
-              origin: 'connected',
-              currency: 'USD',
-              timeZone: zone,
-              mode: 'automatic',
-              stopped: false,
-              limitMinor: null,
-              figuresReadAt: readAgo === null ? null : iso(at - readAgo * MINUTE),
-              from,
-              spend: made.flatMap((m) => m.spend),
-              spentBeforeMinor: 0,
-              items: made.map((m) => m.item),
-            };
-            // the same create twice stands for one campaign; the reference takes the first
-            const creates = inFlight.filter((c) => c.action.kind === 'create_campaign');
-            const kept = inFlight.filter(
-              (c) => c.action.kind !== 'create_campaign' || c === creates[0],
-            );
-            const input: SpendInput = { now: iso(at), accounts: [account], inFlight: kept };
-            return { input, account, today };
-          });
-      });
+          inFlight: fc.array(changeInFlight(platform, today), { maxLength: most }),
+        })
+        .map(({ made, inFlight }) => {
+          const account: GuardAccount = {
+            id: 'acc',
+            platform,
+            origin: 'connected',
+            currency: 'USD',
+            timeZone: zone,
+            mode: 'automatic',
+            stopped: false,
+            limitMinor: null,
+            figuresReadAt: readAgo === null ? null : iso(at - readAgo * MINUTE),
+            from,
+            spend: made.flatMap((m) => m.spend),
+            spentBeforeMinor: 0,
+            items: made.map((m) => m.item),
+          };
+          // the same create twice stands for one campaign; the reference takes the first
+          const creates = inFlight.filter((c) => c.action.kind === 'create_campaign');
+          const kept = inFlight.filter(
+            (c) => c.action.kind !== 'create_campaign' || c === creates[0],
+          );
+          const input: SpendInput = { now: iso(at), accounts: [account], inFlight: kept };
+          return { input, account, today };
+        });
+    });
   });
 }
 
 /** The cost of the only account of an input; null counts as more than every amount. */
 export function costOf(input: SpendInput, range: SpendRange): bigint | null {
-  const book = readAccount(input, input.accounts[0] as GuardAccount);
+  return costIn(readAccount(input, input.accounts[0] as GuardAccount), range);
+}
+
+function costIn(book: ReturnType<typeof readAccount>, range: SpendRange): bigint | null {
   const cost = book && accountRange(book, range);
   return cost && cost.settled + cost.open;
+}
+
+/** `costOf` this month and next, the account read once for both. */
+export function costsOf(input: SpendInput): Record<'this' | 'next', bigint | null> {
+  const book = readAccount(input, input.accounts[0] as GuardAccount);
+  return { this: costIn(book, 'this'), next: costIn(book, 'next') };
 }
 
 export function isAtLeast(higher: bigint | null, lower: bigint | null): boolean {

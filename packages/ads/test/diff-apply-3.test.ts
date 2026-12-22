@@ -1,7 +1,12 @@
 // @vitest-environment node
 // Q41.108: applied twice, `planChanges` gives nothing. What is proven stands in `pairs.ts`.
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 import { expectWorth, provePairs } from './pairs.ts';
+
+vi.mock('../src/change.ts', async (original) => {
+  const { withKeptHashes } = await import('./kept-hashes.ts');
+  return withKeptHashes(await original());
+});
 
 describe('planChanges, an old plan applied and disturbed, and a new plan', () => {
   const seen = new Map<string, number>();

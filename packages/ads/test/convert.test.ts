@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The conversion that rounds up (Q41.105, Q41.114): every expected amount is worked out by hand.
 import { describe, expect, it } from 'vitest';
 import { convertUp } from '../src/convert.ts';

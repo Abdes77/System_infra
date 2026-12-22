@@ -6,7 +6,7 @@ import { addDays, firstDay, localDayAt, monthOf } from '../src/calendar.ts';
 import type { Change, ChangeAction, ChangeBasis } from '../src/change.ts';
 import type { GuardAccount, GuardInput, GuardItem } from '../src/guard.ts';
 import type { AdsPlatform } from '../src/model.ts';
-import { iso, PLATFORMS } from './spend-items.ts';
+import { dayBefore, iso, PLATFORMS } from './spend-items.ts';
 
 const HOUR = 3_600_000;
 const NOWS = [
@@ -69,93 +69,96 @@ const budget = fc.constantFrom(6000, 6000, 5700, 6500, 7000, 9000, 12_000);
 const rare = <T>(value: T, usual: fc.Arbitrary<T>, freq = 20): fc.Arbitrary<T> =>
   fc.oneof({ weight: freq, arbitrary: usual }, { weight: 1, arbitrary: fc.constant(value) });
 
-function item(id: string, today: string, from: string, atMs: number) {
-  return fc
-    .record({
-      ours: rare(false, fc.constant(true)),
-      status: fc.constantFrom('active' as const, 'active' as const, 'paused' as const),
-      daily: rare<number | null>(null, budget, 40),
-      lifetime: rare<number | null>(40_000, fc.constant(null)),
-      end: rare<number | null>(null, fc.integer({ min: 1, max: 34 }), 40),
-      ran: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 40 })),
-      // figures of twice the budget on early days are what makes a small cut dear
-      share: fc.constantFrom(0, 0.5, 1, 2),
-      changed: fc.option(fc.record({ ago: fc.integer({ min: 0, max: 12 }), before: budget })),
-      moved: fc.boolean(),
-      edits: fc.array(fc.integer({ min: 0, max: 30 }), { maxLength: 3 }),
-    })
-    .map((x) => {
-      const usual = x.daily ?? 6000;
-      const days: GuardItem['days'] = [];
-      for (let n = x.ran; n >= (x.status === 'active' ? 0 : 1); n -= 1) {
-        const day = addDays(today, -n);
-        const maxMinor = x.changed !== null && n > x.changed.ago ? x.changed.before : usual;
-        if (day >= from) days.push({ day, maxMinor });
-      }
-      const isChanged = x.changed !== null && x.changed.ago < x.ran;
-      const made: GuardItem = {
-        id,
-        ours: x.ours,
-        status: x.status,
-        dailyMinor: x.daily,
-        lifetimeLeftMinor: x.lifetime,
-        endDay: x.end === null ? null : addDays(today, x.end),
-        days,
-        since:
-          isChanged && x.changed !== null
-            ? {
-                day: addDays(today, -x.changed.ago),
-                previousMaxMinor: x.changed.before,
-                ...(x.moved ? { endDayMoved: true as const } : {}),
-              }
-            : null,
-        edits: x.edits.map((hours) => iso(atMs - hours * HOUR)),
-      };
-      const spend = days
-        .filter(({ day }) => day < today)
-        .map(({ day, maxMinor }) => ({ itemId: id, day, minor: Math.floor(maxMinor * x.share) }));
-      return { item: made, spend };
-    });
+/** Made once: every account asks for one or two of them. */
+const itemParts = fc.record({
+  ours: rare(false, fc.constant(true)),
+  status: fc.constantFrom('active' as const, 'active' as const, 'paused' as const),
+  daily: rare<number | null>(null, budget, 40),
+  lifetime: rare<number | null>(40_000, fc.constant(null)),
+  end: rare<number | null>(null, fc.integer({ min: 1, max: 34 }), 40),
+  ran: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 40 })),
+  // figures of twice the budget on early days are what makes a small cut dear
+  share: fc.constantFrom(0, 0.5, 1, 2),
+  changed: fc.option(fc.record({ ago: fc.integer({ min: 0, max: 12 }), before: budget })),
+  moved: fc.boolean(),
+  edits: fc.array(fc.integer({ min: 0, max: 30 }), { maxLength: 3 }),
+});
+
+export function item(id: string, today: string, from: string, atMs: number) {
+  return itemParts.map((x) => {
+    const usual = x.daily ?? 6000;
+    const days: GuardItem['days'] = [];
+    for (let n = x.ran; n >= (x.status === 'active' ? 0 : 1); n -= 1) {
+      const day = dayBefore(today, n);
+      const maxMinor = x.changed !== null && n > x.changed.ago ? x.changed.before : usual;
+      if (day >= from) days.push({ day, maxMinor });
+    }
+    const isChanged = x.changed !== null && x.changed.ago < x.ran;
+    const made: GuardItem = {
+      id,
+      ours: x.ours,
+      status: x.status,
+      dailyMinor: x.daily,
+      lifetimeLeftMinor: x.lifetime,
+      endDay: x.end === null ? null : addDays(today, x.end),
+      days,
+      since:
+        isChanged && x.changed !== null
+          ? {
+              day: addDays(today, -x.changed.ago),
+              previousMaxMinor: x.changed.before,
+              ...(x.moved ? { endDayMoved: true as const } : {}),
+            }
+          : null,
+      edits: x.edits.map((hours) => iso(atMs - hours * HOUR)),
+    };
+    const spend = days
+      .filter(({ day }) => day < today)
+      .map(({ day, maxMinor }) => ({ itemId: id, day, minor: Math.floor(maxMinor * x.share) }));
+    return { item: made, spend };
+  });
 }
 
 /** `isPlain`: no stop, no missing rate, no old figures, so that most raises are a matter of money. */
+const accountParts = (isPlain: boolean) =>
+  fc.record({
+    platform: fc.constantFrom(...PLATFORMS),
+    origin: fc.constantFrom('managed' as const, 'connected' as const),
+    currency: fc.constantFrom('USD', 'USD', 'EUR'),
+    timeZone: fc.constantFrom('UTC', 'America/New_York', 'Europe/Amsterdam', 'Asia/Kolkata'),
+    mode: fc.constantFrom<GuardAccount['mode'][]>(...(isPlain ? AUTOMATIC : MODES)),
+    stopped: isPlain ? fc.constant(false) : rare(true, fc.constant(false)),
+    limitMinor: rare<number | null>(null, fc.integer({ min: 150_000, max: 1_500_000 }), 40),
+    readAgo: isPlain
+      ? fc.constantFrom(0, 3, 20)
+      : fc.constantFrom<(number | null)[]>(0, 3, 20, 30, null),
+    back: fc.constantFrom(0, 0, 4),
+    before: fc.constantFrom(0, 50_000),
+  });
+const ACCOUNT_PARTS = { plain: accountParts(true), usual: accountParts(false) };
+
 function accountOf(id: string, now: string, isPlain: boolean): fc.Arbitrary<GuardAccount> {
-  return fc
-    .record({
-      platform: fc.constantFrom(...PLATFORMS),
-      origin: fc.constantFrom('managed' as const, 'connected' as const),
-      currency: fc.constantFrom('USD', 'USD', 'EUR'),
-      timeZone: fc.constantFrom('UTC', 'America/New_York', 'Europe/Amsterdam', 'Asia/Kolkata'),
-      mode: fc.constantFrom<GuardAccount['mode'][]>(...(isPlain ? AUTOMATIC : MODES)),
-      stopped: isPlain ? fc.constant(false) : rare(true, fc.constant(false)),
-      limitMinor: rare<number | null>(null, fc.integer({ min: 150_000, max: 1_500_000 }), 40),
-      readAgo: isPlain
-        ? fc.constantFrom(0, 3, 20)
-        : fc.constantFrom<(number | null)[]>(0, 3, 20, 30, null),
-      back: fc.constantFrom(0, 0, 4),
-      before: fc.constantFrom(0, 50_000),
-    })
-    .chain(({ readAgo, back, before, ...made }) => {
-      // funds in dollars say nothing of what a managed account in euros needs
-      const rest = isPlain && made.origin === 'managed' ? { ...made, currency: 'USD' } : made;
-      const at = Date.parse(now);
-      const today = localDayAt(at, rest.timeZone);
-      const from = addDays(firstDay(monthOf(today)), -back);
-      return fc
-        .oneof(
-          fc.tuple(item('c', today, from, at)),
-          fc.tuple(item('c', today, from, at), item('d', today, from, at)),
-        )
-        .map((both) => ({
-          ...rest,
-          id,
-          from,
-          figuresReadAt: readAgo === null ? null : iso(at - readAgo * HOUR),
-          spend: both.flatMap((m) => m.spend),
-          spentBeforeMinor: before,
-          items: both.map((m) => m.item),
-        }));
-    });
+  return ACCOUNT_PARTS[isPlain ? 'plain' : 'usual'].chain(({ readAgo, back, before, ...made }) => {
+    // funds in dollars say nothing of what a managed account in euros needs
+    const rest = isPlain && made.origin === 'managed' ? { ...made, currency: 'USD' } : made;
+    const at = Date.parse(now);
+    const today = localDayAt(at, rest.timeZone);
+    const from = addDays(firstDay(monthOf(today)), -back);
+    return fc
+      .oneof(
+        fc.tuple(item('c', today, from, at)),
+        fc.tuple(item('c', today, from, at), item('d', today, from, at)),
+      )
+      .map((both) => ({
+        ...rest,
+        id,
+        from,
+        figuresReadAt: readAgo === null ? null : iso(at - readAgo * HOUR),
+        spend: both.flatMap((m) => m.spend),
+        spentBeforeMinor: before,
+        items: both.map((m) => m.item),
+      }));
+  });
 }
 
 const bases = fc.constantFrom<ChangeBasis[]>(
@@ -166,9 +169,14 @@ const bases = fc.constantFrom<ChangeBasis[]>(
   { kind: 'safety', cause: 'limit', at: '2027-01-16T12:00:00Z' },
 );
 
-function changeIn(accounts: readonly GuardAccount[], now: string): fc.Arbitrary<Change> {
+export function changeIn(accounts: readonly GuardAccount[], now: string): fc.Arbitrary<Change> {
   const at = Date.parse(now);
-  return fc.constantFrom(...accounts).chain(({ id, platform, timeZone, items }) => {
+  /** Made once per account: a list has up to ten changes. */
+  const made = new Map<GuardAccount, fc.Arbitrary<Change>>();
+  return fc.constantFrom(...accounts).chain((account) => {
+    const known = made.get(account);
+    if (known !== undefined) return known;
+    const { id, platform, timeZone, items } = account;
     const objectId = fc.constantFrom(...items.map((one) => one.id));
     const endDay = fc.integer({ min: 1, max: 34 }).map((n) => addDays(localDayAt(at, timeZone), n));
     const from = { fromMinor: fc.constant(6000), fromDay: fc.constant('2027-02-01') };
@@ -206,19 +214,24 @@ function changeIn(accounts: readonly GuardAccount[], now: string): fc.Arbitrary<
         status: fc.constantFrom('paused' as const, 'removed' as const),
       }),
       fc.tuple(budget, endDay).map(([minor, day]) => createOf('c1', minor, day, platform)),
-      fc.constant<ChangeAction>({
-        kind: 'set_status',
-        objectId: null,
-        planKey: 'c1',
-        status: 'active',
-      }),
+      // an object of its own each time: `broken` breaks one that stands in two places in both
+      fc.constant(null).map(
+        (): ChangeAction => ({
+          kind: 'set_status',
+          objectId: null,
+          planKey: 'c1',
+          status: 'active',
+        }),
+      ),
     );
-    return fc
+    const change = fc
       .tuple(
         action,
         fc.oneof({ weight: 4, arbitrary: fc.constant(RUNNER) }, { weight: 1, arbitrary: bases }),
       )
       .map(([one, basis]) => changeOf(id, one, { platform, basis }));
+    made.set(account, change);
+    return change;
   });
 }
 
@@ -236,8 +249,9 @@ export function guardInput(isPlain = false): fc.Arbitrary<GuardInput> {
           ),
       ),
     )
-    .chain(([now, accounts]) =>
-      fc.record({
+    .chain(([now, accounts]) => {
+      const change = changeIn(accounts, now);
+      return fc.record({
         now: fc.constant(now),
         stopped: isPlain ? fc.constant(false) : rare(true, fc.constant(false)),
         total: fc.record({
@@ -255,11 +269,11 @@ export function guardInput(isPlain = false): fc.Arbitrary<GuardInput> {
           }),
         ),
         accounts: fc.constant(accounts),
-        inFlight: fc.array(changeIn(accounts, now), { maxLength: isPlain ? 0 : 3 }),
-        changes: fc.array(changeIn(accounts, now), { minLength: 1, maxLength: 7 }),
+        inFlight: fc.array(change, { maxLength: isPlain ? 0 : 3 }),
+        changes: fc.array(change, { minLength: 1, maxLength: 7 }),
         approved: fc.constantFrom<string[][]>([], ['k0'], ['k0', 'k2', 'k1']),
-      }),
-    )
+      });
+    })
     .map((input) => {
       const seen = new Set<string>();
       const kept = input.changes.filter(({ accountId, action }) => {
@@ -348,9 +362,25 @@ function findLeaves(value: unknown, path: readonly string[], found: (readonly st
   }
 }
 
+/**
+ * A copy of plain data in which one object that stands in several places is one object again, as in that of
+ * `structuredClone`, which takes longer.
+ */
+function copyOf<T>(value: T, made = new Map<unknown, unknown>()): T {
+  if (typeof value !== 'object' || value === null) return value;
+  const known = made.get(value);
+  if (known !== undefined) return known as T;
+  const copy: unknown[] | Record<string, unknown> = Array.isArray(value) ? [] : {};
+  made.set(value, copy);
+  for (const key of Object.keys(value)) {
+    (copy as Record<string, unknown>)[key] = copyOf((value as Record<string, unknown>)[key], made);
+  }
+  return copy as T;
+}
+
 /** The input with the value at one place replaced by a broken one of its type. */
 export function broken(input: GuardInput, pick: number, which: number): GuardInput {
-  const copy = structuredClone(input);
+  const copy = copyOf(input);
   const places: (readonly string[])[] = [];
   findLeaves(copy, [], places);
   const path = places[pick % places.length] as readonly string[];

@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The total of a month in one currency and the funds the managed accounts need (Q41.114). Every expected
 // amount is worked out by hand from the text of the spec.
 import { describe, expect, it } from 'vitest';

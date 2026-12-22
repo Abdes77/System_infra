@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson } from '@erp/workflow/canonical';
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   type AdPlan,
   type Change,
@@ -29,6 +29,11 @@ import {
   generatedPlan,
   liveOf,
 } from './plans.ts';
+
+vi.mock('../src/change.ts', async (original) => {
+  const { withKeptHashes } = await import('./kept-hashes.ts');
+  return withKeptHashes(await original());
+});
 
 const LAST_DAY = '2027-02-14';
 const ACCOUNTS = aContext().accounts.map(({ id }) => id);

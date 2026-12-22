@@ -19,7 +19,8 @@ import {
 import { applyChanges } from './apply.ts';
 import { aContext, generatedPlan } from './plans.ts';
 
-const END_DAYS = Object.fromEntries(aContext().accounts.map(({ id }) => [id, '2027-02-14']));
+const { accounts: ACCOUNTS } = aContext();
+const END_DAYS = Object.fromEntries(ACCOUNTS.map(({ id }) => [id, '2027-02-14']));
 
 // ---------- the next version ----------
 
@@ -55,8 +56,17 @@ type PlanEdits = typeof planEdits extends fc.Arbitrary<infer T> ? T : never;
 /** The entry at a number that may be past the end. */
 const pick = <T>(list: readonly T[], index: number): T => list[index % list.length] as T;
 
+/** A copy of plain data; the clone of the platform takes several times as long. */
+function copyOf<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map(copyOf) as T;
+  const copy: Record<string, unknown> = {};
+  for (const [key, member] of Object.entries(value)) copy[key] = copyOf(member);
+  return copy as T;
+}
+
 function edited(plan: AdPlan, edits: PlanEdits): AdPlan {
-  const next = structuredClone(plan);
+  const next = copyOf(plan);
   const dropFrom = (list: unknown[], index: number) => {
     if (list.length > 1) list.splice(index % list.length, 1);
   };
@@ -78,11 +88,10 @@ function edited(plan: AdPlan, edits: PlanEdits): AdPlan {
         next.leadForms = next.leadForms.filter(isKept);
       }
     }
-    if (what === 'add_campaign')
-      next.campaigns.push({ ...structuredClone(campaign), key: `n${number}` });
+    if (what === 'add_campaign') next.campaigns.push({ ...copyOf(campaign), key: `n${number}` });
     if (what === 'other_place') {
       const other = pick(next.campaigns, entry);
-      next.campaigns[c % next.campaigns.length] = { ...structuredClone(other), key: campaign.key };
+      next.campaigns[c % next.campaigns.length] = { ...copyOf(other), key: campaign.key };
     }
     if (what === 'drop_group') dropFrom(campaign.adGroups, g);
     if (what === 'rename_group') group.key = `h${number}`;
@@ -163,7 +172,7 @@ function disturbed(before: readonly LiveObject[], edits: LiveEdits): LiveObject[
     if (what === 'copy') live.push({ ...object, id });
     if (what === 'stranger') live.push({ ...object, id, ours: false });
     if (what === 'other_plan') live.push({ ...object, id, planId: 'plan-2' });
-    const { id: accountId, platform } = pick(aContext().accounts, value);
+    const { id: accountId, platform } = pick(ACCOUNTS, value);
     if (what === 'other_account') Object.assign(object, { accountId, platform });
     if (what === 'other_platform') object.platform = platform;
     if (what === 'no_platform') object.platform = 'elsewhere' as AdsPlatform;

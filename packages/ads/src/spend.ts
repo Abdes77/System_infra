@@ -101,21 +101,41 @@ function isAmount(value: number, most = MOST): boolean {
 
 const INSTANT_FORM = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
+const MAX_INSTANTS = 1000;
+/** The instants read so far; an account is read several times per call. It changes the speed, no result. */
+const instants = new Map<string, number>();
+
 /**
  * An instant in epoch ms; null for a text that is none and for one outside the years 1970 to 9998: no
  * account is older, and the calendar must know the month after it.
  */
 function instantOf(text: string): number | null {
+  const known = instants.get(text);
+  if (known !== undefined) return known;
+  const ms = readInstant(text);
+  if (ms === null) return null;
+  if (instants.size >= MAX_INSTANTS) instants.clear();
+  instants.set(text, ms);
+  return ms;
+}
+
+function readInstant(text: string): number | null {
   const day = typeof text === 'string' ? INSTANT_FORM.exec(text)?.[1] : undefined;
   if (day === undefined || !isDay(day) || day < '1970' || day >= '9999') return null;
   const ms = Date.parse(text);
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** The calendar keeps the zones it knows, so this is quick for all but a wrong one. */
+const MAX_ZONES = 64;
+const soundZones = new Set<string>();
+
+/** The zones found right are kept, so this is quick for all but a wrong one. */
 function isZone(zone: string): boolean {
+  if (soundZones.has(zone)) return true;
   try {
     dayStart('2027-01-01', zone);
+    if (soundZones.size >= MAX_ZONES) soundZones.clear();
+    soundZones.add(zone);
     return true;
   } catch (error) {
     if (error instanceof RangeError) return false;
@@ -127,6 +147,29 @@ function areUnique(values: readonly string[]): boolean {
   return new Set(values).size === values.length;
 }
 
+/** No item has two rows for one day; that is plain to see while the days of each item rise. */
+function areUniqueRows(rows: GuardAccount['spend']): boolean {
+  const latest = new Map<string, string>();
+  for (const { itemId, day } of rows) {
+    const before = latest.get(itemId);
+    if (before !== undefined && day <= before) {
+      return areUnique(rows.map((row) => `${row.day} ${row.itemId}`));
+    }
+    latest.set(itemId, day);
+  }
+  return true;
+}
+
+/** No day stands in two rows; also plain to see while the days rise, as `itemAfter` keeps them. */
+function areUniqueDays(rows: GuardItem['days']): boolean {
+  let before = '';
+  for (const { day } of rows) {
+    if (day <= before) return areUnique(rows.map((row) => row.day));
+    before = day;
+  }
+  return true;
+}
+
 function isSoundItem(item: GuardItem): boolean {
   const { dailyMinor, lifetimeLeftMinor, endDay, days, since, edits } = item;
   return (
@@ -134,7 +177,7 @@ function isSoundItem(item: GuardItem): boolean {
     (lifetimeLeftMinor === null || isAmount(lifetimeLeftMinor)) &&
     (endDay === null || isDay(endDay)) &&
     days.every((row) => isDay(row.day) && isAmount(row.maxMinor)) &&
-    areUnique(days.map((row) => row.day)) &&
+    areUniqueDays(days) &&
     (since === null || (isDay(since.day) && isAmount(since.previousMaxMinor))) &&
     edits.every((edit) => instantOf(edit) !== null)
   );
@@ -164,7 +207,7 @@ function isSoundAccount(input: SpendInput, account: GuardAccount): boolean {
     (figuresReadAt === null || instantOf(figuresReadAt) !== null) &&
     isDay(account.from) &&
     spend.every((row) => isDay(row.day) && isAmount(row.minor)) &&
-    areUnique(spend.map((row) => `${row.day} ${row.itemId}`)) &&
+    areUniqueRows(spend) &&
     areUnique(items.map((item) => item.id)) &&
     items.every(isSoundItem) &&
     input.inFlight.every((change) => change.accountId !== account.id || isSoundChange(change))
@@ -188,7 +231,7 @@ interface Frame {
   days: readonly string[];
   position: ReadonlyMap<string, number>;
   ranges: Readonly<Record<Exclude<SpendRange, 'end'>, Span>>;
-  /** The months found so far by their first day; null where the platform evens out over a week. */
+  /** The months found so far by the day that was asked for; null where the platform evens out over a week. */
   months: Map<number, Span> | null;
 }
 
@@ -288,7 +331,7 @@ function periodAt({ days, months }: Frame, i: number): Span {
   const day = addDays(days[0] as string, i);
   const first = i - daysBetween(firstDay(monthOf(day)), day);
   const month = { first, last: first + daysInMonth(monthOf(day)) - 1 };
-  months.set(first, month);
+  months.set(i, month);
   return month;
 }
 
@@ -369,26 +412,54 @@ function firstOpen(start: string, readAt: number, settleHours: number, zone: str
   return open;
 }
 
+/** What the clock of an account says; nothing of it hangs on what the account spends. */
+interface Clock {
+  monthStart: string;
+  frame: Frame;
+  today: number;
+  /** As in `AccountBook`, but `open` before `from` is looked at; null when the figures were never read. */
+  open: number | null;
+  worksBy: number;
+}
+
+const MAX_CLOCKS = 256;
+const clocks = new Map<string, Clock>();
+
+/** Kept, because an account is read again for every change of a list; that changes the speed and no result. */
+function clockOf(platform: AdsPlatform, zone: string, now: number, readAt: number | null): Clock {
+  const key = `${platform} ${now} ${readAt} ${zone}`;
+  const known = clocks.get(key);
+  if (known !== undefined) return known;
+
+  const { spend: rule } = CAPABILITIES[platform];
+  const today = localDayAt(now, zone);
+  const monthStart = firstDay(monthOf(today));
+  const frame = frameOf(monthStart, rule);
+  const start = frame.days[0] as string;
+  const settledAt = readAt === null ? null : Math.min(readAt, now);
+  const clock = {
+    monthStart,
+    frame,
+    today: positionOf(frame, today),
+    open: settledAt === null ? null : firstOpen(start, settledAt, rule.settleHours, zone),
+    worksBy: positionOf(frame, localDayAt(now + rule.effectMinutes * MINUTE_MS, zone)),
+  };
+  if (clocks.size >= MAX_CLOCKS) clocks.clear();
+  clocks.set(key, clock);
+  return clock;
+}
+
 /** Null when the account cannot be computed because its data are malformed (Q41.114, Q41.116). */
 export function readAccount(input: SpendInput, account: GuardAccount): AccountBook | null {
   const now = instantOf(input.now);
   if (now === null || !areUnique(input.accounts.map(({ id }) => id))) return null;
   if (!isSoundAccount(input, account)) return null;
   const { platform, timeZone, from } = account;
-  const { spend: rule } = CAPABILITIES[platform];
-
-  const today = localDayAt(now, timeZone);
-  const monthStart = firstDay(monthOf(today));
+  const readAt = account.figuresReadAt === null ? null : instantOf(account.figuresReadAt);
+  const { monthStart, frame, today, open, worksBy } = clockOf(platform, timeZone, now, readAt);
   // figures of this month before `from` would be missing without a sign (`GuardAccount.from`)
   if (from > monthStart) return null;
-  const frame = frameOf(monthStart, rule);
-  const start = frame.days[0] as string;
   const fromAt = positionOf(frame, from);
-
-  const readAt = account.figuresReadAt === null ? null : instantOf(account.figuresReadAt);
-  const { settleHours } = rule;
-  const open =
-    readAt === null ? fromAt : firstOpen(start, Math.min(readAt, now), settleHours, timeZone);
 
   const read = new Map<string, Map<number, number>>();
   for (const { itemId, day, minor } of account.spend) {
@@ -401,13 +472,17 @@ export function readAccount(input: SpendInput, account: GuardAccount): AccountBo
 
   const bookOf = (item: GuardItem): ItemBook => {
     const rows = new Map<number, number>();
+    const marks: number[] = [];
     for (const { day, maxMinor } of item.days) {
       const i = positionOf(frame, day);
-      if (i >= fromAt) rows.set(i, maxMinor);
+      if (i < fromAt) continue;
+      rows.set(i, maxMinor);
+      marks.push(i);
     }
     const ofItem = read.get(item.id) ?? new Map<number, number>();
-    const marks = [...rows.keys(), ...ofItem.keys()];
-    const lastRow = marks.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY);
+    for (const i of ofItem.keys()) marks.push(i);
+    let lastRow = Number.NEGATIVE_INFINITY;
+    for (const i of marks) if (i > lastRow) lastRow = i;
     const since = item.since && {
       day: positionOf(frame, item.since.day),
       previousMaxMinor: item.since.previousMaxMinor,
@@ -425,9 +500,9 @@ export function readAccount(input: SpendInput, account: GuardAccount): AccountBo
     platform,
     needsEndDay: account.origin === 'managed',
     from: fromAt,
-    today: positionOf(frame, today),
-    open: Math.max(fromAt, open),
-    worksBy: positionOf(frame, localDayAt(now + rule.effectMinutes * MINUTE_MS, timeZone)),
+    today,
+    open: Math.max(fromAt, open ?? fromAt),
+    worksBy,
     items: allItems(input, account).map(bookOf),
   };
 }
@@ -522,12 +597,12 @@ function withoutChange(group: Group): number {
     highest = Math.max(highest, state.dailyMinor);
   } else {
     // two budgets in one week: there was a change that `since` does not show
-    const seen = new Set<number>();
+    let seen = 0;
     for (let i = period.first; i <= period.last && i <= book.today; i += 1) {
       const row = item.rows.get(i) ?? 0;
-      if (row > 0) seen.add(row);
+      if (row > 0 && seen > 0 && row !== seen) return byDay;
+      if (row > 0) seen = row;
     }
-    if (seen.size > 1) return byDay;
   }
   const rest = wholePeriod(group) * highest - settledFrom(group, period.first);
   return Math.min(byDay, Math.max(0, rest));

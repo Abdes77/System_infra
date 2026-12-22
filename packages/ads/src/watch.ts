@@ -7,7 +7,13 @@
 // those of `spend.ts` and `funds.ts`, `tooOld` is that of the guard; there is no second formula here.
 import { addDays, dayStart, daysBetween, localDayAt } from './calendar.ts';
 import { CAPABILITIES } from './capabilities.ts';
-import { accountCosts, fundsNeeded, inTotalCurrency, monthTotal } from './funds.ts';
+import {
+  accountCosts,
+  beginsOverADayAfter,
+  fundsNeeded,
+  inTotalCurrency,
+  monthTotal,
+} from './funds.ts';
 import { type GuardAccount, type GuardInput, tooOld } from './guard.ts';
 import {
   type AccountBook,
@@ -51,9 +57,18 @@ interface Span {
   last: number;
 }
 
+/** The first day since `from` with a budget over 0; Infinity when there is none. */
+function firstDayRun({ items }: AccountBook): number {
+  let first = Number.POSITIVE_INFINITY;
+  for (const { rows } of items)
+    for (const [i, minor] of rows) if (minor > 0 && i < first) first = i;
+  return first;
+}
+
 /**
  * The local days on which something can be spent that the figures do not show and no pause stops, when the
- * next look is after `minutes` (Q41.123). A day that begins in the very last instant counts.
+ * next look is after `minutes` (Q41.123). A day that begins in the very last instant counts. When the
+ * figures were never read, nothing shows what was spent since the first day with a budget.
  */
 function touchedDays(now: number, account: GuardAccount, book: AccountBook, minutes: number): Span {
   const { platform, timeZone, figuresReadAt } = account;
@@ -64,8 +79,12 @@ function touchedDays(now: number, account: GuardAccount, book: AccountBook, minu
   let last = localDayAt(until, timeZone);
   while (dayStart(addDays(last, 1), timeZone) <= until) last = addDays(last, 1);
   const start = book.days[0] as string;
-  const first = localDayAt(readAt - figureDelayMinutes * MINUTE_MS, timeZone);
-  return { first: daysBetween(start, first), last: daysBetween(start, last) };
+  const readTo = localDayAt(readAt - figureDelayMinutes * MINUTE_MS, timeZone);
+  const first = daysBetween(start, readTo);
+  return {
+    first: figuresReadAt === null ? Math.min(first, firstDayRun(book)) : first,
+    last: daysBetween(start, last),
+  };
 }
 
 /** The most an item can add on the touched days to what was read of them, in thousandths. */
@@ -104,6 +123,11 @@ interface Reading {
   inMonth: PerInterval<number>;
   /** What could come on every touched day, also in another month. */
   onAllDays: PerInterval<number>;
+  /** What could come from the first touched day to the last day of this month. */
+  toMonthEnd: PerInterval<() => number>;
+  /** The last touched day, and the first day of the month after this one. */
+  lastDay: PerInterval<string>;
+  nextMonth: string;
   figures: AccountFigures | null;
   /** Its figures are too old, and an item may be active. */
   isBlind: boolean;
@@ -149,6 +173,11 @@ function readingOf(input: WatchInput, account: GuardAccount, cost: AccountCost):
     before: Number(before),
     inMonth,
     onAllDays,
+    toMonthEnd: perInterval(
+      (i) => () => comingOn(Math.max(days[i].first, thisMonth.first), thisMonth.last),
+    ),
+    lastDay: perInterval((i) => addDays(book.days[0] as string, days[i].last)),
+    nextMonth: book.days[book.ranges.next.first] as string,
     figures: cost.figures,
     isBlind: running.length > 0 && tooOld(input, account),
     canPause: running.some(({ id }) => !others.has(id)),
@@ -203,21 +232,54 @@ function accountCap({ limitMinor }: GuardAccount, reading: Reading): Cap {
 
 type Readings = readonly { account: GuardAccount; reading: Reading | null }[];
 
-/** Known and what could come are each converted and rounded up by themselves, account by account. */
+/**
+ * Another account can be in a later month before the next look and the pause after it, and has a clock more
+ * than 24 hours ahead (Q41.123). Then no look counts the last day of this account beside what the other
+ * one spent in the month: the last look before the other's midnight is too early for that day, and at
+ * the next one the other counts with its new month. Never true for the account that has left the month.
+ */
+function isLeftBehind(
+  { account, reading: own }: Readings[number],
+  readings: Readings,
+  minutes: Interval,
+): boolean {
+  if (own === null) return false;
+  const { nextMonth } = own;
+  return readings.some(
+    ({ account: { timeZone }, reading }) =>
+      reading !== null &&
+      reading.lastDay[minutes] >= nextMonth &&
+      beginsOverADayAfter(nextMonth, account.timeZone, timeZone),
+  );
+}
+
+/**
+ * Known and what could come are each converted and rounded up by themselves, account by account. Each
+ * account counts with its own present month, also while they stand in two (Q41.123); one that is left
+ * behind counts with every day up to the end of its month.
+ */
 function totalCap(input: WatchInput, readings: Readings, worst: number | null): Cap {
   const limit = limitOf(input.total.limitMinor);
-  const converted = (amount: (reading: Reading) => number) =>
+  const converted = (amount: (reading: Reading, one: Readings[number]) => number) =>
     sumOf(
-      readings.map(({ account, reading }) =>
-        reading === null ? null : inTotalCurrency(input, account, amount(reading)),
-      ),
+      readings.map((one) => {
+        const minor = one.reading && amount(one.reading, one);
+        // the days up to the end of a month are not among those `readingOf` has made sure of
+        return Number.isSafeInteger(minor)
+          ? inTotalCurrency(input, one.account, minor as number)
+          : null;
+      }),
     );
   return {
     cause: 'total',
     limit,
     before: 0n,
     month: converted(({ month }) => month),
-    couldCome: perInterval((i) => converted(({ inMonth }) => inMonth[i])),
+    couldCome: perInterval((i) =>
+      converted(({ inMonth, toMonthEnd }, one) =>
+        isLeftBehind(one, readings, i) ? toMonthEnd[i]() : inMonth[i],
+      ),
+    ),
     fits: isWithin(worst, limit),
   };
 }

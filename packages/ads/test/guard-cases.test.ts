@@ -9,6 +9,7 @@ import { type Change, changeKey } from '../src/change.ts';
 import { convertUp } from '../src/convert.ts';
 import type { GuardAccount, GuardInput, GuardItem, GuardReason, WorstCase } from '../src/guard.ts';
 import { type Cost, referenceItemAfter, referenceWorstCase } from './reference/spend.ts';
+import { referenceTotals, totalsOf } from './reference/total.ts';
 import { guardCases, watchCases } from './run/guard.ts';
 import type { SpendInput } from './run/spend.ts';
 
@@ -44,10 +45,8 @@ function settled(input: SpendInput, account: GuardAccount): number {
 /** Q41.114 and Q41.119: null when one of the figures cannot be computed. */
 function figures(input: SpendInput, costs: Costs, accountId: string): WorstCase | null {
   const own = costs[accountId];
-  const month = (key: 'minor' | 'nextMinor') =>
-    sum(input.accounts.map((a) => converted(input, a, costs[a.id]?.[key])));
-  const totalMinor = month('minor');
-  const totalNextMinor = month('nextMinor');
+  const totals = totalsOf(referenceTotals(input, costs), accountId);
+  const { month: totalMinor, next: totalNextMinor } = totals;
   const managed = input.accounts.filter((a) => a.origin === 'managed');
   const fundsNeededMinor = sum(
     managed.map((a) => {

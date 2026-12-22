@@ -1,3 +1,4 @@
+// @vitest-environment node
 // What the guard relies on in `CAPABILITIES` (Q41.103): nobody can change it, nothing is missing, and
 // the spending rules are those of design 14.4. A number here only goes up, with the page that says so.
 import { describe, expect, it } from 'vitest';

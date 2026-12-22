@@ -541,7 +541,7 @@
   },
   {
     "name": "Figures never read, running for two days",
-    "why": "It ran since the 18th, so R of Q41.118 is 19 January 00:00, 36 hours ago: blind. What could come starts from `now` when there are no figures: today, 2,000.",
+    "why": "It ran since the 18th, so R of Q41.118 is 19 January 00:00, 36 hours ago: blind. Nothing was ever read, so all three days since the 18th can still come: 3 x 2,000 = 6,000 (Q41.123, `R` null).",
     "tags": ["blind"],
     "input": {
       "now": "2027-01-20T12:00:00Z",
@@ -605,14 +605,14 @@
         "verdict": "pause",
         "cause": "blind",
         "knownMinor": 0,
-        "couldComeMinor": 2000,
+        "couldComeMinor": 6000,
         "nextCheckMinutes": 15
       }
     ]
   },
   {
     "name": "Figures never read, running since yesterday",
-    "why": "R of Q41.118 is 20 January 00:00, 12 hours ago: not too old. Today 2,000; the worst case 13 x 2,000 fits.",
+    "why": "R of Q41.118 is 20 January 00:00, 12 hours ago: not too old. Nothing was ever read, so yesterday can still come too: 2 x 2,000 = 4,000 (Q41.123, `R` null); the worst case 13 x 2,000 fits.",
     "tags": ["ok", "interval-180"],
     "input": {
       "now": "2027-01-20T12:00:00Z",
@@ -672,7 +672,7 @@
         "verdict": "ok",
         "cause": null,
         "knownMinor": 0,
-        "couldComeMinor": 2000,
+        "couldComeMinor": 4000,
         "nextCheckMinutes": 180
       }
     ]

@@ -10,6 +10,7 @@ import {
   budget,
   changeInFlight,
   costOf,
+  costsOf,
   DAY_MS,
   isAtLeast,
   later,
@@ -43,9 +44,8 @@ describe.each(PLATFORMS)('%s', (platform) => {
     await fc.assert(
       fc.property(made, ([{ input }, more]) => {
         const after = { ...input, inFlight: [...input.inFlight, more] };
-        for (const range of RANGES) {
-          expect(isAtLeast(costOf(after, range), costOf(input, range))).toBe(true);
-        }
+        const [higher, less] = [costsOf(after), costsOf(input)];
+        for (const range of RANGES) expect(isAtLeast(higher[range], less[range])).toBe(true);
       }),
       { numRuns: 200, seed: 11 },
     );
@@ -68,7 +68,8 @@ describe.each(PLATFORMS)('%s', (platform) => {
         const accounts = [{ ...account, spend: other.spend }];
         const turned = { ...input, inFlight: other.inFlight, accounts };
         const mixed = withItem(turned, { days: other.days });
-        for (const range of RANGES) expect(costOf(mixed, range)).toBe(costOf(input, range));
+        const [is, was] = [costsOf(mixed), costsOf(input)];
+        for (const range of RANGES) expect(is[range]).toBe(was[range]);
       }),
       { numRuns: 100, seed: 12 },
     );
@@ -82,11 +83,9 @@ describe.each(PLATFORMS)('%s', (platform) => {
         const p = since?.previousMaxMinor;
         fc.pre(since === null || (p !== 0 && p !== a && p !== b));
         const [low, high] = [Math.min(a, b), Math.max(a, b)];
-        for (const range of RANGES) {
-          const lower = costOf(withItem(input, { dailyMinor: low }), range);
-          const higher = costOf(withItem(input, { dailyMinor: high }), range);
-          expect(isAtLeast(higher, lower)).toBe(true);
-        }
+        const lower = costsOf(withItem(input, { dailyMinor: low }));
+        const higher = costsOf(withItem(input, { dailyMinor: high }));
+        for (const range of RANGES) expect(isAtLeast(higher[range], lower[range])).toBe(true);
       }),
       { numRuns: 200, seed: 13 },
     );
@@ -124,7 +123,8 @@ describe.each(PLATFORMS)('%s', (platform) => {
             return { ...item, days: [...days].map(([day, maxMinor]) => ({ day, maxMinor })) };
           });
         const after = { ...input, now, accounts: [{ ...account, items }] };
-        expect(isAtLeast(costOf(after, 'this'), costOf(input, 'this'))).toBe(true);
+        const [is, was] = [costsOf(after), costsOf(input)];
+        expect(isAtLeast(is.this, was.this)).toBe(true);
         const ends = [
           ...items.map((item) => item.endDay),
           ...input.inFlight.map(({ action }) => {
@@ -134,7 +134,7 @@ describe.each(PLATFORMS)('%s', (platform) => {
         ];
         if (ends.every((day) => day === null || day < today || day >= then)) {
           compared += 1;
-          expect(isAtLeast(costOf(after, 'next'), costOf(input, 'next'))).toBe(true);
+          expect(isAtLeast(is.next, was.next)).toBe(true);
         }
       }),
       { numRuns: 150, seed: 14 },
@@ -149,8 +149,9 @@ describe.each(PLATFORMS)('%s', (platform) => {
         const since = { day: addDays(today, -ago), previousMaxMinor: p };
         const without = withItem(input, { since });
         const moved = withItem(input, { since: { ...since, endDayMoved: true } });
+        const [ofMoved, ofOther] = [costsOf(moved), costsOf(without)];
         for (const range of RANGES) {
-          const [a, b] = [costOf(moved, range), costOf(without, range)];
+          const [a, b] = [ofMoved[range], ofOther[range]];
           if (platform === 'google' && p !== 0) expect(isAtLeast(b, a)).toBe(true);
           else expect(a).toBe(b);
         }

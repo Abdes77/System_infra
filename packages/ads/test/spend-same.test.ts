@@ -4,7 +4,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { referenceWorstCase } from './reference/spend.ts';
-import { costOf, madeAccount, PLATFORMS } from './spend-items.ts';
+import { costsOf, madeAccount, PLATFORMS } from './spend-items.ts';
 
 describe('the cost of an item, against the reference', () => {
   it.each(PLATFORMS.flatMap((p) => [1, 2].map((seed) => [p, seed] as const)))(
@@ -20,11 +20,10 @@ describe('the cost of an item, against the reference', () => {
             funds: null,
           }).acc;
           if (cost) known += 1;
-          expect(
-            [costOf(input, 'this'), costOf(input, 'next')].map((c) =>
-              c === null ? null : Number(c),
-            ),
-          ).toEqual(cost ? [cost.minor, cost.nextMinor] : [null, null]);
+          const own = costsOf(input);
+          expect([own.this, own.next].map((c) => (c === null ? null : Number(c)))).toEqual(
+            cost ? [cost.minor, cost.nextMinor] : [null, null],
+          );
         }),
         { numRuns: 260, seed },
       );

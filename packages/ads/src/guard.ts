@@ -9,7 +9,15 @@ import { addDays, dayStart, isDay } from './calendar.ts';
 import { CAPABILITIES } from './capabilities.ts';
 import type { Change, ChangeAction } from './change.ts';
 import { convertUp } from './convert.ts';
-import { type AccountCosts, fundsNeeded, hasRate, type MonthTotal, monthTotal } from './funds.ts';
+import {
+  type AccountCosts,
+  fundsNeeded,
+  hasRate,
+  type MonthTurn,
+  monthTurn,
+  type Totals,
+  totalsFor,
+} from './funds.ts';
 import { itemAfter } from './item.ts';
 import type { AccountOrigin, AdsPlatform } from './model.ts';
 import {
@@ -88,6 +96,11 @@ export interface GuardInput {
   approved: readonly string[];
 }
 
+/**
+ * `total_cap` also holds a raise back whose month cannot be answered for: other accounts of the tenant have
+ * left it already and what they spent in it is not in the input (Q41.118). Then `worstCase` is null; it
+ * ends at the last midnight of the accounts, 26 hours after the first at the latest.
+ */
 export type GuardReason =
   | 'stopped'
   | 'no_limit'
@@ -158,6 +171,8 @@ const SPENDING: ReadonlySet<ChangeAction['kind']> = new Set([
 /** One account that can be computed, with everything counted on it so far. */
 interface Book {
   account: GuardAccount;
+  /** The first day of the month the account is in. */
+  monthStart: string;
   spend: ReadonlyMap<string, GuardAccount['spend']>;
   /**
    * What each listed item may look like: as it was, and after every selection of the changes counted as
@@ -179,6 +194,8 @@ export interface Ledger {
   /** In flight or allowed, each with the id of its item in `objectId`. */
   counted: Change[];
   costs: AccountCosts;
+  /** Null while all accounts are in one month; no change of the list has a part in it. */
+  turn: MonthTurn | null;
 }
 
 /** The id under which the campaign of a create is counted (Q41.113); no `changeKey`. */
@@ -287,6 +304,7 @@ function openBook(input: GuardInput, account: GuardAccount, flying: Change[]): B
   if (read === null) return null;
   const book: Book = {
     account,
+    monthStart: read.days[read.ranges.this.first] as string,
     spend: groupBy(account.spend, ({ itemId }) => itemId),
     // rule 4 reads the edits from the input; without them two variants that cost the same are one
     variants: new Map(account.items.map((item) => [item.id, [{ ...item, edits: [] }]])),
@@ -319,7 +337,8 @@ export function openLedger(input: GuardInput): Ledger {
     const cost = book && costOfItems(account, book.figures.values());
     costs.set(id, cost ?? { figures: null, missing: ['malformed'] });
   }
-  return { input, accounts, books, counted, costs };
+  const turn = monthTurn(input, new Map([...books].map(([id, book]) => [id, book.monthStart])));
+  return { input, accounts, books, counted, costs, turn };
 }
 
 // ---------- one change ----------
@@ -630,19 +649,13 @@ function lacksEndDay({ now }: GuardInput, account: GuardAccount, change: Change,
 /** An amount that limits money: a whole number from 0 up. */
 const isLimit = (minor: number): boolean => Number.isSafeInteger(minor) && minor >= 0;
 
-/** The figures of all accounts together, and why they are not known. */
-export interface Sums {
-  month: MonthTotal;
-  next: MonthTotal;
+/** The figures of all accounts together that one account is judged by, and why they are not known. */
+export interface Sums extends Totals {
   need: ReturnType<typeof fundsNeeded>;
 }
 
-export function sumsOf(input: GuardInput, costs: AccountCosts): Sums {
-  return {
-    month: monthTotal(input, costs, 'minor'),
-    next: monthTotal(input, costs, 'nextMinor'),
-    need: fundsNeeded(input, costs),
-  };
+export function sumsOf({ input, turn }: Ledger, costs: AccountCosts, accountId: string): Sums {
+  return { ...totalsFor(input, costs, turn, accountId), need: fundsNeeded(input, costs) };
 }
 
 /**
@@ -661,8 +674,8 @@ export function moneyReasons(
   const reasons: GuardReason[] = [];
   if (isOver(figures?.minor, account.limitMinor)) reasons.push('month_cap');
   if (isOver(figures?.nextMinor, account.limitMinor)) reasons.push('next_month_cap');
-  if (isOver(month.minor, total.limitMinor)) reasons.push('total_cap');
-  if (isOver(next.minor, total.limitMinor)) reasons.push('next_total_cap');
+  if (isOver(month, total.limitMinor)) reasons.push('total_cap');
+  if (isOver(next, total.limitMinor)) reasons.push('next_total_cap');
   if (account.origin === 'managed') {
     const isPaid =
       funds !== null &&
@@ -688,18 +701,26 @@ function isUnreadable(input: GuardInput): boolean {
   );
 }
 
+/** With the change counted, its item can still cost something this month, or nobody knows what. */
+function canCostNow({ step }: Weighed): boolean {
+  const cost = step?.figures.ranges.this;
+  return cost === null || (cost !== undefined && cost.open > 0n);
+}
+
 /** Every reason of rule 6 that stands against a raising change, in the order of Q41.117. */
 export function raisingReasons(
   input: GuardInput,
   accounts: readonly GuardAccount[],
-  { change, target, costs }: Weighed,
+  weighed: Weighed,
   sums: Sums,
 ): GuardReason[] {
-  const { month, next } = sums;
+  const { change, target, costs } = weighed;
   const isMissing = (...whys: NoFigures[]) =>
     [...costs.values()].some(({ missing }) => missing.some((why) => whys.includes(why)));
   const isAny = (holds: (account: GuardAccount) => boolean) => accounts.some(holds);
   const money = new Set(accounts.flatMap((account) => moneyReasons(input, account, costs, sums)));
+  // a month that others have left has no total to compare with (Q41.114), so nothing more is spent in it
+  if (sums.isLeft && input.total.limitMinor !== null && canCostNow(weighed)) money.add('total_cap');
 
   const isUnknownBudget =
     change.action.kind === 'set_budget' && target?.items.some((item) => item.dailyMinor === null);
@@ -707,16 +728,12 @@ export function raisingReasons(
     target !== null && isAny((account) => holds(account, target));
   const reasons: [GuardReason, boolean | undefined][] = [
     ['no_limit', input.total.limitMinor === null || isAny((a) => a.limitMinor === null)],
-    [
-      'no_rate',
-      isAny((a) => !hasRate(input, a.currency)) || month.noRate.length + next.noRate.length > 0,
-    ],
+    ['no_rate', isAny((a) => !hasRate(input, a.currency)) || sums.lacksRate],
     ['below_minimum', isFound((a, found) => isBelowMinimum(input, a, change, found))],
     [
       'unknown_budget',
       isMissing('malformed', 'unknown_budget') ||
-        month.isTooLarge ||
-        next.isTooLarge ||
+        sums.isTooLarge ||
         isUnreadable(input) ||
         isUnknownBudget,
     ],
@@ -786,12 +803,12 @@ function judge(ledger: Ledger, weighed: Weighed, sums: Sums): Answer {
 function worstCaseOf(costs: AccountCosts, accountId: string, sums: Sums): WorstCase | null {
   const figures = costs.get(accountId)?.figures;
   const { month, next, need } = sums;
-  if (!figures || month.minor === null || next.minor === null || need === 'unknown') return null;
+  if (!figures || month === null || next === null || need === 'unknown') return null;
   return {
     accountMinor: figures.minor,
     accountNextMinor: figures.nextMinor,
-    totalMinor: month.minor,
-    totalNextMinor: next.minor,
+    totalMinor: month,
+    totalNextMinor: next,
     fundsNeededMinor: need === 'none' ? null : need,
   };
 }
@@ -800,12 +817,18 @@ function worstCaseOf(costs: AccountCosts, accountId: string, sums: Sums): WorstC
  * For each change, in the order given, whether it may be sent (design 4.3; Q41.116 to Q41.121). A change
  * that could pass the account's limit, the total or the funds is refused, and nobody can lift that. Never
  * throws; bad data refuse every raise and hold no pause back.
+ *
+ * At a month end, from the first midnight of the tenant's accounts to the last, a raise in an account that is
+ * still in the older month is held back when it can cost anything in it: `refused` with `total_cap` and
+ * `worstCase` null, because what the other accounts spent in that month is not known any more. It can be
+ * asked again once the account has passed its own midnight. A pause and everything that raises nothing
+ * pass, also with `worstCase` null.
  */
 export function guardChanges(input: GuardInput): GuardVerdict[] {
   const ledger = openLedger(input);
   return input.changes.map((change) => {
     const weighed = weigh(ledger, change);
-    const sums = sumsOf(input, weighed.costs);
+    const sums = sumsOf(ledger, weighed.costs, change.accountId);
     const { verdict, reasons } = judge(ledger, weighed, sums);
     if (verdict === 'allowed') count(ledger, weighed);
     const worst = worstCaseOf(weighed.costs, change.accountId, sums);

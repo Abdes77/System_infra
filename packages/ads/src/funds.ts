@@ -3,10 +3,17 @@
 // these; none of them adds or converts by itself.
 //
 // Whatever cannot be known is said, never left out of a sum: a sum that lacks an account is too low.
+//
+// A total belongs to a calendar month (design 4.1). At a month end the accounts of one input stand in two
+// of them for up to 26 hours, from the first of their midnights to the last: `monthTurn` says so and
+// `totalsFor` adds for each account the month that is meant.
 import { isCurrency, isRate } from '@erp/money';
+import { dayStart } from './calendar.ts';
 import { convertUp } from './convert.ts';
 import type { GuardAccount, GuardInput } from './guard.ts';
 import { type AccountCost, accountCost, type SpendInput } from './spend.ts';
+
+const DAY_MS = 86_400_000;
 
 /** The figures per account id. */
 export type AccountCosts = ReadonlyMap<string, AccountCost>;
@@ -68,23 +75,31 @@ export interface MonthTotal {
   isTooLarge: boolean;
 }
 
-/** The most all accounts together can cost this month (`minor`) or next month (`nextMinor`). */
+/** Which figure of an account belongs to a total; null: none, the account is not part of it. */
+type Part = 'minor' | 'nextMinor' | null;
+
+/**
+ * The most all accounts together can cost: each in its own present month (`minor`), each in its own next
+ * month (`nextMinor`), or for each the part that `month` gives.
+ */
 export function monthTotal(
   input: Total & Pick<GuardInput, 'accounts'>,
   costs: AccountCosts,
-  month: 'minor' | 'nextMinor',
+  month: 'minor' | 'nextMinor' | ((accountId: string) => Part),
 ): MonthTotal {
   const noRate: string[] = [];
   let isKnown = true;
   let isTooLarge = false;
   let sum = 0n;
   for (const account of [...input.accounts].sort(byId)) {
+    const part = typeof month === 'string' ? month : month(account.id);
+    if (part === null) continue;
     const figures = costs.get(account.id)?.figures;
     if (!figures) {
       isKnown = false;
       continue;
     }
-    const minor = inTotalCurrency(input, account, figures[month]);
+    const minor = inTotalCurrency(input, account, figures[part]);
     if (minor !== null) sum += BigInt(minor);
     else if (hasRate(input, account.currency)) isTooLarge = true;
     else noRate.push(account.id);
@@ -92,6 +107,108 @@ export function monthTotal(
   if (sum > BigInt(Number.MAX_SAFE_INTEGER)) isTooLarge = true;
   const minor = isKnown && !isTooLarge && noRate.length === 0 ? Number(sum) : null;
   return { minor, noRate, isTooLarge };
+}
+
+// ---------- a month end with accounts in two months ----------
+
+/** The accounts stand in two months, the *older* and the *later*. */
+export interface MonthTurn {
+  /** Ids of the accounts that are still in the older month. */
+  older: ReadonlySet<string>;
+  /** Ids of those that have left it. One whose data cannot be read is in neither. */
+  left: ReadonlySet<string>;
+  /**
+   * What the accounts that have left the older month spent there is known, because none of them ever spent
+   * anything. Otherwise it is not in `GuardInput`, most of it being in `spentBeforeMinor`.
+   */
+  isOlderKnown: boolean;
+}
+
+/** It spent nothing before the day `later`, and nothing in flight can have made it spend. */
+function neverSpent(
+  { inFlight }: Pick<GuardInput, 'inFlight'>,
+  { id, spentBeforeMinor, spend, items }: GuardAccount,
+  later: string,
+): boolean {
+  return (
+    spentBeforeMinor === 0 &&
+    spend.every(({ minor }) => minor === 0) &&
+    items.every(({ days }) => days.every(({ day, maxMinor }) => day >= later || maxMinor === 0)) &&
+    inFlight.every(({ accountId }) => accountId !== id)
+  );
+}
+
+/**
+ * The two months of an input; null when all accounts are in one. `firstDays`: per account id the first day
+ * of its present month, without the accounts that cannot be read. There are never three months, because
+ * no two zones are more than 26 hours apart.
+ */
+export function monthTurn(
+  input: Pick<GuardInput, 'accounts' | 'inFlight'>,
+  firstDays: ReadonlyMap<string, string>,
+): MonthTurn | null {
+  let later = '';
+  for (const day of firstDays.values()) if (day > later) later = day;
+  const ids = [...firstDays.keys()];
+  const older = new Set(ids.filter((id) => firstDays.get(id) !== later));
+  if (older.size === 0) return null;
+  const left = new Set(ids.filter((id) => !older.has(id)));
+  const isOlderKnown = input.accounts.every(
+    (account) => !left.has(account.id) || neverSpent(input, account, later),
+  );
+  return { older, left, isOlderKnown };
+}
+
+/** The totals that an account is judged by. */
+export interface Totals {
+  /** The total of the month the account is in, and of the one after it; null when it is not known. */
+  month: number | null;
+  next: number | null;
+  /** `month` is not known because accounts that spent in it have left it. */
+  isLeft: boolean;
+  /** An account that can cost something, this month or next, has no rate; it need not be in a total here. */
+  lacksRate: boolean;
+  /** An amount or a sum is outside the safe integers, so over every limit. */
+  isTooLarge: boolean;
+}
+
+/**
+ * The totals of an account's own month and of its next one, by calendar month (Q41.114). While the
+ * accounts stand in two months, the later one is the present month of those that are in it and the next
+ * month of the others, and the older one has only the accounts still in it.
+ */
+export function totalsFor(
+  input: Total & Pick<GuardInput, 'accounts'>,
+  costs: AccountCosts,
+  turn: MonthTurn | null,
+  accountId: string,
+): Totals {
+  const present = monthTotal(input, costs, 'minor');
+  const following = monthTotal(input, costs, 'nextMinor');
+  let [month, next]: [MonthTotal | null, MonthTotal] = [present, following];
+  if (turn !== null) {
+    const { older, left, isOlderKnown } = turn;
+    const later = monthTotal(input, costs, (id) => (left.has(id) ? 'minor' : 'nextMinor'));
+    if (!older.has(accountId)) month = later;
+    else {
+      month = isOlderKnown
+        ? monthTotal(input, costs, (id) => (left.has(id) ? null : 'minor'))
+        : null;
+      next = later;
+    }
+  }
+  return {
+    month: month?.minor ?? null,
+    next: next.minor,
+    isLeft: month === null,
+    lacksRate: present.noRate.length + following.noRate.length > 0,
+    isTooLarge: [present, following, month, next].some((total) => total?.isTooLarge === true),
+  };
+}
+
+/** The day begins in the zone more than 24 hours after it began in the other one. */
+export function beginsOverADayAfter(day: string, zone: string, other: string): boolean {
+  return dayStart(day, zone) - dayStart(day, other) > DAY_MS;
 }
 
 // ---------- the funds ----------
