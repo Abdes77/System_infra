@@ -2,7 +2,7 @@
 
 What a request to Microsoft Advertising's REST interface, version 13, must look like and what the
 answer holds. Track TADB (part 41) builds `packages/ads-wire-microsoft` from this file. Written in
-step TADBS01a; step TADBS01b adds the operations that create, change, report and send results.
+step TADBS01a; step TADBS01b added the operations that report, create, change, set places and send results.
 
 How to read it:
 
@@ -27,7 +27,7 @@ Pages: `guides/migrate-to-rest`, and the "Request Url" of each operation. Read 2
 | Service | Host and base path |
 | --- | --- |
 | Campaign Management | `https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/` |
-| Reporting | `https://reporting.api.bingads.microsoft.com/Reporting/v13/` (its pages are read in TADBS01b) |
+| Reporting | `https://reporting.api.bingads.microsoft.com/Reporting/v13/` |
 | Customer Management | `https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/` |
 | Customer Billing | `https://clientcenter.api.bingads.microsoft.com/CustomerBilling/v13/` |
 
@@ -68,7 +68,7 @@ Pages: the JSON templates of all operations read here. Read 2026-12-22.
 | Enumeration with several values ("flags") | one string | joins with a comma and no space, see below |
 | Lists | a plain JSON list | the same; no wrapper object as in SOAP |
 | Kinds of an object (`Ad`, `BiddingScheme`, `Setting`, `Criterion`, faults) | a member `Type` with the kind's name | sends `Type`; tells kinds apart by it |
-| No value | an absent member or `null` | treats both the same |
+| No value | an absent member or `null` | treats both the same, except for `PartialErrors` after a change: see "Open: answer of a change" |
 
 - **Several values in one enumeration field.** The operation pages show one string and give only the
   SOAP rule (values separated by a space). `guides/php-sdk-migration-soap-to-rest`, "Flag Enums",
@@ -81,7 +81,7 @@ Pages: the JSON templates of all operations read here. Read 2026-12-22.
   stamps of accounts, users and insertion orders. Read no `dateTime` as a day of the account.
 - **Money** is a decimal number in the currency's main unit: `12.5` is 12 dollars and 50 cents.
 - **Partial updates.** Campaign Management leaves alone what an update does not send (extensions of
-  ads are the exception: what is missing there is deleted). Customer Management writes the whole
+  ads are the exception: what is missing there is deleted; and `Campaign.IsPolitical` falls back to `false`). Customer Management writes the whole
   object: what is missing is emptied. (`guides/services-protocol`)
 
 ### Limits on calls
@@ -410,7 +410,7 @@ Confirmed: yes
 Request: POST https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query
 
 No operation searches places by text: Microsoft hands out a file with all of them
-(`guides/geographical-location-codes`; the side operations `placesFileUrl` and `placesFile` of TADBS01b). So the
+(`guides/geographical-location-codes`; the side operations `placesFileUrl` and `placesFile`). So the
 request is the smallest harmless read, `{"UserId": null}`, and `parse` answers class `invalid`, code
 `not_supported`, outcome `not_applied`, whatever came back. The answer of `User/Query` holds personal data of our own
 user: it is not read and not put into the error.
@@ -419,6 +419,535 @@ user: it is not read and not put into the error.
 {"UserId": null}
 {"User": {"Id": "9000000901"}, "CustomerRoles": []}
 ```
+
+### submitReport
+
+Page: https://learn.microsoft.com/en-us/advertising/reporting-service/submitgeneratereport?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/reporting-service/reportrequest?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/reporting-service/reporttime?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit
+
+Sent: `ReportRequest`, one object. Its kind and its columns by level (pages `reporting-service/<level>performancereportrequest` and `…column`):
+
+| Level | `Type` | Column of the id | `Scope` |
+| --- | --- | --- | --- |
+| account | `AccountPerformanceReportRequest` | `AccountId` | `AccountIds`, required |
+| campaign | `CampaignPerformanceReportRequest` | `CampaignId` | `AccountIds` or `Campaigns` |
+| ad_group | `AdGroupPerformanceReportRequest` | `AdGroupId` | `AccountIds`, `Campaigns` or `AdGroups` |
+| ad | `AdPerformanceReportRequest` | `AdId` | the same |
+| keyword | `KeywordPerformanceReportRequest` | `KeywordId` | the same |
+
+| Field | Type | What the wire sends |
+| --- | --- | --- |
+| `Format` | `Csv`, `Tsv`, `Xml`; `Csv` by default | `Csv` |
+| `FormatVersion` | text; left out it is 1.0 | `"2.0"`, as text |
+| `ExcludeReportHeader`, `ExcludeReportFooter` | boolean, `false` by default | `true` |
+| `ExcludeColumnHeaders` | boolean, `false` by default | `false`: the first line holds the column names, spelled as asked for |
+| `ReturnOnlyCompleteData` | boolean, `false` by default | `false`: `true` is refused for today and gives 2004 while a day is not finished |
+| `ReportName` | text, at most 200; optional | left out |
+| `Aggregation` | `Daily` and others; `Summary` by default | `Daily` |
+| `Columns` | list of names | `TimePeriod`, `AccountId`, the id of the level, `Spend`, `Impressions`, `Clicks`, `ConversionsQualified`, `Revenue` |
+| `Scope.AccountIds` | list of ids, at most 1,000 | one, `ctx.accountId` |
+| `Time.CustomDateRangeStart`, `Time.CustomDateRangeEnd` | `{Day, Month, Year}` | `from`, `to` |
+| `Time.ReportTimeZone` | a name of the third list in "Time zones"; left out it is `PacificTimeUSCanadaTijuana` | the account's zone |
+
+- **Without the column `TimePeriod` the aggregation is ignored** and one sum comes back. It is the only column the pages require; each report also needs one more attribute and one figure (2015, 2017).
+- All eight columns exist at all five levels. `Conversions` is not asked for: see "Open: leads column".
+- **Whose days**: see "Open: report time zone". `ReportTimeZone` only settles what "today" is.
+- The end may not be later than today, the start not later than the end (2011, 2041). Daily figures are kept for 36 months at most (`guides/report-data-retention-time-periods`).
+- The scopes add up: `AccountIds` with `Campaigns` beside it is still the whole account.
+- A figure can still change: a click takes up to 2 hours, a conversion 3, corrections of invalid clicks a week and more.
+- Read: `ReportRequestId`, text of at most 40 characters that may hold **any** character. It is valid for one day at most, and only for the same user.
+- Codes: 207 `ConcurrentRequestOverLimit`, 2003 (no right to the account), 2001 to 2061 (the request is wrong).
+
+```json
+{"ReportRequest": {"Type": "CampaignPerformanceReportRequest", "Format": "Csv", "FormatVersion": "2.0", "ExcludeColumnHeaders": false,
+  "ExcludeReportHeader": true, "ExcludeReportFooter": true, "ReturnOnlyCompleteData": false, "Aggregation": "Daily",
+  "Columns": ["TimePeriod", "AccountId", "CampaignId", "Spend", "Impressions", "Clicks", "ConversionsQualified", "Revenue"],
+  "Scope": {"AccountIds": ["9000000101"]},
+  "Time": {"CustomDateRangeStart": {"Day": 4, "Month": 1, "Year": 2027}, "CustomDateRangeEnd": {"Day": 6, "Month": 1, "Year": 2027},
+   "ReportTimeZone": "EasternTimeUSCanada"}}}
+{"ReportRequestId": "30000000000000901"}
+```
+
+### pollReport
+
+Page: https://learn.microsoft.com/en-us/advertising/reporting-service/pollgeneratereport?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/reporting-service/reportrequeststatus?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Poll
+
+- Sent: `ReportRequestId` (text). The page asks for the same sign-in as at the submission.
+- Read: `ReportRequestStatus.Status` (`Pending`, `Success`, `Error`) and `ReportRequestStatus.ReportDownloadUrl` (text or null).
+- **`Success` without an address means that there is no data** for what was asked: no rows, not a fault.
+- The address works for **five minutes**. Later, poll again: a new one comes. After a day the report is gone (2101; 2100 for an id that is not valid).
+- `Error`: submit again. The guide advises to ask every 2 to 15 minutes and to give up after 60.
+
+```json
+{"ReportRequestId": "30000000000000901"}
+{"ReportRequestStatus": {"Status": "Success", "ReportDownloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"}}
+```
+
+### downloadReport
+
+Page: https://learn.microsoft.com/en-us/advertising/reporting-service/reportrequeststatus?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the host of the address: no page names one, and the page warns that it may change
+Request: GET <the address of ReportDownloadUrl, unchanged>
+
+- No header with a secret or an id. The address itself is the key: it does not go into an error or a log.
+- The file is always a **zip**, with one report in it. The first line holds the column names, the values stand in quotes, a comma divides them.
+- Read by column name:
+
+| Column | Form | Becomes |
+| --- | --- | --- |
+| `TimePeriod` | `yyyy-mm-dd` for `Daily` | `day` |
+| `AccountId` | digits | checked against `ctx.accountId` |
+| the id of the level | digits | `id` |
+| `Spend` | decimal number, main unit of the account's currency | `spendMinor` |
+| `Impressions`, `Clicks` | whole number | the same |
+| `ConversionsQualified` | decimal number ("double"), fractions are possible | `leads` |
+| `Revenue` | decimal number | `valueMinor` |
+
+- **Commas between thousands**: version 2.0 of the format takes them away for `Revenue`, `AllRevenue`, `Assists` and `ExtendedCost` only. So `Spend`, `Clicks`, `Impressions` and `ConversionsQualified` may have them ("1,234.50"): read all numbers with and without.
+- An empty value: the page does not say what stands there. Empty for a figure is 0, anything else that is no number makes the file unreadable. Our reading.
+- A row can have clicks without impressions (seen on one day, clicked on the next). An object without any movement has no row.
+- `Revenue` is in the currency of the goal or of the result, which for us is the account's.
+- The pages name no size and no largest number of rows. With an expired address the store answers with a status of 400 and above and a body of its own (our reading).
+
+```json
+{}
+{"file in the zip": "\"TimePeriod\",\"AccountId\",\"CampaignId\",\"Spend\",\"Impressions\",\"Clicks\",\"ConversionsQualified\",\"Revenue\"\n\"2027-01-04\",\"9000000101\",\"9000000301\",\"1,012.50\",\"12,400\",\"310\",\"4.50\",\"900.00\"\n"}
+```
+
+### createCampaign
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigns?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the names in `BiddingScheme.Type`: the pages give two spellings. All else is on the pages
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
+
+Sent: `AccountId` (id, equal to the header `CustomerAccountId`) and `Campaigns`, a list of at most 100; we send one. Its fields:
+
+| Field | Type | Need when adding | What the wire sends |
+| --- | --- | --- | --- |
+| `Name` | text, at most 128 characters | required; unique among the active and paused campaigns of the account, whatever the case | `name` |
+| `Status` | `Active`, `Paused` | optional, `Paused` by default | `Paused`, always written out |
+| `CampaignType` | see `listObjects` | optional, `Search` by default; cannot be changed | `Search` |
+| `BudgetType` | `DailyBudgetStandard`, `DailyBudgetAccelerated`, `LifetimeBudgetStandard` | required without a shared budget; the last two only for `Audience` | `DailyBudgetStandard` |
+| `DailyBudget` | number, main unit | required without a shared budget | `dailyMinor` |
+| `TimeZone` | a name of "Time zones", campaign spelling | **required**, though marked deprecated; see "Open: campaign time zone" | `ctx.timeZone` |
+| `Languages` | list of text | optional for search, but then each ad group needs a language | the names of "Languages", or `["All"]` |
+| `BiddingScheme` | object, below | optional; **left out, a search campaign gets `EnhancedCpc`** | always sent |
+| `AudienceAdsBidAdjustment` | whole number, -100 to 900 | optional; left out it is 0 today: ads outside the search pages are on | -100, which switches them off |
+| `UseCampaignLevelDates` | boolean | optional, no default given | `false`: the ad groups keep the dates |
+| `IsPolitical` | boolean | optional, `false` by default; `true` is always refused (`PoliticalCampaignsAreNotSupported`) | `true` only for the category `political` |
+| `Settings` | list, at most one object per kind | optional | one `ResponsiveSearchAdsSetting`, below |
+
+**Bids** (`/biddingscheme`, `/maxclicksbiddingscheme`, `/maxconversionsbiddingscheme`):
+
+| `bid.strategy` | `Type`, by the JSON tab of the object's own page | `Type`, by the text of the same page | Fields |
+| --- | --- | --- | --- |
+| `max_clicks` | `MaxClicks` | `MaxClicksBiddingScheme` | none |
+| `max_conversions` | `MaxConversions` | `MaxConversionsBiddingScheme` | none |
+| `target_cost` | `MaxConversions` | `MaxConversionsBiddingScheme` | `TargetCpa`: number, main unit, above 0 |
+
+- **Which spelling.** The JSON tabs differ from object to object: `EnhancedCpc`, `ManualCpc`, `ManualCpm`, `TargetCpa` and `InheritFromParent` are short, `CommissionBiddingScheme`,
+  `TargetRoasBiddingScheme` and `MaxConversionValueBiddingScheme` are long. The tab of a derived object is the only place that shows its JSON, and for the one long name that the template of the
+  whole request uses (`CommissionBiddingScheme`) it agrees with that template. Our reading: send the short names of the tab; accept both when reading. A wrong name may be refused, or the default strategy may be
+  taken in silence. The live check must therefore read the campaign back.
+- `MaxCpc` is never sent: a campaign without a portfolio strategy refuses it with 611274.
+- `TargetCpa` has codes of its own: 4702 (missing), 4709 (zero or less), 4710 (over the monthly budget), 4714 and 4715 (below or above the platform's limits).
+- Both strategies on conversions need a conversion goal (4733) and enough results (4716, 4717). Not every country offers them (4722, 4723, 4726, 4727).
+- `TargetCpaBiddingScheme` is out of use since 4 August 2025: Microsoft turns it into `MaxConversions` with `TargetCpa` without a word. A strategy on an ad group or a keyword is ignored without an error.
+
+**Microsoft's own texts** (`/responsivesearchadssetting`, `/aisearchsetting`, `guides/ai-max`): `{"Type": "ResponsiveSearchAdsSetting", "AutoGeneratedAssetsEnabled": false}`. Left out, it is `true`. This is the opposite of
+`AISearchSetting.AutoGeneratedTextOptOut`, and when both are sent and disagree, the latter wins. "AI Max" (`AISearchSetting`: own search terms, own landing pages, own images) has every part switched off unless it is asked for; the page names
+no default for its main switch `AISearchEnabled`. Do not send that setting: an account without the feature answers 6901. The page says that not everyone has `AutoGeneratedAssetsEnabled` yet, but not what such an account answers.
+
+- **Smallest budget** (`guides/currencies`, column "Minimum Daily Budget", may change): 0.05 for USD, CAD and AUD, 5.10 for CLP. Below it 4912, above the limit 4911, missing 4910. A smallest budget says nothing about sense.
+- Without places the new campaign is shown in the whole world: see `setTargets`.
+- Read: `CampaignIds` (list of ids in the order of the request, `null` for a refused one) and `PartialErrors`. Done only with an id at place 0.
+- The page names no code. That fit: 1101 (name), 1115 and 1129 (name exists), 1014 and 1109 (time zone), 1117 (too many campaigns), 1121 (budget type), 3412 and 5354 (language).
+- Fields we do not send: `BudgetId` (shared budget), `BidStrategyId`, `FinalUrlSuffix`, `TrackingUrlTemplate`, `UrlCustomParameters`, `StartDate` and `EndDate` (honoured only for `Audience` campaigns), `AdScheduleUseSearcherTimeZone` and the brand fields.
+
+```json
+{"AccountId": "9000000101", "Campaigns": [{"Name": "Spring [AB12CD34EF56]", "Status": "Paused", "CampaignType": "Search",
+  "BudgetType": "DailyBudgetStandard", "DailyBudget": 12.5, "TimeZone": "EasternTimeUSCanada", "Languages": ["English"],
+  "BiddingScheme": {"Type": "MaxConversions", "TargetCpa": 30}, "AudienceAdsBidAdjustment": -100, "UseCampaignLevelDates": false,
+  "IsPolitical": false, "Settings": [{"Type": "ResponsiveSearchAdsSetting", "AutoGeneratedAssetsEnabled": false}]}]}
+{"CampaignIds": ["9000000301"], "PartialErrors": []}
+```
+
+### createAdGroup
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadgroups?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroup?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups
+
+Sent: `CampaignId` (id) and `AdGroups`, at most 1,000 in a call; we send one. A campaign holds at most 20,000. The request names no account: it stands only in the header.
+
+| Field | Type | Need when adding | What the wire sends |
+| --- | --- | --- | --- |
+| `Name` | text, at most 256 | required; unique among the active ad groups of the campaign | `name` |
+| `Status` | `Active`, `Paused` | optional, `Paused` by default | `Active` or `Paused`, always |
+| `StartDate` | `{Day, Month, Year}`, whole numbers | optional; left out it is today. From 0:00 of that day | `startDay` |
+| `EndDate` | the same | optional; **left out, the ad group never ends**. The day itself is included, until 23:59 | `endDay`, always |
+| `Network` | `OwnedAndOperatedOnly`, `OwnedAndOperatedAndSyndicatedSearch` | optional; **left out it is the second, with partner sites** | `OwnedAndOperatedOnly` |
+
+- Days are in the zone given at the campaign; see "Open: campaign time zone". A start before today: 1212 (or 1232). An end before the start: 1204, whose text asks for an end
+  "later than" the start: whether a campaign of one single day (start and end equal) is taken is not said. An end that is not valid: 1233.
+- `CpcBid` is left out: Microsoft then sets the smallest bid of the currency, and both kinds of strategy we use set the bids themselves.
+- `Language` is not sent: the campaign's list holds. `AdGroupType` is not sent: `SearchStandard` is the default. `AudienceAdsBidAdjustment` is deprecated here and inherits from the campaign.
+  `BiddingScheme` is ignored without an error. `SyndicatedSearchOnly` is refused since July 2024 (`CampaignServiceInvalidNetwork`, 1275).
+- An ad group has no budget. Its places come from the campaign as long as it has none of its own; ours never has.
+- Read: `AdGroupIds` (list in the order of the request, `null` for a refused one), `PartialErrors`; `InheritedBidStrategyTypes` is for the future. Done only with an id at place 0.
+- Codes that fit: 1100, 1202 (name), 1213 (too many), 1214 (name exists), 1275.
+
+```json
+{"CampaignId": "9000000301", "AdGroups": [{"Name": "Repairs [AB12CD34EF56]", "Status": "Active", "Network": "OwnedAndOperatedOnly",
+  "StartDate": {"Day": 4, "Month": 1, "Year": 2027}, "EndDate": {"Day": 31, "Month": 1, "Year": 2027}}]}
+{"AdGroupIds": ["9000000401"], "PartialErrors": []}
+```
+
+### createAd
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addads?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/responsivesearchad?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads
+
+Sent: `AdGroupId` (id) and `Ads`, at most 50 in a call; we send one:
+
+| Field | Type | Need and limit |
+| --- | --- | --- |
+| `Type` | text | `ResponsiveSearch` |
+| `Status` | `Active`, `Paused` | optional; **the page names no default**: always send it |
+| `FinalUrls` | list of text | required; at most 10, only the first is used: send one. Each at most 2,048 characters, begins with `http://` or `https://`; `{` and `}` only for Microsoft's own tags |
+| `Headlines` | list of 3 to 15 asset links | each text at most 30 characters, at least one word, no line break, all different |
+| `Descriptions` | list of 2 to 4 asset links | each text at most 90 characters, the same rules |
+| `Path1`, `Path2` | text | optional, at most 15 characters each, no `/`, no line break; `Path2` only with `Path1` |
+
+- An asset link is `{"Asset": {"Type": "TextAsset", "Text": "…"}}` (`/assetlink`, `/textasset`). `PinnedField` is not sent. The same text in two ads becomes the same asset; an id that is sent is ignored.
+- **Wide characters** (Chinese, Japanese, Korean, emoji) count double: 15 characters for a headline, 45 for a description, 7 for a path.
+- The domain of the address and both paths together: at most 67 characters, or the ad is not shown (33 with wide characters).
+- `{` in a text is a placeholder of Microsoft (`{keyword}`); a text may be 1,000 characters long with them. The wire knows no placeholders: a text with `{` or `}` would change what is shown.
+- Expanded text ads can no longer be added or changed (`CampaignServiceAdTypeInvalid`), only paused, switched on and removed.
+- An ad has no name, no telephone number and, for search, no picture. `name`, `businessName`, `phone`, `callToAction` and media have no field here.
+- Equal responsive search ads are allowed: a repeated request makes a second ad.
+- Read: `AdIds` (in the order of the request, `null` for a refused one), `PartialErrors`, here often with `Type` `EditorialError`. Done only with an id at place 0.
+
+```json
+{"AdGroupId": "9000000401", "Ads": [{"Type": "ResponsiveSearch", "Status": "Active",
+  "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"],
+  "Headlines": [{"Asset": {"Type": "TextAsset", "Text": "Repairs today"}}, {"Asset": {"Type": "TextAsset", "Text": "Fair prices"}},
+   {"Asset": {"Type": "TextAsset", "Text": "Call an expert"}}],
+  "Descriptions": [{"Asset": {"Type": "TextAsset", "Text": "We come the same day."}}, {"Asset": {"Type": "TextAsset", "Text": "Ask for a free offer."}}],
+  "Path1": "repairs"}]}
+{"AdIds": [null], "PartialErrors": [{"Index": 0, "Code": 1042, "ErrorCode": "CampaignServiceEditorialValidationError",
+  "Type": "EditorialError", "Message": "Editorial validation failed.", "Details": null, "FieldPath": null, "DisapprovedText": "Call an expert",
+  "Location": "AdTitle", "PublisherCountry": "US", "ReasonCode": 17, "Appealable": true}]}
+```
+
+### createKeywords
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addkeywords?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/keyword?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Keywords
+
+Sent: `AdGroupId` (id), `Keywords` (at most 1,000 in a call; the contract stops at 100). `AssetGroupId` is for another kind of campaign: left out.
+
+| Field | Type | Need |
+| --- | --- | --- |
+| `Text` | text, at most 100 characters | required, cannot be changed later |
+| `MatchType` | `Exact`, `Phrase`, `Broad` (`/matchtype`) | required |
+| `Status` | `Active`, `Paused` | optional, `Active` by default; send `Active` |
+
+- `Bid` is not sent: the ad group's bid holds, and our strategies set it. `BiddingScheme` is ignored. `AIOptimized` is no value for a request.
+- Read: `KeywordIds` (in the order of the request, `null` for a refused one) and `PartialErrors`, matched by `Index`. An entry without an id and without an error is an error of class `unknown`.
+- Codes that fit: 1503 and 1520 (text), 1517 and 1542 (exists already), 1518 and 1519 (too many), 1551 (refused because another item was), 1201.
+
+```json
+{"AdGroupId": "9000000401", "Keywords": [{"Text": "pipe repair", "MatchType": "Phrase", "Status": "Active"}, {"Text": "pipe repair", "MatchType": "Phrase", "Status": "Active"}]}
+{"KeywordIds": ["9000000701", null], "PartialErrors": [{"Index": 1, "Code": 1517, "ErrorCode": "CampaignServiceDuplicateKeyword",
+  "Message": "The keyword is a duplicate.", "Details": null, "FieldPath": null, "Type": "BatchError"}]}
+```
+
+### addNegativeKeywords
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/entitynegativekeyword?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/negativekeyword?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/EntityNegativeKeywords
+
+Sent: `EntityNegativeKeywords`, **exactly one** entry, with `EntityId` (the campaign's id), `EntityType` (`Campaign`; the other value is `AdGroup`) and `NegativeKeywords`: `Text` (at most
+100 characters) and `MatchType` (`Exact` or `Phrase`; `Broad` is not allowed). They are added to those that are there; at most 20,000 for a campaign.
+
+- Read: `NegativeKeywordIds[0].Ids[]`, in the order of the request, `null` for a refused one; and `NestedPartialErrors[]`. An entry there stands for the campaign (`Index` 0); its own `Code` and `ErrorCode` tell when the
+  campaign itself was refused, and its list `BatchErrors[]` holds the refused words, by their `Index`.
+- A campaign-level code is the error of every word that has none of its own. The page does not say what the outer `Code` is when only words were refused (`null` or 0): both mean "no error here".
+- Codes that fit: 4335 (exists already), 4338 and 4345 (twice), 4340 (match), 1005, 1032, 1006, 4351 (limits), 1100.
+- 4335 may be read as done by the caller: the word is excluded. The wire reports it as `conflict`.
+
+```json
+{"EntityNegativeKeywords": [{"EntityId": "9000000301", "EntityType": "Campaign",
+  "NegativeKeywords": [{"Text": "free", "MatchType": "Phrase"}, {"Text": "jobs", "MatchType": "Phrase"}]}]}
+{"NegativeKeywordIds": [{"Ids": ["9000000801", null]}], "NestedPartialErrors": [{"Index": 0, "Code": null, "ErrorCode": null, "Message": null, "Type": "BatchErrorCollection",
+  "BatchErrors": [{"Index": 1, "Code": 4335, "ErrorCode": "CampaignServiceNegativeKeywordAlreadyExists", "Message": "It exists already.", "Type": "BatchError"}]}]}
+```
+
+### setStatus
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigns?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateadgroups?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateads?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatekeywords?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/deletecampaigns?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/deleteadgroups?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/deleteads?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/deletekeywords?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the form of the answer when all went well (see "Open: answer of a change"), and whether an ad's `Type` is needed
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Keywords
+Request: DELETE https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
+Request: DELETE https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups
+Request: DELETE https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads
+Request: DELETE https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Keywords
+
+`active` and `paused` are the `PUT`, `removed` the `DELETE`, which has a JSON body:
+
+| Kind | `PUT` sends | `DELETE` sends | Most in a call |
+| --- | --- | --- | --- |
+| campaign | `AccountId`, `Campaigns: [{Id, Status}]` | `AccountId`, `CampaignIds` | 100 |
+| ad group | `CampaignId`, `AdGroups: [{Id, Status}]` | `CampaignId`, `AdGroupIds` | 1,000 |
+| ad | `AdGroupId`, `Ads: [{Type, Id, Status}]` | `AdGroupId`, `AdIds` | 50 |
+| keyword | `AdGroupId`, `Keywords: [{Id, Status}]` | `AdGroupId`, `KeywordIds` | 1,000 |
+
+- `Status` takes `Active` and `Paused`; all other values are Microsoft's own. A campaign that Microsoft paused for its budget (`BudgetPaused`) becomes `BudgetAndManualPaused` when we pause it, so it does not start again by itself.
+- **What is left out stays as it is**, for every field we use on campaigns, ad groups and keywords; for ads the general rule of `guides/services-protocol` says so. **One exception**: `Campaign.IsPolitical` goes back to `false` when it is
+  left out. That does no harm: `true` is refused anyway.
+- **`Type` of an ad**: the pages show no JSON for a change of the status alone. The object is one of several kinds and the kind is told by `Type`, so we send it. The contract does not say which kind the ad is; ours are always `ResponsiveSearch`. For an
+  ad of another kind this request may be refused.
+- `/updateads` says that a call fails when a read-only field "such as `Id`" has a value, one sentence after it requires the `Id`. The `Id` must be sent; `EditorialStatus` and the like must not.
+- Read: only `PartialErrors` (ad groups and keywords also `InheritedBidStrategyTypes`, not for us). **No id comes back**: the id of the answer is the one from the input. When it counts as done: "Open: answer of a change".
+- A removed object never comes back in a read. Removing it again gives a "not found" code.
+- Codes that fit: 1120 (campaign status), 1231 (the ad group has expired), 1531 (keyword status), 1100, 1201, 1308, 1501.
+
+```json
+{"AccountId": "9000000101", "Campaigns": [{"Id": "9000000301", "Status": "Paused"}]}
+{"PartialErrors": []}
+```
+
+```json
+{"AdGroupId": "9000000401", "KeywordIds": ["9000000799"]}
+{"PartialErrors": [{"Index": 0, "Code": 1501, "ErrorCode": "CampaignServiceInvalidKeywordId", "Message": "The keyword identifier is not valid.",
+  "Details": null, "FieldPath": null, "Type": "BatchError"}]}
+```
+
+### setBudget
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigns?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the form of the answer when all went well (see "Open: answer of a change")
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
+
+- Sent: `AccountId`, `Campaigns: [{Id, BudgetType, DailyBudget}]`. `DailyBudget` is a number in the main unit, `BudgetType` `DailyBudgetStandard`.
+- **What is left out stays as it is.** So `BudgetType` must go with the amount: a campaign with `LifetimeBudgetStandard` would otherwise read the new amount as the money for its whole life. Whether Microsoft lets a campaign change
+  from a lifetime to a daily budget is not said; ours never have one.
+- A campaign with a **shared budget** refuses both fields with 1159 (`CampaignServiceCannotUpdateSharedBudget`). `BudgetId: "0"` would take it out of the shared budget: we do not send that.
+- An ad group has no budget.
+- Limits: 4911 above, 4912 below, 4910 missing; the smallest amounts stand at `createCampaign`. 1123 says that the new budget is less than what this month has cost already.
+- **What a change costs** (`guides/budget-bid-strategies`): the budget of the month becomes what was spent plus the new daily budget times the days that are left, today included. A cut therefore does not take back what was spent.
+- Read: `PartialErrors` only.
+
+```json
+{"AccountId": "9000000101", "Campaigns": [{"Id": "9000000301", "BudgetType": "DailyBudgetStandard", "DailyBudget": 8}]}
+{"PartialErrors": [{"Index": 0, "Code": 1159, "ErrorCode": "CampaignServiceCannotUpdateSharedBudget",
+  "Message": "Shared budget.", "Details": null, "FieldPath": null, "Type": "BatchError"}]}
+```
+
+### setEndDay
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateadgroups?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroup?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the form of the answer when all went well (see "Open: answer of a change")
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups
+
+- Sent: `CampaignId`, `AdGroups: [{Id, EndDate: {Day, Month, Year}}]`, at most 1,000. The end day is included.
+- **What is left out stays as it is.** So `EndDate: null` does not remove an end; only 2 January 2050 or later does. The wire refuses such a day (`TypeError`): an end is always set.
+- A later end wakes up an ad group that has expired. An ad group that has not started may not end before it starts (1204). 1233: not a valid end; 1231: not possible for an expired ad group.
+- **An ad group that was made after the list was read is missed.** The caller lists the ad groups right before.
+- When the campaign keeps the dates itself (`UseCampaignLevelDates`), the ad group's `EndDate` reads as null. Ours is `false`.
+- Read: `PartialErrors` by `Index`. Some ad groups can be changed while others are refused; the contract then wants one error with outcome `unknown`.
+
+```json
+{"CampaignId": "9000000301", "AdGroups": [{"Id": "9000000401", "EndDate": {"Day": 28, "Month": 2, "Year": 2027}},
+  {"Id": "9000000402", "EndDate": {"Day": 28, "Month": 2, "Year": 2027}}]}
+{"PartialErrors": [{"Index": 1, "Code": 1204, "ErrorCode": "CampaignServiceAdGroupEndDateShouldBeAfterStartDate",
+  "Message": "The end must be after the start.", "Details": null, "FieldPath": null, "Type": "BatchError"}]}
+```
+
+### setBid
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigns?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/maxconversionsbiddingscheme?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/maxclicksbiddingscheme?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the names in `BiddingScheme.Type` (see createCampaign), what happens to a `TargetCpa` that is left out, and the form of the answer when all went well
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
+
+- Sent: `AccountId`, `Campaigns: [{Id, BiddingScheme}]` with the bidding objects of `createCampaign`. A bid strategy exists only on the campaign: on an ad group it is ignored without an error.
+- **What is left out of the campaign stays as it is.** Inside the bidding object the pages do not say it: `TargetCpa` is "optional" and no more. So `max_conversions` after `target_cost` may keep the old target. The caller must
+  read the campaign back; `WireObject` has no field for it, so the live check of TADB2 settles it.
+- A campaign with a portfolio strategy (`BidStrategyId` above 0) keeps it; `"0"` would take it out. We do not send that.
+- `maxClickMinor` cannot be sent (611274). The wire says so in `WIRE_NOTES`.
+- Read: `PartialErrors` only. Codes: those of bids at `createCampaign`; 4724 and 4725 (not together with a shared budget).
+
+```json
+{"AccountId": "9000000101", "Campaigns": [{"Id": "9000000301", "BiddingScheme": {"Type": "MaxClicks"}}]}
+{"PartialErrors": []}
+```
+
+### uploadImage
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addmedia?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/image?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the largest size: two pages disagree (see "Open: image size")
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Media
+
+| Sent | Type | Value |
+| --- | --- | --- |
+| `AccountId` | id | `ctx.accountId` |
+| `Media` | list, at most 10; we send one | |
+| `Media[].Type` | text | `Image` |
+| `Media[].MediaType` | `GenericImage` (recommended), `Image16x9`, `Image15x10`, `Image4x3`, `Image1x1`, `Image191x100`, `Image4x1` | `GenericImage` |
+| `Media[].Data` | text, base64 | the bytes |
+| `Media[].Text` | text, optional | `name` |
+
+- JPEG, PNG or GIF, not animated. A PNG is turned into a JPEG. `GenericImage`: at least 40 by 20 pixels; 703 by 368 and more is advised. At most 2,592 wide and 2,048 high.
+- `AdvertiserAILabel` (`AIContent`, `AIWithVisibleWatermark`, `NoAIContent`) says whether AI made the picture; optional, not yet open to all, and it can never be taken back. The contract has no input for it: not sent.
+- Read: `MediaIds` (list of ids). **There is no `PartialErrors` in this answer**: a refusal is a fault.
+- Codes: 4001 and 4014 (data missing or no base64), 4003 and 4022 (format), 4004 (too many pixels), 4005 (too many bytes), 4006 (animated), 4019 to 4021 (width, height, ratio), 4025.
+- A search ad has no picture: nothing in this package uses the id.
+
+```json
+{"AccountId": "9000000101", "Media": [{"Type": "Image", "MediaType": "GenericImage", "Text": "van", "Data": "/9j/4AAQSkZJRg=="}]}
+{"MediaIds": ["9000000602"]}
+```
+
+### listConversions
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getconversiongoalsbyids?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/conversiongoal?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/ConversionGoals/QueryByIds
+
+- Sent: `ConversionGoalIds: null` (null or empty: all goals of the account; at most 100 ids otherwise) and `ConversionGoalTypes: "OfflineConversion"`. Without the types it is refused (5329). `ReturnAdditionalFields` is not needed.
+- The request names no account: it stands only in the header. There is no paging.
+- Read: `ConversionGoals[]` (an entry can be `null`) with `Id`, `Name`, `Type` (`OfflineConversion`), `Status` (`Active`, `Paused`), `Scope` (`Account`, `Customer`), `IsEnhancedConversionsEnabled`; `PartialErrors`.
+- **`id` is `Name`**, because results name their goal by it. A paused goal counts nothing: only `Active` ones are listed (our reading of what the contract is for).
+
+```json
+{"ConversionGoalIds": null, "ConversionGoalTypes": "OfflineConversion"}
+{"ConversionGoals": [{"Id": "9000000901", "Name": "Won deals", "Type": "OfflineConversion", "Status": "Active", "Scope": "Account",
+  "IsEnhancedConversionsEnabled": true}], "PartialErrors": []}
+```
+
+### createConversion
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addconversiongoals?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/offlineconversiongoal?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/conversiongoalrevenue?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/ConversionGoals
+
+Sent: `ConversionGoals`, at most 100; we send one:
+
+| Field | Type | Need | Value |
+| --- | --- | --- | --- |
+| `Type` | text | the kind | `OfflineConversion` |
+| `Name` | text, at most 100 | required; **unique in the whole customer**, not only in the account | `name` |
+| `GoalCategory` | text | required for this kind | `Purchase` for `won`, `SubmitLeadForm` for `qualified`; both are allowed here |
+| `CountType` | `All`, `Unique` | optional, `All` by default | `All` |
+| `ConversionWindowInMinutes` | whole number, 1 to 129,600 | optional, 43,200 (30 days) by default | 129,600 (90 days) |
+| `Revenue` | `Type` (`NoValue`, `FixedValue`, `VariableValue`), `CurrencyCode`, `Value` | optional; `NoValue` by default, and then a `Value` is refused | `VariableValue` with `ctx.currency`, no `Value` (counts as 0) |
+| `Scope` | `Account`, `Customer` | optional, `Account` by default, fixed afterwards | `Account` |
+| `IsEnhancedConversionsEnabled` | boolean | the page gives no default | `true`: needed for results with a hash |
+| `Status` | `Active`, `Paused` | optional | `Active` |
+
+- Not sent: `TagId`, `AttributionModelType`, `ViewThroughConversionWindowInMinutes` (not for this kind), `IsExternallyAttributed`, `ExcludeFromBidding` (`false` by default: the goal counts for the bids and in the figures).
+- **Making or changing the goal switches `MSCLKIDAutoTaggingEnabled` on** for the account. See "Open: click id tagging".
+- Results are taken only **two hours** after the goal was made (5615).
+- Read: `ConversionGoalIds` (in the order of the request, `null` for a refused one), `PartialErrors`. Done only with an id at place 0; the answer of the wire is the `Name` that was sent.
+- Codes: 5316, 5317 (name exists), 5319, 5320 (name), 5326, 5327 (too many), 5332, 5333 (revenue), 5337 (window), 5351, 5352 (currency).
+
+```json
+{"ConversionGoals": [{"Type": "OfflineConversion", "Name": "Won deals", "GoalCategory": "Purchase", "CountType": "All", "ConversionWindowInMinutes": 129600,
+  "Revenue": {"Type": "VariableValue", "CurrencyCode": "USD"}, "Scope": "Account", "IsEnhancedConversionsEnabled": true, "Status": "Active"}]}
+{"ConversionGoalIds": ["9000000901"], "PartialErrors": []}
+```
+
+### sendResults
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/applyofflineconversions?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/offlineconversion?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration?view=bingads-13 (hashing only; it describes another interface)
+Read: 2026-12-22
+Confirmed: no, how an e-mail address is prepared for this operation, what happens to repeats without a click id, and the form of the answer when all went well (the three open points)
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/OfflineConversions/Apply
+
+Sent: `OfflineConversions`, at most 1,000 (the size of the gate's body allows fewer):
+
+| Field | Type | Need | From |
+| --- | --- | --- | --- |
+| `ConversionName` | text | required; must be the name of an existing offline goal (5605, 5606) | `conversionId` |
+| `ConversionTime` | dateTime in **UTC**, ISO text with `Z` | required; at most 90 days ago (5609), not in the future (5614) | `at`, unchanged |
+| `MicrosoftClickId` | text, the `msclkid` of the landing address (32 characters) | optional when a hash is there, else required (5603, 5604) | `clickIds.msclkid` |
+| `HashedEmailAddress` | text, SHA-256, 64 lower-case hex characters | optional | `email`, see "Open: e-mail normalisation" |
+| `HashedPhoneNumber` | text, SHA-256 of the number in E.164 | optional | `phone` |
+| `ConversionValue` | number, main unit | optional; left out, the goal's own value counts | `valueMinor` in the digits of its currency |
+| `ConversionCurrencyCode` | ISO 4217 | optional; left out, the goal's | `currency`, always together with the value (5626) |
+
+- **The telephone number is hashed with its plus sign**: the example hash of the guide is that of `+14255551234`, not that of the digits alone (computed here).
+- `ExternalAttributionCredit` and `ExternalAttributionModel` are only for goals with a model of their own: not sent.
+- **No field for consent** and none for a key against repeats. (The other interface, for website events, has both: `adStorageConsent` and `eventId`. It takes a missing consent as granted.)
+- To be counted, the result must also lie after the click (5616) and within the goal's 90 days after it (5617).
+- A wrong result can be corrected or taken back with another operation (`/applyofflineconversionadjustments`), which the contract does not have.
+- The request names no account: only the header does. Results show in the figures after up to 6 hours.
+- Read: `PartialErrors` only, by `Index` in the list **that was sent**. A repeat that is ignored gives no error. An empty list is refused with 5600.
+- The pages say "will fail" for a time over 90 days ago without saying whether the one entry or the whole request fails. The wire sends none.
+
+```json
+{"OfflineConversions": [{"ConversionName": "Won deals", "ConversionTime": "2027-01-04T15:00:00Z", "MicrosoftClickId": "00000000000000000000000000000a01",
+  "HashedEmailAddress": "34676050e9f7df74df4a12b307961e78fcf21437b6609c7df12d277491807eea",
+  "HashedPhoneNumber": "409483139e442a5779f262ef73d3872fde883e902c78497cd9eb874cd308651b", "ConversionValue": 900, "ConversionCurrencyCode": "USD"},
+  {"ConversionName": "Won deals", "ConversionTime": "2027-01-04T15:05:00Z", "MicrosoftClickId": "not-a-click-id"}]}
+{"PartialErrors": [{"Index": 1, "Code": 5604, "ErrorCode": "OfflineConversionMicrosoftClickIdInvalid", "Message": "The click id is not valid.",
+  "Details": null, "FieldPath": null, "Type": "BatchError"}]}
+```
+
+The hashes are those of `joexample@example.com`, made from `Jo.Example+news@Example.com`, and of `+12025550142`.
 
 ### createAccount
 
@@ -525,6 +1054,193 @@ create proves nothing.
   "TimeZone": "EasternTimeUSCanada", "AccountLifeCycleStatus": "Draft", "AccountFinancialStatus": "ClearFinancialStatus", "PauseReason": null}]}
 ```
 
+### setTargets
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigncriterions?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/locationcriterion?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/radiuscriterion?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/biddablecampaigncriterion?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/negativecampaigncriterion?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaigncriteriontype?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, which code says that the same place is there already; the fields are on the pages
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/CampaignCriterions
+
+Sent: `CriterionType: "Targets"` (one value; places, radii and the intent go together under it) and `CampaignCriterions`, at most 100 rows:
+
+| Row | `Type` | `Criterion` | `CriterionBid` |
+| --- | --- | --- | --- |
+| place | `BiddableCampaignCriterion` | `Type` `LocationCriterion`, `LocationId` (id) | `{"Type": "BidMultiplier", "Multiplier": 0}` |
+| radius | `BiddableCampaignCriterion` | `Type` `RadiusCriterion`, `LatitudeDegrees` (-85 to 85), `LongitudeDegrees` (-180 to 180), `Radius` (whole number, 1 to 800 with `Kilometers`, 1 to 500 with `Miles`), `RadiusUnit` | the same |
+| excluded place | `NegativeCampaignCriterion` | `Type` `LocationCriterion`, `LocationId` | none |
+
+- Every row also has `CampaignId`. `Id` and `Status` must be missing (4505). The request names no account.
+- `CriterionBid`: one page calls it optional (0 when missing), another says it must be a `BidMultiplier`. Sending 0 satisfies both.
+- **A radius cannot be excluded.** `RadiusCriterion.Radius` is `long`: only whole numbers. `Name` (50 characters) is optional and not sent.
+- **Without any row the campaign is shown in the whole world**, and to people of every age and at every hour. All rows of place, excluded place and radius count as one set. When an ad group has one row of its own, none of the campaign's hold for it; we make none there.
+- The first row brings a row of intent with it, the wide one: see "Open: location intent" and `setIntent`.
+- A place whose status in the file is no longer "Active" is refused or without effect.
+- Limits: 100 rows in a call; for a campaign 10,000 places with the excluded ones, 2,000 radii.
+- Read: `CampaignCriterionIds` (in the order of the request, `null` for a refused row) and `NestedPartialErrors`: here the **outer** entry is the row (`Index`, `Code`), and its `BatchErrors` are about parts of it. Some rows can be
+  added while others are refused. Done only when every row has an id.
+- An age range or a gender in a search campaign only changes the bid; it shuts nobody out by itself.
+- Codes that fit: 1464 (place unknown), 1458, 1459, 2943 (radius), 2822 (a place and its exclusion contradict each other), 4141, 4142 (kind), 4502 (too many rows). For a row that exists already the page names none; 4517, 4521, 1043 and 807 are all possible, all `conflict`.
+
+```json
+{"CriterionType": "Targets", "CampaignCriterions": [
+  {"Type": "BiddableCampaignCriterion", "CampaignId": "9000000301", "Criterion": {"Type": "LocationCriterion", "LocationId": "190"},
+   "CriterionBid": {"Type": "BidMultiplier", "Multiplier": 0}},
+  {"Type": "NegativeCampaignCriterion", "CampaignId": "9000000301", "Criterion": {"Type": "LocationCriterion", "LocationId": "90000099"}}]}
+{"CampaignCriterionIds": ["9000001001", null], "NestedPartialErrors": [{"Index": 1, "Code": 1464, "ErrorCode": "CampaignServiceInvalidLocationId",
+  "Message": "The location identifier is not valid.", "Details": null, "FieldPath": null, "Type": "BatchErrorCollection", "BatchErrors": []}]}
+```
+
+### readTargets
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaigncriterionsbyids?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaigncriteriontype?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, what the answer holds for a campaign without a row of that type
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/CampaignCriterions/QueryByIds
+
+- Sent: `CampaignId`, `CampaignCriterionIds: null` (all rows of the campaign; or at most 100 ids) and `CriterionType`, **exactly one** of `Location`, `Radius`, `LocationIntent`. `Targets` is not allowed here. `ReturnAdditionalFields` is not needed.
+- Read: `CampaignCriterions[]` (an entry can be `null`) and `PartialErrors`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `Id` | id | the id of the row |
+| `Type` | `BiddableCampaignCriterion`, `NegativeCampaignCriterion` | the second: excluded |
+| `Status` | `Active` (the only one in use), `Paused`, `Deleted` | anything but `Active` counts as absent for a wanted place |
+| `Criterion.LocationId`, `.DisplayName`, `.LocationType` | id, text, text | the place |
+| `Criterion.LatitudeDegrees`, `.LongitudeDegrees`, `.Radius`, `.RadiusUnit` | numbers, text | the radius; `Miles` must be turned into kilometres (1.609344) |
+| `Criterion.IntentOption` | `PeopleIn`, `PeopleInOrSearchingForOrViewingPages` | the intent; any other word is not `PeopleIn` |
+
+- `Criterion.Type`: the JSON shows `LocationCriterion`, `RadiusCriterion`, `LocationIntentCriterion`; the text of the same pages says `Location`, `Radius`, `LocationIntent` "when you retrieve". Accept both.
+- `Location` returns the wanted and the excluded places together (our reading: the kind is told by `Type`, and `campaigncriteriontype` counts both under this value).
+- There is no paging, and a campaign can have 10,000 places: ask the gate for a larger answer. A partial error in this answer means that the list is not complete.
+- The answer for no rows is probably an empty list; 4526 (`notFound`) is possible. Either means: the campaign is open to the whole world.
+
+```json
+{"CampaignId": "9000000301", "CampaignCriterionIds": null, "CriterionType": "LocationIntent"}
+{"CampaignCriterions": [{"Id": "9000000301", "CampaignId": "9000000301", "Type": "BiddableCampaignCriterion", "Status": "Active",
+  "Criterion": {"Type": "LocationIntentCriterion", "IntentOption": "PeopleInOrSearchingForOrViewingPages"}}], "PartialErrors": []}
+```
+
+### setIntent
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigncriterions?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/locationintentcriterion?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the form of the answer when all went well (see "Open: answer of a change")
+Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/CampaignCriterions
+
+- Sent: `CriterionType: "Targets"` and `CampaignCriterions` with one row: `Type` `BiddableCampaignCriterion`, `CampaignId`, `Id` (from `readTargets`; both ids are required), `Criterion` with `Type` `LocationIntentCriterion` and `IntentOption` `PeopleIn`.
+- **`CriterionBid` must be missing** for the intent; for places and radii it is required in a `PUT`, so this operation is not for them.
+- **What is left out stays as it is** (`IntentOption` too: an empty one changes nothing).
+- The row can never be deleted (2965). The third value, `PeopleSearchingForOrViewingPages`, is out of use: Microsoft turns it into the wide one without an error.
+- Read: `NestedPartialErrors` only. No id comes back. 2966: the option is not valid; 2955, 4507, 4526: the id; 2956 and 5105: another row has this id.
+- **Read back afterwards.** Only `readTargets` proves the intent.
+
+```json
+{"CriterionType": "Targets", "CampaignCriterions": [{"Type": "BiddableCampaignCriterion", "CampaignId": "9000000301", "Id": "9000000301",
+  "Criterion": {"Type": "LocationIntentCriterion", "IntentOption": "PeopleIn"}}]}
+{"NestedPartialErrors": []}
+```
+
+### placesFileUrl
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getgeolocationsfileurl?view=bingads-13
+Read: 2026-12-22
+Confirmed: yes
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/GeoLocationsFileUrl/Query
+
+- Sent: `Version: "2.0"` (the only one; 2958), `LanguageLocale` (`en`, `es`, `fr`, `de`, `it`, `pt-BR`, `ja-JP`, `zh-Hant`; 2959), `CompressionType: "GZip"` (optional; left out the file is **not** compressed).
+- Read: `FileUrl` (text), `FileUrlExpiryTimeUtc`, `LastModifiedTimeUtc` (dateTime, UTC). The address works for about 15 minutes; do not count on it. Download only when `LastModifiedTimeUtc` is later than last time; the guide advises to look once or twice a month.
+- The request names no account: only the header does.
+
+```json
+{"Version": "2.0", "LanguageLocale": "en", "CompressionType": "GZip"}
+{"FileUrl": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example", "FileUrlExpiryTimeUtc": "2027-01-04T15:15:00Z", "LastModifiedTimeUtc": "2026-12-01T00:00:00Z"}
+```
+
+### placesFile
+
+Page: https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getgeolocationsfileurl?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the size of the file and its host; and it has no column for the country
+Request: GET <the address of FileUrl, unchanged>
+
+- No header with a secret or an id. The file is CSV in UTF-8, packed with GZip when that was asked for. The first two bytes tell (`1f 8b`): read a file that is not packed too.
+- Columns, by name; new ones may be added, unknown ones are ignored, the order of the rows means nothing:
+
+| Column | Meaning |
+| --- | --- |
+| `Location Id` | `id`, the value of `LocationCriterion.LocationId` |
+| `Bing Display Name` | `label`: the parts from small to large with a bar between them, `Springfield\|Massachusetts\|United States`; in the language asked for |
+| `Location Type` | `kind`: `City`, `County`, `Country`, `MetroArea`, `PostalCode`, `State`, later `Neighborhood` and others: pass on unknown words |
+| `Replaces` | not used |
+| `Status` | `Active`, `Pending Deprecation`, `Deprecated`. Only `Active` rows are given out |
+| `AdWords Location Id` | an estimate of Google's id, may be empty; not used |
+
+- **There is no country column.** The page forbids to read a hierarchy out of the display name. Yet nothing else tells the country, so the wire takes the last part of the English name and looks it up in the table "Country Codes" of the
+  same page (227 names); a row whose country is not found gets an empty `country` and is never dropped in silence. This is our reading: it serves the search box only. What is sent to Microsoft is always the id.
+- Several ids can have the same name.
+- The page names no code: a wrong or expired address is answered by the store, not by Microsoft Advertising.
+
+```json
+{}
+{"file in the GZip": "Location Id,Bing Display Name,Location Type,Replaces,Status,AdWords Location Id\n190,United States,Country,,Active,2840\n90000001,Springfield|Massachusetts|United States,City,,Active,\n"}
+```
+
+### createPhone
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadextensions?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/calladextension?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, the form in which the number is wanted, and what stands in the list of ids for a refused item
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdExtensions
+
+- Sent: `AccountId` and `AdExtensions`, at most 100; we send one:
+
+| Field | Type | Need |
+| --- | --- | --- |
+| `Type` | text | `CallAdExtension` |
+| `CountryCode` | two letters | required; one of AR, AT, AU, BR, CA, CH, CL, CO, DE, DK, ES, FI, FR, GB, HK, ID, IE, IN, IT, MX, MY, NL, NZ, NO, PE, PH, SE, SG, TH, TW, US, VE, VN |
+| `PhoneNumber` | text, at most 35 characters | required; must be valid in that country. Microsoft may change how it is written |
+| `IsCallOnly` | boolean | optional; `false`: number and landing page |
+| `IsCallTrackingEnabled` | boolean | optional; `false`: our own number, no number of Microsoft's |
+
+- **Form of the number.** The page's text shows ten digits, and `guides/code-example-ad-extensions` sends a US number as ten digits. No page shows `+` with a country code. Our reading: send the national digits without spaces (`2025550142`), made from the E.164 number.
+- `RequireTollFreeTrackingNumber` must be missing when tracking is off (3875). `Scheduling` is not sent: the number shows at all hours.
+- An extension has no name. A repeated request makes a second one; nothing marks it as ours.
+- Read: `AdExtensionIdentities[]` (`Id`, `Version`), in the order of the request, and `NestedPartialErrors` with the row as the outer entry. That a refused item is `null` there is our reading. Done only with an `Id` at place 0.
+- Codes: 3842 to 3844 (country), 3850, 3851, 3861 (number), 1381 (editorial), 3857 (`permission` by its name).
+- **What a later `PUT` of an extension leaves out is deleted**, unlike everywhere else. This package has no such operation.
+
+```json
+{"AccountId": "9000000101", "AdExtensions": [{"Type": "CallAdExtension", "CountryCode": "US", "PhoneNumber": "2025550142", "IsCallOnly": false, "IsCallTrackingEnabled": false}]}
+{"AdExtensionIdentities": [{"Id": "9000001101", "Version": 1}], "NestedPartialErrors": []}
+```
+
+### attachPhone
+
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/setadextensionsassociations?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/calladextension?view=bingads-13
+Read: 2026-12-22
+Confirmed: no, what happens when the campaign has a number already, and the form of the answer when all went well
+Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdExtensionsAssociations/Set
+
+- Sent: `AccountId`, `AdExtensionIdToEntityIdAssociations: [{AdExtensionId, EntityId}]` (at most 100) and `AssociationType: "Campaign"`. `EntityId` is the campaign's id.
+- A call extension goes on **campaigns only**, not on an ad group and not on the account. A campaign has at most one. Whether a second one replaces the first or is refused is not said.
+- Read: `PartialErrors` only. No id comes back; the rule of "Open: answer of a change" holds.
+- Codes: 3812 (extension unknown), 3813, 3825, 3883 (association), 1100.
+
+```json
+{"AccountId": "9000000101", "AssociationType": "Campaign", "AdExtensionIdToEntityIdAssociations": [{"AdExtensionId": "9000001101", "EntityId": "9000000301"}]}
+{"PartialErrors": []}
+```
+
 ## Open points
 
 ### Open: fault body
@@ -563,6 +1279,110 @@ Confirmed: yes
   change tax id or address: `invalid`), 1471 (a prepaid account cannot be linked by an agency: `invalid`), 2203 (no right to change
   the payment: `permission`), 475 to 480 (insertion orders, below).
 - What Campaign Management answers for a held account is not said. 1008 (account status not valid for the operation) fits best.
+
+### Open: answer of a change
+
+Answer: `{"PartialErrors": []}`, an empty list. The pages of all operations say that the list "can be empty if there were no errors", and `guides/handle-service-errors-exceptions` that it holds only what failed. The one real JSON answer of Campaign Management on Microsoft's pages (`guides/uet-conversion-api-integration`, reading the key of a website tag) shows `"PartialErrors": []`. For the `PUT` and `DELETE` of campaigns, ad groups, ads and keywords no page shows an answer without errors, nor says that `null` or a missing member cannot come.
+Confirmed: no, the empty list is shown for a read only, never for a change
+
+- **Rule for the wire** (setStatus, setBudget, setEndDay, setBid, attachPhone; with `NestedPartialErrors` for setIntent). Done: a 2xx whose body is a JSON object that **has** the member, and it is `[]`, `null`, or a list of nothing but `null`. An entry in the list: that error. Everything else is class
+  `unknown`, outcome `unknown`: an empty body, `{}` without the member, HTML, a list with an entry that cannot be read. This is stricter than "No value" under "Values in JSON", on purpose: a pause that is wrongly believed costs money, a pause that is wrongly
+  doubted costs one more read. When the live check shows that the member is left out, only this one function changes.
+- The read after the change remains the proof. No answer of a change holds the new state.
+- For creates the id decides, not the empty list.
+
+### Open: location intent
+
+Answer: yes, one other statement stands against it. The guide says twice that the wide row (`PeopleInOrSearchingForOrViewingPages`) is added with the first criterion, even when another was asked for in the same call. The pages `/locationcriterion`, `/radiuscriterion`, `/locationintentcriterion` and `bulk-service/campaign-location-intent-criterion` say that the wide row is added by itself, but also that the intent can be added or updated "whether or not" the campaign has other criteria; the last one shows a file that adds `PeopleIn` to a campaign. None of them says what an explicit intent in the first call becomes. The id of the row: it is given by `readTargets` with `LocationIntent`. In Bulk it equals the id of the campaign today, and the page asks not to rely on that.
+Confirmed: no, the pages do not settle whether an explicit intent in the first call is kept
+
+- So the order of Q41.814 stands, because it is right in both cases: places first, read the intent's id, `PUT` `PeopleIn`, read back. The wire never makes the id up from the campaign's.
+- Ad groups: when they have no place of their own, the campaign's places **and** the campaign's intent hold.
+
+### Open: campaign time zone
+
+Answer: in the campaign's. `/adgroup` says for `StartDate` and `EndDate` that the time follows the zone given at the campaign, and `/campaign` that `TimeZone` is used for reporting and for the start and end of an ad group. The end day runs until 23:59 there. "Deprecated" is not explained anywhere, not in the release notes either, and no replacement is named; adding still requires the field. `customer-management-service/advertiseraccount` says that the account's zone is **not** a default for campaigns made through this interface.
+Confirmed: yes
+
+- The wire sends the account's zone, so campaign and account agree and it does not matter which of them Microsoft will use one day.
+- The zone of a campaign cannot be changed once it has or had an active or paused ad group (1131). A foreign campaign can have another zone than its account: its end day then ends at another hour. `WireObject` cannot say so.
+
+### Open: report time zone
+
+Answer: the pages contradict each other. `guides/reports`, "Time Zones in Reporting": the data of a report is always relative to UTC, and `ReportTimeZone` only settles which day is "today" for periods such as `Yesterday`. By that a row of a daily report is a **UTC day**. But `/campaign` says that the campaign's zone is used for reporting; the same guide calls data complete only when the day has ended "in all of the campaign time zones"; `guides/report-attributes-performance-statistics` puts the `Date` of the budget report into the campaign's zone; and the request pages say that the zone "helps you accurately scope data".
+Confirmed: no, the pages disagree on whether a daily row is a day in UTC or in the campaign's zone
+
+- The wire passes the day on as it stands in the file and shifts nothing: a daily sum cannot be moved to another day.
+- For whoever uses the figures: until the live check, a row may be off by the account's distance to UTC (New York: the row of 4 January would run from 3 January 19:00 to 4 January 19:00). A daily limit must not be judged by one row alone near midnight: look at two days together. A sum over many days is hardly touched.
+- Live check: an hourly report beside a daily one, for a day with known clicks.
+
+### Open: leads column
+
+Answer: `ConversionsQualified` exists at all five levels (account, campaign, ad group, ad, keyword), with the same words: a decimal number, without the goals that are kept out of the bids. `Conversions` exists at all five as well but is out of use since 2022: at the levels account, ad group, ad and keyword it returns **0**, at the campaign level an "integrated value" (probably: a whole number) that may be inaccurate. The page of `ConversionsQualified` also says that not everyone has this column yet, but not what such an account gets.
+Confirmed: no, what an account without the column gets (a refusal, an empty value or 0)
+
+- Ask for `ConversionsQualified` at every level. **Never fall back to `Conversions`**: its 0 would look like "no leads". When the column is missing in the file, the report is unreadable, not empty.
+- `Revenue` is not out of use and leaves out the same goals. `AllConversionsQualified` and `AllRevenue` count every goal.
+
+### Open: e-mail normalisation
+
+Answer: `/offlineconversion` says only "hashed with SHA-256". The rules stand on the page of another interface, `guides/uet-conversion-api-integration` (website events), for the same purpose, enhanced conversions: (1) trim both ends; (2) remove all dots before the `@`; (3) remove an alias (`+` and what follows, before the `@`); (4) lower case; (5) SHA-256, lower-case hex. For **every** domain, not only for one mail service. Telephone: E.164 with `+` and country code, then the same hash.
+Confirmed: no, the rules are written for another interface than this operation
+
+- Checked here: the example hashes on that page are the SHA-256 of `john@contoso.com` and of `+14255551234`.
+- Dots after the `@` stay. When nothing is left before the `@`, or there is no `@`, the value is left out.
+- A wrong normalisation does no harm but a missed match: no error comes back. So the live check cannot see it either; it shows only in the number of matches.
+
+### Open: duplicate results
+
+Answer: the page does not say it for entries with only a hash. Named are only the click id and the time: the same `MicrosoftClickId` with the same `ConversionTime` counts once, the first one, and the others are ignored without an error. `/applyofflineconversions` also says, without naming a key, that the same conversion cannot be applied twice and that the first is used. There is no field for a key of our own.
+Confirmed: no, nothing is said about a repeat that has only hashes
+
+- Whoever sends must not repeat an entry with only hashes after an outcome `unknown`, unless he accepts that it may count twice. `at` is always sent unchanged, to the same digit, so that a repeat with a click id is recognised.
+- With `CountType` `Unique` a second result of the same click would not count; with our `All` it does when the time differs.
+
+### Open: click id tagging
+
+Answer: on. `/accountproperty` says that `MSCLKIDAutoTaggingEnabled` is set to `true` for a new account and can be switched off by hand; and that it goes to `true` by itself each time an offline goal (or most other goals) is added or changed, by hand or through this interface.
+Confirmed: yes
+
+- So `createConversion` switches it on for the account. An account that was here before and has it off gets no `msclkid` until then. TADB2 reads and sets it:
+  `POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AccountProperties/Query` with `{"AccountPropertyNames": ["MSCLKIDAutoTaggingEnabled"]}` gives `AccountProperties: [{Name, Value}]`, `Value` as the **text** `"true"` or `"false"`;
+  `POST …/AccountProperties/Set` with `{"AccountProperties": [{"Name": "MSCLKIDAutoTaggingEnabled", "Value": "true"}]}` answers `{}`, all or nothing (pages `/getaccountproperties`, `/setaccountproperties`).
+- The id is appended to the landing address as `msclkid`. Our landing pages must keep it.
+
+### Open: image size
+
+Answer: two limits. `/image`, the page of the field itself: the base64 text has at most 102,400 characters, which are 76,800 bytes of picture. `/responsivead`, about the same pictures from the same library: a file has at most 5 MB. The error page speaks of "megabytes" (4005) without a number.
+Confirmed: no, the pages disagree (76,800 bytes against 5 MB)
+
+- Our reading for `IMAGE_LIMITS`: 76,800 bytes (102,400 characters), 40 by 20 to 2,592 by 2,048 pixels, JPEG or PNG. The smaller limit is right under both pages, and search ads carry no picture, so nothing is lost. The live check may raise it.
+- 5 MB would not fit anyway: as base64 it is about 7 million characters, more than the 6,291,456 bytes the contract allows for this request.
+
+### Open: places file
+
+Answer: size: the page does not say; no page gives a number of bytes or rows. Host: no page names one; the page only says that the address is temporary. GZip: yes, with `CompressionType: "GZip"`, the only packing supported; without it the file comes unpacked. Columns: `Location Id`, `Bing Display Name`, `Location Type`, `Replaces`, `Status`, `AdWords Location Id`; new ones may come. The word for a row in use is `Active`; the others are `Pending Deprecation` and `Deprecated`.
+Confirmed: no, neither the size nor the host is on a page
+
+- Whether the packed file fits into 8,388,608 bytes is open, so `placesFile` needs its own clear error for a file that is cut off or too large. Always ask for GZip.
+- `*.blob.core.windows.net` is on **no** page we read, neither for this file nor for reports. The list of hosts stays closed; another host must show as `unexpected_host`.
+- `/locationcriterion` writes the second word as `PendingDeprecation`. It makes no difference: only `Active` passes.
+
+## Sensitive categories
+
+Page: https://learn.microsoft.com/en-us/advertising/guides/show-ads-target-audience?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/agecriterion?view=bingads-13
+Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/gendercriterion?view=bingads-13
+Read: 2026-12-22
+
+- **The rule** (the same note on all three pages): whoever advertises financial, insurance, education, career and employment, or housing services **may not use demographic traits of persons, such as age, gender or location, to personalise advertising or to
+  segment or profile customers**. Place is named among the traits. Credit is not named by itself; it falls under "financial". Insurance and education are named, although our contract has no category for them.
+- The page gives no exception and no smallest size for a place, unlike other platforms. The same guide advises every advertiser to set at least the country as a place. Our reading: a whole country is in order, because it is where the offer holds and says nothing about a
+  person; a postal code, a district or a radius is not. A state or a city lies between, and the page does not settle it.
+- **Microsoft has no field in which a campaign declares such a category**, and no error code of the error page speaks of it. So nothing stops a wrong campaign when it is made; a refusal or a closed account comes later.
+- `IsPolitical` is the only declaration there is, and political campaigns are refused.
+- For the wire: `createCampaign` cannot send `categories` and says so in `WIRE_NOTES`. `setTargets` does not see the category. TADK and TADA decide which places are allowed for `housing`, `employment` and `credit`, and should treat insurance and education alike.
+- Microsoft's general policy pages (about.ads.microsoft.com) lie outside the documentation this step may read. They were not read.
 
 ## Error codes
 
@@ -816,7 +1636,17 @@ accepted in a request. The column "Summer time" is of the IANA zone.
 - Old aliases of IANA names (`US/Eastern`, `America/Indianapolis`, `Asia/Rangoon`, `Asia/Calcutta`, `Europe/Kiev`) are not listed. TADBS04 resolves them or refuses them.
 - `AlmatyNovosibirsk` and `Greenland` have no name that fits today: an account with them is read with Microsoft's name and `usable: false`.
 - **Our risk:** if Microsoft keeps an old rule for a zone, days differ by an hour at midnight. The page cannot settle it. For the US zones it does not matter unless Microsoft ignores summer time.
-- The names a report takes (`ReportTimeZone`) are another list; TADBS01b reads it.
+- **A report takes a third list** (`ReportTimeZone`, page `reporting-service/reporttimezone`, 75 names, read 2026-12-22). Five names differ from the campaign's; all others are the same:
+
+| Campaign | Account | Report |
+| --- | --- | --- |
+| `AthensBuckarestIstanbul` | the same as the campaign | `AthensIslandanbulMinsk` |
+| `MidwayIslandAndSamoa` | the same as the campaign | `MidwayIslandandSamoa` |
+| `SolomonIslandNewCaledonia` | the same as the campaign | `MagadanSolomonIslandNewCaledonia` |
+| `Newfoundland and Labrador` | `Newfoundland` | `Newfoundland` |
+| `Yangon` | `Rangoon` | `Rangoon` |
+
+  `IslandamabadKarachiTashkent` is spelled there as for the campaign. The odd spellings are the page's: send them as they stand. The list `src/vendor/time-zones.json` needs a name for each of the three uses.
 
 ## Languages
 
@@ -946,6 +1776,15 @@ Facts of `autobuild/SPEC.md` that a page contradicts or narrows. Builders follow
 | Q41.812 and "No cap per click": 611274 | True today by the release notes and the error page. The page of the bidding schemes names 12 January 2027 as the start. The wire sends no cap in either case | `guides/release-notes`, `campaign-management-service/biddingscheme` |
 | Q41.822: fields of `createAccount` | `Customer.MarketLanguage` is required and has no input: it follows from the country. `Customer.Name` has 90 characters at most, a line of the address 35. The address and the legal name go into `Account.BusinessAddress`, not into `Customer.CustomerAddress` | `customer-management-service/customer`, `/address`, `/advertiseraccount` |
 | Q41.822: `findAccounts` by our customer id | It may leave out what we made, because each new account has a customer of its own. Unconfirmed; see `findAccounts` | `customer-management-service/predicate` |
+| Q41.812: the bid strategies are `MaxClicksBiddingScheme` and `MaxConversionsBiddingScheme` | Those are the names of the objects. The JSON tabs of their pages give `MaxClicks` and `MaxConversions` as `Type`, the text of the same pages the long names. Send the short ones, accept both; unconfirmed, see `createCampaign` | `campaign-management-service/maxclicksbiddingscheme`, `/maxconversionsbiddingscheme` |
+| Q41.814: `placesFile` gives `country` | The file has no such column. It is taken from the last part of the English display name, which the page advises against; see `placesFile` | `guides/geographical-location-codes` |
+| Q41.816: `ReportTimeZone` is the account's | Five names are spelled differently there, and it does **not** move the days of the rows: it only settles what today is. Whose days the rows have is open | `reporting-service/reporttimezone`, `guides/reports` |
+| Q41.818: `leads` is `Conversions` at a level that lacks `ConversionsQualified` | No level lacks it, and `Conversions` has been returning 0 since 2022 (at the campaign level an inaccurate number). No fallback: a missing column makes the report unreadable | `reporting-service/<level>performancereportcolumn` |
+| Q41.818: clicks and impressions with thousands separators are read | `Spend` and `ConversionsQualified` can have them too: format 2.0 removes them only from `Revenue`, `AllRevenue`, `Assists` and `ExtendedCost` | `guides/reports` |
+| Q41.819: a goal in the account | Its name must be unique in the whole **customer**. With several accounts under one customer the same name is refused (5317) | `campaign-management-service/conversiongoal` |
+| Q41.821: e-mail "as Microsoft's page says" | The page of the operation says nothing. A guide on another interface removes dots and the `+` part before the `@`, for every domain | `guides/uet-conversion-api-integration` |
+| Decision: click ids need auto-tagging, TADB2 sets it | It is on for a new account and goes on again by itself when a goal is made or changed. Only an older account without an offline goal can have it off | `campaign-management-service/accountproperty` |
+| Decision: housing, employment and credit | The rule also names insurance and education; credit stands there as "financial" | `guides/show-ads-target-audience` |
 | Vendor facts: the role is needed "typically" | A guide says plainly that it is required | `guides/account-hierarchy-permissions` |
 
 Notes for the steps after this one, no contradiction:
@@ -953,3 +1792,6 @@ Notes for the steps after this one, no contradiction:
 - Q41.820 sends an empty list when nothing is left to send. Microsoft refuses that (5600). It does no harm, because `parse` then gives only our own refusals; it must not turn the 5600 into an error of the whole call.
 - Q41.808: ask for `AccountMode`. An account that is not `Expert` answers reads but refuses most campaign operations; `usable: false` would be the careful reading. The contract
   allows it ("no right to change"). TADBS05 decides.
+- Q41.813 and Q41.814: an answer `{}` without the list of errors is not "done"; see "Open: answer of a change" for the exact rule.
+- Q41.815: two of our calls make two extensions, because nothing marks an extension as ours. Whoever repeats `createPhone` after an outcome `unknown` leaves one behind; without an association it is never shown.
+- For TADB2: the account property `AutoApplyRecommendations` (`campaign-management-service/accountproperty`) can let Microsoft change the ads of an account by itself after 7 or 14 days. It is managed in another service (Ad Insight), which this track does not use. The guard should know that a change it did not make can come from there.
