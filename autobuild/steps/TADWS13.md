@@ -48,7 +48,7 @@ measures and reports; it changes no code and no test. A missed target is written
 
 - autobuild/SPEC.md: "KPIs of this track", "What changes for people using the app"
 - of the step reports only the named headings, not the files:
-  `grep -A 12 -E '^(#+ *|\**)?(Not confirmed|Differs from design|Corrected expectations|Repaired elsewhere|Rules changed|Rounds|Limits of the recording|Open|Deviations|Skipped):' autobuild/reports/TADWS*.md`
+  `grep -A 12 -E '^(#+ *|\**)?(Not confirmed|Differs from design|Corrected expectations|Repaired elsewhere|Rules changed|Rounds|Tuned on these briefs|Limits of the recording|Open|Deviations|Skipped):' autobuild/reports/TADWS*.md`
 - docs/DECISIONS.md, the section `## Final build, track TADW`; docs/KPI_LOG.md, its last rows
 
 ## Owns
@@ -79,8 +79,11 @@ Run (`pg_ctlcluster 16 main start` first) and report under these headings:
    worsening.
 3. `Example set:` the figures of `.tmp/ads-text-examples.json` after `pnpm test packages/ads-text`.
 4. `KAD9:` `node tools/kpi/ads-text.mjs --gate` (or `--gate-guards`, when `KAD9b missed:` stands in a TADWS09 report; then say
-   "missed"); the three figures, "recorded answers", the number of rounds.
-5. `Limits of the recording:` the lines of the report of the last measuring step (TADWS09d, or its later round).
+   "missed"); the three figures, "recorded answers", the number of rounds with the reading of each (round 1: 53 of 60).
+   Then `Tuned on these briefs:` the prompt was tuned against these 60 briefs: it was improved after seeing misses on these same 60 briefs, so the
+   reading may flatter the prompt; the live run `TADW-1` is the independent figure. The tool writes the same note into the entry `KAD9` of
+   autobuild/kpi.json and its row in docs/KPI_LOG.md: see that both have it after your run (the gate does), and report it when not.
+5. `Limits of the recording:` the lines of the report of the last measuring step (TADWS09f, or TADWS09h when there was a round 3).
 6. `Licences:` `pnpm check:licences`; whether THIRD_PARTY.md needed a row (a copied file) or "nothing copied".
 7. `Not confirmed:` every rule with `"confirmed": false`, by id.
 8. `Imports:` `git grep -n '@erp/ads-text' -- apps packages ':!packages/ads-text'` names only packages/server.

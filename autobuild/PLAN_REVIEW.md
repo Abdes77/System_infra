@@ -93,3 +93,19 @@ model or effort changed; `autobuild/SPEC.md` is untouched, though its section "W
 
 Run on the merged code: `pnpm test packages/server/test/ai packages/server/test/ai-eval`, 439 tests passed in 38 s (gate limit 300 s).
 `node autobuild/ab.mjs validate`: 0 errors, the same 3 warnings.
+
+## After round 1 of the recorded answers (TADWS09d)
+
+Round 1 gave 53 of 60 (target 57); the prompt was improved and round 2 rendered. Asked for by the report of TADWS09d. No target, rule, case or
+answer changed.
+
+- **New steps before TADWS10a**: TADWS09e1 to TADWS09e3 record round 2 (settings of TADWS09c1 to 09c3), TADWS09f measures it (settings of
+  TADWS09d, kind `integrate`). Later steps depend on TADWS09f.
+- **Isolation.** The recorders' briefs name the only files that may be opened and rule out reports, docs/DECISIONS.md, other round folders and
+  git history (the recorder of TADWS09c2 had listed commit titles). They say nothing of an earlier try, misses, rules, checker or target. The
+  folder name `round-2` stays visible, because the commands need it.
+- **TADWS09f** may not change `packages/ads-text` at all, which is stricter than TADWS09d; a new check compares every case except `standIn` with the
+  commit of TADWS09e3. Below 57 it asks for round 3 (TADWS09g1 to 09g3, TADWS09h), the last one; after it KAD9b is recorded as missed.
+- **Frozen**: `round-1` and `round-2` are each compared with the commit that brought them, in every gate from TADWS09f to TADWS13.
+- **Honest reading.** The prompt was tuned against these 60 briefs, so rounds after the first may flatter it; `TADW-1` (live) is the independent figure.
+  TADWS09f reports it, the tool of TADWS11 writes it into the entry KAD9 and the row of docs/KPI_LOG.md, TADWS13 and TADWS14 carry it on; the gates look for it.

@@ -79,8 +79,9 @@ real credential, no money.
   `lengths 100 %; first try >= 95 %; texts with an error 0`, `detail` with KAD9a, KAD9b ("recorded answers") and KAD9c, `pass`
   only when all three hold, all 60 briefs were read and no case is missing or failed. `--gate` exits 1 otherwise;
   `--gate-guards` exits 1 only when KAD9a, KAD9c or completeness fails (the gates of TADWS11 to TADWS13 use it only when
-  TADWS09d or a later round recorded `KAD9b missed:`; the entry then still says `pass: false`). A row in
-  docs/KPI_LOG.md through `logRow`. Its test feeds it a report with a failing case, one with a missing case, one with a text
+  the last round, TADWS09h, recorded `KAD9b missed:`; the entry then still says `pass: false`). A row in
+  docs/KPI_LOG.md through `logRow`. Both `detail` and the note of that row say, at every run: "recorded answers; the prompt was tuned against these 60 briefs, so
+  this may flatter it; the live run TADW-1 is the independent figure" (the gates of TADWS11 and TADWS13 look for "tuned against these 60 briefs"). Its test feeds it a report with a failing case, one with a missing case, one with a text
   in error, and a good one.
 
 ## Done when
@@ -88,7 +89,7 @@ real credential, no money.
 - `pnpm test packages/server/test/ai-eval tools/kpi/test/ads-text.test.ts` passes; the evaluations of `chat`, `builder.propose` and `workflow.step` are unchanged
 - `pnpm ai:eval --task ads.text` exits 0 on the stand-in; with `--stand-in-report --out .tmp/ads-text-report` it writes a report
 - `node tools/kpi/ads-text.mjs --gate` exits 0 (or `--gate-guards`, when `KAD9b missed:` stands in a TADWS09 report) and
-  `node tools/checks/kpi-log.mjs KAD9` finds the row
+  `node tools/checks/kpi-log.mjs KAD9` finds the row; the entry and the row hold the note on the tuned prompt
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
 - last: the full `pnpm verify` as the gate note says
 

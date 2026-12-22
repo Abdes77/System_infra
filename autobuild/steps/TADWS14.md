@@ -45,16 +45,21 @@ lines are added; nothing other tracks wrote is changed.
 ## Interfaces
 
 - The architecture section: what the package is, the frozen types, the rule files, the order of the checks, what a proven claim lifts,
-  the eight points of `writeAdTexts` in short, time and usage, the evaluation (recorded answers, manifest hashes, rounds), KAD9.
+  the eight points of `writeAdTexts` in short, time and usage, the evaluation (recorded answers, manifest hashes, rounds, and that the prompt was tuned
+  on the briefs it is measured on), KAD9.
 - The how-to for a rule: open the vendor's page, edit the JSON, `source`, a row in the research file, an example that fails and a near
   miss, `pnpm test packages/ads-text`, `node tools/kpi/ads-text.mjs --gate`; that a change of a length or of the prompt changes the
   requests, so answers are recorded again by an agent that sees only the rendered prompts (`recording.ts render`, `check`, `assemble`).
 - `TADW-1`: after item 5.5, `pnpm ai:eval --task ads.text --live --models default --efforts high --repeat 3`, commit the report under
-  `docs/ai-eval/`, target 95 % quality and 100 % safety. `TADW-2`: once a year, and when a platform refuses a text the checker
+  `docs/ai-eval/`, target 95 % quality and 100 % safety; say that this is the independent figure for the first try, because the prompt was
+  tuned against these 60 briefs. `TADW-2`: once a year, and when a platform refuses a text the checker
   passed, read the pages of docs/research/advertising-text-rules.md again. Name the unconfirmed rules there.
 - The build report section: one paragraph (nothing changes for people using the app); the step table; the commands and results; the KPI
   table (KAD9a, KAD9b "recorded answers", KAD9c, the example set, KX1, KX2, K6 before and after, with what the merge of main changed, as TADWS13 reports it; K1 and K2 "not moved: no table,
-  procedure or job"); `Limits of the recording:`; `Not verified:` (the live model, `TADW-1`; every unconfirmed rule; `pnpm test:e2e`, run at
+  procedure or job"); `Limits of the recording:`; beside KAD9b
+  the reading of each round and the note of TADWS13: the prompt was tuned against these 60 briefs (improved after seeing misses on them), so the reading may
+  flatter the prompt, and the live run `TADW-1` is the independent figure (keep "tuned against these 60 briefs" on one line; the gate looks for it);
+  `Not verified:` (the live model, `TADW-1`; every unconfirmed rule; `pnpm test:e2e`, run at
   closing). The first cell of a row is never a bare suite or KPI id (write `KAD9 ad text`, `pnpm verify`). Every number is read from a file above.
   Say "the track adds no security finding" (or name what `Open:` of TADWS12 holds); never put "none" and "open" in one sentence.
 
