@@ -1,27 +1,37 @@
-// The `erp.sso_state` cookie (docs/design/part-12.md 2.18, step T12ES07b): the sign-in a browser
+// The state cookies (docs/design/part-12.md 2.18, steps T12ES07b and T12ES08): the sign-in a browser
 // began at an identity provider, kept until the provider sends the browser back. It binds the answer
-// to this browser, this host, one connection at one version, and the `state`, `nonce` and PKCE
-// verifier of the request.
+// to this browser, this host, one connection at one version, and what the request carried: the
+// `state`, `nonce` and PKCE verifier (OpenID Connect), or the relay state and the request id (SAML).
 //
-// Signed as the step cookie is (`signCookieValue` of ../auth/signin-step.ts, under a label of its
-// own), `HttpOnly`, host-only, `SameSite=Lax` (the provider's redirect is a top-level GET),
-// `Path=/api/sso`, ten minutes. A missing, altered or expired cookie, or one of another host, reads
-// as none.
+// Signed as the step cookie is (`signCookieValue` of ../auth/signin-step.ts, each under a label of its
+// own), `HttpOnly`, host-only, ten minutes. A missing, altered or expired cookie, or one of another
+// host, reads as none.
+//
+// - `erp.sso_state` (OpenID Connect): `SameSite=Lax`, for the provider's redirect is a top-level GET;
+//   `Path=/api/sso`.
+// - `erp.sso_saml`: `SameSite=None`, for the provider's page posts to us and a `Lax` cookie stays
+//   behind; `Path=/api/sso/saml`. Browsers take `None` only with `Secure`, so a plain-http local stack
+//   names no `SameSite` at all.
 import { normaliseHost } from '@erp/db';
 import type { Context } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import { secureCookies } from '../auth/instance.ts';
 import { cookieValues, openCookieValue, signCookieValue } from '../auth/signin-step.ts';
+import type { SsoProtocolName } from './connections.ts';
 import type { SsoFlowState } from './protocol.ts';
 
 export const SSO_STATE_COOKIE = 'erp.sso_state';
+export const SSO_SAML_COOKIE = 'erp.sso_saml';
 /** How long a person may take at the identity provider. */
 export const SSO_STATE_SECONDS = 600;
-/** The cookie is sent only to the single sign-on routes. */
+/** The single sign-on routes. */
 export const SSO_PATH = '/api/sso';
 
-/** The label the signing key is derived under. */
-const LABEL = 'erp.sso_state/v1';
+/** The cookie of each protocol: its name, the label its signing key is derived under, its path. */
+const COOKIES: Record<SsoProtocolName, { name: string; label: string; path: string }> = {
+  oidc: { name: SSO_STATE_COOKIE, label: 'erp.sso_state/v1', path: SSO_PATH },
+  saml: { name: SSO_SAML_COOKIE, label: 'erp.sso_saml/v1', path: `${SSO_PATH}/saml` },
+};
 
 /** What the cookie carries. */
 export interface SsoState extends SsoFlowState {
@@ -36,19 +46,21 @@ export interface SsoState extends SsoFlowState {
   exp: number;
 }
 
-export const encodeSsoState = (state: SsoState): string => signCookieValue(LABEL, { ...state });
+export const encodeSsoState = (state: SsoState, protocol: SsoProtocolName = 'oidc'): string =>
+  signCookieValue(COOKIES[protocol].label, { ...state });
 
 const isOptionalText = (value: unknown): boolean =>
   value === undefined || typeof value === 'string';
 
-function decode(value: string, host: string, now: Date): SsoState | null {
-  const data = openCookieValue(LABEL, value) as Partial<SsoState> | null;
+function decode(label: string, value: string, host: string): SsoState | null {
+  const data = openCookieValue(label, value) as Partial<SsoState> | null;
   if (!data) return null;
   const { connectionId, version, state, next, exp } = data;
   if (typeof connectionId !== 'string' || typeof version !== 'number') return null;
   if (typeof state !== 'string' || state === '' || typeof next !== 'string') return null;
   if (!isOptionalText(data.nonce) || !isOptionalText(data.codeVerifier)) return null;
-  if (typeof exp !== 'number' || !(exp * 1000 > now.getTime())) return null;
+  if (!isOptionalText(data.requestId)) return null;
+  if (typeof exp !== 'number' || !(exp * 1000 > Date.now())) return null;
   return data.host === normaliseHost(host) ? (data as SsoState) : null;
 }
 
@@ -56,10 +68,11 @@ function decode(value: string, host: string, now: Date): SsoState | null {
 export function readSsoState(
   cookieHeader: string | null | undefined,
   host: string,
-  now: Date = new Date(),
+  protocol: SsoProtocolName = 'oidc',
 ): SsoState | null {
-  for (const value of cookieValues(cookieHeader, SSO_STATE_COOKIE)) {
-    const state = decode(value, host, now);
+  const { name, label } = COOKIES[protocol];
+  for (const value of cookieValues(cookieHeader, name)) {
+    const state = decode(label, value, host);
     if (state) return state;
   }
   return null;
@@ -68,24 +81,28 @@ export function readSsoState(
 /** Sets the cookie on the answer. */
 export function writeSsoState(
   c: Context,
+  protocol: SsoProtocolName,
   input: Omit<SsoState, 'exp'>,
-  now: Date = new Date(),
 ): void {
   const state: SsoState = {
     ...input,
     host: normaliseHost(input.host),
-    exp: Math.floor(now.getTime() / 1000) + SSO_STATE_SECONDS,
+    exp: Math.floor(Date.now() / 1000) + SSO_STATE_SECONDS,
   };
-  setCookie(c, SSO_STATE_COOKIE, encodeSsoState(state), {
-    path: SSO_PATH,
+  const { name, path } = COOKIES[protocol];
+  const secure = secureCookies();
+  const crossSite = secure ? ({ sameSite: 'None' } as const) : {};
+  setCookie(c, name, encodeSsoState(state, protocol), {
+    path,
     maxAge: SSO_STATE_SECONDS,
     httpOnly: true,
-    sameSite: 'Lax',
-    secure: secureCookies(),
+    secure,
+    ...(protocol === 'saml' ? crossSite : { sameSite: 'Lax' }),
   });
 }
 
 /** Expires the cookie on the answer: one answer of the provider is one try. */
-export function clearSsoState(c: Context): void {
-  deleteCookie(c, SSO_STATE_COOKIE, { path: SSO_PATH, secure: secureCookies() });
+export function clearSsoState(c: Context, protocol: SsoProtocolName): void {
+  const { name, path } = COOKIES[protocol];
+  deleteCookie(c, name, { path, secure: secureCookies() });
 }

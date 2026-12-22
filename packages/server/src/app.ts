@@ -21,6 +21,7 @@ import { billingChanges } from './billing/index.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import {
   bodyLimitStage,
+  ORIGIN_EXEMPT_ROUTES,
   originStage,
   requestIdStage,
   securityHeadersStage,
@@ -48,6 +49,7 @@ import {
 } from './middleware/workspace.ts';
 import { procedures } from './procedures/index.ts';
 import { type RouteModule, routes } from './routes/index.ts';
+import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH } from './sso/saml.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
@@ -109,10 +111,14 @@ const isLocalUpload = (method: string, path: string): boolean =>
   /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length)) &&
   localObjectStore() !== null;
 
-/** No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB. */
+/**
+ * No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB, a SAML
+ * answer 256 KB.
+ */
 function bodyLimitOf(method: string, path: string): number {
   if (path === IMPORT_PATH) return IMPORT_BODY_BYTES;
   if (isLocalUpload(method, path)) return MAX_ATTACHMENT_BYTES;
+  if (path === SAML_ACS_PATH) return SAML_ACS_BODY_BYTES;
   return MAX_BODY_BYTES;
 }
 
@@ -167,7 +173,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The workspace's address: every other hostname answers 404 on every path.
   if (alias) app.use('*', otherHostRefusal(alias));
   // State-changing calls started from another hostname are refused before anything runs (F-08).
-  app.use('/api/*', originStage());
+  app.use('/api/*', originStage(ORIGIN_EXEMPT_ROUTES));
   app.use('/api/*', bodyLimitStage(bodyLimitOf));
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();

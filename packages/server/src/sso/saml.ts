@@ -1,0 +1,190 @@
+// SAML 2.0 sign-on (docs/design/part-12.md 2.16 and 5.4, step T12ES08) on `@node-saml/node-saml`,
+// with the options proven in docs/research/company-sign-on.md (facts S4 to S10). The request goes by
+// redirect and is not signed; the answer is posted to our assertion consumer service (ACS).
+//
+// The library checks the signature of the assertion, its issuer, audience and validity, and that the
+// answer names our request. Everything else is read from the assertion that signature covers
+// (`getAssertion`), never from the response around it: the one bearer confirmation that names our
+// ACS, our request and an end of its validity (the library accepts another recipient, fact S7), and
+// the assertion's id. That an id is used once is ./replay.ts, in the transaction of the sign-in.
+import { randomBytes } from 'node:crypto';
+import {
+  type CacheProvider,
+  generateServiceProviderMetadata,
+  type Profile,
+  SAML,
+  ValidateInResponseTo,
+} from '@node-saml/node-saml';
+import type { ClaimMap, SsoConnection } from './connections.ts';
+import type { SsoClaims, SsoContext, SsoProtocol } from './protocol.ts';
+import { type SsoRefusalCode, SsoRefused } from './refusal.ts';
+import { type Assertion, SAML_CLOCK_SKEW_MS } from './replay.ts';
+
+/** Where the identity provider posts its answer (`connectionView` lists it for every host). */
+export const SAML_ACS_PATH = '/api/sso/saml/acs';
+/** Our metadata for one connection: this path and the connection's id. */
+export const SAML_METADATA_PATH = '/api/sso/saml/metadata';
+/** The largest form the ACS takes. */
+export const SAML_ACS_BODY_BYTES = 256 * 1024;
+
+const BEARER = 'urn:oasis:names:tc:SAML:2.0:cm:bearer';
+
+const acsUrl = (ctx: SsoContext): string => `${ctx.origin}${SAML_ACS_PATH}`;
+/** Our name at the identity provider, and the audience of its assertions. */
+const entityId = (connectionId: string, ctx: SsoContext): string =>
+  `${ctx.origin}${SAML_METADATA_PATH}/${connectionId}`;
+
+/** The metadata (XML) an identity provider reads our addresses from. */
+export const samlMetadata = (connectionId: string, ctx: SsoContext): string =>
+  generateServiceProviderMetadata({
+    issuer: entityId(connectionId, ctx),
+    callbackUrl: acsUrl(ctx),
+    wantAssertionsSigned: true,
+  });
+
+/** The library's store of the requests we made: the one of this sign-in, which the cookie keeps. */
+function onlyRequest(requestId: string): CacheProvider {
+  const made = { value: new Date().toISOString(), createdAt: Date.now() };
+  const find = async (key: string | null) => (key === requestId ? made.value : null);
+  return {
+    saveAsync: async () => made,
+    getAsync: find,
+    removeAsync: find,
+    consumeAsync: find,
+  };
+}
+
+function serviceProvider(connection: SsoConnection, ctx: SsoContext, requestId: string): SAML {
+  const { saml } = connection;
+  if (!saml) throw new Error('sso: the connection has no SAML settings');
+  const us = entityId(connection.id, ctx);
+  return new SAML({
+    idpCert: saml.certificates,
+    idpIssuer: saml.entityId,
+    entryPoint: saml.ssoUrl,
+    issuer: us,
+    audience: us,
+    callbackUrl: acsUrl(ctx),
+    wantAssertionsSigned: true,
+    // Most identity providers sign the assertion only.
+    wantAuthnResponseSigned: false,
+    acceptedClockSkewMs: SAML_CLOCK_SKEW_MS,
+    validateInResponseTo: ValidateInResponseTo.always,
+    cacheProvider: onlyRequest(requestId),
+    generateUniqueId: () => requestId,
+    // ./replay.ts, which writes with the sign-in.
+    rejectReplayedAssertions: false,
+    // Else the library asks for a password sign-in, and a provider that used another way refuses.
+    disableRequestedAuthnContext: true,
+  });
+}
+
+const invalid = (reason: string, code: SsoRefusalCode = 'sso_response_invalid') =>
+  new SsoRefused(code, { cause: new Error(reason) });
+
+/** The refusal of an answer the library refuses. Only the code depends on the library's words. */
+function refusalOf(cause: unknown): SsoRefused {
+  const reason = cause instanceof Error ? cause.message : '';
+  if (/No decryption key/.test(reason)) {
+    return invalid('turn assertion encryption off at the identity provider', 'saml_encrypted');
+  }
+  const code = /InResponseTo/.test(reason) ? 'saml_unsolicited' : 'sso_response_invalid';
+  return new SsoRefused(code, { cause });
+}
+
+/** What we read of the assertion as the library parsed it. */
+interface ParsedAssertion {
+  $?: { ID?: string };
+  Subject?: {
+    SubjectConfirmation?: {
+      $?: { Method?: string };
+      SubjectConfirmationData?: {
+        $?: {
+          Recipient?: string;
+          InResponseTo?: string;
+          NotBefore?: string;
+          NotOnOrAfter?: string;
+        };
+      }[];
+    }[];
+  }[];
+}
+
+/**
+ * The verified assertion when it was made for this sign-in: a bearer confirmation names our ACS and
+ * our request and is valid now. A time that is missing or unreadable is no valid one.
+ */
+function deliveredTo(acs: string, requestId: string, profile: Profile): Assertion {
+  const assertion = profile.getAssertion?.().Assertion as ParsedAssertion | undefined;
+  const id = assertion?.$?.ID;
+  if (!id) throw invalid('the assertion has no ID');
+  const here = (assertion.Subject?.[0]?.SubjectConfirmation ?? [])
+    .filter((confirmation) => confirmation.$?.Method === BEARER)
+    .flatMap((confirmation) => confirmation.SubjectConfirmationData?.[0]?.$ ?? [])
+    .filter((data) => data.Recipient === acs);
+  if (here.length === 0) throw invalid('no bearer confirmation has our address as its Recipient');
+  const ours = here.filter((data) => data.InResponseTo === requestId);
+  if (ours.length === 0) {
+    throw invalid('no bearer confirmation has our request as its InResponseTo', 'saml_unsolicited');
+  }
+  const now = Date.now();
+  const ends = ours
+    .filter(
+      ({ NotBefore }) =>
+        NotBefore === undefined || Date.parse(NotBefore) <= now + SAML_CLOCK_SKEW_MS,
+    )
+    .map(({ NotOnOrAfter }) => Date.parse(NotOnOrAfter ?? ''))
+    .filter((end) => end > now - SAML_CLOCK_SKEW_MS);
+  if (ends.length === 0) throw invalid('no bearer confirmation is valid now');
+  return { id, notOnOrAfter: new Date(Math.max(...ends)) };
+}
+
+const textOf = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined;
+
+/** The claims under the names the connection takes them from. */
+function claimsOf(map: ClaimMap, profile: Profile, assertion: Assertion): SsoClaims {
+  const attributes = new Map(Object.entries(profile.attributes ?? {}));
+  // The library leaves it out when the assertion has none.
+  const subject = textOf(profile.nameID) ?? '';
+  const email = attributes.get(map.email ?? 'email');
+  const name = textOf(attributes.get(map.name ?? 'name'));
+  const listed = attributes.get(map.groups ?? 'groups');
+  const groups = (Array.isArray(listed) ? listed : [listed]).filter(
+    (group): group is string => typeof group === 'string',
+  );
+  return {
+    subject,
+    // We ask for the address as the NameID; only a connection that names an attribute insists on it.
+    email: email === undefined && map.email === undefined ? subject : (textOf(email) ?? ''),
+    ...(name === undefined ? {} : { name }),
+    ...(groups.length === 0 ? {} : { groups }),
+    assertion,
+  };
+}
+
+export const samlProtocol: SsoProtocol = {
+  async start(connection, ctx) {
+    // An XML id does not begin with a digit.
+    const requestId = `_${randomBytes(20).toString('hex')}`;
+    const state = randomBytes(32).toString('base64url');
+    const url = await serviceProvider(connection, ctx, requestId).getAuthorizeUrlAsync(state, {});
+    return { url, state: { state, requestId } };
+  },
+
+  async finish(connection, input, flow, ctx) {
+    const { state, requestId } = flow;
+    if (!requestId || input.get('RelayState') !== state) throw new SsoRefused('sso_state_invalid');
+    let profile: Profile | null;
+    try {
+      const saml = serviceProvider(connection, ctx, requestId);
+      const SAMLResponse = input.get('SAMLResponse') ?? '';
+      ({ profile } = await saml.validatePostResponseAsync({ SAMLResponse }));
+    } catch (cause) {
+      throw refusalOf(cause);
+    }
+    if (!profile) throw invalid('the answer signs nobody in');
+    const assertion = deliveredTo(acsUrl(ctx), requestId, profile);
+    return claimsOf(connection.claimMap, profile, assertion);
+  },
+};

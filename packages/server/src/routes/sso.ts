@@ -1,15 +1,18 @@
-// The routes of company sign-on (docs/design/part-12.md 2.18 and 4.3, step T12ES07b), on a
+// The routes of company sign-on (docs/design/part-12.md 2.18 and 4.3, steps T12ES07b and T12ES08), on a
 // workspace's own host while the tenant holds `signin.sso`; everywhere else 404:
 //
 // - `GET /api/sso/start?connection=<id>&next=<path>`: to the identity provider of an active
 //   connection of this tenant (else 404), with the state cookie (../sso/state.ts).
-// - `GET /api/sso/oidc/callback`: the provider's answer. The person is signed in and goes to `next`,
+// - `GET /api/sso/oidc/callback` and `POST /api/sso/saml/acs` (a form the provider's page posts, at
+//   most 256 KB: ../app.ts): the provider's answer. The person is signed in and goes to `next`,
 //   or, when their address belongs to an existing person, to `/sso-confirm?id=<link id>` (with
 //   `&next=` unless it is `/`) after a code was mailed.
 // - `POST /api/sso/confirm { id, code, next? }` (JSON, called by that page): links the identity and
 //   signs the person in: 200 `{ next }`; a refusal is `{ code }`, 400 for a wrong code, else 403.
+// - `GET /api/sso/saml/metadata/<id>`: our metadata for a draft or active SAML connection of this
+//   tenant (else 404), as the identity provider's admin loads it.
 //
-// A refusal of the two GET routes goes to `/login?error=<code>`: the code only. No refusal creates a
+// A refusal of the start or of an answer goes to `/login?error=<code>`: the code only. No refusal creates a
 // session. Who the person is, their membership and the session are ../sso/identity.ts,
 // ../sso/membership.ts and `createSsoSession`; no protocol has rules of its own.
 import { getTenantDb, normaliseHost } from '@erp/db';
@@ -27,13 +30,14 @@ import { secureCookies } from '../auth/instance.ts';
 import { resolveWorkspace } from '../domain.ts';
 import type { AppEnv, HostInfo, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
-import { getConnection, type SsoConnection } from '../sso/connections.ts';
+import { getConnection, type SsoConnection, type SsoProtocolName } from '../sso/connections.ts';
 import { FEATURE_SSO } from '../sso/features.ts';
 import { confirmLink, resolveIdentity } from '../sso/identity.ts';
 import { ensureMembership } from '../sso/membership.ts';
 import { OIDC_CALLBACK_PATH } from '../sso/oidc.ts';
 import { protocolOf, type SsoClaims, type SsoContext } from '../sso/protocol.ts';
 import { SsoRefused } from '../sso/refusal.ts';
+import { SAML_ACS_PATH, SAML_METADATA_PATH, samlMetadata } from '../sso/saml.ts';
 import { clearSsoState, readSsoState, SSO_PATH, writeSsoState } from '../sso/state.ts';
 import { safeNext } from './handoff.ts';
 import type { RouteModule } from './types.ts';
@@ -77,6 +81,9 @@ function contextOf(c: Ctx, tenant: TenantInfo): SsoContext {
   return { tenantId: tenant.id, origin };
 }
 
+/** The longest detail of a refusal in the log. */
+const LOG_MAX = 500;
+
 /** The code of an error that refuses the sign-in, or null for any other error. */
 function refusalCode(error: unknown): string | null {
   if (error instanceof SsoRefused) {
@@ -84,7 +91,9 @@ function refusalCode(error: unknown): string | null {
     if (error.cause !== undefined) {
       const { message, cause } = error.cause as Partial<Error>;
       const detail = [message, (cause as Partial<Error> | undefined)?.message].filter(Boolean);
-      console.warn(`sso: ${error.code}: ${scrubSecrets(detail.join(': '))}`);
+      // One line of bounded length: a provider's error text comes with no signature.
+      const line = scrubSecrets(detail.join(': ')).replace(/\p{Cc}+/gu, ' ');
+      console.warn(`sso: ${error.code}: ${line.slice(0, LOG_MAX)}`);
     }
     return error.code;
   }
@@ -131,6 +140,33 @@ async function complete(
   return c.redirect(next);
 }
 
+/** The provider's answer (its query or its form) to a sign-in this browser began here. */
+async function answered(
+  c: Ctx,
+  tenant: TenantInfo,
+  name: SsoProtocolName,
+  input: URLSearchParams,
+  auth: ClientAuth | undefined,
+): Promise<Response> {
+  privately(c);
+  clearSsoState(c, name);
+  try {
+    const began = readSsoState(c.req.header('cookie'), tenant.host, name);
+    if (!began) throw new SsoRefused(name === 'saml' ? 'saml_unsolicited' : 'sso_state_invalid');
+    const connection = await getConnection(getTenantDb(tenant.id), began.connectionId);
+    if (connection && connection.protocol !== name) throw new SsoRefused('sso_state_invalid');
+    // The answer belongs to the connection as it was at the start: its provider, its keys.
+    if (connection?.status !== 'active' || connection.version !== began.version) {
+      throw new SsoRefused('sso_connection_changed');
+    }
+    const ctx = contextOf(c, tenant);
+    const claims = await protocolOf(connection).finish(connection, input, began, ctx);
+    return await complete(c, tenant, connection, claims, began.next, auth);
+  } catch (error) {
+    return refuse(c, error);
+  }
+}
+
 export const ssoRoute: RouteModule = {
   name: 'sso',
   stage: 'host',
@@ -142,12 +178,12 @@ export const ssoRoute: RouteModule = {
       if (!tenant) return fail(c, 'NOT_FOUND');
       const found = await getConnection(getTenantDb(tenant.id), c.req.query('connection') ?? '');
       const connection = found?.status === 'active' ? found : null;
-      const protocol = connection && protocolOf(connection);
-      if (!connection || !protocol) return fail(c, 'NOT_FOUND');
+      if (!connection) return fail(c, 'NOT_FOUND');
       privately(c);
       try {
-        const { url, state } = await protocol.start(connection, contextOf(c, tenant));
-        writeSsoState(c, {
+        const ctx = contextOf(c, tenant);
+        const { url, state } = await protocolOf(connection).start(connection, ctx);
+        writeSsoState(c, connection.protocol, {
           ...state,
           connectionId: connection.id,
           version: connection.version,
@@ -163,24 +199,25 @@ export const ssoRoute: RouteModule = {
     app.get(OIDC_CALLBACK_PATH, async (c) => {
       const tenant = await ssoTenant(c, auth);
       if (!tenant) return fail(c, 'NOT_FOUND');
+      return answered(c, tenant, 'oidc', new URL(c.req.url).searchParams, auth);
+    });
+
+    app.post(SAML_ACS_PATH, async (c) => {
+      const tenant = await ssoTenant(c, auth);
+      if (!tenant) return fail(c, 'NOT_FOUND');
+      const form = new URLSearchParams(await c.req.text());
+      return answered(c, tenant, 'saml', form, auth);
+    });
+
+    app.get(`${SAML_METADATA_PATH}/:connectionId`, async (c) => {
+      const tenant = await ssoTenant(c, auth);
+      if (!tenant) return fail(c, 'NOT_FOUND');
+      const found = await getConnection(getTenantDb(tenant.id), c.req.param('connectionId'));
+      if (found?.protocol !== 'saml' || found.status === 'disabled') return fail(c, 'NOT_FOUND');
       privately(c);
-      clearSsoState(c);
-      try {
-        const began = readSsoState(c.req.header('cookie'), tenant.host);
-        if (!began) throw new SsoRefused('sso_state_invalid');
-        const connection = await getConnection(getTenantDb(tenant.id), began.connectionId);
-        if (connection && connection.protocol !== 'oidc') throw new SsoRefused('sso_state_invalid');
-        const protocol = connection && protocolOf(connection);
-        // The answer belongs to the connection as it was at the start: its issuer, its client.
-        if (!protocol || connection.status !== 'active' || connection.version !== began.version) {
-          throw new SsoRefused('sso_connection_changed');
-        }
-        const input = new URL(c.req.url).searchParams;
-        const claims = await protocol.finish(connection, input, began, contextOf(c, tenant));
-        return await complete(c, tenant, connection, claims, began.next, auth);
-      } catch (error) {
-        return refuse(c, error);
-      }
+      return c.body(samlMetadata(found.id, contextOf(c, tenant)), 200, {
+        'content-type': 'application/samlmetadata+xml; charset=utf-8',
+      });
     });
 
     app.post(SSO_CONFIRM_PATH, async (c) => {

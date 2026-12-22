@@ -4,6 +4,8 @@
 // ./membership.ts, ../routes/sso.ts).
 import type { SsoConnection, SsoProtocolName } from './connections.ts';
 import { oidcProtocol } from './oidc.ts';
+import type { Assertion } from './replay.ts';
+import { samlProtocol } from './saml.ts';
 
 /** Where a sign-in runs. */
 export interface SsoContext {
@@ -18,6 +20,8 @@ export interface SsoFlowState {
   state: string;
   nonce?: string;
   codeVerifier?: string;
+  /** SAML: the id of our request, which the answer must name. */
+  requestId?: string;
 }
 
 /** What the identity provider says of the person, verified by the protocol. */
@@ -28,9 +32,8 @@ export interface SsoClaims {
   email: string;
   name?: string;
   groups?: string[];
-  /** SAML: the id of the assertion and the end of its validity, for the replay table. */
-  assertionId?: string;
-  notOnOrAfter?: Date;
+  /** SAML: the assertion they come from; it signs in once (./replay.ts). */
+  assertion?: Assertion;
 }
 
 export interface SsoProtocol {
@@ -45,8 +48,11 @@ export interface SsoProtocol {
   ): Promise<SsoClaims>;
 }
 
-const PROTOCOLS: Partial<Record<SsoProtocolName, SsoProtocol>> = { oidc: oidcProtocol };
+const PROTOCOLS: Record<SsoProtocolName, SsoProtocol> = {
+  oidc: oidcProtocol,
+  saml: samlProtocol,
+};
 
-/** The protocol of a connection, or null when this server cannot sign in with it. */
-export const protocolOf = (connection: Pick<SsoConnection, 'protocol'>): SsoProtocol | null =>
-  PROTOCOLS[connection.protocol] ?? null;
+/** The protocol of a connection. */
+export const protocolOf = (connection: Pick<SsoConnection, 'protocol'>): SsoProtocol =>
+  PROTOCOLS[connection.protocol];

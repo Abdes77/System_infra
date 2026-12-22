@@ -32,6 +32,7 @@ import { plausibleAddress, ssoLinkCodeMessage } from '../emails/index.ts';
 import { openConnection, type SignInConnection, type SsoConnection } from './connections.ts';
 import { isVerifiedAddress } from './domains.ts';
 import { SsoRefused } from './refusal.ts';
+import { type Assertion, spendAssertion } from './replay.ts';
 
 /** How long a link code is valid. */
 export const LINK_CODE_SECONDS = 10 * 60;
@@ -52,7 +53,12 @@ export interface IdentityClaims {
   subject: string;
   email: string;
   name?: string | undefined;
+  /** The SAML assertion they come from: the write of this sign-in uses it up. */
+  assertion?: Assertion | undefined;
 }
+
+/** What a sign-in writes of the claims; `email` in lower case. */
+type Proven = Pick<IdentityClaims, 'subject' | 'email' | 'assertion'>;
 
 /** `user`: the person is known; `confirm`: a code was mailed, `confirmLink` takes it. */
 export type ResolvedIdentity =
@@ -113,7 +119,8 @@ export async function findOrCreatePerson(
 
 /**
  * The person this single sign-on is, or a pending confirmation. Throws `SsoRefused`
- * (`sso_domain_not_verified`, `sso_claims_invalid`, `sso_connection_changed`, `sso_code_limit`).
+ * (`sso_domain_not_verified`, `sso_claims_invalid`, `sso_connection_changed`, `sso_code_limit`,
+ * `saml_replayed`).
  * `connection` is the one the sign-in began with, at its version then.
  */
 export async function resolveIdentity(
@@ -130,6 +137,7 @@ export async function resolveIdentity(
     throw new SsoRefused('sso_claims_invalid');
   }
   const email = claims.email.toLowerCase();
+  const proven: Proven = { subject, email, assertion: claims.assertion };
 
   const known = await db.read(async (tx) => {
     if (!(await openConnection(tx, connection))) throw new SsoRefused('sso_connection_changed');
@@ -141,19 +149,16 @@ export async function resolveIdentity(
     return row?.user_id;
   });
   if (known !== undefined) {
-    await writeIdentity(db, connection, subject, email, known, 'known');
+    await writeIdentity(db, connection, proven, known, 'known');
     return { kind: 'user', userId: known };
   }
 
   const person = await findOrCreatePerson({ email, name: claims.name }, auth);
   if (person.created) {
-    await writeIdentity(db, connection, subject, email, person.userId, 'new');
+    await writeIdentity(db, connection, proven, person.userId, 'new');
     return { kind: 'user', userId: person.userId };
   }
-  return {
-    kind: 'confirm',
-    linkId: await sendLinkCode(db, connection, subject, email, person.userId),
-  };
+  return { kind: 'confirm', linkId: await sendLinkCode(db, connection, proven, person.userId) };
 }
 
 /** Notes the sign-in and the address of a known identity. */
@@ -170,8 +175,7 @@ const LINK = `insert into tenant.sso_identities
 async function writeIdentity(
   db: TenantDb,
   connection: Pick<SsoConnection, 'id' | 'version'>,
-  subject: string,
-  email: string,
+  { subject, email, assertion }: Proven,
   userId: string,
   identity: 'known' | 'new',
 ): Promise<void> {
@@ -184,6 +188,7 @@ async function writeIdentity(
     validate: async () => {},
     apply: async (tx) => {
       await lockConnection(tx, connection);
+      if (assertion) await spendAssertion(tx, assertion);
       const written = await tx.query(identity === 'known' ? SEEN : LINK, [
         tx.tenantId,
         connection.id,
@@ -234,8 +239,7 @@ function linkChange<T>(
 async function sendLinkCode(
   db: TenantDb,
   connection: Pick<SsoConnection, 'id' | 'version'>,
-  subject: string,
-  email: string,
+  { subject, email, assertion }: Proven,
   userId: string,
 ): Promise<string> {
   // The one count of the codes mailed to an address, whichever way in sends them: without it every
@@ -251,6 +255,7 @@ async function sendLinkCode(
     linkId,
     async (tx) => {
       await lockConnection(tx, connection);
+      if (assertion) await spendAssertion(tx, assertion);
       // A subject has one code at a time; codes nobody used go with it.
       await tx.query(
         `delete from tenant.sso_link_codes

@@ -64,16 +64,26 @@ export function foreignOrigin(origin: string, hostname: string): boolean {
 }
 
 /**
- * State-changing calls started from another hostname are refused before anything runs (F-08); a
- * request without `origin` (Stripe, cron, tests) passes. Ports are ignored.
+ * The one route (`<method> <exact path>`) another site's page is meant to post to: the SAML answer
+ * comes by a form of the identity provider's page, with its origin or `null`. What stands in for the
+ * origin check there: the assertion is signed, it names the request in this browser's signed cookie,
+ * and it is used once (../sso/saml.ts, ../sso/replay.ts).
  */
-export function originStage(): MiddlewareHandler<AppEnv> {
+export const ORIGIN_EXEMPT_ROUTES: ReadonlySet<string> = new Set(['POST /api/sso/saml/acs']);
+
+/**
+ * State-changing calls started from another hostname are refused before anything runs (F-08); a
+ * request without `origin` (Stripe, cron, tests) passes, and so does one to a route in `exempt`.
+ * Ports are ignored.
+ */
+export function originStage(exempt: ReadonlySet<string> = new Set()): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const origin = c.req.header('origin');
     if (
       origin !== undefined &&
       !SAFE_METHODS.has(c.req.method) &&
-      foreignOrigin(origin, hostnameOf(c.req.raw))
+      foreignOrigin(origin, hostnameOf(c.req.raw)) &&
+      !exempt.has(`${c.req.method} ${c.req.path}`)
     ) {
       return errorResponse('FORBIDDEN', undefined, c.get('requestId'));
     }

@@ -13,6 +13,10 @@
  *   browser began on this host in the last ten minutes.
  * - `sso_provider_unavailable`: the identity provider's settings could not be read.
  * - `sso_response_invalid`: the identity provider refused, or its answer fails a check.
+ * - `saml_unsolicited`: the answer names no request this browser made here in the last ten minutes
+ *   (a sign-in begun at the identity provider's own page).
+ * - `saml_encrypted`: the assertion is encrypted: turn assertion encryption off at the provider.
+ * - `saml_replayed`: the assertion signed someone in before.
  * - `seat_limit`: the person would be added, but no seat is free.
  */
 export type SsoRefusalCode =
@@ -25,6 +29,9 @@ export type SsoRefusalCode =
   | 'sso_state_invalid'
   | 'sso_provider_unavailable'
   | 'sso_response_invalid'
+  | 'saml_unsolicited'
+  | 'saml_encrypted'
+  | 'saml_replayed'
   | 'seat_limit';
 
 /** A single sign-on the rules refuse; `cause` is the error of the protocol library, for the log. */
