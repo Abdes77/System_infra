@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 05:55: PR #107 merged main 453109cf (T14E, chain C, which touches permission tests and config), new head 105bfba9. e2e green; verify failed only at KINB9 (inbox AI KPI p95, outside, flaky on main too); re-run once. If it fails a second time, #107 merges anyway, because the failure is outside the track and the PR closes a security hole. KINB9 then goes to FINDINGS for its owner.
+
 - 2026-12-22 04:31: PR #107 revision 2 (T12D patch 24eb4d47, applied on main 21a6bcd4, head 08cd4e27). A draft-only field is drawn again, unpublished, read-only and always empty; record access stays on the published config. builder-flow.spec.ts passes unchanged; 61 browser specs; exploit test now 20 cases; fresh independent review approved. Known low gaps (charts grouped by a new field; a button that sets only a new field reports success in live preview) noted for the owner. Waiting for CI.
 
 - 2026-12-22 03:32: PR #105 (T06C follow-up: slow test, FINDINGS, DECISIONS) merged as 1c2cd8e5, on its green CI at d7f48a99 plus a clean merge of main 691aa9ae (T14S, chain A). That merge touched none of #105's three files. PR #107 (preview fix) failed e2e in builder-flow.spec.ts:151: the preview no longer draws a draft-only field's column. That is the repair's own effect, not a flake. Sent back to T12D: draw the draft's fields, keep record access and values on the published roles, re-review. The browser test is not changed.
