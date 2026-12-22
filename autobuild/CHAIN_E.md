@@ -176,6 +176,13 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   into pull request 112, and difference 13 was added. TADB waits for the merge, then merges
   `main` and reopens step 6 and the skipped steps.
 - 22 December 2026, 09:48 UTC: TADN is in `main` (pull request 111), the first track of part 41.
+- 22 December 2026, 10:28 UTC: pull request 112 is in `main` (merge commit `1071cf86`, `verify`
+  and `e2e` green): the repaired print test and the notes since pull request 104. Before that,
+  TADB had helped itself: `autobuild/ab.mjs` has no command that reopens a blocked step, so it
+  replanned step 6 and the five skipped steps under ids ending in b (same briefs, checks and
+  reviews), and let its `scope` check accept a file that is byte for byte what the chain
+  session's branch held. The chain session accepted both; TADB puts the check back after
+  merging `main`. Every track was told to merge `main`.
 
 ## Where chain E is
 
@@ -188,7 +195,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
 | TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
 | TADF | Wire: Meta | merged only | running since 21 December 2026, `session_01LiNewyb5KSy22DdJd25ANu`, branch `claude/final-build-tadf` |
-| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb`; 7 of 17 steps closed; step 6 blocked at 09:20 UTC on 22 December by its `scope` check alone (see Decisions), to be reopened when `main` has pull request 112 |
+| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb`; step 6 was blocked at 09:20 UTC on 22 December by its `scope` check alone (see Decisions) and goes on, with the five steps skipped with it, under ids ending in b |
 | TADT | Wire: TikTok | merged only | running, `session_01LiNex1EhHMYJobptab1jmU` since 22 December 2026, 06:38 UTC (takeover at `da16b8a3`, 5 of 17 steps closed; the first session, `session_01LiNex2W1Jh3JbmuBrW9tF6`, handed over and is ended), branch `claude/final-build-tadt` |
 | TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
 | TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
