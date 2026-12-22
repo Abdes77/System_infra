@@ -8,7 +8,7 @@
 // Whatever is read here decides how much may be spent. So what is unclear counts as running and
 // without a known budget, never as paused, removed or cheap.
 import { fromAmount } from './amount.ts';
-import { at, idAt, listAt, textAt } from './answer.ts';
+import { at, idAt, listAt, textAt, wholeAt } from './answer.ts';
 import { cursorOf, readCursor } from './cursor.ts';
 import { dayInZone } from './days.ts';
 import { missing } from './errors.ts';
@@ -16,6 +16,7 @@ import { operation } from './operation.ts';
 import { checkPage, readRows } from './paging.ts';
 import { checkId, refuse } from './refuse.ts';
 import { get } from './request.ts';
+import { differs, isOther } from './same.ts';
 import words from './vendor/words.json' with { type: 'json' };
 import type {
   Page,
@@ -102,6 +103,8 @@ function budgetOf(ctx: WireContext, row: unknown, stage: Stage): Budget {
   const none: Budget = { dailyMinor: null, lifetimeMinor: null };
   const strategy = at(row, 'budget_auto_adjust_strategy') ?? null;
   if (strategy !== null && strategy !== 'UNSET') return none; // TikTok raises it by itself
+  // It gives these two only for a budget that raises itself.
+  if ((at(row, 'current_budget') ?? at(row, 'scale_budget_setting') ?? null) !== null) return none;
   const tomorrow = at(row, 'scheduled_budget') ?? 0;
   if (fromAmount(tomorrow, ctx, 'up') !== 0) return none; // another one from tomorrow on
   const amount = fromAmount(at(row, 'budget'), ctx, 'up');
@@ -195,18 +198,42 @@ export type ObjectsPage =
   | { ok: true; rows: ReadObject[]; nextPage: number | null }
   | { ok: false; error: WireError };
 
-/** The rows of that page. On the ordinary path, those that the Smart+ path has too are dropped. */
+/**
+ * Whether TikTok ends the list here and yet counts more rows than it gave. What is missing would go
+ * on spending unseen, and what we made would be made a second time. The page size is the one TikTok
+ * states, should it give smaller pages than asked for.
+ */
+function endsEarly(rows: number, page: number, info: unknown, size: number): boolean {
+  const stated = wholeAt(info, 'page_size') ?? size;
+  const each = stated >= 1 && stated <= size ? stated : size;
+  return (page - 1) * each + rows < (wholeAt(info, 'total_number') ?? 0);
+}
+
+/**
+ * The rows of that page. On the ordinary path, those that the Smart+ path has too are dropped. A
+ * row of another account or parent is an error: TikTok ignores without a word a filter that it
+ * does not like, and then gives everything.
+ */
 export function readObjects(
   ctx: WireContext,
   stage: Stage,
-  kind: WireObjectKind,
+  { kind, parentId }: Under,
   page: number,
   response: WireResponse,
 ): ObjectsPage {
-  const read = readRows(response, 'list', page, namesOf(kind).pageSize);
+  const { pageSize, parent } = namesOf(kind);
+  const read = readRows(response, 'list', page, pageSize);
   if (!read.ok) return read;
+  if (read.nextPage === null && endsEarly(read.rows.length, page, read.pageInfo, pageSize)) {
+    return { ok: false, error: missing('list') };
+  }
   const rows: ReadObject[] = [];
   for (const row of read.rows) {
+    if (isOther(row, 'advertiser_id', ctx.accountId)) return differs('a list', 'advertiser_id');
+    // Rows of the ordinary path can lack the parent, or have 0 there.
+    if (parent !== null && parentId !== null && (idAt(row, parent) ?? parentId) !== parentId) {
+      return differs('a list', parent);
+    }
     const type = textAt(row, 'campaign_automation_type') ?? '';
     if (stage === 'manual' && words.smartPlusTypes.includes(type)) continue;
     const one = readRow(ctx, kind, stage, row);
@@ -232,9 +259,9 @@ export const listObjects = operation<Page & Under, Paged<WireObject>>({
     const { stage, page } = placeOf(input.cursor);
     return buildObjects(ctx, stage, input, page);
   },
-  parse(ctx, { cursor, kind }, response) {
-    const { stage, page } = placeOf(cursor);
-    const read = readObjects(ctx, stage, kind, page, response);
+  parse(ctx, input, response) {
+    const { stage, page } = placeOf(input.cursor);
+    const read = readObjects(ctx, stage, input, page, response);
     if (!read.ok) return read;
     let nextCursor: string | null = null;
     if (read.nextPage !== null) nextCursor = cursorOf(stage, read.nextPage);
@@ -254,7 +281,7 @@ export const getObject = operation<Under & { id: string }, WireObject | null>({
     });
   },
   parse(ctx, { kind, id }, response) {
-    const read = readObjects(ctx, 'smart', kind, 1, response);
+    const read = readObjects(ctx, 'smart', { kind, parentId: null }, 1, response);
     if (!read.ok) return read;
     // "Not there" leads to making it again, so nothing but a plain empty list may say it.
     if (read.rows.length > 1 || read.nextPage !== null) {

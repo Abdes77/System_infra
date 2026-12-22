@@ -1122,6 +1122,10 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, manager.findAccounts: how the keyword matches (whole words, parts, brackets), and how many seconds after its creation an account shows.
 - TADT-5, manager.readBalance: whether searching for the account id brings exactly that account, how soon a transfer shows in `account_balance`, whether a `NON_SHARED` portfolio still states the account's own balance, and what `total_page` is for an empty list.
 - TADT-5, manager.moveBalance: with the smallest amount TikTok takes, once in and once back: whether `request_id` is accepted as a decimal number of 31 bits, whether TikTok refuses or ignores it without its approval, whether a repeat answers 40050, how a `RECHARGE` names its two sides in `transaction_infos`, and the codes for too little money in the Business Center and for less than the smallest amount.
+- TADT-5, listObjects: whether `total_number` counts exactly the rows that the lists of campaigns, ad groups and ads give, on both paths. A list that ends with fewer rows is read as an error; if TikTok counts rows that it does not give, such an account could not be read.
+- TADT-5, createAdGroup: whether the answer gives back `targeting_spec`, `placements` and the goal exactly as they were sent. Anything else is read as unknown, and the ad group must then be read back.
+- TADT-5, createAd: whether the answer gives back the identity, the video ids, the landing address and the form exactly as they were sent. Anything else is read as unknown, and the ad must then be read back.
+- TADT-5, listLeads: whether `form_id` in the file is the `page_id` that was asked for. Until that is known the two are not compared, and a file of another form would not be noticed.
 
 ## Part 40: switching in (imports)
 

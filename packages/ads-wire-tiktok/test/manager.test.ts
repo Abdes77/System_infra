@@ -235,8 +235,8 @@ const row = (more: object = {}) => ({
   account_balance: 100.5,
   ...more,
 });
-const list = (rows: object[], total_page = 1) =>
-  success({ advertiser_account_list: rows, page_info: { page: 1, page_size: 50, total_page } });
+const list = (rows: object[], total_page = 1, page = 1) =>
+  success({ advertiser_account_list: rows, page_info: { page, page_size: 50, total_page } });
 const balance = (more: object, context = ctx) =>
   read(readBalance, { accountId: ACCOUNT }, list([row(more)]), context);
 
@@ -443,7 +443,7 @@ describe('finding accounts', () => {
     const cursor = first.ok ? first.value.nextCursor : null;
     const next = new URL(findAccounts.build(ctx, { ...input, cursor }).url).searchParams;
     expect([next.get('page'), next.get('filtering')]).toEqual(['2', '{"keyword":"mk1"}']);
-    expect(read(findAccounts, { ...input, cursor }, list([], 2))).toEqual({
+    expect(read(findAccounts, { ...input, cursor }, list([], 2, 2))).toEqual({
       ok: true,
       value: { items: [], nextCursor: null },
     });

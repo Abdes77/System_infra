@@ -3,11 +3,12 @@
 // each of the three regions, one request a page. No error here quotes the file: it holds what
 // people wrote about themselves.
 import { Inflate, unzipSync } from 'fflate';
-import { idAt, readAnswer, textAt } from './answer.ts';
+import { idAt, readAnswer, storable, textAt } from './answer.ts';
 import { readCsv } from './csv.ts';
 import { cursorOf, readCursor } from './cursor.ts';
 import { readInstant } from './days.ts';
 import { missing, unreadable } from './errors.ts';
+import { isId } from './ids.ts';
 import { LEAD_REGIONS, type LeadRegion, likelyRegion, regionHeaders } from './lead-region.ts';
 import { operation } from './operation.ts';
 import { checkId, refuse } from './refuse.ts';
@@ -66,22 +67,23 @@ function afterFile(begun: LeadRegion[]): string | null {
 
 // ---------- the file ----------
 
-const TOO_LARGE: WireError = {
+/** Made anew each time: whoever gets an error may change it. */
+const tooLarge = (): WireError => ({
   class: 'invalid',
   code: 'too_large',
   message: 'The file of leads is larger than this package reads',
   retryAfterMs: null,
   field: null,
   outcome: 'not_applied',
-};
-const TASK_FAILED: WireError = {
+});
+const taskFailed = (): WireError => ({
   class: 'transient',
   code: 'task_failed',
   message: 'TikTok could not make the file of leads',
   retryAfterMs: null,
   field: null,
   outcome: 'unknown',
-};
+});
 
 /** `PK`, the first bytes of every zip; no file of leads in plain text begins with them. */
 const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
@@ -95,11 +97,11 @@ function unzip(zip: Uint8Array): WireAnswer<string> {
   // Reads the list at the end of the zip and unpacks nothing.
   unzipSync(zip, { filter: (entry) => entries.push(entry) < 0 });
   const tables = entries.filter(({ name }) => /\.csv$/i.test(name));
-  if (tables.length > 1) return { ok: false, error: TOO_LARGE };
+  if (tables.length > 1) return { ok: false, error: tooLarge() };
   const [entry] = entries;
   if (entry === undefined || entries.length > 1) return { ok: false, error: unreadable() };
   const { size, originalSize, compression } = entry;
-  if (originalSize > MAX_UNPACKED_BYTES) return { ok: false, error: TOO_LARGE };
+  if (originalSize > MAX_UNPACKED_BYTES) return { ok: false, error: tooLarge() };
 
   // The only entry stands at the start: 30 bytes, its name, its extra field, then its data.
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
@@ -129,7 +131,7 @@ function unzip(zip: Uint8Array): WireAnswer<string> {
       at = end;
     }
   } else return { ok: false, error: unreadable() };
-  if (total > MAX_UNPACKED_BYTES) return { ok: false, error: TOO_LARGE };
+  if (total > MAX_UNPACKED_BYTES) return { ok: false, error: tooLarge() };
   // A part of the file would read like a shorter list of leads.
   if (total !== originalSize) return { ok: false, error: unreadable() };
   return { ok: true, value: text + decoder.decode() };
@@ -166,6 +168,9 @@ type OwnColumn = (typeof OWN_COLUMNS)[number];
 /** The own columns a lead is read from. */
 const NEEDED = ['lead id', 'created_time', 'campaign_id', 'adgroup_id', 'ad_id'] as const;
 
+/** TikTok's columns stand before the questions of the form, so this many characters have them all. */
+const HEADER_CHARACTERS = 10_000;
+
 /** `2020-06-24 12:18:11(UTC+00:00)` as ISO text; undefined for any other form or offset. */
 function instantOf(cell: string): string | undefined {
   const [, day, time] = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\(UTC\+00:00\)$/.exec(cell) ?? [];
@@ -177,8 +182,12 @@ function instantOf(cell: string): string | undefined {
 
 /** The leads of a file since `since` (milliseconds), in the order of the file. */
 function readLeads(text: string, formId: string, since: number): WireAnswer<WireLead[]> {
+  // Without the columns it is another file, or an error in its place, however long.
+  const start = text.slice(0, HEADER_CHARACTERS);
+  const absent = NEEDED.find((name) => !start.includes(name));
+  if (absent !== undefined) return { ok: false, error: missing(absent) };
   // Throws for a row with more or fewer cells than the header; `operation` drops what it says.
-  const [header = [], ...rows] = readCsv(text);
+  const [header = [], ...rows] = readCsv(storable(text));
   // A question may have the name of one of TikTok's columns; TikTok's own comes first.
   const place = (name: OwnColumn): number => header.indexOf(name);
   const lacking = NEEDED.find((name) => place(name) < 0);
@@ -195,7 +204,7 @@ function readLeads(text: string, formId: string, since: number): WireAnswer<Wire
     const idOf = (name: OwnColumn): string | null | undefined => {
       const cell = row[place(name)] as string;
       if (cell === '' || cell === '0') return null;
-      return /^\d+$/.test(cell) ? cell : undefined;
+      return isId(cell) ? cell : undefined;
     };
     const id = idOf('lead id');
     if (!id) return wrong('lead id');
@@ -264,7 +273,7 @@ export const listLeads = operation<Input, Paged<WireLead>>({
     const answer = readAnswer(response);
     if (!answer.ok) return answer;
     const status = textAt(answer.data, 'status');
-    if (status === 'FAILED') return { ok: false, error: TASK_FAILED };
+    if (status === 'FAILED') return { ok: false, error: taskFailed() };
     const stated = textAt(answer.data, 'task_id') ?? idAt(answer.data, 'task_id');
     if (stage === 'make') {
       if (stated === undefined || !isTaskId(stated)) {

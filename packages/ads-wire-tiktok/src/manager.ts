@@ -6,7 +6,8 @@ import { type BcAccount, buildBcAccounts, parseBcAccounts } from './bc-accounts.
 import { amountOf } from './bid.ts';
 import { cursorOf, readCursor } from './cursor.ts';
 import { errorOf, missing } from './errors.ts';
-import { checkMarker } from './find.ts';
+import { isId } from './ids.ts';
+import { checkMarker } from './marker.ts';
 import { checkMarked } from './names.ts';
 import { operation } from './operation.ts';
 import { checkPage } from './paging.ts';
@@ -50,7 +51,7 @@ function accountBody(ctx: WireContext, input: CreateAccountInput): Body {
   if (!/^[A-Z]{2}$/.test(country) || NEEDS_DOCUMENTS.includes(country)) {
     refuse('not_supported', 'country');
   }
-  if (typeof trade !== 'string' || !/^\d+$/.test(trade)) {
+  if (!isId(trade)) {
     refuse('industry_needed', 'advertiser.trade');
   }
   const link = checkLength(websiteUrl, MAX_LINK, 'advertiser.websiteUrl');
@@ -83,10 +84,7 @@ export const createAccount = operation<CreateAccountInput, { accountId: string }
     const answer = readAnswer(response);
     if (!answer.ok) return answer;
     const accountId = idAt(answer.data, 'advertiser_id');
-    // 0 is TikTok's "none".
-    if (accountId === undefined || /^0+$/.test(accountId)) {
-      return { ok: false, error: missing('advertiser_id') };
-    }
+    if (accountId === undefined) return { ok: false, error: missing('advertiser_id') };
     // A portfolio that could not be linked stands beside it; the account exists all the same.
     return { ok: true, value: { accountId } };
   },

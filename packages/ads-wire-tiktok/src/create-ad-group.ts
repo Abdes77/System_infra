@@ -1,7 +1,7 @@
 // Creating an ad group (Q41.910): with its end day, its bid and exactly the targeting asked for,
 // once per `requestId`. TikTok ignores without an error what does not fit, so nothing that is
 // asked may be left out here: it is sent, or refused.
-import { idAt, readAnswer, sameAsSent } from './answer.ts';
+import { at, idAt, readAnswer, sameAsSent } from './answer.ts';
 import { bidFields, bidOf } from './bid.ts';
 import { runTimes } from './days.ts';
 import { errorOf, missing } from './errors.ts';
@@ -10,6 +10,7 @@ import { operation } from './operation.ts';
 import { checkId, refuse } from './refuse.ts';
 import { type Body, post } from './request.ts';
 import { requestId64 } from './request-id.ts';
+import { differs, sameList, strangeField } from './same.ts';
 import { PLACEMENTS, targetingFields, targetingOf } from './targeting.ts';
 import type { CreateAdGroupInput, WireContext } from './wire.ts';
 
@@ -83,6 +84,33 @@ function isAsAsked(sent: Body, data: unknown): boolean {
   return sameAsSent(sent, data, CHECKED) && PRICES.every(samePrice);
 }
 
+/** The first field that says where, to whom or for what the ads are shown, and says otherwise. */
+function strangeIn(sent: Body, data: unknown, marker: string): string | undefined {
+  const strange = strangeField(data, {
+    sent,
+    ids: ['advertiser_id', 'campaign_id'],
+    values: [
+      ...['promotion_type', 'promotion_target_type', 'optimization_goal', 'billing_event'],
+      'suggestion_audience_enabled',
+    ],
+    name: 'adgroup_name',
+    marker,
+  });
+  if (strange !== undefined) return strange;
+  if (!sameList(sent, data, 'placements')) return 'placements';
+  const spec = at(data, 'targeting_spec');
+  if (spec === undefined) return undefined;
+  // Only what was sent: TikTok adds its own defaults to the rest.
+  const wanted = Object.entries(sent.targeting_spec as Body).filter(
+    ([, value]) => value !== undefined,
+  );
+  return wanted.find(([key, value]) =>
+    Array.isArray(value)
+      ? !sameList({ [key]: value }, spec, key)
+      : !sameAsSent({ [key]: value }, spec, [key]),
+  )?.[0];
+}
+
 export const createAdGroup = operation<CreateAdGroupInput, { id: string }>({
   effect: 'change',
   build: (ctx, input) => post('/smart_plus/adgroup/create/', bodyOf(ctx, input)),
@@ -90,12 +118,14 @@ export const createAdGroup = operation<CreateAdGroupInput, { id: string }>({
     const answer = readAnswer(response);
     if (!answer.ok) return answer;
     const id = idAt(answer.data, 'adgroup_id');
-    // 0 is TikTok's "none".
-    if (id === undefined || /^0+$/.test(id)) return { ok: false, error: missing('adgroup_id') };
-    if (!isAsAsked(bodyOf(ctx, input), answer.data)) {
+    if (id === undefined) return { ok: false, error: missing('adgroup_id') };
+    const sent = bodyOf(ctx, input);
+    if (!isAsAsked(sent, answer.data)) {
       const message = `TikTok made ad group ${id} with another status, end, bid or targeting mode than asked`;
       return { ok: false, error: errorOf('answer_differs', message) };
     }
+    const strange = strangeIn(sent, answer.data, input.marker);
+    if (strange !== undefined) return differs(`ad group ${id}`, strange);
     return { ok: true, value: { id } };
   },
 });

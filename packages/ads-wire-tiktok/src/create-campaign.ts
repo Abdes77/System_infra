@@ -8,6 +8,7 @@ import { operation } from './operation.ts';
 import { checkId, refuse } from './refuse.ts';
 import { type Body, post } from './request.ts';
 import { requestId64 } from './request-id.ts';
+import { differs, sameList, strangeField } from './same.ts';
 import { targetingOf } from './targeting.ts';
 import type { CreateCampaignInput, WireContext, WireGoal } from './wire.ts';
 
@@ -73,11 +74,23 @@ export const createCampaign = operation<CreateCampaignInput, { id: string }>({
     const answer = readAnswer(response);
     if (!answer.ok) return answer;
     const id = idAt(answer.data, 'campaign_id');
-    // 0 is TikTok's "none".
-    if (id === undefined || /^0+$/.test(id)) return { ok: false, error: missing('campaign_id') };
-    if (!sameAsSent(bodyOf(ctx, input), answer.data, MONEY)) {
+    if (id === undefined) return { ok: false, error: missing('campaign_id') };
+    const sent = bodyOf(ctx, input);
+    if (!sameAsSent(sent, answer.data, MONEY)) {
       const message = `TikTok made campaign ${id} with another status or budget than asked`;
       return { ok: false, error: errorOf('answer_differs', message) };
+    }
+    const strange = strangeField(answer.data, {
+      sent,
+      ids: ['advertiser_id'],
+      values: ['objective_type', 'sales_destination'],
+      name: 'campaign_name',
+      marker: input.marker,
+    });
+    if (strange !== undefined) return differs(`campaign ${id}`, strange);
+    // Without its category an ad for a home, a job or a loan breaks the law on whom it may leave out.
+    if (!sameList(sent, answer.data, 'special_industries')) {
+      return differs(`campaign ${id}`, 'special_industries');
     }
     return { ok: true, value: { id } };
   },

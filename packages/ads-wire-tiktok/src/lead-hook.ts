@@ -15,8 +15,8 @@ const SIGNATURE = /^[0-9a-f]{64}$/;
 type Route = NonNullable<ReturnType<WireLeadHook['read']>>[number];
 
 const verify: WireLeadHook['verify'] = (headers, body, secret) => {
-  // With an empty key anybody could sign.
-  if (secret === '' || !Object.hasOwn(headers, HEADER)) return false;
+  // With an empty key anybody could sign. A variable that is not set comes as undefined.
+  if (typeof secret !== 'string' || secret === '' || !Object.hasOwn(headers, HEADER)) return false;
   const given = headers[HEADER];
   if (typeof given !== 'string' || !SIGNATURE.test(given)) return false;
   const right = bytesToHex(hmac(sha256, utf8ToBytes(secret), body));
@@ -27,12 +27,6 @@ const verify: WireLeadHook['verify'] = (headers, body, secret) => {
   for (let i = 0; i < right.length; i++) differs |= right.charCodeAt(i) ^ given.charCodeAt(i);
   return differs === 0;
 };
-
-/** The id under `key`; undefined for none. TikTok writes 0 where there is none. */
-function idOf(entry: unknown, key: string): string | undefined {
-  const id = idAt(entry, key);
-  return id === undefined || /^0+$/.test(id) ? undefined : id;
-}
 
 const read: WireLeadHook['read'] = (body) => {
   let value: unknown;
@@ -49,10 +43,10 @@ const read: WireLeadHook['read'] = (body) => {
   for (const entry of entries) {
     // Leads from direct messages are out of scope.
     if (textAt(entry, 'lead_source') === 'DIRECT_MESSAGE') continue;
-    const leadId = idOf(entry, 'id');
-    const accountId = idOf(entry, 'advertiser_id');
+    const leadId = idAt(entry, 'id');
+    const accountId = idAt(entry, 'advertiser_id');
     const routeKind = accountId === undefined ? 'form' : 'account';
-    const routeId = accountId ?? idOf(entry, 'page_id');
+    const routeId = accountId ?? idAt(entry, 'page_id');
     // All or nothing, so that the caller can log the call: a lead left out would go unnoticed.
     if (leadId === undefined || routeId === undefined) return null;
     const key = `${routeKind} ${routeId}`;

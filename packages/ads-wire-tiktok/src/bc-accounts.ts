@@ -3,7 +3,7 @@
 // named here are read, and nothing else leaves this file.
 import { at, idAt, textAt } from './answer.ts';
 import { missing } from './errors.ts';
-import { holds } from './find.ts';
+import { holds } from './marker.ts';
 import { checkPage, readRows } from './paging.ts';
 import { checkId, refuse } from './refuse.ts';
 import { get } from './request.ts';

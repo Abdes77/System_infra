@@ -11,7 +11,7 @@ type Input<K extends 'uploadImage' | 'uploadVideo' | 'videoState'> = Parameters<
 >[1];
 
 /** The ids of pictures and videos are text (`v0a00…`, `ad-site-…/2026…`), not digits. */
-const MEDIA_ID = /^\S+$/;
+const MEDIA_ID = /^(?!0+$)\S+$/;
 
 /** `id` when it can be the id of a picture or a video. */
 export function checkMediaId(id: string, field: string): string {
@@ -26,9 +26,10 @@ function checkFileName(name: string): string {
   return name;
 }
 
-function checkLink(url: string | null): string {
+/** `url` when it is an address of the web and nothing else that a browser would open. */
+export function checkLink(url: string | null, field = 'url'): string {
   // A space must be written as %20.
-  if (typeof url !== 'string' || !/^https?:\/\/\S+$/i.test(url)) refuse('not_supported', 'url');
+  if (typeof url !== 'string' || !/^https?:\/\/\S+$/i.test(url)) refuse('not_supported', field);
   return url;
 }
 

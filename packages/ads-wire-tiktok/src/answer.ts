@@ -1,6 +1,7 @@
 // Reading an answer (Q41.904). TikTok answers HTTP 200 also for an error, so `code` in the body
 // decides, and the HTTP status only when the body cannot be read.
 import { errorOf, statusError } from './errors.ts';
+import { isId } from './ids.ts';
 import type { WireError, WireResponse } from './wire.ts';
 
 export type Answer = { ok: true; data: unknown } | { ok: false; error: WireError };
@@ -18,11 +19,38 @@ function shape(text: string): string {
 }
 
 /**
+ * No true answer has as many: even one full of ids of places has fewer in the bytes that the gate
+ * lets through. Millions of smaller values fit there too, and would hold up the server for seconds.
+ */
+const MAX_VALUES = 500_000;
+
+/** Counts what begins or parts values; in a text too, which only makes the count higher. */
+function isCrowded(text: string): boolean {
+  let values = 0;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === ',' || char === '[' || char === '{') values += 1;
+  }
+  return values > MAX_VALUES;
+}
+
+/**
+ * `text` as PostgreSQL can keep it: half a character and the character 0 are allowed in JSON, but
+ * `jsonb` refuses them, and with them everything that is written beside them.
+ */
+export const storable = (text: string): string =>
+  // `toWellFormed` does the first of the two; the library types of ES2023 do not know it.
+  text.replace(/\p{Cs}/gu, '\uFFFD').replaceAll('\0', '\uFFFD');
+
+/**
  * JSON text to a value without losing a digit. A whole number of 16 digits and more (an id) comes
- * back as the text TikTok wrote, and so does any other number that a double cannot hold.
+ * back as the text TikTok wrote, and so does any other number that a double cannot hold. Texts come back
+ * as `storable`.
  */
 export function readJson(text: string): unknown {
+  if (isCrowded(text)) throw new TypeError('ads-wire-tiktok: too many values');
   const keep: Reviver = (_key, value, context) => {
+    if (typeof value === 'string') return storable(value);
     if (typeof value !== 'number') return value;
     const source = context?.source;
     // Without the source a changed number could not be told from a true one.
@@ -65,11 +93,11 @@ export function textAt(row: unknown, key: string): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/** An id as text, also when TikTok wrote it as a number. */
+/** An id as text, also when TikTok wrote it as a number. Undefined for `0`, its way to say none. */
 export function idAt(row: unknown, key: string): string | undefined {
   const value = at(row, key);
   const text = Number.isSafeInteger(value) ? String(value) : value;
-  return typeof text === 'string' && /^\d+$/.test(text) ? text : undefined;
+  return isId(text) ? text : undefined;
 }
 
 export function listAt(row: unknown, key: string): unknown[] | undefined {

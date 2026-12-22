@@ -1,4 +1,5 @@
 // Refusals (Q41.906): what the contract allows and TikTok cannot do is refused before any request.
+import { isId } from './ids.ts';
 import type { WireError } from './wire.ts';
 
 export const REFUSALS = [
@@ -54,9 +55,9 @@ export function refuse(code: Refusal, field: string): never {
   throw new TypeError(message, { cause });
 }
 
-/** `text` when it is one of TikTok's ids: digits and nothing else. */
+/** `text` when it is one of TikTok's ids. */
 export function checkId(text: string, field: string): string {
-  if (typeof text !== 'string' || !/^\d+$/.test(text)) refuse('id_invalid', field);
+  if (!isId(text)) refuse('id_invalid', field);
   return text;
 }
 

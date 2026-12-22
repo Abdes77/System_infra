@@ -3,11 +3,12 @@
 import { at, idAt, listAt, readAnswer, sameAsSent, textAt } from './answer.ts';
 import { errorOf, missing } from './errors.ts';
 import { readIdentity } from './identities.ts';
-import { checkMediaId } from './media.ts';
+import { checkLink, checkMediaId } from './media.ts';
 import { checkMarked, checkName } from './names.ts';
 import { operation } from './operation.ts';
 import { checkId, refuse } from './refuse.ts';
 import { type Body, post } from './request.ts';
+import { differs, strangeField } from './same.ts';
 import words from './vendor/words.json' with { type: 'json' };
 import type { CreateAdInput, WireContext } from './wire.ts';
 
@@ -22,6 +23,11 @@ const WITHOUT_FIELD = [
   'paths',
   'logos',
   'productIds',
+] as const;
+/** Where an ad leads: the list, and what each entry holds. */
+const DESTINATIONS = [
+  ['landing_page_url_list', 'landing_page_url'],
+  ['page_list', 'page_id'],
 ] as const;
 /** The kinds of material that `auto_add_rule` can let TikTok add to a running ad. */
 const AUTO_ADD_GROUPS = [
@@ -78,7 +84,7 @@ function destinationOf({ leadFormId, finalUrl }: CreateAdInput): Body {
   if (typeof finalUrl !== 'string' || finalUrl.trim() === '') {
     refuse('lead_form_missing', 'leadFormId');
   }
-  return { landing_page_url_list: [{ landing_page_url: finalUrl }] };
+  return { landing_page_url_list: [{ landing_page_url: checkLink(finalUrl, 'finalUrl') }] };
 }
 
 /** `WIRE_NOTES.createAd` names the members that are neither sent nor refused. */
@@ -127,6 +133,46 @@ function hasOwnChanges(sent: Body, data: unknown): boolean {
   );
 }
 
+/**
+ * The first field in which the ad speaks for somebody else or leads elsewhere: another account,
+ * ad group or name, another identity, a video that was not sent, another address or form.
+ */
+function strangeIn(sent: Body, data: unknown, input: CreateAdInput): string | undefined {
+  const strange = strangeField(data, {
+    sent: { ...sent, campaign_id: input.campaignId },
+    ids: ['advertiser_id', 'adgroup_id', 'campaign_id'],
+    values: [],
+    name: 'ad_name',
+    marker: input.marker,
+  });
+  if (strange !== undefined) return strange;
+
+  const [first] = sent.creative_list as Body[];
+  const ownInfo = at(first, 'creative_info');
+  const own = at(ownInfo, 'identity_id') === undefined ? sent.ad_configuration : ownInfo;
+  const infos = (listAt(data, 'creative_list') ?? []).map((entry) => at(entry, 'creative_info'));
+  for (const shown of [at(data, 'ad_configuration'), ...infos]) {
+    for (const key of ['identity_id', 'identity_type', 'identity_authorized_bc_id']) {
+      // Where it does not count, the field is empty or 0.
+      const stated = at(shown, key) || '0';
+      if (stated !== '0' && stated !== at(own, key)) return key;
+    }
+  }
+  const videos = input.videos.map(({ platformId }) => platformId);
+  const shown = infos.map((info) => at(at(info, 'video_info'), 'video_id') ?? null);
+  if (shown.some((video) => video !== null && !videos.includes(String(video)))) return 'video_id';
+
+  for (const [list, key] of DESTINATIONS) {
+    const stated = at(data, list);
+    if (stated === undefined) continue;
+    const wanted = (sent[list] as Body[] | undefined) ?? [];
+    const got = (stated ?? []) as unknown[];
+    if (!Array.isArray(got) || got.length !== wanted.length) return list;
+    if (wanted.some((entry, i) => String(at(got[i], key)) !== entry[key])) return list;
+  }
+  return undefined;
+}
+
 export const createAd = operation<CreateAdInput, { id: string }>({
   effect: 'change',
   build: (ctx, input) => post('/smart_plus/ad/create/', bodyOf(ctx, input)),
@@ -135,15 +181,14 @@ export const createAd = operation<CreateAdInput, { id: string }>({
     if (!answer.ok) return answer;
     // `ad_material_id` and `smart_plus_creative_id` are ids of creatives, not of the ad.
     const id = idAt(answer.data, 'smart_plus_ad_id');
-    // 0 is TikTok's "none".
-    if (id === undefined || /^0+$/.test(id)) {
-      return { ok: false, error: missing('smart_plus_ad_id') };
-    }
+    if (id === undefined) return { ok: false, error: missing('smart_plus_ad_id') };
     const sent = bodyOf(ctx, input);
     if (!sameAsSent(sent, answer.data, ['operation_status']) || hasOwnChanges(sent, answer.data)) {
       const message = `TikTok made ad ${id} with another status than asked, or with changes of its own`;
       return { ok: false, error: errorOf('answer_differs', message) };
     }
+    const strange = strangeIn(sent, answer.data, input);
+    if (strange !== undefined) return differs(`ad ${id}`, strange);
     return { ok: true, value: { id } };
   },
 });

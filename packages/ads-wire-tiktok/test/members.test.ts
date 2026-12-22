@@ -1,11 +1,10 @@
 // @vitest-environment node
 // The constants and the member list of Q41.902, and how many members are still stand-ins.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as index from '../src/index.ts';
-import { leadHookNotBuilt } from '../src/not-built.ts';
 import words from '../src/vendor/words.json' with { type: 'json' };
 import { OPEN } from './open.ts';
 
@@ -61,9 +60,8 @@ function declared(name: string): string[] {
   return [...(body as string).matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1] as string);
 }
 
-/** Whether the member `name` of `wire` is still a stand-in. */
+/** Whether the operation `name` of `wire` refuses as a stand-in did. */
 function isStandIn(name: string): boolean {
-  if (name === 'leadHook') return wire.leadHook === leadHookNotBuilt;
   const [group, member] = name.startsWith('manager.')
     ? [wire.manager, name.slice('manager.'.length)]
     : [wire.operations, name];
@@ -134,10 +132,15 @@ describe('the exports of the package', () => {
 });
 
 describe('the stand-ins', () => {
-  it('are exactly the names of OPEN', () => {
-    const all = [...PRESENT, ...MANAGER_PRESENT.map((n) => `manager.${n}`), 'leadHook'];
-    expect(all.filter(isStandIn).sort()).toEqual([...OPEN].sort());
-    expect(new Set(OPEN).size).toBe(OPEN.length);
+  it('are gone: OPEN is empty, no operation is one, and no file makes one', () => {
+    expect(OPEN).toEqual([]);
+    const all = [...PRESENT, ...MANAGER_PRESENT.map((n) => `manager.${n}`)];
+    expect(all.filter(isStandIn)).toEqual([]);
+    // The lead hook is no operation: what it accepts and reads is proven by its fixtures.
+    for (const file of readdirSync(src).filter((name) => name.endsWith('.ts'))) {
+      expect(file).not.toBe('not-built.ts');
+      expect(readFileSync(join(src, file), 'utf8'), file).not.toMatch(/not_built|notBuilt/i);
+    }
   });
 });
 

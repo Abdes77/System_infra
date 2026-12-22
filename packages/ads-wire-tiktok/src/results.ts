@@ -5,6 +5,7 @@ import { readAnswer } from './answer.ts';
 import { type EventSource, readConversionId } from './conversions.ts';
 import { readInstant } from './days.ts';
 import { hashEmail, hashPhone, holdsPlain } from './hash.ts';
+import { isId } from './ids.ts';
 import { operation } from './operation.ts';
 import { refuse } from './refuse.ts';
 import { type Body, post } from './request.ts';
@@ -26,6 +27,9 @@ export const MAX_RESULTS = 650;
 const MAX_AGE_MS = 28 * 86_400_000;
 /** The most digits of a telephone number (E.164); the lead ids of TikTok's answers have 19. */
 const MAX_PHONE_DIGITS = 15;
+
+/** What looks like an e-mail address, also as it stands in a link. */
+const ADDRESS = /[^\s@](?:@|%40)[^\s@]{1,254}\.[^\s@]/i;
 
 /** The name of each kind at TikTok. Offline events must be standard ones, CRM events our own. */
 const EVENTS: Readonly<Record<EventSource, Partial<Record<WireResult['kind'], string>>>> = {
@@ -93,7 +97,7 @@ function eventOf(
   const user = email === undefined && phone === undefined ? undefined : { email, phone };
   if (source === 'crm') {
     // Another text than TikTok's digits, an address for example, must not leave.
-    const isLeadId = typeof platformLeadId === 'string' && /^(?!0+$)\d+$/.test(platformLeadId);
+    const isLeadId = isId(platformLeadId);
     const isPhone =
       isLeadId &&
       platformLeadId.length <= MAX_PHONE_DIGITS &&
@@ -102,8 +106,10 @@ function eventOf(
   } else if (user === undefined) {
     return leftOut('no_match_key', consent ? 'email' : 'consent');
   }
-  // The key goes as it is.
-  if (holdsPlain(key, result.email, result.phone)) return leftOut('id_invalid', 'key');
+  // The key goes as it is. An address in it is one also when the result names no address.
+  if (ADDRESS.test(key) || holdsPlain(key, result.email, result.phone)) {
+    return leftOut('id_invalid', 'key');
+  }
 
   const time = readInstant(result.at);
   if (time === null) return leftOut('day_invalid', 'at');

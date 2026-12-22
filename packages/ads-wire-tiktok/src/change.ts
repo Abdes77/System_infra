@@ -1,13 +1,14 @@
 // Changing what runs (Q41.911): status, budget, end day and bid. The safety pause rests on this, so
 // success is only what TikTok says of this very object: it answers `code` 0 also when it stopped
 // nothing. Everything else is `unknown`, and the caller reads the object back or sends it again.
-import { at, idAt, listAt, readAnswer, sameAsSent, textAt } from './answer.ts';
+import { at, idAt, listAt, readAnswer, sameAsSent, textAt, wholeAt } from './answer.ts';
 import { amountOf, bidFields, bidOf } from './bid.ts';
 import { endOfDayUtc, runTimes } from './days.ts';
 import { errorOf, missing } from './errors.ts';
 import { operation } from './operation.ts';
 import { checkDay, checkId, refuse } from './refuse.ts';
 import { type Body, type Json, post } from './request.ts';
+import { differs, isOther } from './same.ts';
 import type {
   WireAnswer,
   WireBid,
@@ -20,6 +21,8 @@ import type {
 } from './wire.ts';
 
 interface Change {
+  /** Our account; TikTok may say whose object it changed. */
+  account: string;
   /** The field that holds an object's id, and our id. */
   key: string;
   id: string;
@@ -35,7 +38,7 @@ interface Change {
 function confirmChange(response: WireResponse, change: Change): WireAnswer<{ id: string }> {
   const answer = readAnswer(response);
   if (!answer.ok) return answer;
-  const { key, id, values = {}, stated = {} } = change;
+  const { account, key, id, values = {}, stated = {} } = change;
   const entries = change.changed(answer.data) ?? [];
   const ours = entries.filter((entry) => idAt(entry, key) === id);
   const failure = failureIn(answer.data, key, id);
@@ -44,22 +47,19 @@ function confirmChange(response: WireResponse, change: Change): WireAnswer<{ id:
     return { ok: false, error: ours.length > 0 ? { ...failure, outcome: 'unknown' } : failure };
   }
   if (ours.length === 0) return { ok: false, error: missing(key) };
+  if (isOther(answer.data, 'advertiser_id', account))
+    return differs(`${key} ${id}`, 'advertiser_id');
   for (const entry of ours) {
     for (const field of Object.keys(values)) {
       if (at(entry, field) === undefined) return { ok: false, error: missing(field) };
-      if (!sameAsSent(values, entry, [field])) return differs(key, id, field);
+      if (!sameAsSent(values, entry, [field])) return differs(`${key} ${id}`, field);
     }
     for (const [field, allowed] of Object.entries(stated)) {
       const fits = allowed.some((value) => sameAsSent({ [field]: value }, entry, [field]));
-      if (!fits) return differs(key, id, field);
+      if (!fits) return differs(`${key} ${id}`, field);
     }
   }
   return { ok: true, value: { id } };
-}
-
-function differs(key: string, id: string, field: string): { ok: false; error: WireError } {
-  const message = `TikTok answers for ${key} ${id} with another ${field} than asked`;
-  return { ok: false, error: errorOf('answer_differs', message, field) };
 }
 
 /** What `error_list` says against our change; undefined when it is empty, null or not there. */
@@ -73,7 +73,8 @@ function failureIn(data: unknown, key: string, id: string): WireError | undefine
     return errorOf('error_list', message);
   }
   // The pages name no code for an entry; its message is all there is.
-  const code = idAt(ours, 'error_code') ?? idAt(ours, 'code') ?? 'error_list';
+  const number = wholeAt(ours, 'error_code') ?? wholeAt(ours, 'code') ?? -1;
+  const code = number < 0 ? 'error_list' : String(number);
   return errorOf(code, textAt(ours, 'error_message') || `TikTok did not change ${key} ${id}`);
 }
 
@@ -110,6 +111,7 @@ const STATUS_PATHS: Readonly<Partial<Record<WireObjectKind, StatusPath>>> = {
       listAt(data, 'smart_plus_ad_ids')?.map((id) => ({
         smart_plus_ad_id: id,
         status: at(data, 'status'),
+        operation_status: at(data, 'operation_status'),
       })),
   },
 };
@@ -134,9 +136,12 @@ export const setStatus: WireOperations['setStatus'] = operation({
       operation_status: statusWord(status),
     });
   },
-  parse(_ctx, { kind, id, status }, response) {
+  parse(ctx, { kind, id, status }, response) {
     const { key, changed } = statusPath(kind);
-    return confirmChange(response, { key, id, changed, stated: { status: [statusWord(status)] } });
+    const wanted = [statusWord(status)];
+    // The page says `status`; every other path of TikTok says `operation_status`.
+    const stated = { status: wanted, operation_status: wanted };
+    return confirmChange(response, { account: ctx.accountId, key, id, changed, stated });
   },
 });
 
@@ -168,9 +173,11 @@ export const setBudget: WireOperations['setBudget'] = operation({
   parse(ctx, { kind, id, dailyMinor }, response) {
     // This path answers an empty `data` and names nothing as changed, so it never confirms.
     if (kind !== 'campaign') {
-      return confirmChange(response, { key: 'adgroup_id', id, changed: () => [] });
+      const nothing = { key: 'adgroup_id', id, changed: () => [] };
+      return confirmChange(response, { account: ctx.accountId, ...nothing });
     }
     return confirmChange(response, {
+      account: ctx.accountId,
       key: 'campaign_id',
       id,
       changed: itself,
@@ -207,6 +214,7 @@ export const setEndDay: WireOperations['setEndDay'] = operation({
   },
   parse(ctx, { campaignId, adGroupIds, endDay }, response) {
     return confirmChange(response, {
+      account: ctx.accountId,
       key: 'adgroup_id',
       id: onlyAdGroup(adGroupIds),
       changed: itself,
@@ -255,6 +263,7 @@ export const setBid: WireOperations['setBid'] = operation({
     const values = priceOf(ctx, bid);
     const [price = ''] = Object.keys(values);
     return confirmChange(response, {
+      account: ctx.accountId,
       key: 'adgroup_id',
       id,
       changed: itself,

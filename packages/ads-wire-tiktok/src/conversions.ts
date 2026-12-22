@@ -4,9 +4,11 @@
 import { at, idAt, listAt, readAnswer, textAt } from './answer.ts';
 import { cursorOf, readCursor } from './cursor.ts';
 import { missing } from './errors.ts';
+import { isId } from './ids.ts';
 import { operation } from './operation.ts';
 import { checkId, refuse } from './refuse.ts';
 import { get, post } from './request.ts';
+import { differs } from './same.ts';
 import type { Page, Paged } from './wire.ts';
 
 const MAX_NAME = 40;
@@ -23,7 +25,7 @@ const conversionIdOf = (source: EventSource, eventSetId: string): string =>
 /** The event source and the event set of a `conversionId`. */
 export function readConversionId(id: string): { source: EventSource; eventSetId: string } {
   const [, source, eventSetId] = /^(crm|offline):(\d+)$/.exec(id) ?? [];
-  if (source === undefined || eventSetId === undefined) refuse('id_invalid', 'conversionId');
+  if (source === undefined || !isId(eventSetId)) refuse('id_invalid', 'conversionId');
   return { source: source as EventSource, eventSetId };
 }
 
@@ -32,12 +34,6 @@ const STAGES = { offline: [] } as const;
 
 const sourceOf = (cursor: string | null): EventSource =>
   cursor === null ? 'crm' : readCursor(cursor, STAGES).stage;
-
-/** The id of the event set in `row`; undefined for none, which TikTok writes as 0. */
-function eventSetIdOf(row: unknown): string | undefined {
-  const id = idAt(row, 'event_set_id');
-  return id === undefined || /^0+$/.test(id) ? undefined : id;
-}
 
 export const listConversions = operation<Page, Paged<{ id: string; name: string }>>({
   effect: 'read',
@@ -54,7 +50,7 @@ export const listConversions = operation<Page, Paged<{ id: string; name: string 
     if (rows === undefined) return { ok: false, error: missing(list) };
     const items: { id: string; name: string }[] = [];
     for (const row of rows) {
-      const eventSetId = eventSetIdOf(row);
+      const eventSetId = idAt(row, 'event_set_id');
       if (eventSetId === undefined) return { ok: false, error: missing('event_set_id') };
       const name = textAt(row, 'name');
       if (name === undefined) return { ok: false, error: missing('name') };
@@ -80,11 +76,13 @@ export const createConversion = operation<
     if (name.length > MAX_NAME) refuse('too_long', 'name');
     return post('/crm/create/', { advertiser_id: checkId(ctx.accountId, 'accountId'), name });
   },
-  parse(_ctx, _input, response) {
+  parse(_ctx, input, response) {
     const answer = readAnswer(response);
     if (!answer.ok) return answer;
-    const eventSetId = eventSetIdOf(answer.data);
+    const eventSetId = idAt(answer.data, 'event_set_id');
     if (eventSetId === undefined) return { ok: false, error: missing('event_set_id') };
+    const name = textAt(answer.data, 'name') ?? input.name;
+    if (name.trim() !== input.name.trim()) return differs(`event set ${eventSetId}`, 'name');
     return { ok: true, value: { id: conversionIdOf('crm', eventSetId) } };
   },
 });
