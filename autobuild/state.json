@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-15T16:47:52Z",
   "runner": "016VpDmneYyxFyhp4iuMspVL",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINB2S13",
+    "phase": "build",
+    "attempt": 1,
+    "base": "e2e69699a7c7532d8b16cfaf398e7d44fe9276a5",
+    "issued": true,
+    "issued_at": "2026-12-18T18:29:27Z"
+  },
   "steps": {
     "TINB2S01": {
       "status": "done",
@@ -168,7 +175,7 @@
     },
     "TINB2S13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TINB2S14": {
       "status": "todo",
@@ -198,5 +205,6 @@
     "TINB2S14"
   ],
   "watchdog": "trig_01Tc4C16toQr6oN8T4FjDCLB",
-  "runner_started_at": "2026-12-15T16:48:02Z"
+  "runner_started_at": "2026-12-15T16:48:02Z",
+  "reason": "merging origin/main before the acceptance step (chain session, 22 December 2026)"
 }
