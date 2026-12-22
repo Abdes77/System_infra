@@ -61,8 +61,15 @@
       "review": "applied"
     },
     "T12FS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm kpi:k1 --gate"
+      ],
+      "done_at": "2026-12-22T23:16:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T12FS08": {
       "status": "todo",
