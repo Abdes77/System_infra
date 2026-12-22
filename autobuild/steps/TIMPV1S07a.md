@@ -1,4 +1,4 @@
-# TIMPV1S07 · Large and long: 25,000 rows and 100 random stops
+# TIMPV1S07a · Large and long: 25,000 rows and 100 random stops
 
 ## Gate note
 
@@ -7,7 +7,7 @@ typecheck`, `--only lint` and `--only check`. The report has a line that begins 
 
 - `Runner changes: none`: no file under packages/server/src changed (the gate looks). No full verify.
 - Anything else: one full `pnpm verify`, last, in the background, then
-  `cp .tmp/verify/vitest.json .tmp/timpv1-verify-TIMPV1S07.json` and the line `Verify: exit 0 in <s> s` at the
+  `cp .tmp/verify/vitest.json .tmp/timpv1-verify-TIMPV1S07a.json` and the line `Verify: exit 0 in <s> s` at the
   start of a line of the report. If the **only** failing file is
   `packages/server/test/limits/import-start.test.ts` (not this track's; never touch it), write exactly
   `Verify: exit <code> in <s> s, only packages/server/test/limits/import-start.test.ts failed`. If other files
@@ -37,7 +37,7 @@ This step carries no V line of its own; it measures V4 (time).
 
 - packages/server/test/intake/sources/long.slow.test.ts, long.test.ts, and a shared helper `long.ts`
 - repairs in run.ts, pipedrive.ts and answer.ts, each with a test, under `Runner changes:` (or "none")
-- kit.ts and the fakes, for additions only; docs/DECISIONS.md: `- TIMPV1S07:` lines
+- kit.ts and the fakes, for additions only; docs/DECISIONS.md: `- TIMPV1S07a:` lines
 
 ## Do not change
 

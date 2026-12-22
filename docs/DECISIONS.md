@@ -6054,3 +6054,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPV1S06: Pipedrive names no objects, so the label of an object is its key; the screen of a later track takes its words from a catalog.
 - TIMPV1S06: `pace.minIntervalMs` is 250: 8 of the 20 requests in 2 seconds the smallest plan allows, the rest for the customer's other tools.
 - TIMPV1S06: all users come in one answer; more than 1,000 are cut by id with a cursor, and the answer is asked for again for each page. More than 500 stages in one pipeline is `too_large`, never a pipeline with some of its stages.
+- TIMPV1 orchestrator: step TIMPV1S06b is added before the hardening step at the chain session's request (22 December 2026, found by TIMPVG, which builds on this branch): the kit takes an object with a fixed field list, `FakeObject.fixedFields` with a reason; nothing changes for other objects. TIMPV1S07, issued a moment before, is the same step under the id TIMPV1S07a.

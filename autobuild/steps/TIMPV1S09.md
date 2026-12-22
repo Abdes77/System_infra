@@ -21,6 +21,10 @@ The gate runs the step's own checks and `node tools/verify.mjs --only typecheck`
   `packages/server/test/intake/sources`: the step's tests and the three `--only` phases. A change to
   `call.ts`, `connectors/types`, features.ts, the catalogs, `registry.test.ts` or `oauth-fake.ts`: a new full
   run, with a new copy and a new line in the step's report.
+- This machine is slow and tests outside the track fail under load: run the full verify alone, as
+  `taskset -c 0-2 pnpm verify` (same tests, same limits), on a fresh `erp_test` when it is above 300 MB (drop it,
+  `pnpm db:setup`, `pnpm db:migrate --target test`, `--target split`). A test that fails now and then is named in
+  the report as a finding, with its file and words, never retried until green.
 - Leave no vitest or verify process running that you started.
 
 The suite `verify` of `pnpm accept:run` is not used: it stops at 1,000 s and the run needs more on this
