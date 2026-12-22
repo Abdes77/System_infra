@@ -2364,6 +2364,48 @@
         }
       }
     },
+    "pipedrive": {
+      "name": "Pipedrive",
+      "secrets": {
+        "token": "Personal API token"
+      },
+      "operations": {
+        "import_page": {
+          "label": "Read a page of a list"
+        },
+        "import_page_v1": {
+          "label": "Read a page of leads or notes"
+        },
+        "import_fields": {
+          "label": "Read the fields of a list"
+        },
+        "import_pipelines": {
+          "label": "Read pipelines or stages"
+        },
+        "import_users": {
+          "label": "Read the users"
+        },
+        "import_files": {
+          "label": "Read the list of files"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "list": "List",
+          "object": "Fields of",
+          "limit": "Rows per page",
+          "start": "First row",
+          "cursor": "Next page mark",
+          "updated_since": "Changed since",
+          "deal_ids": "Deal ids",
+          "pipeline_id": "Pipeline id"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

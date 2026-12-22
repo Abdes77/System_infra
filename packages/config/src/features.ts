@@ -291,6 +291,11 @@ export const FEATURES = [
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
+  {
+    key: 'intake.pipedrive',
+    description:
+      "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

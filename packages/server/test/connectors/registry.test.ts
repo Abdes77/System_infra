@@ -24,6 +24,7 @@ const KEYS = [
   'http',
   'slack',
   'calendly',
+  'pipedrive',
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [

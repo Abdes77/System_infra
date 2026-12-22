@@ -1274,7 +1274,7 @@ const refusedOnly = (s: StartedSource, what: string, answer: Outcome<unknown>): 
 };
 
 /** Every text and key inside a value, as it is, and the value as JSON. */
-function textOf(value: unknown): string {
+export function textOf(value: unknown): string {
   const out: string[] = [];
   const walk = (item: unknown): void => {
     if (typeof item === 'string') out.push(item);
@@ -1291,7 +1291,7 @@ function textOf(value: unknown): string {
 }
 
 /** The call records, audit rows and events of a connection. */
-async function recordsOf(s: StartedSource): Promise<Record<string, unknown[]>> {
+export async function recordsOf(s: StartedSource): Promise<Record<string, unknown[]>> {
   return withConn('admin', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [s.db.tenantId]);
