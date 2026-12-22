@@ -27,6 +27,8 @@ Verify: exit 0
 
 ## Settled details:
 
+- **From the review of this step (added by the orchestrator), open for TIMPCBS02b**: `keyMatches('SMS', 'x_sms')` is true even when that field is called "Телефон (SMS)". `match.ts` must also check the existing labels, with a test; details in autobuild/reports/TIMPCBS02.review.md.
+
 Each is also a line in `docs/DECISIONS.md`.
 
 - `names.ts` and `index.ts` are added to the design's list of files.

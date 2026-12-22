@@ -12,8 +12,7 @@ Fields with a `role` (stage, tags, pipeline) follow in TIMPCBS03; until then the
 - autobuild/SPEC.md: Q40.508, Q40.515, "Corrections of the review", "Settled by the plan review"
 - docs/design/part-40-settings.md: P4, P6, P10, P11; the TIMPCB block of 4.2; `intake.setup.save` in 4.3
 - packages/server/src/intake-setup/ (all files), packages/server/test/intake-setup/support.ts
-- autobuild/reports/TIMPCBS02.md: "Settled details"; autobuild/reports/TIMPCBS02.review.md: the open point about `keyMatches` is yours
-  to settle, with a test (a field called "Телефон (SMS)" with the key `x_sms` is not a match for "SMS")
+- autobuild/reports/TIMPCBS02.md: "Settled details"
 
 ## Owns
 
