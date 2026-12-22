@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:00:35Z",
   "runner": "01LiNewzqJ7G1wHSipk44WoT",
   "lean": true,
-  "current": {
-    "id": "TADWS09f",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d15a684a39ad2a89134efa89bc444a8585d628b6",
-    "issued": false,
-    "issued_at": "2026-12-22T14:55:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADWS01": {
       "status": "done",
@@ -176,8 +167,12 @@
       "review": "none"
     },
     "TADWS09f": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T15:37:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
