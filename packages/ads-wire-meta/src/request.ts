@@ -8,6 +8,10 @@ const TOKEN = 'Bearer {{secret:oauthAccessToken}}';
 const PROOF = 'appsecret_proof={{secret:appSecretProof}}';
 /** Members that carry a credential at Meta: never written from here. */
 const CREDENTIALS = ['access_token', 'appsecret_proof'];
+/** The contract's limit for a body that names no other. */
+const MAX_BODY = 262_144;
+/** No page of Meta names one. Our longest address is far shorter; only a text or cursor can grow. */
+const MAX_URL = 16_384;
 
 /** Text as it is, a list or object as JSON; null and undefined leave the part out. */
 export type Query = Readonly<Record<string, string | number | object | null | undefined>>;
@@ -21,9 +25,14 @@ export interface PostOptions extends RequestOptions {
   maxRequestBytes?: number;
 }
 
-/** An id as it may stand in an address; throws on anything but digits, a number included. */
+/**
+ * An id as it may stand in an address; throws on anything but digits, a number included. Ids have 64
+ * bits, so 20 digits at most. With a zero in front, one account could pass for two.
+ */
 export function digits(id: string): string {
-  if (typeof id !== 'string' || !/^\d+$/.test(id)) throw new TypeError('an id must be digits');
+  if (typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id)) {
+    throw new TypeError('an id must be 1 to 20 digits without a zero in front');
+  }
   return id;
 }
 
@@ -33,6 +42,9 @@ export const actPath = (accountId: string): string => `/act_${digits(accountId)}
 /** In written JSON a quote inside a text is escaped, so this finds members, never a text. */
 const hasCredential = (json: string): boolean =>
   CREDENTIALS.some((name) => json.includes(`"${name}":`));
+
+/** Half a character (a cut emoji) is written `\ud83d`; the same in somebody's words has a second `\`. */
+const hasHalfCharacter = (json: string): boolean => /(?<!\\)(?:\\\\)*\\ud[89a-f]/.test(json);
 
 function queryPart(name: string, value: string | number | object): string {
   if (!/^[a-z_]+$/.test(name) || CREDENTIALS.includes(name)) {
@@ -60,7 +72,9 @@ function address(path: string, query: Query): string {
   const parts = Object.entries(query).flatMap(([name, value]) =>
     value === null || value === undefined ? [] : [queryPart(name, value)],
   );
-  return `https://${HOSTS[0]}/${API_VERSION}${path}?${[...parts, PROOF].join('&')}`;
+  const url = `https://${HOSTS[0]}/${API_VERSION}${path}?${[...parts, PROOF].join('&')}`;
+  if (url.length > MAX_URL) throw new TypeError(`an address has at most ${MAX_URL} characters`);
+  return url;
 }
 
 /** `path` starts with a slash and leaves the version out: `/me/adaccounts`. */
@@ -83,6 +97,12 @@ export function postRequest(
   const text = writeJson(body);
   if (hasCredential(text)) {
     throw new TypeError('a body holds no credential');
+  }
+  // People would see a broken sign, or Meta could read nothing of the body.
+  if (hasHalfCharacter(text)) throw new TypeError('a text holds half a character');
+  // One that sets a limit of its own keeps to it itself.
+  if (options.maxRequestBytes === undefined && new TextEncoder().encode(text).length > MAX_BODY) {
+    throw new TypeError(`a request must fit ${MAX_BODY} bytes`);
   }
   const headers: Record<string, string> = {
     authorization: TOKEN,

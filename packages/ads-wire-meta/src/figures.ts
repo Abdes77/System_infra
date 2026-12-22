@@ -2,7 +2,7 @@
 // rest on this: a row whose spending, day or id cannot be read makes the whole answer an error.
 import { pageQuery, part, readId, readPage, roundedDown, wholeNumber } from './answers.ts';
 import { member, readAnswer } from './errors.ts';
-import { fromDecimalText } from './money.ts';
+import { checkDigits, fromDecimalText } from './money.ts';
 import { statesOf } from './objects.ts';
 import { actPath, getRequest } from './request.ts';
 import { checkDay } from './time.ts';
@@ -93,6 +93,7 @@ export const readFigures: NonNullable<WireOperations['readFigures']> = {
   build: (ctx, input) => {
     const { level, from, to } = input;
     const name = levelOf(level);
+    checkDigits(ctx);
     checkDay(from);
     checkDay(to);
     if (from > to) throw new TypeError('the first day must not be after the last');
@@ -110,9 +111,10 @@ export const readFigures: NonNullable<WireOperations['readFigures']> = {
       { maxResponseBytes: MAX_RESPONSE_BYTES },
     );
   },
-  parse: (ctx, { level }, response) =>
+  parse: (ctx, { level, cursor }, response) =>
     readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json);
+      checkDigits(ctx);
+      const { items, nextCursor } = readPage(json, cursor);
       return { items: items.map((row) => readRow(ctx, level, row)), nextCursor };
     }),
 };

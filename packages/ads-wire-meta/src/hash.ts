@@ -10,7 +10,9 @@ const MAX_PHONE = 15;
 const hash = (text: string): string => bytesToHex(sha256(utf8ToBytes(text)));
 
 /** Without blanks at the ends, nor the invisible direction marks that copied contacts carry. */
-const trimmed = (text: string): string => text.replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '');
+const trimmed = (text: string): string =>
+  // Looking back keeps it quick: a long row of blanks inside would be read again from each of them.
+  text.replace(/^[\s\p{Cf}]+|(?<![\s\p{Cf}])[\s\p{Cf}]+$/gu, '');
 
 /** Trimmed and lower case, as Meta hashes it. Null when it is no address: it would match nobody. */
 export function hashEmail(email: string | null): string | null {

@@ -1,16 +1,16 @@
 // Campaigns, ad sets and ads as Meta has them (Q41.713).
 import {
   isObject,
-  nullWhenAbsent,
   pageQuery,
   part,
   plainText,
   readId,
+  readOrAbsent,
   readPage,
   readText,
 } from './answers.ts';
 import { member, readAnswer } from './errors.ts';
-import { fromMeta } from './money.ts';
+import { checkDigits, fromMeta } from './money.ts';
 import { actPath, digits, getRequest } from './request.ts';
 import { localDay, readInstant } from './time.ts';
 import type {
@@ -120,8 +120,10 @@ function issues(list: unknown): string[] {
 }
 
 /** Null for `"0"`, absent and unreadable: no budget here, or none we can tell. */
-const budget = (ctx: WireContext, amount: unknown): number | null =>
-  fromMeta(amount, ctx.currency, ctx.currencyDigits) || null;
+function budget(ctx: WireContext, amount: unknown): number | null {
+  checkDigits(ctx);
+  return fromMeta(amount, ctx.currency, ctx.currencyDigits) || null;
+}
 
 /** The last day in the account's zone. Meta may write "no end" as absent or as the time 0. */
 function endDay(ctx: WireContext, end: unknown): string | null {
@@ -180,9 +182,9 @@ export const listObjects: WireOperations['listObjects'] = {
       fields: shapeOf(input.kind).fields,
       ...pageQuery(input),
     }),
-  parse: (ctx, { kind }, response) =>
+  parse: (ctx, { kind, cursor }, response) =>
     readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json);
+      const { items, nextCursor } = readPage(json, cursor);
       return { items: items.map((item) => readObject(ctx, kind, item)), nextCursor };
     }),
 };
@@ -190,8 +192,7 @@ export const listObjects: WireOperations['listObjects'] = {
 export const getObject: WireOperations['getObject'] = {
   effect: 'read',
   build: (_ctx, { kind, id }) => getRequest(`/${digits(id)}`, { fields: shapeOf(kind).fields }),
-  parse: (ctx, { kind }, response) =>
-    nullWhenAbsent(readAnswer(response, (json) => readObject(ctx, kind, json))),
+  parse: (ctx, { kind }, response) => readOrAbsent(response, (json) => readObject(ctx, kind, json)),
 };
 
 /** An empty marker would stand in every name. */
@@ -212,10 +213,10 @@ export const findByMarker: WireOperations['findByMarker'] = {
       ...pageQuery(input),
     });
   },
-  parse: (ctx, { kind, marker }, response) =>
+  parse: (ctx, { kind, marker, cursor }, response) =>
     readAnswer(response, (json) => {
       checkMarker(marker);
-      const { items, nextCursor } = readPage(json);
+      const { items, nextCursor } = readPage(json, cursor);
       const found = items
         .map((item) => readObject(ctx, kind, item))
         .filter(({ name, finalUrl }) => name.includes(marker) || finalUrl?.includes(marker));

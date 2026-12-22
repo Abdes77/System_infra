@@ -112,6 +112,10 @@ function storyOf(input: CreateAdInput): object {
       link_data: { link, message, name: headline, description, image_hash, call_to_action },
     };
   }
+  // No page of Meta shows such an ad, and `video_data` has no place for the web address.
+  if (input.phone !== null) {
+    throw new TypeError('an ad with a phone takes an image: with a video its web address is lost');
+  }
   return {
     video_data: {
       video_id: digits(video.platformId),

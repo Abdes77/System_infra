@@ -1,17 +1,19 @@
 // Lead forms and the leads people send with them (Q41.725). The three operations on a Page need the
 // Page's own token, under the same two names. No text of a lead ever stands in an error.
 import {
+  idOf,
   isObject,
-  nullWhenAbsent,
   pageQuery,
   part,
   plainText,
   readId,
+  readOrAbsent,
   readPage,
   readText,
 } from './answers.ts';
 import { checkName, parseCreated } from './create.ts';
 import { member, needSuccess, readAnswer } from './errors.ts';
+import { webLink } from './media.ts';
 import { digits, getRequest, postRequest } from './request.ts';
 import { dayStart, readInstant } from './time.ts';
 import type { CreateLeadFormInput, WireContext, WireLead, WireOperations } from './wire.ts';
@@ -54,10 +56,8 @@ function questionsOf(fields: readonly Field[]): object[] {
 
 /** An address people open from the form, right beside their own data. */
 function safeAddress(address: string): string {
-  // A name before the host (`@`) makes the address look like another one.
-  const plain = /^https:\/\/[^\s\p{Cc}\\@/?#]+(?:[/?#][^\s\p{Cc}\\]*)?$/u;
-  if (typeof address !== 'string' || !plain.test(address) || !URL.canParse(address)) {
-    throw new TypeError('an address in a lead form must be a plain https address');
+  if (!webLink(address).startsWith('https:')) {
+    throw new TypeError('an address in a lead form must be https');
   }
   return address;
 }
@@ -73,9 +73,9 @@ export const listLeadForms: NonNullable<WireOperations['listLeadForms']> = {
   effect: 'read',
   build: (ctx, input) =>
     getRequest(formsPath(ctx), { fields: 'id,name,status', ...pageQuery(input, LIMIT) }),
-  parse: (_ctx, _input, response) =>
+  parse: (_ctx, { cursor }, response) =>
     readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json);
+      const { items, nextCursor } = readPage(json, cursor);
       return {
         items: items.map((form) => ({
           id: readId(form, 'id'),
@@ -147,12 +147,7 @@ function answerOf(entry: unknown): string {
 
 function readLead(json: unknown): WireLead {
   /** Which ad a lead came from only adds to it: a broken id must not cost the lead. */
-  const idOrNull = (name: string): string | null => {
-    const id = part(json, name);
-    // Not `String` of an object: that can throw, or make an id of a list.
-    const text = typeof id === 'number' ? String(id) : id;
-    return typeof text === 'string' && /^\d+$/.test(text) ? text : null;
-  };
+  const idOrNull = (name: string) => idOf(part(json, name));
   const answers = member(json, 'field_data');
   if (!Array.isArray(answers)) throw new Error('field_data is no list');
   return {
@@ -186,9 +181,9 @@ export const listLeads: NonNullable<WireOperations['listLeads']> = {
       ...pageQuery(input, LIMIT),
     });
   },
-  parse: (_ctx, _input, response) =>
+  parse: (_ctx, { cursor }, response) =>
     readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json);
+      const { items, nextCursor } = readPage(json, cursor);
       return { items: items.map(readLead), nextCursor };
     }),
 };
@@ -196,5 +191,5 @@ export const listLeads: NonNullable<WireOperations['listLeads']> = {
 export const getLead: NonNullable<WireOperations['getLead']> = {
   effect: 'read',
   build: (_ctx, { id }) => getRequest(`/${digits(id)}`, { fields: LEAD_FIELDS }),
-  parse: (_ctx, _input, response) => nullWhenAbsent(readAnswer(response, readLead)),
+  parse: (_ctx, _input, response) => readOrAbsent(response, readLead),
 };

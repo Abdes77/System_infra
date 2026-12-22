@@ -1,7 +1,8 @@
 // Amounts between our minor units and Meta's (Q41.710). Meta takes budgets and bids in its own
 // smallest unit, whole or a hundredth by currency, and the cap as decimal text; ours have the
 // currency's own digits. Whole numbers only (`BigInt`), and nothing that is sent is rounded up.
-import { currencyUnit } from './tables.ts';
+import { currencyUnit, digitsOf } from './tables.ts';
+import type { WireContext } from './wire.ts';
 
 /** No currency has more; a larger number is no count of digits. */
 const MAX_DIGITS = 4;
@@ -14,6 +15,20 @@ function metaDigits(currency: string): number | null {
 
 const isDigits = (digits: number): boolean =>
   Number.isInteger(digits) && digits >= 0 && digits <= MAX_DIGITS;
+
+/**
+ * Throws when the digits are not those of the currency: every amount would be wrong by a hundred, and
+ * what `getAccount` reads by the table would not fit what `setAccountCap` writes. A currency that no
+ * table knows passes.
+ */
+export function checkDigits({
+  currency,
+  currencyDigits,
+}: Pick<WireContext, 'currency' | 'currencyDigits'>): void {
+  if ((digitsOf(currency) ?? currencyDigits) !== currencyDigits) {
+    throw new TypeError(`${currency} does not have ${currencyDigits} digits`);
+  }
+}
 
 const scale = (digits: number): bigint => 10n ** BigInt(digits);
 
@@ -31,6 +46,7 @@ function inMetaUnit(minor: number, currency: string, digits: number): [bigint, n
   const amount = amountOf(minor, digits);
   const theirs = metaDigits(currency);
   if (theirs === null) throw new TypeError('Meta does not list this currency');
+  checkDigits({ currency, currencyDigits: digits });
   return [(amount * scale(theirs)) / scale(digits), theirs];
 }
 

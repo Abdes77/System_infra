@@ -23,9 +23,25 @@ const MAX_MESSAGE = 1_000;
 /** The names Meta gets for the stages of its own leads. */
 const LEAD_STAGES = { qualified: 'qualified', won: 'converted', lost: 'lost' } as const;
 
-/** Why a result is not sent, or null. `now` is `ctx.now`. Never throws. */
+/** Why a result is not sent, or null. `now` is `ctx.now`. Never throws: the others still go out. */
 function refusalOf(result: WireResult, now: string): WireError | null {
-  const { at, platformLeadId, phone, valueMinor, currency } = result;
+  try {
+    return judge(result, now);
+  } catch {
+    return refused('bad_result', 'The result cannot be read');
+  }
+}
+
+function judge(result: WireResult, now: string): WireError | null {
+  const { at, platformLeadId, phone, valueMinor, currency, kind, consent } = result;
+  // Any other word would go out as a customer won.
+  if (!Object.hasOwn(LEAD_STAGES, kind)) {
+    return refused('bad_kind', 'The kind of the result is not known');
+  }
+  // A no, in whatever word, must not be read as a yes.
+  if (consent !== 'granted' && consent !== 'unknown') {
+    return refused('no_consent', 'The result is not cleared for sending');
+  }
   let age: number;
   try {
     age = readInstant(now) - readInstant(at);
@@ -35,7 +51,7 @@ function refusalOf(result: WireResult, now: string): WireError | null {
   if (age >= MAX_AGE) return refused('too_old', 'The result is older than Meta takes');
   if (age < 0) return refused('in_future', 'The result lies in the future');
   if (platformLeadId === null) {
-    if (result.kind === 'lost') {
+    if (kind === 'lost') {
       return refused('not_supported', 'Meta takes a lost customer only with its lead id');
     }
   } else if (typeof platformLeadId !== 'string' || !/^[1-9]\d{14,16}$/.test(platformLeadId)) {
@@ -128,9 +144,9 @@ export const listConversions: NonNullable<WireOperations['listConversions']> = {
   effect: 'read',
   build: (ctx, input) =>
     getRequest(`${actPath(ctx.accountId)}/adspixels`, { fields: 'id,name', ...pageQuery(input) }),
-  parse: (_ctx, _input, response) =>
+  parse: (_ctx, { cursor }, response) =>
     readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json);
+      const { items, nextCursor } = readPage(json, cursor);
       return {
         items: items.map((item) => ({ id: readId(item, 'id'), name: readText(item, 'name') })),
         nextCursor,

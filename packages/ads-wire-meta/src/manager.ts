@@ -70,10 +70,10 @@ export const findAccounts: WireManager['findAccounts'] = {
       ...pageQuery(input),
     });
   },
-  parse: (_ctx, { marker }, response) =>
+  parse: (_ctx, { marker, cursor }, response) =>
     readAnswer(response, (json) => {
       if (marker !== null) checkMarker(marker);
-      const { items, nextCursor } = readAccounts(json);
+      const { items, nextCursor } = readAccounts(json, cursor);
       return {
         items: marker === null ? items : items.filter(({ name }) => name.includes(marker)),
         nextCursor,
@@ -81,19 +81,13 @@ export const findAccounts: WireManager['findAccounts'] = {
     }),
 };
 
-/** With a zero in front it would never equal the id Meta writes, and the state be `none` for ever. */
-function pageId(id: string): string {
-  if (digits(id).startsWith('0')) throw new TypeError('the id of a Page does not start with 0');
-  return id;
-}
-
 export const requestIdentity: NonNullable<WireManager['requestIdentity']> = {
   effect: 'change',
   build: (ctx, { identityId }) =>
     postRequest(
       `/${digits(ctx.accountId)}/client_pages`,
       {},
-      { page_id: pageId(identityId), permitted_tasks: ['ADVERTISE', 'ANALYZE'] },
+      { page_id: digits(identityId), permitted_tasks: ['ADVERTISE', 'ANALYZE'] },
     ),
   parse: (_ctx, _input, response) =>
     readAnswer(response, (json) => {
@@ -114,7 +108,9 @@ function requestedPage(request: unknown): string {
 
 /** A list inside the answer. Meta may leave out an empty one, so an absent one counts as empty. */
 const listIn = (json: unknown, name: string) =>
-  part(json, name) === undefined ? { items: [], nextCursor: null } : readPage(part(json, name));
+  part(json, name) === undefined
+    ? { items: [], nextCursor: null }
+    : readPage(part(json, name), null);
 
 /**
  * `none` lets the caller ask the Page's owner, and asking again looks like spam. So it is said only
@@ -123,14 +119,14 @@ const listIn = (json: unknown, name: string) =>
 export const identityState: NonNullable<WireManager['identityState']> = {
   effect: 'read',
   build: (ctx, { identityId }) => {
-    pageId(identityId);
+    digits(identityId);
     return getRequest(`/${digits(ctx.accountId)}`, {
       fields: `client_pages.limit(${PAGE_SIZE}){id},pending_client_pages.limit(${PAGE_SIZE})`,
     });
   },
   parse: (ctx, { identityId }, response) =>
     readAnswer(response, (json) => {
-      const wanted = pageId(identityId);
+      const wanted = digits(identityId);
       // Both lists may be absent, so the id is what shows that this is our business.
       if (readId(json, 'id') !== ctx.accountId) throw new Error('id is not our business');
       const granted = listIn(json, 'client_pages');

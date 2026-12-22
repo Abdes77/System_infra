@@ -160,7 +160,8 @@ describe('createAd', () => {
     for (const callToAction of ['call_now', 'learn_more']) {
       const call = { callToAction, phone: '+12125550123' };
       expect(story(call).link_data).toMatchObject({ link: LINK, call_to_action: button });
-      expect(story({ ...call, ...video }).video_data.call_to_action).toEqual(button);
+      // Until TADFS13 this was sent, and the web address was lost without a word.
+      expect(() => build({ ...call, ...video })).toThrow('web address is lost');
     }
   });
 

@@ -3,7 +3,7 @@
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hexToBytes, isBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { part } from './answers.ts';
+import { idOf, part } from './answers.ts';
 import { readJson } from './json.ts';
 import type { WireLeadHook } from './wire.ts';
 
@@ -12,12 +12,6 @@ const HEADER = 'x-hub-signature-256';
 /** Looks at every byte, so that the time taken does not tell how many of them fit. */
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
   a.reduce((diff, byte, i) => diff | (byte ^ (b[i] ?? 0)), a.length ^ b.length) === 0;
-
-/** An id as its digits. Ids have 64 bits at most, so a longer number is none. */
-function idOf(value: unknown): string | null {
-  const id = typeof value === 'number' ? String(value) : value;
-  return typeof id === 'string' && /^\d{1,20}$/.test(id) ? id : null;
-}
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 

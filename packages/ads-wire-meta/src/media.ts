@@ -23,10 +23,11 @@ export function imageHash(hash: unknown): string {
   return hash;
 }
 
-/** A link as it will be sent. */
+/** A link as it will be sent: a name before the host (`@`) or a `\` makes it look like another one. */
 export function webLink(link: string): string {
-  if (typeof link !== 'string' || !/^https?:\/\/[^\s/]\S*$/.test(link)) {
-    throw new TypeError('a link must be a web address');
+  const plain = /^https?:\/\/[^\s\p{Cc}\\@/?#]+(?:[/?#][^\s\p{Cc}\\]*)?$/u;
+  if (typeof link !== 'string' || !plain.test(link) || !URL.canParse(link)) {
+    throw new TypeError('a link must be a plain web address');
   }
   return link;
 }

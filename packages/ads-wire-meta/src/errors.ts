@@ -57,6 +57,9 @@ const WAITS: Readonly<Record<string, number>> = {
   '17/2446079': 300_000,
 };
 
+/** Meta counts its calls over a day at most; a longer wait is broken and would stop an account. */
+const MAX_WAIT = 24 * 3_600_000;
+
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -138,7 +141,7 @@ function headerWait(headers: WireResponse['headers']): number | null {
     return (minutes ?? 0) * 60_000;
   });
   const most = waits.filter(Number.isSafeInteger).reduce((a, b) => Math.max(a, b), 0);
-  return most > 0 ? most : null;
+  return most > 0 ? Math.min(most, MAX_WAIT) : null;
 }
 
 function vendorError(error: unknown, response: WireResponse): WireError {
@@ -148,8 +151,10 @@ function vendorError(error: unknown, response: WireResponse): WireError {
   const subcode = whole(said.error_subcode);
   const name = code === null ? `http_${status}` : [code, subcode ?? []].flat().join('/');
   const errorClass = classOf(code, subcode, said.is_transient === true, status);
-  // Turned round so that a status that is no number counts as one that proves nothing.
-  const maybeDone = !(status < 500) || errorClass === 'transient' || errorClass === 'unknown';
+  // Only a 4xx with a readable code says that nothing was done. An error beside a good status can
+  // stand next to a change that was made.
+  const isRefusal = status >= 400 && status < 500 && code !== null;
+  const maybeDone = !isRefusal || errorClass === 'transient' || errorClass === 'unknown';
   return {
     class: errorClass,
     code: code === 3979 ? 'account_limit' : name.slice(0, MAX_CODE),

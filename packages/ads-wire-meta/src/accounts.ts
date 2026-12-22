@@ -67,8 +67,8 @@ export function readAccount(json: unknown): WireAccount {
 }
 
 /** One page of accounts. */
-export function readAccounts(json: unknown): Paged<WireAccount> {
-  const { items, nextCursor } = readPage(json);
+export function readAccounts(json: unknown, asked: string | null): Paged<WireAccount> {
+  const { items, nextCursor } = readPage(json, asked);
   return { items: items.map(readAccount), nextCursor };
 }
 
@@ -76,7 +76,7 @@ export const listAccounts: WireOperations['listAccounts'] = {
   effect: 'read',
   build: (_ctx, input) =>
     getRequest('/me/adaccounts', { fields: ACCOUNT_FIELDS, ...pageQuery(input) }),
-  parse: (_ctx, _input, response) => readAnswer(response, readAccounts),
+  parse: (_ctx, { cursor }, response) => readAnswer(response, (json) => readAccounts(json, cursor)),
 };
 
 export const getAccount: WireOperations['getAccount'] = {
@@ -90,9 +90,9 @@ export const listIdentities: NonNullable<WireOperations['listIdentities']> = {
   effect: 'read',
   build: (_ctx, input) =>
     getRequest('/me/accounts', { fields: 'id,name,tasks', ...pageQuery(input) }),
-  parse: (_ctx, _input, response) =>
+  parse: (_ctx, { cursor }, response) =>
     readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json);
+      const { items, nextCursor } = readPage(json, cursor);
       const ours = items.filter((page) => {
         const tasks = part(page, 'tasks');
         return Array.isArray(tasks) && tasks.includes('ADVERTISE');
