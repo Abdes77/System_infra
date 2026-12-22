@@ -1,0 +1,45 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page's sample without its four notifiedOn members, which are optional. The page has no field for the time zone, the country, the address or the trade.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "name": "Example Roofing [ab12]",
+    "marker": "ab12",
+    "currency": "USD",
+    "timeZone": "America/Chicago",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Roofing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "roofing",
+      "street": "1 Example Street",
+      "city": "Springfield",
+      "region": "IL",
+      "postalCode": "62701",
+      "phone": null
+    },
+    "identityId": "2414183",
+    "billingId": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "name": "Example Roofing [ab12]",
+      "currency": "USD",
+      "type": "BUSINESS",
+      "reference": "urn:li:organization:2414183"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

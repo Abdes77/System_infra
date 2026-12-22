@@ -9,6 +9,7 @@ const folders = [
   'apps/worker',
   'packages/ads',
   'packages/ads-signals',
+  'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
   'packages/ai-evals',
   'packages/api-contract',
@@ -82,6 +83,7 @@ const allowed = {
   'packages/script-sandbox': [],
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
+  'packages/ads-wire-linkedin': [],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
