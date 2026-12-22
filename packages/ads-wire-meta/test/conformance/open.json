@@ -1,11 +1,6 @@
 {
   "fixtures": [],
   "code": [
-    "listLeadForms",
-    "createLeadForm",
-    "subscribeLeads",
-    "listLeads",
-    "getLead",
     "listConversions",
     "createConversion",
     "sendResults",

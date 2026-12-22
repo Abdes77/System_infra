@@ -2,7 +2,7 @@
 // is not throws; `readAnswer` makes an error of class `unknown` of it.
 import { member } from './errors.ts';
 import { wellFormed } from './json.ts';
-import type { Page, Paged } from './wire.ts';
+import type { Page, Paged, WireAnswer } from './wire.ts';
 
 /** Meta names no largest page; with 100 objects an answer stays under 1 MiB. */
 export const PAGE_SIZE = 100;
@@ -71,4 +71,11 @@ export function roundedDown(read: (rounding: 'up' | 'exact') => number | null): 
   if (exact !== null) return exact;
   const up = read('up');
   return up === null ? null : up - 1;
+}
+
+/** Only 803 surely means "does not exist"; 100/33 can also be a missing right and stays an error. */
+export function nullWhenAbsent<T>(answer: WireAnswer<T>): WireAnswer<T | null> {
+  const absent =
+    !answer.ok && answer.error.class === 'notFound' && /^803(?:\/|$)/.test(answer.error.code);
+  return absent ? { ok: true, value: null } : answer;
 }

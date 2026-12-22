@@ -1,5 +1,14 @@
 // Campaigns, ad sets and ads as Meta has them (Q41.713).
-import { isObject, pageQuery, part, plainText, readId, readPage, readText } from './answers.ts';
+import {
+  isObject,
+  nullWhenAbsent,
+  pageQuery,
+  part,
+  plainText,
+  readId,
+  readPage,
+  readText,
+} from './answers.ts';
 import { member, readAnswer } from './errors.ts';
 import { fromMeta } from './money.ts';
 import { actPath, digits, getRequest } from './request.ts';
@@ -181,13 +190,8 @@ export const listObjects: WireOperations['listObjects'] = {
 export const getObject: WireOperations['getObject'] = {
   effect: 'read',
   build: (_ctx, { kind, id }) => getRequest(`/${digits(id)}`, { fields: shapeOf(kind).fields }),
-  parse: (ctx, { kind }, response) => {
-    const answer = readAnswer(response, (json) => readObject(ctx, kind, json));
-    // Only 803 surely means "does not exist"; 100/33 can also be a missing right.
-    const absent =
-      !answer.ok && answer.error.class === 'notFound' && /^803(?:\/|$)/.test(answer.error.code);
-    return absent ? { ok: true, value: null } : answer;
-  },
+  parse: (ctx, { kind }, response) =>
+    nullWhenAbsent(readAnswer(response, (json) => readObject(ctx, kind, json))),
 };
 
 /** An empty marker would stand in every name. */

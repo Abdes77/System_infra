@@ -4,6 +4,7 @@ import { createAdGroup } from './ad-group.ts';
 import { createCampaign } from './campaign.ts';
 import { setAccountCap, setBid, setBudget, setEndDay, setStatus } from './change.ts';
 import { readFigures } from './figures.ts';
+import { createLeadForm, getLead, listLeadForms, listLeads, subscribeLeads } from './leads.ts';
 import { uploadImage, uploadVideo, videoState } from './media.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
 import { findTargets } from './targeting.ts';
@@ -30,6 +31,11 @@ export const operations: Partial<WireOperations> = {
   uploadImage,
   uploadVideo,
   videoState,
+  listLeadForms,
+  createLeadForm,
+  subscribeLeads,
+  listLeads,
+  getLead,
 };
 
 /** The built operations of our manager account. */
