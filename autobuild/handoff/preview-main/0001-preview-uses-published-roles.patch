@@ -1,0 +1,2100 @@
+From d64142777c6b2814a28729ba62016dc9778f0a03 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 02:46:28 +0000
+Subject: [PATCH] A preview reads, writes and exports with the published roles
+ only (configuration.md 8.3)
+
+A holder of config.publish who may also edit roles could widen their own role in the open draft,
+send x-config-preview, and read or write records their published role forbids, without publishing.
+The record side of a preview (policy, schema, user attributes, configuration version) is now the
+published one; the draft supplies only what is drawn. Prepared by track T12D for main.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LiNex3fWLfHhJPGwXzPp15
+---
+ apps/client/src/api.ts                        |   3 +-
+ autobuild/reports/previewmain.review.md       |  51 +++
+ docs/ARCHITECTURE.md                          |  39 +-
+ docs/DECISIONS.md                             |  23 ++
+ docs/HUMAN_TODO.md                            |   3 +
+ docs/THREAT_MODEL.md                          |   3 +-
+ docs/contracts/configuration.md               |   4 +-
+ packages/builder/src/preview/Preview.tsx      |   5 +-
+ packages/config/src/resolve.ts                | 102 ++++-
+ packages/config/src/server/loader.ts          |  84 ++--
+ packages/config/test/loader/loader.test.ts    |  17 +-
+ packages/server/src/context.ts                |  22 +-
+ packages/server/src/device/mode.ts            |   4 +-
+ packages/server/src/print/outputs.ts          |   6 +-
+ packages/server/src/procedures/offline.ts     |   4 +-
+ .../server/src/procedures/records-unique.ts   |   8 +-
+ packages/server/src/procedures/workflows.ts   |  10 +-
+ .../test/contract/preview-rights.test.ts      | 367 ++++++++++++++++++
+ .../test/isolation/cross-cutting.test.ts      |   8 +-
+ .../permissions/preview-draft-schema.test.ts  | 215 ++++++++++
+ .../test/permissions/preview-roles.test.ts    |  23 +-
+ .../test/permissions/preview-stack.test.ts    |  27 +-
+ .../test/permissions/preview-views.test.ts    |  50 +--
+ .../test/permissions/published-grants.test.ts |  21 +-
+ packages/server/test/permissions/support.ts   |  27 ++
+ .../server/test/procedures/builder.test.ts    |  24 +-
+ .../server/test/procedures/config.test.ts     |  34 +-
+ .../test/workflows/check-procedure.test.ts    |  24 +-
+ .../server/test/workflows/permissions.test.ts |  48 ++-
+ tools/contract-frozen.json                    |   3 +-
+ 30 files changed, 1069 insertions(+), 190 deletions(-)
+ create mode 100644 autobuild/reports/previewmain.review.md
+ create mode 100644 packages/server/test/contract/preview-rights.test.ts
+ create mode 100644 packages/server/test/permissions/preview-draft-schema.test.ts
+
+diff --git a/apps/client/src/api.ts b/apps/client/src/api.ts
+index 2005dd466..a1b3507d8 100644
+--- a/apps/client/src/api.ts
++++ b/apps/client/src/api.ts
+@@ -132,7 +132,8 @@ const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
+ 
+ /**
+  * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
+- * `x-config-preview-roles`: the server answers from the user's draft (§8). One client per kind
++ * `x-config-preview-roles`: the server draws the app from the draft and answers records from the
++ * published version (§8.3). One client per kind
+  * and set of roles, so a component that depends on it draws once.
+  */
+ export function previewApiFor({
+diff --git a/autobuild/reports/previewmain.review.md b/autobuild/reports/previewmain.review.md
+new file mode 100644
+index 000000000..02ba4924c
+--- /dev/null
++++ b/autobuild/reports/previewmain.review.md
+@@ -0,0 +1,51 @@
++# Review: preview repair for main (22 December 2026)
++
++**Approved for main.** The escalation is closed for `x-config-preview` `1` and `live` and for previews as roles. I found no way for a draft to give a right, a type, a field or a value. No product behaviour had to change; I added a test, restored a control and corrected comments.
++
++Changed frozen files, both reviewed and approved:
++
++- `docs/contracts/configuration.md` (§8.3 and the §5, §8.3 entry of Deviations): says what the code does.
++- `packages/server/test/contract/preview-rights.test.ts` (new): honest. With the three source files put back to the commit before, 14 of 14 cases fail; with the repair, 14 pass.
++
++I changed neither file, so the CONTRACT lines and the manifest stand.
++
++## Found and changed
++
++1. **Low, missing test.** Nothing proved through the API that a draft change of a *published* field or type has no effect; the builder's report says so. Added `packages/server/test/permissions/preview-draft-schema.test.ts` (3 cases, all fail without the repair). The draft changes a default, number pattern, formula over the hidden amount, type, options, `required`, the `hidden` tag and a record rule, or removes the previewer's own role. 42 reads answer the same with `1`, `live` and no header; creates with `live` store and refuse the same.
++2. **Low, lost control.** Case 6 of `packages/server/test/workflows/permissions.test.ts` no longer showed that a preview was in effect. It now has a page of the draft, given with both header values and not without the header.
++3. **Trivial, untrue or unwrapped comments** in `apps/client/src/api.ts`, `packages/builder/src/preview/Preview.tsx` and `packages/server/src/print/outputs.ts`. `docs/THREAT_MODEL.md` names the new test; two lines at the end of `docs/DECISIONS.md`.
++
++## Checked
++
++**1. The class.** A temporary test (removed) had a member with `customize`, the limited role and a second role, almost all features on, and a draft that widened both roles, added a role and changed the deal type in every way named above except a table column. About 120 reads were compared with the answer without the header: records (list with filter and sort, get, totals, labels, computed, history, search, CSV export, uniqueness), comments, files, formulas, print, workflows (list, runs), people, members, organisation, schedule settings, notifications, change feed, device, offline.
++- Own preview: the only differences were meant ones. Print templates are the draft's pages, `offline.policy` answers `preview`, `device.open` answers `memory`.
++- Six role sets under both header values (admin, own role, second role, viewer, a draft-only role, that role with admin): no hidden value, no 5xx, nothing answered that is refused without the header.
++- Writes with `live` (create, update, remove, CSV import, comments, role assignment, uniqueness recheck) equal those without the header. With `1` every record write is refused.
++- A draft print page naming the hidden amount and draft-only fields shows neither.
++- Read in the code, not exercised by my test: `ai.ask`, the inbox, approvals, schedule slots and bookings, finished exports. They use the request's published store or bindings, or refuse a preview. The portal does not read the headers.
++- A table column was not tried. The store's whole schema is the published one.
++
++**2. `config.resolved`.** `recordTypes` and `grants` equal the published ones in the own preview. Views naming a hidden or draft-only field are left out. Drafts need a builder grant, as before. In a preview as roles, two different conditions on a person's units over a field hidden from one side can leave an action marked `opaque` that the store refuses; `opaque` means the server decides (§5.8), so this is within the contract.
++
++**3. Without the header, and caches.** The path makes the same calls as before, and the cache and access tests pass. A preview does not use the cache of resolved configurations, the totals memory or the memory of the change feed; made files are refused in a preview; the preview in the browser has its own query client and no device copy.
++
++**4. Changed tests.** Each new expectation follows from §8.3. None is loosened; each still proves its title.
++
++**5. Preview for people.** A temporary browser test (removed) drew a draft page with list, chart, figure, board and form on a draft-only type, and the same on companies with a draft-only field. The page is drawn whole, without a script error: blocks say "not available", a draft-only column is left out. A list filtered or sorted by a draft-only field says "The records could not be loaded."
++
++## Left as it was
++
++- **Low, older than this change:** `comments.create` works in a read-only preview and in a preview as roles, on records the person may read. It gives no extra right, but the preview bar says nothing can be saved. For a later step.
++
++## Commands (`PGPORT=5433`)
++
++| Command | Result |
++|---|---|
++| vitest: permissions, contract, workflows permissions, `packages/config/test`, `packages/builder/test`, after my last edit | 91 files, 1,816 tests passed |
++| vitest: workflows, procedures, isolation, request path, feed, device, offline, branding files that use a preview | 41 files, 481 tests passed |
++| `pnpm typecheck`, `pnpm lint` (both before the last comment re-wrap in `api.ts`; biome passes on that file since), `pnpm check` | exit 0 |
++| `pnpm test:e2e e2e/builder-preview.spec.ts e2e/builder-schema.spec.ts` | 4 passed |
++
++`pnpm verify` was not run, as told.
++
++**A mistake of mine:** I ran `pnpm check` twice without `PGPORT=5433`. Its `deploy-build` check then used the server on port 5432, which I was told not to touch: each run created an empty scratch database `erp_deploy_build_<pid>_<hex>` there and dropped it, and first drops scratch databases of that name whose process is gone. It touches no other database. The check failed for that reason and passes with the prefix.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 3de165375..8b006d857 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -648,8 +648,9 @@ unsafe database role). Order of middleware:
+    `configVersion` 0). The header `x-config-preview` (`1` or `live`) asks for a preview, honoured
+    only for a tenant with the feature `builder` whose user holds one of the five `config.*`
+    grants in the published configuration (`previewOptions`, T04S03): a holder of
+-   `config.publish` gets the whole draft, anyone else the published configuration with the
+-   draft's pages and navigation items (`previewDoc`); `policy` and `store` are read-only
++   `config.publish` sees the whole draft drawn, anyone else the published configuration with the
++   draft's pages and navigation items (`previewDoc`); `schema`, `policy` and `store` are those of
++   the published version in every preview, and read-only
+    (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the header is `live` and the
+    user holds `config.publish`. `grants` is the user's own
+    grants of the access loaded without preview (the published configuration; all `false`
+@@ -1839,13 +1840,15 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
+   give one of the five `config.*` grants in the published configuration; the caller checks
+   these (`previewOptions` in `packages/server/src/context.ts`), otherwise the header is
+   ignored. `full` is the whole draft, for a holder of `config.publish`; `pages` is the
+-  published stack with `previewDoc(published, draft)` as its document, so roles, record types
+-  and fields stay the published ones. With `readOnly`, `loadAccess` returns
++  published stack with `previewDoc(published, draft)` as its document. Either is only what is
++  drawn (pages, navigation, home page, views): `schema`, `policy`, `attributes` and the record
++  types, roles and grants of `config` come from the published version (`resolvePreview` in
++  `packages/config/src/resolve.ts`). With `readOnly`, `loadAccess` returns
+   `readOnlyPolicy(policy)`; only `live` with `config.publish` is not read-only. A preview as roles
+   (`preview.asRoles`, from the header `x-config-preview-roles` with the feature
+   `builder.role_preview`, T04S04) resolves the configuration as the live roles named and
+-  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both on the
+-  preview stack, whatever `live` says.
++  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both as published
++  (a role only the draft has allows nothing), whatever `live` says.
+ - **Builder.** `packages/builder` is browser code that the client app loads lazily for
+   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
+   `me.get` lists the feature `builder` and one of the five `config.*` grants
+@@ -4056,8 +4059,8 @@ caller: `create` neither reports it missing nor refuses a caller whose policy lo
+ `packages/server/test/csv/csv-dry-numbered.test.ts`.
+ 
+ `records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
+-which they load themselves (`packages/server/src/procedures/records-unique.ts`): the schema of a
+-request with `x-config-preview` is the open draft. A state row for a field only a draft marks
++which they load themselves (`packages/server/src/procedures/records-unique.ts`), with its version.
++A state row for a field only a draft marks
+ would be found by the reconcile of the later publish as known, so no build would ever start. For
+ the same reason the recheck takes the row of `tenant.config_state` `for share` in its change and
+ compares the published version with the one it read the schema from; a publish that landed in
+@@ -4407,10 +4410,9 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
+ 
+ ### 24.15 Known limits
+ 
+-- A request with `x-config-preview` builds the store on the open draft, so a builder's own saves in
+-  the preview judge `unique`, `onDelete: 'block'` and `autoNumber` by the draft. Not a tenant or
+-  permission boundary (only a holder of `customize` can preview); recorded in `docs/DECISIONS.md`
+-  (T03S13) for a later decision.
++- A request with `x-config-preview` builds the store on the published version (since the repair of
++  22 December 2026), so a builder's own saves in the preview judge `unique`, `onDelete: 'block'`
++  and `autoNumber` as published, and what the draft changes of them shows only after publishing.
+ - If removing the bytes of an unattached or detached file fails after `deleted_at` is set, the bytes
+   stay in the private bucket and no later sweep removes them; an upload link lasts 10 minutes, so
+   the uploader could put the bytes of a just-removed infected file back (nobody can download them).
+@@ -4471,8 +4473,11 @@ the code does; where it differs from the design, the code is described and the l
+ - Two stacks (`PreviewOptions.stack` of `packages/config/src/server/loader.ts`): `full`, the
+   whole draft, for a holder of `config.publish`; `pages` for anyone else: the published stack
+   with `previewDoc(published, draft)` (`packages/config/src/preview.ts`), which takes from the
+-  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`), so
+-  roles, record types and fields stay the published ones.
++  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`).
++- The stack is only what is drawn. Records are read and written with the published roles, record
++  types and fields in both, so a record type or field only the draft has shows no records until it
++  is published, and a role or a rule only the draft has grants nothing (configuration.md §8.3;
++  `packages/server/test/contract/preview-rights.test.ts`).
+ - Every preview is read-only (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the
+   header is `live` and the user holds `config.publish`. The builder's preview bar
+   (`packages/builder/src/preview/`) has "Live actions", off each time the preview opens, shown
+@@ -4482,9 +4487,9 @@ the code does; where it differs from the design, the code is described and the l
+ - Header `x-config-preview-roles` (1 to 50 lower-case role ids, comma-separated; anything else
+   makes the whole header ignored) counts only in a preview and with the feature
+   `builder.role_preview`. Ids that name no live role of the preview stack are ignored. The
+-  configuration is resolved as those roles and record access is
+-  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both on the preview
+-  stack; `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
++  pages are resolved as those roles and record access is
++  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both as published (a
++  role only the draft has allows nothing); `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
+   `readOnlyPolicy` are pure functions of `@erp/permissions` (`policy.ts`; permissions.md §2.9
+   and §2.10); a condition that reads a field the other side hides gives `{ allow: false }` for
+   its action unless both sides have the same condition.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 9e3d61c6c..d06383282 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -5437,3 +5437,26 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
+ - OWNER (21 December 2026, in the conversation "SMB advertising automation"): "add to the plan an automation that can automatiquely manage advertising on all platforms that are mainly used by us smbs and start working on it whith as many sessions as you can". Recorded as `docs/REQUIREMENTS.md` section 16; planned as part 41 (`docs/design/part-41.md`, tracks `TAD*`, migrations `4100` to `4199`); built from the same day by chain E (`autobuild/CHAIN_E.md`), every track that needs nothing unmerged in a session of its own. The owner then answered questions about the product the same day (the lines below); the remaining defaults are in section 16, and C14 stays open in `docs/OPEN_QUESTIONS.md`. Part numbers 39 (lead finding, pull request 50) and 40 (switching in, pull request 98) were taken, so this is 41; the shared board of `autobuild/COORDINATION.md` (pull request 101) is not switched on, so the number was taken by hand and is registered on the board when it is.
+ - OWNER (21 December 2026, same conversation, asked who pays the advertising platforms): "customer's own account but they should be able to just click advertise on facebook for example or just set a budget and click advertise without having an account on meta or other and the advertising to be done for them. The automations should only be managed from our admin platform and on their end it should be just setting a budget and advertising be done for them by us, without even having to decide in which platforms to spend". Read as: the main way is "managed" (the owner's company holds a manager account with each platform and the automation opens and runs one advertising account per tenant under it; the tenant needs no account, sets a budget, switches advertising on and does not choose platforms); a tenant that has an account of its own can connect it instead; the rest of the automation is worked by the owner's staff from the admin app. Answers C11 (`docs/REQUIREMENTS.md` section 16).
+ - OWNER (21 December 2026, same conversation, asked how the customer's budget is collected when the owner's company pays the platforms, and what the customer pays on top): "Prepaid through Stripe" and "Percentage of budget". The budget is charged before any advertisement runs and spending never goes past what was received; unspent money carries over or is paid back; the owner's fee is a percentage of the budget, a staff setting. Answers C13. On how much of a tenant's advertising runs without the tenant approving each step (C12) the owner chose "Fully automatic" for the product: `docs/REQUIREMENTS.md` section 16 holds it, with the limits that stay in force.
++
++## Preview repair for main
++
++- Preview repair for main (22 December 2026): in every preview the schema, the policy, the attributes and the version of a request are the published ones (`loadAccess`), and only pages, navigation, home page and views are drawn from the draft. Rejected: the draft's schema with the live policy, because a draft default, number pattern, formula, record rule or moved field then reads, copies or answers a hidden value.
++- Preview repair for main (22 December 2026): `config.resolved` of a preview has the published `recordTypes`, `roles` and `grants`, and the views of the preview stack that these record types keep, so the browser never offers a type, field or right the store refuses (`resolvePreview`, `packages/config/src/resolve.ts`).
++- Preview repair for main (22 December 2026): `roles` of a preview's configuration are the published ones, because `members.invite`, `members.setRoles` and `offline.settingsSet` take them as the roles that exist: a role only the draft has cannot be assigned through a preview.
++- Preview repair for main (22 December 2026): a preview as a role only the draft has shows the pages of that role and no record: the role has no published rules, so it allows nothing; beside a published role it adds nothing. Rejected: ignoring such an id, which would show the previewer's own records under the name of a role that cannot read them.
++- Preview repair for main (22 December 2026): a preview as roles also narrows `recordTypes`, `views` and `grants` to what both the previewer and the roles have (before, they were those of the roles alone, wider than the store of the request), in the `pages` preview too, which shares the path.
++- Preview repair for main (22 December 2026): the configuration version of a preview is the published one (before, the version the draft is based on), since its policy and schema are of that version; `loadConfigInput` with a preview still gives the base version.
++- Preview repair for main (22 December 2026): `packages/server/test/permissions/preview-stack.test.ts` expected a publisher's preview to read the old values of a field removed from the published version and added again in the draft, and a `live` create to store a field only the draft has; now the first is absent and the second is `unknown_field`, and a `live` create of published fields still works.
++- Preview repair for main (22 December 2026): `packages/server/test/permissions/preview-roles.test.ts` expected a preview as a role only the draft has to read what the previewer reads; now it reads nothing (403, and 404 for a write to a record not readable). Its case of a role condition over a hidden field used a role only in the draft; the role is now published first, with the same expectations.
++- Preview repair for main (22 December 2026): `packages/server/test/permissions/preview-views.test.ts` expected a preview as sales to be given views naming a field hidden from the previewer (whose reads were refused), and a full preview to judge views and reads by the draft's role; now such views are not given (the same reads are still proven refused) and the published role decides.
++- Preview repair for main (22 December 2026): `packages/server/test/permissions/published-grants.test.ts` read the draft's `manageMembers` in `config.grants` as the sign that the preview was honoured; now a page of the draft is that sign and the grant is false.
++- Preview repair for main (22 December 2026): `packages/server/test/procedures/config.test.ts` and `builder.test.ts` read a field only the draft has in the preview's record types as the sign of the draft; now a page of the draft is that sign and the field is absent.
++- Preview repair for main (22 December 2026): `packages/server/test/workflows/check-procedure.test.ts` and `permissions.test.ts` (two cases) used, as control that a preview is in effect, that a role widened in the draft lists or gets companies; now a page of the draft is the control (in the first two) and the company stays 403 or unread.
++- Preview repair for main (22 December 2026): `packages/server/test/isolation/cross-cutting.test.ts` expected 403 for a record type only the caller's own draft has; now 404, and `builder.draftGet` is the control that the draft has it.
++- Preview repair for main (22 December 2026): `packages/config/test/loader/loader.test.ts` (two cases) expected a field of the draft in the schema of a `full` preview; now the schema equals the published one, and the draft's page and the stack of `loadConfigInput` show that the draft was read.
++- Preview repair for main (22 December 2026): sentences of `docs/ARCHITECTURE.md`, one of `docs/THREAT_MODEL.md` and code comments that said a preview's store works on the draft are corrected, and the known limit of 24.15 (T03S13: `unique`, `onDelete` and `autoNumber` judged by the draft) no longer exists.
++- CONTRACT 2026-12-22 | file: `docs/contracts/configuration.md` | sha256: 123f43fd5a0f9e1eb06ddbefd4f3f4f6413e2d450f24b8a217292cc5624e6ca1 | clause: configuration.md §8.3 (the data side of a preview, its configuration, a preview as roles) and the §5, §8.3 entry of Deviations | reason: a holder of config.publish read and wrote records by a role, type or field only the draft had; a preview now answers records from the published version and draws only pages, navigation, home page and views from the draft | review: autobuild/reports/previewmain.review.md
++- CONTRACT 2026-12-22 | file: `packages/server/test/contract/preview-rights.test.ts` | sha256: b225fd8bac35c0d65443dd317009f438ecb74cdb8c97953930c7042a59e5315f | clause: configuration.md §8.3 (new frozen test) | reason: reproduces the escalation through the API on both configuration storages; it fails on every case before the repair | review: autobuild/reports/previewmain.review.md
++- Preview repair for main (22 December 2026): the two record lines name the review `autobuild/reports/previewmain.review.md` and not `autobuild/merge-checks/preview-main.review.md` as the task said, because the check `frozen` takes only `autobuild/reports/<letters and digits>.review.md`; `frozen.mjs --reviewed` needs the review file under that name.
++- Preview repair for main (review): `packages/server/test/permissions/preview-draft-schema.test.ts` added, an ordinary test and not a frozen one: a draft that changes a published field's default, number pattern, formula, type, options, `required` or `hidden` tag, a type's rules, or removes the previewer's own role gives the same reads, and with `live` the same writes, as no header (the frozen test covers roles and draft-only types and fields).
++- Preview repair for main (review): case 6 of `packages/server/test/workflows/permissions.test.ts` has a control again that the preview is in effect: a page of the draft is given with `1` and `live` and not without the header.
+diff --git a/docs/HUMAN_TODO.md b/docs/HUMAN_TODO.md
+index 47f9739b5..a6fcc5cc1 100644
+--- a/docs/HUMAN_TODO.md
++++ b/docs/HUMAN_TODO.md
+@@ -792,6 +792,9 @@ runs no online steps.
+ 11.T09D-1 (from T09DS02, track T09D) **Check the oRPC OpenAPI packages.** Check `@orpc/openapi` and `@orpc/zod` (version, licence, the default route of a procedure without `.route()`) against the oRPC documentation. The build read the installed 1.17.3 packages (both MIT; `dist` of `@orpc/openapi`: `POST` and `/<group>/<name>` by default) but could not reach the documentation.
+    - Confirm: the documentation agrees, or the difference is written down.
+ 
++11.PREVIEW-1 (from the preview repair for main, 22 December 2026) **In a preview, new record types and fields show no records until you publish them.** The builder's preview still shows your new and changed pages, menus and colours at once. A record type or field that is only in the draft shows nothing yet, and a preview never shows or changes more than the person's current rights allow, whatever the draft says about roles. Nothing to do.
++   - Confirm: you know that you publish first to try out a new record type, field or role.
++
+ ## 12. Before the first paying customer
+ 
+ 12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index 05587f8b1..edda44f21 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -127,6 +127,7 @@ control is missing or unproven.
+ | Reference exchange rates (track T14R) | code running as the client role inserts plausible wrong rates for a day not stored yet, plants a row for a weekday the ECB did not publish (a holiday), which `fx_rates_on` then answers for that day, plants a rate low enough that the function then refuses the feed's real rates of the following days (see "What is accepted"), or sets the cursor `money.rates.fetch` to delay a fetch by an hour | `fx_rates_put` only inserts (`on conflict do nothing`, never an update or delete) and refuses the whole call for a malformed item, a weekend, future or more-than-120-days-back day, a currency not of three capital letters or `EUR`, a rate not above 0 and a rate more than 50 % off the latest earlier day at most 10 days before; the table `platform.fx_rates` has no grant to any app role, the two functions are `SECURITY DEFINER` with a fixed `search_path` and schema-qualified tables; the fetch job logs a feed rate that differs from a stored day (`fx.mismatch`) and leaves the row, and logs a day the function refuses (`fx.fetch_failed` with the day); a tenant's manual rate wins over the reference rate (T14E); `pnpm fx:load --replace <day>` (with `--allow-empty` for a holiday row) repairs a day as the migrator and `pnpm fx:load --history` inserts the days missed | `packages/db/test/platform/fx-rates.test.ts`, `packages/server/test/isolation/part-14.test.ts`, `packages/server/test/money/fx-path.test.ts` |
+ | Reference exchange rates (track T14R) | a hostile or hijacked answer to the rate adapter's download exhausts memory or leads the server elsewhere | 10 s for the whole download (the loader 120 s), at most 20 MB counted as read whatever `content-length` says, redirects only to the same scheme, host and port without user info and at most five, two regular expressions and no XML parser (no entity expansion), errors without user info, query or body | `packages/server/test/money/fx-adapter.test.ts`, `packages/server/test/money/fx-adapter-dodges.test.ts` |
+ | Draft to published configuration (part 4) | a user gains a grant only the draft holds (a wider rule or `config.publish` on their own role), or a preview changes data | every grant is read once from the published configuration into `ctx.grants`, before a preview can replace the access; `x-config-preview` `1` answers read-only, `live` writes only for a holder of `config.publish`; a non-publisher previews the published configuration with only the draft's pages, navigation items and theme (two stacks, `full` and `pages`) | `packages/server/test/permissions/published-grants.test.ts`, `packages/server/test/permissions/preview-escalation.test.ts`, `packages/server/test/permissions/preview-stack.test.ts`, `packages/server/test/permissions/builder-grants.test.ts`, `packages/permissions/test/read-only.test.ts`, `packages/server/test/procedures/role-apps-unchanged.test.ts` |
++| Records in a preview (repair of 22 December 2026) | a holder of `config.publish` widens their own role in the draft (or is assigned a role only the draft has), previews it and reads or, with `live`, writes records their published role may not; or a draft field, default, number pattern, formula or record rule copies or answers a hidden value | in every preview the schema, the policy, the attributes and the version are the published ones, as for a request without the header (`loadAccess`); of the draft only pages, navigation, home page and views are drawn, and `config.resolved` promises no more than the published rights; a preview as roles is within the user's published policy and those roles' published rules | `packages/server/test/contract/preview-rights.test.ts`, `packages/server/test/permissions/preview-draft-schema.test.ts`, `packages/server/test/permissions/preview-stack.test.ts`, `packages/server/test/permissions/preview-roles.test.ts`, `packages/config/test/loader/loader.test.ts` |
+ | Preview as a role (part 4) | `x-config-preview-roles` naming a wider role shows records, fields or actions beyond the previewer's own, or writes | honoured only in a preview, with the feature `builder.role_preview` and a builder grant; the policy is the intersection of the previewer's and the viewed roles', always read-only, also with `live` | `packages/server/test/permissions/preview-roles.test.ts`, `packages/permissions/test/preview-matrix.test.ts`, `packages/permissions/test/intersect.test.ts` |
+ | Theme upload (part 4) | `builder.themeUpload` stores script, a huge file, an icon of the wrong size, or a row of another tenant | feature `builder.theme` and grant `config.edit.pages`; base64 length before decoding, bytes after; PNG, JPEG or WebP by content, at most 512 kB; icons PNG of the exact size; written through the tenant's own handle | `packages/server/test/branding/theme.test.ts`, `packages/server/test/isolation/theme-public.test.ts` |
+ | Install manifest and branding before sign-in (part 4) | `GET /api/manifest.webmanifest`, `branding.get` or the colours route on A's host carry B's name, colours or icon, or a draft theme | `brandingOf` reads only the host's tenant and its published theme (`loadTheme`), over `platform.tenants.branding`, which it never writes; the manifest reads no cookie, `vary: host`; the app host gets the static values | `packages/server/test/isolation/theme-public.test.ts`, `packages/server/test/branding/theme.test.ts`, `e2e/pwa/pwa.spec.ts` |
+@@ -183,7 +184,7 @@ control is missing or unproven.
+ | OAuth refresh (track TOAU) | two refreshes at once spend a rotated refresh token twice and lose the connection; the schedule `connections.oauth.refresh` of one tenant reads, refreshes or sends the token of another | one refresh at a time per connection through the refresh lease (`claimRefreshLease`: an upsert that also requires the connection of the run's own tenant id), a caller without the lease waits for the holder's token, a writer stores only while it holds the lease; before the vendor call the holder makes sure its lease outlives the call's timeout and the store of the answer (`ensureRefreshLease`, renewed when short, no call when lost), so no second holder can spend the same refresh token and a rotated one is always stored; the refresh and its schedule require `connectors.core` as the sign-in does (`oauthFlowUsable`); the job reads and writes through `ctx.db` of its own tenant under forced row-level security | `packages/server/test/isolation/oauth.test.ts`, `packages/server/test/connectors/oauth-refresh.test.ts`, `packages/server/test/connectors/oauth-job.test.ts`, `packages/server/test/isolation/jobs.test.ts` |
+ | OAuth client credentials (track TOAU) | a client-credentials connector uses the platform's OAuth app, so a connector that chooses the vendor account by a tenant-typed setting (for example TINT2's ServiceTitan) could reach another customer's account | such a connector is not built on platform client credentials without its own review; per-connection client credentials are TINT2's to add | `docs/DECISIONS.md` |
+ | Workspace alias (track T19W) | another tenant, `app.<domain>` or an unknown name served on the workspace host; a tenant without `staff` reached there; a preview name moving it; a cookie of the tenant's own host, of `app.<domain>` or of another tenant used there; the client deployment resolving `WORKSPACE_HOST` | the option `workspace` of `createApp` (tenancy §4.4, §6.1, §7): every other hostname `404`; `host` resolved only as `tenantHost`, no preview name, `404` when it is itself a tenant's address; `/api/health` the only open route; `staffGate` (active tenant holding `staff`); sessions accepted only when `auth.session.host` equals `host`; the client deployment never sets the option. Residual risks: (a) a session issued on the workspace host is accepted on the tenant's own host by the frozen §6.2 rule (the cookie is host-only, so only a stolen cookie can be carried there); (b) the connector egress guard refuses only hosts that resolve to a tenant, so in the client deployment `WORKSPACE_HOST` is not refused as a connector target (later: give the guard the alias); (c) in production the workspace host is same-site with `app.` and `admin.` of the platform's domain, and the session cookies are not `__Host-` cookies; (d) the DNS of `WORKSPACE_HOST` is the owner's; (e) what the reviews of T19WS01 to T19WS04 accepted (the shared tenant-state reader proven by reading, the K1 fault `workspace-host` reading through the shared instance) | `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`, `packages/server/test/isolation/workspace.test.ts` |
+-| Offline consent (track T21B) | a member without `customize`, a support session or a preview (whose schema and configuration are the draft's) turns offline use on, widens its roles or window, or stores a working set naming another tenant's type, a field hidden from some reader of the type, or text the database cannot store; turning offline use off leaves a device of the tenant active, or revokes devices of another tenant; an enrolment racing the switch-off leaves an active device | `offline.settingsSet`, `offline.workingSetSet` and `offline.workingSetRemove` need `customize` and the feature `offline.use`, answer `FORBIDDEN` in a support session or a preview before any input is read, and check roles and types against the published configuration only (`unknown_role`, `unknown_type`; a filter as every reader of the type sees it, `unknown_field`; NUL or half a surrogate pair `invalid_shape`); `allowed` false revokes every active row of `tenant.offline_devices` of this tenant only (`revoked_reason` `settings`, `revoked_by` null) in the same `commitChange` as the audit row, after the settings row is locked `for update`, while `offline.enroll` reads it `for share` and checks eligibility again inside its transaction; `erp_client` may not delete the three tables, `erp_admin` only reads them (migration `2100`) (isolation cases T21B 1, 5, 7 and 8 in `offline.test.ts`) | `packages/server/test/offline/settings.test.ts`, `packages/server/test/isolation/offline.test.ts`, `packages/server/test/offline/harden.test.ts`, `packages/db/test/offline-tables.test.ts` |
++| Offline consent (track T21B) | a member without `customize`, a support session or a preview (whose configuration is the draft's) turns offline use on, widens its roles or window, or stores a working set naming another tenant's type, a field hidden from some reader of the type, or text the database cannot store; turning offline use off leaves a device of the tenant active, or revokes devices of another tenant; an enrolment racing the switch-off leaves an active device | `offline.settingsSet`, `offline.workingSetSet` and `offline.workingSetRemove` need `customize` and the feature `offline.use`, answer `FORBIDDEN` in a support session or a preview before any input is read, and check roles and types against the published configuration only (`unknown_role`, `unknown_type`; a filter as every reader of the type sees it, `unknown_field`; NUL or half a surrogate pair `invalid_shape`); `allowed` false revokes every active row of `tenant.offline_devices` of this tenant only (`revoked_reason` `settings`, `revoked_by` null) in the same `commitChange` as the audit row, after the settings row is locked `for update`, while `offline.enroll` reads it `for share` and checks eligibility again inside its transaction; `erp_client` may not delete the three tables, `erp_admin` only reads them (migration `2100`) (isolation cases T21B 1, 5, 7 and 8 in `offline.test.ts`) | `packages/server/test/offline/settings.test.ts`, `packages/server/test/isolation/offline.test.ts`, `packages/server/test/offline/harden.test.ts`, `packages/db/test/offline-tables.test.ts` |
+ | Offline device list (track T21B) | a member revokes or lists another member's device, or a member of A revokes or lists a device of B (through `offline.deviceRevoke`, `offline.devices`, `offline.devicesAll`); an answer or error names another user's device or another tenant's type; a user enrols devices without bound, or revoked rows push an active device out of the list; a lost device cannot be revoked while the workspace is shut or read-only | `offline.deviceRevoke` revokes the caller's own row of `offline_devices` (`user`) or, with `manageMembers` from the published grants, any row of the tenant (`admin`); anything else, a malformed id or B's id is `NOT_FOUND` with no data and nothing written; `offline.devices` reads `user_id` of the session, `offline.devicesAll` needs `manageMembers`; both read through the request's tenant database, active devices first, then newest, at most 500; at most ten active devices per user, counted under a lock per tenant and user; `offline.deviceRevoke` is lock-exempt, `offline.settingsSet` is not (isolation cases T21B 2, T21B 3 and T21B grants in `offline.test.ts`) | `packages/server/test/offline/devices.test.ts`, `packages/server/test/isolation/offline.test.ts`, `packages/server/test/offline/harden.test.ts` |
+ | Offline eligibility (track T21B) | a support session, a preview or a member outside the allowed roles enrols a device, or a request claims eligibility through its input; `offline.policy` names a working set of a type the caller may not read, or a field hidden from the caller | `offlineEligibility` reads only `ctx.session.supportStaffId`, `previewAsked(ctx.headers)`, the tenant's settings and `ctx.config.heldRoleIds`, never the input (`support`, `preview`, `not_allowed`, `role`), and `offline.enroll` checks it again inside its transaction; `offline.policy` lists a working set only when the caller may read its type and its stored filter still checks against the type as the caller sees it (isolation cases T21B 4 and 6 in `offline.test.ts`) | `packages/server/test/offline/devices.test.ts`, `packages/server/test/isolation/offline.test.ts`, `packages/server/test/offline/harden.test.ts` |
+ | CRM quotes and interactions: role rules and hidden money (track T10D) | a role reaches a quote, a quote line or an interaction it has no rule for, or sees a quote's total, a line's unit price or amount (a read, a list, a total, a search, an export, a printed quote) | each role's rules on `quote`, `quote_line` and `interaction` copy those on `deal` (the sales role keeps its owner condition); `viewer` hides `quote.total`, `quote_line.unit_price` and `quote_line.amount`, so the store, search, CSV, the AI tools and the print build leave them out; a role with no rule on the types (`limited`) gets 403, an empty search and no print template | `packages/server/test/crm-template.test.ts`, `packages/server/test/print/crm-quote.test.ts`, `packages/server/test/crm-template-reach.test.ts`, `packages/server-admin/test/crm-upgrade.test.ts` |
+diff --git a/docs/contracts/configuration.md b/docs/contracts/configuration.md
+index b14ddba07..7e9691393 100644
+--- a/docs/contracts/configuration.md
++++ b/docs/contracts/configuration.md
+@@ -251,7 +251,7 @@ The functions; `db` is a `TenantDb`, `actor` an `Actor` of `@erp/db`. Template d
+ 
+ - **8.1** A preview is the app drawn from the draft instead of the published version, for its editor only (R15). The draft leaves the store only through `getDraft`. Whatever a request that is not a preview is answered from never contains anything of a draft, whoever asks and whether or not a draft is open.
+ - **8.2** A request is a preview only when all three hold: it carries the header `x-config-preview` with the value `1` or `live`; the tenant has the feature `builder`; and the roles the user holds give at least one of the five `config.*` grants (`config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, `config.publish`) in the **published** configuration. Otherwise the header is ignored without an error and the published version answers; any other value of the header is ignored the same way. Whether a request is a preview, and which of §8.3 answers it, is decided from the published grants only, never from a draft.
+-- **8.3** A preview is answered from one of two stacks. A user who holds `config.publish` (§8.2) previews the whole draft, `full`: `{ layers: <documents of DraftView.pins>, doc: DraftView.doc }`; the configuration (§5), the schema (`toSchemaView`) and the access policy all come from it, so a field or a rule that exists only in the draft works in the preview. Anyone else previews `pages`: `{ layers: <documents of the published pins>, doc: previewDoc(<published document>, DraftView.doc) }`, where `previewDoc` (`@erp/config`, pure) takes, for every id whose entry in either document has the kind `page`, `nav_item` or `theme`, the draft's entry when it has one of those kinds and otherwise none, and for every other id the published entry or none, in ascending order of id. So roles, record types and fields are the published ones and nothing unpublished widens access: a page or navigation item limited to roles that exist only in the draft is not shown, a block or action naming a record type or field that exists only in the draft is drawn as one the user cannot read, and a record call for such a type answers `NOT_FOUND`. Every preview is read-only: its access policy is `readOnlyPolicy` (permissions.md §2.9) of the user's policy on its stack, so every record write is refused (`FORBIDDEN`), unless the header is `live` and the user holds `config.publish`; then the policy is the user's policy on the `full` stack and writes work as they would after publishing. With no open draft a preview is the published version. A preview as roles: the header `x-config-preview-roles` holds 1 to 50 role ids (lower-case UUIDs) separated by commas, with optional space around each. It counts only for a request that is a preview (§8.2) of a tenant with the feature `builder.role_preview`; ids that name no live role of the preview stack are ignored, and with none left, with more than 50 ids or with a malformed value the header is ignored without an error. Otherwise the configuration (§5) is `resolveConfig(<preview stack>, <those role ids>, user)`, the schema is that of the preview stack, and the access policy is `readOnlyPolicy(intersectPolicies(<the user's own policy on the preview stack>, <the policy of those roles on the preview stack>))` (permissions.md §2.9, §2.10), whatever the header `x-config-preview` says: such a preview never reads more than the user's own policy allows and refuses every record write. The user keeps their own id, so own records (`OWN_RECORDS`) are the user's, and the grants of the request stay the user's published ones (§8.2).
++- **8.3** A preview is drawn from one of two stacks, and its records are answered from the published version. A user who holds `config.publish` (§8.2) previews the whole draft, `full`: `{ layers: <documents of DraftView.pins>, doc: DraftView.doc }`. Anyone else previews `pages`: `{ layers: <documents of the published pins>, doc: previewDoc(<published document>, DraftView.doc) }`, where `previewDoc` (`@erp/config`, pure) takes, for every id whose entry in either document has the kind `page`, `nav_item` or `theme`, the draft's entry when it has one of those kinds and otherwise none, and for every other id the published entry or none, in ascending order of id; so in `pages` a page or navigation item limited to roles that exist only in the draft is not shown. The data side of every preview is the published one, exactly as for the same request without the header: the schema (`toSchemaView`), the roles and their rules, the user's attributes and the version. So a role that exists only in the draft, or a change of a role in the draft, grants nothing, also when it is assigned to the user, and the draft's record types, fields, defaults, number patterns, formulas and record rules have no effect on records: a record type that exists only in the draft has no records (a record call for it answers `NOT_FOUND`), a field that exists only in the draft is unknown (`unknown_field`), and a block or action naming either is drawn as one the user cannot read. Every preview is read-only: its access policy is `readOnlyPolicy` (permissions.md §2.9) of the user's published policy, so every record write is refused (`FORBIDDEN`), unless the header is `live` and the user holds `config.publish`; then the policy is the user's published policy and writes work as without the header. The configuration of a preview (§5) is `resolveConfig(<preview stack>, <the assigned role ids>, user)` with its data side replaced: `recordTypes` (§5.8), `roles` and `grants` (§5.9) are those of the published stack and the user's published policy, before `readOnlyPolicy`, and `views` (§5.11) are the views of the preview stack kept by these `recordTypes`; so it promises no type, field, action or grant the user's published roles do not give, and names no view the record store would refuse. `pages`, `navigation`, `homePageId` and `heldRoleIds` come from the preview stack. With no open draft a preview is the published version. A preview as roles: the header `x-config-preview-roles` holds 1 to 50 role ids (lower-case UUIDs) separated by commas, with optional space around each. It counts only for a request that is a preview (§8.2) of a tenant with the feature `builder.role_preview`; ids that name no live role of the preview stack are ignored, and with none left, with more than 50 ids or with a malformed value the header is ignored without an error. Otherwise the pages, navigation, home page and `heldRoleIds` are those of `resolveConfig(<preview stack>, <those role ids>, user)`, and the access policy is `readOnlyPolicy(intersectPolicies(<the user's own published policy>, <the policy of those roles as published>))` (permissions.md §2.9, §2.10), whatever the header `x-config-preview` says: such a preview never reads more than the user's own published policy allows and refuses every record write. Of those roles only the ones that are live in the published version have a policy and grants: a role that exists only in the draft allows nothing, so a preview as such roles alone shows its pages and no record, and beside a published role it adds nothing; and a role whose rules the draft changes counts with its published rules. `recordTypes` and `views` are given by that intersection, before `readOnlyPolicy`, and a grant is `true` only when the user's own published grants and those of these roles as published both have it. The user keeps their own id, so own records (`OWN_RECORDS`) are the user's, and the grants of the request stay the user's published ones (§8.2).
+ 
+ ## 9. Templates (staff only, `packages/server-admin/src/config/template-store.ts`)
+ 
+@@ -351,5 +351,5 @@ Appended by S036 (integration of S029 to S035). No clause above changed; these a
+ - §7.16: two concurrent provisions of one tenant: the second fails on the primary key of the state row and is refused as `ConfigConflictError` `stale_base`.
+ - §7.10, §10.7: the template-layer cache is kept per package. `@erp/config/server` and `packages/server-admin/src/config/upgrade.ts` each keep their own process-lifetime cache of published template versions, both read through `platformApi().template_version`.
+ - §10.7: tenants are upgraded one after another. A tenant id that is no UUID gives that tenant an `ERROR` outcome. An open draft whose base is not the published version read just before gives `CONFLICT` `stale_base`.
+-- §5, §8.3: `@erp/config/server` also exports a loader that the contract does not name. `loadConfigInput(tenantId, { preview })` returns the stack with `version`, `pins` and `draft`. `loadAccess({ tenantId, user, features, preview?, roles? })` returns `{ config, schema, policy }`. The caller of `loadAccess` checks the three conditions of §8.2 before it passes `preview`, which is `{ stack: 'full' | 'pages'; readOnly: boolean }` (§8.3): the stack that answers, and whether the policy returned is `readOnlyPolicy` of the user's policy on it. Without `preview` the published version answers.
++- §5, §8.3: `@erp/config/server` also exports a loader that the contract does not name. `loadConfigInput(tenantId, { preview })` returns the stack with `version`, `pins` and `draft`. `loadAccess({ tenantId, user, features, preview?, roles? })` returns `{ config, schema, policy }`. The caller of `loadAccess` checks the three conditions of §8.2 before it passes `preview`, which is `{ stack: 'full' | 'pages'; readOnly: boolean }` (§8.3): the stack that is drawn, and whether the policy returned is `readOnlyPolicy` of the user's published policy; `schema` and `policy` always come from the published version. Without `preview` the published version answers.
+ - Part 4 (track T04) edits clauses in place under the owner's standing consent (D11, `docs/DECISIONS.md`); every changed file has its record line there.
+diff --git a/packages/builder/src/preview/Preview.tsx b/packages/builder/src/preview/Preview.tsx
+index 9d3f1e8bf..8ed3b515e 100644
+--- a/packages/builder/src/preview/Preview.tsx
++++ b/packages/builder/src/preview/Preview.tsx
+@@ -1,6 +1,7 @@
+ // The preview: the app drawn from the draft. The runtime gets the configuration and the data
+-// through an API client whose requests carry `x-config-preview: 1`, so the server answers from
+-// the open draft for this user only; everyone else keeps seeing the published version. The
++// through an API client whose requests carry `x-config-preview: 1`, so the server gives this user
++// the pages, navigation and views of the open draft, over records read with the published record
++// types, fields and roles; everyone else keeps seeing the published version. The
+ // preview is read-only (the server refuses every record write) unless a holder of
+ // `config.publish` switches on "Live actions", which sends `x-config-preview: live` instead; the
+ // switch is off each time the preview opens (configuration.md §8.3). With the feature
+diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
+index 6dab9f7e8..f4f7701c4 100644
+--- a/packages/config/src/resolve.ts
++++ b/packages/config/src/resolve.ts
+@@ -8,7 +8,9 @@
+ // number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
+ import {
+   buildAccessPolicy,
++  GRANT_KEYS,
+   grantsOf,
++  intersectPolicies,
+   type PolicyUser,
+   type RoleDef,
+   RULE_ACTIONS,
+@@ -16,6 +18,7 @@ import {
+   usesRoleVars,
+ } from '@erp/permissions';
+ import {
++  type AccessPolicy,
+   type AccessRule,
+   effectivePolicy,
+   type FormulaPlace,
+@@ -26,6 +29,7 @@ import {
+ import type {
+   BlockNode,
+   ConfigInput,
++  EffectiveConfig,
+   FieldBody,
+   LiveObject,
+   ResolvedAccess,
+@@ -310,11 +314,76 @@ function resolveViews(
+   return kept;
+ }
+ 
++/**
++ * §5.8: the record types of `effective` as `built` gives them; `roles` are the roles `built` was
++ * made of. The policy is made effective (permissions.md §3.10) when the stack has formulas: a
++ * computed field over a hidden input is hidden, every computed field read-only, and a number
++ * pattern over a hidden field hides its number field. Without formulas it is the same.
++ */
++function resolveTypes(
++  effective: EffectiveConfig,
++  built: AccessPolicy,
++  roles: readonly RoleDef[],
++): ResolvedRecordType[] {
++  const { objects } = effective;
++  const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
++  const policy = schema === undefined ? built : effectivePolicy(built, schema);
++  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
++  const fields = ofKind(objects, 'field');
++  const recordTypes: ResolvedRecordType[] = [];
++  for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
++    const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
++    if (typePolicy === undefined) continue;
++    if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
++    const readsHidden: ReadsHidden | undefined =
++      hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
++    recordTypes.push(
++      resolveType(type, typePolicy, fields, personalActions(roles, type.id), readsHidden),
++    );
++  }
++  return recordTypes;
++}
++
++/** The published side of a preview (§8.3): what the user may do, whatever the draft says. */
++export interface LiveSide {
++  /** The published stack. */
++  effective: EffectiveConfig;
++  /** The published roles the user holds. */
++  held: readonly RoleDef[];
++  /** A preview as roles: those of them that are published; absent for the user's own preview. */
++  viewed?: readonly RoleDef[] | undefined;
++}
++
+ /** configuration.md §5: what one user sees. */
+ export function resolveConfig(
+   input: ConfigInput,
+   roles: readonly string[],
+   user: PolicyUser,
++): ResolvedConfig {
++  return resolve(input, roles, user);
++}
++
++/**
++ * configuration.md §8.3: `resolveConfig` of the stack a preview draws, with the record types, the
++ * roles and the grants of the published stack, within the user's own published rights (and, in a
++ * preview as roles, within those of these roles as published). So the browser is told of no type,
++ * field or action the record store of the preview refuses for want of a published right, and a
++ * view that names such a type or field is not given (§5.11).
++ */
++export function resolvePreview(
++  input: ConfigInput,
++  roles: readonly string[],
++  user: PolicyUser,
++  live: LiveSide,
++): ResolvedConfig {
++  return resolve(input, roles, user, live);
++}
++
++function resolve(
++  input: ConfigInput,
++  roles: readonly string[],
++  user: PolicyUser,
++  live?: LiveSide,
+ ): ResolvedConfig {
+   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
+   const effective = effectiveConfig(input);
+@@ -324,16 +393,18 @@ export function resolveConfig(
+   const heldRoles = user.id === null ? [] : rolesOf({ objects }, roles);
+   const heldRoleIds = heldRoles.map((r) => r.id);
+   const held = new Set(heldRoleIds);
++  // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
++  const data: LiveSide = live ?? { effective, held: heldRoles };
+   // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
+   // user's attributes; a rule that uses them is opaque (§5.8).
+-  // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
+-  // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
+-  // field hides its number field. Without formulas it is the same.
+-  const built = buildAccessPolicy(heldRoles, { id: user.id });
+-  const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
+-  const policy = schema === undefined ? built : effectivePolicy(built, schema);
+-  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
+-  const grants = grantsOf(heldRoles);
++  let policy = buildAccessPolicy(data.held, { id: user.id });
++  let grants = grantsOf(data.held);
++  if (data.viewed !== undefined) {
++    policy = intersectPolicies(policy, buildAccessPolicy(data.viewed, { id: user.id }));
++    const theirs = grantsOf(data.viewed);
++    grants = { ...grants };
++    for (const key of GRANT_KEYS) grants[key] = grants[key] && theirs[key];
++  }
+ 
+   // §5.4, §5.6
+   const features = new Set(input.features);
+@@ -358,18 +429,7 @@ export function resolveConfig(
+   const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
+ 
+   // §5.8
+-  const fields = ofKind(objects, 'field');
+-  const recordTypes: ResolvedRecordType[] = [];
+-  for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
+-    const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
+-    if (typePolicy === undefined) continue;
+-    if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
+-    const readsHidden: ReadsHidden | undefined =
+-      hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
+-    recordTypes.push(
+-      resolveType(type, typePolicy, fields, personalActions(heldRoles, type.id), readsHidden),
+-    );
+-  }
++  const recordTypes = resolveTypes(data.effective, policy, [...data.held, ...(data.viewed ?? [])]);
+ 
+   // §5.9
+   const resolvedPages: ResolvedPage[] = pages.map(({ page: p, root }) => ({
+@@ -380,7 +440,7 @@ export function resolveConfig(
+     vars: p.body.vars,
+     root,
+   }));
+-  const resolvedRoles: ResolvedRole[] = ofKind(objects, 'role')
++  const resolvedRoles: ResolvedRole[] = ofKind(data.effective.objects, 'role')
+     .sort(byKeyThenId)
+     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
+ 
+diff --git a/packages/config/src/server/loader.ts b/packages/config/src/server/loader.ts
+index f24b627e7..5d4b988ad 100644
+--- a/packages/config/src/server/loader.ts
++++ b/packages/config/src/server/loader.ts
+@@ -37,15 +37,17 @@ import {
+   type ThemeBody,
+   toSchemaView,
+ } from '../index.ts';
++import { type LiveSide, resolvePreview } from '../resolve.ts';
+ import { getDraft, getPublished } from './store.ts';
+ import { layersOf } from './tenant-store.ts';
+ 
+ export { rolesOf, toSchemaView };
+ 
+ /**
+- * How a preview is answered (configuration.md §8.3): `full`, the whole open draft (a holder of
+- * `config.publish`); `pages`, the published version with the draft's pages, navigation items and
+- * theme laid over its document (`previewDoc`). `readOnly`: the access policy refuses every write.
++ * How a preview is drawn (configuration.md §8.3): `full`, from the whole open draft (a holder of
++ * `config.publish`); `pages`, from the published version with the draft's pages, navigation items
++ * and theme laid over its document (`previewDoc`). Records are answered from the published
++ * version either way (`loadAccess`). `readOnly`: the access policy refuses every write.
+  * `asRoles`: a preview as these roles (§8.3): the ids of live roles of the preview stack count,
+  * others are ignored; with none of them left it is the preview of the user's own roles.
+  */
+@@ -286,49 +288,61 @@ export function loaderStats(): { resolved: number; hits: number } {
+ }
+ 
+ /**
+- * The configuration, the schema and the access policy of one user of one tenant. With a
+- * read-only preview the policy is `readOnlyPolicy` of the user's policy on the preview stack.
+- * With a preview as roles (`preview.asRoles`, at least one of them a live role of the preview
+- * stack) the configuration is resolved as those roles and the policy is `readOnlyPolicy` of the
+- * intersection of the user's own policy and the policy of those roles, both on the preview
+- * stack, whatever `readOnly` says: it never allows more than the user's own policy, and nothing
+- * is written. The user keeps their own id, so "own records" are the user's.
++ * The configuration, the schema and the access policy of one user of one tenant. The data side
++ * (`schema`, `policy`, `attributes`) always comes from the **published** version and the roles the
++ * user holds in it, in a preview too (configuration.md §8.3): a preview takes from the draft only
++ * what is drawn (`config`: pages, navigation, home page, views), so no role, record type or field
++ * of a draft reads or writes a record. With a read-only preview the policy is `readOnlyPolicy` of
++ * the user's policy. With a preview as roles (`preview.asRoles`, at least one of them a live role
++ * of the preview stack) the configuration is drawn as those roles and the policy is
++ * `readOnlyPolicy` of the intersection of the user's own policy and the policy of those roles as
++ * published, whatever `readOnly` says: it never allows more than the user's own policy, a role
++ * only the draft has allows nothing, and nothing is written. The user keeps their own id, so
++ * "own records" are the user's.
+  */
+ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
+-  const { tenantId, features } = input;
++  const { tenantId, features, preview } = input;
+   // Only the id: attribute members a caller put on `input.user` are dropped here, so the policy's
+   // attributes come from the tenant's own database and nowhere else (design part 12, 5.4).
+   const user: PolicyUser = { id: input.user.id };
+   const db = getTenantDb(tenantId);
+-  const loaded = await loadConfigInput(tenantId, { preview: input.preview });
++  const live = await loadPublished(db);
+   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
+   const attributes =
+-    user.id === null ? null : await holderAttributes(loaded, db, user.id, input.attributes);
++    user.id === null ? null : await holderAttributes(live, db, user.id, input.attributes);
+   // The user the policies are built for; `resolveConfig` gets `user`, never the attributes.
+   const member: PolicyUser = attributes === null ? user : { ...attributes, id: user.id };
+-  const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
+-  const effective = effectiveOf(loaded);
++  const effective = effectiveOf(live);
+   const held = user.id === null ? [] : rolesOf(effective, roleIds);
++  const schema = toSchemaView(effective);
+   const policy = buildAccessPolicy(held, member);
++  if (preview === undefined) {
++    return { config: resolvedFor(input, live, held, user), schema, policy, attributes };
++  }
++
++  // What is drawn. A preview neither reads nor writes the cache of resolved configurations.
++  const drawn = await loadConfigInput(tenantId, { preview });
++  const drawnInput: ConfigInput = { layers: drawn.layers, doc: drawn.doc, features };
+   const viewed =
+-    input.preview?.asRoles && user.id !== null ? rolesOf(effective, input.preview.asRoles) : [];
++    preview.asRoles && user.id !== null
++      ? rolesOf(effectiveOf(drawn), preview.asRoles).map((r) => r.id)
++      : [];
++  resolvedRuns += 1;
++  const side: LiveSide = { effective, held };
+   if (viewed.length > 0) {
+-    resolvedRuns += 1;
++    // Their rules as published: a role only the draft has is not among them and allows nothing.
++    const theirs = rolesOf(effective, viewed);
+     return {
+-      config: resolveConfig(
+-        configInput,
+-        viewed.map((r) => r.id),
+-        user,
+-      ),
+-      schema: toSchemaView(effective),
+-      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(viewed, member))),
++      config: resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs }),
++      schema,
++      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(theirs, member))),
+       attributes,
+     };
+   }
+   return {
+-    config: resolvedFor(input, loaded, configInput, roleIds, held, user),
+-    schema: toSchemaView(effective),
+-    policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
++    config: resolvePreview(drawnInput, roleIds, user, side),
++    schema,
++    policy: preview.readOnly ? readOnlyPolicy(policy) : policy,
+     attributes,
+   };
+ }
+@@ -340,7 +354,7 @@ const roleVarFlags = new WeakMap<ConfigStack, boolean>();
+  * Whether some live role of the stack allows an action with a condition that names a role
+  * variable (design part 12, 2.7, 2.8), read from the raw rules as stored (`usesRoleVars`). For a
+  * published version it is computed once per tenant and version (the stack object `loadConfigInput`
+- * keeps); a preview computes it on its own stack. Without it no attribute is read.
++ * keeps). Without it no attribute is read.
+  */
+ export function roleVarsUsed(stack: ConfigStack): boolean {
+   const known = roleVarFlags.get(stack);
+@@ -382,21 +396,15 @@ export async function holderAttributes(
+ }
+ 
+ /**
+- * The resolved configuration for the held roles: from the cache, or computed and kept. A preview
+- * never reads or writes the cache, whatever its members.
++ * The published configuration resolved for the held roles: from the cache, or computed and kept.
++ * Never called for a preview.
+  */
+ function resolvedFor(
+   input: LoadAccessInput,
+   loaded: LoadedConfig,
+-  configInput: ConfigInput,
+-  roleIds: readonly string[],
+   held: readonly { id: string }[],
+   user: PolicyUser,
+ ): ResolvedConfig {
+-  if (input.preview !== undefined || loaded.draft) {
+-    resolvedRuns += 1;
+-    return resolveConfig(configInput, roleIds, user);
+-  }
+   const key = resolvedKey(
+     input.tenantId,
+     loaded.version,
+@@ -411,7 +419,9 @@ function resolvedFor(
+     return hit;
+   }
+   resolvedRuns += 1;
+-  return keepResolved(key, resolveConfig(configInput, roleIds, user));
++  const { layers, doc } = loaded;
++  const ids = held.map((r) => r.id);
++  return keepResolved(key, resolveConfig({ layers, doc, features: input.features }, ids, user));
+ }
+ 
+ /**
+diff --git a/packages/config/test/loader/loader.test.ts b/packages/config/test/loader/loader.test.ts
+index bb5e9aafe..12bd6eb47 100644
+--- a/packages/config/test/loader/loader.test.ts
++++ b/packages/config/test/loader/loader.test.ts
+@@ -1,7 +1,7 @@
+ // The configuration loader (step S034): a published configuration is usable through the record
+ // store at once, a new record type needs no database change, role changes show after the 30 s of
+-// the role cache and not before, and a draft is read only by a preview: the whole draft in a
+-// `full` one, only its pages in a `pages` one, and a read-only preview refuses every write.
++// the role cache and not before, and a draft is read only by a preview, which draws its pages: the
++// schema and the policy stay the published ones, and a read-only preview refuses every write.
+ import { getTenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+@@ -369,8 +369,13 @@ describe('what is loaded and kept', () => {
+     const roles = createRoleCache();
+     const base = { tenantId: tenant.tenantId, user: { id: user }, features: FEATURES, roles };
+     expect(has(await loadAccess(base))).toBe(false);
+-    expect(has(await loadAccess({ ...base, preview: FULL }))).toBe(true);
+-    expect((await loadConfigInput(tenant.tenantId, { preview: FULL })).draft).toBe(true);
++    // The preview's stack is the draft; its schema and its record types stay the published ones.
++    const previewed = await loadAccess({ ...base, preview: FULL });
++    expect(has(previewed)).toBe(false);
++    expect(JSON.stringify(previewed.config.recordTypes)).not.toContain(fieldId);
++    const stack = await loadConfigInput(tenant.tenantId, { preview: FULL });
++    expect(stack.draft).toBe(true);
++    expect(JSON.stringify(stack.doc)).toContain(fieldId);
+     expect((await loadConfigInput(tenant.tenantId)).draft).toBe(false);
+     // the stored published input did not take the draft
+     expect(has(await loadAccess(base))).toBe(false);
+@@ -434,9 +439,11 @@ describe('what is loaded and kept', () => {
+       }
+     }
+     expect(own.policy.types[DEAL]?.create.allow).toBe(true);
++    expect(readOnly.config.pages.some((p) => p.id === pageId)).toBe(true);
++    expect(readOnly.schema).toEqual(own.schema);
+     expect(
+       readOnly.schema.types.find((t) => t.id === DEAL)?.fields.some((x) => x.id === fieldId),
+-    ).toBe(true);
++    ).toBe(false);
+   });
+ 
+   it('a tenant without a configuration is refused', async () => {
+diff --git a/packages/server/src/context.ts b/packages/server/src/context.ts
+index 30ba5e1c6..434babc1f 100644
+--- a/packages/server/src/context.ts
++++ b/packages/server/src/context.ts
+@@ -51,9 +51,10 @@ const ROLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+  * header, the tenant's features and the user's grants in the **published** configuration.
+  * Null (the header ignored, no error) unless the header is `1` or `live`, the tenant has the
+  * feature `builder` and the user holds one of the five `config.*` grants. A holder of
+- * `config.publish` previews the whole draft, anyone else the published configuration with the
++ * `config.publish` sees the whole draft drawn, anyone else the published configuration with the
+  * draft's pages, navigation items and theme; every preview is read-only unless the header is
+- * `live` and the user holds `config.publish`.
++ * `live` and the user holds `config.publish`. Records are read and written with the published
++ * roles, record types and fields in every preview (`loadAccess`).
+  */
+ export function previewOptions(
+   header: string | null,
+@@ -241,7 +242,8 @@ export async function accessFor(
+     const asRoles = previewRoles(input.previewRolesHeader ?? null, preview, features);
+     if (preview)
+       access = await loadAccess({ ...base, preview: asRoles ? { ...preview, asRoles } : preview });
+-    configVersion = (await loadConfigInput(tenantId, preview ? { preview } : {})).version;
++    // The published version: a preview's schema and policy come from it too (§8.3).
++    configVersion = (await loadConfigInput(tenantId)).version;
+   } catch (error) {
+     if (!isNotProvisioned(error)) throw error;
+     access = emptyAccess(base.user, features);
+@@ -260,8 +262,8 @@ export async function accessFor(
+     ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
+     // Totals shared between callers with an equal key (tenant, type, version, query, compiled
+     // read rule with its parameters, hidden fields): only for a request of a tenant with the
+-    // feature that is not a preview, whose draft stack and read-only policy differ from the
+-    // published ones. `head` reads the process memory of the feed's heads only, never the database.
++    // feature that is not a preview, whose read-only or intersected policy may differ from the
++    // published one. `head` reads the process memory of the feed's heads only, never the database.
+     ...(input.sharedTotals === true && !isPreview && features.includes(TOTALS_MEMORY_FEATURE)
+       ? {
+           totals: {
+@@ -287,11 +289,11 @@ export async function accessFor(
+  * The context with its access parts. Without a tenant, a member and a database (an `app` or
+  * `public` procedure) it is returned unchanged. `grants` are always the user's own grants of the
+  * access loaded without preview: the published configuration (all `false` for a tenant without
+- * one), whatever the preview header asks. Whether the request is a preview, and which stack and
+- * policy answer it, is decided from those grants only (`previewOptions`); the record store of
+- * the request is built from the policy `loadAccess` returned for that stack, so a read-only
+- * preview refuses every record write. A preview as roles (`previewRoles`) is answered with the
+- * configuration of those roles and a read-only policy that never allows more than the user's own.
++ * one), whatever the preview header asks. Whether the request is a preview, and which stack is
++ * drawn, is decided from those grants only (`previewOptions`); the record store of the request
++ * works with the published schema and the user's published policy, never the draft's, and a
++ * read-only preview refuses every record write. A preview as roles (`previewRoles`) is drawn as
++ * those roles, with a read-only policy that never allows more than the user's own.
+  */
+ export async function withAccess(
+   ctx: RequestContext,
+diff --git a/packages/server/src/device/mode.ts b/packages/server/src/device/mode.ts
+index 45e1e0fc7..5fe3ca6c0 100644
+--- a/packages/server/src/device/mode.ts
++++ b/packages/server/src/device/mode.ts
+@@ -22,8 +22,8 @@ export async function readDeviceSetting(ctx: Pick<TenantContext, 'db'>): Promise
+ /**
+  * True when the request asks for a preview: the preview header with either of its values
+  * (`PREVIEW_VALUES`: `1`, read-only, and `live`, configuration.md §8.3), whether the request path
+- * honoured it or not, also when it names roles to preview as. A preview's schema and configuration
+- * may be the draft's, so what keeps data on a device or sets the tenant's offline use refuses it.
++ * honoured it or not, also when it names roles to preview as. A preview's configuration may be the
++ * draft's, so what keeps data on a device or sets the tenant's offline use refuses it.
+  */
+ export function previewAsked(headers: Pick<Headers, 'get'>): boolean {
+   return PREVIEW_ASKED.has(headers.get(PREVIEW_HEADER) ?? '');
+diff --git a/packages/server/src/print/outputs.ts b/packages/server/src/print/outputs.ts
+index 8c6a05720..102d28907 100644
+--- a/packages/server/src/print/outputs.ts
++++ b/packages/server/src/print/outputs.ts
+@@ -400,9 +400,9 @@ const downloadRefusal = (
+  * Whether the server answers the request of `ctx` as a builder's preview (configuration.md §8.2,
+  * decided as `withAccess` decides it, on the published grants). The access of such a request is
+  * not the person's own published one: a preview as roles resolves the configuration of the roles
+- * it names (`config.heldRoleIds` are theirs), and a preview of the whole draft its base version
+- * and policy. A made file is a copy of the published configuration, so it is neither asked for
+- * (`print.render`) nor given or attached (the copy rule) under such a request.
++ * it names (`config.heldRoleIds` are theirs), and the pages of a preview are the draft's. A made
++ * file is a copy of the published configuration, so it is neither asked for (`print.render`) nor
++ * given or attached (the copy rule) under such a request.
+  */
+ export function isPreviewRequest(ctx: TenantContext): boolean {
+   return previewOptions(ctx.headers.get(PREVIEW_HEADER), ctx.features, ctx.grants) !== null;
+diff --git a/packages/server/src/procedures/offline.ts b/packages/server/src/procedures/offline.ts
+index b3b90eebd..f0de02be4 100644
+--- a/packages/server/src/procedures/offline.ts
++++ b/packages/server/src/procedures/offline.ts
+@@ -1,8 +1,8 @@
+ // `offline`: offline use (docs/design/part-21.md §4.2, track T21B). The request path has checked
+ // the feature `offline.use` and the grant `customize` before a handler runs. The three writes are
+ // refused with `FORBIDDEN` in a support session (the consent is the tenant's own, as
+-// `push.subscribe` refuses staff) and in a preview (`previewAsked`: the context's schema and
+-// configuration are then the draft's), before any input is checked. `../offline/settings.ts`
++// `push.subscribe` refuses staff) and in a preview (`previewAsked`: the context's
++// configuration is then the draft's), before any input is checked. `../offline/settings.ts`
+ // checks the input and writes.
+ //
+ // The member's procedures (T21BS03) need no grant but `devicesAll` (`manageMembers`, checked by
+diff --git a/packages/server/src/procedures/records-unique.ts b/packages/server/src/procedures/records-unique.ts
+index b0db14b05..190a26e68 100644
+--- a/packages/server/src/procedures/records-unique.ts
++++ b/packages/server/src/procedures/records-unique.ts
+@@ -1,9 +1,9 @@
+ // `records.uniqueStatus` and `records.uniqueRecheck` (step T03S09; docs/design/part-03.md D10 and
+ // 4.4): a builder sees whether the `unique` mark of a field is enforced and asks for the check
+ // again. Both need the grant `customize` (checked by the request path from the procedure's meta).
+-// Both judge a field by the published configuration, loaded here: the schema of the request is
+-// the open draft when the request previews it (`x-config-preview`), and a state row for a field
+-// only a draft marks would keep the reconcile of the later publish from starting its build.
++// Both judge a field by the published configuration, loaded here with its version: a state row
++// for a field only a draft marks would keep the reconcile of the later publish from starting its
++// build.
+ // The status reads only the state rows of the caller's tenant; its `sample` holds record ids and
+ // is cut, through the record store, to the records the caller may read, so it never names a
+ // record the caller cannot open and never carries a value. The recheck writes through
+@@ -53,7 +53,7 @@ export const uniqueProcedures = {
+       const { schema } = await publishedSchema(ctx.tenant.id);
+       const type = schema.types.find((t) => t.id === input.typeId);
+       if (!type) throw new NotFoundError('unknown record type');
+-      // The store of a request that previews a draft may not know the type: then it opens none.
++      // A type published since the request's access was built is unknown to its store: opens none.
+       const opens = ctx.schema.types.some((t) => t.id === type.id);
+       const fields = type.fields.filter(wantsKeys);
+       if (fields.length === 0) return { fields: [] };
+diff --git a/packages/server/src/procedures/workflows.ts b/packages/server/src/procedures/workflows.ts
+index e890c7dab..a7b7ff614 100644
+--- a/packages/server/src/procedures/workflows.ts
++++ b/packages/server/src/procedures/workflows.ts
+@@ -26,8 +26,8 @@
+ // roles and store in the published configuration. T08ES15: a preview never starts a run when it
+ // is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`; a preview as roles
+ // is read-only, `live` or not), and in a `live` preview the record is read with the clicker's
+-// published rights, never the draft's. T08E merge-check L2: such a preview retries and cancels
+-// nothing either (`FORBIDDEN`, `readOnlyPreview` of `preview-guard.ts`).
++// published rights, as in every preview (configuration.md §8.3). T08E merge-check L2: such a
++// preview retries and cancels nothing either (`FORBIDDEN`, `readOnlyPreview` of `preview-guard.ts`).
+ import { isDeepStrictEqual } from 'node:util';
+ import {
+   type ConfigStack,
+@@ -517,8 +517,8 @@ async function startableButton(t: TenantContext, workflowId: string): Promise<Wo
+ 
+ /**
+  * The clicker's record store in the **published** configuration: the request's own unless the
+- * request is a preview, whose store a draft may widen (T08ES15). The roles are read now, as the
+- * trigger's role check reads them.
++ * request is a preview, whose store may be read-only or narrowed to the roles it names (T08ES15).
++ * The roles are read now, as the trigger's role check reads them.
+  */
+ async function publishedStore(t: TenantContext) {
+   if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants) === null) return t.store;
+@@ -746,7 +746,7 @@ export const workflows = {
+     }
+     if (input.recordId !== undefined) {
+       // The clicker must read the record (also for a run as a service role), of the trigger's
+-      // type, with their published rights (a `live` preview's draft may widen the request's).
++      // type, with their published rights.
+       if (trigger.typeId === undefined) throw raise.FORBIDDEN?.();
+       let readable = false;
+       try {
+diff --git a/packages/server/test/contract/preview-rights.test.ts b/packages/server/test/contract/preview-rights.test.ts
+new file mode 100644
+index 000000000..6b2aee8e3
+--- /dev/null
++++ b/packages/server/test/contract/preview-rights.test.ts
+@@ -0,0 +1,367 @@
++// configuration.md §8.3: a preview reads, writes and exports records with the previewer's
++// published roles, record types and fields only. The mover holds `config.publish` and
++// `config.edit.roles` and a role that reads, creates and updates deals without their amount, and
++// no company. In the draft they give that role every right and assign themselves a wide role only
++// the draft has. No preview header gives them anything of it: the answer to a record call is the
++// one without the header (read-only unless the header is `live`). A preview as roles gives no more
++// than the live roles, a role only the draft has allows nothing, and `config.resolved` of a
++// preview draws the draft's pages and promises no right of the draft. On both configuration
++// storages (§7).
++import { getDraft } from '@erp/config/server';
++import { newId } from '@erp/db/id';
++import type { Grants } from '@erp/permissions';
++import { setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { storageOf, toRows } from '../../../config/src/server/convert.ts';
++import { type GrantWorkspace, grantWorkspace, pageOp, type View } from '../permissions/support.ts';
++import {
++  AMOUNT,
++  COMPANY,
++  DEAL,
++  LIMITED_ROLE,
++  type Member,
++  NAME,
++  objectOf,
++  ROLE_IDS,
++  STAGE,
++} from '../procedures/support.ts';
++
++const actor = { userId: null, staffId: null, requestId: 'preview-rights-contract' };
++const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
++const allow = { allow: true };
++const everything = { read: allow, create: allow, update: allow, delete: allow };
++const money = (amount: number) => ({ amount, currency: 'EUR' });
++/** The amount as an export or an answer could write it. */
++const AMOUNT_TEXT = /7654321|76543[.,]21|76,543\.21/;
++
++type Headers = Record<string, string>;
++const NONE: Headers = {};
++const READ_ONLY: Headers = { 'x-config-preview': '1' };
++const LIVE: Headers = { 'x-config-preview': 'live' };
++const EVERY = [NONE, READ_ONLY, LIVE];
++const as = (...ids: string[]): Headers => ({ 'x-config-preview-roles': ids.join(',') });
++
++interface Row {
++  id: string;
++  version: number;
++  values: Record<string, unknown>;
++}
++interface Resolved {
++  grants: Grants;
++  heldRoleIds: string[];
++  pages: { id: string }[];
++  roles: { id: string }[];
++  recordTypes: {
++    id: string;
++    fields: { id: string; key: string }[];
++    access: Record<'read' | 'create' | 'update' | 'delete', { allow: boolean }>;
++  }[];
++}
++
++describe.each([1, 2] as const)('a preview over configuration storage %s', (storage) => {
++  const DRAFT_ROLE = newId();
++  const DRAFT_TYPE = newId();
++  const DRAFT_TYPE_NAME = newId();
++  const DRAFT_FIELD = newId();
++  const DRAFT_PAGE = newId();
++  let g: GrantWorkspace;
++  let deal: Row;
++  let company: Row;
++  const admin = () => g.ws.members.admin;
++  const mover = () => g.ws.mover;
++
++  async function ok<T>(m: Member, procedure: string, input?: unknown, headers = NONE): Promise<T> {
++    const res = await g.call(m, procedure, input, headers);
++    expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(200);
++    return res.data as T;
++  }
++  const status = async (m: Member, procedure: string, input: unknown, headers: Headers) =>
++    (await g.call(m, procedure, input, headers)).status;
++  const apply = async (m: Member, ops: unknown[]) =>
++    ok<View>(m, 'builder.draftApply', { expectedRev: (await g.draft()).rev, ops });
++  const resolved = async (m: Member, headers: Headers) =>
++    (await ok<{ config: Resolved }>(m, 'config.resolved', undefined, headers)).config;
++  const count = (typeId: string) => ({ typeId, measures: [{ fn: 'count' }] });
++  const dealNow = () => ok<Row>(admin(), 'records.get', { typeId: DEAL, id: deal.id });
++
++  /** Every way to read records of `typeId`: the statuses, and the text of all answers. */
++  async function reads(m: Member, typeId: string, id: string, headers: Headers) {
++    const answers = [
++      await g.call(m, 'records.list', { typeId }, headers),
++      await g.call(m, 'records.get', { typeId, id }, headers),
++      await g.call(m, 'records.totals', count(typeId), headers),
++      await g.call(m, 'records.exportCsv', { typeId }, headers),
++    ];
++    return { statuses: answers.map((a) => a.status), text: JSON.stringify(answers) };
++  }
++
++  beforeAll(async () => {
++    g = await grantWorkspace({ features: { 'builder.role_preview': true, 'records.csv': true } });
++    await g.discard();
++    if (storage === 2) await toRows(g.ws.db, actor);
++    expect(await storageOf(g.ws.db)).toBe(storage);
++    await setUserRoles(g.ws.db, actor, mover().userId, [
++      g.roleOf['config.publish'],
++      g.roleOf['config.edit.roles'],
++      LIMITED_ROLE,
++      DRAFT_ROLE,
++    ]);
++    deal = await ok<Row>(admin(), 'records.create', {
++      typeId: DEAL,
++      values: { [NAME]: 'Contract deal', [STAGE]: 'lead', [AMOUNT]: money(7654321) },
++    });
++    company = await ok<Row>(admin(), 'records.create', {
++      typeId: COMPANY,
++      values: { [COMPANY_NAME]: 'Contract company' },
++    });
++
++    // The draft: a page, a field of deals and a record type (the admin); then the mover widens
++    // their own role and adds the wide role they are already assigned.
++    await apply(admin(), [
++      pageOp(DRAFT_PAGE, 'x_contract_page'),
++      {
++        op: 'add',
++        object: {
++          id: DRAFT_FIELD,
++          kind: 'field',
++          key: 'x_contract_field',
++          body: { typeId: DEAL, type: 'text', name: { en: 'Draft field' }, order: 90 },
++        },
++      },
++      {
++        op: 'add',
++        object: {
++          id: DRAFT_TYPE,
++          kind: 'record_type',
++          key: 'x_contract_type',
++          body: { name: { en: 'Draft' }, pluralName: { en: 'Drafts' }, storage: 'json' },
++        },
++      },
++      {
++        op: 'add',
++        object: {
++          id: DRAFT_TYPE_NAME,
++          kind: 'field',
++          key: 'x_contract_type_name',
++          body: { typeId: DRAFT_TYPE, type: 'text', name: { en: 'Name' }, order: 1 },
++        },
++      },
++    ]);
++    const rules = { [DEAL]: everything, [COMPANY]: everything, [DRAFT_TYPE]: everything };
++    const viewer = objectOf('role', 'viewer').body as { rules: Record<string, unknown> };
++    await apply(mover(), [
++      { op: 'update', id: LIMITED_ROLE, body: { name: { en: 'Limited' }, grants: {}, rules } },
++      {
++        op: 'update',
++        id: ROLE_IDS.viewer,
++        body: { ...viewer, rules: { ...viewer.rules, [DEAL]: everything } },
++      },
++      {
++        op: 'add',
++        object: {
++          id: DRAFT_ROLE,
++          kind: 'role',
++          key: 'x_contract_role',
++          body: { name: { en: 'Draft role' }, grants: { customize: true }, rules },
++        },
++      },
++    ]);
++    expect((await getDraft(g.ws.db))?.open).toBe(true);
++  }, 240_000);
++
++  afterAll(async () => {
++    await g?.discard();
++  });
++
++  it('reads nothing of a record type the live role may not read, with any header', async () => {
++    for (const headers of EVERY) {
++      const label = JSON.stringify(headers);
++      // The control: the preview is honoured, its pages are the draft's.
++      const pages = (await resolved(mover(), headers)).pages.map((p) => p.id);
++      expect(pages.includes(DRAFT_PAGE), label).toBe(headers !== NONE);
++      const answered = await reads(mover(), COMPANY, company.id, headers);
++      expect(answered.statuses, label).toEqual([403, 403, 403, 403]);
++      expect(answered.text, label).not.toContain('Contract company');
++    }
++  }, 60_000);
++
++  it('answers the types it may read without the fields the live role hides', async () => {
++    const plain = await reads(mover(), DEAL, deal.id, NONE);
++    expect(plain.statuses).toEqual([200, 200, 200, 200]);
++    for (const headers of EVERY) {
++      const label = JSON.stringify(headers);
++      const answered = await reads(mover(), DEAL, deal.id, headers);
++      expect(answered, label).toEqual(plain);
++      expect(answered.text, label).toContain('Contract deal');
++      expect(answered.text, label).not.toContain(AMOUNT);
++      expect(answered.text, label).not.toMatch(AMOUNT_TEXT);
++      const sum = { typeId: DEAL, measures: [{ fn: 'sum', field: AMOUNT }] };
++      const filter = {
++        v: 1,
++        root: { op: 'not', arg: { op: 'empty', arg: { field: AMOUNT } } },
++      };
++      expect(await status(mover(), 'records.totals', sum, headers), label).toBe(422);
++      expect(await status(mover(), 'records.list', { typeId: DEAL, filter }, headers)).toBe(422);
++    }
++  }, 60_000);
++
++  it('writes with `live` only what the live role may write, and nothing with `1`', async () => {
++    const createCompany = { typeId: COMPANY, values: { [COMPANY_NAME]: 'Preview company' } };
++    const updateCompany = {
++      typeId: COMPANY,
++      id: company.id,
++      expectedVersion: company.version,
++      values: { [COMPANY_NAME]: 'Changed company' },
++    };
++    const removeDeal = { typeId: DEAL, id: deal.id, expectedVersion: deal.version };
++    const createDraftField = {
++      typeId: DEAL,
++      values: { [NAME]: 'Preview deal', [STAGE]: 'lead', [DRAFT_FIELD]: 'draft' },
++    };
++    for (const headers of EVERY) {
++      const label = JSON.stringify(headers);
++      expect(await status(mover(), 'records.create', createCompany, headers), label).toBe(403);
++      // A record the live role may not read is not found.
++      expect(await status(mover(), 'records.update', updateCompany, headers), label).toBe(404);
++      expect(await status(mover(), 'records.remove', removeDeal, headers), label).toBe(403);
++      const importCsv = {
++        typeId: COMPANY,
++        mode: 'create',
++        dryRun: false,
++        csv: 'name\r\nImported company\r\n',
++      };
++      expect(await status(mover(), 'records.importCsv', importCsv, headers), label).toBe(403);
++      // A field only the draft has is unknown; `1` writes nothing at all.
++      const drafted = await status(mover(), 'records.create', createDraftField, headers);
++      expect(drafted, label).toBe(headers === READ_ONLY ? 403 : 422);
++    }
++    expect(await dealNow()).toEqual(deal);
++    const companies = await ok<{ rows: Row[] }>(admin(), 'records.list', { typeId: COMPANY });
++    const names = companies.rows.map((r) => r.values[COMPANY_NAME]);
++    expect(names).toContain('Contract company');
++    for (const name of ['Preview company', 'Changed company', 'Imported company']) {
++      expect(names).not.toContain(name);
++    }
++
++    // What the live role may write is refused with `1` and done with `live`.
++    const write = { typeId: DEAL, values: { [NAME]: 'Preview deal', [STAGE]: 'lead' } };
++    expect(await status(mover(), 'records.create', write, READ_ONLY)).toBe(403);
++    const made = await ok<Row>(mover(), 'records.create', write, LIVE);
++    // A submitted value of a field the live role hides is ignored (permissions.md §4.1), on a
++    // create and on an update, with `live` as without the header.
++    const secret = await ok<Row>(
++      mover(),
++      'records.create',
++      { ...write, values: { ...write.values, [AMOUNT]: money(1) } },
++      LIVE,
++    );
++    let version = deal.version;
++    for (const headers of [NONE, LIVE]) {
++      const update = { typeId: DEAL, id: deal.id, expectedVersion: version };
++      const values = { [AMOUNT]: money(1) };
++      const after = await ok<Row>(mover(), 'records.update', { ...update, values }, headers);
++      expect(Object.keys(after.values)).not.toContain(AMOUNT);
++      version = after.version;
++    }
++    deal = await dealNow();
++    expect(deal.values[AMOUNT]).toEqual(money(7654321));
++    for (const row of [made, secret]) {
++      const kept = await ok<Row>(admin(), 'records.get', { typeId: DEAL, id: row.id });
++      expect(kept.values[AMOUNT] ?? null).toBeNull();
++      expect(Object.keys(kept.values)).not.toContain(DRAFT_FIELD);
++      const gone = { typeId: DEAL, id: row.id, expectedVersion: row.version };
++      await ok(admin(), 'records.remove', gone);
++    }
++  }, 60_000);
++
++  it('knows no record type and no field only the draft has, for any previewer', async () => {
++    for (const headers of EVERY) {
++      for (const m of [admin(), mover()]) {
++        const label = `${m.role} ${JSON.stringify(headers)}`;
++        const answered = await reads(m, DRAFT_TYPE, newId(), headers);
++        expect(answered.statuses, label).toEqual([404, 404, 404, 404]);
++        const filter = {
++          v: 1,
++          root: { op: 'eq', left: { field: DRAFT_FIELD }, right: { value: 'x' } },
++        };
++        expect(await status(m, 'records.list', { typeId: DEAL, filter }, headers), label).toBe(422);
++      }
++    }
++    const create = { typeId: DRAFT_TYPE, values: { [DRAFT_TYPE_NAME]: 'x' } };
++    expect(await status(admin(), 'records.create', create, LIVE)).toBe(404);
++  }, 60_000);
++
++  it('promises in `config.resolved` no right, type or field of the draft', async () => {
++    const live = await resolved(mover(), NONE);
++    expect(live.recordTypes.map((t) => t.id)).toEqual([DEAL]);
++    expect(live.recordTypes[0]?.fields.map((f) => f.id)).not.toContain(AMOUNT);
++    expect(live.recordTypes[0]?.access.delete.allow).toBe(false);
++    for (const headers of [READ_ONLY, LIVE]) {
++      const label = JSON.stringify(headers);
++      const preview = await resolved(mover(), headers);
++      expect(
++        preview.pages.map((p) => p.id),
++        label,
++      ).toContain(DRAFT_PAGE);
++      expect(preview.recordTypes, label).toEqual(live.recordTypes);
++      expect(preview.grants, label).toEqual(live.grants);
++      expect(preview.grants.customize, label).toBe(false);
++      expect(preview.roles, label).toEqual(live.roles);
++    }
++  }, 60_000);
++
++  it('gives a preview as roles no more than the live roles', async () => {
++    const own = await reads(mover(), DEAL, deal.id, NONE);
++    for (const preview of [READ_ONLY, LIVE]) {
++      // As the admin role, wider than the mover; and as the mover's own role, widened in the draft.
++      for (const roleId of [ROLE_IDS.admin, LIMITED_ROLE]) {
++        const headers = { ...preview, ...as(roleId) };
++        const label = JSON.stringify(headers);
++        const companies = await reads(mover(), COMPANY, company.id, headers);
++        expect(companies.statuses, label).toEqual([403, 403, 403, 403]);
++        expect(await reads(mover(), DEAL, deal.id, headers), label).toEqual(own);
++        const write = { typeId: DEAL, values: { [NAME]: 'As roles', [STAGE]: 'lead' } };
++        expect(await status(mover(), 'records.create', write, headers), label).toBe(403);
++        const config = await resolved(mover(), headers);
++        expect(config.heldRoleIds, label).toEqual([roleId]);
++        expect(
++          config.recordTypes.map((t) => t.id),
++          label,
++        ).toEqual([DEAL]);
++        expect(
++          config.recordTypes[0]?.fields.map((f) => f.id),
++          label,
++        ).not.toContain(AMOUNT);
++        expect(config.grants.customize, label).toBe(false);
++      }
++      // The rules of the viewed roles are the published ones: the draft shows the viewer the
++      // amount, the published role does not, whoever previews.
++      const asViewer = await reads(admin(), DEAL, deal.id, { ...preview, ...as(ROLE_IDS.viewer) });
++      expect(asViewer.statuses).toEqual([200, 200, 200, 200]);
++      expect(asViewer.text).toContain('Contract deal');
++      expect(asViewer.text).not.toMatch(AMOUNT_TEXT);
++    }
++  }, 60_000);
++
++  it('gives nothing by a role only the draft has', async () => {
++    // Assigned to the mover (above) it adds nothing. Viewed as it, a preview reads no record,
++    // also for the admin, and beside a published role it adds nothing.
++    for (const preview of [READ_ONLY, LIVE]) {
++      for (const m of [admin(), mover()]) {
++        const headers = { ...preview, ...as(DRAFT_ROLE) };
++        const label = `${m.role} ${JSON.stringify(headers)}`;
++        const deals = await reads(m, DEAL, deal.id, headers);
++        expect(deals.statuses, label).toEqual([403, 403, 403, 403]);
++        const config = await resolved(m, headers);
++        expect(config.heldRoleIds, label).toEqual([DRAFT_ROLE]);
++        expect(config.recordTypes, label).toEqual([]);
++        expect(Object.values(config.grants).some(Boolean), label).toBe(false);
++      }
++      const both = { ...preview, ...as(DRAFT_ROLE, ROLE_IDS.viewer) };
++      const alone = { ...preview, ...as(ROLE_IDS.viewer) };
++      expect(await reads(admin(), DEAL, deal.id, both)).toEqual(
++        await reads(admin(), DEAL, deal.id, alone),
++      );
++    }
++  }, 60_000);
++});
+diff --git a/packages/server/test/isolation/cross-cutting.test.ts b/packages/server/test/isolation/cross-cutting.test.ts
+index 05af7cb27..033158cd8 100644
+--- a/packages/server/test/isolation/cross-cutting.test.ts
++++ b/packages/server/test/isolation/cross-cutting.test.ts
+@@ -255,10 +255,12 @@ describe('cross-cutting attacks', () => {
+       const sent = [w.b.ids.recordId, w.b.draftTypeId, w.b.ids.typeId];
+       expect(leaksOf(answer.data, w.b, answer.status === 200 ? [] : sent), path).toEqual([]);
+     }
+-    // Control: A's preview knows A's own draft-only type (no role has rights on it: 403), the
+-    // published configuration does not (404).
++    // Control: A's draft holds A's own draft-only type; a record call for it is NOT_FOUND in the
++    // preview as without it (records are answered from the published configuration).
++    const drafted = await callAs(app, preview, 'builder.draftGet', undefined);
++    expect(JSON.stringify(drafted.data)).toContain(w.a.draftTypeId);
+     const own = await callAs(app, preview, 'records.list', { typeId: w.a.draftTypeId });
+-    expect(own.status, JSON.stringify(own.data)).toBe(403);
++    expect(own.status, JSON.stringify(own.data)).toBe(404);
+     const published = await callAs(app, asA(), 'records.list', { typeId: w.a.draftTypeId });
+     expect(published.status, JSON.stringify(published.data)).toBe(404);
+     await expectBUnchanged();
+diff --git a/packages/server/test/permissions/preview-draft-schema.test.ts b/packages/server/test/permissions/preview-draft-schema.test.ts
+new file mode 100644
+index 000000000..a978f97f0
+--- /dev/null
++++ b/packages/server/test/permissions/preview-draft-schema.test.ts
+@@ -0,0 +1,215 @@
++// configuration.md §8.3: what a draft says about the record types and fields that are published
++// has no effect on the records of a preview (review of the preview repair for main). The draft
++// takes the `hidden` tag off a field and gives fields a default, a number pattern, a formula over
++// the hidden field, another type, other options and `required`, and the type a rule. Every read
++// with the header `1` or `live` answers as without it, and so does every write with `live`. The
++// member's own role removed in the draft keeps its published rights, and a preview as it is the
++// member's own.
++import { newId } from '@erp/db/id';
++import { setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import {
++  AMOUNT,
++  COMPANY,
++  DEAL,
++  LIMITED_ROLE,
++  type Member,
++  NAME,
++  objectOf,
++  PROBABILITY,
++  STAGE,
++} from '../procedures/support.ts';
++import { type GrantWorkspace, grantWorkspace, pageIdsOf, pageOp } from './support.ts';
++
++type Headers = Record<string, string>;
++const NONE: Headers = {};
++const PREVIEWS: Headers[] = [{ 'x-config-preview': '1' }, { 'x-config-preview': 'live' }];
++const LIVE: Headers = { 'x-config-preview': 'live' };
++const actor = { userId: null, staffId: null, requestId: 'preview-draft-schema-test' };
++const allow = { allow: true };
++const everything = { read: allow, create: allow, update: allow, delete: allow };
++const AMOUNT_TEXT = /7654321|76543[.,]21|76,543\.21/;
++const DESCRIPTION = objectOf('field', 'description', DEAL).id;
++const CODE = newId();
++const REFERENCE = newId();
++const DRAFT_PAGE = newId();
++const FIELDS = [NAME, AMOUNT, STAGE, PROBABILITY, DESCRIPTION, CODE, REFERENCE];
++
++let g: GrantWorkspace;
++let dealId = '';
++const admin = () => g.ws.members.admin;
++const mover = () => g.ws.mover;
++
++async function ok<T>(m: Member, procedure: string, input?: unknown, headers = NONE): Promise<T> {
++  const res = await g.call(m, procedure, input, headers);
++  expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(200);
++  return res.data as T;
++}
++const apply = async (ops: unknown[]) =>
++  ok(admin(), 'builder.draftApply', { expectedRev: (await g.draft()).rev, ops });
++const textField = (extra: Record<string, unknown> = {}) => ({
++  typeId: DEAL,
++  type: 'text',
++  name: { en: 'Text' },
++  order: 95,
++  ...extra,
++});
++/** The draft operation that changes members of a template field's body. */
++const change = (key: string, patch: Record<string, unknown>) => {
++  const field = objectOf('field', key, DEAL);
++  return { op: 'update', id: field.id, body: { ...field.body, ...patch } };
++};
++
++/** The answers of every way to read deals, through each field. */
++async function reads(headers: Headers) {
++  const calls: [string, unknown][] = [
++    ['records.get', { typeId: DEAL, id: dealId }],
++    ['records.labels', { typeId: DEAL, ids: [dealId] }],
++    ['records.computed', { typeId: DEAL, ids: [dealId] }],
++    ['records.history', { typeId: DEAL, id: dealId }],
++    ['records.search', { query: 'Schema' }],
++    ['records.list', { typeId: COMPANY }],
++    ['formulas.plans', undefined],
++  ];
++  for (const field of FIELDS) {
++    const sort = [{ field, dir: 'asc' }];
++    const filter = { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field } } } };
++    calls.push(
++      ['records.list', { typeId: DEAL, sort }],
++      ['records.list', { typeId: DEAL, filter }],
++      ['records.totals', { typeId: DEAL, measures: [{ fn: 'count' }], groupBy: { field } }],
++      ['records.totals', { typeId: DEAL, measures: [{ fn: 'sum', field }] }],
++      ['records.exportCsv', { typeId: DEAL, sort }],
++    );
++  }
++  const out: { call: string; status: number; data: unknown }[] = [];
++  for (const [procedure, input] of calls) {
++    const { status, data } = await g.call(mover(), procedure, input, headers);
++    out.push({ call: `${procedure} ${JSON.stringify(input)}`, status, data });
++  }
++  return out;
++}
++
++/** Creates a deal of the values and removes it again: the status and the stored values. */
++async function created(values: Record<string, unknown>, headers: Headers) {
++  const res = await g.call(mover(), 'records.create', { typeId: DEAL, values }, headers);
++  if (res.status !== 200) return { status: res.status, data: res.data };
++  const { id, version } = res.data as { id: string; version: number };
++  const stored = await ok<{ values: unknown }>(admin(), 'records.get', { typeId: DEAL, id });
++  await ok(admin(), 'records.remove', { typeId: DEAL, id, expectedVersion: version });
++  return { status: 200, data: stored.values };
++}
++
++beforeAll(async () => {
++  g = await grantWorkspace({
++    features: {
++      'builder.role_preview': true,
++      'records.csv': true,
++      'records.search': true,
++      'records.history': true,
++      'records.formulas': true,
++    },
++  });
++  await g.discard();
++  await apply([
++    { op: 'add', object: { id: CODE, kind: 'field', key: 'x_code', body: textField() } },
++    { op: 'add', object: { id: REFERENCE, kind: 'field', key: 'x_reference', body: textField() } },
++  ]);
++  const d = await g.draft();
++  await ok(admin(), 'builder.publish', { baseVersion: d.baseVersion, expectedRev: d.rev });
++  await setUserRoles(g.ws.db, actor, mover().userId, [g.roleOf['config.publish'], LIMITED_ROLE]);
++  const deal = await ok<{ id: string }>(admin(), 'records.create', {
++    typeId: DEAL,
++    values: {
++      [NAME]: 'Schema deal',
++      [STAGE]: 'lead',
++      [AMOUNT]: { amount: 7654321, currency: 'EUR' },
++      [PROBABILITY]: 40,
++      [DESCRIPTION]: 'As published',
++      [CODE]: 'C-1',
++      [REFERENCE]: 'R-1',
++    },
++  });
++  dealId = deal.id;
++}, 240_000);
++
++afterAll(async () => {
++  await g?.discard();
++});
++
++describe('a draft that changes published record types and fields', () => {
++  beforeAll(async () => {
++    await g.discard();
++    const type = objectOf('record_type', 'deal');
++    const rule = { id: newId(), check: 'name <> "Refused by the draft"', message: { en: 'No' } };
++    const secret = 'IF(ISBLANK(amount), "none", "has an amount")';
++    await apply([
++      pageOp(DRAFT_PAGE, 'x_schema_page'),
++      {
++        op: 'update',
++        id: LIMITED_ROLE,
++        body: {
++          name: { en: 'Limited' },
++          grants: {},
++          rules: { [DEAL]: everything, [COMPANY]: everything },
++        },
++      },
++      { op: 'update', id: type.id, body: { ...type.body, rules: [rule] } },
++      { op: 'update', id: CODE, body: textField({ defaultValue: { formula: 'name' } }) },
++      {
++        op: 'update',
++        id: REFERENCE,
++        body: textField({ autoNumber: { pattern: 'DRAFT-{seq:4}' } }),
++      },
++      change('description', { type: 'text', computed: { formula: secret } }),
++      change('probability', { type: 'text', required: true }),
++      change('stage', { options: [{ id: 'drafted', label: { en: 'Drafted' } }] }),
++    ]);
++  }, 60_000);
++
++  it('answers every read of a preview as without the header', async () => {
++    const plain = await reads(NONE);
++    // Controls: deals are read, companies are not, and a hidden field is unknown.
++    const statuses = new Set(plain.map((r) => r.status));
++    expect([...statuses].sort()).toEqual([200, 403, 422]);
++    for (const headers of PREVIEWS) {
++      const label = JSON.stringify(headers);
++      expect(await pageIdsOf(g, mover(), headers), label).toContain(DRAFT_PAGE);
++      const answered = await reads(headers);
++      expect(answered, label).toEqual(plain);
++      expect(JSON.stringify(answered), label).not.toMatch(AMOUNT_TEXT);
++      expect(JSON.stringify(answered), label).not.toContain('has an amount');
++    }
++  }, 120_000);
++
++  it('writes with `live` as without the header', async () => {
++    const values = { [NAME]: 'Written', [STAGE]: 'lead' };
++    const cases: [Record<string, unknown>, number][] = [
++      // No draft default, number or formula is stored, and no draft field is required.
++      [values, 200],
++      [{ ...values, [PROBABILITY]: 5, [DESCRIPTION]: 'Own', [REFERENCE]: 'Own' }, 200],
++      [{ ...values, [NAME]: 'Refused by the draft' }, 200],
++      [{ ...values, [STAGE]: 'drafted' }, 422],
++      [{ ...values, [PROBABILITY]: 'text' }, 422],
++    ];
++    for (const [given, status] of cases) {
++      const plain = await created(given, NONE);
++      expect(plain.status, JSON.stringify(plain.data)).toBe(status);
++      expect(await created(given, LIVE), JSON.stringify(given)).toEqual(plain);
++    }
++  }, 60_000);
++});
++
++describe('a draft that removes a role of the previewer', () => {
++  it('leaves the published rights, and a preview as that role is their own', async () => {
++    await g.discard();
++    const plain = await reads(NONE);
++    await apply([pageOp(DRAFT_PAGE, 'x_schema_page'), { op: 'remove', id: LIMITED_ROLE }]);
++    for (const headers of PREVIEWS) {
++      expect(await pageIdsOf(g, mover(), headers)).toContain(DRAFT_PAGE);
++      expect(await reads(headers)).toEqual(plain);
++      const asRemoved = { ...headers, 'x-config-preview-roles': LIMITED_ROLE };
++      expect(await reads(asRemoved)).toEqual(plain);
++    }
++  }, 120_000);
++});
+diff --git a/packages/server/test/permissions/preview-roles.test.ts b/packages/server/test/permissions/preview-roles.test.ts
+index 68885124d..809c094a7 100644
+--- a/packages/server/test/permissions/preview-roles.test.ts
++++ b/packages/server/test/permissions/preview-roles.test.ts
+@@ -2,7 +2,7 @@
+ // header `x-config-preview-roles`. The configuration is resolved as the named roles; record access
+ // is the intersection of the previewer's own policy and theirs, always read-only. Naming a role
+ // with wider access than the previewer gives no record, field or action beyond the previewer's
+-// own, whatever the draft says about that role, and tells nothing about a field hidden from the
++// own, whatever the draft says about that role (a role only the draft has gives nothing), and tells nothing about a field hidden from the
+ // previewer through that role's condition; naming a narrower role gives what that role sees;
+ // every write is refused, also with `live`. Without the feature `builder.role_preview`, without a
+ // builder grant or without the preview header the roles header is ignored, and so is an id that
+@@ -315,8 +315,8 @@ describe('a preview as a wider role', () => {
+   }, 120_000);
+ 
+   it('stays within the previewer whatever the draft says about the role', async () => {
+-    // A publisher with the limited role widens, in the draft, a new role to everything and
+-    // views the app as it on the whole draft: still nothing beyond their own.
++    // A publisher with the limited role widens, in the draft, a new role to everything and views
++    // the app as it on the whole draft: the role is not published, so it reads no record at all.
+     await hold(g.roleOf['config.publish'], LIMITED_ROLE);
+     const everything = {
+       read: { allow: true },
+@@ -345,11 +345,11 @@ describe('a preview as a wider role', () => {
+         ],
+       }),
+     );
+-    const own = await reads(mover(), READ_ONLY);
+     for (const preview of [READ_ONLY, LIVE]) {
+       const headers = { ...preview, ...as(WIDE_ROLE) };
+-      expect(await reads(mover(), headers)).toEqual(own);
+-      expect(await writes(mover(), headers, moverDeal)).toEqual([403, 403, 403]);
++      expect(await reads(mover(), headers)).toEqual({ [DEAL]: 403, [COMPANY]: 403, get: 0 });
++      // A record they do not read is not found.
++      expect(await writes(mover(), headers, moverDeal)).toEqual([403, 404, 404]);
+       expect((await resolvedAs(mover(), headers)).heldRoleIds).toEqual([WIDE_ROLE]);
+     }
+     // A non-publisher's preview has the published roles: the draft's role names no live role,
+@@ -372,7 +372,7 @@ describe('a preview as a wider role', () => {
+       }),
+     );
+     const d = await g.draft();
+-    await ok<View>(
++    const probe = await ok<View>(
+       call(admin(), 'builder.draftApply', {
+         expectedRev: d.rev,
+         ops: [
+@@ -402,8 +402,15 @@ describe('a preview as a wider role', () => {
+         ],
+       }),
+     );
++    // Published, so that its condition counts: a role only the draft has reads nothing.
++    await ok(
++      call(admin(), 'builder.publish', {
++        baseVersion: probe.baseVersion,
++        expectedRev: probe.rev,
++      }),
++    );
+     try {
+-      // Control: the role is live in the draft and its condition works, for the admin, who may
++      // Control: the role is published and its condition works, for the admin, who may
+       // see the amount: the deal without one is left out.
+       const asAdmin = await ok<{ rows: Row[] }>(
+         call(admin(), 'records.list', { typeId: DEAL }, { ...READ_ONLY, ...as(PROBE_ROLE) }),
+diff --git a/packages/server/test/permissions/preview-stack.test.ts b/packages/server/test/permissions/preview-stack.test.ts
+index 043e6e93a..f2c5dcb60 100644
+--- a/packages/server/test/permissions/preview-stack.test.ts
++++ b/packages/server/test/permissions/preview-stack.test.ts
+@@ -2,7 +2,8 @@
+ // pages previews the published configuration with the draft's pages and navigation items laid
+ // over it. The draft's roles, record types and fields are not in that preview, including a field
+ // removed from the published configuration and added again in the draft under its old id, whose
+-// old values stay hidden. Every preview is read-only, unless the header is `live` and the user
++// old values stay hidden. The preview of a holder of `config.publish` draws the whole draft, and
++// reads and writes records with the published record types and fields too. Every preview is read-only, unless the header is `live` and the user
+ // holds `config.publish`. A draft page that names draft-only roles, record types and fields
+ // answers without a server error.
+ import { newId } from '@erp/db/id';
+@@ -235,10 +236,13 @@ describe('the preview of a user who may edit pages and not publish', () => {
+       expect(list.status, label).toBe(200);
+       expect(JSON.stringify(list.data), label).not.toContain(SECRET);
+     }
+-    // Control: the holder of `config.publish` previews the whole draft, the field included.
+-    const full = await g.call(admin(), 'records.get', { typeId: DEAL, id: oldRecordId }, READ_ONLY);
+-    expect(full.status).toBe(200);
+-    expect((full.data as Row).values[OLD_FIELD]).toBe(SECRET);
++    // Nor to the holder of `config.publish`, who previews the whole draft.
++    for (const headers of PREVIEWS) {
++      const full = await g.call(admin(), 'records.get', { typeId: DEAL, id: oldRecordId }, headers);
++      expect(full.status).toBe(200);
++      expect((full.data as Row).values[NAME]).toBe('old deal');
++      expect(JSON.stringify(full.data)).not.toContain(SECRET);
++    }
+   }, 60_000);
+ 
+   it('answers a draft page with dangling references without a server error', async () => {
+@@ -314,7 +318,8 @@ describe('the preview of a holder of config.publish', () => {
+       READ_ONLY,
+     );
+     expect(readOnly.status, JSON.stringify(readOnly.data)).toBe(403);
+-    const live = await g.call(
++    // A field only the draft has is unknown to a live preview too.
++    const drafted = await g.call(
+       admin(),
+       'records.create',
+       {
+@@ -323,9 +328,17 @@ describe('the preview of a holder of config.publish', () => {
+       },
+       LIVE,
+     );
++    expect(drafted.status, JSON.stringify(drafted.data)).toBe(422);
++    expect(JSON.stringify(drafted.data)).toContain('unknown_field');
++    const live = await g.call(
++      admin(),
++      'records.create',
++      { typeId: DEAL, values: { [STAGE]: 'lead', [NAME]: 'live preview' } },
++      LIVE,
++    );
+     expect(live.status, JSON.stringify(live.data)).toBe(200);
+     const row = live.data as Row;
+-    expect(row.values[DRAFT_FIELD]).toBe('draft value');
++    expect(row.values[NAME]).toBe('live preview');
+     const removed = await g.call(
+       admin(),
+       'records.remove',
+diff --git a/packages/server/test/permissions/preview-views.test.ts b/packages/server/test/permissions/preview-views.test.ts
+index 77137f9bc..ed01c48a6 100644
+--- a/packages/server/test/permissions/preview-views.test.ts
++++ b/packages/server/test/permissions/preview-views.test.ts
+@@ -150,7 +150,7 @@ afterAll(async () => {
+ });
+ 
+ describe('a preview as roles', () => {
+-  it('gives the views of the previewed roles; a read through one naming a field hidden from the previewer is refused', async () => {
++  it('gives the views of the previewed roles the previewer sees too; a read through one naming a field hidden from the previewer is refused', async () => {
+     // The mover publishes and holds the limited role (deals without their amount) and views the
+     // app as sales, who see the amount.
+     await hold(g.roleOf['config.publish'], LIMITED_ROLE);
+@@ -161,16 +161,19 @@ describe('a preview as roles', () => {
+     const previewed = await resolvedAs(mover(), headers);
+     expect(previewed.heldRoleIds).toEqual([ROLE_IDS.sales]);
+     const sales = await resolvedAs(g.ws.members.sales);
+-    expect(previewed.views).toEqual(sales.views);
+-    expect(previewed.views?.map((v) => v.id)).toEqual([V_AMOUNT, V_NAME, V_STAGE, V_SUM]);
++    expect(sales.views?.map((v) => v.id)).toEqual([V_AMOUNT, V_NAME, V_STAGE, V_SUM]);
++    // Of the views of sales, those that name no field hidden from the mover.
++    expect(previewed.views).toEqual(
++      sales.views?.filter((v) => v.id === V_NAME || v.id === V_STAGE),
++    );
+ 
+-    // The records calls of those views, as the browser makes them in this preview.
++    // The records calls of the other two are refused if the browser made them in this preview.
+     refusedUnknownField(
+-      await g.call(mover(), 'records.list', listOf(viewOf(previewed, V_AMOUNT)), headers),
++      await g.call(mover(), 'records.list', listOf(viewOf(sales, V_AMOUNT)), headers),
+       'list through the amount view',
+     );
+     refusedUnknownField(
+-      await g.call(mover(), 'records.totals', totalsOf(viewOf(previewed, V_SUM)), headers),
++      await g.call(mover(), 'records.totals', totalsOf(viewOf(sales, V_SUM)), headers),
+       'totals through the sum view',
+     );
+     // A view that names only what the previewer sees reads, without the amount.
+@@ -180,12 +183,12 @@ describe('a preview as roles', () => {
+     expect(names.rows.map((r) => r.id)).toContain(amountDeal.id);
+     expect(JSON.stringify(names.rows)).not.toContain(AMOUNT);
+ 
+-    // Control: the admin, who sees the amount, previewing as sales reads through the same view.
++    // Control: the admin, who sees the amount, previewing as sales gets all four views and reads
++    // through the same one.
++    const adminView = await resolvedAs(admin(), headers);
++    expect(adminView.views).toEqual(sales.views);
+     const asAdmin = await ok<{ rows: Row[] }>(
+-      g.call(admin(), 'records.list', listOf(viewOf(previewed, V_AMOUNT)), {
+-        ...READ_ONLY,
+-        ...asRoles(ROLE_IDS.sales),
+-      }),
++      g.call(admin(), 'records.list', listOf(viewOf(adminView, V_AMOUNT)), headers),
+     );
+     expect(asAdmin.rows.find((r) => r.id === amountDeal.id)?.values[AMOUNT]).toEqual({
+       amount: 900,
+@@ -195,7 +198,7 @@ describe('a preview as roles', () => {
+ });
+ 
+ describe('a pages and a full preview of a draft that changes views and a role', () => {
+-  it('gives the published views to a pages preview and the draft views, by the draft policy, to a full one', async () => {
++  it('gives the published views to a pages preview and the draft views, by the published policy, to a full one', async () => {
+     // The draft: the limited role sees the amount but no longer the stage, the name view is
+     // renamed, a view and a page are added.
+     await g.discard();
+@@ -263,24 +266,23 @@ describe('a pages and a full preview of a draft that changes views and a role',
+       // Its records follow the published policy: the stage view reads, the amount stays hidden.
+       await ok(g.call(mover(), 'records.list', listOf(viewOf(pages, V_STAGE)), READ_ONLY));
+ 
+-      // `full` (a publisher): the draft's views, judged with the draft's limited role.
++      // `full` (a publisher): the draft's views, judged with the published limited role.
+       await hold(g.roleOf['config.publish'], LIMITED_ROLE);
+       const full = await resolvedAs(mover(), READ_ONLY);
+       expect(full.pages.map((p) => p.id)).toContain(DRAFT_PAGE);
+-      expect(full.views?.map((v) => v.id)).toEqual([V_AMOUNT, V_DRAFT, V_NAME, V_SUM]);
++      expect(full.views?.map((v) => v.id)).toEqual([V_DRAFT, V_NAME, V_STAGE]);
+       expect(viewOf(full, V_NAME).name).toEqual({ en: 'Draft name' });
+-      // Its reads follow the same draft policy: the amount view reads with the amount, and the
+-      // published stage view, which the draft no longer gives, is refused.
+-      const amounts = await ok<{ rows: Row[] }>(
+-        g.call(mover(), 'records.list', listOf(viewOf(full, V_AMOUNT)), READ_ONLY),
++      // Its reads follow the same published policy: the stage view reads, without the amount, and
++      // the amount view, which only the draft's limited role would give, is refused.
++      const stages = await ok<{ rows: Row[] }>(
++        g.call(mover(), 'records.list', listOf(viewOf(full, V_STAGE)), READ_ONLY),
+       );
+-      expect(amounts.rows.find((r) => r.id === amountDeal.id)?.values[AMOUNT]).toEqual({
+-        amount: 900,
+-        currency: 'EUR',
+-      });
++      expect(stages.rows.map((r) => r.id)).toContain(amountDeal.id);
++      expect(JSON.stringify(stages.rows)).not.toContain(AMOUNT);
++      const amountView = viewOf(await resolvedAs(admin()), V_AMOUNT);
+       refusedUnknownField(
+-        await g.call(mover(), 'records.list', listOf(viewOf(published, V_STAGE)), READ_ONLY),
+-        'the stage view in the full preview',
++        await g.call(mover(), 'records.list', listOf(amountView), READ_ONLY),
++        'the amount view in the full preview',
+       );
+       // Outside the preview nothing of the draft counts.
+       expect((await resolvedAs(mover())).views).toEqual(published.views);
+diff --git a/packages/server/test/permissions/published-grants.test.ts b/packages/server/test/permissions/published-grants.test.ts
+index f36e374a1..ac567b107 100644
+--- a/packages/server/test/permissions/published-grants.test.ts
++++ b/packages/server/test/permissions/published-grants.test.ts
+@@ -4,9 +4,10 @@
+ // discard, and `me.get` shows the published grants. A grant only the draft holds is not held in
+ // a preview the server honours, and a draft that takes a grant away does not take it from the
+ // published configuration either.
++import { newId } from '@erp/db/id';
+ import type { Grants } from '@erp/permissions';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+-import { type GrantWorkspace, grantWorkspace, type View } from './support.ts';
++import { type GrantWorkspace, grantWorkspace, pageIdsOf, pageOp, type View } from './support.ts';
+ 
+ const PREVIEW = { 'x-config-preview': '1' };
+ 
+@@ -80,10 +81,16 @@ describe('a grant written into the draft', () => {
+   it('does not give a grant only the draft holds, in a preview the server honours', async () => {
+     await g.discard();
+     // The mover holds `customize` and not `manageMembers`: the preview header is honoured, so the
+-    // request is answered from the draft, in which their own role gives `manageMembers`.
++    // request is drawn from the draft, in which their own role gives `manageMembers`.
+     await g.hold('customize');
+     const roleId = g.roleOf.customize;
+-    await setOwnGrants(roleId, { customize: true, manageMembers: true });
++    const view = await setOwnGrants(roleId, { customize: true, manageMembers: true });
++    const pageId = newId();
++    const added = await g.call(mover(), 'builder.draftApply', {
++      expectedRev: view.rev,
++      ops: [pageOp(pageId, 'x_grants_page')],
++    });
++    expect(added.status, JSON.stringify(added.data)).toBe(200);
+     for (const headers of [PREVIEW, {}]) {
+       expect((await g.call(mover(), 'members.list', undefined, headers)).status).toBe(403);
+       const me = await g.call(mover(), 'me.get', undefined, headers);
+@@ -92,13 +99,15 @@ describe('a grant written into the draft', () => {
+       expect(grants.manageMembers).toBe(false);
+       expect(grants.customize).toBe(true);
+     }
+-    // The preview was honoured: the resolved configuration of that request is the draft's.
++    // The preview was honoured: the pages of that request are the draft's, its grants are not.
++    expect(await pageIdsOf(g, mover(), PREVIEW)).toContain(pageId);
++    expect(await pageIdsOf(g, mover())).not.toContain(pageId);
+     const resolved = await g.call(mover(), 'config.resolved', undefined, PREVIEW);
+     expect(resolved.status).toBe(200);
+     expect(
+       (resolved.data as { config: { grants: Grants } }).config.grants.manageMembers,
+-      'the request was answered from the draft',
+-    ).toBe(true);
++      'the grants of a preview are the published ones',
++    ).toBe(false);
+     await g.discard();
+   }, 60_000);
+ 
+diff --git a/packages/server/test/permissions/support.ts b/packages/server/test/permissions/support.ts
+index 8422086b7..c8544d640 100644
+--- a/packages/server/test/permissions/support.ts
++++ b/packages/server/test/permissions/support.ts
+@@ -48,6 +48,33 @@ export interface GrantWorkspace {
+ 
+ const actor = { userId: null, staffId: null, requestId: 'server-permissions-seed' };
+ 
++/** The draft operation that adds a page with one text block: what shows that a preview is drawn. */
++export const pageOp = (id: string, key: string) => ({
++  op: 'add',
++  object: {
++    id,
++    kind: 'page',
++    key,
++    body: {
++      title: { en: key },
++      params: [],
++      vars: [],
++      root: { id: newId(), type: 'text', v: 1, settings: { text: { en: key } } },
++    },
++  },
++});
++
++/** The ids of the pages `config.resolved` gives a member with these headers. */
++export async function pageIdsOf(
++  g: Pick<GrantWorkspace, 'call'>,
++  m: Member,
++  headers: Record<string, string> = {},
++): Promise<string[]> {
++  const res = await g.call(m, 'config.resolved', undefined, headers);
++  if (res.status !== 200) throw new Error(`config.resolved answered ${res.status}`);
++  return (res.data as { config: { pages: { id: string }[] } }).config.pages.map((x) => x.id);
++}
++
+ /** Sets features of a tenant by override; an app made afterwards reads them. */
+ export async function overrideFeatures(
+   tenantId: string,
+diff --git a/packages/server/test/procedures/builder.test.ts b/packages/server/test/procedures/builder.test.ts
+index 9d045e979..cf9c1b37d 100644
+--- a/packages/server/test/procedures/builder.test.ts
++++ b/packages/server/test/procedures/builder.test.ts
+@@ -8,7 +8,7 @@ import { withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { type DraftReads, draftWithLayers } from '../../src/procedures/builder.ts';
+ import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+-import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
++import { type GrantWorkspace, grantWorkspace, pageOp } from '../permissions/support.ts';
+ import { seedPlan, unique } from '../request-path/support.ts';
+ import {
+   answer,
+@@ -35,7 +35,7 @@ interface Info {
+ }
+ interface Resolved {
+   version: number;
+-  config: { recordTypes: { id: string; fields: { key: string }[] }[] };
++  config: { recordTypes: { id: string; fields: { key: string }[] }[]; pages: { key: string }[] };
+ }
+ 
+ let ws: Workspace;
+@@ -72,6 +72,7 @@ async function resolved(m: Member, preview = false) {
+     status: res.status,
+     version: body.json.version,
+     keys: body.json.config.recordTypes.find((t) => t.id === DEAL)?.fields.map((f) => f.key) ?? [],
++    pages: body.json.config.pages.map((p) => p.key),
+   };
+ }
+ 
+@@ -80,7 +81,7 @@ const draft = async () =>
+ const configVersionOf = async (m: Member) =>
+   (await answer<{ configVersion: number }>(as(m).call('me.get'))).data.configVersion;
+ 
+-async function apply(...ops: ReturnType<typeof addField>[]) {
++async function apply(...ops: (ReturnType<typeof addField> | ReturnType<typeof pageOp>)[]) {
+   const d = await draft();
+   return answer<View>(as(admin()).call('builder.draftApply', { expectedRev: d.rev, ops }));
+ }
+@@ -126,6 +127,7 @@ describe('the gates', () => {
+ 
+ describe('a draft and its preview', () => {
+   const key = 'x_drafted';
++  const page = 'x_drafted_page';
+   afterAll(discardIfOpen);
+ 
+   it('opens from the published version and carries the layers under it', async () => {
+@@ -139,18 +141,24 @@ describe('a draft and its preview', () => {
+ 
+   it('changes nothing for other users and shows only to its editor', async () => {
+     const before = await configVersionOf(ws.members.sales);
+-    const res = await apply(addField(key));
++    const res = await apply(addField(key), pageOp(newId(), page));
+     expect(res.status).toBe(200);
+     expect(res.data).toMatchObject({ open: true, baseVersion: 1, issues: [] });
+ 
+     for (const role of ['admin', 'sales', 'viewer', 'limited'] as const) {
+-      expect((await resolved(ws.members[role])).keys, role).not.toContain(key);
++      const r = await resolved(ws.members[role]);
++      expect(r.keys, role).not.toContain(key);
++      expect(r.pages, role).not.toContain(page);
+     }
+-    expect((await resolved(admin(), true)).keys).toContain(key);
++    // The editor's preview draws the draft's page; its field shows once it is published (§8.3).
++    const own = await resolved(admin(), true);
++    expect(own.pages).toContain(page);
++    expect(own.keys).not.toContain(key);
+     for (const role of ['sales', 'viewer', 'limited'] as const) {
+       const r = await resolved(ws.members[role], true);
+       expect(r.status, role).toBe(200);
+       expect(r.keys, role).not.toContain(key);
++      expect(r.pages, role).not.toContain(page);
+     }
+     expect(await configVersionOf(ws.members.sales)).toBe(before);
+     const versions = await answer<{ versions: Info[] }>(as(admin()).call('builder.versions'));
+@@ -163,7 +171,9 @@ describe('a draft and its preview', () => {
+       as(admin()).call('builder.draftDiscard', { expectedRev: d.rev }),
+     );
+     expect(res.data.open).toBe(false);
+-    expect((await resolved(admin(), true)).keys).not.toContain(key);
++    const own = await resolved(admin(), true);
++    expect(own.keys).not.toContain(key);
++    expect(own.pages).not.toContain(page);
+   });
+ 
+   it('refuses a bad operation with VALIDATION and a stale revision with CONFLICT', async () => {
+diff --git a/packages/server/test/procedures/config.test.ts b/packages/server/test/procedures/config.test.ts
+index 80fe2952d..128bc4b16 100644
+--- a/packages/server/test/procedures/config.test.ts
++++ b/packages/server/test/procedures/config.test.ts
+@@ -56,7 +56,13 @@ async function resolved(m: Member, preview: boolean) {
+     }),
+   );
+   const body = (await res.json()) as {
+-    json: { version: number; config: { recordTypes: { id: string; fields: { key: string }[] }[] } };
++    json: {
++      version: number;
++      config: {
++        recordTypes: { id: string; fields: { key: string }[] }[];
++        pages: { key: string }[];
++      };
++    };
+   };
+   return { status: res.status, ...body.json };
+ }
+@@ -113,6 +119,7 @@ describe('the preview of an open draft', () => {
+   const NICK = newId();
+   const keysOf = (r: Awaited<ReturnType<typeof resolved>>) =>
+     r.config.recordTypes.find((t) => t.id === DEAL)?.fields.map((f) => f.key) ?? [];
++  const pagesOf = (r: Awaited<ReturnType<typeof resolved>>) => r.config.pages.map((p) => p.key);
+ 
+   beforeAll(async () => {
+     const draft = await getDraft(ws.db);
+@@ -128,6 +135,20 @@ describe('the preview of an open draft', () => {
+             body: { typeId: DEAL, type: 'text', name: { en: 'Nickname' }, order: 100 },
+           },
+         },
++        {
++          op: 'add',
++          object: {
++            id: newId(),
++            kind: 'page',
++            key: 'x_nickname_page',
++            body: {
++              title: { en: 'Nicknames' },
++              params: [],
++              vars: [],
++              root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Hi' } } },
++            },
++          },
++        },
+       ],
+     });
+   });
+@@ -136,9 +157,13 @@ describe('the preview of an open draft', () => {
+     if (draft?.open) await discardDraft(ws.db, actor, { expectedRev: draft.rev });
+   });
+ 
+-  it('answers a user with the customize grant from the draft, only when asked', async () => {
+-    expect(keysOf(await resolved(ws.members.admin, false))).not.toContain('x_nickname');
+-    expect(keysOf(await resolved(ws.members.admin, true))).toContain('x_nickname');
++  it('draws the pages of the draft for a user with the customize grant, only when asked, and none of its fields', async () => {
++    const published = await resolved(ws.members.admin, false);
++    expect(pagesOf(published)).not.toContain('x_nickname_page');
++    expect(keysOf(published)).not.toContain('x_nickname');
++    const preview = await resolved(ws.members.admin, true);
++    expect(pagesOf(preview)).toContain('x_nickname_page');
++    expect(keysOf(preview)).toEqual(keysOf(published));
+   });
+ 
+   it('is ignored for a user without the customize grant', async () => {
+@@ -146,6 +171,7 @@ describe('the preview of an open draft', () => {
+       const res = await resolved(ws.members[role], true);
+       expect(res.status, role).toBe(200);
+       expect(keysOf(res), role).not.toContain('x_nickname');
++      expect(pagesOf(res), role).not.toContain('x_nickname_page');
+     }
+   });
+ });
+diff --git a/packages/server/test/workflows/check-procedure.test.ts b/packages/server/test/workflows/check-procedure.test.ts
+index e8eb6308f..059776c46 100644
+--- a/packages/server/test/workflows/check-procedure.test.ts
++++ b/packages/server/test/workflows/check-procedure.test.ts
+@@ -14,7 +14,13 @@ import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs
+ import { PREVIEW_HEADER } from '../../src/context.ts';
+ import { workflowCheck } from '../../src/procedures/workflows.ts';
+ import type { PublishHolder } from '../../src/workflows/publish-check.ts';
+-import { type GrantSet, type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
++import {
++  type GrantSet,
++  type GrantWorkspace,
++  grantWorkspace,
++  pageIdsOf,
++  pageOp,
++} from '../permissions/support.ts';
+ import { AMOUNT, COMPANY, DEAL, LIMITED_ROLE, objectOf, STAGE } from '../procedures/support.ts';
+ 
+ const CORE = 'workflows.core';
+@@ -293,13 +299,14 @@ describe('workflows.check: the answer', () => {
+     expect(issues.length).toBeGreaterThan(0);
+   });
+ 
+-  it('is the same with a preview header that shows a wider draft role', async () => {
++  it('is the same with a preview header over a draft with a wider role', async () => {
+     await hold(g, ['config.edit.workflows', 'config.publish']);
+     await g.discard();
+     const step = newId();
+     const body = recordBody({ step, fields: [AMOUNT], when: 'amount > 0' });
+     const plain = await answered(body);
+-    // The draft gives the caller's own role every right on deals and companies.
++    // The draft gives the caller's own role every right on deals and companies, and has a page.
++    const pageId = newId();
+     const all = { allow: true };
+     const rule = { read: all, create: all, update: all, delete: all };
+     await seedDraft([
+@@ -308,16 +315,19 @@ describe('workflows.check: the answer', () => {
+         id: LIMITED_ROLE,
+         body: { name: { en: 'Limited' }, grants: {}, rules: { [DEAL]: rule, [COMPANY]: rule } },
+       },
++      pageOp(pageId, 'x_check_page'),
+     ]);
+     try {
+-      // The control: the preview really is in effect and widens the request's policy (companies
+-      // can be read with the header, not without), so the equal answers below prove something.
++      // The control: the preview really is in effect (the draft's page is given with the header,
++      // not without). The draft's role widens nothing in it: companies stay unread (§8.3).
+       const companies = { typeId: COMPANY };
+-      expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
++      expect(await pageIdsOf(g, g.ws.mover)).not.toContain(pageId);
++      expect((await g.call(g.ws.mover, 'records.list', companies)).status).toBe(403);
+       for (const value of ['1', 'live']) {
+         const headers = { [PREVIEW_HEADER]: value };
+         const list = await g.call(g.ws.mover, 'records.list', companies, headers);
+-        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
++        expect(await pageIdsOf(g, g.ws.mover, headers), value).toContain(pageId);
++        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(403);
+       }
+       for (const value of ['1', 'live']) {
+         const previewed = await answered(body, { headers: { [PREVIEW_HEADER]: value } });
+diff --git a/packages/server/test/workflows/permissions.test.ts b/packages/server/test/workflows/permissions.test.ts
+index 680c0fe57..985ec2e5a 100644
+--- a/packages/server/test/workflows/permissions.test.ts
++++ b/packages/server/test/workflows/permissions.test.ts
+@@ -58,6 +58,8 @@ import {
+   type GrantWorkspace,
+   grantWorkspace,
+   overrideFeatures,
++  pageIdsOf,
++  pageOp,
+   type View,
+ } from '../permissions/support.ts';
+ import {
+@@ -799,6 +801,13 @@ describe('T08CS09: every path to a published version meets the checks', () => {
+       body: { ...ownBody, rules: { ...ownBody?.rules, [COMPANY]: { read: allow } } },
+     };
+     const op = addService(SVC.company);
++    // A page of the admin's in the same draft shows that a preview is in effect.
++    const pageId = newId();
++    const paged = await g.call(g.ws.members.admin, 'builder.draftApply', {
++      expectedRev: (await g.draft()).rev,
++      ops: [pageOp(pageId, 'x_paths_page')],
++    });
++    expect(paged.status, JSON.stringify(paged.data)).toBe(200);
+     const d = await g.draft();
+     const applied = await g.call(g.ws.mover, 'builder.draftApply', {
+       expectedRev: d.rev,
+@@ -807,17 +816,19 @@ describe('T08CS09: every path to a published version meets the checks', () => {
+     expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+     const view = applied.data as View;
+     try {
+-      // Controls: the draft preview widens the request's policy (companies are listed with the
+-      // header, not without), and the preview as roles narrows it (as a role that reads no deal,
+-      // the deals are not listed), so the equal refusals below prove something.
++      // Controls: the draft preview is in effect (its page is given with the header, not without)
++      // and widens nothing (companies stay unread, configuration.md §8.3), and the preview as
++      // roles narrows the request's policy (as a role that reads no deal, the deals are not
++      // listed), so the equal refusals below prove something.
+       const companies = { typeId: COMPANY };
+       const deals = { typeId: DEAL };
+-      expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
++      expect(await pageIdsOf(g, g.ws.mover)).not.toContain(pageId);
++      expect((await g.call(g.ws.mover, 'records.list', companies)).status).toBe(403);
+       for (const value of ['1', 'live']) {
+-        const list = await g.call(g.ws.mover, 'records.list', companies, {
+-          [PREVIEW_HEADER]: value,
+-        });
+-        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
++        const headers = { [PREVIEW_HEADER]: value };
++        expect(await pageIdsOf(g, g.ws.mover, headers), value).toContain(pageId);
++        const list = await g.call(g.ws.mover, 'records.list', companies, headers);
++        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(403);
+       }
+       const asRoles = { [PREVIEW_HEADER]: '1', [PREVIEW_ROLES_HEADER]: SVC.company };
+       expect((await g.call(g.ws.mover, 'records.list', deals)).status).toBe(200);
+@@ -1662,8 +1673,15 @@ describe('T08ES15: case 6 under a preview header', () => {
+     const ownBody = (own as { body?: { rules: Record<string, unknown> } } | undefined)?.body;
+     expect(ownBody, 'the limited role is the tenant’s').toBeDefined();
+     const d = await g.draft();
+-    const widened = await g.call(g.ws.mover, 'builder.draftApply', {
++    // A page of the admin's in the same draft shows that a preview is in effect.
++    const pageId = newId();
++    const paged = await g.call(g.ws.members.admin, 'builder.draftApply', {
+       expectedRev: d.rev,
++      ops: [pageOp(pageId, 'x_case6_page')],
++    });
++    expect(paged.status, JSON.stringify(paged.data)).toBe(200);
++    const widened = await g.call(g.ws.mover, 'builder.draftApply', {
++      expectedRev: (paged.data as View).rev,
+       ops: [
+         {
+           op: 'update',
+@@ -1690,9 +1708,17 @@ describe('T08ES15: case 6 under a preview header', () => {
+       return res.status === 200 && res.data !== null;
+     };
+     try {
+-      // Controls: the live preview reads the company; the published rights do not.
++      // Controls: the preview is in effect (the draft's page is given with the header, not
++      // without), and the company is there to be read (the admin reads it). Neither the mover's
++      // published rights nor a live preview of the wider draft read it.
++      expect(await pageIdsOf(g, g.ws.mover)).not.toContain(pageId);
++      for (const value of ['1', 'live']) {
++        expect(await pageIdsOf(g, g.ws.mover, { [PREVIEW_HEADER]: value })).toContain(pageId);
++      }
+       expect(await readsCompany({})).toBe(false);
+-      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(true);
++      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(false);
++      const readable = { typeId: COMPANY, id: company };
++      expect((await g.call(g.ws.members.admin, 'records.get', readable)).status).toBe(200);
+       for (const value of ['1', 'live']) {
+         const res = await start(onCompany, { [PREVIEW_HEADER]: value }, company);
+         expect(res.status, `${value} ${JSON.stringify(res.data)}`).toBe(403);
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 7c7402f88..c3acb00c2 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -2,7 +2,7 @@
+   "version": 1,
+   "hash": "sha256",
+   "files": {
+-    "docs/contracts/configuration.md": "435e7a0f6bc48d5992f4bef785496e9fc358469ad138a5bf23f55af1401195f0",
++    "docs/contracts/configuration.md": "123f43fd5a0f9e1eb06ddbefd4f3f4f6413e2d450f24b8a217292cc5624e6ca1",
+     "docs/contracts/permissions.md": "85b99abe1a177d61361e27960f790d0081e440155cd7c778cccb4869db1df365",
+     "docs/contracts/records.md": "93d532039b55ae0165e9073b0eed8e16eb2d41442c9bcf042fc9884adf1b9a3e",
+     "docs/contracts/tenancy.md": "504beb48a9fc3d9db364bbfd152b9b8bbf670e2349b9cce57cc2c18f90fb93c8",
+@@ -51,6 +51,7 @@
+     "packages/server-admin/test/contract/templates.test.ts": "f1799f2c6eeb704b5da1eff7c9b687024c14040c88c329ccc2f4ef69e8a26564",
+     "packages/server/test/contract/auth-hooks.test.ts": "f3eb03320aa8967b3daa0969c27bb73a91c59567d37e9ddc4e3fa474b9249d3f",
+     "packages/server/test/contract/auth-routes.test.ts": "ea6a6348332da341e86fbe4f0d11b77e847a82226323dedf8e8ec53b96a658a6",
++    "packages/server/test/contract/preview-rights.test.ts": "b225fd8bac35c0d65443dd317009f438ecb74cdb8c97953930c7042a59e5315f",
+     "packages/server/test/contract/session-handoff.test.ts": "325ee5fe8b958681ca3a575c0bc09af3ca221ea11f7562d2dd9e951eca6d1c66",
+     "packages/server/test/contract/session-tenant.test.ts": "febbc0901b1cbbdf89df281e0d2d76e84d37d09c98ca8276465b6defe2617fe1",
+     "packages/server/test/contract/support.ts": "0146f420a89ba65c99dbe9e6a8eea2c369e3fae081ae0f0bd1fbb6423816a2fe"
+-- 
+2.43.0
+
