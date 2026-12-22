@@ -54,6 +54,13 @@ describe('collectGrounds', () => {
     expect(read.grounds[PERSON]).not.toContain(`${PERSON}-50`);
   });
 
+  it('overflows when marked, keeping what was noted', () => {
+    const collector = collectGrounds();
+    collector.add([{ typeId: 'deal', id: 'a' }]);
+    collector.markOverflow();
+    expect(collector.result()).toEqual({ grounds: { deal: ['a'] }, overflow: true });
+  });
+
   it('takes its own bound', () => {
     const g = collectGrounds(2);
     g.add(rows(DEAL, 0, 3));

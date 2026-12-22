@@ -7,14 +7,15 @@
 // tenant are those of the request. There is no write tool. Record text reaches the model only as
 // data inside tool results, and the system prompt says so. With display on (`ai.converse`) the
 // model also gets the three display tools of `./parts.ts`, each call checked before it becomes a
-// part. The loop notes the ids of every row `list_records` returned (the grounds, `./grounds.ts`).
+// part. The loop notes the ids of every row `list_records` returned and, for an answer that is
+// stored (display on), of the records behind every `totals` call (the grounds, `./grounds.ts`).
 //
 // The loop is at most six model turns, each one call of `askModel` of the adapter (no harness of
 // its own): the adapter turns the tools into AI SDK tools without `execute`, and this loop runs
 // the calls the model made.
 import { schemas } from '@erp/api-contract';
 import type { LocalizedText } from '@erp/config';
-import type { RecordRow } from '@erp/records';
+import type { RecordRow, TotalsQuery } from '@erp/records';
 import { z } from 'zod';
 import {
   type AskModelInput,
@@ -26,7 +27,7 @@ import {
   type ModelTurn,
 } from '../adapters/model.ts';
 import type { TenantContext } from '../middleware/context.ts';
-import { collectGrounds, type Grounds, type GroundsCollector } from './grounds.ts';
+import { collectGrounds, type Grounds, type GroundsCollector, recordsBehind } from './grounds.ts';
 import {
   type ComponentPart,
   checkDisplayCall,
@@ -128,13 +129,29 @@ const rowOf = (row: RecordRow) => ({
 });
 
 /**
+ * A `totals` call of an answer that is stored: the records it was computed from are noted in
+ * `grounds`, or the overflow when they cannot all be. The total is computed now, never taken from
+ * the totals memory: a kept one may hold a record that has left the caller's reach since, which
+ * the list would not name. A refused total gives the model no data, so it notes nothing.
+ */
+async function groundedTotals(ctx: TenantContext, query: TotalsQuery, grounds: GroundsCollector) {
+  const behind = grounds.result().overflow ? null : await recordsBehind(ctx.store, query);
+  const totals = await ctx.store.totals(query, { fresh: true });
+  if (behind) grounds.add(behind);
+  else grounds.markOverflow();
+  return totals;
+}
+
+/**
  * Runs one read tool call; what the user may not read, or a bad input, is an error result. Every
- * row `list_records` returns is noted in `grounds`.
+ * row `list_records` returns is noted in `grounds`; with `stored`, the records behind a `totals`
+ * call too.
  */
 async function runTool(
   ctx: TenantContext,
   call: ModelToolCall,
   grounds: GroundsCollector,
+  stored: boolean,
 ): Promise<ModelToolResult> {
   const result = (output: unknown, isError = false): ModelToolResult => ({
     id: call.id,
@@ -164,10 +181,12 @@ async function runTool(
         grounds.add(page.rows);
         return result({ rows: page.rows.map(rowOf), nextCursor: page.nextCursor });
       }
-      default:
+      default: {
+        const query = parsed.data as z.infer<typeof schemas.totalsQuerySchema>;
         return result(
-          await ctx.store.totals(parsed.data as z.infer<typeof schemas.totalsQuerySchema>),
+          stored ? await groundedTotals(ctx, query, grounds) : await ctx.store.totals(query),
         );
+      }
     }
   } catch (error) {
     const output = storeFailure(error);
@@ -191,14 +210,20 @@ export interface AskOutcome {
    * answer was declined or stopped at the step limit); `answerPartsOf` puts the text first.
    */
   parts: ComponentPart[];
-  /** The ids of the records `list_records` returned, by type (at most 200). */
+  /**
+   * The ids of the records the answer drew on, by type (at most 200): those `list_records` returned
+   * and, with display on, those behind its `totals` calls.
+   */
   grounds: Grounds;
   /** More distinct records were read than the grounds keep. */
   groundsOverflow: boolean;
 }
 
 export interface RunAskOptions {
-  /** Offers the display tools and their system text (`ai.converse`); `ai.ask` runs without. */
+  /**
+   * For an answer that is stored (`ai.converse`): offers the display tools and their system text,
+   * and notes the records behind `totals` in the grounds. `ai.ask` stores nothing and runs without.
+   */
   display?: boolean;
 }
 
@@ -262,7 +287,7 @@ export async function runAsk(
         if (checked.part) parts.push(checked.part);
         results.push(checked.result);
       } else {
-        results.push(await runTool(ctx, call, grounds));
+        results.push(await runTool(ctx, call, grounds, display));
       }
     }
     conversation.push({ role: 'tool', results });

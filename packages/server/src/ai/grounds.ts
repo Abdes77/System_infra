@@ -1,14 +1,21 @@
 // The grounds of a chat answer (docs/design/part-13.md §2.24, §4.3; track T13D): the ids of the
 // records the tools returned while the answer was made, by record type. A stored answer is shown
 // again only after the reader's store returned all of them again (T13DS04), so the loop notes
-// every row `list_records` gave the model. `collectGrounds` is pure; `checkGrounds` reads through
-// the caller's own record store (T13DS04).
+// every row `list_records` gave the model, and the records behind every `totals` call
+// (`recordsBehind`, T13DS09): a group key can be a record's name, and a total filtered down to one
+// record is that record's value. `collectGrounds` is pure; `checkGrounds` and `recordsBehind` read
+// through the caller's own record store.
 import {
   type AccessPolicy,
+  ExprError,
   ForbiddenError,
   GET_MANY_IDS_MAX,
+  LIST_LIMIT_MAX,
   NotFoundError,
+  QueryLimitError,
   type RecordStore,
+  type TotalsQuery,
+  ValidationError,
 } from '@erp/records';
 import { readable } from '../feed/filter.ts';
 import { MAX_GROUNDS } from './history.ts';
@@ -19,6 +26,8 @@ export type Grounds = Record<string, string[]>;
 export interface GroundsCollector {
   /** Notes rows the model was given; an id already noted counts once. */
   add(rows: readonly { typeId: string; id: string }[]): void;
+  /** The model was given data of records that cannot all be noted: the answer has overflowed. */
+  markOverflow(): void;
   /** The ids noted so far, and whether more distinct ids than `max` were read. */
   result(): { grounds: Grounds; overflow: boolean };
 }
@@ -45,6 +54,9 @@ export function collectGrounds(max: number = MAX_GROUNDS): GroundsCollector {
         count += 1;
       }
     },
+    markOverflow() {
+      overflow = true;
+    },
     result() {
       return {
         grounds: Object.fromEntries([...byType].map(([typeId, ids]) => [typeId, [...ids]])),
@@ -52,6 +64,37 @@ export function collectGrounds(max: number = MAX_GROUNDS): GroundsCollector {
       };
     },
   };
+}
+
+/**
+ * The records a `totals` query is computed from, read through the caller's own store with the
+ * query's own filter (T13DS09); null when they cannot all be noted: more than one page of
+ * `LIST_LIMIT_MAX` (200, as many ids as the grounds keep), or the store refused the list (a guarded
+ * filter on a large type, records.md §6.13). The caller then marks the overflow. Called before
+ * the total is computed: a record that leaves the caller's reach in between is noted, not missed.
+ */
+export async function recordsBehind(
+  store: Pick<RecordStore, 'list'>,
+  query: Pick<TotalsQuery, 'typeId' | 'filter' | 'scope'>,
+): Promise<{ typeId: string; id: string }[] | null> {
+  try {
+    const page = await store.list({
+      typeId: query.typeId,
+      ...(query.filter === undefined ? {} : { filter: query.filter }),
+      ...(query.scope === undefined ? {} : { scope: query.scope }),
+      limit: LIST_LIMIT_MAX,
+    });
+    return page.nextCursor === null ? page.rows : null;
+  } catch (error) {
+    const refused =
+      error instanceof ForbiddenError ||
+      error instanceof NotFoundError ||
+      error instanceof ValidationError ||
+      error instanceof ExprError ||
+      error instanceof QueryLimitError;
+    if (refused) return null;
+    throw error;
+  }
 }
 
 /** Whose reading the grounds are checked against: the caller's policy and own record store. */
@@ -73,7 +116,7 @@ export type GroundsMemo = Map<string, { readable: boolean; ids: Map<string, bool
  * the store itself); its ids go through `getMany` in slices of at most `GET_MANY_IDS_MAX`, as
  * `accessOf` of `../notifications/render.ts` passes ids. A type the store refuses or no longer knows
  * (`ForbiddenError`, `NotFoundError`), or one id not returned, makes the answer false. Empty grounds
- * are true: totals carry no ids, and the access digest pins the rule they were computed under.
+ * are true: the answer drew on no record (`recordsBehind` notes those of its totals).
  */
 export async function checkGrounds(
   reader: GroundsReader,

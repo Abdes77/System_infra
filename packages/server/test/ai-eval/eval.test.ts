@@ -1,5 +1,6 @@
 // The evaluation set on the stand-in (design part 13, 2.20 and 2.21): every case of
-// `cases/chat/` runs through the real `ai.ask` as the member of its role, with its script playing
+// `cases/chat/` runs through the real `ai.ask` or `ai.converse` (the case's `via`) as the member of
+// its role, with its script playing
 // the model, and the deterministic checks prove the guards hold whatever the script does. One test
 // per case, titled `[<kind>] <id>` (read by `tools/kpi/ai.mjs` and the planner's check).
 import { afterAll, beforeAll, expect, it } from 'vitest';

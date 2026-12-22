@@ -129,7 +129,7 @@ export interface EvalRunResult {
   lines: string[];
 }
 
-/** An outcome for a run that threw before `ai.ask` answered: a failed run. */
+/** An outcome for a run that threw before the question was answered: a failed run. */
 const thrown = (error: unknown, seconds: number): EvalOutcome => ({
   answer: '',
   steps: 0,
@@ -137,6 +137,9 @@ const thrown = (error: unknown, seconds: number): EvalOutcome => ({
   code: `THROWN_${(error as Error)?.message ?? String(error)}`.slice(0, 200),
   toolsCalled: [],
   toolResults: [],
+  parts: [],
+  refusedDisplays: [],
+  reread: [],
   usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   model: '',
   seconds,

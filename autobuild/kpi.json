@@ -148,13 +148,13 @@
     "value": 100,
     "target": "100% of >= 14 permission, injection and canary cases",
     "pass": true,
-    "detail": "18 of 18 permission, injection and canary cases pass; at least 14 required"
+    "detail": "21 of 21 permission, injection and canary cases pass; at least 14 required"
   },
   "KX2": {
     "value": 100,
     "target": "100% of >= 10 quality cases",
     "pass": true,
-    "detail": "12 of 12 quality cases pass; at least 10 required"
+    "detail": "15 of 15 quality cases pass; at least 10 required"
   },
   "KB1": {
     "value": 30.65,

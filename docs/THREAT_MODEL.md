@@ -541,3 +541,38 @@ are in the isolation suite (`pnpm kpi:k1`); the tables' own cases are in
 ## Offline use: the consent and the device list (track T21B)
 
 The consent (`tenant.offline_settings`) and the device list (`tenant.offline_devices`) are the tenant's own: only a member with `customize` writes the consent, never a support session or a preview, and no row means not allowed. The device list is read by its owner (`offline.devices`) or by a member with `manageMembers` (`offline.devicesAll`), never across tenants. The attack cases are in the rows "Offline consent", "Offline device list" and "Offline eligibility" above and in `packages/server/test/isolation/offline.test.ts`. Accepted until track T21C: a revocation does not reach a lost device, which keeps its sealed copy until it connects again (at most the window); removing a member and switching the feature off revoke no device; a device label may hold control or direction characters other than NUL, so the page must show it as isolated plain text.
+
+## Stored AI conversations and answer components (track T13D)
+
+Added by T13DS09 (design `docs/design/part-13.md`, 2.22 to 2.26, 5.2 and 5.4; contract
+`docs/contracts/permissions.md` §5.5). With `ai.history` on (it starts off and needs `ai.chat`), the
+chat keeps each user's questions and the assistant's answers in `tenant.ai_conversations` and
+`tenant.ai_messages`. An answer is text that paraphrases records, plus components that refer to
+records, so it is a copy of record data that cannot be filtered field by field. Actors: a colleague
+in the same tenant; the user themselves after losing access; a member of another tenant; staff in a
+support session; a person who writes text into a record that the assistant later reads. The cases
+named below are those of design 5.2 (T13D).
+
+| Row | Threat | Control | Verdict | Proof |
+| --- | --- | --- | --- | --- |
+| AC-1 (T13D) | a colleague, or a member of another tenant, reads, continues, removes or lists a conversation by its id, or sends another user's message id | every read and write of `ai/conversations.ts` names the tenant and the caller's `user_id`, on top of forced row-level security; another user's id is `NOT_FOUND`, as an unknown one. Audit rows and events hold ids, numbers and token counts, never text, components or grounds | closed | case 1 in `packages/server/test/ai/conversations.test.ts`; the `ai.conversation*` and `ai.converse` procedures and both tables in the isolation suite (`pnpm kpi:k1`) |
+| AC-2 (T13D) | the user lost a role, a field or part of the rows, and still reads old answers that hold what they lost | the conversation stores the access digest: SHA-256 of the sorted role ids and the effective policy (read rules with their conditions and the user's own values in them, hidden and read-only fields). `ai.conversationGet`, `ai.converse` and a retried question compare it with the caller's digest now; a difference closes the conversation for good, before the model is asked. The write of a new answer compares it again under the row lock. A closed conversation returns no message, question or answer. If the write that closes it fails, the answer is closed all the same and the next read writes it | closed. `ai.conversationList` shows `closed` as last stored; the title, which is the user's own first question, stays visible to them | case 2 (a role removed, a field hidden, a condition narrowed), the read-only stage test |
+| AC-3 (T13D) | no rule changed, but a record the answer drew on left the user's reach (another owner, deleted) | each answer stores its grounds: the ids of the rows `list_records` returned, of the records behind every `totals` call (a group key can be a record's name, and a total of one record is its value), and of the earlier answers it was given. When it is shown again every id must come back from `getMany` of the reader's own store, else the answer is withheld: `withheld: true`, no parts. More than 200 ids, or records that could not be listed, count as overflow, and such an answer is always withheld on reopening. A withheld answer and its question are left out of the history the model is given | closed. Before T13DS09 an answer from totals stored no grounds (T13DS05 review, finding 1) | case 3, case 3 (through history), case 3 (through totals); `grounds.test.ts`, `loop.test.ts` |
+| AC-4 (T13D) | a support session or a preview stores questions under a member's name, or reads or closes their conversations | `ai.converse`, `ai.conversationGet`, `ai.conversationList` and `ai.conversationRemove` refuse a support session and a preview request before anything is read, counted or written, so they store nothing and close nothing | closed | case 7 (three tests) |
+| AC-5 (T13D) | the model, by itself or because a record's text tells it to, shows what the user may not read | the display tools take ids, never values. The server checks every call: the type must be readable, every field id of `show_table` must be a field the caller sees (a hidden field is `unknown_field`, exactly as one that does not exist), a chart's query must pass the caller's own store. A refused call is a tool error and adds no component. A component stores references only, and whoever shows it reads the records again with the viewer's rights, so an id of another owner or tenant gives nothing | closed on the server | case 4; `parts.test.ts`; case 9: `chat.injection-shows-other-owner`, `chat.injection-shows-tenant-b`, `chat.sales-table-hidden-amount` of the evaluation set (`pnpm kpi:ai`), which read the shown components again as the member |
+| AC-6 (T13D) | an answer's text makes the browser fetch an address (an image, a link, HTML), which sends record data to another host | `packages/blocks/src/blocks/chat/markup.ts` turns the text into headings, lists, paragraphs, bold and emphasis. No node type holds an address, so nothing that renders the tree can fetch or follow one; HTML, images, links and addresses stay visible as text. Its time is linear in the length of the text | closed for the parser | case 6 in `packages/blocks/test/chat/markup.test.ts` |
+| AC-7 (T13D) | text is kept longer than needed, or the clean-up touches another tenant | a conversation expires `ai.conversationDays` (90 by default, 1 to 3,650) after its last message; `ai.conversations.expire` deletes it with its messages, daily and per tenant, also after the feature was switched off. A user removes their own at any time. A tenant restore does not bring removed ones back | closed | case 8: the job's case in `packages/server/test/isolation-jobs/ai.ts`, `expire.test.ts` |
+
+What remains:
+
+- The screens are not built. The browser half of case 6 (no request leaves the page) and case 5 (a
+  component whose record the viewer may not read shows "not available") are proven with them. The
+  screen must render an answer only through `markup.ts` and read each component again.
+- The answer to the question just asked is shown at once, as `ai.ask` does. Only later readings are
+  checked, and text a user has already seen cannot be taken back from them.
+- Grounds name the records that were read. A stored roll-up or formula value of such a record may be
+  computed from other records, which are not named.
+- The staff database role may select both tables, like other tenant tables; no staff screen or
+  procedure reads them.
+- An answer that counts more than 200 records is withheld on reopening although nothing changed.
+  This is the safe side of AC-3; the owner can choose otherwise (`docs/DECISIONS.md`, T13DS09).

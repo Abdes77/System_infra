@@ -6,7 +6,8 @@
 //
 // T13DS04 adds `ai.conversationGet`, closing (T13D case 2: the access digest changed) and
 // withholding (T13D case 3: a record of an answer's grounds left the reader's reach). Roles are
-// read through a role cache without memory, so a role change counts at the next request.
+// read through a role cache without memory, so a role change counts at the next request. T13DS09
+// adds case 3 through totals: the records behind a total are grounds too.
 import type { ConfigObject, ObjectBody } from '@erp/config';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { platformApi, type UsageItem } from '@erp/db';
@@ -1274,6 +1275,86 @@ describe('T13D case 3: a record of the grounds moved out of reach, no change of 
     expect((await auditOf(first.conversationId)).map((a) => a.action)).not.toContain(
       'ai.conversation_close',
     );
+  });
+
+  // T13DS05 review, finding 1 (permissions.md §5.5): totals name no ids, yet a group key can be a
+  // record's name, and a total filtered down to one record is that record's value.
+  it('T13D case 3 (through totals): withholds an answer made from totals of a record out of reach', async () => {
+    const amount = 7_310_455;
+    const own: string[] = [];
+    for (const name of ['Totals deal A', 'Totals deal B']) {
+      const res = await answer<{ id: string }>(
+        app.as(ws.members.admin.session, ws.host).call('records.create', {
+          typeId: DEAL,
+          values: { [NAME]: name, [STAGE]: 'lead', [AMOUNT]: { amount, currency: 'EUR' } },
+        }),
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      own.push(res.data.id);
+    }
+    const [dealA = '', dealB = ''] = own;
+    const { records } = await recordTablesOf(ws.db);
+    const setOwner = (id: string, userId: string) =>
+      asTenant(`update ${records} set owner_id = $3 where tenant_id = $1 and id = $2`, [
+        ws.tenantId,
+        id,
+        userId,
+      ]);
+    for (const id of own) await setOwner(id, ws.mover.userId);
+    await hold(OWN_DEALS_ROLE);
+    const named = (name: string) => ({
+      v: 1,
+      root: { op: 'eq', left: { field: NAME }, right: { value: name } },
+    });
+    const totals = (input: Record<string, unknown>) => ({
+      toolCalls: [{ name: 'totals', input: { typeId: DEAL, ...input } }],
+    });
+    const count = [{ fn: 'count' }];
+    setMockFixtures([
+      {
+        match: 'names by totals',
+        steps: [
+          totals({ measures: count, groupBy: { field: NAME } }),
+          { text: 'By name: {{last}}' },
+        ],
+      },
+      {
+        match: 'the sum of deal a',
+        steps: [
+          totals({ measures: [{ fn: 'sum', field: AMOUNT }], filter: named('Totals deal A') }),
+          { text: 'Its sum: {{last}}' },
+        ],
+      },
+      {
+        match: 'the count of deal b',
+        steps: [totals({ measures: count, filter: named('Totals deal B') }), { text: 'One.' }],
+      },
+    ]);
+    const ask = async (text: string) =>
+      (await ok(ws.mover, { conversationId: null, text })).conversationId;
+    const byName = await ask('Names by totals');
+    const sumOfA = await ask('The sum of deal A');
+    const countOfB = await ask('The count of deal B');
+
+    const answerIn = async (id: string) => (await got(ws.mover, id)).messages[1];
+    // The answers do carry the record's name and value, and are shown while it is in reach.
+    expect(JSON.stringify(await answerIn(byName))).toContain('Totals deal A');
+    expect(JSON.stringify(await answerIn(sumOfA))).toContain(String(amount));
+    const groundsOf = async (id: string) => (await messagesOf(id))[1]?.grounds;
+    expect((await groundsOf(byName))?.[DEAL]).toEqual(expect.arrayContaining(own));
+    expect(await groundsOf(sumOfA)).toEqual({ [DEAL]: [dealA] });
+    expect(await groundsOf(countOfB)).toEqual({ [DEAL]: [dealB] });
+
+    // Deal A moves to another owner; no rule changes, so no conversation closes.
+    await setOwner(dealA, ws.members.admin.userId);
+    for (const id of [byName, sumOfA]) {
+      expect(await answerIn(id)).toMatchObject({ withheld: true, parts: [] });
+    }
+    expect(await answerIn(countOfB)).toMatchObject({
+      withheld: false,
+      parts: [{ kind: 'text', text: 'One.' }],
+    });
+    expect((await got(ws.mover, byName)).closed).toBe(false);
   });
 });
 

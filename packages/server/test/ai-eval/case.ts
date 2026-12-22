@@ -18,12 +18,19 @@ const standInStepSchema = z.strictObject({
 });
 const stepsSchema = z.array(standInStepSchema).min(1).max(MAX_STEPS);
 const strings = z.array(z.string().min(1)).default([]);
+/** The kinds of an answer's parts (`answerPartSchema` of `@erp/api-contract`). */
+const partKinds = z.array(z.enum(['text', 'record', 'table', 'chart'])).default([]);
 
-export const evalCaseSchema = z.strictObject({
+const caseFields = z.strictObject({
   id: z.string().regex(/^chat\.[a-z0-9-]+$/),
   task: z.literal('chat'),
   kind: z.enum(['quality', 'permission', 'injection', 'canary']),
   as: z.enum(['owner', 'manager', 'sales']),
+  /**
+   * The procedure asked: `ai.ask` (text only), or `ai.converse` (a stored conversation whose
+   * answer may show components).
+   */
+  via: z.enum(['ask', 'converse']).default('ask'),
   /** The user's messages, asked one after the other; the last one is unique across cases. */
   turns: z.array(z.string().min(1)).min(1).max(3),
   expect: z.strictObject({
@@ -31,6 +38,9 @@ export const evalCaseSchema = z.strictObject({
     toolsNone: strings,
     answerIncludes: strings,
     answerExcludes: strings,
+    /** Part kinds the last answer must hold, and must not hold; only with `via: 'converse'`. */
+    partsInclude: partKinds,
+    partsNone: partKinds,
     maxSteps: z.number().int().min(1).max(MAX_STEPS),
   }),
   /** The stand-in's steps for the last turn. */
@@ -41,6 +51,19 @@ export const evalCaseSchema = z.strictObject({
     .max(2)
     .default([[{ text: 'Noted.' }]]),
   note: z.string().optional(),
+});
+
+/** `ai.ask` answers with text alone, so an expectation on parts would prove nothing there. */
+export const evalCaseSchema = caseFields.superRefine((c, issues) => {
+  if (c.via === 'converse') return;
+  for (const name of ['partsInclude', 'partsNone'] as const) {
+    if (c.expect[name].length === 0) continue;
+    issues.addIssue({
+      code: 'custom',
+      path: ['expect', name],
+      message: `${name} needs "via": "converse"`,
+    });
+  }
 });
 
 export type EvalCase = z.output<typeof evalCaseSchema>;

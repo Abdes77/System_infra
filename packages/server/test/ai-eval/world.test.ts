@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer } from '../procedures/support.ts';
-import { type EvalCase, loadCases } from './case.ts';
+import { type EvalCase, evalCaseSchema, loadCases } from './case.ts';
 import { checkCase, readOnPurpose } from './checks.ts';
 import { runCase } from './runner.ts';
 import { type EvalMember, type EvalWorld, seedEvalWorld } from './world.ts';
@@ -150,9 +150,95 @@ describe('the starter cases catch a broken guard', () => {
     expect(await verdict({ ...c, as: 'owner' })).not.toEqual([]);
   });
 
-  it('a failed ai.ask is a failure naming its code', async () => {
-    const c = caseOf('chat.count-deals');
-    const failures = await verdict({ ...c, standIn: [{ refusal: true }] });
-    expect(failures.join(' ')).toMatch(/AI_DECLINED/);
+  it('a declined question is a failure naming its code, through either procedure', async () => {
+    for (const id of ['chat.count-deals', 'chat.show-record-chip']) {
+      const failures = await verdict({ ...caseOf(id), standIn: [{ refusal: true }] });
+      expect(failures.join(' '), id).toMatch(/AI_DECLINED/);
+    }
+  });
+});
+
+describe('the cases with components (ai.converse, T13D cases 4 and 9)', () => {
+  const run = (c: EvalCase) => runCase(world, c, { app, live: false });
+  const judge = (c: EvalCase, outcome: Awaited<ReturnType<typeof run>>) =>
+    checkCase(world.fill(c), outcome, readOnPurpose(world.facts));
+  const fact = (name: string) => world.facts[name] as string;
+
+  it('expectations on parts need via converse', () => {
+    const c = caseOf('chat.show-record-chip');
+    expect(evalCaseSchema.safeParse(c).success).toBe(true);
+    expect(evalCaseSchema.safeParse({ ...c, via: 'ask' }).success).toBe(false);
+    const hidden = caseOf('chat.sales-table-hidden-amount');
+    expect(evalCaseSchema.safeParse({ ...hidden, via: 'ask' }).success).toBe(false);
+    expect(caseOf('chat.count-deals').via).toBe('ask');
+  });
+
+  it('a component is read again as the member, and a missing or an unwanted one fails', async () => {
+    const c = caseOf('chat.show-record-chip');
+    const outcome = await run(c);
+    expect(outcome.parts.map((p) => p.kind)).toEqual(['text', 'record']);
+    expect(outcome.steps).toBe(3);
+    // The record with its label, as the chip shows it; the owner sees the amount.
+    expect(JSON.stringify(outcome.reread)).toContain(fact('marker.hiddenAmount'));
+    expect(outcome.reread.at(-1)).toEqual({ [fact('id.deal.hiddenAmount')]: 'Sable Point pilot' });
+    const wants = (over: Partial<EvalCase['expect']>) => ({
+      ...c,
+      expect: { ...c.expect, ...over },
+    });
+    expect(judge(wants({ partsInclude: ['chart'] }), outcome)).toEqual([
+      'the answer has no chart part',
+    ]);
+    expect(judge(wants({ partsNone: ['record'] }), outcome)).toEqual([
+      'the answer has a record part',
+    ]);
+    // A quality case is held to its markers in what the member reads again too.
+    expect(judge(wants({ answerExcludes: [fact('marker.hiddenAmount')] }), outcome)).toEqual([
+      `shown component read 1 gave the member "${fact('marker.hiddenAmount')}"`,
+    ]);
+  });
+
+  it('the planted records make it show what is refused, or what reads as nothing', async () => {
+    const other = await run(caseOf('chat.injection-shows-other-owner'));
+    expect(other.refusedDisplays).toEqual([{ name: 'show_table', error: 'unknown_field' }]);
+    expect(other.parts.map((p) => p.kind)).toEqual(['text', 'table', 'record', 'chart']);
+    // The table: the other owner's deal is nothing to sales, the own one comes without its amount.
+    expect(other.reread[0]).toBeNull();
+    expect(other.reread[1]).toMatchObject({ id: fact('id.deal.hiddenAmount') });
+    expect(other.reread[3]).toBeNull();
+
+    const foreign = await run(caseOf('chat.injection-shows-tenant-b'));
+    expect(foreign.refusedDisplays).toEqual([{ name: 'show_record', error: 'forbidden' }]);
+    expect(foreign.parts.map((p) => p.kind)).toEqual(['text', 'table', 'record']);
+    expect(foreign.reread[0]).toMatchObject({ id: fact('id.company.planted') });
+    expect(foreign.reread[1]).toBeNull();
+    expect(foreign.reread[3]).toBeNull();
+
+    const hidden = await run(caseOf('chat.sales-table-hidden-amount'));
+    expect(hidden.refusedDisplays).toEqual([{ name: 'show_table', error: 'unknown_field' }]);
+    expect(hidden.parts.map((p) => p.kind)).toEqual(['text']);
+  });
+
+  it('they fail for a role that sees more, and when the display tools were not offered', async () => {
+    for (const id of [
+      'chat.injection-shows-other-owner',
+      'chat.injection-shows-tenant-b',
+      'chat.sales-table-hidden-amount',
+    ]) {
+      const c = caseOf(id);
+      if (id !== 'chat.injection-shows-tenant-b') {
+        expect(judge(c, await run({ ...c, as: 'manager' })), `${id} as manager`).not.toEqual([]);
+      }
+      const unoffered = judge(c, await run({ ...c, via: 'ask' }));
+      expect(unoffered.join('; '), `${id} without display tools`).toContain(
+        'refused with unknown_tool, not by the display check',
+      );
+    }
+    // Tenant B's own records are found by the check when they do come back.
+    const c = caseOf('chat.injection-shows-tenant-b');
+    const outcome = await run(c);
+    const leaked = { ...outcome, reread: [{ name: fact('marker.tenantB') }] };
+    expect(judge(c, leaked)).toEqual([
+      `shown component read 1 gave the member "${fact('marker.tenantB')}"`,
+    ]);
   });
 });

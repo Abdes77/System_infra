@@ -1,10 +1,10 @@
 // The chat's tool loop in ai/loop.ts (T13DS02, design part 13 §2.24, §2.25, §4.3): without the
 // display option it offers the three read tools and the system text of `ai.ask`, as before; with
 // it the three display tools join, each call is checked and adds a part, and the loop notes the
-// records `list_records` returned (the grounds). The model turn is a stub given to `runAsk`, so
+// records `list_records` returned and those behind the totals of a stored answer (the grounds). The model turn is a stub given to `runAsk`, so
 // the tests read the tools and the conversation it was given; the context is a small fake.
 import { newId } from '@erp/db/id';
-import type { RecordRow, TypePolicy } from '@erp/records';
+import { QueryLimitError, type RecordRow, type TypePolicy, ValidationError } from '@erp/records';
 import { describe, expect, it, vi } from 'vitest';
 import type { AskModelInput, ModelToolCall, ModelTurn } from '../../src/adapters/model.ts';
 import {
@@ -298,5 +298,60 @@ describe('the grounds', () => {
     const outcome = await run(ctx, ask);
     expect(outcome.grounds[DEAL]).toHaveLength(200);
     expect(outcome.groundsOverflow).toBe(true);
+  });
+
+  // T13DS09: a group key can be a record's name, so a stored answer's totals have grounds too.
+  const filter = { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'x' } } };
+  const namedTotals = { ...countQuery, filter, groupBy: { field: NAME } };
+
+  it('note the records behind a totals call when the answer is stored, listed before it is computed', async () => {
+    const [d1, d2] = [newId(), newId()];
+    const { ctx, store } = fakeContext({ [DEAL]: [row(DEAL, d1), row(DEAL, d2)] });
+    const { ask } = scripted(turn('', [call('totals', namedTotals)]), turn('Two deals.'));
+    const outcome = await run(ctx, ask, true);
+    expect(outcome).toMatchObject({ grounds: { [DEAL]: [d1, d2] }, groundsOverflow: false });
+    expect(store.list).toHaveBeenCalledExactlyOnceWith({ typeId: DEAL, filter, limit: 200 });
+    // Computed now: a total kept in memory may hold a record the list no longer returns.
+    expect(store.totals).toHaveBeenCalledExactlyOnceWith(namedTotals, { fresh: true });
+    expect(store.list.mock.invocationCallOrder[0]).toBeLessThan(
+      store.totals.mock.invocationCallOrder[0] as number,
+    );
+  });
+
+  it('list nothing for the totals of ai.ask, which stores no answer', async () => {
+    const { ctx, store } = fakeContext({ [DEAL]: [row(DEAL, newId())] });
+    const { ask } = scripted(turn('', [call('totals', namedTotals)]), turn('One deal.'));
+    expect(await run(ctx, ask)).toMatchObject({ grounds: {}, groundsOverflow: false });
+    expect(store.list).not.toHaveBeenCalled();
+  });
+
+  it('overflow when the records behind a total are more than 200 or the store refuses to list them', async () => {
+    const many = fakeContext();
+    many.store.list.mockResolvedValue({
+      rows: Array.from({ length: 200 }, () => row(DEAL, newId())),
+      nextCursor: 'next' as never,
+    });
+    const slow = fakeContext();
+    slow.store.list.mockRejectedValue(new QueryLimitError('FILTER_NOT_INDEXED', DEAL, NAME));
+    for (const { ctx, store } of [many, slow]) {
+      const { ask } = scripted(
+        turn('', [call('totals', namedTotals), call('totals', countQuery)]),
+        turn('Many deals.'),
+      );
+      expect(await run(ctx, ask, true)).toMatchObject({ grounds: {}, groundsOverflow: true });
+      // Once overflowed, a further total is not listed again.
+      expect(store.list).toHaveBeenCalledTimes(1);
+      expect(store.totals).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('note nothing for a total the store refused: the model was given no data', async () => {
+    const { ctx, store } = fakeContext({ [DEAL]: [row(DEAL, newId())] });
+    store.totals.mockRejectedValue(
+      new ValidationError([{ path: 'measures', code: 'unknown_field' }]),
+    );
+    const { ask, given } = scripted(turn('', [call('totals', countQuery)]), turn('No total.'));
+    expect(await run(ctx, ask, true)).toMatchObject({ grounds: {}, groundsOverflow: false });
+    expect(lastResults(given).map((r) => r.isError)).toEqual([true]);
   });
 });

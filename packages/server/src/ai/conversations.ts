@@ -464,7 +464,7 @@ export async function readMessages(db: TenantDb, conversationId: string): Promis
 /**
  * Whether a stored answer may be shown to the reader again (§2.24): never when its grounds
  * overflowed; otherwise when every id of its grounds comes back from the reader's own store
- * (`checkGrounds`). An answer without grounds is shown: the access digest pins its totals.
+ * (`checkGrounds`). An answer without grounds drew on no record and is shown.
  */
 export async function answerShown(
   reader: GroundsReader,
