@@ -234,11 +234,13 @@ const MEMBER = 'maxRequestBytes';
 const SRC = fileURLToPath(new URL('../../src', import.meta.url));
 const mayName = (file: string) => file.startsWith('advertising/') || file === 'adapters/egress.ts';
 
-/** Every `.ts` file under `root`, as a path from it, and those of them that name the member. */
+const SOURCE = /\.[cm]?[jt]sx?$/;
+
+/** Every source file under `root` (`.tsx` too), as a path from it, and those naming the member. */
 function scan(root: string): { files: string[]; naming: string[]; offenders: string[] } {
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => file.endsWith('.ts'))
+    .filter((file) => SOURCE.test(file))
     .sort();
   const naming = files.filter((file) => readFileSync(join(root, file), 'utf8').includes(MEMBER));
   return { files, naming, offenders: naming.filter((file) => !mayName(file)) };
@@ -249,6 +251,7 @@ describe('the sources of packages/server', () => {
     const { files, naming, offenders } = scan(SRC);
     expect(files.length).toBeGreaterThan(200);
     expect(files).toContain('connectors/call.ts');
+    expect(files.some((file) => file.endsWith('.tsx'))).toBe(true);
     // The search finds the member where it is allowed to be.
     expect(naming).toContain('adapters/egress.ts');
     expect(offenders).toEqual([]);
@@ -266,6 +269,7 @@ describe('the sources of packages/server', () => {
         'app.ts',
         'connectors/advertising/nested.ts',
         'connectors/types/meta-ads.ts',
+        'print/page.tsx',
         'routes/advertising.ts',
       ];
       for (const file of planted) write(file, `export const p = { ${MEMBER}: 1 };\n`);
