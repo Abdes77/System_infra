@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T03:04:13Z",
   "runner": "01Mqro97ViAArSpaZ2HRMQeo",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPDWS04",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2907d364b1762365d77a97df77144bb5ff4bac96",
+    "issued": false,
+    "issued_at": "2026-12-22T08:48:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPDWS01": {
       "status": "done",
@@ -29,7 +38,10 @@
     },
     "TIMPDWS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm kpi:k1 --gate"
+      ]
     },
     "TIMPDWS05": {
       "status": "todo",
@@ -61,6 +73,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPDWS02.md) says:\nStep TIMPDWS02, \"The version on a line\". The code is complete and the full verify passes. One \"Done when\" item cannot pass in this tree: a case of the frozen file `packages/server/test/limits/import-job.slow.test.ts` fails, and it fails the same way without this step's change.\n\nT09F: 6b5a0cbf10b328c9bff08d8410b1e5487e2c98af, not in main; it changes only `parseCsv` in `csv-import.ts` (an optional `maxRows`) and nothing in `records-import.ts`. The branch has moved since 82fc9a38, its change of the two files has not. None of our lines is in a place the brief lists for T09F, except the type of the `row` parameter of `writeRow` and `writeCommandRow` (T09F will change the parameters beside it).\n\n## What blocks\n\n`packages/server/test/limits/import-job.slow.test.ts`, line 131, `runImports`: `maxPasses: 2000` is too low for the case \"1,200 rows with the real slice: more than one run, every row once, counted once\". It ends with `runJobsUntilIdle: still busy after 2000 passes`.\n\n- **Cause**: each of the 1,200 new records also queues one `workflows.trigger` and one `formula.recompute`, and the harness runs about one job a pass. Counted in a scratch copy of HEAD: the queue is empty at pass 2,41",
     "log": null,
     "at": "2026-12-22T04:12:36Z"
-  },
-  "reason": "merge main"
+  }
 }

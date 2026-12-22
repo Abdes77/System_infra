@@ -6,10 +6,15 @@
 import {
   ConfigConflictError,
   ConfigFormatError,
+  type ConfigStack,
   effectiveConfig,
+  isPatchEntry,
+  OBJECT_KINDS,
   type ObjectKind,
+  parseConfigDoc,
+  stackIssues,
 } from '@erp/config';
-import { loadConfigInput } from '@erp/config/server';
+import { getStoredDraft, loadConfigInput } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import { workflowBodySchema, workflowRefs } from '@erp/workflow';
 
@@ -126,14 +131,42 @@ type Side = 'published' | 'draft';
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The live objects of a kind as the loader reads them; none without a configuration. */
+/**
+ * The patches of a kind that apply no more, each as its text: the loader leaves the object below
+ * live without a word, and `getDraft` drops them, so the draft is read as it is stored.
+ */
+async function stalePatches(
+  db: TenantDb,
+  side: Side,
+  kind: ObjectKind,
+  { layers, doc }: ConfigStack,
+): Promise<Judged[]> {
+  const stored = side === 'draft' ? await getStoredDraft(db) : parseConfigDoc(doc);
+  const entries: readonly unknown[] = stored?.objects ?? [];
+  const patches = entries.filter(isPatchEntry).filter((entry) => entry.kind === kind);
+  if (!stored || patches.length === 0) return [];
+  const stale = new Set(
+    stackIssues({ layers, doc: stored })
+      .filter((issue) => issue.code === 'stale_patch' || issue.code === 'kind_changed')
+      .map((issue) => issue.path),
+  );
+  return patches
+    .filter((entry) => stale.has(`objects.${entry.id}`))
+    .map((entry) => ({ id: entry.id, body: entry.patch }));
+}
+
+/**
+ * The live objects of a kind as the loader reads them, and the patches it could not apply; none
+ * without a configuration.
+ */
 async function loadedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promise<Judged[]> {
   try {
     const stack = await loadConfigInput(
       db.tenantId,
       side === 'draft' ? { preview: { stack: 'full', readOnly: true } } : {},
     );
-    return effectiveConfig(stack).objects.filter((o) => o.kind === kind);
+    const live = effectiveConfig(stack).objects.filter((o) => o.kind === kind);
+    return [...live, ...(await stalePatches(db, side, kind, stack))];
   } catch (error) {
     // The loader refuses a configuration with one broken body as a whole, and answers
     // `not_provisioned` for a published version without a row too: what is stored tells a
@@ -173,7 +206,8 @@ async function entriesOfStored(
 /**
  * The tenant's own entries of a kind as stored, without the loader: of the published version, or
  * of the open draft (its base version with the draft's entries over it; none without a draft).
- * Each with its body, or its patch.
+ * Each with its body, or its patch; an entry whose kind cannot be read may be of this kind, so it
+ * is judged whole.
  */
 async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promise<Judged[]> {
   const entries = await db.read(async (tx) => {
@@ -220,8 +254,13 @@ async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promis
   const found: Judged[] = [];
   for (const [id, stored] of entries) {
     for (const entry of stored) {
-      if (!isObject(entry) || entry.kind !== kind || entry.removed === true) continue;
-      found.push({ id, body: entry.body ?? entry.patch ?? entry });
+      // A row without an entry: the version or the draft holds the object no more.
+      if (entry === null) continue;
+      if (!isObject(entry) || !OBJECT_KINDS.includes(entry.kind as ObjectKind)) {
+        found.push({ id, body: entry });
+      } else if (entry.kind === kind && entry.removed !== true) {
+        found.push({ id, body: entry.body ?? entry.patch ?? entry });
+      }
     }
   }
   return found;

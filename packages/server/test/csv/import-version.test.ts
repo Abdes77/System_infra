@@ -36,10 +36,14 @@ import {
 } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
 import {
+  AMOUNT,
   answer,
+  COMPANY,
   crmWorkspace,
   DEAL,
+  LIMITED_ROLE,
   NAME,
+  objectOf,
   PROBABILITY,
   ROLE_IDS,
   STAGE,
@@ -850,5 +854,146 @@ describe('what must not change', () => {
     const state = await imported([line(cells, 1), line(cells)]);
     expect(state).toEqual(ended([refused(2, 'invalid_id', 'id'), refused(3, 'invalid_id', 'id')]));
     expect(await liveDeals('Badid ')).toBe(0);
+  });
+});
+
+// The attacks of the independent review (step TIMPDWS04), as cases of the ids above.
+describe('attacks on a line with a version', () => {
+  it('IV-04 1.0 and 1e2 are whole numbers: judged as versions 1 and 100', async () => {
+    const [one, hundred] = [await deal('Form 1'), await deal('Form 2')];
+    const state = await imported([
+      line([one.id, 'Form 1 by the file', 'won'], '1.0'),
+      line([hundred.id, 'Form 2 by the file', 'won'], '1e2'),
+    ]);
+    expect(state).toEqual(ended([refused(3, 'conflict')], { updated: 1 }));
+    expect(await storedDeal(one.id)).toMatchObject({ data: { [NAME]: 'Form 1 by the file' } });
+    expect(await storedDeal(hundred.id)).toMatchObject({ version: 1, data: { [NAME]: 'Form 2' } });
+  });
+
+  it('IV-04 a good version beside bad cells or a bad command id: invalid_row', async () => {
+    const row = await deal('Beside 1');
+    const cells = [row.id, 'Beside 1 by the file', 'won'];
+    const state = await imported([
+      JSON.stringify({ commandId: newId(), cells: [row.id, 7, 'won'], version: 1 }),
+      JSON.stringify({ commandId: newId(), cells: null, version: 1 }),
+      JSON.stringify({ commandId: 'no-uuid', cells, version: 1 }),
+      JSON.stringify({ cells, version: 1 }),
+    ]);
+    expect(state).toEqual(ended([2, 3, 4, 5].map((n) => refused(n, 'invalid_row'))));
+    expect(await storedDeal(row.id)).toMatchObject({ version: 1, data: { [NAME]: 'Beside 1' } });
+  });
+
+  it('IV-12 deleted or hidden between the read and the write: NotFoundError, nothing created', async () => {
+    const deleted = await deal('Race 1');
+    const live = await liveDeals();
+    /** Writes the row on the importer's store; `between` happens right after its record was read. */
+    const raced = async (id: string, between: () => Promise<unknown>) => {
+      const { store: records, type } = await importerNow();
+      const on = new Proxy(records, {
+        get(target, prop, receiver) {
+          if (prop !== 'get') return Reflect.get(target, prop, receiver);
+          return async (typeId: string, recordId: string) => {
+            const found = await target.get(typeId, recordId);
+            expect(found).not.toBeNull();
+            await between();
+            return found;
+          };
+        },
+      });
+      const row = { id, values: { [NAME]: 'Race by the file' }, version: 1 };
+      return writeCommandRow(on, type, 'upsert', row, newId(), claimed);
+    };
+    await expect(
+      raced(deleted.id, () => person.remove(DEAL, deleted.id, { expectedVersion: 1 })),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(await storedDeal(deleted.id)).toMatchObject({ version: 2, deleted: true });
+    expect(await liveDeals()).toBe(live - 1);
+    // The importer reads only their own deals, and this one gets another owner.
+    await whileUnreadable(async () => {
+      const { store: records } = await importerNow();
+      const own = await records.create(DEAL, { values: { [NAME]: 'Race 2', [STAGE]: 'lead' } });
+      const reassign = () =>
+        onTenant((q) =>
+          q(
+            `update ${testRecordTable()} set owner_id = $3::uuid
+              where tenant_id = $1::uuid and id = $2::uuid`,
+            [ws.tenantId, own.id, ws.members.admin.userId],
+          ),
+        );
+      await expect(raced(own.id, reassign)).rejects.toBeInstanceOf(NotFoundError);
+      expect(await storedDeal(own.id)).toMatchObject({ version: 1, data: { [NAME]: 'Race 2' } });
+    });
+    expect(await liveDeals('Race by the file')).toBe(0);
+  });
+
+  it('IV-11 an unreadable record answers every version alike: not_found, never out_of_range', async () => {
+    const hidden = await deal('Alike 1');
+    const versions = [1, 2, 2_147_483_648];
+    const ids = versions.flatMap((version) => [hidden.id, newId()].map((id) => ({ id, version })));
+    const state = await whileUnreadable(() =>
+      imported(ids.map(({ id, version }) => line([id, 'Alike by the file', 'won'], version))),
+    );
+    expect(state).toEqual(ended(ids.map((_, i) => refused(i + 2, 'not_found'))));
+    expect(await storedDeal(hidden.id)).toMatchObject({ version: 1, data: { [NAME]: 'Alike 1' } });
+  });
+
+  it('IV-03 the id of a record of another type: not_found, nothing created', async () => {
+    const field = objectOf('field', 'name', COMPANY).id;
+    const company = await person.create(COMPANY, { values: { [field]: 'Typed 1' } });
+    const state = await imported([line([company.id, 'Typed 1 by the file', 'won'], 1)]);
+    expect(state).toEqual(ended([refused(2, 'not_found')]));
+    expect(await liveDeals('Typed ')).toBe(0);
+    expect(await person.get(COMPANY, company.id)).toMatchObject({ version: 1 });
+  });
+
+  it('IVC-03 edited or deleted between two runs: the written row counts once, the refused is judged again', async () => {
+    const [clash, written, last] = [
+      await deal('Between 1'),
+      await deal('Between 2'),
+      await deal('Between 3'),
+    ];
+    const newer = await edit(clash, { [NAME]: 'Between 1 by the person' });
+    const id = await store(
+      [clash, written, last].map((r, i) => line([r.id, `Between ${i} by the file`, 'won'], 1)),
+    );
+    // Row 2 is refused, row 3 written, then the run crashes: no error of it is kept.
+    hooks.afterWrite = () => {
+      throw new Error('injected crash');
+    };
+    await expect(run(id)).rejects.toThrow('injected crash');
+    hooks.afterWrite = null;
+    await person.remove(DEAL, clash.id, { expectedVersion: newer.version });
+    const now = await person.get(DEAL, written.id);
+    await edit(now as RecordRow, { [NAME]: 'Between 2 by the person' });
+    await run(id);
+    expect(await stateOf(id)).toEqual(ended([refused(2, 'not_found')], { updated: 2 }));
+    expect(hooks.writes).toBe(2);
+    expect(await storedDeal(written.id)).toMatchObject({
+      version: 3,
+      data: { [NAME]: 'Between 2 by the person' },
+    });
+    expect(await storedDeal(last.id)).toMatchObject({ version: 2 });
+  });
+
+  it('IVC-02 a hidden field: refused in the header alike, and its edits show in no answer', async () => {
+    const decided = await deal('Masked 1');
+    const priced = await edit(decided, { [AMOUNT]: { amount: 4200, currency: 'EUR' } });
+    await importerRole(LIMITED_ROLE);
+    try {
+      const header = ['id', 'name', 'amount', 'amount_currency'];
+      const cells = [decided.id, 'Masked 1 by the file', '1', 'EUR'];
+      const without = await imported([line(cells)], { header });
+      expect(without).toMatchObject({ status: 'failed', updated: 0 });
+      expect(await imported([line(cells, 1)], { header })).toEqual(without);
+      expect(await storedDeal(decided.id)).toMatchObject({ version: priced.version });
+      const merged = await imported([line([decided.id, 'Masked 1 by the file', 'won'], 1)]);
+      expect(merged).toEqual(ended([], { updated: 1 }));
+    } finally {
+      await importerRole(ROLE_IDS.admin);
+    }
+    expect(await storedDeal(decided.id)).toMatchObject({
+      version: priced.version + 1,
+      data: { [NAME]: 'Masked 1 by the file', [AMOUNT]: { amount: 4200, currency: 'EUR' } },
+    });
   });
 });

@@ -1723,3 +1723,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T13E | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | T13E | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | T13E | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | TIMPDWS04 | K3 | list p95 65.9 ms; total 808.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPDWS04 | K3 | list p95 71.5 ms; total 911.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

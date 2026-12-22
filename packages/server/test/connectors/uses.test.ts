@@ -375,6 +375,78 @@ describe.each([1, 2] as const)('a broken configuration in storage %i', (storage)
   });
 });
 
+describe.each([1, 2] as const)('an entry of no known kind in storage %i', (storage) => {
+  /** The entry as stored, with its kind missing or one this code does not know. */
+  const unkinded = (connectionId: string, kind?: string) => {
+    const { kind: _kind, ...rest } = using(connectionId);
+    return { id: rest.id, entry: kind === undefined ? rest : { ...rest, kind } };
+  };
+
+  it('U-08 counts it where its text holds the id, published', async () => {
+    const conn = newId();
+    const db = await workspace([], storage);
+    const page = newId();
+    await plantVersion(db, storage, [
+      unkinded(conn),
+      unkinded(conn, 'x_of_later'),
+      unkinded(newId()),
+      // An object of another known kind stays none of the workflows, whatever its text says.
+      { id: page, entry: { id: page, kind: 'page', key: 'x_page', rev: 1, body: { note: conn } } },
+    ]);
+    resetLoaderCaches();
+    await expect(loadConfigInput(db.tenantId)).rejects.toBeInstanceOf(ConfigFormatError);
+    expect(await usesOf(db, conn)).toEqual(workflows(2));
+    expect(await usesOf(db, newId())).toEqual([]);
+  });
+
+  it('U-09 counts it where its text holds the id, in the draft', async () => {
+    const conn = newId();
+    const db = await workspace([], storage);
+    const { id, entry } = unkinded(conn);
+    await plantDraft(db, storage, [], [{ ...entry, id } as unknown as ConfigObject]);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+});
+
+describe('a patch that applies no more', () => {
+  /** An override of a template workflow that the template does not have (any more). */
+  const stale = (connectionId: string) => {
+    const added = step(connectionId);
+    return {
+      id: newId(),
+      kind: 'workflow',
+      key: 'gone_workflow',
+      rev: 2,
+      base: { layer: pin.templateId, rev: 1 },
+      patch: { set: { [`/steps/${added.id}`]: added } },
+    } as unknown as ConfigObject;
+  };
+  const liveIds = async (db: TenantDb) =>
+    effectiveConfig(
+      await loadConfigInput(db.tenantId, { preview: { stack: 'full', readOnly: true } }),
+    ).objects.map((o) => o.id);
+
+  it('U-08 counts the published patch that names the connection, which the loader leaves out', async () => {
+    const conn = newId();
+    const db = await workspace([], 2);
+    const patch = stale(conn);
+    await plantVersion(db, 2, [entryOf(patch), entryOf(stale(newId()))]);
+    resetLoaderCaches();
+    expect(await liveIds(db)).not.toContain(patch.id);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+    expect(await usesOf(db, newId())).toEqual([]);
+  });
+
+  it('U-09 counts the patch in the draft that names the connection', async () => {
+    const conn = newId();
+    const db = await workspace([], 2);
+    const patch = stale(conn);
+    await plantDraft(db, 2, [], [patch, stale(newId())]);
+    expect(await liveIds(db)).not.toContain(patch.id);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+});
+
 describe('a configuration that cannot be read', () => {
   it('U-09 throws, and never answers it as no use', async () => {
     const db = await workspace([using(newId())]);
