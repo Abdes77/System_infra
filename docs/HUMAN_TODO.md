@@ -1105,6 +1105,13 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, setEndDay: whether the answer states the new end at once, what is answered when the end was not changed, and whether an ad group whose end has passed runs again when the end moves on.
 - TADT-5, setBid: whether `conversion_bid_price` can be changed for an ad group with a lead form (the page does not name it), and what is answered for an ad group without a bid.
 - TADT-5, readFigures: whether the account level counts removed objects and Promote campaigns (compare its sum with the levels below and with TikTok Ads Manager), whether the figures of ads that were stopped or removed always come, whether `total_number` counts exactly the rows given, how TikTok writes amounts in a currency without decimals, and whether one person who sends a form on TikTok and one on the website counts in both `onsite_form` and `form`. Also whether a row without spending has `-` as its `spend`: every answer with such a row is refused.
+- TADT-5, listLeadForms: whether forms moved to a form library of a Business Center (`transfer_status` `TRANSFERRED`) still come under the ad account.
+- TADT-5, listLeads: what a region without leads answers (a file with the header row only, an empty file, or an error). The wire reads the first as no leads; the other two end the list with an error before the remaining regions are asked.
+- TADT-5, listLeads: which code and form the error for an expired file has (the page only says `file not exist`), and what an account without the admin role gets.
+- TADT-5, listLeads: what the zip above 10 MB holds; the wire reads one CSV and refuses anything beside it.
+- TADT-5, listLeads: whether `ad_id` in the file is our ad or one of its creatives; until then it must not be matched with our ads.
+- TADT-5, listLeads: a form whose CSV is between 8,388,608 bytes and 10 MB cannot come through the gate. Asking per `ad_id` would make the file smaller, but the contract has no field for it; decide with the first form of that size (with rows of about 200 bytes, some 42,000 leads).
+- TADT-5, listLeads: leads moved to a form library of a Business Center need `library_id`, which the contract does not have; find out whether any connected account has moved its forms.
 
 ## Part 40: switching in (imports)
 

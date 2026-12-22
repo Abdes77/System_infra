@@ -10,6 +10,8 @@ import { readFigures } from './figures.ts';
 import { findByMarker } from './find.ts';
 import { findTargets } from './find-targets.ts';
 import { listIdentities } from './identities.ts';
+import { listLeadForms } from './lead-forms.ts';
+import { listLeads } from './leads.ts';
 import { uploadImage, uploadVideo, videoState } from './media.ts';
 import { leadHookNotBuilt, notBuilt } from './not-built.ts';
 import { getObject, listObjects } from './objects.ts';
@@ -46,8 +48,8 @@ export const wire: AdsWire = {
     uploadImage,
     uploadVideo,
     videoState,
-    listLeadForms: notBuilt('listLeadForms'),
-    listLeads: notBuilt('listLeads'),
+    listLeadForms,
+    listLeads,
     listConversions: notBuilt('listConversions'),
     createConversion: notBuilt('createConversion'),
     sendResults: notBuilt('sendResults'),
