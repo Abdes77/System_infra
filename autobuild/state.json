@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T02:36:27Z",
   "runner": "01Mqro96dedLaF48wnGLTUrT",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPCBS02b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "5553107488477c2e8ebf0fa6afe32ac72a03d6d4",
+    "issued": true,
+    "issued_at": "2026-12-22T04:03:11Z"
+  },
   "steps": {
     "TIMPCBS01": {
       "status": "done",
@@ -24,7 +31,7 @@
     },
     "TIMPCBS02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPCBS03": {
       "status": "todo",
