@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-22T00:27:14Z",
-  "runner": "01LiNex2W1Jh3JbmuBrW9tF6",
+  "runner": "01LiNex1EhHMYJobptab1jmU",
   "lean": true,
   "current": {
     "id": "TADTS05",
     "phase": "build",
     "attempt": 1,
     "base": "bfc53c217f9cd5f053bfa2f21abefbe63df7bf99",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-22T03:19:44Z"
   },
   "steps": {
@@ -121,6 +121,7 @@
     "TADTS14",
     "TADTS15"
   ],
-  "watchdog": "trig_01BKaczFLvAohoVJtqaN3hqo",
-  "runner_started_at": "2026-12-22T00:27:17Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-22T00:27:17Z",
+  "taken_over_at": "2026-12-22T06:39:28Z"
 }
