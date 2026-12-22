@@ -1,0 +1,18 @@
+// @erp/ads-signals stands alone: relative imports only, each naming its file with the `.ts`
+// extension. Plain `node` loads this file by type stripping, so use only erasable TypeScript: no
+// `enum`, no `namespace`, no constructor parameter properties; `import type` / `export type` for
+// types. The public names are those of spec Q41.202, each named here, never as a star export.
+export { DEFAULTS } from './defaults.ts';
+export type {
+  DayPoint,
+  Metric,
+  Pacing,
+  PacingInput,
+  Rates,
+  Series,
+  SplitItem,
+  Totals,
+  Trial,
+  Verdict,
+  WasteInput,
+} from './types.ts';
