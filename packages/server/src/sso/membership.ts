@@ -9,6 +9,7 @@ import { newId } from '@erp/db/id';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { APIError } from 'better-auth/api';
+import type { RequestActor } from '../auth/changes.ts';
 import {
   addOrganizationMember,
   type ClientAuth,
@@ -16,6 +17,7 @@ import {
   invitedHere,
   isMember,
 } from '../auth/index.ts';
+import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { openConnection, type SsoConnection } from './connections.ts';
 import { FEATURE_SCIM } from './features.ts';
@@ -59,13 +61,32 @@ async function defaultRoles(
  */
 async function seatFree(
   tenantId: string,
-  userId: string,
   limit: number,
+  invited: () => Promise<boolean>,
   auth: ClientAuth | undefined,
 ): Promise<boolean> {
   const used = await countSeats(tenantId, auth);
   if (used < limit) return true;
-  return used === limit && (await invitedHere(tenantId, userId, auth));
+  return used === limit && (await invited());
+}
+
+/**
+ * Throws `SsoRefused` (`seat_limit`) when the tenant takes no new member: no free seat, or a payment
+ * stage that takes none. `invited` says whether the person holds an open invitation.
+ */
+export async function requireSeat(
+  tenantId: string,
+  state: Pick<TenantState, 'billing' | 'limits'>,
+  invited: () => Promise<boolean>,
+  auth?: ClientAuth,
+): Promise<void> {
+  // As an invitation: a new member changes the bill, so a read-only or shut workspace takes none.
+  const { stage } = state.billing;
+  if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
+  const limit = state.limits.seats;
+  if (limit !== undefined && !(await seatFree(tenantId, limit, invited, auth))) {
+    throw new SsoRefused('seat_limit');
+  }
 }
 
 /** The code of the library's refusal, or of the database's (`23505`, a row that exists). */
@@ -84,6 +105,28 @@ async function giveRoles(db: TenantDb, userId: string, roleIds: readonly string[
     // `23505`: a sign-on of this person beside this one has just written them.
     if (codeOf(error) !== '23505') throw error;
   }
+}
+
+/**
+ * Adds the membership; false when a request beside this one did. Throws `SsoRefused` (`seat_limit`)
+ * when the last seat is gone by now.
+ */
+export async function addMembership(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+  actor?: RequestActor,
+): Promise<boolean> {
+  try {
+    await addOrganizationMember(tenantId, userId, auth, actor);
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED') throw new SsoRefused('seat_limit');
+    const raced = code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION' || code === '23505';
+    if (raced && (await isMember(tenantId, userId, auth))) return false;
+    throw error;
+  }
+  return true;
 }
 
 /**
@@ -107,13 +150,7 @@ export async function ensureMembership(
   if (!(await db.read((tx) => openConnection(tx, connection)))) {
     throw new SsoRefused('sso_connection_changed');
   }
-  // As an invitation: a new member changes the bill, so a read-only or shut workspace takes none.
-  const { stage } = state.billing;
-  if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
-  const limit = state.limits.seats;
-  if (limit !== undefined && !(await seatFree(tenantId, userId, limit, auth))) {
-    throw new SsoRefused('seat_limit');
-  }
+  await requireSeat(tenantId, state, () => invitedHere(tenantId, userId, auth), auth);
   const roleIds = await defaultRoles(
     tenantId,
     connection.defaultRoleIds,
@@ -125,15 +162,6 @@ export async function ensureMembership(
   // database work, say), the next sign-on does both again. The other way round it would find a member
   // and leave them without roles, or with those an unfinished removal left behind.
   await giveRoles(db, userId, roleIds);
-  try {
-    await addOrganizationMember(tenantId, userId, auth);
-  } catch (error) {
-    const code = codeOf(error);
-    if (code === 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED') throw new SsoRefused('seat_limit');
-    // Added by a sign-on beside this one, which gave the roles too.
-    const raced = code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION' || code === '23505';
-    if (raced && (await isMember(tenantId, userId, auth))) return { added: false };
-    throw error;
-  }
-  return { added: true };
+  // False: a sign-on beside this one added them, and gave the roles too.
+  return { added: await addMembership(tenantId, userId, auth) };
 }

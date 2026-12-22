@@ -87,6 +87,12 @@ async function lockConnection(tx: TenantWriteTx, began: SignInConnection): Promi
 
 // ---------- the person ----------
 
+/** The person who has this address, or undefined. */
+export async function findPerson(email: string, auth?: ClientAuth): Promise<string | undefined> {
+  const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
+  return (await internalAdapter.findUserByEmail(email.trim().toLowerCase()))?.user.id;
+}
+
 /**
  * The person of an address, found through the sign-in library or made with a verified address (the
  * caller has proven that the address is the tenant's to give out). A found person is never changed,
@@ -98,7 +104,7 @@ export async function findOrCreatePerson(
 ): Promise<{ userId: string; created: boolean }> {
   const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
   const email = person.email.trim().toLowerCase();
-  const find = async () => (await internalAdapter.findUserByEmail(email))?.user.id;
+  const find = () => findPerson(email, auth);
   const found = await find();
   if (found !== undefined) return { userId: found, created: false };
   try {

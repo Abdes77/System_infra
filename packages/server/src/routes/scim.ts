@@ -31,6 +31,7 @@ import {
   unauthorized,
 } from '../scim/errors.ts';
 import { listResponse, pageOf } from '../scim/list.ts';
+import { provisioningHooks } from '../scim/provision.ts';
 import { findScimToken, touchScimToken } from '../scim/tokens.ts';
 import {
   createUser,
@@ -44,7 +45,6 @@ import {
   replaceUser,
   type ScimContext,
   type UserHooks,
-  userHooks,
   userResource,
 } from '../scim/users.ts';
 import { FEATURE_SCIM } from '../sso/features.ts';
@@ -85,11 +85,15 @@ type Handler = (c: Context<AppEnv>, request: Request) => Promise<Response> | Res
 export interface ScimRouteOptions {
   /** The clock of the tenants' budget. */
   now?: () => number;
+  /** What a change of a user does to the person; `provisioningHooks()` unless a test gives others. */
   hooks?: UserHooks;
 }
 
 /** The route module; `scimRoute` is the one of the app. */
-export function scimRouteWith({ now, hooks = userHooks }: ScimRouteOptions = {}): RouteModule {
+export function scimRouteWith({
+  now,
+  hooks = provisioningHooks(),
+}: ScimRouteOptions = {}): RouteModule {
   return {
     name: 'scim',
     stage: 'host',

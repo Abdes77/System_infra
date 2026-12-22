@@ -394,6 +394,24 @@ export async function removeMember(
   return true;
 }
 
+/**
+ * Removes a user from the tenant for a caller without a session (the tenant's directory), through
+ * the library's store (`auth_member_delete`); the member id, or null when the user is no member.
+ * None of the library's hooks and checks run: the caller records `member.remove` and ends the
+ * sessions, and the only owner is removed too.
+ */
+export async function removeOrganizationMember(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<string | null> {
+  const member = await tenantMember(tenantId, userId, auth);
+  if (!member) return null;
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  await adapter.delete({ model: 'member', where: [{ field: 'id', value: member.memberId }] });
+  return member.memberId;
+}
+
 /** The tenants the signed-in user is a member of, with the hostname stored by provisioning. */
 export async function userTenants(headers: Headers, auth?: ClientAuth): Promise<UserTenant[]> {
   const list = apiOf(auth).listOrganizations;

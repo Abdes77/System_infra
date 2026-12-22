@@ -2,7 +2,9 @@
 // createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
 // the session of a request; provisionOrganization is the only creator of organizations.
 
+import type { RequestActor } from './changes.ts';
 import {
+  changeActor,
   createClientAuth,
   depsOf,
   instanceOf,
@@ -76,6 +78,7 @@ export {
   type MemberRefusal,
   type MemberRow,
   removeMember,
+  removeOrganizationMember,
   revokeInvitation,
   type UserTenant,
   userNames,
@@ -287,12 +290,18 @@ export async function findOrCreateUser(email: string, auth?: ClientAuth): Promis
   return created.id;
 }
 
-/** Adds a user to a tenant's organization as a member (audited as `member.add`). */
+/**
+ * Adds a user to a tenant's organization as a member (audited as `member.add`): by `actor` when it
+ * is given, else by the person themselves.
+ */
 export async function addOrganizationMember(
   tenantId: string,
   userId: string,
   auth?: ClientAuth,
+  actor?: RequestActor,
 ): Promise<void> {
   const instance = instanceOf(auth ?? sharedAuth());
-  await instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
+  const add = () =>
+    instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
+  await (actor ? changeActor.run(actor, add) : add());
 }

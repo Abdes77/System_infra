@@ -11,7 +11,7 @@
 // a repeated request never brings a deleted person back.
 //
 // Every write is a `commitChange` that names the token and no user. What a change does to the
-// membership and the sessions is behind `UserHooks` (T12ES12b).
+// membership and the sessions is behind `UserHooks` (./provision.ts).
 import {
   type Actor,
   commitChange,
@@ -69,24 +69,28 @@ export interface ScimContext {
   hooks: UserHooks;
 }
 
-/** What follows a change of a user, called after its write and before the answer. */
+/**
+ * What a change of a user does beyond its row, all of it before the answer. A hook that throws fails
+ * the request; the `before` ones then leave the row as it was, so the directory's next try is a whole
+ * one.
+ */
 export interface UserHooks {
+  /** Before an account is made for an active user whose address may have none. Throws 403. */
+  beforePersonMade?(ctx: ScimContext, userName: string): Promise<void>;
+  /**
+   * Before the row says `active`: at a create, a reactivation, a deletion (`false`) and every request
+   * that says `active: false`. The request has passed its checks. Throws 403 when the tenant is full.
+   */
+  beforeUserWritten?(ctx: ScimContext, user: { userId: string; active: boolean }): Promise<void>;
   onUserCreated(ctx: ScimContext, user: DirectoryUser): Promise<void>;
   /**
    * After `active` changed, and after every request that says `active: false`, whatever the row said
    * before: a repeated request finishes what a failure left.
    */
   onUserActiveChanged(ctx: ScimContext, user: DirectoryUser): Promise<void>;
-  /** `user` is the row as it was before the deletion, inactive. */
+  /** `user` is inactive; called again when a deleted user is deleted again. */
   onUserDeleted(ctx: ScimContext, user: DirectoryUser): Promise<void>;
 }
-
-/** The hooks of the server: the directory's rows change nothing else yet. */
-export const userHooks: UserHooks = {
-  onUserCreated: async () => {},
-  onUserActiveChanged: async () => {},
-  onUserDeleted: async () => {},
-};
 
 /** `scim:<token id>`: the request id of a change and the `via` of its audit detail. */
 export const viaOf = (tokenId: string): string => `scim:${tokenId}`;
@@ -151,6 +155,22 @@ async function readUser(
 /** The user `id`; throws 404 when there is none or it was deleted. */
 export const getUser = (db: TenantDb, id: string): Promise<DirectoryUser> =>
   db.read((tx) => readUser(tx, id));
+
+/** The row with this id, or of this person, deleted ones (inactive) included; null: none. */
+export async function storedUser(
+  db: TenantDb,
+  by: 'id' | 'user_id',
+  value: string,
+): Promise<DirectoryUser | null> {
+  if (!UUID.test(value)) return null;
+  const [row] = await db.read((tx) =>
+    tx.query<Row>(
+      `select ${COLUMNS} from tenant.directory_users where tenant_id = $1::uuid and ${by} = $2::uuid`,
+      [tx.tenantId, value],
+    ),
+  );
+  return row ? viewOf(row) : null;
+}
 
 /** The filters of the list, with the condition on `$2`. */
 const FILTERS = {
@@ -410,6 +430,16 @@ function writeUser(
   });
 }
 
+/**
+ * After a write that was refused although `beforeUserWritten` had run: a request beside this one
+ * changed the person's row in between, so that row decides what the person has, not this request.
+ */
+async function followStored(ctx: ScimContext, userId: string, error: unknown): Promise<void> {
+  if (!(error instanceof ScimError)) return;
+  const stored = await storedUser(ctx.db, 'user_id', userId);
+  if (stored) await ctx.hooks.onUserActiveChanged(ctx, stored);
+}
+
 /** Creates a user from a request body. Throws 400, or 409 when the address or person is known. */
 export async function createUser(ctx: ScimContext, body: unknown): Promise<DirectoryUser> {
   const { active = true, ...fields } = userOf(body);
@@ -418,9 +448,13 @@ export async function createUser(ctx: ScimContext, body: unknown): Promise<Direc
   // Asked before a person is made; the write asks again.
   if (await ctx.db.read((tx) => isTaken(tx, userName, null, null))) throw taken();
   const name = displayName ?? [givenName, familyName].filter((part) => part !== null).join(' ');
+  if (active) await ctx.hooks.beforePersonMade?.(ctx, userName);
   const { userId } = await findOrCreatePerson({ email: userName, name }, ctx.auth);
+  // The person may have a row under another address: refused before anything is done to them.
+  if (await ctx.db.read((tx) => isTaken(tx, userName, userId, null))) throw taken();
+  await ctx.hooks.beforeUserWritten?.(ctx, { userId, active });
   const id = newId();
-  const user = await writeUser(ctx, 'create', id, async (tx) => {
+  const write = writeUser(ctx, 'create', id, async (tx) => {
     await lockNames(tx);
     if (await isTaken(tx, userName, userId, null)) throw taken();
     const [row] = await tx.query<Row>(
@@ -433,6 +467,10 @@ export async function createUser(ctx: ScimContext, body: unknown): Promise<Direc
     );
     return viewOf(row as Row);
   });
+  const user = await write.catch(async (error: unknown) => {
+    await followStored(ctx, userId, error);
+    throw error;
+  });
   await ctx.hooks.onUserCreated(ctx, user);
   return user;
 }
@@ -442,6 +480,20 @@ class Unchanged extends Error {
   constructor(readonly user: DirectoryUser) {
     super('unchanged');
   }
+}
+
+/** Throws 412, 400 or 409 when the change may not be made to the row as it is. */
+async function requireAllowed(
+  tx: TenantReadTx,
+  found: DirectoryUser,
+  { userName }: Partial<UserFields>,
+  ifMatch: string | undefined,
+  verified: boolean,
+): Promise<void> {
+  requireMatch(ifMatch, found);
+  if (userName === undefined || userName === found.userName) return;
+  if (!verified) throw notVerified();
+  if (await isTaken(tx, userName, null, found.id)) throw taken();
 }
 
 /**
@@ -457,6 +509,20 @@ async function changeUser(
 ): Promise<DirectoryUser> {
   const { userName } = change;
   const verified = userName !== undefined && (await isVerifiedAddress(ctx.db, userName));
+  const { active } = change;
+  /** The person, once the effects before the write have run. */
+  let affected: string | undefined;
+  if (active !== undefined) {
+    const found = await ctx.db.read(async (tx) => {
+      const row = await readUser(tx, id);
+      await requireAllowed(tx, row, change, ifMatch, verified);
+      return row;
+    });
+    if (!active || !found.active) {
+      await ctx.hooks.beforeUserWritten?.(ctx, { userId: found.userId, active });
+      affected = found.userId;
+    }
+  }
   let before: DirectoryUser | undefined;
   let changed: string[] = [];
   let user: DirectoryUser;
@@ -469,16 +535,12 @@ async function changeUser(
         if (userName !== undefined) await lockNames(tx);
         const found = await readUser(tx, id, 'for update');
         before = found;
-        requireMatch(ifMatch, found);
+        await requireAllowed(tx, found, change, ifMatch, verified);
         const wanted = { ...found, ...change };
         changed = Object.keys(change).filter(
           (key) => wanted[key as keyof UserFields] !== found[key as keyof UserFields],
         );
         if (changed.length === 0) throw new Unchanged(found);
-        if (wanted.userName !== found.userName) {
-          if (!verified) throw notVerified();
-          if (await isTaken(tx, wanted.userName, null, found.id)) throw taken();
-        }
         const [row] = await tx.query<Row>(
           `update tenant.directory_users
               set external_id = $3, user_name = $4, active = $5, given_name = $6, family_name = $7,
@@ -501,10 +563,13 @@ async function changeUser(
       () => ({ changed }),
     );
   } catch (error) {
-    if (!(error instanceof Unchanged)) throw error;
+    if (!(error instanceof Unchanged)) {
+      if (affected !== undefined) await followStored(ctx, affected, error);
+      throw error;
+    }
     user = error.user;
   }
-  if (change.active === false || user.active !== before?.active) {
+  if (active === false || user.active !== before?.active) {
     await ctx.hooks.onUserActiveChanged(ctx, user);
   }
   return user;
@@ -531,13 +596,29 @@ export async function patchUser(
   return changeUser(ctx, id, patchedFields(body), ifMatch);
 }
 
-/** `DELETE`: the row becomes a tombstone. Throws 404 when it already is one. */
+/**
+ * `DELETE`: the row becomes a tombstone. When it already is one, what a deletion does is done again,
+ * then 404 is thrown.
+ */
 export async function deleteUser(
   ctx: ScimContext,
   id: string,
   ifMatch: string | undefined,
 ): Promise<void> {
-  const user = await writeUser(ctx, 'delete', id.toLowerCase(), async (tx) => {
+  const allowed = ctx.db.read(async (tx) => {
+    const found = await readUser(tx, id);
+    requireMatch(ifMatch, found);
+    return found;
+  });
+  const { userId } = await allowed.catch(async (error: unknown) => {
+    if (error instanceof ScimError && error.status === 404) {
+      const deleted = await storedUser(ctx.db, 'id', id);
+      if (deleted) await ctx.hooks.onUserDeleted(ctx, deleted);
+    }
+    throw error;
+  });
+  await ctx.hooks.beforeUserWritten?.(ctx, { userId, active: false });
+  const write = writeUser(ctx, 'delete', id.toLowerCase(), async (tx) => {
     const found = await readUser(tx, id, 'for update');
     requireMatch(ifMatch, found);
     await tx.query(
@@ -547,6 +628,10 @@ export async function deleteUser(
       [tx.tenantId, found.id],
     );
     return { ...found, active: false };
+  });
+  const user = await write.catch(async (error: unknown) => {
+    await followStored(ctx, userId, error);
+    throw error;
   });
   await ctx.hooks.onUserDeleted(ctx, user);
 }

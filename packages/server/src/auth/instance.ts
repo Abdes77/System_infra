@@ -88,6 +88,9 @@ export const SUPPORT_SESSION_SECONDS = 60 * 60;
 const CODE_ATTEMPTS = 3;
 const INVITATION_SECONDS = 7 * DAY;
 
+/** The actor of a server-side change made for no signed-in person (the tenant's directory). */
+export const changeActor = new AsyncLocalStorage<RequestActor>();
+
 /** The tenant `provisionOrganization` is creating an organization for, while it runs. */
 export const provisioning = new AsyncLocalStorage<{ tenantId: string }>();
 
@@ -342,10 +345,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
   } = {};
 
   /**
-   * The actor of a change: the signed-in user of the current request, else `fallbackUserId`
-   * (the owner for provisioning, the new member for a server-side addition).
+   * The actor of a change: the one the server gave (`changeActor`), else the signed-in user of the
+   * current request, else `fallbackUserId` (the owner for provisioning, the new member for a
+   * server-side addition).
    */
   async function currentActor(fallbackUserId: string | null): Promise<RequestActor> {
+    const given = changeActor.getStore();
+    if (given) return given;
     const headers = requestScope.getStore()?.headers;
     type Found = { user?: { id?: string }; session?: { supportStaffId?: string | null } } | null;
     const input = { headers, query: { disableRefresh: true } } as never;
