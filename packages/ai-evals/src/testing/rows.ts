@@ -5,6 +5,7 @@
 // `ResultRow` fields of this package; repetitions count from 1.
 import { GENERIC_RUBRIC } from '../grade/rubric.ts';
 import type { CheckResult, CriterionId, GradeFailure, Rubric } from '../grade/types.ts';
+import { own } from '../own.ts';
 import type { ResultRow } from '../run/rows.ts';
 import { NO_USAGE } from '../simulate/transcript.ts';
 import type { RunMode } from '../types.ts';
@@ -33,8 +34,8 @@ export function rowWith(
       criterion.id,
       given === null || typeof given === 'number'
         ? given
-        : criterion.id in given
-          ? (given[criterion.id] ?? null)
+        : Object.hasOwn(given, criterion.id)
+          ? (own(given, criterion.id) ?? null)
           : 5,
     ]),
   );

@@ -3,9 +3,63 @@
   "status": "running",
   "started_at": "2026-12-22T21:43:07Z",
   "runner": "016VpDmmk5Lkx1mMKBET737C",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TEVL2S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "b093930e071b944c6ddffb7d40f38e604cd82750",
+    "issued": false,
+    "issued_at": "2026-12-22T21:43:11Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TEVL2S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TEVL2S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S09": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TEVL2S01",
     "TEVL2S02",
@@ -19,6 +73,6 @@
     "TEVL2S08",
     "TEVL2S09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01X7Pcrq8NYyPg3vNEz6fmCG",
   "runner_started_at": "2026-12-22T21:43:09Z"
 }

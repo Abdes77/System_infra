@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { EvalConfigError } from '../errors.ts';
+import { recordOf } from '../own.ts';
 import { hideSecrets } from '../redact.ts';
 import type { Comparison } from './baseline.ts';
 import type { ErrorRow, ResultRow, RunResult, TranscriptFile } from './rows.ts';
@@ -218,9 +219,15 @@ export async function writeRunFiles(
 
 // --- reading back -------------------------------------------------------------------------
 
-const usageSchema = z.object({ tokens: z.number(), input: z.number(), output: z.number() });
+const usageSchema = z.object({
+  tokens: z.number(),
+  input: z.number(),
+  output: z.number(),
+  cacheRead: z.number().optional(),
+  cacheWrite: z.number().optional(),
+});
 const usagesSchema = z.object({ bot: usageSchema, customer: usageSchema, judge: usageSchema });
-const scoreMap = z.record(z.string(), z.number().nullable());
+const scoreMap = recordOf(z.number().nullable());
 const groupSchema = z.object({
   scenarios: z.number().int(),
   passed: z.number().int(),
@@ -258,16 +265,16 @@ const summarySchema = z.object({
   failed: z.number().int(),
   passRate: z.number().nullable(),
   overall: z.object({ mean: z.number(), halfWidth: z.number().nullable() }).nullable(),
-  criteria: z.record(z.string(), z.object({ mean: z.number().nullable(), scenarios: z.number() })),
+  criteria: recordOf(z.object({ mean: z.number().nullable(), scenarios: z.number() })),
   complianceFailures: z.number().int(),
   failedChecks: z.array(
     z.object({ id: z.string(), title: z.string(), conversations: z.number().int() }),
   ),
   unsupportedClaims: z.number().int(),
   handoffs: z.number().int(),
-  bySuite: z.record(z.string(), groupSchema),
-  byPersona: z.record(z.string(), groupSchema),
-  byProfile: z.record(z.string(), groupSchema),
+  bySuite: recordOf(groupSchema),
+  byPersona: recordOf(groupSchema),
+  byProfile: recordOf(groupSchema),
   usage: usagesSchema,
   replyLatencyMs: z
     .object({ mean: z.number(), median: z.number(), p95: z.number(), max: z.number() })
@@ -306,10 +313,7 @@ const comparisonSchema = z.object({
   baselineSavedAt: z.string(),
   compared: z.number().int().nonnegative(),
   overall: z.object({ baseline: z.number(), current: z.number() }).nullable(),
-  criteria: z.record(
-    z.string(),
-    z.object({ baseline: z.number().nullable(), current: z.number().nullable() }),
-  ),
+  criteria: recordOf(z.object({ baseline: z.number().nullable(), current: z.number().nullable() })),
   regressions: z.array(
     z.object({
       kind: z.enum(['overall', 'criterion', 'newly_failing']),

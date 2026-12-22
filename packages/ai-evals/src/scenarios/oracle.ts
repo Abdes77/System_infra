@@ -13,6 +13,7 @@
 // signal the customer gives. Each of those is a legitimate record of the same customer, so the
 // oracle evaluates all of them and returns every outcome the rule gives. For most scenarios that
 // is a single outcome.
+import { own } from '../own.ts';
 import type { PersonaInstance, Truth } from '../types.ts';
 
 /** What a bot recorded about a customer, by fact key. */
@@ -31,12 +32,13 @@ export function factsFromTruth(
   truth: Truth,
   keys: readonly string[],
 ): Record<string, string | number | boolean> {
-  const facts: Record<string, string | number | boolean> = {};
-  for (const key of keys) {
-    const value = truth[key];
-    if (value !== null && value !== undefined) facts[key] = value;
-  }
-  return facts;
+  // `fromEntries`, not assignment: a key named `__proto__` stays an own key.
+  return Object.fromEntries(
+    keys.flatMap((key) => {
+      const value = own(truth, key);
+      return value === null || value === undefined ? [] : [[key, value] as const];
+    }),
+  );
 }
 
 /**

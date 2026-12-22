@@ -13,6 +13,7 @@
 // asks the persona's own questions, and leaves when the conversation is over or the persona's
 // turns are used up. A conversation between it and a scripted bot proves that the harness runs
 // end to end; it says nothing about how the bot treats customers.
+import { own } from '../own.ts';
 import type { ModelPort } from '../ports.ts';
 import type { Truth } from '../types.ts';
 import type { CustomerMove } from './customer.ts';
@@ -58,7 +59,10 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 /** The words that show the bot asks for `key`: the key's own words and the caller's cues. */
 function asksFor(key: string, bot: string, cues: CustomerHints['cues']): boolean {
-  const words = [...key.split(/[_\s-]+/).filter((word) => word.length >= 3), ...(cues[key] ?? [])];
+  const words = [
+    ...key.split(/[_\s-]+/).filter((word) => word.length >= 3),
+    ...(own(cues, key) ?? []),
+  ];
   return words.some((word) => new RegExp(`\\b${escapeRegExp(word)}s?\\b`, 'i').test(bot));
 }
 
@@ -85,7 +89,7 @@ export function standInMove(hints: CustomerHints): CustomerMove {
   const answers: string[] = [];
   for (const key of hints.revealed) {
     if (answers.length >= ANSWERS_PER_MOVE) break;
-    const value = hints.truth[key];
+    const value = own(hints.truth, key);
     if (value === null || value === undefined || !asksFor(key, bot, hints.cues)) continue;
     const answer = String(value);
     if (!has(answer)) answers.push(answer);

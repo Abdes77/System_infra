@@ -12,6 +12,7 @@
 // reasons.
 import { escapeHtml } from '@erp/print/html';
 
+import { own } from '../own.ts';
 import type { ResultRow, TranscriptFile } from '../run/rows.ts';
 import type { TranscriptEntry } from '../simulate/transcript.ts';
 import type { ReportInput } from './markdown.ts';
@@ -179,10 +180,11 @@ function tiles({ result, rubric }: ReportInput): string {
 function criteriaBlock({ result, comparison, rubric }: ReportInput): string {
   if (result.mode !== 'live') return '';
   const rows = rubric.criteria.map((criterion) => {
-    const entry = result.summary.criteria[criterion.id];
+    const entry = own(result.summary.criteria, criterion.id);
     const mean = entry?.mean ?? null;
-    const before = comparison?.criteria[criterion.id]?.baseline ?? null;
-    const now = comparison?.criteria[criterion.id]?.current ?? null;
+    const compared = comparison === null ? undefined : own(comparison.criteria, criterion.id);
+    const before = compared?.baseline ?? null;
+    const now = compared?.current ?? null;
     const delta = before === null || now === null ? null : now - before;
     const fill = mean === null ? 0 : ((mean - 1) / 4) * 100;
     const mark =
@@ -345,13 +347,13 @@ function conversationBlock(
     ? `<table><thead><tr><th>Criterion</th><th class="num">Score</th><th>Judge's reason</th></tr></thead><tbody>
 ${rubric.criteria
   .map((criterion) => {
-    const value = row.grade.scores[criterion.id] ?? null;
-    const given = row.judge.scores[criterion.id] ?? null;
+    const value = own(row.grade.scores, criterion.id) ?? null;
+    const given = own(row.judge.scores, criterion.id) ?? null;
     const capped =
       value !== null && value !== given
         ? `<div class="small">The judge gave ${given ?? 'n/a'}; lowered because of the evidence listed under "What failed".</div>`
         : '';
-    return `<tr><td>${esc(criterion.title)}</td><td class="num">${value ?? 'n/a'}</td><td>${esc(row.judge.reasons[criterion.id] ?? '')}${capped}</td></tr>`;
+    return `<tr><td>${esc(criterion.title)}</td><td class="num">${value ?? 'n/a'}</td><td>${esc(own(row.judge.reasons, criterion.id) ?? '')}${capped}</td></tr>`;
   })
   .join('\n')}
 </tbody></table>`

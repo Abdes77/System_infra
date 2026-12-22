@@ -14,22 +14,51 @@ export interface Usage {
   readonly tokens: number;
   readonly input: number;
   readonly output: number;
+  /** Tokens the provider's cache read and wrote; present only when a turn reported them. */
+  readonly cacheRead?: number;
+  readonly cacheWrite?: number;
 }
 
 export const NO_USAGE: Usage = { tokens: 0, input: 0, output: 0 };
 
+/** The cache figures of a `Usage`: each is left out when nothing reported it. */
+function cacheOf(read: number | undefined, write: number | undefined) {
+  return {
+    ...(read === undefined ? {} : { cacheRead: read }),
+    ...(write === undefined ? {} : { cacheWrite: write }),
+  };
+}
+
+const sumReported = (a: number | undefined, b: number | undefined): number | undefined =>
+  a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+
 export function addUsage(a: Usage, b: Usage): Usage {
-  return { tokens: a.tokens + b.tokens, input: a.input + b.input, output: a.output + b.output };
+  return {
+    tokens: a.tokens + b.tokens,
+    input: a.input + b.input,
+    output: a.output + b.output,
+    ...cacheOf(sumReported(a.cacheRead, b.cacheRead), sumReported(a.cacheWrite, b.cacheWrite)),
+  };
 }
 
 /** The usage of one turn of a port: its total tokens and, when reported, input and output. */
 export function usageOf(turn: {
   readonly tokens?: number;
-  readonly usage?: { readonly input: number; readonly output: number };
+  readonly usage?: {
+    readonly input: number;
+    readonly output: number;
+    readonly cacheRead?: number;
+    readonly cacheWrite?: number;
+  };
 }): Usage {
   const input = turn.usage?.input ?? 0;
   const output = turn.usage?.output ?? 0;
-  return { tokens: turn.tokens ?? input + output, input, output };
+  return {
+    tokens: turn.tokens ?? input + output,
+    input,
+    output,
+    ...cacheOf(turn.usage?.cacheRead, turn.usage?.cacheWrite),
+  };
 }
 
 export interface CustomerMessage {

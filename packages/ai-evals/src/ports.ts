@@ -81,6 +81,8 @@ export interface BotReply {
   /** The decision the bot has reached so far; null for none. */
   outcome?: string | null;
   tokens?: number;
+  /** The turn's input and output tokens, with what the provider's cache read and wrote. */
+  usage?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
   model?: string;
 }
 
