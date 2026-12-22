@@ -58,6 +58,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain e, since 2026-12-22T14:06Z
 - TEVL2: chain a, since 2026-12-22T21:17Z
+- TIMPA: chain d, since 2026-12-22T21:19Z
 - TIMPCB: chain d, since 2026-12-22T21:19Z
 - TIMPCO: chain d, since 2026-12-22T21:19Z
 - TIMPFB: chain d, since 2026-12-22T21:19Z
