@@ -4435,3 +4435,56 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track T12F
+
+Track T12F built network allow-lists for a workspace: the table `tenant.network_policy`, the feature key
+`signin.network`, the check on every request with a session and on signing in, and the procedures
+`signin.networkGet` and `signin.networkSet` (`docs/ARCHITECTURE.md` section 11). People notice nothing
+until a plan (or a staff override) holds the key and an admin saves a list.
+
+Deploy: migrate (tenant migration `1215`); no new variable or start-up check. Check `TRUSTED_PROXY_HOPS`
+and `CLIENT_IP_HEADER` before the key is given to anyone (`docs/RUNBOOK.md`).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T12FS01 | Table `tenant.network_policy` (migration 1215) | done |
+| T12FS02 | Ranges and addresses | done |
+| T12FS03 | The check on every request that carries a session, and on signing in | done |
+| T12FS04 | No new session from outside: sign-in, hand-off redeem, tenancy §6.2 | done |
+| T12FS05 | `signin.networkGet`, `signin.networkSet` and the isolation cases | done |
+| T12FS06 | Integrate and harden | done |
+| T12FS07 | Acceptance: the suites, the KPI readings, the browser floor | done |
+| T12FS08 | Documents | this step |
+
+Readings, copied from `autobuild/reports/T12FS07.md`:
+
+`Verify: exit 0 in 1648 s` (1502 test files passed, 26 skipped; 57,752 tests passed, 48 skipped).
+
+| KPI | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks, 2510 cases; 96/96 tables, 225/225 procedures, 49/49 jobs | 0 leaks, 2526 cases; 97/97 tables, 227/227 procedures, 49/49 jobs | met |
+| K2 | 100 % (13003 of 13003) | 100 % (13003 of 13003) | met |
+| K3 | list p95 47.7 ms, grouped total 553.3 ms (paired on this machine: 54.4 ms) | list p95 52.2 ms, grouped total 644 ms (paired: 54.8 ms) | met |
+| K4 | 0 failed of 5111; 0 jobs lost or run twice | 0 failed of 5105; 0 jobs lost or run twice; 1215 applied under load | met on the rerun |
+| K5 | signup 6.11 s, provisioning 1.3 s (paired: 6.58 s) | signup 6.35 s, provisioning 3.37 s (paired: 6.91 s) | met |
+| K6 | navigation p95 98.9 ms, shell 319.71 kB (paired: 65.1 ms) | navigation p95 73.7 ms, shell 319.76 kB (paired: 71.4 ms) | met |
+| K7 | 100 % (69 of 69) | 100 % (69 of 69) | met |
+| KA | test:e2e 190 passed, 0 failed | test:e2e 190 passed, 0 failed | met |
+| KB | test:a11y 29 passed, 0 failed | test:a11y 29 passed, 0 failed | met |
+
+The first K4 run missed (1 failed request of 5107, not known which) and one rerun passed (`docs/DECISIONS.md`).
+
+**Frozen clause changed:** `docs/contracts/tenancy.md` §6.2 (record line in `docs/DECISIONS.md`, 2026-12-22;
+review `autobuild/reports/T12FS04.review.md`).
+
+**Independent reviews** were done on Opus at `high` (`autobuild/reports/T12FS01.review.md` to
+`T12FS06.review.md`). Owed to Fable (`autobuild/FABLE_OWED.md`): T12FS02, T12FS03, T12FS04, T12FS05 and T12FS06.
+
+**Screens deferred:** the settings page `settings/network` (`autobuild/UI_DEFERRED.md`, track T12F), and a
+text for `NETWORK_NOT_ALLOWED` on the sign-in page and the error view (today a wrong-code message and the
+general error).
+
+Not verified: the behaviour of `x-forwarded-for` on the real host and through a proxied custom domain
+(`docs/HUMAN_TODO.md`, 12.T12F-1); nothing was deployed. Residual risks: `docs/THREAT_MODEL.md`, "Network
+allow-lists (track T12F)".

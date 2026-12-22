@@ -2452,6 +2452,28 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
 
 - Sessions on the staff workspace host (track T19W): a session issued there records the workspace host in `auth.session.host` and is accepted only there; see section "Staff workspace host (track T19W)".
 
+- Network allow-list (track T12F): a tenant may limit the ranges its members use the workspace from
+  (`docs/contracts/tenancy.md` §6.2). The list is one row per tenant in `tenant.network_policy`
+  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies only while
+  the tenant holds the feature key `signin.network` (off by default; billing stages never take it
+  away). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
+  `network.ts` reads addresses and ranges, and the address comes from `trustedClientIp`
+  (`middleware/client-ip.ts`: the configured header or hop count, no fallback; an unreadable address
+  is in no range). Order of checks in `authenticate` (`middleware/session.ts`): no session `401`,
+  workspace host `401`, tenant `401`, then the network `403 NETWORK_NOT_ALLOWED`, then enrolment-only
+  and membership. Entry points: `/api/rpc` procedures of a tenant; `/api/auth/*` on a tenant host
+  (`networkGate` in `middleware/network.ts`, inside the router and before the library, so what is `404`
+  stays `404`); every session the library creates there (the session hook, the second layer);
+  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off. The policy is
+  cached 30 s per process ("no row" too), forgotten on save, and a failed read ends the request with an
+  error. Exempt: support sessions and the `support` hand-off, `POST /sign-out`, the Stripe webhook,
+  portal sessions, the platform address, and requests without a member session (signed file links,
+  webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
+  (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
+  `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
+  With the key off a stored list is kept and both procedures still work, so it can be repaired; with
+  the key off and no list they answer `NOT_FOUND`.
+
 ## 12. Billing, plans, usage, funnel
 
 - `packages/server/src/billing`: Stripe through `@better-auth/stripe` on the client sign-in

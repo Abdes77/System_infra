@@ -1040,6 +1040,17 @@ A procedure that needs this names no new feature key by itself, but add a case t
 call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
 with a fresh session succeeds. Never compute the age from request input.
 
+## Add a way in that takes or makes a session
+
+A tenant's network allow-list (track T12F) holds only if every way in asks it. For a new route or
+server call that reads or creates a session on a tenant host: use `authenticate`
+(`packages/server/src/middleware/session.ts`), or call `networkRefuses`
+(`packages/server/src/network-policy.ts`) yourself, after the tenant check and before anything is
+done for the session, and answer `403 NETWORK_NOT_ALLOWED`. A session made by a server call has no
+route, so the session hook does not check it: that caller must. Add a new route module to the table
+`MODULES`, and a new caller of `getSession` or of a function that makes a session also to the list of
+case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then).
+
 ## Write and run a script locally
 
 A staff script is a TypeScript module whose default export is `async (ctx) => output`; it imports nothing but
