@@ -225,8 +225,9 @@
    "part": 41,
    "name": "Text tests and learning",
    "needs": [
-    "TADP",
-    "TADC"
+    "TAB2",
+    "TADC",
+    "TADP"
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tadx",
