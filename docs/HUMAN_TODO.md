@@ -1041,3 +1041,9 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-13** Put Google's notice on working with third parties on the website, easy to see (A22). Usual time: 10 minutes.
 - **41-14** Run each platform's live check once: `node tools/ads/live-<platform>.mjs`. It creates a paused campaign, reads it back, removes it, and spends nothing. Usual time: 30 min each.
 - **41-15** Run the worker app before about 500 tenants use advertising. Usual time: with hosting.
+
+## Advertising: the TikTok wire (track TADT)
+
+The package `@erp/ads-wire-tiktok` turns our own advertising orders into requests for TikTok and reads TikTok's answers; it opens no connection itself. Its shapes come from TikTok's documentation (`docs/research/advertising-wire-tiktok.md`), and nothing was tried against TikTok.
+
+- **TADT-5** After track TADT2 is built and an approved TikTok advertising account is connected, run once `node tools/ads/live-tiktok.mjs` (TADT2 builds the command). It makes a stopped campaign, reads it back and removes it; nothing is spent. It confirms the shapes that TikTok's pages leave open.
