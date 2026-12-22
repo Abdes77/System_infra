@@ -37,11 +37,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain e, since 2026-12-22T14:06Z
 - TINB2: chain a, since 2026-12-22T16:12Z
+- TINB4: chain a, since 2026-12-22T16:13Z
 - TVSP2: chain a, since 2026-12-22T16:12Z
 
 ## Chains
 
-- a: last heard from 2026-12-22T16:12Z, orders read 4 of 4; 10 places
+- a: last heard from 2026-12-22T16:13Z, orders read 4 of 4; 10 places
 - b: last heard from 2026-12-22T15:32Z, orders read 3 of 4; 10 places
 - e: last heard from 2026-12-22T15:51Z, orders read 3 of 4; 10 places
 
