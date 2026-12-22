@@ -240,3 +240,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-22 23:45 UTC: TS6E planned (15 steps, 2 early). Its finding on restores to before a tenant's move given to TS6D as a MUST; neon-mock built once (T11F's file, extended by TS6B).
 - 2026-12-22 23:42 UTC: TS6B: steps 03 to 05 also wait for T11F in main (restore/neon.ts); after the review of step 02 it waits. To tell TS6B when T11F is in main, and when TS6A is.
 - 2026-12-22 23:46 UTC: job migrate: TS7A and TS6B contradict each other in ci-workflow.mjs (found by TS7C). Settled: TS7A as it is; TS6BS08 makes `standby:migrate --all` the job's command, refused when a standby and registry rows both exist; TS7C replaces it later.
+- 2026-12-22 23:45 UTC: TS10S: 3 of 8 steps done early, waits for TS10A in main (tell it). It adds platform migration 3310 (staff permissions).
