@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T12:14:03Z",
+  "runner": "01Mqro95gP4B5JzgWEUWapHv",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPAS01",
+    "TIMPAS02",
+    "TIMPAS03",
+    "TIMPAS05",
+    "TIMPAS04",
+    "TIMPAS06",
+    "TIMPAS06B",
+    "TIMPAS07",
+    "TIMPAS08",
+    "TIMPAS09"
+  ],
+  "watchdog": null
+}
