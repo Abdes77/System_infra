@@ -41,6 +41,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TKNW2: chain a, since 2026-12-22T16:13Z
 - TS10A: chain a, since 2026-12-22T16:13Z
 - TS6A: chain a, since 2026-12-22T16:13Z
+- TS7A: chain a, since 2026-12-22T16:13Z
 - TS9A: chain a, since 2026-12-22T16:13Z
 - TSCH2: chain a, since 2026-12-22T16:13Z
 - TVSP2: chain a, since 2026-12-22T16:12Z
