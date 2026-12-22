@@ -1,0 +1,34 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Number and text stand on the page, without saying whether it is a code or a subcode; its own example has such a number as code. No page names the HTTP status.",
+  "input": {
+    "campaignId": "4001",
+    "adGroupIds": ["5001"],
+    "endDay": "2027-01-31"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "Your campaign's end date must be in the future. Please choose a different end date and try again.",
+        "code": 1487033,
+        "is_transient": false,
+        "fbtrace_id": "Aexample28"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "1487033",
+    "message": "Your campaign's end date must be in the future. Please choose a different end date and try again.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}
