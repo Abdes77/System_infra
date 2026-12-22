@@ -307,3 +307,4 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+- TADK TADKS02: independent review of the spending rules in `CAPABILITIES` against the vendors' pages (was fable high, ran on opus high) — commits: 31f708d15, and the review commit (git log --grep '^TADKS02')

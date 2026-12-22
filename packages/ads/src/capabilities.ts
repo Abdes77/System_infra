@@ -113,6 +113,9 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
     maxAdGroups: 20,
     minDailyUsdCents: { search: 100, performance_max: 100, demand_gen: 500 },
     // "Pay for conversions" and pay-per-lead goals have no day limit: they are never created.
+    // A changed END DAY starts the month's allowance anew too, exactly as a changed budget does, also
+    // when it is moved nearer: what was spent + the budget x the days left. This type has no member
+    // for that; who works out a month must know it.
     spend: {
       dayPerMille: 2000,
       period: { kind: 'month', fullMonthMilliDays: 30_400 },
@@ -154,7 +157,8 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
         read: '2026-12-22',
         confirmed: true,
       },
-      // The same after a change, with worked examples; a change works "immediately".
+      // The same after a change, with worked examples; a change works "immediately". "Changing your
+      // campaign end date is considered a budget change" for the most a calendar month can cost.
       {
         page: 'https://support.google.com/google-ads/answer/10487143',
         read: '2026-12-22',
@@ -190,7 +194,8 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
     minDailyUsdCents: { feed: 500 },
     // 7 x a week holds for a budget that does not change in it. After a change the rest of the week
     // starts anew: the new budget x the days left + 25 % of it, whatever was spent before. This type
-    // has no member for that; who works out a week must know it. Sharing between ad sets: always off.
+    // has no member for that; who works out a week must know it. With an end date the page gives a week
+    // "days x budget + up to 25 %", so 7.25 x for a full one. Sharing between ad sets: always off.
     spend: {
       dayPerMille: 1750,
       period: { kind: 'week', startsOn: 0 },
@@ -224,7 +229,8 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
         confirmed: true,
       },
       // Figures refresh every 15 minutes and "may continue to update for a couple of days after an ad
-      // has completed": `settleHours` 48.
+      // has completed": `settleHours` 48. They "do not change after 28 days": until then a day has to be
+      // read again, because a settled day counts with the figure last read.
       {
         page: 'https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights/best-practices',
         read: '2026-12-22',
@@ -237,7 +243,7 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
         confirmed: true,
       },
       // Not confirmed: the smallest budget (the page gives no amount, it varies by country and
-      // goal); `effectMinutes`.
+      // goal); `effectMinutes`; the 30 seconds between two edits.
       {
         page: 'https://www.facebook.com/business/help/203183363050448',
         read: '2026-12-22',
