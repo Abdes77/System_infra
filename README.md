@@ -60,6 +60,10 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Held by the owner
 
+- T13B: order 8
+- TADA: order 8
+- TADP: order 8
+- TADX: order 8
 - TINB2: order 6
 - TINB4: order 6
 - TINT: order 5
