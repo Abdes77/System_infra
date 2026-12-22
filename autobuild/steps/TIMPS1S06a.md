@@ -34,6 +34,9 @@ with one entry. (Needs neither package: the collector for files comes in S06d.)
 
 ## Interfaces
 
+- From the review of TIMPS1S04: the store's function is `startIntakeRun`, and it does not check the project's state.
+  `collect.start` checks on the locked project row that it is `open` (as the other procedures of a project refuse a
+  closed one) before it starts or resumes a run; test it for `closed` and `removing`.
 **`intake/collect.ts`**: the type `Collector` of 5.1, a registry `registerCollector(kind: 'files' | 'connector', collector)`
 that answers a function taking it out again (tests), `collectorOf(kind)`; and `scanSource(ctx, source)` for one `uploaded` source.
 It asks `objectStore().stat` **first**: null means the bytes are gone, and the source is `failed`, `file_gone`, and the run goes on with the
