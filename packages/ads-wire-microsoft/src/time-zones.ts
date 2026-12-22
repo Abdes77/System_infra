@@ -20,8 +20,11 @@ const PRESENT_NAME: Readonly<Record<string, string>> = {
   'Europe/Kiev': 'Europe/Kyiv',
 };
 
+/** Without the two names that have no partner: a missing zone must not find one of them. */
 const BY_IANA = new Map(
-  zones.flatMap((zone) => [zone.iana, ...zone.also].map((name) => [name, zone] as const)),
+  zones.flatMap((zone) =>
+    zone.iana === null ? [] : [zone.iana, ...zone.also].map((name) => [name, zone] as const),
+  ),
 );
 for (const [old, present] of Object.entries(PRESENT_NAME)) {
   const zone = BY_IANA.get(present);

@@ -180,6 +180,8 @@ describe('texts of Microsoft', () => {
     ['one long part', 'Invented1+/'.repeat(10)],
     ['wrapped over two lines', `${part(1)}\r\n${part(1)}.${part(2)}`],
     ['with a control character inside', `${part(1)}.Inv\u0000${part(2)}`],
+    ['with line separators inside', 'Invented1+Invented2/Inv\u2028'.repeat(8)],
+    ['one URL-encoded part', 'Invented1%2BInvented2%2F'.repeat(8)],
   ])('cuts out a token of %s', (_name, token) => {
     expect(messageOf(`The token ${token} is bad.`)).toBe('The token  is bad.');
   });
@@ -187,6 +189,17 @@ describe('texts of Microsoft', () => {
   it('cuts out what follows the word Bearer, however short', () => {
     for (const text of ['Bearer abc', 'bearer  a.b~c', 'BEARER\u0000ab\u0000c', 'Bearer: abc=']) {
       expect(messageOf(`"${text}" is bad`)).toBe('"" is bad');
+    }
+  });
+
+  it('cuts the whole token after Bearer when it is quoted or URL-encoded', () => {
+    for (const text of [
+      'Bearer ab%2Bcd%2Fef%3D',
+      'Bearer%20ab%2Bcd',
+      'Bearer "ab+cd',
+      "Bearer: 'ab",
+    ]) {
+      expect(messageOf(`(${text}) is bad`)).toBe('() is bad');
     }
   });
 

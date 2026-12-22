@@ -107,6 +107,10 @@ describe('time zones', () => {
     for (const iana of [...canada, ...others, '', '__proto__', 'constructor']) refuses(iana);
   });
 
+  it('refuses a missing zone, and does not send a name without a partner for it', () => {
+    for (const iana of [null, undefined]) refuses(iana as never);
+  });
+
   it('reads no zone from a name without a partner or a new one', () => {
     for (const name of ['AlmatyNovosibirsk', 'Greenland', 'AtlantisTime', '', 'America/New_York']) {
       expect(fromVendorZone(name)).toBeNull();

@@ -172,8 +172,9 @@ const FAULT_LISTS = ['Errors', 'OperationErrors', 'BatchErrors', 'EditorialError
 
 // ---------- texts ----------
 
-const BEARER = /Bearer[\s\p{Cc}:=]+[\w+/=.~*!$\p{Cc}-]+/giu;
-const LONG_WORD = /[\w+/=.~\p{Cc}-]{40,}/gu;
+// `%` too: a token in an address is URL-encoded, and what stands behind its first `%2B` is still secret.
+const BEARER = /Bearer(?:[\s\p{Cc}:="'\\]|%20)+[\w+/=.~*!$%\p{Cc}\u2028\u2029-]+/giu;
+const LONG_WORD = /[\w+/=.~%\p{Cc}\u2028\u2029-]{40,}/gu;
 const CONTROL = /[\p{Cc}\u2028\u2029]/gu;
 
 /** Long base64, or several long parts joined with dots: an access token looks like that. */
