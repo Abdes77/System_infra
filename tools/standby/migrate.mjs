@@ -3,10 +3,14 @@
 // `pnpm standby:migrate [--target <t>] [--extra <kind>=<file>]`:
 //   - without a standby (STANDBY_URLS unset or empty; an unset CI secret is empty) it is exactly
 //     `pnpm db:migrate`: one `migrate()` of @erp/db with the environment and the arguments;
-//   - with standbys: (1) one `migrate()` of the standbys, whose environment `standbyEnv` lays out
-//     like the primaries'; (2) one `migrate()` of the primaries with the environment as it is;
-//     (3) `standbySync` of every pair (new tables published and copied, parts, sequences; 2.5); a
-//     pair whose standby was never set up (before its first `standby:init`) is named and skipped.
+//   - with standbys: (0) a look at every standby, which refuses any database that is not one;
+//     (1) each streaming standby is marked; (2) one `migrate()` of the standbys, whose environment
+//     `standbyEnv` lays out like the primaries'; (3) the rows the migrations inserted there are
+//     deleted, because rows of published tables come only from the primary (seeds.mjs; needs
+//     STANDBY_SOURCE_URLS); (4) one `migrate()` of the primaries with the environment as it is, then
+//     `standbySync` of every pair (new tables published and copied, parts, sequences; 2.5); (5) the
+//     marks are cleared once the standbys caught up. A pair whose standby was never set up (before
+//     its first `standby:init`) is migrated, named and otherwise left alone.
 // The migrator is `migrate()` itself, given another environment: no second migrator. Any failure
 // stops before the next stage, prints a message clean of secrets (KSB5) and exits 1. `pnpm
 // db:migrate` refuses while STANDBY_URLS is set (`standbyRefusal`), so this order is not skipped.
@@ -16,19 +20,28 @@ import { targetFromArgs } from '../../packages/db/src/env.ts';
 import { extraFilesFromArgs, migrate, standbyRefusal } from '../../packages/db/src/migrate.ts';
 import { loadStandbyConfig, StandbyConfigError, standbyEnv } from './config.mjs';
 import { cleanError, standbyCleaner } from './secrets.mjs';
+import { openSeeds } from './seeds.mjs';
 import { standbySync } from './sync.mjs';
 
 /**
  * Migrates the standbys of `env`, then its primaries, then keeps each pair in step. `env` is the
  * environment to read (only the command line passes `process.env`), `argv` the command's arguments
  * (`--target`, `--extra`), `migrateFn` the migrator (`migrate` of @erp/db; tests inject theirs),
+ * `seedsFn` the steps for the rows migrations insert (`openSeeds`; tests replace its database work),
  * `log` receives every line, cleaned. Returns the exit code: 0 when every stage succeeded, else 1.
  */
-export async function standbyMigrate({ env, argv = [], migrateFn = migrate, log = console.log }) {
+export async function standbyMigrate({
+  env,
+  argv = [],
+  migrateFn = migrate,
+  seedsFn = openSeeds,
+  log = console.log,
+}) {
   if (!env || typeof env !== 'object') throw new TypeError('standbyMigrate needs an env object');
   const clean = standbyCleaner(env);
   const say = (line) => log(clean(String(line)));
   let stage = 'the arguments';
+  let seeds;
   try {
     const target = targetFromArgs(argv);
     const extraFiles = extraFilesFromArgs(argv);
@@ -48,9 +61,15 @@ export async function standbyMigrate({ env, argv = [], migrateFn = migrate, log 
       );
     }
     const names = config.pairs.map((p) => p.name).join(', ');
+    stage = 'the look at the standbys';
+    seeds = await seedsFn(config.pairs, { log: say, clean });
+    stage = 'the mark on the standbys';
+    await seeds.mark();
     stage = 'the standbys';
     say(`standby:migrate: migrating the standbys first (${names})`);
-    await migrateFn({ env: standbyEnv(config), extraFiles, log: say });
+    const { applied } = await migrateFn({ env: standbyEnv(config), extraFiles, log: say });
+    stage = 'the seed rows of the standbys';
+    await seeds.purge(applied);
     stage = 'the primaries';
     say('standby:migrate: migrating the primaries');
     await migrateFn({ env, target, extraFiles, log: say });
@@ -62,15 +81,25 @@ export async function standbyMigrate({ env, argv = [], migrateFn = migrate, log 
       const r = await standbySync(pair, { log: say, clean, skipNotSetUp: true });
       if (r?.skipped) notSetUp.push(pair.name);
     }
+    stage = 'the end of the run';
+    const late = await seeds.finish();
+    const notes = [];
+    if (late.length > 0) notes.push(`; not caught up yet: ${late.join(', ')}`);
+    if (notSetUp.length > 0) {
+      notes.push(`; not set up yet: ${notSetUp.join(', ')}, run pnpm standby:init`);
+    }
     say(
-      notSetUp.length === 0
-        ? `standby:migrate: ok, standbys and primaries migrated and in step (${names})`
-        : `standby:migrate: ok, standbys and primaries migrated (${names}); not set up yet: ${notSetUp.join(', ')}, run pnpm standby:init`,
+      `standby:migrate: ok, standbys and primaries migrated ${
+        notes.length === 0 ? `and in step (${names})` : `(${names})${notes.join('')}`
+      }`,
     );
     return 0;
   } catch (e) {
-    say(`standby:migrate failed at ${stage}: ${cleanError(e, clean).message}`);
+    const next = seeds?.unfinished() ?? '';
+    say(`standby:migrate failed at ${stage}: ${cleanError(e, clean).message}${next}`);
     return 1;
+  } finally {
+    await seeds?.close();
   }
 }
 

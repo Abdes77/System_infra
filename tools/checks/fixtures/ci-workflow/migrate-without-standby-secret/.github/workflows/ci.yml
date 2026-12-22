@@ -120,6 +120,7 @@ jobs:
       # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
       # then exactly db:migrate; once set, the standbys are migrated before their primaries.
       STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
+      STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
     steps:
       - name: Check the secret
         id: gate

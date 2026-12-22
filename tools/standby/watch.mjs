@@ -18,12 +18,14 @@
 // `pnpm standby:resume [--names a,b]` (the same file, first argument `resume`) restarts copies that
 // an error stopped (design 2.9): per pair `standbySync`, then `alter subscription … enable` as the
 // subscription's owner, then a refresh of the subscription (tables the publication gained while the
-// copy stood still are copied; a disabled subscription cannot be refreshed).
+// copy stood still are copied; a disabled subscription cannot be refreshed). It names
+// `pnpm standby:migrate` when a migration run on the standby stopped half-way (seeds.mjs).
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadStandbyConfig, requireSource } from './config.mjs';
 import { closeDb, connectDb } from './roles.mjs';
 import { cleanError, standbyCleaner } from './secrets.mjs';
+import { pendingSeeds } from './seeds.mjs';
 import { selectPairs } from './setup.mjs';
 import { BEAT_SECONDS, heartbeatDue, parseStandbyArgs, standbyStatus } from './status.mjs';
 import { quoteIdent, refreshSubscription, standbySync, subscriptionName } from './sync.mjs';
@@ -291,15 +293,22 @@ export async function standbyResume(config, { names, log = console.log } = {}) {
     for (const pair of pairs) {
       await standbySync(pair, { log: say, clean });
       const replicator = connectDb(pair.replicatorUrl, 'erp-standby-resume');
+      let seeds;
       try {
         await replicator
           .unsafe(`alter subscription ${quoteIdent(subscriptionName(pair.name))} enable`)
           .simple();
         await refreshSubscription(replicator, pair.name);
+        seeds = await pendingSeeds(replicator, pair.name);
       } finally {
         await closeDb(replicator);
       }
       say(`standby:resume ${pair.name}: the subscription is enabled; the copy goes on`);
+      if (seeds) {
+        say(
+          `standby:resume ${pair.name}: a migration run on this standby stopped before its end; run pnpm standby:migrate to finish it`,
+        );
+      }
       out.push(pair.name);
     }
     return out;

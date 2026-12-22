@@ -118,9 +118,11 @@ jobs:
       MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
       MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
       # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
-      # then exactly db:migrate; once set, the standbys are migrated before their primaries.
+      # then exactly db:migrate; once set, the standbys are migrated before their primaries, and the
+      # rows a migration inserts there are deleted again (STANDBY_SOURCE_URLS tells which).
       STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
       STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
+      STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
     steps:
       - name: Check the secret
         id: gate

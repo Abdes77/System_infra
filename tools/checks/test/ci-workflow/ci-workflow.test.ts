@@ -162,7 +162,8 @@ describe('ci-workflow: the triggers', () => {
 });
 
 // TS7AS04 (docs/design/part-31.md 2.4): job migrate runs `pnpm standby:migrate`, which migrates the
-// standbys before their primaries, never `pnpm db:migrate`, and its env names both secrets.
+// standbys before their primaries, never `pnpm db:migrate`, and its env names every secret of
+// the standbys.
 describe('ci-workflow: the migrate job', () => {
   const ref = (secret: string) => `\${{ secrets.${secret} }}`;
   const S1 = 'job migrate does not run "pnpm standby:migrate"';
@@ -189,6 +190,7 @@ describe('ci-workflow: the migrate job', () => {
     'migrate-runs-db-migrate',
     'migrate-without-standby-migrate',
     'migrate-without-standby-secret',
+    'migrate-without-standby-source',
   ])('fails on the fixture %s with exactly its one expected error', (name) => {
     const r = run(join(fixtures, name));
     expect(r.status).toBe(1);

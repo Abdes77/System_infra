@@ -4,7 +4,8 @@
 // exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify,
 // e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`;
 // job `migrate` runs `pnpm standby:migrate`, never `pnpm db:migrate`, with the secrets
-// STANDBY_URLS and STANDBY_REPLICATOR_URLS in its env (docs/design/part-31.md 2.4).
+// STANDBY_URLS, STANDBY_REPLICATOR_URLS and STANDBY_SOURCE_URLS in its env (docs/design/part-31.md
+// 2.4).
 // The workflow starts on pull requests into any branch and on pushes to main only: `push` has
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. Fixtures pass a folder
 // holding the workflow as the first argument.
@@ -27,7 +28,7 @@ const e2eCommands = [
   'pnpm exec playwright install --with-deps chromium',
   'pnpm test:e2e',
 ];
-const standbySecrets = ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS'];
+const standbySecrets = ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS'];
 const reviewedCommands = [
   'node tools/checks/frozen.mjs --reviewed',
   'node tools/checks/e2e-gate.mjs --reviewed',
@@ -199,7 +200,7 @@ if (!found) {
   const migrate = jobs.migrate;
   const deploy = jobs.deploy;
   // Migrations reach the standby first (docs/design/part-31.md 2.4): job migrate runs
-  // standby:migrate (db:migrate refuses while a standby is configured) and passes both secrets.
+  // standby:migrate (db:migrate refuses while a standby is configured) and passes its secrets.
   if (!migrate) {
     errors.push(`${found} has no job "migrate"`);
   } else {

@@ -121,6 +121,7 @@ jobs:
       # then exactly db:migrate; once set, the standbys are migrated before their primaries.
       STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
       STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
+      STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
     steps:
       - name: Check the secret
         id: gate

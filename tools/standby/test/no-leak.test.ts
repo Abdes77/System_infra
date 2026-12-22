@@ -7,7 +7,8 @@
 // TS7AS04 standby:migrate, TS7AS05 standby:status, standby:watch and standby:resume, TS7AS06
 // standby:switch (its plan, refusals, stops, report and state file), TS7AS07 its hosting stages (the
 // Vercel driver's errors against the stand-in, its command-line fallback, the drivers manual and
-// local, the refusal of a missing SWITCH_ value), TS7AS09 standby:cleanup.
+// local, the refusal of a missing SWITCH_ value), TS7AS09 standby:cleanup, TS7AS04b the look of
+// standby:migrate at its standbys and the failures of its seed steps.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -244,6 +245,19 @@ describe('no secret in the output of standby:migrate (KSB5)', () => {
     };
     return { calls, migrateFn };
   }
+  /** The steps for seed rows without a database; the one named `failing` fails with a URL. */
+  const seedsFn = (failing?: string) => async () => {
+    const step = (name: string) => async () => {
+      if (name === failing) throw new Error(`${name} at ${url('erp_replicator', 1, 'x')} failed`);
+    };
+    return {
+      mark: step('mark'),
+      purge: step('purge'),
+      finish: async () => [],
+      unfinished: () => '; run again',
+      close: async () => {},
+    };
+  };
 
   for (const [label, overrides, fail, calls] of [
     ['with standbys, the sync failing on unreachable pairs', {}, false, 2],
@@ -258,11 +272,45 @@ describe('no secret in the output of standby:migrate (KSB5)', () => {
         await standbyMigrate({
           env: env(overrides),
           migrateFn: m.migrateFn,
+          seedsFn: seedsFn(),
           log: (l: string) => lines.push(l),
         }),
       ).toBe(1);
       expect(m.calls).toHaveLength(calls);
       expect(lines.at(-1)).toMatch(/^standby:migrate failed at /);
+      for (const line of lines) assertClean(line, line);
+    });
+  }
+
+  it('standby:migrate refuses an unreachable standby before any migration, with a clean message', async () => {
+    const lines: string[] = [];
+    const m = migrator(false);
+    const log = (l: string) => lines.push(l);
+    expect(await standbyMigrate({ env: env(), migrateFn: m.migrateFn, log })).toBe(1);
+    expect(m.calls).toHaveLength(0);
+    expect(lines.at(-1)).toMatch(
+      /^standby:migrate failed at the look at the standbys: the standby of "platform": /,
+    );
+    for (const line of lines) assertClean(line, line);
+  });
+
+  for (const [failing, calls] of [
+    ['mark', 0],
+    ['purge', 1],
+  ] as const) {
+    it(`standby:migrate stops at a failing ${failing} with a clean message`, async () => {
+      const lines: string[] = [];
+      const m = migrator(false);
+      expect(
+        await standbyMigrate({
+          env: env(),
+          migrateFn: m.migrateFn,
+          seedsFn: seedsFn(failing),
+          log: (l: string) => lines.push(l),
+        }),
+      ).toBe(1);
+      expect(m.calls).toHaveLength(calls);
+      expect(lines.at(-1)).toMatch(/^standby:migrate failed at .* failed; run again$/);
       for (const line of lines) assertClean(line, line);
     });
   }

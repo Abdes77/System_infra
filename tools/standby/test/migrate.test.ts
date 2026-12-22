@@ -2,13 +2,23 @@
 // migrator and a recorded `standbySync`: without STANDBY_URLS it is one `migrate()` with the
 // environment and the arguments, exactly `pnpm db:migrate`; with standbys the order is the
 // standbys, the primaries, then the sync of every pair; a failure stops before the next stage,
-// with a message clean of secrets. No database is reached.
+// with a message clean of secrets. No database is reached: the steps for seed rows (seeds.mjs) are
+// replaced by steps that do nothing; `seeds.test.ts` and `migrate-seeds.slow.test.ts` prove those.
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { standbyMigrate } from '../migrate.mjs';
 import { standbySync } from '../sync.mjs';
 
 vi.mock('../sync.mjs', () => ({ standbySync: vi.fn() }));
+vi.mock('../seeds.mjs', () => ({
+  openSeeds: async () => ({
+    mark: async () => {},
+    purge: async () => {},
+    finish: async () => [],
+    unfinished: () => '',
+    close: async () => {},
+  }),
+}));
 const sync = vi.mocked(standbySync);
 
 type Env = Record<string, string | undefined>;
