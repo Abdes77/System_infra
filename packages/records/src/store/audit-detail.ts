@@ -11,7 +11,11 @@
 //   link fields of a pruned link) only the visible ones; a pruned link of no visible field keeps
 //   none of its target. Every other member is written by the store and holds ids or counters.
 //
-// Rows of other object kinds are returned as written. One read transaction per call, one statement
+// A row of another object kind whose detail repeats values of a record under names of its own (the
+// booking hold `schedule.book`) is given with `copies`: it follows the same rule, `objectId` being
+// the record and each named member kept only while the reader may see its field.
+//
+// Rows of other object kinds without `copies` are returned as written. One read transaction per call, one statement
 // per record type of the batch.
 import type { Json, JsonObject } from '@erp/db';
 import type { RecordStoreDeps, Values } from '../contract.ts';
@@ -33,13 +37,27 @@ export interface AuditDetailInput {
   objectKind: string;
   objectId: string;
   detail: Json;
+  /**
+   * For a row of another kind than `record` whose detail repeats values of the record `objectId`
+   * of the type `detail.typeId`: each such member of the detail and the id of the field it
+   * repeats, or null when that field is not known (the member is then never shown).
+   */
+  copies?: Readonly<Record<string, string | null>>;
 }
+
+/** Whether the detail of `e` holds record values, so the reader's access decides what is left. */
+const holdsRecord = (e: AuditDetailInput): boolean =>
+  e.objectKind === RECORD_AUDIT_KIND || e.copies !== undefined;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** The detail of a readable record's row, cut to what `read` lets the reader see. */
-function cut(detail: Record<string, unknown>, read: ReadAccess): JsonObject {
+function cut(
+  detail: Record<string, unknown>,
+  read: ReadAccess,
+  copies: AuditDetailInput['copies'],
+): JsonObject {
   const out: Record<string, unknown> = {};
   const shown = new Set(read.visible.fields.map((f) => f.id));
   let prunedFields: number | null = null;
@@ -62,13 +80,16 @@ function cut(detail: Record<string, unknown>, read: ReadAccess): JsonObject {
     delete out.targetId;
     delete out.removed;
   }
+  for (const [member, fieldId] of Object.entries(copies ?? {})) {
+    if (fieldId === null || !shown.has(fieldId)) delete out[member];
+  }
   return out as JsonObject;
 }
 
 /**
  * The details of `entries` as the reader of `deps` (the deps of the reader's record store) may see
  * them now, in the order of `entries` (see the file comment). Rows of another object kind than
- * `record` are returned unchanged.
+ * `record` without `copies` are returned unchanged.
  */
 export async function auditDetailsFor(
   deps: RecordStoreDeps,
@@ -83,11 +104,11 @@ export async function auditDetailsFor(
     now: deps.now ?? (() => new Date()),
     ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
   };
-  const out: Json[] = entries.map((e) => (e.objectKind === RECORD_AUDIT_KIND ? {} : e.detail));
+  const out: Json[] = entries.map((e) => (holdsRecord(e) ? {} : e.detail));
   // The record rows a reader may read the type of, by type id: entry positions and record ids.
   const byType = new Map<string, { read: ReadAccess; at: number[]; ids: Set<string> }>();
   entries.forEach((e, at) => {
-    if (e.objectKind !== RECORD_AUDIT_KIND || !isObject(e.detail)) return;
+    if (!holdsRecord(e) || !isObject(e.detail)) return;
     const typeId = e.detail.typeId;
     if (typeof typeId !== 'string' || !UUID.test(typeId) || !UUID.test(e.objectId)) return;
     let group = byType.get(typeId);
@@ -131,7 +152,7 @@ export async function auditDetailsFor(
     for (const at of group.at) {
       const entry = entries[at] as AuditDetailInput;
       if (!ids.has(entry.objectId.toLowerCase())) continue;
-      out[at] = cut(entry.detail as Record<string, unknown>, group.read);
+      out[at] = cut(entry.detail as Record<string, unknown>, group.read, entry.copies);
     }
   }
   return out;

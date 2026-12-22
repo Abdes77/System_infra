@@ -580,7 +580,7 @@ function dateParam(text: string, what: string): number {
  * branch reads the rows outside the window whose id is not version 7, with the same filters, so a
  * date filter still finds them. The window and its outside do not overlap, so each row comes once.
  * The dates are passed as the ISO form of the instant `auditDateOf` read, so the filter and the
- * window agree on it.
+ * window agree on it; `to` takes in the whole of its millisecond (the log keeps microseconds).
  */
 export function auditListQuery(
   tenantId: string,
@@ -617,7 +617,10 @@ export function auditListQuery(
   }
   if (filter.to) {
     const ms = dateParam(filter.to, 'to');
-    where.push(`a.at <= ${param(new Date(ms).toISOString())}::timestamptz`);
+    // The date is read to the millisecond (the readers print `at` so too) and the log keeps
+    // microseconds: `to` takes in the whole of its millisecond, so a row printed at `to` is kept.
+    const through = new Date(ms).toISOString().replace(/Z$/, '999Z');
+    where.push(`a.at <= ${param(through)}::timestamptz`);
     const ceiling = `${param(uuid7Floor(ms + DAY))}::uuid`;
     inside.push(`a.id < ${ceiling}`);
     outside.push(`a.id >= ${ceiling}`);

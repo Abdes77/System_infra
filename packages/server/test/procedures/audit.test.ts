@@ -12,11 +12,23 @@ import { applyDraftOps, getDraft } from '@erp/config/server';
 import { type Actor, commitChange, uuid7Floor } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { publishedSchema } from '../../src/binding/by-keys.ts';
+import { bindSchedule } from '../../src/schedule/binding.ts';
+import { bookSlot } from '../../src/schedule/book.ts';
+import { scheduleSlots } from '../../src/schedule/slots.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
+import {
+  BOOKING,
+  bookingField,
+  memberOf,
+  type ScheduleTenant,
+  setRules,
+  testRules,
+} from '../schedule/support.ts';
 import { supportStaffMember } from '../support/staff-member.ts';
 import {
   AMOUNT,
@@ -32,7 +44,11 @@ import {
 } from './support.ts';
 
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
-/** A role of the workspace: `manageMembers`, deals readable without their amount, no companies. */
+const BOOKING_START = bookingField(2);
+/**
+ * A role of the workspace: `manageMembers`, deals readable without their amount, bookings without
+ * their start, no companies.
+ */
 const AUDITOR = newId();
 const auditorRole = {
   id: AUDITOR,
@@ -42,7 +58,10 @@ const auditorRole = {
   body: {
     name: { en: 'Auditor' },
     grants: { manageMembers: true },
-    rules: { [DEAL]: { read: { allow: true }, fields: { [AMOUNT]: 'hidden' } } },
+    rules: {
+      [DEAL]: { read: { allow: true }, fields: { [AMOUNT]: 'hidden' } },
+      [BOOKING]: { read: { allow: true }, fields: { [BOOKING_START]: 'hidden' } },
+    },
   },
 } as ConfigObject;
 
@@ -65,6 +84,27 @@ interface Page {
   data?: { issues: { path: string; code: string }[] };
 }
 
+/** `manageMembers`, only the deals of stage `won`, and no bookings. */
+const NARROW = newId();
+const narrowRole = {
+  id: NARROW,
+  kind: 'role',
+  key: 'x_narrow',
+  rev: 1,
+  body: {
+    name: { en: 'Narrow' },
+    grants: { manageMembers: true },
+    rules: {
+      [DEAL]: {
+        read: {
+          allow: true,
+          when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
+        },
+      },
+    },
+  },
+} as ConfigObject;
+
 const seedActor = { userId: null, staffId: null, requestId: 'audit-test-seed' };
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -85,6 +125,8 @@ async function seedRows(
     user?: string | null;
     staff?: string | null;
     kind?: string;
+    object?: string;
+    detail?: unknown;
   }[],
 ): Promise<string[]> {
   return withConn('migrator', 'tenant', async (c) => {
@@ -97,7 +139,7 @@ async function seedRows(
         `insert into ${r.table} (tenant_id, id, at, actor_user_id, actor_staff_id, action,
            object_kind, object_id, detail, request_id)
          values ($1::uuid, $2::uuid, coalesce($3::timestamptz, now()), $4::uuid, $5::uuid, $6, $7,
-           $2, '{}'::jsonb, 'audit-test')`,
+           coalesce($8, $2::text), $9::jsonb, 'audit-test')`,
         [
           ws.tenantId,
           id,
@@ -106,6 +148,8 @@ async function seedRows(
           r.staff ?? null,
           r.action,
           r.kind ?? 'test',
+          r.object ?? null,
+          JSON.stringify(r.detail ?? {}),
         ],
       );
       ids.push(id);
@@ -133,7 +177,7 @@ async function walk(filter: Record<string, unknown>, limit: number, member?: Mem
 }
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [auditorRole]);
+  ws = await crmWorkspace('standard', [auditorRole, narrowRole]);
   await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
   auditor = ws.mover;
   await overrideFeatures(ws.tenantId, { 'audit.log': true });
@@ -223,12 +267,20 @@ describe('audit.list: paging and filters', () => {
     expect(await ids({ from: new Date(Date.now() - hour).toISOString() })).toBe(3);
     expect(await ids({ from: new Date(Date.now() + hour).toISOString() })).toBe(0);
     expect(await ids({ to: new Date(Date.now() - hour).toISOString() })).toBe(0);
-    const at = await walk({ action: 'audit.test.equal', from: AT, to: AT }, 100);
-    expect(at).toHaveLength(0);
-    // `at` is compared to the millisecond the reader parsed: the rows at .333333 are after .333.
+    // The dates are read to the millisecond and the log keeps microseconds: `from` and `to` of
+    // the time the reader prints for a row (rows written now: ids made at their time) keep it.
     expect(
       await walk({ action: 'audit.test.equal', from: '2026-03-03T03:03:03.333Z' }, 100),
     ).toHaveLength(5);
+    const rows = await walk({ action: 'audit.test.filter' }, 100);
+    const printed = rows[0]?.at as string;
+    const same = rows.filter((i) => i.at === printed).length;
+    expect(same).toBeGreaterThan(0);
+    expect(await ids({ from: printed, to: printed })).toBe(same);
+    const before = new Date(Date.parse(printed) - 1).toISOString();
+    expect(await ids({ from: before, to: before })).toBe(
+      rows.filter((i) => i.at === before).length,
+    );
   });
 });
 
@@ -365,6 +417,101 @@ describe('audit.list: record values through the record store', () => {
     );
     expect(asAuditor(gone.data.id)).toEqual({});
     expect(asAuditor(gone.data.id, 'record.delete')).toEqual({});
+  });
+});
+
+describe('audit.list: record values outside the plain record writes', () => {
+  const START = '2031-03-03T14:00:00.000Z';
+  let bookingId: string;
+  let won: string;
+  let lead: string;
+
+  beforeAll(async () => {
+    // A meeting booked by the schedule itself: its hold's row repeats values of the record.
+    const schema = await publishedSchema(ws.tenantId);
+    const bindings = await bindSchedule(ws.db, seedActor, schema);
+    const t: ScheduleTenant = { tenantId: ws.tenantId, db: ws.db, schema, bindings };
+    const settings = await setRules(t, testRules({ maxDaysAhead: 14 }));
+    const { store, actor } = memberOf(t);
+    const now = new Date('2031-03-03T12:00:00Z');
+    const slots = await scheduleSlots({ store, bindings, settings, now, from: now, days: 1 });
+    const booked = await bookSlot({
+      db: ws.db,
+      store,
+      bindings,
+      settings,
+      actor,
+      now,
+      slotId: slots[0]?.id as string,
+      customer: { name: 'Ada Lovelace' },
+      title: 'Audited call',
+      commandId: newId(),
+      source: 'manual',
+    });
+    bookingId = booked.id;
+    const deal = async (stage: string) => {
+      const made = await answer<{ id: string }>(
+        app
+          .as(ws.members.admin.session, ws.host)
+          .call('records.create', { typeId: DEAL, values: { [NAME]: stage, [STAGE]: stage } }),
+      );
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      return made.data.id;
+    };
+    won = await deal('won');
+    lead = await deal('lead');
+  }, 60_000);
+
+  const bookRow = async (member: Member) =>
+    (await walk({ action: 'schedule.book' }, 100, member)).find((i) => i.objectId === bookingId);
+
+  it('cuts the hidden fields a booking hold repeats', async () => {
+    expect((await bookRow(ws.members.admin))?.detail).toMatchObject({
+      typeId: BOOKING,
+      startsAt: START,
+      source: 'manual',
+    });
+    const detail = (await bookRow(auditor))?.detail;
+    expect(Object.keys(detail ?? {}).sort()).toEqual(['endsAt', 'source', 'typeId']);
+    expect(JSON.stringify(detail)).not.toContain(START);
+  });
+
+  it('cuts a pruned link to its visible fields, and its target with the last one', async () => {
+    const pruned = (fields: string[], action: string) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action,
+      kind: 'record',
+      object: won,
+      detail: { typeId: DEAL, fields, targetTypeId: COMPANY, targetId: newId(), removed: 1 },
+    });
+    await seedRows([
+      pruned([NAME, AMOUNT], 'audit.test.prune.some'),
+      pruned([AMOUNT], 'audit.test.prune.none'),
+    ]);
+    const some = (await walk({ action: 'audit.test.prune.some' }, 10, auditor))[0]?.detail;
+    expect(some).toMatchObject({ typeId: DEAL, fields: [NAME], targetTypeId: COMPANY });
+    const none = (await walk({ action: 'audit.test.prune.none' }, 10, auditor))[0]?.detail;
+    expect(none).toEqual({ typeId: DEAL, fields: [] });
+  });
+
+  it('gives {} for a record outside the read rule and a booking of an unreadable type', async () => {
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [NARROW]);
+    try {
+      const fresh = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+      const res = await answer<Page>(
+        fresh.as(ws.mover.session, ws.host).call('audit.list', { limit: 100 }),
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const detailOf = (id: string, action: string) =>
+        res.data.items.find((i) => i.objectId === id && i.action === action)?.detail;
+      expect(detailOf(won, 'record.create')).toMatchObject({
+        changes: { [STAGE]: expect.anything() },
+      });
+      expect(detailOf(lead, 'record.create')).toEqual({});
+      expect(detailOf(bookingId, 'schedule.book')).toEqual({});
+    } finally {
+      await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
+    }
   });
 });
 

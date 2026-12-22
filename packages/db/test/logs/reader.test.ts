@@ -223,6 +223,15 @@ describe('readAuditPage', () => {
     expect(window).toHaveLength(5);
     expect(await ids({ from: '2026-06-15T10:00:00.123456Z' })).toHaveLength(5);
     expect(await ids({ to: '2026-06-09T23:59:59Z' })).toEqual([]);
+    // `to` takes in its whole millisecond: a row stored at .500700 is kept by `to` .500 (the time
+    // a reader prints for it), not by .499.
+    const [micro] = await seed(a, [
+      { table: 'tenant.audit_log_v2', at: '2026-05-20T08:00:00.500700Z', action: 'reader.micro' },
+    ]);
+    const micros = (from: string, to: string) => ids({ action: 'reader.micro', from, to });
+    expect(await micros('2026-05-20T08:00:00.500Z', '2026-05-20T08:00:00.500Z')).toEqual([micro]);
+    expect(await micros('2026-05-20T08:00:00Z', '2026-05-20T08:00:00.499Z')).toEqual([]);
+    expect(await micros('2026-05-20T08:00:00.501Z', '2026-05-20T09:00:00Z')).toEqual([]);
     // A row whose id is no version 7 (copied by the switch) is found by its time alone.
     const [copied] = await seed(a, [
       { table: 'tenant.audit_log', id: crypto.randomUUID(), at: '2026-05-01T00:00:00Z' },
