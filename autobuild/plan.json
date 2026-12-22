@@ -1964,7 +1964,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true,
       "protect": [

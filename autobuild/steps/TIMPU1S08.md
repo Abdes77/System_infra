@@ -12,6 +12,7 @@ not a table.
 - autobuild/SPEC.md: Q40.404, Q40.410, Q40.411, "Corrections", 3
 - packages/intake-docs/src/pdf/**, src/columns.ts, collect.ts; test/pdf-write.ts, test/pdf-lines.test.ts
 - notes for you: autobuild/reports/TIMPU1S01B.review.md (its last point: a table kept in `rest` when the last page is given is lost in silence) and TIMPU1S02.md (`borderDocuments()`); also what `grep -n TIMPU1S08 autobuild/reports/*.md` finds in the reports from TIMPU1S06 on
+- autobuild/reports/TIMPU1S07B.review.md: a table of 5 or more rows whose every column is text of 3 or more words is still read column by column; this step takes such tables out before `pageLines`, with a case
 
 ## Owns
 
