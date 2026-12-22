@@ -1324,6 +1324,9 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.13.23
+      jose:
+        specifier: 'catalog:'
+        version: 6.3.0
     devDependencies:
       typescript:
         specifier: 'catalog:'

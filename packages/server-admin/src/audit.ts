@@ -54,6 +54,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'advertisingManagers.list',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -152,10 +153,12 @@ export const REDACTED = '[redacted]';
 
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
- * per procedure: a preset value of module settings may hold anything a setting declares.
+ * per procedure: a preset value of module settings may hold anything a setting declares, and a
+ * manager credential of an advertising platform is a secret.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  'advertisingManagers.setCredential': ['refreshToken'],
 };
 
 /**

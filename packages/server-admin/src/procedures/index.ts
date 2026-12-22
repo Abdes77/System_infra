@@ -3,6 +3,11 @@
 import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
+import {
+  advertisingManagersCheck,
+  advertisingManagersList,
+  advertisingManagersSetCredential,
+} from './advertising/managers.ts';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
@@ -200,6 +205,11 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  advertisingManagers: {
+    list: advertisingManagersList,
+    setCredential: advertisingManagersSetCredential,
+    check: advertisingManagersCheck,
+  },
 };
 
 type Implementer = {
