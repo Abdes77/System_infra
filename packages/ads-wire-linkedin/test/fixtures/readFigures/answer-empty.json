@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "No activity, or no right to read the account: LinkedIn answers the same. The next window comes all the same.",
+  "ctx": {},
+  "input": {
+    "cursor": "2026-12-02",
+    "level": "ad",
+    "from": "2026-12-01",
+    "to": "2026-12-20"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [],
+      "paging": {
+        "count": 10,
+        "links": [],
+        "start": 0
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": "2026-12-03"
+    }
+  }
+}

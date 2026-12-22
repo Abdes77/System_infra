@@ -1,0 +1,69 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The field table writes `CANCELLED` with two L (question 20). `runSchedule.end` is exclusive.",
+  "ctx": {},
+  "input": { "kind": "campaign", "parentId": null, "cursor": null },
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "elements": [
+        {
+          "id": 610000001,
+          "name": "Spring [ab12]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "status": "DRAFT",
+          "runSchedule": { "start": 1798761600000 },
+          "servingStatuses": ["STOPPED"]
+        },
+        {
+          "id": 610000002,
+          "name": "Winter",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "status": "CANCELLED",
+          "runSchedule": { "start": 1798761600000, "end": 1799625600000 },
+          "servingStatuses": ["STOPPED", "BILLING_HOLD"]
+        }
+      ],
+      "metadata": { "nextPageToken": "DgExampleToken_2" }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "610000001",
+          "parentId": null,
+          "name": "Spring [ab12]",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": ["STOPPED"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "610000002",
+          "parentId": null,
+          "name": "Winter",
+          "status": "removed",
+          "review": "unknown",
+          "reviewReasons": ["STOPPED", "BILLING_HOLD"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": "2027-01-10",
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": "DgExampleToken_2"
+    }
+  }
+}
