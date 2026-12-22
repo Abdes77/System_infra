@@ -34,6 +34,8 @@ with one entry. (Needs neither package: the collector for files comes in S06d.)
 
 ## Interfaces
 
+- As TIMPS1S05 built it, a source file goes in two calls: `dropSourceFile(tx, fileId, status?)` inside the commit and
+  `removeSourceBytes(db, actor, fileId)` after it (`packages/server/src/intake/uploads.ts`). Use both; neither alone is enough.
 - From the review of TIMPS1S04: the store's function is `startIntakeRun`, and it does not check the project's state.
   `collect.start` checks on the locked project row that it is `open` (as the other procedures of a project refuse a
   closed one) before it starts or resumes a run; test it for `closed` and `removing`.

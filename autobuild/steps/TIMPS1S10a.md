@@ -29,6 +29,8 @@ no run hangs for ever; and nothing the undo or the mark still needs is deleted e
 
 ## Interfaces
 
+- As TIMPS1S05 built it, a source file goes in two calls: `dropSourceFile(tx, fileId, status?)` inside the commit and
+  `removeSourceBytes(db, actor, fileId)` after it (`packages/server/src/intake/uploads.ts`). Use both; neither alone is enough.
 `intake.sweep`: queue `bulk`, feature **`core`** (a workspace that lost the module is cleaned too), a daily schedule, and
 the topic `job.intake.sweep` that `projects.remove` writes. The payload is a hint only: every statement names the run's
 tenant. Slices of `SLICE_MS`; at most 20,000 rows a transaction; `again` until nothing is due; nothing due writes nothing.

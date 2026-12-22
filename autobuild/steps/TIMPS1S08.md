@@ -46,21 +46,31 @@ ask, or `useAi` false: nothing changes, not the version either, and the answer i
 
 **The model.** One turn a call, in the request: `timeLimitMs` 20,000, because the hosted functions end after 30 s. **No
 database transaction is open while it waits**: read, let go, ask, then `savePlan` with `expectedVersion`; a plan somebody saved
-meanwhile is `CONFLICT` `version`, and the answer is dropped. Every failure of the model leaves the rules' plan and the tables
-in `stillToAsk`; it is never an error to the person. Each open column is asked once.
+meanwhile is `CONFLICT` `version`, and the answer is dropped. The 20 s include the rules. A failure of the model leaves the plan
+as it was and is never an error to the person. **A table whose turn failed counts as asked and is not put back** into
+`plan_to_ask` (else a client repeats for ever): it is reported in `dropped` (code `not_finished`), and asking again is a new
+`plan.propose` by the person. When the whole call throws, the tables of that call are likewise not asked again.
+`plan.propose` answers `taken` and `dropped` of this one call; nothing of them is stored, the client adds them up.
 
-**What may leave** is decided here, once: the caller's `useAi: false`, then `ai.sends` through `moduleSettingsFor(ctx)` and
-`mayLeave`: `off`: not called. `names`: `samples: 'none'`, and the profiles go without `examples` and without the values in `format`. `examples`:
-at most 5 values a column, 80 characters each. `rows`: also at most 20 whole rows a table, read from staging only then. The caller's
-input has no way to raise it. The input is built by one pure function, tested for each level against a fixture whose every
-cell is unmistakable.
+**What may leave.** This step decides the level, once: the caller's `useAi: false`, then `ai.sends` through
+`moduleSettingsFor(ctx)` and `mayLeave`. `off`: the model side is not called at all. Otherwise it is called with `samples`
+`none` (setting `names`), `examples` or `rows`. The caller's input has no way to raise it. **Withholding by level is
+TIMPA's alone** (chain session, 22 December 2026): pass tables and profiles whole and strip nothing, because stripped input loses
+choices, references and ids the merge needs. The rows handed over are a bounded read from staging, never the whole table,
+and none are read unless the level is `rows`. The input is built by one pure function, tested for each level.
 
 **TIMPP and TIMPA.** Look whether `templates/crm/intake/` and `proposeWithModel` (`packages/server/src/intake/` or `src/ai/`) are in the tree. What is there is
 used. What is not is one marked line, `// TIMPP: …` or `// TIMPA: …`, in `intake/plan.ts`, for whoever comes second. For TIMPA that line
-is the null default of a port, `proposeModel: ProposeModel | null`, set by tests: `(input: { tables, targets, plan, open, toAsk, samples, sample
-rows, timeLimitMs, signal, … }) => Promise<{ plan, open, stillToAsk, source, usage }>`. With null, `useAi` answers the rules' plan, `source: 'rules'`,
-`stillToAsk` empty. **TIMPA's spec still says 60 s, one call and no `stillToAsk` or `goOn`**: the core design is the later text and
-wins here. Write under `For the chain session:` in the report exactly what TIMPA must take and answer.
+is the null default of a port, `proposeModel: ProposeModel | null`, set by tests, with the signature agreed with TIMPA:
+`proposeWithModel({ tenantId, userId, tables: { table, profiles }[], targets, hints?, dictionary, samples: 'none' | 'examples' |
+'rows', route?, signal?, timeLimitMs?, counters?, goOn? }) => Promise<{ plan, open, source, usage, stillToAsk, taken, dropped }>`
+(planned for `packages/server/src/intake/ai-map.ts` on `origin/claude/final-build-timpa`; read it there if it exists, the code wins
+over this text). With null, `useAi` answers the rules' plan, `source: 'rules'`, `stillToAsk` empty.
+- `stillToAsk` is `{ table: string; from: number }[]`, **opaque here**: saved in `plan_to_ask` as it comes, passed back as it is;
+  look only at whether it is empty, and when it is, do not call.
+- First call after the rules or a profile made the plan: `goOn: { plan, open }` with their open list (`[]` if none) and no
+  `stillToAsk`. Without `open` the model may change a date order, a kept new field or a left-out column a person confirmed.
+- Going on: `goOn: { plan, stillToAsk }` from the project. Between two calls only the plan and `plan_to_ask` are kept.
 
 **Rule 14.** Rules and dictionary are `@erp/intake`'s (`loadDictionary` for the workspace's languages); usage and prices are the
 `ai` folder's. The fake model in the tests uses the port; where TIMPA is in the tree, `setMockFixtures`.
@@ -68,8 +78,8 @@ wins here. Write under `For the chain session:` in the report exactly what TIMPA
 ## Done when
 
 - `pnpm test packages/server/test/intake/propose.test.ts` passes: rules alone on several tables; each `ai.sends` level with the
-  exact input asserted; `useAi: false` under each; a file that needs three calls asks each open column once; `goOn` with nothing
-  left changes nothing; a model that throws, times out, refuses, answers rubbish; a save during the turn; no transaction open
+  exact input asserted (`off`: never called); `useAi: false` under each; a file that needs three calls asks each open column once; `goOn` with nothing
+  left changes nothing; a model that throws, times out, refuses, answers rubbish: the plan stays and its tables are not asked again; a save during the turn; no transaction open
   during it (asserted on the pool); a new collect empties `plan_to_ask`
 - The plan it saves always passes `checkPlan` without an error, also for a role with hidden and read-only fields
 - `node autobuild/steps/timps1-gate.mjs cases 1 3 16` exits 0; `pnpm test packages/server/test/isolation/procedures.test.ts
