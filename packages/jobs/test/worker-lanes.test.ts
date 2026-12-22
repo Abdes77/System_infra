@@ -3,8 +3,8 @@
 // the platform and the tenant database `main`, the second is `x`. The variables of all four roles
 // name them before anything of `@erp/db` is imported, so every connection, queue (the product's
 // schema `pgboss`) and heartbeat of the file stands there, never in the shared test databases.
-// `openQueue` is the real one; around it stand a gate per database (an opening that hangs) and a
-// count of the queues that are open at once.
+// `openQueue` is the real one; around it stand two gates per database (an opening and a dispatch
+// pass that hang) and a count of the queues that are open at once.
 import { randomBytes } from 'node:crypto';
 import type { Change, Json } from '@erp/db';
 import type { TestTenant } from '@erp/db/testing';
@@ -19,6 +19,9 @@ interface Gate {
 const seen = vi.hoisted(() => ({
   /** An opening of this database waits for its gate. */
   gates: new Map<string, { opened: Promise<void> }>(),
+  /** A dispatch pass over this database waits for its gate; how many wait now. */
+  passes: new Map<string, { opened: Promise<void> }>(),
+  held: 0,
   /** Per database: openings begun, queues open now, and the most that were open at once. */
   begun: new Map<string, number>(),
   live: new Map<string, number>(),
@@ -47,6 +50,15 @@ vi.mock('@erp/db/queue', async (importOriginal) => {
       seen.peak.set(id, Math.max(seen.peak.get(id) ?? 0, add(seen.live, id, 1)));
       return {
         ...queue,
+        async claimDue(...claimArgs: Parameters<typeof queue.claimDue>) {
+          const pass = seen.passes.get(id);
+          if (pass) {
+            seen.held++;
+            await pass.opened;
+            seen.held--;
+          }
+          return queue.claimDue(...claimArgs);
+        },
         async close(...closeArgs: Parameters<typeof queue.close>) {
           await queue.close(...closeArgs);
           add(seen.live, id, -1);
@@ -260,6 +272,7 @@ beforeEach(() => {
   asked = 0;
   lines.length = 0;
   seen.gates.clear();
+  seen.passes.clear();
   seen.begun.clear();
   seen.peak.clear();
   const keep = (...args: unknown[]) => {
@@ -350,6 +363,61 @@ describe('the lanes of a running worker', () => {
     expect(ran('closes-late')).toEqual([]);
     expect(await queueJobs('x', late)).toEqual([]);
     expect(lines.filter((l) => l.startsWith('worker.error'))).toEqual([]);
+  });
+
+  it('lane-closes: a job that outlives the grace is cut off once: the lane closes, the job is tried again later', async () => {
+    const stray: unknown[] = [];
+    const onStray = (error: unknown) => stray.push(error);
+    process.on('unhandledRejection', onStray);
+    try {
+      list = ['main', 'x'];
+      const ref = await enqueue(inX, 'closes-long', true);
+      const w = await start({ stopGraceMs: 1_000 });
+      await until('the job runs', () => ran('closes-long').length === 1);
+      list = ['main'];
+      await until('the lane is closed', () => closed(w, 'x') === 1);
+      expect(ended).not.toContain('closes-long');
+      expect(await connections('x')).toBe(0);
+      const waiting = [{ state: 'retry', retry_count: 0 }];
+      expect(await queueJobs('x', ref)).toEqual(waiting);
+
+      // Its handler ends after all: the closed queue is not asked, nothing is settled again.
+      holds.get('closes-long')?.open();
+      await until('the handler ends', () => ended.includes('closes-long'));
+      await sleep(300);
+      expect(await queueJobs('x', ref)).toEqual(waiting);
+      expect(await connections('x')).toBe(0);
+      expect(stray).toEqual([]);
+
+      // The next lane takes the job again and finds it done.
+      await query('x', `update pgboss.job set start_after = now() where data->>'ref' = $1`, [ref]);
+      list = ['main', 'x'];
+      await until(
+        'the job is settled',
+        async () => (await queueJobs('x', ref))[0]?.state === 'completed',
+      );
+      expect(ran('closes-long')).toEqual([names.x]);
+      expect(await queueJobs('x', ref)).toHaveLength(1);
+    } finally {
+      process.off('unhandledRejection', onStray);
+    }
+  });
+
+  it('lane-closes: a pass that hangs does not keep the lane open, and asks nothing once it goes on', async () => {
+    const pass = gate();
+    seen.passes.set('x', pass);
+    list = ['main', 'x'];
+    const w = await start({ stopGraceMs: 1_000 });
+    await until('the pass hangs', () => seen.held === 1);
+    list = ['main'];
+    await until('the lane is closed', () => closed(w, 'x') === 1);
+    expect(linesOf('worker.error', null, 'x').some((l) => l.includes('"step":"close"'))).toBe(true);
+    expect(await buildIn('x', w)).toBeNull();
+    expect([live('x'), await connections('x')]).toEqual([0, 0]);
+    pass.open();
+    await until('the pass goes on', () => seen.held === 0);
+    await refreshed();
+    expect([seen.held, begun('x'), await connections('x')]).toEqual([0, 1, 0]);
   });
 
   it('lane-closes: an id removed while its lane is being opened is closed as soon as it is open', async () => {
