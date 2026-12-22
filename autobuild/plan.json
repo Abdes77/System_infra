@@ -763,7 +763,7 @@
       "skip_verify": true
     },
     {
-      "id": "T09AS07",
+      "id": "T09AS07a",
       "title": "What a key may learn: publicApi.self and publicApi.schema",
       "milestone": "M3",
       "kind": "build",
@@ -801,7 +801,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS07.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        "test \"$(git diff --numstat HEAD -- tools/checks/test/public-api.test.ts | awk '{print ($1<=1 && $2<=1)}')\" != 0 && grep -qF '10 paths in ${DOCUMENT}' tools/checks/test/public-api.test.ts || { echo 'tools/checks/test/public-api.test.ts: only the count of paths may change'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS07a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "protect": [
         "CLAUDE.md",
@@ -827,7 +828,20 @@
         "tools/accept/run.mjs",
         "tools/accept/test",
         "tools/contract",
-        "tools/checks",
+        "tools/checks/*.mjs",
+        "tools/checks/*.json",
+        "tools/checks/fixtures",
+        "tools/checks/test/ci-workflow",
+        "tools/checks/test/contract-public.test.ts",
+        "tools/checks/test/e2e-gate",
+        "tools/checks/test/egress-only",
+        "tools/checks/test/findings",
+        "tools/checks/test/findings-step-id.test.ts",
+        "tools/checks/test/frozen",
+        "tools/checks/test/frozen-main.test.ts",
+        "tools/checks/test/licences.test.ts",
+        "tools/checks/test/log-tables.test.ts",
+        "tools/checks/test/record-tables.test.ts",
         "tools/e2e-gate-allow.json",
         "contracts",
         "e2e",
@@ -871,7 +885,7 @@
       "why": "Where each count is taken and how its writes are joined decides whether one key can slow every tenant, and KC9 is a time target on the request path, so opus at high with an opus review at high.",
       "depends_on": [
         "T09AS06",
-        "T09AS07"
+        "T09AS07a"
       ],
       "covers": [
         "Q9.16",
@@ -1166,7 +1180,7 @@
       "why": "The proof of the track is written from the design by someone who did not build it, and a weak attack case would hide a hole, so opus at high with an opus review at high that breaks the code to see the cases fail.",
       "depends_on": [
         "T09AS05",
-        "T09AS07",
+        "T09AS07a",
         "T09AS08",
         "T09AS09",
         "T09AS10"

@@ -59,7 +59,8 @@
     },
     "T09AS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T09AS08": {
       "status": "todo",
@@ -105,6 +106,11 @@
       "model": "sonnet",
       "effort": "high",
       "review": "applied"
+    },
+    "T09AS07a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -114,7 +120,7 @@
     "T09AS04",
     "T09AS05",
     "T09AS06",
-    "T09AS07",
+    "T09AS07a",
     "T09AS08",
     "T09AS09",
     "T09AS10",
@@ -128,11 +134,11 @@
   "watchdog": "trig_01VFAmtKCw3vZYWdR5QVkVyb",
   "runner_started_at": "2026-12-21T23:14:04Z",
   "last_failure": {
-    "id": "T09AS03",
+    "id": "T09AS07",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09AS03.md) says:\n# T09AS03 · Shared request path: moves without a change of behaviour\n\nThe five moves are built and every \"Done when\" command passes, except that the full verify exits 1 on one\nexisting test which this step may not edit and which contradicts move 5 of the brief. No code change is\nmissing.\n\n## What blocks\n\n`packages/server/test/workflows/harden.test.ts`, test \"no other engine file writes a record: no record table,\nno other store write, one store built\", line 93:\n\n    const principal = read('workflows/principal.ts');\n    expect(principal).toContain('buildServicePolicy(roles)');\n\nIt reads the source text of `workflows/principal.ts`. The brief moves the body of `rolePrincipal`, with\n`buildServicePolicy(roles)`, to `packages/server/src/role-access.ts`, lets `rolePrincipal` call `roleAccess`,\nand forbids editing any existing test. Both cannot hold.\n\nI did not make it pass by writing the string into a comment of `principal.ts`, or by giving `roleAccess` a\npolicy parameter only so that the text stays there: the first leaves the check empty, the second lets any\ncaller of a permissions function choose the policy. The brief does not list this test under \"Read\" or\n\"Done when\"; the plan seems to",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09AS07.md) says:\n# T09AS07 · What a key may learn: `publicApi.self` and `publicApi.schema`\n\nThe step is built. One assertion in a frozen file contradicts it, so the full verify cannot exit 0.\n\n## What blocks\n\n`tools/checks/test/public-api.test.ts`, line 170, under \"Do not change\" (`tools/checks/**`):\n\n    expect(ok.stdout).toContain(`8 paths in ${DOCUMENT}`);\n\nThe brief adds two public procedures, so the check `public-api` now prints\n`public-api ok: 10 public procedures, 10 paths in packages/api-contract/openapi/v1.json`. The check itself is right.\n\n**Correction needed:** change `8 paths` to `10 paths` in that line. Nothing else in the step has to change.\n\nThat case stops at line 170. I ran what its remaining lines assert by hand: the check on a copy of `v1.json` with\nanother title (`--document=<copy>`) exits 1 with one error line, \"... differs from what the generator writes; run\n`pnpm api:openapi`, then commit ...\".\n\n## Verify\n\nVerify: exit 1 in 1528 s\n\nThat full `pnpm verify` ran alone, after the last change to any source, test or document file (only this report was\nwritten after it). `ensure`, `typecheck`, `lint` and `check` passed. `pnpm test`: `Test Files 1 failed | 1389 passed\n| 26 skipped (1",
     "log": null,
-    "at": "2026-12-22T05:04:22Z"
+    "at": "2026-12-22T12:48:37Z"
   }
 }
