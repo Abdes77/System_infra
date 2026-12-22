@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T02:45:02Z",
   "runner": "01Mqro96aJiCZMpH8AwKCg1q",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPD1S03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "88e78649b322c9c17ae21f17637d6b89f2930643",
+    "issued": false,
+    "issued_at": "2026-12-22T07:51:56Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPD1S01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TIMPD1S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPD1S04": {
       "status": "todo",
@@ -57,5 +66,13 @@
     "TIMPD1S06"
   ],
   "watchdog": "trig_01Wvjz9eCdJp7ouyfVKVcuBM",
-  "runner_started_at": "2026-12-22T02:45:04Z"
+  "runner_started_at": "2026-12-22T02:45:04Z",
+  "last_failure": {
+    "id": "TIMPD1S03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TIMPD1S05.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-22T07:51:56Z"
+  }
 }
