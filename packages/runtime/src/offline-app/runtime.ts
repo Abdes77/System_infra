@@ -4,6 +4,7 @@ import type { Scope } from '@erp/records/expr';
 import type { RecordRow, RecordTypeDef } from '@erp/records/model';
 import type { Connection } from '../offline/connection.ts';
 import type { PendingView } from '../offline/overlay.ts';
+import type { QueueChange, QueueItem } from '../offline/types.ts';
 
 /**
  * What this device may answer a read with when the server gives no answer: the stores of the
@@ -27,6 +28,31 @@ export interface OfflineReadSource {
   scope(): Scope;
 }
 
+/**
+ * What became of a submitted change: the server took it (`row` is its answer, `null` for a remove),
+ * or it waits in the queue (`item` is the queued command; `null` when the change left none, as a
+ * remove of a record that was only created on this device).
+ */
+export type SubmitAnswer =
+  | { kind: 'applied'; row: RecordRow | null }
+  | { kind: 'queued'; item: QueueItem | null };
+
+/** Writing on an enrolled device (design 2.10): into the queue first, then to the server. */
+export interface OfflineWrites {
+  /** True while the device has an active grant; asked at each change. */
+  active(): boolean;
+  /**
+   * Puts `change` into the queue in one atomic write and sends it at once unless the connection is
+   * `offline`. Answers `applied` with the server's row, or `queued` when no answer came within
+   * `REPLAY_TIMEOUT_MS` or there is no connection. On a conflict or refusal: a command this change
+   * made is discarded and the call rejects with the server's error; a change merged into an earlier
+   * command stays in the queue as needing attention and the answer is `queued`. A full queue
+   * (`QueueFullError`) or a record removed on this device (`QueueRecordGoneError`) rejects with
+   * nothing queued.
+   */
+  submit(change: QueueChange): Promise<SubmitAnswer>;
+}
+
 /** Offline use, as `RuntimeDataProvider` gets it. */
 export interface OfflineRuntime {
   connection: Connection;
@@ -38,4 +64,6 @@ export interface OfflineRuntime {
    */
   subscribe(listener: () => void): () => void;
   source: OfflineReadSource;
+  /** The way of writing; without it every change goes straight to the server, as it always did. */
+  writes?: OfflineWrites;
 }

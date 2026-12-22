@@ -12,7 +12,8 @@
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
 // With the option `offline` (docs/design/part-21.md 2.13, 2.14) the four reads are answered by
-// this device when the server gives no answer, and show the changes waiting in its queue.
+// this device when the server gives no answer, and show the changes waiting in its queue; while
+// the device has an active grant, the record changes go into that queue first (design 2.10).
 
 import type { TenantContract } from '@erp/api-contract';
 import {
@@ -62,8 +63,10 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { DeviceBoot } from '../device/boot.ts';
+import { QueueFullError, QueueRecordGoneError } from '../offline/errors.ts';
 import { overlayLabels, overlayList, overlayRecord, type PendingView } from '../offline/overlay.ts';
-import type { OfflineRuntime } from '../offline-app/runtime.ts';
+import type { QueueChange } from '../offline/types.ts';
+import type { OfflineRuntime, OfflineWrites, SubmitAnswer } from '../offline-app/runtime.ts';
 import {
   clearClient,
   createRuntimeQueryClient,
@@ -94,6 +97,7 @@ import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import {
   labelsKey,
   listKey,
+  listPrefix,
   ME_KEY,
   peopleNamesKey,
   peopleSearchKey,
@@ -681,13 +685,57 @@ const writeRetry = (failureCount: number, error: unknown): boolean =>
 const writeRetryDelay = (failureCount: number): number => 500 * 2 ** failureCount;
 const timelineRetry = { shouldRetry: writeRetry, delay: writeRetryDelay };
 
+/** Offline use that writes through the queue. */
+interface Writing {
+  offline: OfflineRuntime;
+  writes: OfflineWrites;
+}
+
+/** The row with this id as the cache holds it, the newest version of its record and lists. */
+function cachedRow(
+  client: QueryClient,
+  tenantId: string,
+  typeId: string,
+  id: string,
+): RecordRow | null {
+  let found = client.getQueryData<RecordRow | null>(recordKey(tenantId, typeId, id)) ?? null;
+  const lists = client.getQueriesData<ListData>({ queryKey: listPrefix(tenantId, typeId) });
+  for (const [, data] of lists) {
+    for (const page of data?.pages ?? []) {
+      for (const row of page.rows) {
+        if (row.id === id && (!found || row.version > found.version)) found = row;
+      }
+    }
+  }
+  return found;
+}
+
+/** A record the user just made, as this device knows it before the server has answered. */
+function localRow(userId: string, typeId: string, id: string, values: Values): RecordRow {
+  const now = new Date().toISOString();
+  return {
+    id,
+    typeId,
+    ownerId: userId,
+    createdAt: now,
+    createdBy: userId,
+    updatedAt: now,
+    updatedBy: userId,
+    version: 1,
+    values,
+  };
+}
+
 /**
  * Record changes with an optimistic cache update; rolls back when the server refuses. Each user
- * action makes one `commandId` that the write carries, so a repeat writes nothing twice.
+ * action makes one `commandId` that the write carries, so a repeat writes nothing twice. While
+ * offline use is active (design 2.10) a change goes into the device's queue first: nothing
+ * optimistic enters the cache (the overlay shows the queued change), only the server's row does.
  */
 export function useRecordChanges(): RecordChanges {
-  const { api, tenantId, userId } = useData();
+  const { api, tenantId, userId, view } = useData();
   const client = useQueryClient();
+  const offline = view?.offline;
 
   // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read.
   const settle = (typeId: string) => {
@@ -783,12 +831,55 @@ export function useRecordChanges(): RecordChanges {
     onSettled: (_r, _error, v) => settle(v.typeId),
   });
 
+  /**
+   * One change through the queue: the cache takes the server's row, or its current row after a
+   * conflict, and nothing else. Reads under way are cancelled just before, so none of them puts
+   * the older row back.
+   */
+  const submit = async (via: Writing, change: QueueChange): Promise<SubmitAnswer> => {
+    const { typeId, recordId } = change;
+    const cancel = () => client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+    let answer: SubmitAnswer;
+    try {
+      answer = await via.writes.submit(change);
+    } catch (error) {
+      // Refused on this device: nothing was queued or sent.
+      if (!(error instanceof QueueFullError || error instanceof QueueRecordGoneError)) {
+        await cancel();
+        applyConflict(client, tenantId, error);
+        settle(typeId);
+      }
+      throw toDataError(error);
+    }
+    if (answer.kind === 'applied') {
+      await cancel();
+      if (change.kind === 'remove') dropRow(client, tenantId, typeId, recordId);
+      else if (answer.row) replaceRow(client, tenantId, answer.row);
+      settle(typeId);
+    } else if (via.offline.connection.state() !== 'offline') {
+      // No answer in time, or the server kept an earlier command back: what it holds is read
+      // again, and the queued change stays on top of it.
+      settle(typeId);
+    }
+    return answer;
+  };
+  /** The queue to write through, if offline use is active at this moment. */
+  const writing = (): Writing | null =>
+    offline?.writes?.active() ? { offline, writes: offline.writes } : null;
+
   const { mutateAsync: createAsync } = create;
   const { mutateAsync: updateAsync } = update;
   const { mutateAsync: removeAsync } = remove;
   return useMemo(
     () => ({
       createRecord: async (typeId, values) => {
+        const via = writing();
+        if (via) {
+          const id = newId();
+          const answer = await submit(via, { kind: 'create', typeId, recordId: id, values });
+          if (answer.kind === 'applied' && answer.row) return answer.row;
+          return localRow(userId, typeId, id, values);
+        }
         try {
           return await createAsync({ typeId, id: newId(), values, commandId: newId() });
         } catch (error) {
@@ -796,6 +887,30 @@ export function useRecordChanges(): RecordChanges {
         }
       },
       updateRecord: async (typeId, id, expectedVersion, values) => {
+        const via = writing();
+        if (via) {
+          const answer = await submit(via, {
+            kind: 'update',
+            typeId,
+            recordId: id,
+            base: expectedVersion,
+            values,
+          });
+          if (answer.kind === 'applied' && answer.row) return answer.row;
+          // The row as the overlay shows it; one this device never read has only the change.
+          const cached = cachedRow(client, tenantId, typeId, id);
+          const row = overlayRecord(cached, typeId, id, via.offline.pending()) ?? {
+            ...localRow(userId, typeId, id, {}),
+            ownerId: null,
+          };
+          return {
+            ...row,
+            values: applyPatch(row.values, values),
+            version: expectedVersion + 1,
+            updatedAt: new Date().toISOString(),
+            updatedBy: userId,
+          };
+        }
         try {
           return await updateAsync({ typeId, id, expectedVersion, values, commandId: newId() });
         } catch (error) {
@@ -803,6 +918,11 @@ export function useRecordChanges(): RecordChanges {
         }
       },
       removeRecord: async (typeId, id, expectedVersion) => {
+        const via = writing();
+        if (via) {
+          await submit(via, { kind: 'remove', typeId, recordId: id, base: expectedVersion });
+          return;
+        }
         try {
           await removeAsync({ typeId, id, expectedVersion, commandId: newId() });
         } catch (error) {
@@ -810,7 +930,7 @@ export function useRecordChanges(): RecordChanges {
         }
       },
     }),
-    [createAsync, updateAsync, removeAsync],
+    [createAsync, updateAsync, removeAsync, offline, client, tenantId, userId],
   );
 }
 
