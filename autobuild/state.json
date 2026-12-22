@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T14:53:29Z",
   "runner": "01LiNex1d3hdsTT4DvCsjuhS",
   "lean": true,
   "current": {
     "id": "T06DS01b",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "3bd5e3d5fb092cfabc65fc805c8d1172d0cbf96d",
-    "issued": true,
-    "issued_at": "2026-12-22T16:23:38Z"
+    "issued": false,
+    "issued_at": "2026-12-22T20:00:56Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T06DS01a": {
@@ -23,7 +25,7 @@
     },
     "T06DS01b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "T06DS01c": {
       "status": "todo",
@@ -62,5 +64,12 @@
   ],
   "watchdog": "trig_019TKMiTeYmSVpCfLdPoU1TJ",
   "runner_started_at": "2026-12-22T14:53:31Z",
-  "reason": "owner order of 22 December 2026 (board order 6), relayed by chain B"
+  "last_failure": {
+    "id": "T06DS01b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/T06DS01b.md; .github (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/SPEC.md (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations/tenant (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/advance-notices.slow.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/advance-notices.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/checkout-tax.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/checkout-tenant.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/environment.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/nonpayment.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/plan-follows.slow.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/plan-follows.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/procedures.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/self-service.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/stripe-calls.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/billing/webhooks.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/export-delete (protected for this step: make the code satisfy these files instead of changing them); tools/stripe-mock/test/subscriptions.test.ts (protected for this step: make the code satisfy these files instead of changing them); tools/stripe-mock/test/credits-routes.test.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-22T20:00:56Z"
+  }
 }

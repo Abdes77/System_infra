@@ -28,6 +28,9 @@
 //          [proration_behavior], [proration_date]: an unsaved invoice (`upcoming_in_...`):
 //          with `always_invoice` the prorations invoiced at once, otherwise the next regular
 //          invoice (at the period's end): pending prorations, these prorations, the new period.
+//   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
+//   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
+//   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Subscriptions with two items (T06DS01b): a seat item and metered ones, in any order.
 //   POST   /v1/subscription_items       subscription, price: adds a metered item (`quantity` is
 //          refused, as Stripe does; a price per seat too, which only the stand-in does). A second
@@ -39,9 +42,6 @@
 //   item keeps its kind of price. Invoices, previews and prorations hold the seat item only. A
 //   change takes the item `items[0][id]` names. A trial's end and a renewal start a new period of
 //   every item, now; a renewal of a `past_due` subscription is a new attempt at the same period.
-//   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
-//   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
-//   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Invoices and credit balance (the service credits of T11C):
 //   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
