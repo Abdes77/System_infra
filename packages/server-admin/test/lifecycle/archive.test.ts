@@ -22,6 +22,7 @@ import {
   createRetainedExpiry,
   retainedExpiry,
 } from '../../src/lifecycle/archive.ts';
+import { deleteTenant } from '../../src/lifecycle/delete.ts';
 import { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK } from '../../src/lifecycle/index.ts';
 import { type OpsStore, opsStore, PENDING_SUFFIX } from '../../src/lifecycle/ops-store.ts';
 import { type LifecycleTickOptions, runLifecycleTick } from '../../src/lifecycle/tick.ts';
@@ -435,6 +436,96 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     await expectCopied();
   });
 
+  it('years lengthened while a file is written count for that file too', async () => {
+    const setYears = (years: number) =>
+      withConn('migrator', 'platform', (conn) =>
+        conn.query(
+          'update platform.tenant_retention set audit_keep_years = $2 where tenant_id = $1::uuid',
+          [b, years],
+        ),
+      );
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    try {
+      const summary = await tick(later(10.5 * HOUR), {
+        store: () => {
+          const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+          return {
+            ...inner,
+            async writePending(key, position, bytes) {
+              await inner.writePending(key, position, bytes);
+              // B's file has fixed its 9 years by now and is not registered again yet.
+              if (key === keyOf(b)) await setYears(12);
+            },
+          };
+        },
+      });
+      expect(summary.errors).toEqual({});
+      const expires = month(-15);
+      expires.setUTCFullYear(expires.getUTCFullYear() + 12);
+      expect((await registered(b))[0]?.expires_at).toBe(
+        expires.toISOString().replace('.000Z', 'Z'),
+      );
+    } finally {
+      await setYears(9);
+    }
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    await tick(later(10.6 * HOUR), {});
+    await expectCopied();
+  });
+
+  it('a tenant deleted while its file is written does not stop the copy of the others', async () => {
+    const gone = (await newTenant('ard', 'closed')).tenantId;
+    const own = [a, b, c, gone];
+    await plantAudit(
+      gone,
+      Array.from({ length: 3 }, () => ({
+        table: 'audit_log_v2' as const,
+        id: newId(),
+        at: new Date().toISOString().replace('Z', '123Z'),
+      })),
+    );
+    await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
+    try {
+      let deleted = false;
+      const run = createArchiveSlice({
+        ...seams,
+        pageSize: 1,
+        store: () => {
+          const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+          return {
+            ...inner,
+            async writePending(key, position, bytes) {
+              await inner.writePending(key, position, bytes);
+              if (key !== keyOf(gone) || deleted) return;
+              deleted = true;
+              await deleteTenant(gone, undefined, { cancelSubscriptions: false });
+            },
+          };
+        },
+      });
+      const report = await run({
+        now: later(10.7 * HOUR),
+        left: () => 10_000,
+        cursorPrefix: PREFIX,
+        tenantIds: own,
+        databaseIds: [LABEL],
+      });
+      expect(deleted).toBe(true);
+      expect(report).toMatchObject({ ran: true, detail: { copied: 1 } });
+      const row = await runRow();
+      expect(row).toMatchObject({ state: 'copied', lease: null, error_code: null });
+      expect(row?.expected).toMatchObject({
+        [a]: (await rowsInPart(a)).length,
+        [b]: (await rowsInPart(b)).length,
+      });
+      expect(await opsStore()?.stat(`${keyOf(gone)}${PENDING_SUFFIX}`)).toBeNull();
+    } finally {
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query('delete from platform.retained_archives where tenant_id = $1::uuid', [gone]),
+      );
+    }
+  });
+
   it('a part that is gone ends the run failed, and without an ops store nothing is claimed', async () => {
     await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
     const none = await tick(later(11 * HOUR), { store: () => null });
@@ -478,9 +569,46 @@ describe('the expiry of retained files (T11FS09)', () => {
     expect(new Date((await removedAt(a)) ?? 0).toISOString()).toBe(past.toISOString());
     expect(await opsStore()?.stat(keyOf(b))).not.toBeNull();
     expect(await removedAt(b)).toBeNull();
-    const second = await tick(over(9, HOUR), null, {}, expiry);
+    // B's years are lengthened after the page of due files was read, before B's turn: it stays.
+    const lengthen = (to: string) =>
+      withConn('migrator', 'platform', (conn) =>
+        conn.query(
+          `update platform.retained_archives set expires_at = ${to} where tenant_id = $1::uuid`,
+          [b],
+        ),
+      );
+    await withConn('migrator', 'platform', (conn) =>
+      conn.query(
+        'update platform.retained_archives set removed_at = null where tenant_id = $1::uuid',
+        [a],
+      ),
+    );
+    const raced = await tick(
+      over(9, HOUR),
+      null,
+      {},
+      {
+        retainedExpiry: createRetainedExpiry({
+          store: () => {
+            const inner = opsStore() as OpsStore;
+            return {
+              ...inner,
+              async remove(key: string) {
+                await inner.remove(key);
+                if (key === keyOf(a)) await lengthen(`expires_at + interval '3 years'`);
+              },
+            } as OpsStore;
+          },
+        }),
+      },
+    );
+    expect(raced.hourly.retainedExpiry).toEqual({ ran: true, units: 1 });
+    expect(await opsStore()?.stat(keyOf(b))).not.toBeNull();
+    expect(await removedAt(b)).toBeNull();
+    await lengthen(`expires_at - interval '3 years'`);
+    const second = await tick(over(9, 2 * HOUR), null, {}, expiry);
     expect(second.hourly.retainedExpiry).toEqual({ ran: true, units: 1 });
     expect(await opsStore()?.stat(keyOf(b))).toBeNull();
-    expect(new Date((await removedAt(a)) ?? 0).toISOString()).toBe(past.toISOString());
+    expect(new Date((await removedAt(a)) ?? 0).toISOString()).toBe(over(9, HOUR).toISOString());
   });
 });

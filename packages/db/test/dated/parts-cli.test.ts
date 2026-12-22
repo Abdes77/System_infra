@@ -172,9 +172,18 @@ describe('pnpm db:parts: the archive runs (T11FS09)', () => {
     });
     expect(await runOf(waiting)).toMatchObject({ state: 'copied', open: true, free: true });
 
-    // A failed run is not tried again by itself.
+    // A failed run is not tried again by itself; a copied one another process holds is left alone.
+    await platform(
+      `update platform.archive_runs set lease_until = now() + interval '1 minute'
+        where database_id = $1 and part = $2`,
+      [label, waiting],
+    );
     const second = await run([]);
     expect(second.code).toBe(0);
+    expect(mine(second.out).at(-1)).toBe(
+      `database ${label}: archive ${waiting}: waits for another run`,
+    );
+    expect(await runOf(waiting)).toMatchObject({ state: 'copied', free: false });
     expect(second.out.some((l) => l.includes(part))).toBe(false);
 
     const again = await run(['--retry-archive', `${label}:${part}`]);

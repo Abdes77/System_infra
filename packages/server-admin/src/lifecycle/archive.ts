@@ -350,6 +350,15 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         },
       });
       if ('more' in answer) return false;
+      // Years that staff changed while the file was written moved only the files registered then.
+      const expiresAt = expiresAfter(run.periodTo, await auditKeepYears(tenantId));
+      if (expiresAt !== answer.done.expiresAt) {
+        await authDb('admin').query(
+          `update platform.retained_archives set expires_at = $2::timestamptz
+            where id = $1::uuid and removed_at is null`,
+          [answer.done.id, expiresAt],
+        );
+      }
       files += 1;
       rows += answer.done.rows;
       passed(tenantId);
@@ -450,13 +459,25 @@ export function createRetainedExpiry(seams: Pick<ArchiveSeams, 'store'> = {}): L
         if (ctx.left() < RESERVE_MS) {
           return { ran: true, units: removed, detail: { stopped: 'budget' } };
         }
-        await store.remove(file.object_key);
-        await db.query(
-          `update platform.retained_archives set removed_at = $2::timestamptz
-            where id = $1::uuid and removed_at is null`,
-          [file.id, now],
-        );
-        removed += 1;
+        const gone = await db.transaction(async (tx) => {
+          // Looked at again under its lock: staff may have lengthened its years since the page was
+          // read, and a change that comes now waits until the file is noted as removed.
+          const [still] = await tx.query(
+            `select 1 as one from platform.retained_archives
+              where id = $1::uuid and removed_at is null and expires_at < $2::timestamptz
+              for update`,
+            [file.id, now],
+          );
+          if (!still) return false;
+          await store.remove(file.object_key);
+          await tx.query(
+            `update platform.retained_archives set removed_at = $2::timestamptz
+              where id = $1::uuid`,
+            [file.id, now],
+          );
+          return true;
+        });
+        if (gone) removed += 1;
       }
       if (due.length < EXPIRY_BATCH) return { ran: true, units: removed };
     }
