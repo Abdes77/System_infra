@@ -40,6 +40,7 @@ const expected = {
     'scheduling',
     'knowledge',
     'ledger',
+    'ads-wire-tiktok',
   ],
 };
 

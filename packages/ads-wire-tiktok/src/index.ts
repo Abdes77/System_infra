@@ -1,0 +1,51 @@
+// The wire of TikTok's advertising API (v1.3): pure request builders and answer readers. The
+// server sends the requests through the gate; this package sends nothing.
+import { accountOfNotBuilt, leadHookNotBuilt, notBuilt } from './not-built.ts';
+import type { AdsWire } from './wire.ts';
+
+export { WIRE_NOTES } from './notes.ts';
+export type * from './wire.ts';
+
+/** A member TikTok cannot serve is left out, so that asking for it (`in`) answers false. */
+export const wire: AdsWire = {
+  platform: 'tiktok',
+  apiVersion: 'v1.3',
+  apiVersionSunset: null,
+  hosts: ['business-api.tiktok.com'],
+  mediaBy: 'url',
+  // Provisional: the step that builds `sendResults` measures how many full entries fit a body.
+  maxResults: 1000,
+  operations: {
+    listAccounts: notBuilt('listAccounts'),
+    getAccount: notBuilt('getAccount'),
+    listIdentities: notBuilt('listIdentities'),
+    listObjects: notBuilt('listObjects'),
+    getObject: notBuilt('getObject'),
+    findByMarker: notBuilt('findByMarker'),
+    findTargets: notBuilt('findTargets'),
+    readFigures: notBuilt('readFigures'),
+    createCampaign: notBuilt('createCampaign'),
+    createAdGroup: notBuilt('createAdGroup'),
+    createAd: notBuilt('createAd'),
+    setStatus: notBuilt('setStatus'),
+    setBudget: notBuilt('setBudget'),
+    setEndDay: notBuilt('setEndDay'),
+    setBid: notBuilt('setBid'),
+    uploadImage: notBuilt('uploadImage'),
+    uploadVideo: notBuilt('uploadVideo'),
+    videoState: notBuilt('videoState'),
+    listLeadForms: notBuilt('listLeadForms'),
+    listLeads: notBuilt('listLeads'),
+    listConversions: notBuilt('listConversions'),
+    createConversion: notBuilt('createConversion'),
+    sendResults: notBuilt('sendResults'),
+  },
+  manager: {
+    createAccount: notBuilt('manager.createAccount'),
+    findAccounts: notBuilt('manager.findAccounts'),
+    readBalance: notBuilt('manager.readBalance'),
+    moveBalance: notBuilt('manager.moveBalance'),
+  },
+  leadHook: leadHookNotBuilt,
+  accountOf: accountOfNotBuilt,
+};
