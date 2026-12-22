@@ -604,6 +604,7 @@ export const adsAlarms = platformSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.platform, t.tenantId, t.day, t.code] }),
+    index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
     check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
     check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
     check('ads_alarms_count_check', sql`${t.count} >= 1`),

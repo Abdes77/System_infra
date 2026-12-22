@@ -68,6 +68,8 @@ create table platform.ads_alarms (
   constraint ads_alarms_code_check check (code in ('wrong_account')),
   constraint ads_alarms_count_check check (count >= 1)
 );
+-- The rows of one tenant, of all platforms: the clean-up of `ads_alarm_note`.
+create index ads_alarms_tenant_idx on platform.ads_alarms (tenant_id, day);
 
 -- Takes `p_cost` requests from the bucket's window, and from the tenant's share of the platform's
 -- window: both or neither. Answers 0 when taken, else the milliseconds to the end of the window, at
@@ -104,7 +106,21 @@ declare
   v_free pg_catalog.bool;
   v_wait pg_catalog.int4;
   v_before pg_catalog.timestamptz;
-  v_old pg_catalog.int4;
+  v_old pg_catalog.int4 := 0;
+  c_old cursor for
+    select b.window_start
+      from platform.ads_pace b
+     where b.window_start < v_before
+     order by b.window_start
+     limit 100
+       for update skip locked;
+  c_old_tenants cursor for
+    select s.window_start
+      from platform.ads_pace_tenants s
+     where s.window_start < v_before
+     order by s.window_start
+     limit 100 - v_old
+       for update skip locked;
 begin
   if p_window_seconds is null or p_window_seconds < 1 or p_window_seconds > 3600
      or p_max is null or p_cost is null or p_cost < 1 or p_cost > p_max
@@ -157,34 +173,22 @@ begin
     )::pg_catalog.int4;
   end if;
 
-  -- At most 100 windows older than one hour, of both tables together. The limit is a variable: a
-  -- comparison with the volatile clock_timestamp() itself cannot bound the index scan, and every
-  -- call would read all windows of the last hour while it holds the bucket's lock.
+  -- At most 100 windows older than one hour, of both tables together, read while the bucket's lock
+  -- is held. So the clean-up must not read the windows of the last hour, also when the statistics
+  -- of the tables are from a time when these held old windows only, or next to nothing:
+  -- - The limit is a variable: a comparison with the volatile clock_timestamp() itself cannot bound
+  --   the index scan.
+  -- - The old rows come from a cursor in the order of the index, which is planned for its first rows.
+  -- - Each is deleted as the cursor's current row, by its address. A delete that joins the old rows,
+  --   or names their addresses in an array, can be planned as a scan of the whole table.
   v_before := pg_catalog.clock_timestamp() - '1 hour'::pg_catalog.interval;
-  with old as materialized (
-    select b.platform, b.bucket, b.window_start
-      from platform.ads_pace b
-     where b.window_start < v_before
-     order by b.window_start
-     limit 100
-       for update skip locked
-  )
-  delete from platform.ads_pace b
-   using old
-   where b.platform = old.platform and b.bucket = old.bucket and b.window_start = old.window_start;
-  get diagnostics v_old = row_count;
-  with old as materialized (
-    select s.platform, s.window_start, s.tenant_id
-      from platform.ads_pace_tenants s
-     where s.window_start < v_before
-     order by s.window_start
-     limit 100 - v_old
-       for update skip locked
-  )
-  delete from platform.ads_pace_tenants s
-   using old
-   where s.platform = old.platform and s.window_start = old.window_start
-     and s.tenant_id = old.tenant_id;
+  for r in c_old loop
+    delete from platform.ads_pace b where current of c_old;
+    v_old := v_old + 1;
+  end loop;
+  for r in c_old_tenants loop
+    delete from platform.ads_pace_tenants s where current of c_old_tenants;
+  end loop;
   return v_wait;
 end
 $fn$;
@@ -313,6 +317,12 @@ set search_path = pg_catalog, platform, pg_temp
 as $fn$
 declare
   v_today pg_catalog.date;
+  c_old cursor for
+    select a.day
+      from platform.ads_alarms a
+     where a.tenant_id = p_tenant_id and a.day < v_today - 30
+     order by a.day
+       for update;
 begin
   perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
   if not found then
@@ -323,7 +333,11 @@ begin
   values (p_platform, p_tenant_id, v_today, p_code)
   on conflict (platform, tenant_id, day, code)
     do update set count = a.count + 1, updated_at = pg_catalog.now();
-  delete from platform.ads_alarms a where a.tenant_id = p_tenant_id and a.day < v_today - 30;
+  -- By a cursor, as in ads_pace_take: the tenant's row is locked, and the rows of other tenants are
+  -- not read.
+  for r in c_old loop
+    delete from platform.ads_alarms a where current of c_old;
+  end loop;
 end
 $fn$;
 

@@ -88,6 +88,18 @@ const usedBy = async (tenantId: string): Promise<number> =>
     )[0]?.n,
   );
 
+/** The rows the open transaction has read of each table so far, by a scan or by an index. */
+const rowsRead = async (c: SqlRunner, tables: string[]): Promise<number[]> => {
+  const rows = await c.query(
+    `select relname::text as name, (seq_tup_read + coalesce(idx_tup_fetch, 0))::int as n
+       from pg_stat_xact_user_tables
+      where schemaname = 'platform' and relname = any ($1::text[])
+      order by 1`,
+    [`{${tables.join(',')}}`],
+  );
+  return rows.map((r) => Number(r.n));
+};
+
 describe('the advertising pacing tables and functions', () => {
   it('the functions are security definer with pg_temp last, granted by name only', async () => {
     const rows = await sql(
@@ -378,15 +390,7 @@ describe('ads_pace_take', () => {
     const ROWS = 5000;
     // One transaction, rolled back: no other file sees the rows, and the counts are its own.
     await withConn('migrator', 'platform', async (c) => {
-      const read = async () => {
-        const rows = await c.query(
-          `select relname::text as name, (seq_tup_read + coalesce(idx_tup_fetch, 0))::int as n
-             from pg_stat_xact_user_tables
-            where schemaname = 'platform' and relname in ('ads_pace', 'ads_pace_tenants')
-            order by 1`,
-        );
-        return rows.map((r) => Number(r.n));
-      };
+      const read = () => rowsRead(c, ['ads_pace', 'ads_pace_tenants']);
       await c.query('begin');
       try {
         const bucket = own('recent');
@@ -404,6 +408,76 @@ describe('ads_pace_take', () => {
         expect(await takeOn(c, { bucket, tenant: { id: newTenantId(), max: 1 } })).toBe(0);
         const after = await read();
         for (const [i, n] of after.entries()) expect(n - (before[i] ?? 0)).toBeLessThan(ROWS / 2);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
+  // The statistics of a table are from the past: here from a time when it held old windows only. A
+  // clean-up that joins the old windows to the table is then planned as a scan of all of it. With
+  // the nested loop switched off as well that holds however many rows other files left: the size
+  // of the table can no longer talk the planner out of the scan.
+  it.each([
+    ['the statistics are from a time of old windows only', 'on'],
+    ['the planner takes no nested loop either', 'off'],
+  ])('reads the old windows alone when %s', async (_, nestloop) => {
+    const ROWS = 5000;
+    const OLD = 40;
+    // One transaction, rolled back: no other file sees the rows, and the counts are its own.
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        const [bucket, old] = [own('recent'), own('old')];
+        const oldBy = newTenantId();
+        // The old windows other files left go first: they would use up the 100 of the call.
+        for (const table of ['ads_pace', 'ads_pace_tenants']) {
+          await c.query(
+            `delete from platform.${table} where ctid = any (array(
+               select ctid from platform.${table} where window_start < now() - interval '50 min'
+                  for update skip locked))`,
+          );
+        }
+        // Older than any other file's, so that they go first; `tiktok` is the last key of the
+        // primary key's order, so that a merge in that order reads the recent ones too.
+        const day = `'1990-01-01T00:00:00Z'::timestamptz + i * interval '1 s'`;
+        await c.query(
+          `insert into platform.ads_pace (platform, bucket, window_start)
+           select 'tiktok', $1, ${day} from generate_series(1, ${ROWS}) i`,
+          [old],
+        );
+        await c.query(
+          `insert into platform.ads_pace_tenants (platform, window_start, tenant_id)
+           select 'tiktok', ${day}, $1::uuid from generate_series(1, ${ROWS}) i`,
+          [oldBy],
+        );
+        await c.query('analyze platform.ads_pace, platform.ads_pace_tenants');
+        const after = `window_start > '1990-01-01T00:00:00Z'::timestamptz + interval '${OLD} s'`;
+        await c.query(`delete from platform.ads_pace where bucket = $1 and ${after}`, [old]);
+        await c.query(`delete from platform.ads_pace_tenants where tenant_id = $1 and ${after}`, [
+          oldBy,
+        ]);
+        await c.query(
+          `insert into platform.ads_pace (platform, bucket, window_start)
+           select 'meta', $1 || i, now() from generate_series(1, ${ROWS}) i`,
+          [bucket],
+        );
+        await c.query(
+          `insert into platform.ads_pace_tenants (platform, window_start, tenant_id)
+           select 'meta', now(), gen_random_uuid() from generate_series(1, ${ROWS}) i`,
+        );
+        await c.query(`set local enable_nestloop = ${nestloop}`);
+        const before = await rowsRead(c, ['ads_pace', 'ads_pace_tenants']);
+        expect(await takeOn(c, { bucket, tenant: { id: newTenantId(), max: 1 } })).toBe(0);
+        const read = await rowsRead(c, ['ads_pace', 'ads_pace_tenants']);
+        for (const [i, n] of read.entries()) expect(n - (before[i] ?? 0)).toBeLessThan(ROWS / 2);
+        // The old windows were there to be found, and went.
+        const [left] = await c.query(
+          `select (select count(*)::int from platform.ads_pace where bucket = $1) as p,
+                  (select count(*)::int from platform.ads_pace_tenants where tenant_id = $2) as t`,
+          [old, oldBy],
+        );
+        expect(left).toEqual({ p: 0, t: 0 });
       } finally {
         await c.query('rollback');
       }
@@ -689,5 +763,46 @@ describe('ads_alarm_note', () => {
     await pa().ads_alarm_note('meta', a.tenantId, 'wrong_account');
     expect((await alarmsOf(a.tenantId)).map((r) => r.days)).toEqual([0, 30]);
     expect((await alarmsOf(b.tenantId)).map((r) => r.days)).toEqual([30, 31, 90]);
+  });
+
+  it('does not read the rows of other tenants to find its old ones', async () => {
+    const ROWS = 5000;
+    const { tenantId } = await createTestTenant();
+    // One transaction, rolled back. The statistics are from a time when the table held this
+    // tenant's old rows only.
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(
+          `insert into platform.ads_alarms (platform, tenant_id, day, code)
+           select 'tiktok', $1::uuid, '1990-01-01'::date + i, 'wrong_account'
+             from generate_series(1, ${ROWS}) i`,
+          [tenantId],
+        );
+        await c.query('analyze platform.ads_alarms');
+        await c.query(
+          `delete from platform.ads_alarms where tenant_id = $1::uuid and day > '1990-01-21'`,
+          [tenantId],
+        );
+        await c.query(
+          `insert into platform.ads_alarms (platform, tenant_id, day, code)
+           select 'meta', gen_random_uuid(), '1990-01-01', 'wrong_account'
+             from generate_series(1, ${ROWS}) i`,
+        );
+        const [before] = await rowsRead(c, ['ads_alarms']);
+        await c.query(`select platform_api.ads_alarm_note('meta', $1::uuid, 'wrong_account')`, [
+          tenantId,
+        ]);
+        const [after] = await rowsRead(c, ['ads_alarms']);
+        expect(Number(after) - Number(before)).toBeLessThan(ROWS / 2);
+        const left = await c.query(
+          'select platform from platform.ads_alarms where tenant_id = $1::uuid',
+          [tenantId],
+        );
+        expect(left).toEqual([{ platform: 'meta' }]);
+      } finally {
+        await c.query('rollback');
+      }
+    });
   });
 });
