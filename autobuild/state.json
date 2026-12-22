@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T20:41:11Z",
   "runner": "016VpDmmYUaty63GoAJrArpd",
   "lean": true,
@@ -166,6 +166,5 @@
     "log": "autobuild/logs/TS6AS12.build.1.log",
     "at": "2026-12-18T17:55:28Z"
   },
-  "taken_over_at": "2026-12-22T16:16:06Z",
-  "reason": "the owner asked"
+  "taken_over_at": "2026-12-22T16:16:06Z"
 }
