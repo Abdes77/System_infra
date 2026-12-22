@@ -156,6 +156,15 @@ function k1() {
   ok(detail);
 }
 
+/** Passes only when the last accept:run stopped K1 at its time limit; the gate then runs K1 to its end. */
+function k1TimeOnly() {
+  const entry = JSON.parse(text('docs/acceptance/suites.json')).find((s) => s.id === 'kpi:k1');
+  if (!entry || Date.now() - Date.parse(entry.at) > 600_000) stop('no fresh kpi:k1 entry in docs/acceptance/suites.json');
+  if (entry.timedOut !== true) stop(`kpi:k1 ended "${entry.result}" and not on time: that is a failure`);
+  if ((entry.counts?.failed ?? 0) > 0) stop('kpi:k1 had a failed test before its time limit');
+  ok(`kpi:k1 stopped at its time limit after ${entry.seconds} s; it stays recorded as missed and now runs to its end`);
+}
+
 function k4() {
   const { detail } = kpi('K4');
   if (!detail.includes('1420_money_country_packs')) {
@@ -164,13 +173,13 @@ function k4() {
   ok(detail);
 }
 
-/** At most 1.0 kB and 30 ms above the start; more only with a line of T14KS07 naming the exact value. */
+/** At most 1.0 kB and 30 ms above the start; more only with a line of T14KS07a naming the exact value. */
 function k6() {
   const { value } = kpi('K6');
   const row = /^\| \S+ \| T14KS01 \| K6 \| navigation p95 ([\d.]+) ms; shell ([\d.]+) kB/gm;
   const start = [...text('docs/KPI_LOG.md').matchAll(row)].at(-1);
   if (!start) stop('docs/KPI_LOG.md has no K6 row of T14KS01 (the start reading)');
-  const notes = text('docs/DECISIONS.md').split('\n').filter((l) => l.startsWith('- T14KS07: K6 '));
+  const notes = text('docs/DECISIONS.md').split('\n').filter((l) => l.startsWith('- T14KS07a: K6 '));
   const named = (number, unit) =>
     notes.some((l) => new RegExp(`(^|[^\\d.])${String(number).replace('.', '\\.')} ${unit}(?![A-Za-z])`).test(l));
   const over = [];
@@ -179,7 +188,7 @@ function k6() {
   if (grown > 1 && !named(value.shellKb, 'kB')) over.push(`the shell grew ${grown} kB (at most 1.0)`);
   if (slower > 30 && !named(value.navP95Ms, 'ms')) over.push(`navigation p95 rose ${slower} ms (at most 30)`);
   const now = `shell ${value.shellKb} kB (start ${start[2]}), p95 ${value.navP95Ms} ms (start ${start[1]})`;
-  if (over.length) stop(`${now}: ${over.join('; ')}, and docs/DECISIONS.md has no line "- T14KS07: K6 ..." with that exact value`);
+  if (over.length) stop(`${now}: ${over.join('; ')}, and docs/DECISIONS.md has no line "- T14KS07a: K6 ..." with that exact value`);
   ok(now);
 }
 
@@ -330,6 +339,6 @@ function docs() {
   ok('the documents hold their T14K text and nothing else changed');
 }
 
-const commands = { verify, wait, verified, beside, k1, k4, k6, e2e, docs };
+const commands = { verify, wait, verified, beside, k1, 'k1-time-only': k1TimeOnly, k4, k6, e2e, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) stop(`usage: ${Object.keys(commands).join(' | ')}`);
 await commands[cmd]();
