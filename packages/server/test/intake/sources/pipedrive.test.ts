@@ -270,6 +270,38 @@ describe('persons', () => {
       phones: '+46 31 555 01 01',
     });
   });
+
+  it.each(['im', 'ims'])('reads the messengers where the rows call them `%s`', async (name) => {
+    const ims = [{ value: 'alva.chat', primary: true, label: 'work' }];
+    const fields = listAt(`${V2}/personFields`, [
+      { field_code: 'id', field_name: 'ID', field_type: 'int' },
+      { field_code: 'im', field_name: 'Messenger', field_type: 'varchar' },
+    ]);
+    const rows = rowsAt(`${V2}/persons`, (row) => ({ ...row, [name]: ims }));
+    s.fault = (req, real) => (req.path === `${V2}/persons` ? rows : fields)(req, real);
+    const d = await read('persons', { since: { at: `${MOMENT}08:31:05Z` } });
+    expect(cellsIn(d, '1')).toEqual({
+      id: '1',
+      ims: 'alva.chat',
+      ims_all: '[{"value":"alva.chat","primary":true,"label":"work"}]',
+    });
+  });
+});
+
+describe('labels', () => {
+  it.each([
+    ['organizations', 'organizationFields', '101', 'Customer'],
+    ['persons', 'personFields', '1', 'Hot|Paper/mail'],
+    ['deals', 'dealFields', '201', 'Urgent'],
+  ])(
+    'of %s come by name, also when the fields call them `label`',
+    async (object, list, id, want) => {
+      s.fault = rowsAt(`${V2}/${list}`, (row) =>
+        row.field_code === 'label_ids' ? { ...row, field_code: 'label' } : row,
+      );
+      expect(cellsIn(await read(object), id)).toMatchObject({ label_ids: want });
+    },
+  );
 });
 
 describe('deals', () => {

@@ -19,10 +19,14 @@
 // - The zone of `YYYY-MM-DD HH:MM:SS` in notes and files. Read as UTC.
 // - A changed line moves the update time of its deal. Not relied on: `deal_products` is `full`.
 // - `/deals/products` gives the lines of archived deals too.
-// - The fields of persons call the lists `emails`, `phones` and `ims`, as the rows do. The names of
-//   version 1 (`email`, `phone`, `im`) are taken for the same.
+// - The fields of persons call the lists `emails`, `phones` and `ims`, as the rows do, and labels are
+//   `label_ids` everywhere. The names of version 1 (`email`, `phone`, `im`, `label`) are taken for the
+//   same, in fields and in rows: the npm package calls the third one `ims` in its text and `im` in
+//   its type of a person.
 // - The fields of activities come from version 1 and the rows from version 2. The names the npm package
 //   shows to differ are translated (`RENAMED`); a field version 2 does not send is an empty column.
+// - Which lists name deleted rows. `/deals` is documented to leave them out unless asked by status,
+//   which the connector does not do: a read of changes does not say that one was deleted.
 // - `next_start` counts rows the token may not see. If so, the id compared differs and the read ends
 //   with `cursor_expired`: it is never shorter without a word.
 import type { Json, JsonObject } from '@erp/config';
@@ -406,7 +410,10 @@ const PARTS: ReadonlyMap<string, readonly Part[]> = new Map<string, readonly Par
 ]);
 const PART_NAMES = [...new Set([ALL, ...[...PARTS.values()].flat().map((part) => part.name)])];
 
-/** Names in a list of fields that the rows spell otherwise, by object. */
+/**
+ * Names in a list of fields that the rows spell otherwise, by object. A row that has the name of the
+ * list after all is read by that one (`readerOf`), so a wrong guess here empties no column.
+ */
 const RENAMED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   activities: {
     user_id: 'owner_id',
@@ -414,7 +421,9 @@ const RENAMED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     created_by_user_id: 'creator_user_id',
     busy_flag: 'busy',
   },
-  persons: { email: 'emails', phone: 'phones', im: 'ims' },
+  organizations: { label: 'label_ids' },
+  persons: { email: 'emails', phone: 'phones', im: 'ims', label: 'label_ids' },
+  deals: { label: 'label_ids' },
   leads: { label: 'label_ids' },
 };
 /** What a row hangs on is given also when the list of fields does not name it. */
@@ -616,24 +625,36 @@ async function leadFields(
 // ---------- rows ----------
 
 /** The cell of each saved field, as a function of the row: the list is looked at once a page. */
-function cellsOf(fields: readonly SourceField[]): ((row: Row) => Cell)[] {
+function cellsOf(object: string, fields: readonly SourceField[]): ((row: Row) => Cell)[] {
   const keys = new Set(fields.map((field) => field.key));
-  /** Version 2 keeps custom fields together; version 1 has them beside the others. */
-  const valueIn = (row: Row, key: string, custom: boolean): Json | undefined => {
-    const inside = custom && isObject(row.custom_fields) ? own(row.custom_fields, key) : undefined;
-    return inside ?? own(row, key);
+  const renamed = Object.entries(RENAMED[object] ?? {});
+  /**
+   * The value of a field. Version 2 keeps custom fields together; version 1 has them beside the
+   * others. A standard one is looked for under every spelling of its name.
+   */
+  const readerOf = (key: string, custom: boolean): ((row: Row) => Json | undefined) => {
+    if (custom) {
+      return (row) =>
+        (isObject(row.custom_fields) ? own(row.custom_fields, key) : undefined) ?? own(row, key);
+    }
+    const names = [key, ...renamed.filter(([, name]) => name === key).map(([old]) => old)];
+    return (row) => {
+      const name = names.find((one) => Object.hasOwn(row, one));
+      return name === undefined ? undefined : row[name];
+    };
   };
   return fields.map((field) => {
     const { key, custom } = field;
+    const valueIn = readerOf(key, custom);
     const partName = PART_NAMES.find(
       (name) => key.endsWith(`_${name}`) && keys.has(key.slice(0, -name.length - 1)),
     );
     if (partName !== undefined) {
-      const of = key.slice(0, -partName.length - 1);
+      const wholeIn = readerOf(key.slice(0, -partName.length - 1), custom);
       return (row) => {
-        const flat = valueIn(row, key, custom);
+        const flat = valueIn(row);
         if (flat !== undefined) return typedCell(field, flat);
-        const whole = valueIn(row, of, custom);
+        const whole = wholeIn(row);
         if (partName === ALL) return wholeCell(whole);
         if (isObject(whole)) return typedCell(field, own(whole, partName));
         // The money of standard fields is in the currency of the row.
@@ -641,10 +662,10 @@ function cellsOf(fields: readonly SourceField[]): ((row: Row) => Cell)[] {
         return amount ? typedCell(field, own(row, 'currency')) : null;
       };
     }
-    if (keys.has(`${key}_${ALL}`)) return (row) => primaryCell(valueIn(row, key, custom));
+    if (keys.has(`${key}_${ALL}`)) return (row) => primaryCell(valueIn(row));
     const inParts = PART_NAMES.some((name) => keys.has(`${key}_${name}`));
     return (row) => {
-      const value = valueIn(row, key, custom);
+      const value = valueIn(row);
       if (!inParts || !isObject(value)) return typedCell(field, value);
       const main = ['value', 'amount'].find((name) => Object.hasOwn(value, name));
       return typedCell(field, main === undefined ? value : value[main]);
@@ -666,7 +687,7 @@ function pageOf(
 ): Outcome<SourcePage> {
   const here = rows.filter((row) => !isGone(q.object, row));
   const gone = rows.filter((row) => isGone(q.object, row));
-  const cells = cellsOf(q.fields);
+  const cells = cellsOf(q.object, q.fields);
   return good({
     table: {
       name: q.object,
