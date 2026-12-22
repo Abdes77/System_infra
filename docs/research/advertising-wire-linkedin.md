@@ -16,6 +16,7 @@ this file. Samples use made-up values. Nothing was sent to `api.linkedin.com`.
 3. `postSubmissionInfo` of a lead form requires a `message` (question 13).
 4. A creative names its form as `urn:li:adForm:<id>`; everywhere else the form is `urn:li:leadGenForm:<id>` (question 14).
 5. A conversion is `urn:lla:llaPartnerConversion:<id>`: `lla`, not `li`.
+6. A place is only `urn:li:geo:<id>`: since 31 August 2026 the older location forms are a 400 (question 4).
 
 ## What this package reuses
 
@@ -315,7 +316,10 @@ confirmed: no, the page names neither the success status nor the header of the i
 - `locale` has `country` and `language`; facet values use one word (`urn:li:locale:en_US`).
 - `status`: `ACTIVE`, `PAUSED`, `ARCHIVED`, `COMPLETED`, `CANCELED`, `DRAFT`, `PENDING_DELETION`, `REMOVED`. In a draft group only `DRAFT` (question 17).
 - LinkedIn may charge up to 150 % of a day's budget on one day; with an end, in total not more than days times budget.
-- Bids that the page of combinations and the page of objectives allow for `STANDARD_UPDATE`:
+- `format` for `LEAD_GENERATION`: this page's table of validations lists `STANDARD_UPDATE`, and so does the sent request. The
+  objectives page writes `LEAD_GENERATION_FORM_SPONSORED_CONTENT` in its column `campaign.format`; the page of campaign formats
+  (https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/campaign-formats?view=li-lms-2026-11) does not know that word: not sent.
+- Bids by the page of combinations, with the cost types of this page (the objectives page names only `MAX_CLICK` for `WEBSITE_VISIT`):
 
 | Objective | `optimizationTargetType` | `costType` | `unitCost` |
 | --- | --- | --- | --- |
@@ -381,7 +385,8 @@ confirmed: no, no sample of `createInline` shows `distribution` or `leadgenCallT
 ```
 
 For a creative the member is `intendedStatus`. Answer 204 without a body. `PENDING_DELETION` starts the deletion of an object that is not a
-draft; a draft is deleted with `DELETE`, which the contract has no operation for. A creative in review cannot be paused: 400. A group goes from
+draft; a draft is deleted with `DELETE`, which the contract has no operation for. For a creative the page asks for `DELETE` also when its LinkedIn
+campaign is a draft. A creative in review cannot be paused: 400. A group goes from
 `ACTIVE` to `PAUSED` or `ARCHIVED`. Other errors: `STATUS_CHANGE_NOT_ALLOWED`, `INSUFFICIENT_CAMPAIGN_GROUP_BUDGET`,
 `ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS`; creatives: `TRANSITION_NOT_ALLOWED`, `CANNOT_UPDATE_CANCELED_CREATIVE`. So the campaign group is made
 `ACTIVE` before its LinkedIn campaigns. The group page's samples leave the header `X-RestLi-Method` out; the page of
@@ -461,7 +466,9 @@ requires a valid OAuth token"). No version and no Rest.li header. `Content-Type`
 
 `PUT https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example`
 
-Answer: 201, `content-length: 0`, no id. Files: JPG, PNG or GIF under 36,152,320 pixels. No limit in bytes and no error is named. The image can
+Answer: 201, `content-length: 0`, no id. Files: JPG, PNG or GIF under 36,152,320 pixels. No limit in bytes is named. The page's
+error table: 400 `INVALID_REQUEST`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 413 `REQUEST_ENTITY_TOO_LARGE`,
+415 `UNSUPPORTED_MEDIA_TYPE`, 422 `UNPROCESSABLE_ENTITY`, 429 `TOO_MANY_REQUESTS`, 500, 503; no body is shown. The image can
 still be `PROCESSING` after the answer (states: `WAITING_UPLOAD`, `PROCESSING`, `PROCESSING_FAILED`, `AVAILABLE`).
 The sample for images sends `Authorization` as its only header; `application/octet-stream` is shown for videos only.
 
@@ -605,6 +612,9 @@ Windows in days: 1, 7, 30, 90; for `QUALIFIED_LEAD`, `PURCHASE` and some more al
 `ALL_CAMPAIGNS` ties the rule to at most 200 existing LinkedIn campaigns in status `ACTIVE`, `PAUSED` or `DRAFT`. Answer: 201; the id is in the body's `id` and
 in `x-restli-id`. 400 when a value is refused ("365 is not an available post-click window selection. Available: [1, 7, 28, 30, 90]"). Needs
 `rw_conversions` and `r_ads`, and a role above viewer.
+The schema page has a note under its table for `OBJECTIVE_BASED`: `QUALIFIED_LEAD` is tied "only with eligible LEAD_GENERATION or WEBSITE_CONVERSION
+campaigns that use the MAX_QUALIFIED_LEAD optimization target". It does not say whether that also limits `ALL_CAMPAIGNS`. Our LinkedIn
+campaigns use `MAX_LEAD`, so results of this type may be accepted and not counted.
 
 page: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11 (fields: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema?view=li-lms-2026-11)
 read: 2026-12-22
@@ -672,7 +682,8 @@ confirmed: yes
 ### manager.requestIdentity
 
 `PUT https://api.linkedin.com/rest/organizationAcls/(organization:urn%3Ali%3Aorganization%3A2414183,role:DIRECT_SPONSORED_CONTENT_POSTER,roleAssignee:urn%3Ali%3Aperson%3AaBcD_12)`.
-Common headers with `Content-Type`; the brackets and commas of the key stay plain, the URNs are encoded.
+Common headers with `Content-Type`; the brackets and commas of the key stay plain, the URNs are encoded (the page says "encoded" for the
+organization only; the same kind of key on the conversions page has both URNs encoded).
 
 ```json
 { "organization": "urn:li:organization:2414183", "role": "DIRECT_SPONSORED_CONTENT_POSTER", "roleAssignee": "urn:li:person:aBcD_12", "state": "REQUESTED" }
@@ -736,7 +747,7 @@ confirmed: yes
 
 1. **`WEBSITE_VISIT` or `WEBSITE_VISITS`: `WEBSITE_VISIT`.** The field table of LinkedIn campaigns and one line of the recent changes write
    `WEBSITE_VISITS`; the campaign groups page, the bid combinations, the objectives page (`objectiveType: WEBSITE_VISIT`) and the pricing sample
-   (`objectiveType=WEBSITE_VISIT`) write the first. As the spec.
+   (`objectiveType=WEBSITE_VISIT`, https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ad-budget-pricing?view=li-lms-2026-11) write the first. As the spec.
 2. **A lead form created as `PUBLISHED`: not shown, not forbidden.** The only sample sends `"state": "DRAFT"`. The field table calls `state` read-only and not
    required on writing. The one documented change is "from PUBLISHED to ARCHIVED"; no page describes publishing a draft, or says that
    a second request is needed. `PUBLISHED` "has gone through processing (e.g. manual review) and is ready to be used". **Decision:** the spec stands, send
@@ -753,7 +764,7 @@ confirmed: yes
 
    | Facet | Value | Note |
    | --- | --- | --- |
-   | `locations` | `urn:li:geo:103644278` | What `findTargets` gives today. The facet page still lists `urn:li:countryGroup:NA`, `urn:li:country:us`, `urn:li:state:(urn:li:country:us,CA)`, `urn:li:region:84` |
+   | `locations` | `urn:li:geo:103644278` | The only form to send, and what `findTargets` gives. The facet page still lists `urn:li:countryGroup:NA`, `urn:li:country:us`, `urn:li:state:(urn:li:country:us,CA)`, `urn:li:region:84`, but the recent changes (August 2026) say: "Requests to create campaigns using legacy geo will result in a 400 error with the INVALID_VALUE_FOR_FIELD code", from 31 August 2026. **Decision:** any other form is a `TypeError` |
    | `interfaceLocales` | `urn:li:locale:en_US` | Include only |
    | `ageRanges` | `urn:li:ageRange:(18,24)`, `(25,34)`, `(35,54)`, `(55,2147483647)` | Include only. The page writes the last with a blank after the comma; the firm sizes with the same number have none, so none is sent |
    | `genders` | `urn:li:gender:FEMALE`, `urn:li:gender:MALE` | Include only |
@@ -764,18 +775,22 @@ confirmed: yes
    | `staffCountRanges` | `urn:li:staffCountRange:(1,1)`, `(2,10)`, `(11,50)`, `(51,200)`, `(201,500)`, `(501,1000)`, `(1001,5000)`, `(5001,10000)`, `(10001,2147483647)` | |
    | `audienceMatchingSegments` | `urn:li:adSegment:10001` | Website and engagement audiences belong to the facet `dynamicSegments` with the same URN form |
 
-   The structure is `include.and[]` with one `or` object each, and `exclude.or`; `include` cannot be empty; at least 300 members must remain.
+   The structure is `include.and[]` with one `or` object each, and `exclude.or`; `include` cannot be empty; at least 300 members must remain
+   (https://learn.microsoft.com/en-us/linkedin/shared/references/v2/ads/targeting-criteria?view=li-lms-2026-11).
 5. **Order of the finders: yes, by id.** Accounts, campaign groups, LinkedIn campaigns and creatives take `sortOrder=ASCENDING` (default) or `DESCENDING`; "Sorting will
    only be supported by ID". `DESCENDING` is newest first.
 6. **`BATCH_PARTIAL_UPDATE` for LinkedIn campaigns.** Their own page lists only batch create and batch get. The error page shows two answers of
    "batch operation BATCH_PARTIAL_UPDATE" for them, and the campaign groups page the request: `POST …/adCampaigns?ids=List(1,2)` with
    `{ "entities": { "1": { "patch": … } } }`, bare numbers as keys. The answer has `results` (`{ "1": { "status": 204 } }`) and `errors` (the full error form for each id).
 7. **HTTP status of that batch answer.** Not named for LinkedIn campaigns. The groups page says "a successful response returns a 204 code" for its batch, which can hold no
-   results; for other batches the conversion page shows `HTTP/1.1 200 OK` with the same `results`. **Decision:** read a 200 by its
+   results; for another batch the page of conversion tracking
+   (https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversion-tracking?view=li-lms-2026-11) shows `HTTP/1.1 200 OK` with the same `results`. **Decision:** read a 200 by its
    entries. A 204 is LinkedIn's documented full success for the sibling, without entries: the fixture for it is `confirmed: false`, and the spec's
    rule stands that every id needs its success, so a 204 to a batch is not `ok` before the live check has shown it.
-8. **Nested patch of `runSchedule`: not shown.** The only sample with `runSchedule` sets it whole, and says why: "You must also pass in start, which is an immutable
-   field". A nested patch (`"patch": { "mediaLibraryMetadata": { "$set": … } }`) is shown for images only. As the spec: nested, `confirmed: false`.
+8. **Nested patch of `runSchedule`: not shown, but the form is, on the same endpoint.** The page of LinkedIn campaigns patches another member that way:
+   `"patch": { "offsitePreferences": { "$set": { "publisherRestrictionFiles": … } } }`; the images page does it with `mediaLibraryMetadata`. The
+   only sample with `runSchedule` sets it whole, to start a `COMPLETED` LinkedIn campaign again: "You must also pass in start, which is an immutable
+   field", and `status` `ACTIVE` goes with it. As the spec: nested, `confirmed: false`. No page shows that a new end alone restarts a completed one.
 9. **`CAP_COST_AND_MAXIMIZE_LEADS`.** The LinkedIn campaigns page: cost type `CPM`, "keeping average cost per lead under the advertiser-specified cost cap", `unitCost` is
    the cap, and with 0 "the campaign does not deliver". The page of combinations leaves it out for `LEAD_GENERATION` (it lists `NONE`, `ENHANCED_CONVERSION`, `MAX_LEAD`,
    `MAX_QUALIFIED_LEAD`), and so does the objectives page. As the spec, `confirmed: false`; a refusal is a 400 (likely
@@ -815,6 +830,8 @@ confirmed: yes
     spec's request is built and LinkedIn's refusal is an error; `WIRE_NOTES.findTargets` says so. Audiences are listed by another API (ad segments), out of scope.
 19. **The member's id**: letters, digits, `-` and `_`, also at the start (`-f_Ut43FoQ`, `_mVMF2Kp8p`, `fGcyYDdglZ`), as `urn:li:person:<id>`. The spec's form
     `^[A-Za-z0-9_-]{1,64}$` covers it. It differs from app to app ("for your developer app").
+    Pages: https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/urns?view=li-lms-2026-11 and
+    https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-account-users?view=li-lms-2026-11.
 20. **Words of statuses and hold reasons.**
     - Accounts: under `listAccounts`. LinkedIn campaigns: under `createAdGroup`.
     - `intendedStatus` of creatives: `ACTIVE`, `PAUSED`, `DRAFT`, `ARCHIVED`, `CANCELED`, `PENDING_DELETION`, `REMOVED`.
@@ -853,9 +870,10 @@ Out of scope for this package (https://learn.microsoft.com/en-us/linkedin/shared
 - `createCampaign`: the success status and the header `x-restli-id` (201 taken from the sibling page).
 - `createAdGroup`: `CAP_COST_AND_MAXIMIZE_LEADS` with `LEAD_GENERATION`; `urn:li:ageRange:(55,2147483647)` without the blank.
 - `createAd`: `distribution` and `leadgenCallToAction` together with `createInline`; an ad for a lead form without or with `contentLandingPage`.
-- `setStatus`: `PENDING_DELETION` on a draft (the pages say `DELETE`); it is likely a 400 and leaves a draft that spends nothing.
+- `setStatus`: `PENDING_DELETION` on a draft, or on an ad in a draft LinkedIn campaign (the pages say `DELETE`); it is likely a 400 and leaves a draft that spends nothing.
 - `setEndDay`: the nested patch of `runSchedule`; the HTTP status of the batch answer.
 - `setBid`: a patch with `costType`.
+- `createConversion`: whether `ALL_CAMPAIGNS` ties a `QUALIFIED_LEAD` rule to LinkedIn campaigns without `MAX_QUALIFIED_LEAD`.
 - `uploadImage`: `Content-Type`; that the segment after `/dms-uploads/` is always the image's id.
 - `createLeadForm`: `state` `PUBLISHED` on creation.
 - `listLeads`: `count` and `start`, the greatest `count`, the form of `submittedAtTimeRange`, whether its end is inclusive, `name` in an answer.
