@@ -3,16 +3,11 @@
 // and `/api/sso/confirm`, the state cookie and `sso` of `GET /api/signin/options`. The real library,
 // the real gate and one HTTPS stand-in named `idp.test`; one `testApp`. Workspaces: `a` and `b` hold
 // `signin.sso`, `strict` also a policy that requires a second factor, `n` does not hold the key.
-import { readFileSync } from 'node:fs';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import type { EgressRequest } from '@erp/egress';
-import { createTestEgress } from '@erp/egress/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
-import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { findOrCreateUser, isMember } from '../../src/auth/index.ts';
@@ -26,8 +21,24 @@ import { encodeSsoState, readSsoState, SSO_STATE_COOKIE } from '../../src/sso/st
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { crmWorkspace, ROLE_IDS } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
+import {
+  authorizeOidc,
+  getFrom,
+  IDP,
+  location,
+  type Provider,
+  postConfirm,
+  rows,
+  sessionCookie,
+  setCookieOf,
+  sql,
+  startOidc,
+  startProvider,
+  type Tenant,
+  userOf,
+  verifyDomain,
+} from './support.ts';
 
-const IDP = 'https://idp.test';
 const ISSUER = `${IDP}/oidc/acme`;
 const CLIENT_ID = 'client-1';
 const SECRET = 'the-client-secret';
@@ -35,13 +46,8 @@ const DOMAIN = `${unique('corp')}.test`;
 const APP = platformAppHost();
 const actor = { userId: null, staffId: null, requestId: 'oidc-flow-test' };
 
-const pem = (name: string) =>
-  readFileSync(new URL(`../../../egress/src/testing/${name}.pem`, import.meta.url), 'utf8');
-
-type Tenant = { tenantId: string; host: string };
 const app = testApp();
-let mock: Awaited<ReturnType<typeof startIdpMock>>;
-let real: ReturnType<typeof createTestEgress>;
+let provider: Provider;
 /** The requests the product made, `<method> <address>`. */
 let asked: string[] = [];
 let a: Tenant;
@@ -55,18 +61,7 @@ const documents = new Map<string, Record<string, unknown>>();
 
 // ---------- the identity provider ----------
 
-/** A request of the test itself to the stand-in (the browser, the control routes). */
-const idp = (method: EgressRequest['method'], url: string, body?: unknown) =>
-  real.request(
-    {
-      method,
-      url,
-      ...(body === undefined
-        ? {}
-        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
-    },
-    { hosts: ['idp.test'] },
-  );
+const idp: Provider['ask'] = (...request) => provider.ask(...request);
 interface Person {
   sub: string;
   email: string;
@@ -88,17 +83,6 @@ const person = (over: Partial<Person> = {}): Person => ({
 
 // ---------- the workspace ----------
 
-const rows = <T extends Record<string, unknown>>(t: Tenant, text: string, params: unknown[] = []) =>
-  withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
-    const found = await c.query(text, [t.tenantId, ...params]);
-    await c.query('commit');
-    return found as unknown as T[];
-  });
-const sql = <T extends Record<string, unknown>>(text: string, params: unknown[]) =>
-  withConn('migrator', 'platform', async (c) => (await c.query(text, params)) as unknown as T[]);
-
 const connect = (t: Tenant, over: Partial<SaveSsoConnection> = {}): Promise<SsoConnection> =>
   saveSsoConnection(
     getTenantDb(t.tenantId),
@@ -119,21 +103,6 @@ const change = (t: Tenant, c: SsoConnection, over: Partial<SaveSsoConnection>) =
     { id: c.id, version: c.version, protocol: c.protocol, name: c.name, status: c.status, ...over },
     (ids) => [...ids],
   );
-const verify = (t: Tenant) =>
-  rows(
-    t,
-    `insert into tenant.sso_domains (tenant_id, domain, token, verified_at)
-     values ($1::uuid, $2, 'token', now())`,
-    [DOMAIN],
-  );
-
-const userOf = async (email: string) =>
-  (
-    await sql<{ id: string; name: string; email_verified: boolean }>(
-      'select id::text, name, email_verified from auth."user" where email = $1',
-      [email],
-    )
-  )[0];
 /** Every session that is on one of the workspaces of this file or of a person of `DOMAIN`. */
 const sessionCount = async () => {
   const [row] = await sql<{ n: number }>(
@@ -146,49 +115,17 @@ const sessionCount = async () => {
 
 // ---------- the browser ----------
 
-const pair = (setCookie: string) => setCookie.split(';')[0] ?? '';
-const setCookieOf = (res: Response, name: string) =>
-  res.headers.getSetCookie().filter((c) => pair(c).split('=')[0]?.endsWith(name));
 const get = (host: string, path: string, cookie = '', headers: Record<string, string> = {}) =>
-  app.fetch(
-    new Request(`https://${host}${path}`, {
-      headers: { ...(cookie ? { cookie } : {}), ...headers },
-      redirect: 'manual',
-    }),
-  );
-const location = (res: Response) => res.headers.get('location') ?? '';
-
-/** Starts at the workspace: the provider's address and the state cookie. */
-async function start(t: Tenant = a, connection = acme, to?: string) {
-  const query = new URLSearchParams({ connection: connection.id });
-  if (to !== undefined) query.set('next', to);
-  const res = await get(t.host, `/api/sso/start?${query}`);
-  expect(res.status).toBe(302);
-  const [setCookie = ''] = setCookieOf(res, SSO_STATE_COOKIE);
-  return { res, url: new URL(location(res)), setCookie, cookie: pair(setCookie) };
-}
-/** The person signs in at the provider: the path of the callback it sends the browser to. */
-async function authorize(url: URL): Promise<string> {
-  const res = await idp('GET', url.href);
-  expect(res.status, new TextDecoder().decode(res.body)).toBe(302);
-  const back = new URL(res.headers.location ?? '');
-  return `${back.pathname}${back.search}`;
-}
+  getFrom(app, host, path, { ...(cookie ? { cookie } : {}), ...headers });
+const start = (t: Tenant = a, connection = acme, to?: string) => startOidc(app, t, connection, to);
+const authorize = (url: URL) => authorizeOidc(provider, url);
 /** The whole way: start, provider, callback. */
 async function signIn(who: Person, t: Tenant = a, connection = acme, to?: string) {
   await next(who);
   const { url, cookie } = await start(t, connection, to);
   return get(t.host, await authorize(url), cookie);
 }
-const confirm = (t: Tenant, body: unknown, origin = `https://${t.host}`) =>
-  app.fetch(
-    new Request(`https://${t.host}/api/sso/confirm`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin },
-      body: JSON.stringify(body),
-    }),
-  );
-const sessionCookie = (res: Response) => pair(setCookieOf(res, 'session_token')[0] ?? '');
+const confirm = (t: Tenant, body: unknown, origin?: string) => postConfirm(app, t, body, origin);
 
 /** `run` ends at the sign-in page with `code`, without a session cookie or a session row. */
 async function refused(code: string, run: () => Promise<Response>) {
@@ -201,22 +138,14 @@ async function refused(code: string, run: () => Promise<Response>) {
 }
 
 beforeAll(async () => {
-  mock = await startIdpMock({
-    port: 0,
-    tls: { cert: pem('cert'), key: pem('key') },
-    publicBase: IDP,
-  });
-  real = createTestEgress({
-    // `gone.test` resolves to a private address, which the gate refuses.
-    resolve: { 'idp.test': ['93.184.216.34'], 'gone.test': ['10.0.0.7'] },
-    connect: { 'idp.test': mock.connectTarget, 'gone.test': mock.connectTarget },
-  });
+  // `gone.test` resolves to a private address, which the gate refuses.
+  provider = await startProvider({ 'gone.test': ['10.0.0.7'] });
   setEgressForTests({
-    check: (url, policy) => real.check(url, policy),
+    check: (url, policy) => provider.egress.check(url, policy),
     request: async (req, policy) => {
       asked.push(`${req.method} ${req.url}`);
       const document = documents.get(req.url);
-      if (!document) return real.request(req, policy);
+      if (!document) return provider.egress.request(req, policy);
       const answer = await idp('GET', `${ISSUER}/.well-known/openid-configuration`);
       return { ...answer, body: new TextEncoder().encode(JSON.stringify(document)) };
     },
@@ -241,7 +170,7 @@ beforeAll(async () => {
     redirectUris: [a, b, strict].map((t) => `https://${t.host}/api/sso/oidc/callback`),
   });
   expect(client.status).toBe(200);
-  await Promise.all([a, b, strict].map(verify));
+  await Promise.all([a, b, strict].map((t) => verifyDomain(t, DOMAIN)));
   acme = await connect(a, { defaultRoleIds: [ROLE_IDS.viewer] });
   vi.spyOn(console, 'warn').mockImplementation((...args) => void warnings.push(args.join(' ')));
 }, 180_000);
@@ -255,7 +184,7 @@ afterEach(() => {
 afterAll(async () => {
   vi.restoreAllMocks();
   setEgressForTests(null);
-  await mock.close();
+  await provider.close();
 }, 30_000);
 
 describe('signing in', () => {

@@ -3,13 +3,9 @@
 // `erp.sso_saml`, the replay table and the one exemption from the origin check. The real library and
 // one HTTPS stand-in named `idp.test`; one `testApp`. Workspaces: `a` and `b` hold `signin.sso`, `n`
 // does not. What the stand-in cannot say it is made to: `answer` signs any assertion with its key.
-import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import type { EgressRequest } from '@erp/egress';
-import { createTestEgress } from '@erp/egress/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -18,7 +14,6 @@ import {
   signAssertion,
   WRAPPED_NAME_ID,
 } from '../../../../tools/idp-mock/saml.mjs';
-import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { findOrCreateUser, isMember } from '../../src/auth/index.ts';
@@ -40,20 +35,33 @@ import {
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { crmWorkspace, ROLE_IDS } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
+import {
+  authorizeSaml,
+  type Form,
+  getFrom,
+  IDP,
+  location,
+  type Provider,
+  pem,
+  postAcs,
+  rows,
+  sessionCookie,
+  setCookieOf,
+  sql,
+  startProvider,
+  startSaml,
+  type Tenant,
+  userOf,
+  verifyDomain,
+} from './support.ts';
 
-const IDP = 'https://idp.test';
 const DOMAIN = `${unique('corp')}.test`;
 const APP = platformAppHost();
 const MINUTE = 60_000;
 const actor = { userId: null, staffId: null, requestId: 'saml-flow-test' };
 
-const pem = (name: string) =>
-  readFileSync(new URL(`../../../egress/src/testing/${name}.pem`, import.meta.url), 'utf8');
-
-type Tenant = { tenantId: string; host: string };
 const app = testApp();
-let mock: Awaited<ReturnType<typeof startIdpMock>>;
-let real: ReturnType<typeof createTestEgress>;
+let provider: Provider;
 let settings: { entityId: string; ssoUrl: string; certificates: string[] };
 let a: Tenant;
 let b: Tenant;
@@ -63,20 +71,6 @@ let warnings: string[] = [];
 
 // ---------- the identity provider ----------
 
-const idp = async (method: EgressRequest['method'], url: string, body?: unknown) => {
-  const res = await real.request(
-    {
-      method,
-      url,
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    },
-    { hosts: ['idp.test'] },
-  );
-  const text = new TextDecoder().decode(res.body);
-  expect(res.status, text).toBe(200);
-  return JSON.parse(text) as Record<string, string>;
-};
 interface Person {
   nameId: string;
   email?: string;
@@ -90,29 +84,11 @@ const person = (over: Partial<Person> = {}): Person => ({
 
 // ---------- the workspace ----------
 
-const rows = <T extends Record<string, unknown>>(t: Tenant, text: string, params: unknown[] = []) =>
-  withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
-    const found = await c.query(text, [t.tenantId, ...params]);
-    await c.query('commit');
-    return found as unknown as T[];
-  });
-const sql = <T extends Record<string, unknown>>(text: string, params: unknown[]) =>
-  withConn('migrator', 'platform', async (c) => (await c.query(text, params)) as unknown as T[]);
-
 const save = (t: Tenant, input: SaveSsoConnection) =>
   saveSsoConnection(getTenantDb(t.tenantId), actor, input, (ids) => [...ids]);
 const connect = (t: Tenant, over: Partial<SaveSsoConnection> = {}): Promise<SsoConnection> =>
   save(t, { protocol: 'saml', name: 'Acme ID', status: 'active', saml: settings, ...over });
 
-const userOf = async (email: string) =>
-  (
-    await sql<{ id: string; name: string; email_verified: boolean }>(
-      'select id::text, name, email_verified from auth."user" where email = $1',
-      [email],
-    )
-  )[0];
 /** Every session that is on one of the workspaces of this file or of a person of `DOMAIN`. */
 const sessionCount = async () => {
   const [row] = await sql<{ n: number }>(
@@ -136,50 +112,12 @@ const spent = async (t: Tenant = a) =>
 
 // ---------- the browser ----------
 
-const pair = (setCookie: string) => setCookie.split(';')[0] ?? '';
-const setCookieOf = (res: Response, name: string) =>
-  res.headers.getSetCookie().filter((c) => pair(c).split('=')[0]?.endsWith(name));
-const sessionCookie = (res: Response) => pair(setCookieOf(res, 'session_token')[0] ?? '');
 const get = (host: string, path: string, headers: Record<string, string> = {}) =>
-  app.fetch(new Request(`https://${host}${path}`, { headers, redirect: 'manual' }));
-const location = (res: Response) => res.headers.get('location') ?? '';
-
-type Form = Record<string, string>;
-/** The provider's page posts its form: with the provider's origin. */
-const post = (t: Tenant, form: Form | string, cookie = '', origin: string | null = IDP) =>
-  app.fetch(
-    new Request(`https://${t.host}${SAML_ACS_PATH}`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        ...(cookie ? { cookie } : {}),
-        ...(origin === null ? {} : { origin }),
-      },
-      body: typeof form === 'string' ? form : new URLSearchParams(form).toString(),
-      redirect: 'manual',
-    }),
-  );
-
-/** Starts at the workspace: the provider's address and what the cookie holds. */
-async function start(t: Tenant = a, connection = acme, to?: string) {
-  const query = new URLSearchParams({ connection: connection.id });
-  if (to !== undefined) query.set('next', to);
-  const res = await get(t.host, `/api/sso/start?${query}`);
-  expect(res.status).toBe(302);
-  const [setCookie = ''] = setCookieOf(res, SSO_SAML_COOKIE);
-  const cookie = pair(setCookie);
-  const state = readSsoState(cookie, t.host, 'saml');
-  if (!state?.requestId) throw new Error('no state');
-  return { res, url: new URL(location(res)), setCookie, cookie, state };
-}
-/** The person signs in at the provider: the form its page posts to the ACS. */
-async function authorize(who: Person, url: URL, t: Tenant = a): Promise<Form> {
-  await idp('POST', `${IDP}/control/next`, { provider: 'saml:acme', ...who });
-  const { acsUrl, ...form } = await idp('GET', url.href);
-  expect(acsUrl).toBe(`https://${t.host}${SAML_ACS_PATH}`);
-  expect(Object.keys(form).sort()).toEqual(['RelayState', 'SAMLResponse']);
-  return form;
-}
+  getFrom(app, host, path, headers);
+const post = (t: Tenant, form: Form | string, cookie?: string, origin?: string | null) =>
+  postAcs(app, t, form, cookie, origin);
+const start = (t: Tenant = a, connection = acme, to?: string) => startSaml(app, t, connection, to);
+const authorize = (who: Person, url: URL, t: Tenant = a) => authorizeSaml(provider, who, url, t);
 /** The whole way: start, provider, ACS. */
 async function signIn(who: Person, t: Tenant = a, connection = acme, to?: string) {
   const { url, cookie } = await start(t, connection, to);
@@ -230,21 +168,13 @@ async function refused(code: string, run: () => Promise<Response>) {
 }
 
 beforeAll(async () => {
-  mock = await startIdpMock({
-    port: 0,
-    tls: { cert: pem('cert'), key: pem('key') },
-    publicBase: IDP,
-  });
-  real = createTestEgress({
-    resolve: { 'idp.test': ['93.184.216.34'] },
-    connect: { 'idp.test': mock.connectTarget },
-  });
+  provider = await startProvider();
   // The product asks a SAML provider nothing: every outgoing call of it would fail the test.
   setEgressForTests({
     check: () => Promise.reject(new Error('no outgoing call is expected')),
     request: () => Promise.reject(new Error('no outgoing call is expected')),
   });
-  const made = await idp('POST', `${IDP}/control/saml-idp`, { name: 'acme' });
+  const made = await provider.askJson('POST', `${IDP}/control/saml-idp`, { name: 'acme' });
   settings = {
     entityId: made.entityId ?? '',
     ssoUrl: made.ssoUrl ?? '',
@@ -254,16 +184,7 @@ beforeAll(async () => {
   const seeded = (plan: string) =>
     seedTenant({ subdomain: unique('saml'), plan, users: [`${unique('owner')}@example.test`] });
   [a, b, n] = await Promise.all([crmWorkspace(sso), seeded(sso), seeded(none)]);
-  await Promise.all(
-    [a, b].map((t) =>
-      rows(
-        t,
-        `insert into tenant.sso_domains (tenant_id, domain, token, verified_at)
-         values ($1::uuid, $2, 'token', now())`,
-        [DOMAIN],
-      ),
-    ),
-  );
+  await Promise.all([a, b].map((t) => verifyDomain(t, DOMAIN)));
   acme = await connect(a, { defaultRoleIds: [ROLE_IDS.viewer] });
   vi.spyOn(console, 'warn').mockImplementation((...args) => void warnings.push(args.join(' ')));
 }, 180_000);
@@ -276,7 +197,7 @@ afterEach(() => {
 afterAll(async () => {
   vi.restoreAllMocks();
   setEgressForTests(null);
-  await mock.close();
+  await provider.close();
 }, 30_000);
 
 describe('signing in', () => {
