@@ -283,6 +283,13 @@ const numbersIn = (text: string) =>
     .map(([found]) => found.trim())
     .filter((found) => /^[+(0]/.test(found) || found.replace(/\D/g, '').length >= 9);
 
+/** The hosts of the web addresses in a text. */
+const sitesIn = (text: string) =>
+  [...text.matchAll(/(?:https?:\/\/|(?=www\.))([\p{L}\d.-]*[\p{L}\d])/giu)].map(
+    (m) => m[1] as string,
+  );
+const isReal = (host: string) => !/(^|\.)example(\.com)?$/.test(host);
+
 describe('everything is invented', () => {
   const texts = all.map((d) => ({
     id: d.id,
@@ -311,8 +318,19 @@ describe('everything is invented', () => {
       strings.flatMap((s) => [...s.matchAll(/[\w.+-]+@([\w.-]*\w)/g)].map((m) => m[1] as string)),
     );
     expect(hosts.length).toBeGreaterThan(50);
-    expect(hosts.filter((h) => !/(^|\.)example(\.com)?$/.test(h))).toEqual([]);
-    const sites = texts.flatMap(({ strings }) => strings.filter((s) => /https?:|www\./.test(s)));
-    expect(sites.filter((s) => !/[/.]example(\.com)?\b/.test(s))).toEqual([]);
+    expect(hosts.filter(isReal)).toEqual([]);
+    expect(texts.flatMap(({ strings }) => strings.flatMap(sitesIn)).filter(isReal)).toEqual([]);
+  });
+
+  it('finds a web address that is not free', () => {
+    const real = ['www.example-shop.se', 'https://shop.test/example', 'www.a.se or www.b.example'];
+    expect(real.flatMap(sitesIn).filter(isReal)).toEqual([
+      'www.example-shop.se',
+      'shop.test',
+      'www.a.se',
+    ]);
+    const free = ['See www.hadley.example.', 'https://www.example.com/prices'];
+    expect(free.flatMap(sitesIn)).toEqual(['www.hadley.example', 'www.example.com']);
+    expect(free.flatMap(sitesIn).filter(isReal)).toEqual([]);
   });
 });
