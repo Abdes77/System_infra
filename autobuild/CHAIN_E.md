@@ -311,6 +311,22 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   only as `autobuild/COORDINATION.md` section 3 allows (a head not landed in 3 hours).
 - 22 December 2026, 21:55 UTC: **TADG reported "ready"**; pull request 124 opened and put in the
   lane; TADT asked to merge `main` `7cdb2546`, with which pull request 117 conflicts.
+- 22 December 2026, 22:25 UTC: **the design of part 44 passed its Fable review** ("cut into
+  tracks: yes" at the third look; record in `autobuild/specs/part-44/DESIGN_REVIEW.md`) and is
+  **pull request 126** (`claude/design-part-44`, head `80e085d9`, 7 tracks, 89 steps), in the
+  lane behind pull request 121 on which it is built. Its hold on the board is lifted when it is
+  in `main`; only TSI0 can start then.
+- 22 December 2026: the five specs that part 41 still lacked are written and in these records:
+  TADM (33 steps), TADP (16), TADA (18), TADI (20), TADV (10). The chain session had each
+  writer's corrected blockers checked again by an agent that did not make them; that found a
+  gap in the pace (a plan could swap a campaign for a larger one; the pace now also holds for
+  the account's sum) and holes in whose lead it is (a route changing hands under way; agency
+  Pages). NOTES section 8 holds what each asks of the others.
+- 22 December 2026: `verify` failed once each on pull requests 124 (earlier head) and 117, on
+  5-second time limits in tests of `packages/server` that neither touches
+  (`test/ai-eval/builder.test.ts`, `test/inbox/ai/kpi.test.ts`,
+  `test/request-path/request-path.test.ts`); 124 is green on its present head, 117 gets its one
+  re-run. Named in both pull requests for the chains that own the tests.
 
 ## Where chain E is
 
