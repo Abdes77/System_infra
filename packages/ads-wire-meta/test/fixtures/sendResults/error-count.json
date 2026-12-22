@@ -1,0 +1,93 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/guides/end-to-end-implementation",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: two were sent and Meta counts one. No page says that this happens, nor which one it would be, so both are open. Code and text are ours.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:c1",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:c2",
+        "kind": "lost",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:c3",
+        "kind": "won",
+        "at": "2026-12-21T09:15:30.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ben.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "events_received": 1,
+      "messages": [],
+      "fbtrace_id": "Aexample39"
+    }
+  },
+  "value": [
+    {
+      "key": "result:c1",
+      "error": {
+        "class": "unknown",
+        "code": "count_mismatch",
+        "message": "Meta counted 1 of 2 results",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    },
+    {
+      "key": "result:c2",
+      "error": {
+        "class": "invalid",
+        "code": "not_supported",
+        "message": "Meta takes a lost customer only with its lead id",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:c3",
+      "error": {
+        "class": "unknown",
+        "code": "count_mismatch",
+        "message": "Meta counted 1 of 2 results",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "unknown"
+      }
+    }
+  ]
+}

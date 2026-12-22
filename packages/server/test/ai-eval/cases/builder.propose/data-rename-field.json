@@ -1,0 +1,59 @@
+{
+  "id": "builder.data-rename-field",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "data",
+  "input": {
+    "description": "Rename the Probability field of deals to Win chance; everything else about it stays the same.",
+    "focus": "data"
+  },
+  "expect": {
+    "opsMin": 1,
+    "kindsAny": ["field"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "record_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {
+            "id": "{{field.deal.probability}}"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "update",
+                "id": "{{field.deal.probability}}",
+                "body": {
+                  "typeId": "{{type.deal}}",
+                  "type": "number",
+                  "name": {
+                    "en": "Win chance"
+                  },
+                  "order": 70
+                }
+              }
+            ],
+            "summary": "Renames the field Probability of deals to Win chance."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "An update of a template field: the whole body with only the name changed."
+}

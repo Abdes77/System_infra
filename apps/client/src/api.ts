@@ -132,7 +132,8 @@ const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
 
 /**
  * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
- * `x-config-preview-roles`: the server answers from the user's draft (§8). One client per kind
+ * `x-config-preview-roles`: the server draws the app from the draft and answers records from the
+ * published version (§8.3). One client per kind
  * and set of roles, so a component that depends on it draws once.
  */
 export function previewApiFor({

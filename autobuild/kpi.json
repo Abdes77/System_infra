@@ -3,16 +3,16 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2526 cases, 0 failed; tenant tables covered 97 of 97; tenant procedures covered 228 of 228; tenant jobs covered 49 of 49"
+    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "13015 of 13015 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5235)"
+    "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
   },
   "K3": {
-    "value": 47.7,
+    "value": 59.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
     "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5109 requests (60/s over 85 s; A 904, B 4205; latency p50 37 ms, p95 1003 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 5 open request(s) in 65 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/1420_money_country_packs.sql (release before: main at 310c020e049f)"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
   },
   "K5": {
     "value": 6.11,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 58.6,
-      "shellKb": 319.03
+      "navP95Ms": 80.3,
+      "shellKb": 319.71
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 58.6 ms (visited 58.6 ms over 60, hovered 35 ms over 20, 7 pages); shell 319.03 kB gzip (production build)"
+    "detail": "navigation p95 80.3 ms (visited 80.3 ms over 60, hovered 46.9 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -187,5 +187,11 @@
     "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
     "pass": true,
     "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s"
+  },
+  "KX7": {
+    "value": 100,
+    "target": "100% of >= 12 builder cases",
+    "pass": true,
+    "detail": "12 of 12 builder cases pass; at least 12 required"
   }
 }

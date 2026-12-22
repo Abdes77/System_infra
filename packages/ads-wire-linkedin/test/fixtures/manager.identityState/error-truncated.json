@@ -1,0 +1,50 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: that LinkedIn gives fewer rows than asked for. The `next` link is that of the page: the page of the input may stand in a later row, so this is not \"none\".",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "identityId": "2414183"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "role": "DIRECT_SPONSORED_CONTENT_POSTER",
+          "organization": "urn:li:organization:2414184",
+          "roleAssignee": "urn:li:person:aBcD_12",
+          "state": "APPROVED"
+        }
+      ],
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": [
+          {
+            "type": "application/json",
+            "rel": "next",
+            "href": "/rest/organizationAcls?count=10&q=roleAssignee&role=DIRECT_SPONSORED_CONTENT_POSTER&start=10"
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "truncated",
+      "message": "LinkedIn has more page roles than one answer holds, and the page is not in this one",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

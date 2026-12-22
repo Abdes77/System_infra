@@ -1,0 +1,443 @@
+{
+ "about": "The tracks of part 40, switching in (docs/design/part-40.md), built by chain D. Same fields as autobuild/tracks.json (id, part, name, needs, steps_estimate, branch, priority); 'owner_answer' names an answer of the owner that the track waits for. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TIMPK",
+   "part": 40,
+   "name": "Understanding tables (@erp/intake)",
+   "needs": [],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-timpk",
+   "priority": 3
+  },
+  {
+   "id": "TIMPR",
+   "part": 40,
+   "name": "Reading files (@erp/intake-files)",
+   "needs": [],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-timpr",
+   "priority": 3
+  },
+  {
+   "id": "TIMPV1",
+   "part": 40,
+   "name": "The source interface, its test kit, Pipedrive",
+   "needs": [],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-timpv1",
+   "priority": 3
+  },
+  {
+   "id": "TIMPU1",
+   "part": 40,
+   "name": "Documents to text and tables (@erp/intake-docs)",
+   "needs": [],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-timpu1",
+   "priority": 3
+  },
+  {
+   "id": "TIMPP",
+   "part": 40,
+   "name": "Profiles of known exports",
+   "needs": [
+    "TIMPK",
+    "TIMPR"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-timpp",
+   "priority": 3
+  },
+  {
+   "id": "TIMPA",
+   "part": 40,
+   "name": "The AI's part in mapping",
+   "needs": [
+    "TIMPK"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-timpa",
+   "priority": 3
+  },
+  {
+   "id": "TIMPS1",
+   "part": 40,
+   "name": "Intake core 1: projects, staging, the plan, the import mark",
+   "needs": [
+    "TIMPK",
+    "TIMPR"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-timps1",
+   "priority": 3
+  },
+  {
+   "id": "TIMPS2",
+   "part": 40,
+   "name": "Intake core 2: undo",
+   "needs": [
+    "TIMPS1"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-timps2",
+   "priority": 3
+  },
+  {
+   "id": "TIMPS",
+   "part": 40,
+   "name": "Intake core 3: preview, load, report",
+   "needs": [
+    "TIMPS1",
+    "TIMPS2"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-timps",
+   "priority": 3
+  },
+  {
+   "id": "TIMPCB",
+   "part": 40,
+   "name": "From a wished set-up to draft operations",
+   "needs": [],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpcb",
+   "priority": 3
+  },
+  {
+   "id": "TIMPCO",
+   "part": 40,
+   "name": "Handing a record to another owner",
+   "needs": [],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpco",
+   "priority": 3
+  },
+  {
+   "id": "TIMPC",
+   "part": 40,
+   "name": "Preferences: the set-up of a project",
+   "needs": [
+    "TIMPS1",
+    "TIMPCB"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-timpc",
+   "priority": 3
+  },
+  {
+   "id": "TIMPCP",
+   "part": 40,
+   "name": "People, owners, person fields",
+   "needs": [
+    "TIMPS",
+    "TIMPCO"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-timpcp",
+   "priority": 3
+  },
+  {
+   "id": "TIMPCW",
+   "part": 40,
+   "name": "Workspace settings",
+   "needs": [
+    "TIMPC",
+    "T14E",
+    "TF14"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpcw",
+   "priority": 3
+  },
+  {
+   "id": "TIMPFB",
+   "part": 40,
+   "name": "Keeping a file",
+   "needs": [],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-timpfb",
+   "priority": 3
+  },
+  {
+   "id": "TIMPF",
+   "part": 40,
+   "name": "Files from an export bundle",
+   "needs": [
+    "TIMPS",
+    "TIMPFB"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-timpf",
+   "priority": 3
+  },
+  {
+   "id": "TIMPFV",
+   "part": 40,
+   "name": "Files of connected platforms",
+   "needs": [
+    "TIMPF",
+    "TIMPVW"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpfv",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVG",
+   "part": 40,
+   "name": "Google Sheets and Google Contacts",
+   "needs": [
+    "TIMPV1"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpvg",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVM",
+   "part": 40,
+   "name": "Outlook contacts",
+   "needs": [
+    "TIMPV1"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpvm",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVA",
+   "part": 40,
+   "name": "Airtable",
+   "needs": [
+    "TIMPV1"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpva",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVJ",
+   "part": 40,
+   "name": "Jobber",
+   "needs": [
+    "TIMPV1"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpvj",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVN",
+   "part": 40,
+   "name": "Notion",
+   "needs": [
+    "TIMPV1"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpvn",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVD",
+   "part": 40,
+   "name": "monday.com",
+   "needs": [
+    "TIMPV1"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpvd",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVH",
+   "part": 40,
+   "name": "Hosts and clients that belong to a customer",
+   "needs": [
+    "TIMPV1",
+    "TINB2"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-timpvh",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVW",
+   "part": 40,
+   "name": "Connected platforms in the import",
+   "needs": [
+    "TIMPV1",
+    "TIMPS1",
+    "TIMPP",
+    "TIMPS"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-timpvw",
+   "priority": 3
+  },
+  {
+   "id": "TIMPVO",
+   "part": 40,
+   "name": "Sign-in for Pipedrive, Notion and monday.com",
+   "needs": [
+    "TIMPVH",
+    "TIMPVN",
+    "TIMPVD"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpvo",
+   "priority": 3,
+   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+  },
+  {
+   "id": "TIMPVS",
+   "part": 40,
+   "name": "Salesforce",
+   "needs": [
+    "TIMPVH",
+    "TIMPP"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpvs",
+   "priority": 3,
+   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+  },
+  {
+   "id": "TIMPVZ",
+   "part": 40,
+   "name": "Zoho CRM",
+   "needs": [
+    "TIMPVH",
+    "TIMPP"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpvz",
+   "priority": 3,
+   "owner_answer": "the terms of the platform (docs/OPEN_QUESTIONS.md)"
+  },
+  {
+   "id": "TIMPVT",
+   "part": 40,
+   "name": "ServiceTitan",
+   "needs": [
+    "TIMPVH"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpvt",
+   "priority": 3,
+   "owner_answer": "a written yes from ServiceTitan"
+  },
+  {
+   "id": "TIMPU2",
+   "part": 40,
+   "name": "Reading text with the AI (intake.extract)",
+   "needs": [
+    "TIMPU1",
+    "TIMPK"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-timpu2",
+   "priority": 3
+  },
+  {
+   "id": "TIMPU3",
+   "part": 40,
+   "name": "Reading pictures with the AI",
+   "needs": [
+    "TIMPU2",
+    "T13D",
+    "T13E",
+    "T13F"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-timpu3",
+   "priority": 3
+  },
+  {
+   "id": "TIMPU",
+   "part": 40,
+   "name": "Documents on the server",
+   "needs": [
+    "TIMPU2",
+    "TIMPS1",
+    "T13F",
+    "TIMPS",
+    "TIMPU3"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-timpu",
+   "priority": 3
+  },
+  {
+   "id": "TIMPDW",
+   "part": 40,
+   "name": "The import writer keeps a version; who uses a connection",
+   "needs": [
+    "T09F"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-timpdw",
+   "priority": 3
+  },
+  {
+   "id": "TIMPD1",
+   "part": 40,
+   "name": "Deciding matches and fields",
+   "needs": [],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-timpd1",
+   "priority": 3
+  },
+  {
+   "id": "TIMPD2",
+   "part": 40,
+   "name": "Importing into a workspace that has records",
+   "needs": [
+    "TIMPDW",
+    "TIMPD1",
+    "TIMPS",
+    "TIMPK"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-timpd2",
+   "priority": 3
+  },
+  {
+   "id": "TIMPD",
+   "part": 40,
+   "name": "Fetching changes, the cut-over",
+   "needs": [
+    "TIMPD2",
+    "TIMPVW",
+    "TIMPS2"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-timpd",
+   "priority": 3
+  },
+  {
+   "id": "TIMPL1",
+   "part": 40,
+   "name": "The shelf of learned profiles",
+   "needs": [
+    "TIMPK"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-timpl1",
+   "priority": 3
+  },
+  {
+   "id": "TIMPL",
+   "part": 40,
+   "name": "Offering and using learned profiles",
+   "needs": [
+    "TIMPL1",
+    "TIMPS",
+    "TIMPP"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-timpl",
+   "priority": 3
+  }
+ ]
+}
