@@ -722,7 +722,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: each rate and start day matches the Commission's table.
 9.T14S-6 (from T14SS09, track T14S) **BAS terms of use.** Read BAS-kontogruppen's terms of use for the BAS numbering used in `packs/se/chart.json`; they were not read in the build (`from memory`, source `BAS chart of accounts`). The chart's names are written for this platform; only numbers and groups are BAS's.
    - Confirm: the terms allow the numbering in the pack, or the owner records what BAS requires.
-9.T14S-7 (from T14SS09, track T14S) **Temporary food VAT cut.** Food products are re-coded from `S12` to `S6` on 2026-04-01 and back on 2028-01-01 (by part 15 and T14K; until they exist, by hand). No rate row of the pack changes. The dates are `from memory`.
+9.T14S-7 (from T14SS09, track T14S) **Temporary food VAT cut.** Food products are re-coded from `S12` to `S6` on 2026-04-01 and back on 2028-01-01 (by part 15; until it exists, by hand). No rate row of the pack changes. The dates are `from memory`.
    - Confirm: the dates match Skatteverket, and the re-coding is built or done by hand on both days.
 9.T14S-8 (from T14SS09, track T14S) **Company forms.** The Swedish pack serves limited companies (aktiebolag): the SRU codes are those of the INK2 return and any fiscal-year start month is allowed. A Swedish accountant confirms this before another company form (a sole trader, a partnership) uses the pack.
    - Confirm: the accountant confirms the pack for limited companies, or a new pack version covers the other form.

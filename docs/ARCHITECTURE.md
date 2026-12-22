@@ -110,8 +110,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   imports it yet (tracks T15K and T15I are the first).
 - `packages/country-packs` imports only `@erp/money` and `@erp/tax`; `server`, `blocks`, `runtime` and
   `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
-  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); no package
-  imports it yet (track T14K is the first).
+  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); of these,
+  `server` imports it (track T14K).
 - `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
   imports it yet (track T18L is the first).
@@ -1303,8 +1303,8 @@ need (starter chart of accounts, tax codes with dated rates, tax returns, invoic
 e-invoice formats, exports, fiscal-year, date, number and currency defaults). Packs are reviewed data that
 ship with the code and change by a commit with its tests, never from the database; the tax regimes they
 choose (`eu_vat`, `us_sales_tax`) are code in `@erp/tax`. There is no fallback pack: a country without a pack
-answers `no_pack`. The package is not used by the app yet and holds no real country (T14S adds Sweden and the
-EU layer, T14U the United States, T14K the tenant side). `packages/country-packs` (`@erp/country-packs`) is
+answers `no_pack`. The server uses the package (section "Country packs in a workspace (track T14K)" at the end);
+it holds Sweden with the EU layer (T14S) and the United States (T14U). `packages/country-packs` (`@erp/country-packs`) is
 pure and browser-safe (no clock, no random number, no I/O, no Node module), has `"sideEffects": false`, two
 entries (`exports` has `"."`, file `src/index.ts`, and `"./testing"`, file `src/testing.ts`) and the workspace
 dependencies `@erp/money` and `@erp/tax` only. What it answers is deeply frozen data. Money is whole minor
@@ -1409,7 +1409,7 @@ Files: `packs/eu/pack.json` and `tax.json` (the layer); `packs/se/pack.json`, `t
 pack in the `PACKS` line (deep-frozen); the registry then merges `eu` into `se`.
 
 - `eu` is a layer, not a country pack: `se` has `extends: ['eu']`, so `listPacks()` answers `['se']` and the layer's mentions and reports (`ec-sales-list`) come with it. Its `tax.json` is `{ regime, foreign }`: the foreign member states' dated rates, with rate classes `standard`, `reduced`, `reduced2` and `super_reduced`. It holds no codes of its own; `findTaxCode` synthesizes the one-stop-shop codes `OSS_<CC>_<ABBR>` from `foreign`.
-- Codes of `se`: sales `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O`; fourteen purchase codes such as `PEG25` (kind `eu_goods`), with the kinds `eu_goods`, `eu_services`, `non_eu_services`, `domestic_reverse_goods`, `domestic_reverse_services` and `import`. Each has one row from 2000-01-01. The temporary food VAT cut is a re-coding of products by part 15 and T14K, not a rate row.
+- Codes of `se`: sales `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O`; fourteen purchase codes such as `PEG25` (kind `eu_goods`), with the kinds `eu_goods`, `eu_services`, `non_eu_services`, `domestic_reverse_goods`, `domestic_reverse_services` and `import`. Each has one row from 2000-01-01. The temporary food VAT cut is a re-coding of products by part 15, not a rate row.
 - `se-bas`: 96 accounts for limited companies, roles, tax accounts, the OSS accounts (2619 output VAT, 3106 sales) and the class report lines. Names are ours; numbers and groups are BAS's.
 - `se-vat-return`: the 23 boxes of SKV 4700, `whole_units_toward_zero`, box 49 a formula. OSS figures are outside it; T18V leaves `OSS_*` out. `ec-sales-list` comes from the layer.
 - Mentions: the layer's `eu-reverse-charge`, `eu-intra-goods` and two more, then `se-f-skatt` and `se-reverse-charge`.
@@ -7356,3 +7356,63 @@ Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 1
 **Client data.** `BlockRuntime.useMoney?(opts?)` and the wrapper `useMoney` of `@erp/blocks` return `MoneyState` (`status`, `context`, `rates`); the wrapper answers `{ status: 'ready', context: null, rates: null }` when the runtime has none. `@erp/runtime` has two queries: `money.context` (asked the first time a block calls `useMoney`, fresh five minutes) and `money.rates.table` (only with `rates: true` and `money.currencies`, fresh one hour), both without the 30-second poll; a successful mutation whose key starts with `money` invalidates them (`invalidateMoney`, `watchMoneyChanges`). `minorDigits` of `packages/blocks/src/fields/format.ts` returns `currencyDigits` of `@erp/money`, so browser and server agree. The shell loads none of it; K6's shell grew by 1.29 kB for the digit table (see `docs/DECISIONS.md`, `T14ES11: K6`).
 
 **Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
+
+## Country packs in a workspace (track T14K)
+
+The design is `docs/design/part-14.md`, P10 to P12; the package `@erp/country-packs` is section 6f. This section says what the code does. A company here is a legal entity. Its pack is the pack of its country; there is no separate choice and no fallback. The server code is `packages/server/src/packs/`.
+
+**Table** `tenant.country_pack_entities` (migration `1420_money_country_packs`): one row per legal entity, key `(tenant_id, legal_entity_id)`, protected with `tenant_fn.protect`. It holds `pack_id`, `pack_version`, `parts` (part name to the pack version the part was last applied at), `applied_at`, `applied_by` and `version` (the row's own, raised by every apply that writes). The app roles have no `DELETE` (`docs/contracts/tenancy.md` §1.4): an applied pack is never taken back. There is no foreign key to the entity; code checks it. Its restore kind is `restore`, as for the entities.
+
+**Registry** (`packs/registry.ts`). `packRegistry()` is the registry of the shipped packs, created on first use and the same for every tenant. `usePackRegistryForTests` replaces it in a test; `@erp/server` does not export it. Rates and all other pack data are read live from this registry. The table records only which version was applied.
+
+**Reads** (`packs/index.ts`). `entityPack(db, entityId)` answers `{ ok: true, pack, applied }`, where `applied` is null when nothing, or another pack, was applied; or `{ ok: false, reason }` with `unknown_entity`, `no_country` or `no_pack`. `appliedPacks(db)` answers every row of the tenant, archived companies too.
+
+**The gate.** `requirePack(ctx, entityId, area)` is the one check before a document or entry of a company. The second argument is the entity's id. It answers `{ entity, pack, applied }`, or throws `NOT_FOUND` for an unknown id, or `VALIDATION` at `legalEntityId`, in this order:
+
+| Code | When |
+| --- | --- |
+| `entity_country_missing` | the company has no country |
+| `no_country_pack` | no pack for its country |
+| `not_in_pack` | the pack lacks a section the area needs: `invoicing` needs `tax` and `invoice`, `accounting` needs `chart`, `purchasing` needs `tax` |
+| `pack_not_applied` | no row of this pack, or a registered part of the area is not in `parts` |
+
+An older applied version passes, so an update never stops invoicing. The gate checks no feature key. It does not refuse an archived company; that is the caller's rule. It hands out the entity as stored, so the `name` of a default company nobody named is empty. Call it before `commitChange`, not inside it: it reads on a connection of its own. Inside a transaction use `appliedPackIn(tx, entityId)` of `packs/applied.ts`.
+
+**Appliers.** A part of a pack is installed by an applier: `definePackApplier({ part, areas?, apply })`. `packAppliers()` lists them in the order they run. `packs/appliers.ts` is the one file that imports every applier module, and `packs/index.ts` imports it, so every process knows the same list. The list is empty today: part 15 adds `tax` (T15K), part 18 `chart` (T18L). `areas` names the areas that need the part.
+
+The contract of `apply(tx, ctx, entity, pack)`:
+
+- It writes only through `tx`, so a throw leaves nothing behind. This is a rule and not a run-time barrier. `packages/server/test/packs/hardening.test.ts` reads every file that registers an applier and refuses names such as `getTenantDb`, `commitChange`, `publishedSchema` and a statement that ends the transaction. It does not read the modules such a file calls.
+- `ctx` has the actor, the tenant's id and name, the limits and `appliedVersion` (the pack version this part was last applied at to this company, or null). It has no database handle. `actor`, `limits` and `entity` are copies.
+- It changes nothing when `ctx.appliedVersion` equals `pack.version`. It is called all the same.
+- It answers nothing, or the events of what it wrote. A record written here reaches the change feed only through its event.
+- It answers `'skipped'`, having written nothing, when it cannot install now. Its part stays as it was and the company stays `outdated`.
+- It takes the tenant's record types from `publishedSchemaIn(tx)` (`packs/schema.ts`), never from `publishedSchema`, which takes a second connection while the apply holds the entity lock.
+
+**Apply** (`applyPack`, `packs/apply.ts`) is one `commitChange`:
+
+1. Take the tenant's entity lock and lock the entity row.
+2. Refuse `entity_country_missing` or `no_country_pack`.
+3. Refuse `CONFLICT` (reason `version`) when `expectedVersion` is given and is not the row's `version` (0 without a row).
+4. A company that is up to date is answered as stored; nothing is written.
+5. At the first apply of a pack, refuse a `fiscalYearStartMonth` the pack does not allow (`not_in_pack`).
+6. Run every applier in order, then write the row. `packVersion` is the shipped one; each part that was not skipped gets it in `parts`.
+
+The audit row and the event are `money.pack.applied`. The audit row holds the pack, the old and new version and the parts. The event holds the entity's id, the pack and the version; the appliers' events follow it.
+
+**Status.** `ready`, `not_applied`, `outdated`, `no_pack` or `no_country`. A company is `outdated` when its `packVersion` is older than the pack's `version`, or when a registered part is missing from `parts` or has another version. Versions compare by day, then by the suffix as a number. A stored version newer than the shipped one (an older build during a rollout) is `ready`, and apply writes nothing: applying never removes anything and never goes back to an older version.
+
+**Procedures** (`money.packs.*`, feature `money.packs`, in no plan and off everywhere; a feature off answers `NOT_FOUND`).
+
+| Procedure | Grant | Effect |
+| --- | --- | --- |
+| `money.packs.list` | none | read: the shipped packs |
+| `money.packs.status` | none | read: one company (without an id the default one): `country`, `packId`, `status`, `applied`, `latestVersion` and `rowVersion`, the `expectedVersion` of an apply |
+| `money.packs.defaults` | none | read: what a company of a country starts from (currency, time zone, fiscal-year start, allowed months, locale) |
+| `money.packs.apply` | `customize` | change: apply the pack of the company's country |
+
+**Entity rules.** Once a company has a row, `money.entities.update` refuses another `country` (`locked`) and a `fiscalYearStartMonth` the pack of its country does not allow (`not_in_pack`). The rules hold whether `money.packs` is on or not.
+
+**Additions to design P10** (lines `T14KS02` to `T14KS05` of `docs/DECISIONS.md`): applier events, `areas`, `'skipped'`, `appliedVersion`, the version order, `rowVersion`, `appliedPacks`, `packs/appliers.ts`, `publishedSchemaIn` and the copies for appliers.
+
+**Screens are deferred.** No screen was built; row T14K of `autobuild/UI_DEFERRED.md` lists it.
