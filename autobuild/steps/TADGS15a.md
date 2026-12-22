@@ -95,6 +95,7 @@ table of KPI KAD14.
 
 ## From earlier reviews
 
+- `WIRE_NOTES` on `sendResults`: `key` and click ids are sent exactly as given, so a caller never puts an e-mail address or phone number in them; one broken result (empty key, negative amount) makes `build` throw for the whole request (see `autobuild/reports/TADGS13.md` and its review).
 - Low, from TADGS12a: `WIRE_NOTES` says that a page of 10,000 very long search terms may pass 8 MiB and then fails visibly (ask for fewer days). `idOfCampaign` stands in `src/figures.ts` and again privately in `src/objects/rows.ts`: keep one.
 - `WIRE_NOTES` takes in the lines that the step reports ask for (search `autobuild/reports/TADGS*.md` for `WIRE_NOTES`).
 - Google says a Data Manager 409 `ABORTED` may be tried again, but correction C9 makes it `conflict`: `WIRE_NOTES` says so.
