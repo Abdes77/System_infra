@@ -1,14 +1,69 @@
 // Isolation inputs of part 14 (docs/design/part-14.md section 5), used by
-// isolation/part-14.test.ts. Case 1: the batches platform_api.fx_rates_put must refuse whole
+// isolation/part-14.test.ts and, through `procedures`, by the generated suite of the tenant API
+// (isolation/procedures.test.ts): the procedures of `money.*`, with tenant B's legal entity id in
+// place of A's. Case 1: the batches platform_api.fx_rates_put must refuse whole
 // (INVALID_BATCH), as data over the days of the run. Each holds one valid item besides the bad
 // one, so a refusal also proves nothing of the batch was stored. Later steps of part 14 add their
-// procedures here; until then this file exports neither `procedures` nor `functions`.
+// procedures to `procedures`. Each tenant of the world has a manual USD to SEK rate on a day of its
+// own (`manualRateDay`): `money.rates.remove` swaps B's day in, so its key is B's row.
 //
 // erp_test is shared and lasts across runs, and platform.fx_rates has no tenant column: case 1
 // owns the codes QB? and the weekdays 75 to 100 days back (UTC). Case 2 runs the cron job
 // `money-rates-fetch` with the fixture adapter: it writes only the fixture's own rates on the
 // fixture's days (five weekdays before today), which the cron route of other tests also stores,
 // and deletes nothing.
+import { newId } from '@erp/db/id';
+import type { ProcedureInputs } from './types.ts';
+
+/** A code no entity of the tenant has yet (`[A-Z0-9]{1,8}`): each valid create makes a new one. */
+const freshCode = (): string => `K${newId().replaceAll('-', '').slice(-7).toUpperCase()}`;
+
+export const procedures: ProcedureInputs = {
+  'money.context': { input: () => undefined, swap: {} },
+  'money.entities.list': { input: () => undefined, swap: {} },
+  'money.entities.create': {
+    input: () => ({ code: freshCode(), name: 'k1 entity', baseCurrency: 'EUR' }),
+    swap: {},
+  },
+  'money.entities.update': {
+    input: (t) => ({
+      id: t.entityId,
+      expectedVersion: t.entityVersion,
+      patch: { legalName: 'k1 legal name' },
+    }),
+    swap: { entityId: 'entityId' },
+  },
+  'money.entities.setArchived': {
+    input: (t) => ({ id: t.entityId, archived: false }),
+    swap: { entityId: 'entityId' },
+  },
+  'money.entities.setDefault': {
+    input: (t) => ({ id: t.entityId }),
+    swap: { entityId: 'entityId' },
+  },
+  'money.currencies.list': { input: () => undefined, swap: {} },
+  'money.currencies.set': { input: () => ({ codes: ['EUR', 'SEK'] }), swap: {} },
+  'money.rates.list': { input: () => undefined, swap: {} },
+  'money.rates.table': { input: () => undefined, swap: {} },
+  'money.rates.set': {
+    input: (t) => ({ base: 'USD', quote: 'SEK', day: t.manualRateDay, rate: '10.5', note: 'k1' }),
+    swap: {},
+  },
+  'money.rates.remove': {
+    input: (t) => ({ base: 'USD', quote: 'SEK', day: t.manualRateDay }),
+    swap: { manualRateDay: 'manualRateDay' },
+    // The valid call removes A's rate: it is set again first, so the call holds on every run.
+    prepare: async (call, t) => {
+      const res = await call('money.rates.set', {
+        base: 'USD',
+        quote: 'SEK',
+        day: t.manualRateDay,
+        rate: '10.5',
+      });
+      if (res.status !== 200) throw new Error(`money.rates.set answered ${res.status}`);
+    },
+  },
+};
 
 /** The band of case 1, in days back from today. */
 export const FX_BAND = { from: 100, to: 75 } as const;
