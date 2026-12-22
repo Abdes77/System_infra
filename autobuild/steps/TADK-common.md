@@ -1,0 +1,181 @@
+# Track TADK: what holds for every step
+
+Read this once, right after your brief. It says how a step of this track is proven, reported and
+reviewed. Line numbers of `autobuild/SPEC.md` and `docs/design/part-41.md` are exact.
+
+## What the track is
+
+`packages/ads` (`@erp/ads`) is pure arithmetic and data: the plan format, the difference between a
+plan and what runs, the spending guard, the watchdog, and a simulated platform that proves them.
+**It decides whether real money can be spent past a limit.** When a rule is unclear, take the
+reading with the higher worst case (the stricter one), write it down, and go on. Where
+`autobuild/SPEC.md` and the design differ, the spec wins (design section 11, point 20); the places are
+marked **[stricter]**. Every exported shape of design 14.4 and 14.5 stays word for word.
+
+## Never
+
+- No screen, migration, procedure, job, feature key, server code or connection. No call to an
+  advertising platform. A vendor's documentation may be read (WebFetch, WebSearch); what is taken
+  from it names the page and the day.
+- No other package, no app, no shared file your brief does not name. A need for more goes into
+  the report, not into the code.
+- No raised limit, no removed or loosened test, no skip, retry, `only` or timeout option.
+- `src` has no Node built-in, no clock (`Date.now()`, `new Date()` without an argument), no
+  `Math.random`, no `toLocale...`, no `export *`, no JSON import, and only TypeScript that Node can
+  strip (no `enum`, `namespace`, parameter properties): the gate loads `src/index.ts` with plain
+  `node`. Relative imports carry `.ts`. The words `deal`, `contact`, `company`, `companies` alone may
+  not stand in `src` as identifier or string (`pnpm check:no-crm-code`).
+- Do not edit `autobuild/steps/**`, `autobuild/SPEC.md` or `autobuild/specs/**`.
+
+## Working on this machine
+
+- `pg_ctlcluster 16 main start` first (the checks need the database).
+- Tests of the package: `pnpm test packages/ads/` (with the slash). They run in happy-dom; a file
+  that needs Node has `// @vitest-environment node` as its first line. Test files are type-checked.
+- The three phases: `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- **Time.** Measured alone, no test may take over 1.5 s (inside the full verify it runs beside
+  everything else, under a 5 s limit), and the package's tests together stay within the seconds your
+  gate names (`node autobuild/steps/tadk-checks.mjs time <seconds>`; 30 at the end of the track). Split a
+  long property into several tests with their own seeds, and into files when it is over 3 s: a file
+  runs on one processor. Never fewer cases than the brief asks for.
+- **A command over 9 minutes** (the full verify, the heavy proofs): start it once in the background so
+  that it writes its exit code at the end, then wait in single calls with a timeout of 600,000 ms:
+
+      mkdir -p .tmp/tadk; rm -f .tmp/tadk/run.exit
+      (<command> > .tmp/tadk/run.log 2>&1; echo $? > .tmp/tadk/run.exit) &
+      for i in $(seq 110); do [ -f .tmp/tadk/run.exit ] && break; sleep 5; done; cat .tmp/tadk/run.exit; tail -n 20 .tmp/tadk/run.log
+
+  Repeat the last line until the code is there. Do not look at the log in between: every look reads
+  your whole context again. Never run two of them, or one beside any test run, at the same time.
+  Leave nothing running when you report.
+
+## The full verify
+
+Run `pnpm verify` once to its end when your work is finished. It takes 1,000 to 1,400 s here; that is
+no failure, and the gate does not repeat it (`autobuild/CHAIN_C.md`, difference 8). Right after it:
+`cp .tmp/verify/vitest.json .tmp/tadk/verify.json`. **Write `Verify: exit 0` only when it ended with exit
+0.** Change nothing afterwards but the report and docs/DECISIONS.md.
+
+On a second attempt: if you change any file other than those two, delete the old `Verify:` lines first
+and run it again. If only the report or docs/DECISIONS.md was wrong, the earlier run stands; say so.
+
+**A red test.** Is it yours (it is in `packages/ads`, or your change can reach it)? Repair the code.
+If your step cannot reach it, in this order:
+
+1. Compare with the known failures outside this track (`autobuild/FINDINGS.md` has the detail; each
+   passes alone or on a fresh database):
+
+   | Test file | What happens | Source |
+   | --- | --- | --- |
+   | `tools/db/prune-test-tenants.test.ts` | 120 s time-out on an `erp_test` grown by many runs | T15J, chain C, 21 Dec |
+   | `packages/server/test/isolation/print.test.ts` (case 8) | 5 s time-out | chain C repair 4 |
+   | `packages/server/test/isolation/inbox.test.ts` (attack 6) | a random id ends in the forbidden digits | T15J |
+   | `packages/server/test/signup/signup-code.test.ts` | the code's row was gone, once | chain C repair 4 |
+   | `packages/server/test/request-path/route-limiter.test.ts` | a run that crosses a clock minute | T10B |
+   | `packages/server/test/inbox/ingest.test.ts` ("email threading") | once under load | TINB3 |
+   | `tools/seed/platform.test.ts`, `staff-roles.test.ts` | stale `staff.roles` rows of an old `erp_test` | T15VS08 |
+
+   The import tests of pull request 103 are repaired on this branch; red there is a real failure.
+2. Run the failing file alone: `pnpm test <file>`.
+3. Build the local test databases again (local throwaway data only; first make sure no test run is
+   alive: `pgrep -fa vitest`), then run the full `pnpm verify` again:
+
+       for db in erp_test erp_test_platform erp_test_tenant erp_test_tenant_b; do
+         runuser -u postgres -- psql -X -q -d postgres -c "drop database if exists $db with (force)"; done
+       pnpm db:setup && pnpm db:migrate --target test && pnpm db:migrate --target split
+
+4. Still red in the same file: show that it fails without this track's change, with
+   `node autobuild/steps/tadk-checks.mjs base <test file>` (it runs the file in a worktree of the commit
+   this track is built on and records the result), or, when it fails only in a whole run,
+   `node autobuild/steps/tadk-checks.mjs base --verify` (25 minutes). If it fails there too, write in
+   place of the exit line, with every failing file named and separated by commas,
+   `Verify: outside failure: <test files>`, and a line `Outside proof: <the two commands and results>`.
+   The gate compares it with both records. Tests of `packages/ads`, `tools/checks` and `ads-kernel` can
+   never be named. TADKS19 does not accept this line.
+5. `STATUS: BLOCKED` only for a failure your step causes and cannot repair. A red run is never
+   reported as `Verify: exit 0`.
+
+## A fixed case that is wrong
+
+The cases in `packages/ads/test/fixtures/**/*.json` were worked out before the code. The code is made to
+fit them. Only when you can show by hand, from the text of the spec, that a case is wrong: correct that
+one case and its `why`, and name it (below). No case is ever removed.
+
+## Mending an earlier step
+
+If you find a mistake made by an earlier step in `packages/ads/src`, mend it as small as possible and add
+a test that failed before. The same holds for the reference (`packages/ads/test/reference`), when the
+spec's text shows by hand that it is wrong or a rule had to become stricter; make the fixed cases and
+`src` agree with it. The runners in `test/run/` may be repaired, never made to skip or loosen a case: the
+gate runs every case itself.
+**Not when the file is under "Do not change" in your brief**: then leave it and write
+`Found in an earlier step: <file>: <what>`. When you start, look for such lines
+(`grep -h "Found in an earlier step" autobuild/reports/*.md docs/DECISIONS.md`) and mend what is still
+open if your step may.
+
+A money rule may only become **stricter**. If a rule must change so that the numbers of
+`tadk-checks.mjs` (`spot`, `capabilities`) no longer hold, do not touch that script: write
+`Plan changes needed: <which number, the new one, the arithmetic>`, and `STATUS: BLOCKED` if your own
+gate cannot pass before the track session has changed it.
+
+## Lines that must survive a second attempt
+
+The report is deleted when a step is tried again; docs/DECISIONS.md is not. So write each of these
+**at once, when you make the change**, as a line of docs/DECISIONS.md (`- <step id>: Mended: ...`) and at the
+end also in your report. The gate looks for them in both.
+
+- `Mended: <file>: <what was wrong>`
+- `Fixture corrected: <kind>/<case name>: <the arithmetic and the Q41 rule>`
+- `Reference corrected: <Q41 rule>: <arithmetic>`
+- `Found in an earlier step: <file>: <what>`
+
+On a second attempt first read `git diff HEAD --stat -- packages/ads` and docs/DECISIONS.md: the changes of
+the attempt before are still in the tree and are yours now.
+
+## docs/DECISIONS.md
+
+New lines only at the end of the file, under `## Final build, track TADK` (TADKS01 makes the heading),
+each starting `- <step id>: `. One line per choice the spec leaves open. Never change another line.
+
+## The report
+
+`autobuild/reports/<step id>.md`. Line 1 is `STATUS: DONE`. Copy this form; the gate looks for the words
+before each colon at the start of a line and for something behind them:
+
+```
+STATUS: DONE
+
+Done when:
+- <item>: <command>: <result>
+
+Verify: exit 0
+Verify time: 1211 s
+Rule 14: <what existing code or package was looked for and used>
+Settled details: <what you decided beyond the texts, or none>
+<each further line your brief names, for example Provides: ...>
+Mended: <...> (and the other lines above, if there are any)
+Deviations: none
+Skipped: none
+```
+
+## For the reviewer
+
+You did not see the work being made; judge it from the spec and the design, not from the report.
+Besides your rules:
+
+- Work out at least five results by hand from the spec's text and compare them with the code; name
+  them in the review report.
+- Read every `Mended:`, `Fixture corrected:` and `Reference corrected:` line of the build (report and
+  docs/DECISIONS.md) and check it by hand. A wrong correction is put back.
+- Large fixtures: read the diff without them (`git diff <base> <built> -- '*.ts' '*.mjs' '*.md'`) and print
+  single cases with `node autobuild/steps/tadk-checks.mjs show <kind> <name>`; it hides the answer until
+  you add `--expected`.
+- **No full verify.** This replaces the sentence of your prompt about keeping `pnpm verify` passing: when
+  you changed files only in `packages/ads`, run `pnpm test packages/ads/` and the three phases and write
+  the line `Checks: exit 0`. Only in TADKS01, TADKS17B and TADKS18, or when you changed a file elsewhere
+  (documents apart), run the full verify as above and write `Verify: exit 0`. If you changed nothing,
+  write `No changes needed.` at the start of a line.
+- **Where the brief says "Fable owed"**: this review would have run on Fable; it runs on Opus at high
+  (`autobuild/CHAIN.md`, "Fable reviews wait for the owner"). Add one line at the end of
+  `autobuild/FABLE_OWED.md` (the one file under `autobuild/` beside your report that you may change):
+  `- TADK <step id>: <what the brief says Fable was to do> (was fable high, ran on opus high) — commits: <hash of the build commit>, and the review commit (git log --grep '^<step id>')`

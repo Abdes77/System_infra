@@ -1,0 +1,57 @@
+# TADKS16B · The watchdog alone
+
+## Outcome
+
+The last net is shown to hold by itself: against a platform that keeps only its day rule and ignores
+week and month, with the guard's month rules worthless, the watchdog pauses in time in 2,000 histories.
+
+## Read
+
+- autobuild/steps/TADK-common.md
+- autobuild/SPEC.md lines 417 to 450 (Q41.123, the last property above all) and 636 to 638
+- docs/design/part-41.md lines 265 to 286
+- packages/ads/src/watch.ts, src/simulate/world.ts, src/capabilities.ts; the line `Provides: ` of
+  autobuild/reports/TADKS15.md
+
+## Owns
+
+- packages/ads/test/kad1/watchdog.ts, test/kad1/watchdog-1.test.ts to watchdog-4.test.ts;
+  docs/DECISIONS.md (new lines at the end)
+- packages/ads/src/** and src/simulate/** only to mend (TADK-common.md, "Mending an earlier step")
+
+## Do not change
+
+- packages/ads/package.json, tsconfig.json, test/imports.test.ts, test/kad1/history.ts, pipeline.ts,
+  worker.ts, any other package or tool
+- packages/ads/test/fixtures/**/*.json except as TADK-common.md allows
+
+## Interfaces
+
+- `watchdog.ts`: its own small generator (`fast-check`) over all six platforms, one to three accounts,
+  limits, a total and funds that are near, zones with midnights and month ends inside the story. The
+  platform is `createWorld` with `dayRuleOnly` and greed `max` in at least half of the histories. Figures
+  come on time (`figureDelayMinutes`); the watchdog is asked exactly when its last `nextCheckMinutes` is
+  over; a pause works after the platform's `effectMinutes`; nothing else acts.
+- What must hold, against the simulator's truth and in every one of the 2,000 histories: no account month
+  over its limit, no total over the budget, never more managed spending than the funds. Histories start
+  inside their limits.
+- Stories may be short (a few days): what matters is the time between two looks and until a pause works.
+- A violation is a mistake in `src/watch.ts` or in the simulator. Decide from the spec; the watchdog may
+  only become stricter. Keep the history as a named case.
+
+## Done when
+
+- 2,000 histories (four files of 500, about 1 s per test) with 0 over a limit; at least 30 % of them hold a
+  pause, each platform and each `cause` but `blind` occurs in at least 5 % (the report line `Watched: `
+  gives the counts)
+- the test can see: with a watchdog that looks half as often as it says, or that takes 0 for
+  `effectMinutes`, at least one history passes a limit
+- `node autobuild/steps/tadk-checks.mjs run spend item guard watch`, `... kept spend item guard watch` and
+  `... time 25` pass; typecheck, lint and check pass; the report lines of TADK-common.md
+
+## Out of scope
+
+- The seven properties of Q41.129 and the planted faults (TADKS17).
+
+**Fable owed**: independent review of the watchdog's proof (money): can the stories reach the worst moment
+between two looks at every platform, and does the test see a watchdog that is too slow?

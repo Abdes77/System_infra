@@ -1,0 +1,63 @@
+# TADKS14 · Budgets and funded days
+
+## Outcome
+
+The planner and the runner can ask for the largest daily budget that fits (`largestDaily` for a new
+campaign, `largestBudget` for a running one) and for the last day the money pays for (`fundedUntil`),
+and the guard agrees to the unit.
+
+## Read
+
+- autobuild/steps/TADK-common.md
+- autobuild/SPEC.md lines 451 to 475 (Q41.124, Q41.125) and 392 to 404 (case E4)
+- docs/design/part-41.md lines 256 to 264 and 2002 to 2006
+- packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/item.ts; the lines `Provides:` of
+  autobuild/reports/TADKS11.md and TADKS12.md
+
+## Owns
+
+- packages/ads/src/budget.ts, src/index.ts, test/budget.test.ts, test/hard-limit.test.ts, test/exports.test.ts;
+  docs/DECISIONS.md (new lines at the end)
+
+## Do not change
+
+- packages/ads/package.json, tsconfig.json, test/imports.test.ts, any other package
+- packages/ads/test/fixtures/**/*.json except as TADK-common.md allows
+
+## Interfaces
+
+- `largestDaily`, `fundedUntil`: signatures of design 14.5. `largestBudget(input, accountId, objectId)`:
+  signature of Q41.124.
+- All three ask the functions of TADKS10 to TADKS12. No second formula. If halving needs the cost to
+  grow with the budget and somewhere it does not (a changed budget starts a new allowance), prove the
+  answer is still the largest that fits, or search so that it is; a budget too high is the mistake
+  that costs money, so in doubt the lower one.
+
+## Done when
+
+- `node autobuild/steps/tadk-checks.mjs spot budget`,
+  `... signatures largestDaily fundedUntil` and `... exports TADKS14` pass
+- property over at least 1,000 generated limits, days and platforms: the guard allows a start with
+  `largestDaily` and refuses it with one minor unit more (limits large enough for the smallest budget)
+- `largestBudget` equals the result of trying every value for limits up to 300 minor units, on at least
+  200 generated states with changes in flight, with E4's shape and with a budget equal to `since`'s `p`
+  (the jump TADKS10 shows). For a change to it the verdict holds none of the four caps and not `funds`,
+  and for every higher value up to the limit it holds one of them. `allowed` is expected only where
+  nothing else applies: such small budgets are `below_minimum` in `USD`, so those cases use an account
+  and a total in another currency. Keep the states small (one or two accounts) and split them over
+  several tests: that is some 60,000 guard answers
+- `test/hard-limit.test.ts` of TADKS13 also covers `largestDaily`, `largestBudget` and `fundedUntil`, and
+  `node autobuild/steps/tadk-checks.mjs hardlimit` passes
+- the report has the line `Plan changes needed: ` (this step closes the money half: which later brief no
+  longer fits the code, or `none`)
+- `fundedUntil`: the need on its day is covered and on the next is not; each null of Q41.125 has a case;
+  no answer is later than 35 days; several accounts in different zones
+- `... kept spend item guard watch` pass
+- `pnpm test packages/ads/`, typecheck, lint and check pass; the report lines of TADK-common.md
+
+## Out of scope
+
+- Deciding when to change a budget (tracks TADS, TADP).
+
+**Fable owed**: independent review of the three functions (money), above all the search in
+`largestBudget`.
