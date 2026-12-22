@@ -64,8 +64,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 42.1,
-    "at": "2026-12-22T12:35:40.570Z",
+    "seconds": 40.6,
+    "at": "2026-12-22T12:42:15.851Z",
     "tail": "selftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest ok: 201 fixtures of 36 checks"
   },
   {
@@ -443,8 +443,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2.1,
-    "at": "2026-12-22T12:35:42.672Z",
+    "seconds": 0.9,
+    "at": "2026-12-22T12:42:16.773Z",
     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
   },
   {
@@ -453,7 +453,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-22T12:35:42.717Z",
+    "at": "2026-12-22T12:42:16.814Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {

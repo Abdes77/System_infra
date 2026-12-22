@@ -4383,6 +4383,7 @@ person", which does not tell deleted from unreadable.
 - A `several_records` answer can hold one id. `recordIds` is made at each read where several fields name records: read it once per row and cut it.
 - `multiChoice` values are stored in the order of the field's options: after the options are reordered here, bring both sides and the base to one order, or drop the base.
 - For TIMPD: apply a decision before the bases of a link can be lost, or let line 8 of D5 keep on `here`.
+- For TIMPD and the chain session (D5, line 5): the base stays the old value while an `ask` waits, so a person who types that old value here instead of answering has it replaced by the source's on the next run, without a decision. KIMP51's model does not count this as a loss, because the value typed equals the last one agreed on.
 
 Deploy: nothing (no variable, start-up check or migration).
 
