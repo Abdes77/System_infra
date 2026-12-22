@@ -5,7 +5,7 @@
 //
 // A test file that uses `startPlatforms` or `stubAds` undoes them itself: `setEgressForTests(null)`,
 // `setPaceScopeForTests(null)`, `vi.unstubAllEnvs()`.
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -33,6 +33,7 @@ import {
   type ConnectorOAuth,
   createConnection,
   getConnector,
+  sealSecrets,
   storeTokens,
 } from '../../../src/connectors/index.ts';
 import { seedTenant } from '../../../src/testing.ts';
@@ -362,4 +363,83 @@ export const alarmsOf = (tenantId: string): Promise<Record<string, number>> =>
       [tenantId],
     );
     return Object.fromEntries(rows.map((row) => [row.platform, row.count]));
+  });
+
+// ---------------------------------------------------------------------------------------------
+// Our manager. A file that writes a manager row holds the lock of `withManagerRows` (`@erp/db`).
+// ---------------------------------------------------------------------------------------------
+
+/** Our manager's own id at each platform, as the manager samples have it. */
+export const MANAGERS = Object.fromEntries(
+  PLATFORMS.map((p) => [p, SAMPLES[p].find((s) => s.kind === 'manager')?.account ?? '']),
+) as Record<BuiltAdsPlatform, string>;
+
+/** The platforms whose manager credential is a refresh token; Meta and TikTok give one token. */
+export const REFRESHABLE: readonly BuiltAdsPlatform[] = ['google', 'microsoft', 'linkedin'];
+
+/** A marked value in the signs a header can hold: the manager credential of Meta and TikTok. */
+export const markPlain = (kind: string): string => mark(kind).replace('é', 'e');
+
+const managerKey = Buffer.from(
+  JSON.stringify(
+    generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }),
+  ),
+).toString('base64url');
+
+/** Sets the key without which this side opens no manager credential. */
+export const stubManagerKey = (): void => void vi.stubEnv('ADS_MANAGER_PRIVATE_KEY', managerKey);
+
+export interface ManagerRow {
+  externalId?: string;
+  state?: 'ready' | 'failed';
+  /** For the refreshable three: when the access token ends; default in an hour. */
+  endsInMs?: number;
+  verified?: boolean;
+}
+
+/** Our manager's row as the client side leaves it, replacing the one there; answers its secrets. */
+export async function putManager(
+  platform: BuiltAdsPlatform,
+  { externalId, state = 'ready', endsInMs = 60 * 60_000, verified = false }: ManagerRow = {},
+): Promise<{ access: string; refresh: string }> {
+  const access = markPlain('manager');
+  const refresh = mark('managerrefresh');
+  const renews = REFRESHABLE.includes(platform);
+  const values: Record<string, string> = renews
+    ? { credential: refresh, accessToken: access }
+    : { credential: access };
+  const box = sealSecrets('platform', `ads_manager:${platform}`, values);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.ads_managers
+         (platform, external_id, billing_id, box, expires_at, state, last_error, verified_at)
+       values ($1, $2, 'billing-1', $3::jsonb, $4::timestamptz, $5, $6, $7::timestamptz)
+       on conflict (platform) do update
+         set external_id = excluded.external_id, box = excluded.box,
+             expires_at = excluded.expires_at, state = excluded.state,
+             last_error = excluded.last_error, verified_at = excluded.verified_at,
+             inbox = null, lease_id = null, lease_until = null, check_requested_at = null`,
+      [
+        platform,
+        externalId ?? MANAGERS[platform],
+        JSON.stringify(box),
+        renews ? new Date(Date.now() + endsInMs).toISOString() : null,
+        state,
+        state === 'failed' ? 'sign_in_again' : null,
+        verified ? new Date().toISOString() : null,
+      ],
+    ),
+  );
+  return { access, refresh: renews ? refresh : access };
+}
+
+/** The row of an account under our manager. Microsoft's parent is the account's own customer. */
+export const managedRow = (
+  platform: BuiltAdsPlatform,
+  change: Partial<AccountRef> = {},
+): AccountRef =>
+  rowOf(platform, null, {
+    origin: 'managed',
+    parentExternalId: ['microsoft', 'linkedin'].includes(platform) ? null : MANAGERS[platform],
+    ...change,
   });

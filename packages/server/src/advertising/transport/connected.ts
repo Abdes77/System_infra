@@ -1,11 +1,12 @@
-// What every request through a tenant's own connection has in common (autobuild/SPEC.md Q41.416
-// lines 2, 3 and 5 to 9, Q41.419, Q41.423): the features, the platform's stop, the credential of
-// the connection, pacing, the gate, one repeat after a `401`, and the cleaned answer. Which account
-// a request may name is decided before `sendConnected` is called, in `index.ts`.
+// What every request to a platform has in common (autobuild/SPEC.md Q41.416 lines 2, 3 and 5 to 9,
+// Q41.419, Q41.423): the features, the platform's stop, the alarm, pacing, the gate, one repeat after
+// a `401`, and the cleaned answer; and the credential of a tenant's own connection. Our manager's
+// credential is in `managed.ts`: both are a `TokenSource`. Which account a request may name is
+// decided before anything here is sent, in `index.ts`, `discovery.ts` and `managed.ts`.
 //
-// A credential value lives in `Token` and in the set of `sendConnected` and nowhere else: no
-// answer, error or log line of this file holds one, nor the address of the request.
-import type { Actor, TenantDb } from '@erp/db';
+// A credential value lives in `Token` and in `Exchange` and nowhere else: no answer that leaves the
+// transport, no error and no log line of this file holds one, nor the address of the request.
+import { type Actor, platformApi, type TenantDb } from '@erp/db';
 import { EgressError, type EgressPolicy, type EgressResponse } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
 import {
@@ -25,7 +26,7 @@ import { changedObject, noteAnswer, takeSlot } from './pacing.ts';
 import { ADS_PLATFORMS, type BuiltAdsPlatform } from './platforms.ts';
 import { checkBodyForSecrets } from './request.ts';
 import { cleanAnswer, wireSecrets } from './secrets.ts';
-import type { AdsPlatform, WireRequest } from './wire-types.ts';
+import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
 /** How long one request may take in all; the gate allows no more. */
 const TIMEOUT_MS = 15_000;
@@ -88,23 +89,51 @@ export async function closedFor(
   return null;
 }
 
+/**
+ * The alarm of Q41.409 and one line with our own ids; a call of our manager has no account of ours
+ * to name. A failing note changes no answer.
+ */
+export async function noteWrongAccount(
+  tenantId: string,
+  accountId: string | null,
+  platform: AdsPlatform,
+): Promise<void> {
+  console.error('ads.wrong_account', {
+    tenantId,
+    ...(accountId === null ? {} : { accountId }),
+    platform,
+  });
+  try {
+    await platformApi().ads_alarm_note(platform, tenantId, 'wrong_account');
+  } catch {
+    // The line above stands in the log; the request was not sent either way.
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
-// Line 5: the credential of a connection
+// One request and where its credential comes from
 // ---------------------------------------------------------------------------------------------
 
-interface Token {
+export interface Token {
   value: string;
   /** What it was made with: the refresh token and the app's secret. Never for the gate. */
   madeFrom: readonly string[];
-  /** When the connection's row was last changed before it was read. */
-  since: Date;
 }
 
-export interface ConnectedCall {
-  db: TenantDb;
-  actor: Actor;
+/** Where the credential of a request comes from: a tenant's connection, our manager, or a Page. */
+export interface TokenSource {
+  /** The token for the first try. */
+  first(): Promise<Token | NotSent>;
+  /** The token for the one repeat after a `401`; null when the `401` is the answer. */
+  after(refused: string): Promise<Token | NotSent | null>;
+  /** Told of the last answer to a request that carried the token. Never throws. */
+  answered?(response: WireResponse): Promise<void>;
+}
+
+export interface Call {
+  /** Whose share of the pacing it takes. */
+  tenantId: string;
   platform: BuiltAdsPlatform;
-  connectionId: string;
   /** The key of the account in pacing: its platform id, or one of its own without an account. */
   paceKey: string;
   /** Checked by `checkRequest` and by the account check. */
@@ -112,6 +141,28 @@ export interface ConnectedCall {
   request: WireRequest;
   cost?: number | undefined;
   priority?: 'normal' | 'safety' | undefined;
+}
+
+/** The secret of our app at the platform; empty when it is not configured. */
+export function appSecretOf(platform: BuiltAdsPlatform): string {
+  const def = getConnector(ADS_PLATFORMS[platform].connector);
+  return (def === undefined ? null : oauthClient(def))?.secret ?? '';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Line 5: the credential of a connection
+// ---------------------------------------------------------------------------------------------
+
+interface HeldToken extends Token {
+  /** When the connection's row was last changed before it was read. */
+  since: Date;
+}
+
+export interface Connection {
+  db: TenantDb;
+  actor: Actor;
+  platform: BuiltAdsPlatform;
+  connectionId: string;
 }
 
 /** Answers of `refreshConnection` and of the gate that stand for a wait, or for a missing part. */
@@ -135,7 +186,7 @@ function bug(code: string): never {
 }
 
 /** The connection's token as it is now. A connection of another connector is `wrong_account`. */
-async function readToken(call: ConnectedCall): Promise<Token | NotSent> {
+async function readToken(call: Connection): Promise<HeldToken | NotSent> {
   const row = await readConnection(call.db, call.connectionId);
   if (row === null) return notSent('sign_in_again');
   if (row.connector !== ADS_PLATFORMS[call.platform].connector) return notSent('wrong_account');
@@ -150,14 +201,16 @@ async function readToken(call: ConnectedCall): Promise<Token | NotSent> {
   }
   const { oauthAccessToken: value = '', oauthRefreshToken = '' } = box;
   if (value === '') return notSent('sign_in_again');
-  const def = getConnector(row.connector);
-  const app = def === undefined ? null : oauthClient(def);
-  const madeFrom = [oauthRefreshToken, app?.secret ?? ''].filter((v) => v !== '');
+  const madeFrom = [oauthRefreshToken, appSecretOf(call.platform)].filter((v) => v !== '');
   return { value, madeFrom, since: row.updatedAt };
 }
 
 /** Refreshes `held` when it ends within `within` seconds; the token to use, or why there is none. */
-async function refresh(call: ConnectedCall, held: Token, within: number): Promise<Token | NotSent> {
+async function refresh(
+  call: Connection,
+  held: HeldToken,
+  within: number,
+): Promise<HeldToken | NotSent> {
   const state = await runtime.get(call.db.tenantId);
   const result = await refreshConnection(call.db, call.actor, call.connectionId, {
     within,
@@ -177,7 +230,7 @@ async function refresh(call: ConnectedCall, held: Token, within: number): Promis
 }
 
 /** The token for the first try: whose connection it is comes before any call to refresh it. */
-async function firstToken(call: ConnectedCall): Promise<Token | NotSent> {
+async function firstToken(call: Connection): Promise<Token | NotSent> {
   const held = await readToken(call);
   return 'kind' in held ? held : refresh(call, held, REFRESH_WITHIN_SECONDS);
 }
@@ -191,7 +244,7 @@ async function firstToken(call: ConnectedCall): Promise<Token | NotSent> {
  * meanwhile not. The end is read before the token: while the refused token is still in the box, it
  * is the end of that token.
  */
-async function tokenAfter(call: ConnectedCall, refused: string): Promise<Token | NotSent | null> {
+async function tokenAfter(call: Connection, refused: string): Promise<Token | NotSent | null> {
   const status = await readOAuthStatus(call.db, call.connectionId);
   const now = await readToken(call);
   if ('kind' in now || now.value !== refused) return now;
@@ -217,7 +270,7 @@ function afterGateError(error: unknown): SendAnswer {
 
 /** One try with one token. `seen` gets every value of the call; the answer is not yet clean. */
 async function tryOnce(
-  call: ConnectedCall,
+  call: Call,
   token: Token,
   seen: Set<string>,
   repeat: boolean,
@@ -230,7 +283,7 @@ async function tryOnce(
   const slot = await takeSlot({
     platform,
     accountId: call.paceKey,
-    tenantId: call.db.tenantId,
+    tenantId: call.tenantId,
     cost: call.cost ?? 1,
     priority: call.priority ?? 'normal',
     // The first try took the object's window of 30 seconds, and the platform refused it.
@@ -278,23 +331,43 @@ async function tryOnce(
 const sendsToken = (request: WireRequest): boolean =>
   request.secrets.some((name) => name === 'oauthAccessToken' || name === 'appSecretProof');
 
+/** What happened, with every value of the call: the answer is not clean yet. */
+export interface Exchange {
+  answer: SendAnswer;
+  seen: ReadonlySet<string>;
+}
+
 /**
- * Sends a checked request with the token of a tenant's connection: the credential, pacing, the
- * gate, and after a `401` once more with a newer token. A fake (`fake.ts`) replaces all of it.
- * `wrong_account`: the connection is of another platform.
+ * Sends a checked request with the token of `source`: pacing, the gate, and after a `401` once more
+ * with a newer token. The answer must pass `cleaned` before it leaves the transport.
  */
-export async function sendConnected(call: ConnectedCall): Promise<SendAnswer> {
-  const faked = fakeAnswer(call.platform, call.request);
-  if (faked !== null) return faked;
-  const token = await firstToken(call);
-  if ('kind' in token) return token;
+export async function exchange(call: Call, source: TokenSource): Promise<Exchange> {
   const seen = new Set<string>();
+  const token = await source.first();
+  if ('kind' in token) return { answer: token, seen };
   let answer = await tryOnce(call, token, seen, false);
-  if (answer.kind === 'answered' && answer.response.status === 401 && sendsToken(call.request)) {
-    const next = await tokenAfter(call, token.value);
+  if (!sendsToken(call.request)) return { answer, seen };
+  if (answer.kind === 'answered' && answer.response.status === 401) {
+    const next = await source.after(token.value);
     if (next !== null) answer = 'kind' in next ? next : await tryOnce(call, next, seen, true);
   }
-  return answer.kind === 'answered'
+  if (answer.kind === 'answered') await source.answered?.(answer.response);
+  return { answer, seen };
+}
+
+/** Line 9: the answer without any value of its call. */
+export const cleaned = ({ answer, seen }: Exchange): SendAnswer =>
+  answer.kind === 'answered'
     ? { kind: 'answered', response: cleanAnswer(answer.response, [...seen]) }
     : answer;
+
+/** Lines 5 to 9 for a checked request. A fake (`fake.ts`) replaces all of them. */
+export async function sendThrough(call: Call, source: TokenSource): Promise<SendAnswer> {
+  return (await fakeAnswer(call.platform, call.request)) ?? cleaned(await exchange(call, source));
 }
+
+/** A tenant's own connection as the source. `wrong_account`: it is of another platform. */
+export const connectionSource = (connection: Connection): TokenSource => ({
+  first: () => firstToken(connection),
+  after: (refused) => tokenAfter(connection, refused),
+});

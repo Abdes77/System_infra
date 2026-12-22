@@ -11,6 +11,7 @@ import {
   type SendAnswer,
   sendDiscovery,
   sendWire,
+  sendWireAsPage,
   setFakeWire,
 } from '../../../src/advertising/transport/index.ts';
 import { setPaceScopeForTests } from '../../../src/advertising/transport/pacing.ts';
@@ -93,6 +94,22 @@ describe('while it is set', () => {
       nothingSent();
     },
   );
+
+  it('answers a Page call once: the read of the Page’s token is not asked of it', async () => {
+    setFakeWire(fake);
+    const { externalId, request } = READS.meta;
+    const objects = { ids: ['555000111'], owned: async () => true };
+    const row = rowOf('meta', newId());
+    const input = { ...inputFor(tenant, row, { objects }), pageId: '555000111' };
+    expect(await sendWireAsPage(input)).toEqual(answered);
+    expect(fake.mock.calls).toEqual([['meta', request]]);
+    // Its checks come first, as at every door.
+    expect(await sendWireAsPage({ ...input, pageId: externalId })).toEqual(
+      refused('wrong_account'),
+    );
+    expect(fake).toHaveBeenCalledTimes(1);
+    nothingSent();
+  });
 
   it('nothing waits: more requests than a window of the platform holds', async () => {
     setFakeWire(fake);

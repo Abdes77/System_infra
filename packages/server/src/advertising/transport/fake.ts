@@ -1,10 +1,11 @@
 // The stand-in for the platforms (autobuild/SPEC.md Q41.424): a test gives one function, and every
-// request that has passed all checks of `sendWire` or `sendDiscovery` is answered by it instead of
+// request that has passed all checks of its door (`index.ts`, `discovery.ts`, `managed.ts`) is answered by it instead of
 // by the credential, pacing and the gate. TADS builds its simulated platform on it.
 //
 // The fake is state of this module, so each process, and each test file with a module context of
 // its own, has its own (`vitest.config.ts` gives one to every file that sets a fake).
 import type { SendAnswer } from './index.ts';
+import { managerOf as readyManager } from './managers.ts';
 import {
   ADS_PLATFORMS,
   type BuiltAdsPlatform,
@@ -70,4 +71,14 @@ export function fakeManager(
   return current() !== null && Object.hasOwn(ADS_PLATFORMS, platform)
     ? { externalId: `fake-manager-${platform}`, billingId: null }
     : null;
+}
+
+/**
+ * Our manager account at the platform and the account that pays: of the row while its credential is
+ * `ready`; else, under a fake, a made-up one.
+ */
+export async function managerOf(
+  platform: AdsPlatform,
+): Promise<{ externalId: string; billingId: string | null } | null> {
+  return (await readyManager(platform)) ?? fakeManager(platform);
 }

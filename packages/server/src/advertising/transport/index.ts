@@ -3,20 +3,33 @@
 // check in the order of the contract and answers what happened; nothing is sent when a check
 // fails, and what may have arrived is never called unsent.
 //
-// Never call `sendWire` inside a database transaction. It waits for a slot, may refresh a token and
+// An account under our manager goes out with our manager's credential, which reaches every tenant's
+// account: there the account check of line 4 is all that keeps two tenants apart. So the `origin` of
+// the row alone chooses the credential, and nothing a tenant wrote does.
+//
+// Never call one of them inside a database transaction. It waits for a slot, may refresh a token and
 // waits for the platform, together longer than a minute: a transaction would hold its locks and its
 // connection that long, the stored token and the alarm would not be part of it, and a rollback
 // would forget a request that the platform has carried out.
-import { type Actor, platformApi, type TenantDb } from '@erp/db';
+import type { Actor, TenantDb } from '@erp/db';
 import { asksForPageToken, checkAccount } from './accounts.ts';
-import { closedFor, notSent, sendConnected } from './connected.ts';
+import {
+  closedFor,
+  connectionSource,
+  noteWrongAccount,
+  notSent,
+  sendThrough,
+} from './connected.ts';
+import { managedSource } from './managed.ts';
+import { isPageId, sendAsPage } from './page.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { checkRequest } from './request.ts';
 import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
 export { registerPlatformStop } from './connected.ts';
 export { sendDiscovery, signedInAccounts } from './discovery.ts';
-export { platformAvailable, setFakeWire } from './fake.ts';
+export { managerOf, platformAvailable, setFakeWire } from './fake.ts';
+export { sendManager } from './managed.ts';
 export { noteRate } from './pacing.ts';
 
 /** Who an account is reached through. The row is TADS's `ads_accounts`; TADH takes it as a value. */
@@ -69,17 +82,36 @@ export type SendAnswer =
  * Sends a wire's request for one account of the tenant of `db`. Not inside a transaction (see the
  * top of this file). A request that no wire should have built is a `TypeError` with a fixed text.
  */
-export async function sendWire(input: SendInput): Promise<SendAnswer> {
+export function sendWire(input: SendInput): Promise<SendAnswer> {
+  return sendForAccount(input);
+}
+
+/**
+ * Meta only: the request is sent with the Page's own token (TADF's PAGE_TOKEN_OPERATIONS). The checks
+ * are those of `sendWire`, and `pageId` must be one of `objects.ids`. The token is read for this one
+ * request and kept nowhere; when it cannot be read, nothing of the request was sent.
+ */
+export function sendWireAsPage(input: SendInput & { pageId: string }): Promise<SendAnswer> {
+  return sendForAccount(input, { pageId: input.pageId });
+}
+
+async function sendForAccount(input: SendInput, as?: { pageId: string }): Promise<SendAnswer> {
   const { db, account } = input;
   const row = await account.load(db, account.id);
   if (row === null || row.id !== account.id) return notSent('no_account');
-  const answer = await sendForRow(input, row);
+  if (as !== undefined && row.platform !== 'meta')
+    throw new TypeError('advertising request: only Meta has Pages');
+  const answer = await sendForRow(input, row, as);
   if (answer.kind === 'not_sent' && answer.reason === 'wrong_account')
     await noteWrongAccount(db.tenantId, row.id, row.platform);
   return answer;
 }
 
-async function sendForRow(input: SendInput, row: AccountRef): Promise<SendAnswer> {
+async function sendForRow(
+  input: SendInput,
+  row: AccountRef,
+  as: { pageId: string } | undefined,
+): Promise<SendAnswer> {
   const { db, actor, hosts, request, cost, priority } = input;
   const closed = await closedFor(db.tenantId, row.platform, row.origin);
   if (closed !== null) return closed;
@@ -88,7 +120,7 @@ async function sendForRow(input: SendInput, row: AccountRef): Promise<SendAnswer
 
   try {
     checkRequest(platform, hosts, request);
-    if (!(await isOwn(input, row, platform))) return notSent('wrong_account');
+    if (!(await isOwn(input, row, platform, as))) return notSent('wrong_account');
     // `sendWireAsPage` reads that token by itself.
     if (platform === 'meta' && asksForPageToken(request))
       throw new TypeError('advertising request: the token of a Page');
@@ -100,30 +132,27 @@ async function sendForRow(input: SendInput, row: AccountRef): Promise<SendAnswer
 
   const { connectionId } = row;
   if ((row.origin === 'managed') !== (connectionId === null)) return notSent('wrong_account');
-  // An account under our manager: its credential is not a connection's.
-  if (connectionId === null) return notSent('not_available');
-  return sendConnected({
-    db,
-    actor,
-    platform,
-    connectionId,
-    paceKey: row.externalId,
-    hosts,
-    request,
-    cost,
-    priority,
-  });
+  const source =
+    connectionId === null
+      ? await managedSource(platform, row)
+      : connectionSource({ db, actor, platform, connectionId });
+  if ('kind' in source) return source;
+  const { tenantId } = db;
+  const call = { tenantId, platform, paceKey: row.externalId, hosts, request, cost, priority };
+  return as === undefined ? sendThrough(call, source) : sendAsPage(call, source, as.pageId);
 }
 
 /**
  * Q41.417: the caller's `accountOf` and `owned`, each asked once, and then our own look at the
  * request. One that throws, or answers anything but what its type says, is a no; what it threw may
- * hold anything and is dropped.
+ * hold anything and is dropped. A Page whose token is wanted must be among the ids `owned` was asked
+ * for.
  */
 async function isOwn(
   input: SendInput,
   row: AccountRef,
   platform: BuiltAdsPlatform,
+  as: { pageId: string } | undefined,
 ): Promise<boolean> {
   const { db, request, objects } = input;
   let accountOf: string | null;
@@ -138,6 +167,7 @@ async function isOwn(
   } catch {
     return false;
   }
+  if (as !== undefined && !(isPageId(as.pageId) && given?.ids.includes(as.pageId))) return false;
   return checkAccount({
     platform,
     request,
@@ -145,18 +175,4 @@ async function isOwn(
     accountOf,
     ...(given === undefined ? {} : { objects: given }),
   }).ok;
-}
-
-/** The alarm of Q41.409 and one line with our own ids. A failing note changes no answer. */
-async function noteWrongAccount(
-  tenantId: string,
-  accountId: string,
-  platform: AdsPlatform,
-): Promise<void> {
-  console.error('ads.wrong_account', { tenantId, accountId, platform });
-  try {
-    await platformApi().ads_alarm_note(platform, tenantId, 'wrong_account');
-  } catch {
-    // The line above stands in the log; the request was not sent either way.
-  }
 }

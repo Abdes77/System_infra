@@ -8,7 +8,7 @@
 import type { Actor, TenantDb } from '@erp/db';
 import { readConnection, readOAuthStatus } from '../../connectors/index.ts';
 import { checkAccount } from './accounts.ts';
-import { closedFor, sendConnected } from './connected.ts';
+import { closedFor, connectionSource, sendThrough } from './connected.ts';
 import type { SendAnswer } from './index.ts';
 import { ADS_PLATFORMS, type BuiltAdsPlatform } from './platforms.ts';
 import { checkRequest } from './request.ts';
@@ -37,15 +37,16 @@ export async function sendDiscovery(input: {
   const may = checkAccount({ door: 'discovery', platform, request });
   if (!may.ok) throw new TypeError(`advertising request: not for discovery (${may.reason})`);
 
-  return sendConnected({
-    db,
-    actor,
-    platform,
-    connectionId,
-    paceKey: `connection:${connectionId.toLowerCase()}`,
-    hosts,
-    request,
-  });
+  return sendThrough(
+    {
+      tenantId: db.tenantId,
+      platform,
+      paceKey: `connection:${connectionId.toLowerCase()}`,
+      hosts,
+      request,
+    },
+    connectionSource({ db, actor, platform, connectionId }),
+  );
 }
 
 /**
