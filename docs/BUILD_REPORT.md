@@ -4142,3 +4142,46 @@ unit per line for a stated VAT). The GRNI residue after a receipt reversal is fo
 when `grniClearing` runs, so every reversal of a stock line must call it with `qty: 0n, netBase: 0n` and
 book the result, and a credit on a stock line invoiced beyond what was received (a two-way invoice
 before the goods) is refused by `grniClearing`, a gap for T17I.
+
+## Final build, track TADN
+
+`@erp/ads-signals` was built: the types of design section 14.6, `DEFAULTS`, and nine functions (`totals`,
+`rates`, `smoothedRate`, `pacing`, `waste`, `anomaly`, `fatigue`, `compareRates`, `splitBudget`) with
+fixed cases, an independent reference, generated inputs and a golden file (`docs/ARCHITECTURE.md` section
+6i). Nothing changes for people using the app: no app or package imports it, and there is no table,
+procedure, job, feature key or screen. TADP and TADX will use it.
+
+Deploy: nothing
+
+| Step | What | State |
+| --- | --- | --- |
+| TADNS01 | Package, contract types, input checks | done |
+| TADNS02 | Expected values, first half | done |
+| TADNS02b | Expected values, second half | done |
+| TADNS03 | Totals, rates, pacing and waste | done |
+| TADNS05 | Anomaly, fatigue and comparison | done |
+| TADNS06 | Budget split | done |
+| TADNS07 | Determinism: generated inputs, golden file, surface | done |
+| TADNS08 | Harden (six wrong answers or missed refusals and holes in two guard tests, repaired) | done |
+| TADNS09 | Licences and acceptance | done |
+| TADNS10 | Documents | done |
+
+(The plan has no TADNS04.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADNS09) | exit 0 in 1507 s: 54001 tests passed, 0 failed, 46 skipped, 1433 test files, 3563 of the tests in this package; counts from `autobuild/reports/TADNS09.verify.json`, the time from the TADNS09 report |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 201 selftest fixtures of 36 checks, 52 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `node tools/accept/run.mjs --floor` | floor ok |
+| `pnpm check:licences` | exit 0, 809 packages |
+| `pnpm kpi:k6 --gate` | the gate's reading of TADNS09: navigation p95 82.2 ms, shell 317.61 kB gzip, target met |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD6, signals part: same figures, different answers | 0 of 10,000 cases | 0 of 10000 in the five ways of repeating and the four runs of the golden file (seed 4106) | met; the whole of KAD6 is TADP's |
+| Reference values | 100 % of the fixed cases, 0 differences to the independent source | 1415 of 1415 fixed cases, 0 disagreements | met |
+| Split keeps its promises | 0 of 10,000 generated splits | 0 of 10000 | met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; TADNS09: 82.2 ms, 317.61 kB (target <= 150 ms, <= 350 kB) | target met; both readings are a little higher than at the start, so "not worse" is not claimed; no app imports the package |
+
+Not verified: `pnpm test:e2e` and the full `pnpm verify` at the track's closing; GitHub's checks, which are
+the other machine for the golden file. No real advertising figures were used.

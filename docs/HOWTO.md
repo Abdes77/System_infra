@@ -1516,3 +1516,22 @@ none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixt
 `@erp/country-packs/testing` (countries `XA`, EU-style, and `XU`, US-style). `XA` and `XU` are not EU
 countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
 goods) needs the real `se` pack (T14S) or a test registry of its own.
+
+## Change a formula or a default of the advertising signals
+
+The package is `packages/ads-signals` (what it does: `docs/ARCHITECTURE.md` section 6i). The names and
+meanings of its contract are design `part-41.md` section 14.6. Work in this order:
+
+1. Write the case first, in `packages/ads-signals/test/cases/<function>.ts`, with the calculation that
+   gives the expected value. See it fail.
+2. Change `src`. The parameters are in `src/defaults.ts`, their allowed ranges in `src/check.ts`.
+3. If the formula changed, change `test/reference.ts` too. It works the value out its own way and never
+   imports `src`.
+4. Write the golden file again, in the same commit:
+   `node --experimental-strip-types packages/ads-signals/test/golden-run.ts --write`. A changed default
+   does not always change it: the generated inputs do not catch every small step at a threshold, the
+   fixed cases are there for that.
+5. Add a line to `docs/DECISIONS.md`: what changed and why, and which answers changed.
+6. Run `pnpm test packages/ads-signals`, then `pnpm verify`.
+
+A changed default will reach every policy of TADP that does not set that parameter itself.
