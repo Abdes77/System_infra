@@ -1725,3 +1725,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T13E | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2537 ms, p95 5703 ms; queue empty after 5 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4927 ms, p95 8248 ms; queue empty after 9 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 5174; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4975 ms, p95 7722 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
