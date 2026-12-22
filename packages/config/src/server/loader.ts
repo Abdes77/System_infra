@@ -469,10 +469,11 @@ async function withinLiveRoles(
     const policy = buildAccessPolicy(liveHeld, member);
     return limitedPolicy(draft, { policy, schema: liveSchema });
   }
-  const schema: SchemaView = {
-    ...liveSchema,
-    types: [...liveSchema.types, ...draft.schema.types.filter((t) => created.includes(t.id))],
-  };
+  // Without their `rules`: what a new type checks on a save is the draft's, never a live rule.
+  const newTypes = draft.schema.types
+    .filter((t) => created.includes(t.id))
+    .map(({ rules: _rules, ...type }) => type);
+  const schema: SchemaView = { ...liveSchema, types: [...liveSchema.types, ...newTypes] };
   const heldIds = liveHeld.map((r) => r.id);
   const roles = heldRolesWithNewTypes(liveConfig, heldIds, created, () => schema);
   return limitedPolicy(draft, { policy: buildAccessPolicy(roles, member), schema });

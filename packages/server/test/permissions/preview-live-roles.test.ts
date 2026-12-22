@@ -16,6 +16,8 @@ import {
   DEAL,
   LIMITED_ROLE,
   NAME,
+  objectOf,
+  PROBABILITY,
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
@@ -148,6 +150,103 @@ describe('a whole-draft preview within the live roles', () => {
     // Control: the admin, who sees the amount, sees the new field.
     const cookie = ws.members.admin.session.cookie;
     expect((await call('config.resolved', undefined, '1', cookie)).text).toContain(spy);
+  });
+
+  it('a live preview writes no hidden field by a default or a formula, and a rule tells nothing of it', async () => {
+    const cookie = ws.members.admin.session.cookie;
+    const made = await call(
+      'records.create',
+      { typeId: DEAL, values: { [NAME]: 'kept', [STAGE]: 'lead', [PROBABILITY]: 30 } },
+      undefined,
+      cookie,
+    );
+    const { id, version } = JSON.parse(made.text) as { id: string; version: number };
+    const reader = newId();
+    const readerBody = {
+      grants: publisherBody.grants,
+      rules: { [DEAL]: { ...all, fields: { [PROBABILITY]: 'hidden' } } },
+    };
+    await draftWith([role(reader, 'x_reader', readerBody)], true);
+    await setUserRoles(ws.db, seed, member().userId, [reader]);
+    const field = objectOf('field', 'probability', DEAL).body;
+    const type = objectOf('record_type', 'deal').body;
+    const rule = (check: string) => ({ id: newId(), check, message: en('No') });
+    const create = { typeId: DEAL, values: { [NAME]: 'new', [STAGE]: 'lead' } };
+    const update = { typeId: DEAL, id, expectedVersion: version, values: { [NAME]: 'other' } };
+    try {
+      await draftWith([
+        { op: 'update', id: PROBABILITY, body: { ...field, defaultValue: { formula: '42' } } },
+      ]);
+      expect((await call('records.create', create, 'live')).status).toBe(403);
+      await draftWith([
+        { op: 'update', id: PROBABILITY, body: { ...field, computed: { formula: '7' } } },
+      ]);
+      expect((await call('records.create', create, 'live')).status).toBe(403);
+      expect((await call('records.update', update, 'live')).status).toBe(403);
+      // The answer is the same whether the rule holds on the hidden value or not.
+      for (const check of ['probability > 29', 'probability > 31']) {
+        await draftWith([{ op: 'update', id: DEAL, body: { ...type, rules: [rule(check)] } }]);
+        expect((await call('records.update', update, 'live')).status).toBe(403);
+      }
+      const seen = await call('records.get', { typeId: DEAL, id }, undefined, cookie);
+      expect(JSON.parse(seen.text)).toMatchObject({ version, values: { [PROBABILITY]: 30 } });
+      // Control: a draft without any of these is written as before.
+      await draftWith([publisherWith({})]);
+      expect((await call('records.create', create, 'live')).status).toBe(200);
+    } finally {
+      await setUserRoles(ws.db, seed, member().userId, [LIMITED_ROLE, PUBLISHER]);
+    }
+  });
+
+  it('a live preview copies no hidden value into a field the live roles show', async () => {
+    const cookie = ws.members.admin.session.cookie;
+    const [reader, shown, spy] = [newId(), newId(), newId()];
+    const rules = { [DEAL]: { ...all, fields: { [PROBABILITY]: 'hidden' } } };
+    const number = (id: string, key: string, more: Record<string, unknown> = {}) => ({
+      op: 'add',
+      object: {
+        id,
+        kind: 'field',
+        key,
+        body: { typeId: DEAL, type: 'number', name: en(key), order: 96, ...more },
+      },
+    });
+    await draftWith(
+      [role(reader, 'x_copier', { grants: publisherBody.grants, rules }), number(shown, 'x_shown')],
+      true,
+    );
+    await setUserRoles(ws.db, seed, member().userId, [reader]);
+    const values = { [NAME]: 'copy', [STAGE]: 'lead', [PROBABILITY]: 41 };
+    const made = await call('records.create', { typeId: DEAL, values }, undefined, cookie);
+    const { id, version } = JSON.parse(made.text) as { id: string; version: number };
+    const update = { typeId: DEAL, id, expectedVersion: version, values: { [NAME]: 'copied' } };
+    const create = { typeId: DEAL, values: { [NAME]: 'new', [STAGE]: 'lead' } };
+    const body = { typeId: DEAL, type: 'number', name: en('x_shown'), order: 96 };
+    const formula = { computed: { formula: 'probability' } };
+    try {
+      for (const op of [
+        // Read afterwards without a preview, or as a plain field of the next draft.
+        { op: 'update', id: shown, body: { ...body, ...formula } },
+        number(spy, 'x_spy_copy', formula),
+      ]) {
+        await draftWith([op]);
+        expect((await call('records.update', update, 'live')).status).toBe(403);
+        expect((await call('records.create', create, 'live')).status).toBe(403);
+      }
+      const seen = await call('records.get', { typeId: DEAL, id });
+      expect(JSON.parse(seen.text)).toMatchObject({ version, values: { [NAME]: 'copy' } });
+      expect(JSON.parse(seen.text).values).not.toHaveProperty(shown);
+      // Control: a formula over what they may see is computed and saved.
+      await draftWith([
+        { op: 'update', id: shown, body: { ...body, computed: { formula: '6 * 7' } } },
+      ]);
+      const saved = await call('records.update', update, 'live');
+      expect(saved.status, saved.text).toBe(200);
+      expect(JSON.parse(saved.text)).toMatchObject({ values: { [shown]: 42 } });
+    } finally {
+      await setUserRoles(ws.db, seed, member().userId, [LIMITED_ROLE, PUBLISHER]);
+      await discard();
+    }
   });
 
   it('a record type the workspace once had is not a new one', async () => {
