@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:54:19Z",
   "runner": "01Mqro98gRrivHsx61FBEdZR",
   "lean": true,
-  "current": {
-    "id": "TIMPFBS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "623bf03d23a15ffaabd1568bcac35c949276829b",
-    "issued": false,
-    "issued_at": "2026-12-22T07:34:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPFBS01": {
       "status": "done",
@@ -44,8 +35,12 @@
       "review": "applied"
     },
     "TIMPFBS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:50:48Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPFBS04": {
       "status": "todo",
@@ -75,5 +70,6 @@
     "TIMPFBS08"
   ],
   "watchdog": "trig_01YB36NwYETmKWpkVJBvcWJR",
-  "runner_started_at": "2026-12-22T02:54:22Z"
+  "runner_started_at": "2026-12-22T02:54:22Z",
+  "reason": "merge main at the step boundary"
 }

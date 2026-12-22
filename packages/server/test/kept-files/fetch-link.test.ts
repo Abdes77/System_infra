@@ -205,6 +205,8 @@ describe('fetchLink: the one call of the gate', () => {
   ])('judges and calls the parsed form: %s', async (written, called) => {
     const { answer } = await call({ url: `https://${HOST}${written}` });
     expect(answer).toEqual(file);
+    // The server alone proves nothing: the gate would parse the text as it was written too.
+    expect(gateCalls.map((c) => c.url)).toEqual([`https://${HOST}${called}`]);
     expect(site.requests.at(-1)?.url).toBe(called);
   });
 
