@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The entry as the server sees it: only what `src/index.ts` exports.
 import { describe, expect, it } from 'vitest';
-import type { AdsWire, WireManager, WireOperations } from '../src/index.ts';
+import type { AdsWire, WireManager, WireOperations, WireResult } from '../src/index.ts';
 import * as entry from '../src/index.ts';
 import { defaultContext as ctx } from './conformance/context.ts';
 import { EFFECTS } from './conformance/run.ts';
@@ -139,6 +139,13 @@ describe('the notes', () => {
     ['Pages', 'requestIdentity', 'pages_show_list', 'spam'],
     ['Pages', 'identityState', 'read both lists is unproven', 'listIdentities'],
     ['permanent values', 'createAccount', 'can never be changed', 'findAccounts'],
+    ['a task for our user', 'createAccount', 'assigned_users', 'no operation of the wire does'],
+    ['a task for our user', 'identityState', 'assigned_users', 'no operation of the wire does'],
+    ['a long list of Pages', 'identityState', 'not found there proves nothing'],
+    ['a Page we have already', 'requestIdentity', '3944 (conflict)', 'ask identityState'],
+    ['places', 'findTargets', 'any other type is left out'],
+    ['a video', 'createAd', 'A video needs a picture too'],
+    ['only refused results', 'sendResults', 'do not send that request', 'still gives each refusal'],
   ])('entry-notes: %s, at %s', (_point, name, ...parts) => {
     for (const part of parts) {
       if (typeof part === 'string') expect(notes[name]?.note).toContain(part);
@@ -150,6 +157,31 @@ describe('the notes', () => {
     const codes = /shown in ((?:[A-Z]{2}(?:, | or )?)+)/.exec(WIRE_NOTES.createAdGroup.note)?.[1];
     const eu = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE';
     expect(codes?.match(/[A-Z]{2}/g)).toEqual(`${eu} AX GF GP MF MQ RE YT`.split(' '));
+  });
+});
+
+describe('what a note promises of the code', () => {
+  it('entry-notes: with every result refused the body is empty and parse needs no real answer', () => {
+    const result: WireResult = {
+      key: 'r1',
+      kind: 'won',
+      at: '2020-01-01T00:00:00Z',
+      valueMinor: null,
+      currency: null,
+      clickIds: {},
+      platformLeadId: null,
+      email: 'jane@example.com',
+      phone: null,
+      consent: 'granted',
+    };
+    const input = { conversionId: '7001', results: [result] };
+    const send = wire.operations.sendResults;
+    expect(JSON.parse(send?.build(ctx, input).body as string)).toEqual({ data: [] });
+    const nothing = { status: 0, headers: {}, body: new Uint8Array() };
+    expect(send?.parse(ctx, input, nothing)).toMatchObject({
+      ok: true,
+      value: [{ key: 'r1', error: { code: 'too_old', outcome: 'not_applied' } }],
+    });
   });
 });
 

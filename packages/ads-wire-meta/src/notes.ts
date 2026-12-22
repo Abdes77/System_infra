@@ -86,7 +86,7 @@ export const WIRE_NOTES: Readonly<
     false,
     'Places are countries, regions, cities and zips, targets are interests; every other facet throws.',
     'No page shows an answer with interests.',
-    'A place that the wire cannot name makes the answer an error.',
+    'A place of any other type is left out of the answer; one of the four whose id the wire cannot write makes the whole answer an error.',
   ),
   readFigures: about(
     `${M}/reference/ad-account/insights`,
@@ -122,7 +122,7 @@ export const WIRE_NOTES: Readonly<
     `${M}/reference/ad-account/ads`,
     false,
     REPEATS,
-    'One ad has one headline, one text and one picture or video: make one ad for each variant.',
+    'One ad has one headline, one text and one picture or video: make one ad for each variant. A video needs a picture too, its still.',
     'Meta can change ads by itself; the wire opts out of 44 such features. 19 of the switches are names only on the pages: if Meta refuses one, every ad fails, and the error says so.',
     'Music has a switch of its own (asset_feed_spec.audios) that is not sent, because no page shows its form: read a new ad back.',
     'A call number must be of the country the ad is shown in.',
@@ -243,7 +243,7 @@ export const WIRE_NOTES: Readonly<
     'After an error of the request each sent result is unknown: Meta may have taken some. Sent again within 48 hours with the same key they count once.',
     'A currency Meta does not list and we do not know (GEL, KZT, MAD) refuses the result: hand it over without value and currency.',
     'Results of leads may need a dataset converted by hand in Events Manager, see createConversion.',
-    'If every result is refused, do not send the request.',
+    'If every result is refused, the list data in the body is empty: do not send that request. parse still gives each refusal, whatever answer it is handed.',
   ),
   createAccount: about(
     `${M}/reference/business/adaccount`,
@@ -253,6 +253,7 @@ export const WIRE_NOTES: Readonly<
     NO_KEY,
     'After an unknown outcome look for the marker with findAccounts over every page before trying again. By this interface a business makes 5 accounts at most (3979, account_limit), more only by hand.',
     'An account of ours in bad standing or in review blocks new ones (3980).',
+    'The user of our token may still need a task at the new account. The guide gives it with assigned_users, which no operation of the wire does: go on only when getAccount answers and says usable.',
   ),
   findAccounts: about(
     `${M}/reference/business/owned_ad_accounts`,
@@ -266,6 +267,7 @@ export const WIRE_NOTES: Readonly<
     'A Page must belong to a business: a customer whose Page is in none cannot be asked this way.',
     'The token needs the rights pages_manage_metadata and pages_show_list.',
     'ok means that Meta took the request, not that the Page is ours to use: identityState tells.',
+    'The error 3944 (conflict) should mean that we have the Page already: ask identityState, not the owner.',
     'What a second request for the same Page answers is not known, and many requests reported as spam lock our business: ask once and remember it.',
   ),
   identityState: about(
@@ -273,7 +275,8 @@ export const WIRE_NOTES: Readonly<
     false,
     'That one request can read both lists is unproven, and so are the fields of a waiting request.',
     'Meta may leave out an empty list, so an absent one counts as empty. none alone is no reason to ask again when we remember a request.',
-    'Only the first 100 Pages of each list are read: with more, a Page that is not among them is the error list_truncated. Then look for it in listIdentities, over every page.',
+    'Only the first 100 Pages of each list are read: with more, a Page that is not among them is the error list_truncated. Then look for it in listIdentities, over every page: found there it is ours to use, not found there proves nothing.',
+    'granted is the right of our business. The user of our token may still need a task at the Page, without which listIdentities does not show it. The guide gives it with assigned_users, which no operation of the wire does.',
     'The guide asks for the token of an admin system user for the waiting requests.',
   ),
 };

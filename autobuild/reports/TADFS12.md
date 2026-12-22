@@ -58,3 +58,8 @@ Plan changes needed:
 - TADFS16, the points of `TADF-1` also get: whether the answer of `identityState` holds the `id` of the business, and whether a waiting
   request names its `page` without being asked for it.
 - TADFS16, "each operation with `confirmed: false`": these are 26 of 31, to be read from `WIRE_NOTES`.
+- TADFS16, "what the binding must do" also gets (review): after `createAccount`, and once `identityState` says `granted`, the user of our
+  token may still need a task at the account or Page. Meta's guides give it with `POST /act_<id>/assigned_users` and
+  `POST /<page>/assigned_users`; no wire operation does it. TADF2 settles how, by hand or with the admin system user.
+- TADFS16, the points of `TADF-1` also get (review): which user of our business needs such a task, and whether 3944 is what
+  `requestIdentity` answers for a Page we have.
