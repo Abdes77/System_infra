@@ -1,14 +1,15 @@
 // @vitest-environment node
 // The made-up documents (Q40.413): that the set is what the design counts, that every expected
 // result keeps the shapes, that every value stands in its file, and that all is invented. Nothing
-// here uses a reader of the package. Values in a PDF are looked for by tools/make-documents.mjs,
-// which stops when one is not printed.
+// here uses a reader of the package. Values in a PDF, and in the print a picture is made
+// from, are looked for by tools/make-documents.mjs, which stops when one is not printed.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { fileTypeFromBuffer } from 'file-type';
 import { Parser } from 'htmlparser2';
+import { imageDimensionsFromData } from 'image-dimensions';
 import PostalMime, { type Email } from 'postal-mime';
 import { describe, expect, it } from 'vitest';
 import {
@@ -53,18 +54,34 @@ const GROUPS: Record<
     ],
     withoutRows: 3,
   },
-  scan: { languages: { en: 7, sv: 5, de: 2, ar: 0 }, withoutRows: 1 },
-  photo: { languages: { en: 4, sv: 2, de: 1, ar: 1 }, withoutRows: 1 },
-  hand: { languages: { en: 2, sv: 2, de: 0, ar: 0 }, withoutRows: 0 },
+  scan: {
+    languages: { en: 7, sv: 5, de: 2, ar: 0 },
+    kinds: [[['pdf'], 14]],
+    withoutRows: 1,
+  },
+  photo: {
+    languages: { en: 4, sv: 2, de: 1, ar: 1 },
+    kinds: [[['image'], 8]],
+    withoutRows: 1,
+  },
+  hand: {
+    languages: { en: 2, sv: 2, de: 0, ar: 0 },
+    kinds: [
+      [['pdf'], 2],
+      [['image'], 2],
+    ],
+    withoutRows: 0,
+  },
 };
-/** The groups made so far; a later step adds its own here. */
-const MADE: DocGroup[] = ['clean', 'text'];
+const MADE = Object.keys(GROUPS) as DocGroup[];
 
 const rowsOf = (document: ExpectedDocument) =>
   document.tables.reduce((sum, { table }) => sum + table.rows.length, 0);
 
 describe('the set', () => {
-  it('holds the groups made so far and no other', () => {
+  it('holds 60 documents of the five groups, 5 of them without rows', () => {
+    expect(set).toHaveLength(60);
+    expect(set.filter((d) => rowsOf(d) === 0)).toHaveLength(5);
     expect([...new Set(set.map((d) => d.group))].sort()).toEqual([...MADE].sort());
   });
 
@@ -408,6 +425,116 @@ describe('the cases a reader of running text needs', () => {
         expect(values.filter((value) => value?.includes(number))).toEqual([]);
       }
     }
+  });
+});
+
+describe('the pictures', () => {
+  interface Picture {
+    pages?: { turn?: number }[];
+    upsideDown?: number[];
+    layer?: Record<string, string[]>;
+  }
+  interface Data {
+    picture: Picture;
+    same?: string;
+  }
+  const dataOf = (id: string): Data =>
+    JSON.parse(readFileSync(join(FOLDER, 'data', `${id}.json`), 'utf8'));
+  const pictures = set.filter((d) => ['scan', 'photo', 'hand'].includes(d.group));
+  const one = (id: string) => set.find((d) => d.id === id) as ExpectedDocument;
+  const latin = (d: ExpectedDocument) => Buffer.from(documentBytes(d)).toString('latin1');
+  const placesOf = (d: ExpectedDocument) =>
+    d.tables.flatMap(({ places }) => places.flat().filter((place) => place !== null));
+
+  it.each(pictures.filter((d) => d.format === 'pdf'))(
+    'of $id are pages that hold one JPEG each and no text to see',
+    (document) => {
+      const { picture } = dataOf(document.id);
+      const file = latin(document);
+      const count = (part: RegExp) => [...file.matchAll(part)].length;
+      const pages = count(/\/Type \/Page /g);
+      expect(pages).toBe(picture.pages?.length);
+      expect(count(/\/Subtype \/Image .*\/Filter \/DCTDecode .*\nstream\n\xff\xd8\xff/g)).toBe(
+        pages,
+      );
+      expect(count(/ cm \/P Do Q/g)).toBe(pages);
+      expect(count(/\nBT \/F /g) > 0).toBe(picture.layer !== undefined);
+      for (const { page } of placesOf(document)) expect(page).toBeLessThanOrEqual(pages);
+      for (const { turn = 0 } of picture.pages ?? []) {
+        expect(Math.abs(turn)).toBeGreaterThanOrEqual(1);
+        expect(Math.abs(turn)).toBeLessThanOrEqual(4);
+      }
+    },
+  );
+
+  it.each(pictures.filter((d) => d.format === 'image'))(
+    'of $id is one page of a size',
+    (document) => {
+      const { width = 0, height = 0 } = imageDimensionsFromData(documentBytes(document)) ?? {};
+      expect(Math.min(width, height)).toBeGreaterThanOrEqual(800);
+      expect(Math.max(width, height)).toBeLessThanOrEqual(2000);
+      for (const { page } of placesOf(document)) expect(page).toBe(1);
+    },
+  );
+
+  it.each(pictures)('of $id show values of the data, each at a place of its own', (document) => {
+    const { same } = dataOf(document.id);
+    const text = stringsOf(dataOf(same ?? document.id))
+      .join('\n')
+      .replace(/\{\+?\w+>?(?:#[\d,-]+)?\|([^}]+)\}/g, '$1');
+    const values = document.tables.flatMap(({ table }) => table.rows.flat());
+    const texts = new Map<string, string>();
+    for (const value of values.filter((v) => v !== null)) expect(text).toContain(value);
+    for (const { table, places } of document.tables) {
+      table.rows.forEach((row, r) => {
+        row.forEach((value, c) => {
+          if (value === null) return;
+          // A heading is the value of several rows and has one place; two texts never share one.
+          const at = JSON.stringify(places[r]?.[c]);
+          expect(texts.get(at) ?? value).toBe(value);
+          texts.set(at, value);
+        });
+      });
+    }
+  });
+
+  it('have one page upside down, and text that nobody sees on one', () => {
+    const scans = pictures.filter((d) => d.group === 'scan');
+    const turned = scans.flatMap(({ id }) => dataOf(id).picture.upsideDown ?? []);
+    expect(turned).toHaveLength(1);
+    const layered = scans.filter(({ id }) => dataOf(id).picture.layer);
+    expect(layered).toHaveLength(1);
+    const [document] = layered as [ExpectedDocument];
+    // Render mode 3 draws nothing. What stands there is no value of the picture.
+    const file = latin(document);
+    expect(file).toMatch(/BT \/F 11 Tf 3 Tr /);
+    const lines = Object.values(dataOf(document.id).picture.layer ?? {}).flat();
+    expect(lines.length).toBeGreaterThan(3);
+    for (const line of lines) expect(file).toContain(`(${line}) Tj`);
+    const words = lines.join(' ').split(' ');
+    const values = document.tables.flatMap(({ table }) => table.rows.flat());
+    expect(values.filter((value) => value !== null && words.includes(value))).toEqual([]);
+  });
+
+  it('have business cards by one, two, four, six and nine', () => {
+    const cards = ['photo-01', 'photo-02', 'photo-03', 'photo-04', 'photo-05'];
+    expect(cards.map((id) => rowsOf(one(id)))).toEqual([1, 2, 4, 6, 9]);
+    expect(rowsOf(one('photo-08'))).toBe(0);
+  });
+
+  it('are JPEG, PNG and WebP, one of them with a turn mark', async () => {
+    const photos = pictures.filter((d) => d.group === 'photo');
+    const kinds = await Promise.all(
+      photos.map(async (d) => (await fileTypeFromBuffer(documentBytes(d)))?.mime),
+    );
+    expect(new Set(kinds)).toEqual(new Set(['image/jpeg', 'image/png', 'image/webp']));
+    const marked = photos.filter((d) => latin(d).slice(0, 40).includes('Exif'));
+    expect(marked.map((d) => d.id)).toEqual(['photo-07']);
+    // The orientation (tag 0x0112) is 6: turned a quarter clockwise the picture stands upright, and
+    // upright it is the picture of photo-06, whose places it shares.
+    expect(latin(one('photo-07'))).toContain('\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06');
+    expect(one('photo-07').tables).toEqual(one('photo-06').tables);
+    expect(rowsOf(one('photo-07'))).toBeGreaterThan(5);
   });
 });
 

@@ -1,0 +1,203 @@
+{
+  "id": "photo-04",
+  "group": "photo",
+  "language": "de",
+  "format": "image",
+  "features": ["six business cards", "a shadow of the hand over two of them"],
+  "style": {
+    "look": "plain",
+    "size": "9pt",
+    "paper": "85mm 55mm",
+    "margin": "0"
+  },
+  "picture": {
+    "as": "jpeg",
+    "width": 1800,
+    "height": 1300,
+    "ground": {
+      "colour": [176, 150, 118],
+      "grain": 0.09
+    },
+    "shade": 0.55,
+    "pages": [
+      {
+        "at": [0.18, 0.27],
+        "width": 0.3,
+        "turn": 3
+      },
+      {
+        "at": [0.5, 0.25],
+        "width": 0.3,
+        "turn": -2
+      },
+      {
+        "at": [0.82, 0.28],
+        "width": 0.3,
+        "turn": -5
+      },
+      {
+        "at": [0.18, 0.73],
+        "width": 0.3,
+        "turn": -4
+      },
+      {
+        "at": [0.5, 0.74],
+        "width": 0.3,
+        "turn": 5
+      },
+      {
+        "at": [0.82, 0.74],
+        "width": 0.3,
+        "turn": 1
+      }
+    ],
+    "shadows": [
+      {
+        "corners": [[0.44, 1], [0.42, 0.66], [0.8, 0.42], [1, 0.44], [1, 1]],
+        "dark": 0.38,
+        "soft": 28
+      }
+    ],
+    "ink": 14,
+    "paper": 242,
+    "noise": 5,
+    "blur": 0.35,
+    "quality": 68
+  },
+  "tables": [
+    {
+      "name": "Visitenkarten",
+      "columns": {
+        "firm": "Firma",
+        "name": "Name",
+        "role": "Position",
+        "phone": "Telefon",
+        "mail": "E-Mail"
+      },
+      "chosen": ["Visitenkarten", "Firma", "Name", "Position", "Telefon", "E-Mail"],
+      "rule": "Jede Karte ergibt eine Zeile. Die Karten nennen keine Spalten, deshalb sind einfache deutsche Wörter gewählt."
+    }
+  ],
+  "content": [
+    {
+      "card": [
+        {
+          "title": "{+firm|Käserei Almglück}"
+        },
+        {
+          "heading": "{name|Vroni Oberhuber}"
+        },
+        {
+          "text": "{role|Käsemeisterin}"
+        },
+        {
+          "text": "{phone|020 7946 0621}"
+        },
+        {
+          "text": "{mail|vroni@almglueck.example}"
+        }
+      ],
+      "look": "band"
+    },
+    {
+      "card": [
+        {
+          "title": "{+name|Jürgen Groß}"
+        },
+        {
+          "heading": "{firm|Groß & Söhne}"
+        },
+        {
+          "text": "{role|Geschäftsführer}"
+        },
+        {
+          "text": "{phone|020 7946 0622}"
+        },
+        {
+          "text": "{mail|j.gross@gross.example}"
+        }
+      ],
+      "look": "plain"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Blumen Tausendschön}"
+        },
+        {
+          "heading": "{name|Käthe Lüders}"
+        },
+        {
+          "text": "{role|Floristin}"
+        },
+        {
+          "text": "{phone|020 7946 0623}"
+        },
+        {
+          "text": "{mail|kaethe@tausendschoen.example}"
+        }
+      ],
+      "look": "centred"
+    },
+    {
+      "card": [
+        {
+          "title": "{+name|Emre Aydin}"
+        },
+        {
+          "heading": "{firm|Fahrrad Köhler}"
+        },
+        {
+          "text": "{role|Werkstattleiter}"
+        },
+        {
+          "text": "{phone|020 7946 0624}"
+        },
+        {
+          "text": "{mail|emre@koehler.example}"
+        }
+      ],
+      "look": "end"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Tonstudio Nachtigall}"
+        },
+        {
+          "heading": "{name|Silke Brandt}"
+        },
+        {
+          "text": "{role|Tontechnikerin}"
+        },
+        {
+          "text": "{phone|020 7946 0625}"
+        },
+        {
+          "text": "{mail|silke@nachtigall.example}"
+        }
+      ],
+      "look": "dark"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Schreinerei Ahorn}"
+        },
+        {
+          "heading": "{name|Xaver Ahorn}"
+        },
+        {
+          "text": "{role|Schreinermeister}"
+        },
+        {
+          "text": "{phone|020 7946 0626}"
+        },
+        {
+          "text": "{mail|xaver@ahorn.example}"
+        }
+      ],
+      "look": "lined"
+    }
+  ]
+}

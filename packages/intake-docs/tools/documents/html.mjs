@@ -5,14 +5,19 @@ import { readFileSync } from 'node:fs';
 import { cellOf, columnsOf } from './data.mjs';
 
 const FONTS = new URL('../../../ui/src/fonts/', import.meta.url);
+const HANDWRITING = new URL(
+  '../../documents/fonts/homemade-apple-latin-400-normal.woff2',
+  import.meta.url,
+);
 const ARABIC = 'U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF';
 
-function fontFaces() {
+function fontFaces(hand) {
   const face = (family, file, weights, range = '') =>
     `@font-face { font-family: ${family}; font-weight: ${weights}; ${range}src: url("data:font/woff2;base64,${readFileSync(new URL(file, FONTS)).toString('base64')}") format("woff2"); }`;
   return [
     face('Manrope', 'manrope-wght.woff2', '400 800'),
     face('Alexandria', 'alexandria-arabic-wght.woff2', '400 700', `unicode-range: ${ARABIC}; `),
+    ...(hand ? [face('Handwriting', HANDWRITING, '400')] : []),
   ].join('\n');
 }
 
@@ -38,6 +43,8 @@ const LOOKS = {
     'thead td, thead th { background: #dde3ea; } tbody tr:nth-child(even) td { background: #f3f5f7; }',
   grid: 'td, th { border: 0.75px solid #666; } thead td, thead th { background: #eee; }',
   plain: '',
+  ledger:
+    'td, th { border-block-end: 0.75px solid #8aa9c6; border-inline-end: 0.75px solid #d98a8a; } td:last-child, th:last-child { border-inline-end: 0; }',
 };
 
 /** What only the documents of running text use, so that the files of the others stay as they are. */
@@ -47,18 +54,29 @@ const RUNNING_TEXT = [
   '.priced span:first-child { max-width: 72%; } .under { margin-block: 0; max-width: 72%; font-size: 0.88em; color: #444; }',
 ].join('\n');
 
+/** The pages of the pictures only: business cards, and writing by hand. */
+const CARDS = [
+  '.card { width: 85mm; height: 55mm; box-sizing: border-box; padding: 6mm 7mm; overflow: hidden; break-after: page; }',
+  '.card h1 { font-size: 1.55em; margin-block: 0 0.1em; } .card h2 { font-size: 1.15em; margin-block: 0 0.5em; } .card p { margin-block: 0 0.35em; } .card .small { font-size: 0.92em; }',
+  '.card.band { border-inline-start: 5mm solid #1f5f7a; } .card.dark { background: #22303c; color: #f4efe4; } .card.warm { background: #f6ecd9; color: #4a2c1a; }',
+  '.card.centred { text-align: center; border-block: 2.5mm solid #8c2f39; padding-block: 5mm; } .card.end { text-align: end; } .card.lined h1 { border-block-end: 1px solid #2d6a4f; padding-block-end: 0.3em; margin-block-end: 0.5em; }',
+].join('\n');
+const BY_HAND =
+  'body { font-family: Handwriting; word-spacing: 0.18em; color: #1c2a5a; line-height: 1.7; } h1 { font-size: 1.35em; font-weight: 400; } th { font-weight: 400; } td, th { padding-block: 0.15em; white-space: nowrap; } .printed thead { font-family: Manrope; font-size: 0.72em; word-spacing: 0; color: #333; }';
+
 function css(data, print) {
-  const { look, size, landscape, pageHead, pageNumbers } = data.style;
+  const { look, size, landscape, pageHead, pageNumbers, hand } = data.style;
+  const { paper = `A4${landscape ? ' landscape' : ''}`, margin = '18mm 16mm' } = data.style;
   const family = print ? 'Manrope, Alexandria' : 'Verdana, Arial, sans-serif';
   const box = (name, content) =>
     `@${name} { content: ${content}; font: 8pt ${family}; color: #444; }`;
   const page = [
-    `size: A4${landscape ? ' landscape' : ''}; margin: 18mm 16mm;`,
+    `size: ${paper}; margin: ${margin};`,
     pageHead ? box('top-center', cssText(pageHead)) : '',
     pageNumbers ? box('bottom-center', cssPageNumbers(pageNumbers)) : '',
   ].join(' ');
   return [
-    print ? `${fontFaces()}\n@page { ${page} }` : '',
+    print ? `${fontFaces(hand)}\n@page { ${page} }` : '',
     `body { font: ${size}/1.35 ${family}; margin: ${print ? '0' : '2em'}; }`,
     // Chromium writes these fonts as Type 3 and gives a drawn-together "tt" no text at all, so no
     // reader of the file could know it; the joins Arabic needs (lam and alef) stay.
@@ -69,7 +87,9 @@ function css(data, print) {
     '.end { text-align: end; } .center { text-align: center; } .sheet { break-after: page; } .next { break-before: page; }',
     data.style.plainHeader ? 'thead td { font-weight: bold; }' : '',
     LOOKS[look],
-    data.group === 'text' ? RUNNING_TEXT : '',
+    data.marked || data.group === 'text' ? RUNNING_TEXT : '',
+    data.content.some((block) => block.card) ? CARDS : '',
+    hand ? BY_HAND : '',
     data.style.centred ? 'h1, h2 { text-align: center; }' : '',
   ]
     .filter((line) => line !== '')
@@ -136,13 +156,15 @@ const BLOCKS = {
     ).join('\n'),
   table: (b, data) => tableHtml(b.table, data.style),
   columns: (b, data) => `<div class="two">\n${bodyHtml(b.columns, data)}\n</div>`,
+  card: (b, data) => `<section class="card ${b.look}">\n${bodyHtml(b.card, data)}\n</section>`,
   items: (b) => `<ul>\n${b.items.map((item) => `<li>${linesHtml(item)}</li>`).join('\n')}\n</ul>`,
   priced: (b) => b.priced.map(pricedHtml).join('\n'),
-  small: (b) => `<p class="small">${linesHtml(b.small)}</p>`,
+  small: (b) => `<p class="small${b.align ? ` ${b.align}` : ''}">${linesHtml(b.small)}</p>`,
   text: (b, data) => {
     const text = linesHtml(b.text);
     // As text copied out of a word processor comes.
     if (data.style.pasted) return `<p class="MsoNormal"><span>${text}<o:p></o:p></span></p>`;
+    if (b.ltr) return `<p><bdi dir="ltr">${text}</bdi></p>`;
     return `<p${b.align ? ` class="${b.align}"` : ''}>${text}</p>`;
   },
 };
@@ -151,5 +173,5 @@ const BLOCKS = {
 export function toHtml(data, { print = false } = {}) {
   const title = data.content.find((block) => block.title)?.title ?? data.email?.subject ?? data.id;
   const dir = data.language === 'ar' ? ' dir="rtl"' : '';
-  return `<!doctype html>\n<html lang="${data.language}"${dir}>\n<head>\n<meta charset="utf-8">\n<title>${escapeHtml(title)}</title>\n<style>\n${css(data, print)}\n</style>\n</head>\n<body>\n${bodyHtml(data.content, data)}\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="${data.language}"${dir}>\n<head>\n<meta charset="utf-8">\n<title>${escapeHtml(title)}</title>\n<style>\n${css(data, print)}\n</style>\n</head>\n<body${data.style.printedHeader ? ' class="printed"' : ''}>\n${bodyHtml(data.content, data)}\n</body>\n</html>\n`;
 }

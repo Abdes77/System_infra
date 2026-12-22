@@ -63,6 +63,7 @@ describe('the entries of the package', () => {
       'borderDocuments',
       'documentBytes',
       'madeUpDocuments',
+      'scoreExtraction',
     ]);
   });
 

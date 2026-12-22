@@ -22,6 +22,7 @@ function mapBlock(block, change) {
   const lines = (text) =>
     Array.isArray(text) ? change(text.join('\n')).split('\n') : change(text);
   if (block.columns) return { ...block, columns: block.columns.map((b) => mapBlock(b, change)) };
+  if (block.card) return { ...block, card: block.card.map((b) => mapBlock(b, change)) };
   if (block.items) return { ...block, items: block.items.map(lines) };
   if (block.priced) return { ...block, priced: block.priced.map((row) => row.map(change)) };
   const kind = PLAIN.find((name) => name in block);

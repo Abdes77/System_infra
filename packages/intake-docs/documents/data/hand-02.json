@@ -1,0 +1,69 @@
+{
+  "id": "hand-02",
+  "group": "hand",
+  "language": "en",
+  "format": "pdf",
+  "features": ["a stock count in handwriting", "a scan", "some empty cells"],
+  "style": {
+    "look": "ledger",
+    "size": "14pt",
+    "hand": true
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -1.4
+      }
+    ],
+    "ink": 30,
+    "paper": 240,
+    "noise": 5,
+    "grey": true,
+    "blur": 0.3,
+    "quality": 62
+  },
+  "content": [
+    {
+      "title": "Cellar count"
+    },
+    {
+      "table": {
+        "name": "Cellar count",
+        "columns": [
+          {
+            "name": "Shelf",
+            "width": "15%"
+          },
+          {
+            "name": "What",
+            "width": "43%"
+          },
+          {
+            "name": "Bottles",
+            "width": "21%",
+            "align": "end"
+          },
+          {
+            "name": "Order",
+            "width": "21%",
+            "align": "end"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["B 1", "Red wine, house", "29", "36"],
+          ["B 2", "White wine, house", "41", "12"],
+          ["B 3", "Elderflower", "8", "30"],
+          ["C 1", "Stout", "75", null],
+          ["C 2", "Pale ale", "52", "48"],
+          ["C 3", "Lager, small", "96", "72"],
+          ["D 1", "Tonic water", "130", "60"],
+          ["D 2", "Apple juice", "22", "18"],
+          ["E 1", "Cider, dry", "48", null],
+          ["E 2", "Cider, sweet", "17", "24"],
+          ["E 3", "Ginger beer", "63", null]
+        ]
+      }
+    }
+  ]
+}

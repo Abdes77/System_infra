@@ -11,12 +11,16 @@
 //   documents/data/<id>.json       the invented data (tools/documents/data.mjs says how it is written)
 //   documents/files/<id>.<ext>     the document
 //   documents/expected/<id>.json   its ExpectedDocument (src/testing/index.ts)
+//   documents/fonts/               the handwriting font and its licence (THIRD_PARTY.md)
 //   documents/borders/             two PDFs beside the set, `border-01` and `border-02`, with what
 //                                  they expect: tables over the end of a call of 25 pages (Q40.411)
 //
 // Expected values are the values of the data. Only the places in a PDF come from the printed file,
 // where every value is looked for (tools/documents/find.mjs; flow.mjs for running text). There is no clock and no chance in
 // it: the same data gives the same files.
+//
+// The groups `scan`, `photo` and `hand` are pictures of printed pages (tools/documents/picture.mjs).
+// Each run draws three boxes a page on them, in .tmp/intake-docs-look/, for a person to look at.
 //
 // Telephone numbers come from ranges kept free for films and books; test/documents.test.ts looks:
 //   UK      020 7946 0000 to 0999                        Ofcom, "Telephone numbers for use in TV and radio drama"
@@ -29,17 +33,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { readData, sourceTable, tablesOf } from './documents/data.mjs';
-import { findTable, printedText } from './documents/find.mjs';
+import { BY_HAND, findTable, ownPieces, printedText } from './documents/find.mjs';
 import { flowPlaces } from './documents/flow.mjs';
 import { toHtml } from './documents/html.mjs';
 import { toMail, toText } from './documents/mail.mjs';
 import { linePlaces, PLAIN_TEXT } from './documents/marks.mjs';
+import { showsTheSame, toPicture } from './documents/picture.mjs';
 import { printer } from './documents/print.mjs';
 import { toWord } from './documents/word.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const DOCUMENTS = join(root, 'packages', 'intake-docs', 'documents');
 const SCRATCH = join(root, '.tmp', 'intake-docs-check');
+const LOOK = join(root, '.tmp', 'intake-docs-look');
 
 /** The writer of each format: the ending of the file, its bytes, and the hint a reader needs. */
 const FORMATS = {
@@ -48,7 +54,10 @@ const FORMATS = {
   html: { ext: 'html', write: (data) => Buffer.from(toHtml(data)), hint: 'html' },
   eml: { ext: 'eml', write: (data) => toMail(data), hint: 'eml' },
   text: { ext: 'txt', write: (data) => Buffer.from(withLineEnds(data)), hint: 'text' },
+  image: {},
 };
+/** The ending of a picture's file, by `picture.as`. */
+const PICTURES = { jpeg: 'jpg', png: 'png', webp: 'webp' };
 
 /** What stands between a thing and its price in a Word file and in HTML. */
 const LOOKS = { docx: { between: () => '\t' }, html: { between: () => ' ' } };
@@ -59,7 +68,7 @@ const withLineEnds = (data) =>
 
 /** Where the file and the expected result of a document stand, inside the folder of documents. */
 function pathsOf(data) {
-  const name = `${data.id}.${FORMATS[data.format].ext}`;
+  const name = `${data.id}.${FORMATS[data.format].ext ?? PICTURES[data.picture.as]}`;
   return data.id.startsWith('border-')
     ? { file: `borders/${name}`, expected: `borders/${data.id}.json` }
     : { file: `files/${name}`, expected: `expected/${data.id}.json` };
@@ -71,16 +80,21 @@ const cellPlaces = (rows, table) =>
     cells.map((text, column) => (text === null ? null : { page: 1, cell: { table, row, column } })),
   );
 
+/** A document that is printed as a PDF, be it only to be drawn on a picture. */
+const isPrinted = (data) => data.format === 'pdf' || data.picture !== undefined;
+
 /**
  * The tables whose values are marked in running text. In an e-mail the subject is line 1 and the
  * lines are those of the plain body, unless there is only the other.
  */
 async function markedTables(data, bytes) {
   const plain = data.format === 'text' || data.email?.bodies.includes('plain');
-  const places =
-    data.format === 'pdf'
-      ? await flowPlaces(data, bytes)
-      : linePlaces(data, plain ? PLAIN_TEXT : LOOKS[data.format], data.email ? 1 : 0);
+  let places;
+  if (isPrinted(data) && data.language === 'ar') {
+    const pages = await printedText(bytes);
+    places = data.marked.map(({ rows }) => ownPieces(data.id, pages, rows));
+  } else if (isPrinted(data)) places = await flowPlaces(data, bytes);
+  else places = linePlaces(data, plain ? PLAIN_TEXT : LOOKS[data.format], data.email ? 1 : 0);
   return data.marked.map(({ name, columns, rows }, t) => ({
     table: { name, columns, rows: rows.map((row) => row.map((value) => value?.text ?? null)) },
     places: places[t],
@@ -91,7 +105,7 @@ async function markedTables(data, bytes) {
 async function expectedTables(data, bytes) {
   if (data.marked) return markedTables(data, bytes);
   const tables = tablesOf(data);
-  if (data.format !== 'pdf') {
+  if (!isPrinted(data)) {
     return tables.map((entry, i) => {
       const table = sourceTable(entry);
       return { table, places: cellPlaces(table.rows, i + 1) };
@@ -101,7 +115,13 @@ async function expectedTables(data, bytes) {
   let from;
   return tables.map((entry) => {
     const table = sourceTable(entry);
-    const { places, end, headerPages } = findTable(data.id, pages, table, from);
+    const { places, end, headerPages } = findTable(
+      data.id,
+      pages,
+      table,
+      from,
+      data.style.hand && BY_HAND,
+    );
     from = end;
     const on = [...new Set(places.flat().flatMap((place) => (place ? [place.page] : [])))];
     if (!isDeepStrictEqual(on, entry.pages)) {
@@ -115,11 +135,26 @@ async function expectedTables(data, bytes) {
   });
 }
 
+/** The bytes of a document and its tables with their places. */
+async function written(data, tools) {
+  if (!data.picture) {
+    const bytes = await FORMATS[data.format].write(data, tools);
+    return { bytes, tables: await expectedTables(data, bytes) };
+  }
+  const print = data.picture.drawing ? null : await tools.print({ ...data, producer: 'chromium' });
+  const made = await toPicture(data, print, print ? await expectedTables(data, print) : []);
+  mkdirSync(LOOK, { recursive: true });
+  made.looks.forEach((look, i) => {
+    writeFileSync(join(LOOK, `${data.id}-${i + 1}.jpg`), look);
+  });
+  return made;
+}
+
 /** Makes one document in `folder`; gives its two paths. */
 async function make(data, folder, tools) {
   const format = FORMATS[data.format];
   const paths = pathsOf(data);
-  const bytes = await format.write(data, tools);
+  const { bytes, tables } = await written(data, tools);
   const expected = {
     id: data.id,
     group: data.group,
@@ -127,7 +162,7 @@ async function make(data, folder, tools) {
     file: paths.file,
     format: data.format,
     ...(format.hint && { hint: format.hint }),
-    tables: await expectedTables(data, bytes),
+    tables,
   };
   for (const path of Object.values(paths))
     mkdirSync(dirname(join(folder, path)), { recursive: true });
@@ -147,7 +182,11 @@ async function differences(data, { file, expected }) {
     out.push(`${data.id}: documents/${expected} is not what the data gives`);
   }
   const committed = readFileSync(join(DOCUMENTS, file));
-  if (data.format === 'pdf') {
+  if (data.picture) {
+    if (!(await showsTheSame(data, readFileSync(join(SCRATCH, file)), committed))) {
+      out.push(`${data.id}: documents/${file} does not show what the data gives`);
+    }
+  } else if (data.format === 'pdf') {
     // Another version of a producer may write other bytes; the committed print must still hold every
     // value at the place the committed result names.
     const tables = await expectedTables(data, committed);

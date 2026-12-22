@@ -1,0 +1,93 @@
+{
+  "id": "photo-06",
+  "group": "photo",
+  "language": "en",
+  "format": "image",
+  "features": ["a printed price list taken with a telephone", "perspective and a shadow over it"],
+  "style": {
+    "look": "ruled",
+    "size": "12pt"
+  },
+  "picture": {
+    "as": "jpeg",
+    "width": 1350,
+    "height": 1800,
+    "ground": {
+      "colour": [150, 108, 70],
+      "grain": 0.12
+    },
+    "shade": 0.6,
+    "pages": [
+      {
+        "corners": [[0.17, 0.1], [0.86, 0.07], [0.96, 0.93], [0.05, 0.9]]
+      }
+    ],
+    "shadows": [
+      {
+        "corners": [[0.5, 1], [0.36, 0.5], [0.5, 0.27], [1, 0.3], [1, 1]],
+        "dark": 0.42,
+        "soft": 36
+      }
+    ],
+    "light": {
+      "from": [0, 0],
+      "to": [1, 0.6],
+      "dark": 0.18
+    },
+    "ink": 18,
+    "paper": 240,
+    "noise": 5,
+    "blur": 0.5,
+    "quality": 66
+  },
+  "content": [
+    {
+      "title": "Bike hire"
+    },
+    {
+      "text": "Redwing Cycles, by the old lock. Bring something with your name on it."
+    },
+    {
+      "table": {
+        "name": "Bike hire",
+        "columns": [
+          {
+            "name": "Bike",
+            "width": "40%"
+          },
+          {
+            "name": "Half day",
+            "width": "20%",
+            "align": "end"
+          },
+          {
+            "name": "Day",
+            "width": "20%",
+            "align": "end"
+          },
+          {
+            "name": "Week",
+            "width": "20%",
+            "align": "end"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["Town bike", "£9", "£14", "£55"],
+          ["Mountain bike", "£14", "£22", "£95"],
+          ["Electric bike", "£24", "£38", "£170"],
+          ["Tandem", "£22", "£35", "£150"],
+          ["Children's bike", "£6", "£10", "£38"],
+          ["Cargo bike", "£26", "£42", "£185"],
+          ["Trailer for two", "£8", "£12", "£48"],
+          ["Child seat", "£3", "£4", "£15"],
+          ["Helmet", "£2", "£3", "£9"],
+          ["Panniers, pair", "£4", "£6", "£21"]
+        ]
+      }
+    },
+    {
+      "text": "Half a day is four hours. We close at six, and the lock gates close behind us."
+    }
+  ]
+}

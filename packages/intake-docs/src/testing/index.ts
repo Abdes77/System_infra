@@ -1,9 +1,12 @@
-// `@erp/intake-docs/testing`: the shape of the made-up documents and what each must give.
+// `@erp/intake-docs/testing`: the shape of the made-up documents and what each must give,
+// and the counting of what a reader gave.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SourceTable } from '../table.ts';
 import type { DocFormat, Place } from '../types.ts';
+
+export { type ExtractionScore, scoreExtraction } from './score.ts';
 
 export type DocGroup = 'clean' | 'text' | 'scan' | 'photo' | 'hand';
 

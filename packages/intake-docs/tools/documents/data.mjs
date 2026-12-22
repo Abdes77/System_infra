@@ -8,9 +8,13 @@
 //                                 { sheets, text } (that many pages of one line), { table },
 //                                 { small } (fine print), { items } (a list), { priced } (rows of [thing,
 //                                 price at the end of the line, a line below or none]), { columns } (blocks
-//                                 set in two columns). A text may be a list of lines, and have `align`
+//                                 set in two columns), { card, look } (the blocks of a business card, a
+//                                 page of its own). A text may be a list of lines, and have `align`
 //   tables                        only when the values stand in the text of the blocks (marks.mjs)
 //   email                         of an e-mail (mail.mjs)
+//   picture                       of a scan or a photo: how the printed pages are damaged (picture.mjs)
+//   same                          the id of a document whose data this one shares, apart from what it says
+//                                 itself; its `picture` adds to the other's
 //
 // A table holds its name, its columns ({ name, width, align, ltr }) and its rows. A cell is a text,
 // `null` for an empty one, or { text, rows, cols } for a merged one, whose covered cells are written
@@ -23,8 +27,13 @@ import { readMarks } from './marks.mjs';
 /** Every data file, sorted by id. */
 export function readData(folder) {
   const names = readdirSync(folder).filter((name) => name.endsWith('.json'));
+  const read = (name) => JSON.parse(readFileSync(join(folder, name), 'utf8'));
   return names.sort().map((name) => {
-    const data = JSON.parse(readFileSync(join(folder, name), 'utf8'));
+    let data = read(name);
+    if (data.same) {
+      const other = read(`${data.same}.json`);
+      data = { ...other, ...data, picture: { ...other.picture, ...data.picture } };
+    }
     if (`${data.id}.json` !== name) throw new Error(`${name}: its id is ${data.id}`);
     for (const table of tablesOf(data)) checkTable(data.id, table);
     return data.tables ? readMarks(data) : data;

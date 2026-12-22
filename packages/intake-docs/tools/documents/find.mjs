@@ -14,6 +14,8 @@ const RULES = {
   above: 0.82, // the box above the baseline
   below: 0.24, // and below it
 };
+/** The box of handwriting, whose letters swing out farther than those of print. */
+export const BY_HAND = { above: 0.95, below: 0.42, aside: 0.16 };
 const ARABIC = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/;
 
 /** The pieces of text of every page: { page, text, x0, x1, base, size, box }, from top to bottom. */
@@ -146,12 +148,13 @@ function headersOf(pages, names) {
 
 const round = (n) => Math.round(n * 10_000) / 10_000;
 
-function placeOf(id, value, found, { page, width, height, segments }) {
+function placeOf(id, value, found, { page, width, height, segments }, reach = RULES) {
+  const { above, below, aside = 0 } = reach;
   const box = {
-    x0: Math.min(...found.map((s) => s.x0)),
-    x1: Math.max(...found.map((s) => s.x1)),
-    y0: Math.min(...found.map((s) => s.base - RULES.above * s.size)),
-    y1: Math.max(...found.map((s) => s.base + RULES.below * s.size)),
+    x0: Math.min(...found.map((s) => s.x0 - aside * s.size)),
+    x1: Math.max(...found.map((s) => s.x1 + aside * s.size)),
+    y0: Math.min(...found.map((s) => s.base - above * s.size)),
+    y1: Math.max(...found.map((s) => s.base + below * s.size)),
   };
   if (box.x0 < 0 || box.y0 < 0 || box.x1 > width || box.y1 > height) {
     throw new Error(`${id}: "${value}" leaves page ${page}`);
@@ -178,9 +181,10 @@ function placeOf(id, value, found, { page, width, height, segments }) {
 /**
  * The places of `rows` (texts and nulls) under a header of `names`, from `from` on.
  * `from` and the `end` given back are { page, base }, so that a second table is looked for below the
- * first. Also gives the pages of the header.
+ * first. Also gives the pages of the header. `reach`: how far a box goes around its letters.
  */
-export function findTable(id, pages, { columns: names, rows }, from = { page: 1, base: 0 }) {
+export function findTable(id, pages, table, from = { page: 1, base: 0 }, reach = RULES) {
+  const { columns: names, rows } = table;
   const isAfter = (a, b) => a.page > b.page || (a.page === b.page && a.base > b.base);
   const headers = headersOf(pages, names).filter((h) => isAfter(h, from));
   if (headers.length === 0)
@@ -197,12 +201,32 @@ export function findTable(id, pages, { columns: names, rows }, from = { page: 1,
         );
         if (row.some((value, c) => value !== null && cells[c] === null)) continue;
         at = { page: page.page, base };
-        return row.map((value, c) => (value === null ? null : placeOf(id, value, cells[c], page)));
+        return row.map((value, c) =>
+          value === null ? null : placeOf(id, value, cells[c], page, reach),
+        );
       }
     }
     throw new Error(`${id}: ${whatIsMissing(row, pages, at)}`);
   });
   return { places, end: at, headerPages: headers.map((h) => h.page) };
+}
+
+/**
+ * The places of marked values of which each is a piece of text of its own, on the page of its row (from 1):
+ * for the cards written from right to left, whose letters flow.mjs cannot follow.
+ */
+export function ownPieces(id, pages, rows) {
+  return rows.map((row, r) =>
+    row.map((value) => {
+      if (value === null) return null;
+      const page = pages[r];
+      const found = page.segments.filter(({ text }) => text === value.text);
+      if (found.length !== 1) {
+        throw new Error(`${id}: "${value.text}" stands ${found.length} times on page ${page.page}`);
+      }
+      return placeOf(id, value.text, found, page);
+    }),
+  );
 }
 
 function whatIsMissing(row, pages, at) {
