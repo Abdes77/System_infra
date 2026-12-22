@@ -1,0 +1,27 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The targeting page names no error. The text is that of the page of errors; the body has that page's general form, without a `serviceErrorCode` because none is shown for 429.",
+  "ctx": {},
+  "input": { "query": "afric", "kind": "place", "country": null },
+  "response": {
+    "status": 429,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "message": "Resource level throttle limit for calls to this resource is reached.",
+      "status": 429
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "429",
+      "message": "Resource level throttle limit for calls to this resource is reached.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

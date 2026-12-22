@@ -5,6 +5,7 @@ import { getAccount, listAccounts } from './accounts.ts';
 import { constants } from './constants.ts';
 import { listIdentities } from './identities.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
+import { findTargets } from './targeting.ts';
 import type { AdsWire, WireManager, WireOperations } from './wire.ts';
 
 type Unfinished = Partial<Omit<AdsWire, 'operations' | 'manager'>> & {
@@ -14,7 +15,15 @@ type Unfinished = Partial<Omit<AdsWire, 'operations' | 'manager'>> & {
 
 export const wire = {
   ...constants,
-  operations: { listAccounts, getAccount, listIdentities, listObjects, getObject, findByMarker },
+  operations: {
+    listAccounts,
+    getAccount,
+    listIdentities,
+    listObjects,
+    getObject,
+    findByMarker,
+    findTargets,
+  },
   manager: null,
   leadHook: null,
   accountOf,

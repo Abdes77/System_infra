@@ -14,6 +14,7 @@ const VIEW = '?view=li-lms-2026-11';
 const ACCOUNTS = `${DOC}integrations/ads/account-structure/create-and-manage-accounts${VIEW}`;
 const CAMPAIGNS = `${DOC}integrations/ads/account-structure/create-and-manage-campaigns${VIEW}`;
 const CREATIVES = `${DOC}integrations/ads/account-structure/create-and-manage-creatives${VIEW}`;
+const TARGETING = `${DOC}integrations/ads/advertising-targeting/ads-targeting${VIEW}`;
 const PAGE_ROLES = `${DOC}community-management/organizations/organization-access-control-by-role${VIEW}`;
 
 export const WIRE_NOTES: Record<string, WireNote> = {
@@ -52,5 +53,11 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     read: '2026-12-22',
     confirmed: true,
     note: 'The pages of listObjects, newest first, kept when the name ends with the marker: read them to the end before "not there". The search by name is not used, because no page says whether it finds a part of a name and creatives have none.',
+  },
+  findTargets: {
+    page: TARGETING,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'At most 100 rows, with English names. country is not sent and does not filter: LinkedIn has no parameter for it. Job functions, seniorities and firm sizes have no search at LinkedIn, so the whole facet is asked for and the names are filtered here. No finder is documented for audiences (audienceMatchingSegments), nor for places without a query: the request is sent all the same, and a refusal by LinkedIn is an error.',
   },
 };
