@@ -349,6 +349,10 @@ describe('it can only read', () => {
       '?ids=4222222222222222&fields=id',
       'me?IDS=4222222222222222&fields=id',
       'me?fields=id&%69ds=4222222222222222',
+      // The path form of this one is our manager's (`GET /<number>`), and refused.
+      '?id=4222222222222222&fields=owned_ad_accounts',
+      '?id=me%2Faccounts&fields=id',
+      'me?%49D=4222222222222222&fields=id',
       'me?batch=%5B%5D',
       'me?method=delete',
     ])

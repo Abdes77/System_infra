@@ -5965,6 +5965,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS14b: `signedInAccounts` is empty for a connection that is not signed in now, even when ids of an earlier sign-in still stand in its row.
 - TADHS14b: a fake that was set counts only while `APP_ENV=test`: with another value the real checks and the real gate run again, as for the seam of the mail socket. It answers at the top of `sendConnected`, so both doors have it. A managed row stays `not_available` under it until TADHS15 adds its credential. `fakeManager` in `fake.ts` is the one place from which `managerOf` takes its answer under a fake.
 - TADHS14b: `setFakeWire(` joins the calls that give a test file a module context of its own (`vitest.config.ts`): files of the shared project run in one context, and a fake left there would answer for the next file.
+- TADHS14b (review): at Meta discovery refuses `id` in the query as it refuses `ids`: `/v27.0/?id=<number>` would read the object that `/v27.0/<number>` is refused for, and `?id=me/accounts` would name a list of Pages past the rule on the path. No request of discovery (`DISCOVERY_SAMPLES`) sends either.
 
 ## Final build, track TADF
 

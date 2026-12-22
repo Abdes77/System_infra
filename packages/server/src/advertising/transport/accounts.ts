@@ -821,13 +821,14 @@ function asRead(text: string): string {
 const OWN_PAGES = '/v27.0/me/accounts';
 
 /**
- * Without `ids`, a second path in the query, and without the token of a Page. Meta puts it into the
- * list of a user's Pages when no `fields` are named, so that list needs them: once, written so that
- * Meta cannot overlook them, and not empty.
+ * Without `id` or `ids`, which name another object than the path does (`/?id=<number>` reads what
+ * `/<number>` is refused for), and without the token of a Page. Meta puts it into the list of a
+ * user's Pages when no `fields` are named, so that list needs them: once, written so that Meta
+ * cannot overlook them, and not empty.
  */
 function isPlainMetaRead(request: WireRequest, at: AddressParts): boolean {
   const query = queryMembers(at.query);
-  if (query.some(([name]) => memberName(name) === 'ids')) return false;
+  if (query.some(([name]) => /^ids?$/.test(memberName(name) ?? ''))) return false;
   if (/access_token/i.test(decoded(`${at.path}?${at.query ?? ''}`))) return false;
   if (asksForPageToken(request, OWN_PAGES)) return false;
   if (at.path !== OWN_PAGES) return true;
