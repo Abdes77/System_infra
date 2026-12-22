@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 01:40: T20E merged (PR #99, f5a3aaa6) on the CI result of 811c9618. The new head differed only by PR #101's tooling and docs; T20E tested those locally. Chosen so other PRs need not merge main again for a 35-minute re-run. PR #101 (COORDINATION.md) is a proposal that only starts when the owner tells each chain to join, so chain B goes on as before. T13F is closing (PR #106); its place went to T09E (session_01LiNewyVWhzN96aigM3Jxi5; 4 Fable lines in its spec, more than T06D, T20C or T12F). Outside flakes reported by T13F: inbox/ai/kpi.test.ts KINB9 and the request-path 402 5 s timeout.
+
 - 2026-12-22 00:59: T11E merged (PR #102, 804c5c84). New chain B gate rule: GitHub CI (verify job = install, db:setup, migrate, pnpm verify, frozen --reviewed, e2e-gate --reviewed; e2e job = pnpm test:e2e, on a fresh runner) green on the exact head that contains the current main counts as rule b's clean copy. It runs the same steps as gate.sh, and in parallel for every PR instead of one at a time. gate.sh stays the fallback when CI fails only in a known outside test. My T20E gate was stopped (stale). T20E merges main itself: suites.json would be 16,260 > 16,200, and it wins 60 s back by measured timings, with no cap raised.
 
 - 2026-12-22 00:33: T11E (PR #102, ae34fbfa) and T20E (gate running on 4cd2fb9c) are ready, marked closing. T11E passed the static checks (rollout tables are platform tables; removed expects replaced by stricter ones). One place was free, so T09F started (session_01LiNex2PAoAGgfwGQ73Rj2f), with two new prompt lines: every test grants its own feature keys, and the PR's GitHub verify is checked before "ready to merge".
