@@ -101,9 +101,11 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
-Since track T09F `pnpm db:migrate` itself handles such a left-over index: before a file that builds an index concurrently it drops an invalid index of that name and builds it again, and it fails, instead of recording the file, when it cannot (`packages/db/src/migrate.ts`).
-
-This holds only for a file written with `create index concurrently if not exists`, such as `0952_imports_schedule_idx.sql`. The two files of T11B are written without `if not exists`, so they still need the recovery by hand above.
+The two files of T11B still need this recovery by hand, because they are written without `if not exists`.
+Since track T09F `pnpm db:migrate` mends an index that a file writes with `create index concurrently if
+not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an invalid index of that name
+and builds it again, and it fails, instead of recording the file, when it cannot
+(`packages/db/src/migrate.ts`).
 
 ### The configuration storage steps (0400 and 0401)
 
@@ -2250,11 +2252,9 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 
 A scheduled import writes records as its **owner**: whoever last created, updated or resumed it (`docs/ARCHITECTURE.md`, "Data sources and scheduled imports").
 
-**Look.** `importSchedules.list` (needs `imports.scheduled` and `config.edit.workflows`) gives each schedule's `status`, `ownerUserId`, `nextAt`, `lastFiredAt`, `lastCode` and its 5 newest imports with their counts. In the database these are `status`, `last_code`, `next_at`, `last_fired_at` and `last_import_id` of `tenant.import_schedules`, and the rows of `tenant.imports` with its `schedule_id`. The row errors of an import are for its owner (`records.importStatus`). An empty `lastCode` means the last firing started an import; look at that import's `failed` count. Each firing that wrote its outcome has an audit row `import_schedule.fire` with the code.
+**Look.** `importSchedules.list` (needs `imports.scheduled` and `config.edit.workflows`) gives each schedule's `status`, `ownerUserId`, `nextAt`, `lastFiredAt`, `lastCode` and its 5 newest imports with their counts. In the database these are `status`, `last_code`, `next_at`, `last_fired_at` and `last_import_id` of `tenant.import_schedules`, and the rows of `tenant.imports` with its `schedule_id`. The row errors of an import are only for whoever owned the schedule when it fired (`records.importStatus`), so a new owner does not see those of earlier imports. An empty `lastCode` means the last firing started an import; look at that import's `failed` count. Each firing that wrote its outcome has an audit row `import_schedule.fire` with the code.
 
-**Act.** `update` and `resume` judge the definition with the caller's rights and make the caller the owner. A support session can `list`, `pause` and `remove`, not `update`, `resume` or `runNow`. `runNow` fires an active schedule once, as its owner, at most 6 times an hour.
-
-A support session can also `preview` (it calls outside and writes nothing) and may not `create`. The row errors of an import are only for whoever owned the schedule when it fired, so a new owner does not see those of earlier imports.
+**Act.** `update` and `resume` judge the definition with the caller's rights and make the caller the owner. A support session can `list`, `preview` (it calls outside and writes nothing), `pause` and `remove`, not `create`, `update`, `resume` or `runNow`. `runNow` fires an active schedule once, as its owner, at most 6 times an hour.
 
 Every change of a connection (its name, its address, its secrets, off and on again) changes its pin, so each schedule that uses it pauses with `connection_changed` at its next firing. To lose no firing, an administrator checks the connection and calls `resume` right after the change; `resume` also works on a schedule that is still active.
 
@@ -2264,9 +2264,12 @@ Every change of a connection (its name, its address, its secrets, off and on aga
 | `connection_changed` | paused: an administrator checks the connection (above all where it points), resumes and becomes the owner |
 | `invalid_schedule` | paused: `update` it with a sound schedule, then `resume`; `resume` alone is refused |
 | `connection_disabled` | enable the connection. Enabling changes its pin, so the next firing pauses with `connection_changed` and an administrator resumes |
-| `connection_missing`, `connector_off` | switch the connector's feature on, or `update` the schedule with another connection |
+| `connection_missing` | the connection was removed: `update` the schedule with another one, or `remove` it |
+| `connector_off` | switch the connector's feature on; the schedule goes on by itself |
 | a code of the definition (`unknown_field`, `field_readonly`, `forbidden`, `match_unusable` and the like) | give the owner the right back, or `update` the definition |
-| `upstream_status`, `upstream_invalid`, `too_large`, `connect_failed`, `dns_failed` and other call codes | check the outside system and the connection; the next firing tries again |
+| `upstream_status`, `connect_failed`, `dns_failed` and other codes of the call itself | check the outside system and the connection; the next firing tries again |
+| `upstream_invalid`, `too_large` | does not mend itself: the answer has not the rows the definition names, or is larger than 5 MB. `update` the definition or narrow the call |
+| `secrets_unavailable`, `host_blocked`, `invalid_input` and the like | the platform refused the call: mend the connection and then `resume`, or `update` the definition |
 | `timeout` | the outside system was too slow (a firing has 15 s); narrow what the call asks for |
 | `failed` | an unexpected error or a lost job: look for `job import_schedules.fire failed` in the error reports; the next firing tries again |
 | `still_running` | the import before is not finished: wait; one unfinished after 24 hours is cancelled at the next firing |
@@ -2275,12 +2278,6 @@ Every change of a connection (its name, its address, its secrets, off and on aga
 | `quota_exceeded` | the records limit `records.count` is reached: raise it or remove records |
 | `feature_off` | switch on `imports.scheduled` and `records.csv`; it goes on by itself |
 | `workspace_read_only` | settle the workspace's status or billing; it goes on by itself |
-
-Three rows more exactly:
-
-- `connection_missing`: the connection was removed; `update` the schedule with another one, or `remove` it. `connector_off`: switch the connector's feature on; the schedule goes on by itself.
-- `upstream_invalid` and `too_large` do not mend themselves at the next firing: the answer has not the rows the definition names, or is larger than 5 MB. `update` the definition or narrow the call.
-- `secrets_unavailable`, `host_blocked`, `invalid_input` and the like: the platform refused the call. Mend the connection and then `resume`, or `update` the definition.
 
 **Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows` and `importSchedules.preview`; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. Firings do not count in `datasources.calls_month`.
 
