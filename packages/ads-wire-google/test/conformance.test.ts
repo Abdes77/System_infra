@@ -195,6 +195,37 @@ describe('WIRE_NOTES', () => {
     expect(note).toMatch(new RegExp(`(?<!\\d)${wire.maxResults}(?!\\d)`));
     expect(note).toContain('measured: the largest sendResults body fits the gate');
   });
+
+  it('names each member of a result that stops the whole sendResults request', () => {
+    const f = fixtureAt('sendResults', 'build.json');
+    const input = f.input as SendResultsInput;
+    const sentence = /A `TypeError` for the whole request: [^.]*\./.exec(
+      WIRE_NOTES.sendResults?.note ?? '',
+    )?.[0];
+    const broken: Partial<Record<keyof WireResult, unknown>> = {
+      key: '',
+      kind: 'other',
+      at: 'yesterday',
+      valueMinor: -1,
+    };
+    for (const [name, value] of Object.entries(broken)) {
+      const results = input.results.map((result, i) =>
+        i === 0 ? ({ ...result, [name]: value } as WireResult) : result,
+      );
+      expect(() => buildOf('sendResults', { ...f, input: { ...input, results } }), name).toThrow(
+        TypeError,
+      );
+      expect(sentence).toContain(`\`${name}\``);
+    }
+  });
+
+  it('asks for as few days of figures as the error of Google names', () => {
+    const { answer } = fixtureAt('readFigures', 'error-too-wide.json');
+    const { message } = (answer as { error: WireError }).error;
+    const days = /smaller than (\d+) days/.exec(message)?.[1];
+    expect(days).toBeDefined();
+    expect(WIRE_NOTES.readFigures?.note).toContain(`fewer than ${days} days`);
+  });
 });
 
 // ---------- every fixture ----------
@@ -454,7 +485,11 @@ function brokenAnswers(right: Uint8Array): Broken[] {
     ...[5, 'x', [null], [[]], [{}], { a: 1 }, true].map((value) =>
       one(`members ${JSON.stringify(value)}`, JSON.stringify(member(value)), true),
     ),
-    one('deep lists', `{"results":${deep},"mutateOperationResponses":${deep}}`, true),
+    one(
+      'deep lists',
+      `{"results":${deep},"mutateOperationResponses":${deep},"resourceNames":${deep}}`,
+      true,
+    ),
     one('deep objects', `{"error":${deepObject},"partialFailureError":${deepObject}}`, true),
     one(
       'binary',
@@ -519,19 +554,28 @@ const refusedOf = (name: string): { f: Fixture; answers: unknown[] }[] =>
 /** These refuse everything, so they have no answer of Google to break. */
 const REFUSING = ['setAccountCap', 'manager.closeAccount'];
 
-/** Whether something may be given for a broken answer. */
-function mayBeValue(name: string, status: number, broken: Broken, value: unknown): boolean {
+/** Whether something may be given for a broken answer to `input`. */
+function mayBeValue(
+  name: string,
+  status: number,
+  broken: Broken,
+  input: object,
+  value: unknown,
+): boolean {
   // An account that may not be read is left out, and the list goes on.
   if (name === 'listAccounts' && (status === 403 || status === 404)) return true;
   if (status !== 200 || !broken.isJson) return false;
-  // Accepted: the status alone says it.
-  if (name === 'sendResults') return true;
-  if (name === 'createKeywords' || name === 'addNegativeKeywords') {
-    return (value as { error: WireError | null }[]).every(
-      ({ error }) => error?.class === 'unknown' && error.outcome === 'unknown',
-    );
+  if (['sendResults', 'createKeywords', 'addNegativeKeywords'].includes(name)) {
+    const { results, keywords, texts } = input as Record<string, unknown[] | undefined>;
+    const entries = value as { error: WireError | null }[];
+    // None may be missing: the caller would take it for sent.
+    if (entries.length !== (results ?? keywords ?? texts)?.length) return false;
+    // Accepted: the status alone says it.
+    if (name === 'sendResults') return true;
+    return entries.every(({ error }) => error?.class === 'unknown' && error.outcome === 'unknown');
   }
-  return isReading(name);
+  // Google leaves an empty list out, so only an answer without any rows is an empty one.
+  return isReading(name) && broken.what === 'deep objects';
 }
 
 describe('a broken answer', () => {
@@ -550,7 +594,8 @@ describe('a broken answer', () => {
           } catch (thrown) {
             throw new Error(`parse threw for ${what}`, { cause: thrown });
           }
-          if (answer.ok) expect(mayBeValue(name, status, broken, answer.value), what).toBe(true);
+          if (answer.ok)
+            expect(mayBeValue(name, status, broken, input, answer.value), what).toBe(true);
           else expectFits(status, answer.error);
         }
       }

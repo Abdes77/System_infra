@@ -195,7 +195,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   readFigures: open(
     `${ADS}/docs/reporting/zero-metrics`,
     'Pages of up to 8 MiB. A page can be empty and still have a `nextCursor`: for `ad_group` and `ad` the asset groups of Performance Max come in a second turn.',
-    'Ask for at most 31 days at once: more than 100 is a `TypeError`, and Google has `queryError.DATE_RANGE_TOO_WIDE` without saying where it applies.',
+    'Ask for fewer than 31 days at once: more than 100 is a `TypeError`, and Google has `queryError.DATE_RANGE_TOO_WIDE` for 31 and more without saying where it applies.',
     'A day without a row is a zero; a row without its cost makes the page an error of class `unknown`, never a 0.',
     'Earlier days still change (costs, conversions): read them again.',
     'Days are those of the time zone of the account. `leads` can be a fraction and counts on the day of the click.',
@@ -264,7 +264,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     '200 means accepted, not counted: Google works on the results later, and the wire cannot ask what became of them.',
     `At most ${MAX_RESULTS} results in one request (\`maxResults\`), shown by the test \`measured: the largest sendResults body fits the gate\`; more is a \`TypeError\`.`,
     'One wrong result keeps all others back. The wrong one has its own error; each other has `not_processed`, class `rate`, outcome `not_applied`: send those again without it. A second fault can show only then.',
-    'A `TypeError` for the whole request: an empty `key`, an unknown `kind`, an amount that is negative or no whole number. Never pass such a result.',
+    'A `TypeError` for the whole request: an empty `key`, an unknown `kind`, an `at` that is no instant, a `valueMinor` that is negative or no whole number. Never pass such a result.',
     'Refused one by one, not sent: `not_supported` (`lost`), `too_old` (over 90 days), `in_future`, `no_match_key`, `click_id_too_long` (over 200), `key_too_long` (over 100), `currency_not_valid`.',
     '`key` and click ids are sent exactly as given: never put an e-mail address or a phone number in them. Keep a key within 64 characters, the number Google names for a website tag.',
     'E-mail and phone go out only as hashes, and only without a click id; a phone without `+` and a country is left out. The lead id of Google is no match key.',
