@@ -1,0 +1,59 @@
+# TADVS09D · [needs TADS] The whole track attacked
+
+- Mark: needs TADS.
+- Requirements: Q41.2031, 2012, 2004, 2030. Print them:
+  `node autobuild/steps/tadv-checks.mjs req Q41.2004 Q41.2012 Q41.2030 Q41.2031`
+
+## Outcome
+
+An agent that built none of it has tried to read another tenant's spending, to act on advertising, to start what should not start
+and to falsify a meter, and what it found is mended at its cause.
+
+## Read
+
+- autobuild/steps/TADV-contract.md; docs/design/part-41.md section 10.1 (the row of TADV) and A2 (line 514)
+- the combined diff: `git diff $(git log --format=%H --grep='^autobuild: plan for erp-final-TADV' | tail -1) HEAD -- packages
+  tools`, read in parts, without what the merge of `main` brought
+- packages/server/test/isolation/advertising-tadv.test.ts; packages/permissions/test/matrix/part-41-report.test.ts;
+  autobuild/reports/TADVS07.review.md
+- docs/THREAT_MODEL.md, the section of this track
+
+## Owns
+
+- packages/server/test/isolation/advertising-tadv.test.ts, packages/server/test/advertising/reach/attacks.test.ts (new)
+- the product files of this track, to mend a finding at its cause; docs/THREAT_MODEL.md
+
+## Do not change
+
+- packages/server/test/advertising/reach/cases/**; `may-read-report.ts` but for a defect: then the step's report says so on a line
+  `Permissions changed:` and the change gets the same review as TADVS07 (see "Review").
+
+## Interfaces and what is settled
+
+- At least these, each a test: the report on B's host with A's session and the other way round; A's administrator with every
+  member of the input swapped for B's ids or for text with a quote, a script or a name of 10,000 characters; the answer of a
+  tenant with figures and one without, to a caller without the right (the same words and about the same time); a published member
+  that holds a name or an address of a person; an advertisement whose name is a formula or markup (it leaves as plain text); an
+  event written with another tenant's `tenantId` in its payload; 10,000 events at once for one tenant (the month's limit holds,
+  other tenants go on); the two switches thrown while a job is between its question and its commit; a meter's job with a payload
+  that names B; a tenant that lost `advertising.core` with event workflows still published; a rolled-back configuration.
+- **One review of duplicates:** two functions of this track that do the same become one; what TADS already has is used.
+- A finding outside the track is written to `autobuild/FINDINGS.md` and not mended.
+
+## Done when
+
+- `node autobuild/steps/tadv-checks.mjs tests packages/server/test/isolation/advertising-tadv.test.ts
+  packages/server/test/advertising/reach` passes
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass; `proof KAD20 TADVS09D` and `proof KAD20-planted TADVS09D` pass
+- the report has `Attacks:` (each with its result) and `Mended:` (or none)
+- `C needs`, `C clean`, `C scope`, the three `--only` phases pass; last `C save TADVS09D`; the report has
+  `Verify: exit 0 in <s> s`, `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Documents (TADVS10A), readings (TADVS10B).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Five attacks of your own. If the report has `Permissions changed:`,
+the track session starts this reviewer on Fable at high effort, as the brief of TADVS07 says.
