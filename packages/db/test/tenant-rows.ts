@@ -24,6 +24,26 @@ function portalUserRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
 }
 
+/**
+ * A row of a table with a generated column in its primary key. PostgreSQL refuses an insert that
+ * names such a column, yet the tests find the row again by its whole key: the generated values are
+ * no column to insert (no own enumerable key) but are in the row's JSON, by which it is found.
+ */
+function withGenerated(row: JsonObject, generated: JsonObject): JsonObject {
+  return Object.defineProperty({ ...row }, 'toJSON', {
+    enumerable: false,
+    value: () => ({ ...row, ...generated }),
+  });
+}
+
+/**
+ * Four dimension values of a stored total, and their `tenant.totals_key`: the SHA-256 of
+ * PostgreSQL's text of them. All have a value, because a JSON `null` in a `jsonb` column does not
+ * survive the JSON of a row (`jsonb_populate_record` reads it as SQL null).
+ */
+const TOTALS_KEYS: JsonObject = { k1: 'open', k2: 1, k3: true, k4: 'a' };
+const TOTALS_KH = `\\x${createHash('sha256').update('["open", 1, true, "a"]').digest('hex')}`;
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -676,6 +696,40 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  // Stored totals (track TS9B, migration 3200).
+  totals_rollups: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      grain: 'none',
+      def_hash: newId(),
+      source: 'plan',
+      cursor_txid: 1,
+    },
+  }),
+  totals_rollup_rows: (tenantId) => ({
+    row: withGenerated(
+      {
+        tenant_id: tenantId,
+        rollup_id: newId(),
+        bucket: '2026-12-22T00:00:00.000Z',
+        ...TOTALS_KEYS,
+        n: 1,
+      },
+      { kh: TOTALS_KH },
+    ),
+  }),
+  totals_rollup_members: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      rollup_id: newId(),
+      record_id: newId(),
+      version: 1,
+      bucket: '2026-12-22T00:00:00.000Z',
+      ...TOTALS_KEYS,
+    },
+  }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

@@ -185,6 +185,16 @@ export const conversionSchema = z.object({
 });
 export const moneyTotalSchema = z.object({ currency: z.string(), amount: z.number() });
 export const measureValueSchema = z.union([z.number(), z.null(), z.array(moneyTotalSchema)]);
+/** Why stored totals cannot answer a query (`Advice` of `@erp/records`). */
+export const totalsAdviceSchema = z.enum([
+  'preparing',
+  'behind',
+  'scope',
+  'filter',
+  'group',
+  'measure',
+  'none',
+]);
 export const totalsResultSchema = z.object({
   groups: z.array(
     z.object({
@@ -195,6 +205,10 @@ export const totalsResultSchema = z.object({
   ),
   truncated: z.boolean(),
   capped: z.literal(true).optional(),
+  /** Only on an answer from stored totals: the ISO instant up to which they are complete. */
+  computedAt: z.iso.datetime().optional(),
+  /** Only in the builder's preview: why stored totals did not answer. */
+  advice: z.object({ reason: totalsAdviceSchema }).optional(),
   /** Only for a query with `convert`. */
   conversion: conversionSchema.optional(),
 });

@@ -307,6 +307,11 @@ export const FEATURES = [
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
+  {
+    key: 'totals.rollups',
+    description:
+      'Totals of large record types answered from stored totals kept up to date in the background',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

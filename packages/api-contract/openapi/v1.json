@@ -5861,8 +5861,32 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "advice": {
+                      "properties": {
+                        "reason": {
+                          "enum": [
+                            "preparing",
+                            "behind",
+                            "scope",
+                            "filter",
+                            "group",
+                            "measure",
+                            "none"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason"
+                      ],
+                      "type": "object"
+                    },
                     "capped": {
                       "const": true
+                    },
+                    "computedAt": {
+                      "format": "date-time",
+                      "type": "string"
                     },
                     "conversion": {
                       "properties": {

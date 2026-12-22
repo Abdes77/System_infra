@@ -438,6 +438,8 @@ export interface TotalsGroup {
   /** One per measure, in the order of the query. */
   values: MeasureValue[];
 }
+/** Why stored totals cannot answer a query, in the order the matcher checks. */
+export type Advice = 'preparing' | 'behind' | 'scope' | 'filter' | 'group' | 'measure' | 'none';
 export interface TotalsResult {
   groups: TotalsGroup[];
   /**
@@ -450,6 +452,10 @@ export interface TotalsResult {
    * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
    */
   capped?: true;
+  /** Present only on an answer from stored totals: the ISO instant up to which they are complete. */
+  computedAt?: string;
+  /** Only with `RecordStoreDeps.explainTotals`: why stored totals did not answer. */
+  advice?: { reason: Advice };
 }
 export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
@@ -623,6 +629,10 @@ export interface RecordStoreDeps {
    * request of a tenant with `changes.feed` that is not a preview.
    */
   totals?: RecordStoreTotals;
+  /** Totals may be answered from stored totals (`totals.rollups`); absent: always computed live. */
+  rollups?: boolean;
+  /** Totals say in `advice` why stored totals did not answer; for the builder's preview only. */
+  explainTotals?: boolean;
 }
 
 export class NotFoundError extends Error {
