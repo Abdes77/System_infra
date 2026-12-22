@@ -1,6 +1,14 @@
 // The draft operations of a confirmed set-up (Q40.512 to Q40.514): what they are, that the builder
 // takes them, that a call after a cut gives the rest, and what they need. No database.
-import type { ConfigDoc, DraftOp, FieldBody, FieldOption, LiveObject, RoleBody } from '@erp/config';
+import type {
+  ConfigDoc,
+  DraftOp,
+  FieldBody,
+  FieldOption,
+  LiveObject,
+  RecordTypeBody,
+  RoleBody,
+} from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import { proposeSetup, reviseSetup } from '../../src/intake-setup/match.ts';
 import { setupOps } from '../../src/intake-setup/ops.ts';
@@ -229,6 +237,15 @@ describe('ops: types and fields', () => {
     ]);
   });
 
+  it('ops: the last field is the one with the highest order, not the newest one', () => {
+    const before = doc(
+      ownField(id(1), 'x_far', { order: 90, type: 'number' }),
+      ownField(id(2), 'x_near', { order: 40, type: 'number' }),
+    );
+    const { ops } = run({ fields: [field('Size', { type: 'number' })] }, { doc: before });
+    expect(ops[0]).toMatchObject({ object: { body: { order: 100 } } });
+  });
+
   it('ops: the name and the key come from the label of the item, cleaned again', () => {
     const { ops } = run(
       { fields: [field('Ref', { type: 'number' })] },
@@ -350,6 +367,12 @@ describe('ops: options', () => {
       { raw: set([1, { order: 'first' }]) },
     );
     expect(labels(fieldOf(now, STATE))).toEqual(['Waiting', 'New', 'Paused', 'Open', 'Closed']);
+    // Also when the item that says so has nothing to add itself.
+    const other = run(
+      { options: [forState('s', 'Waiting'), forState('t', 'Open')] },
+      { raw: set([1, { order: 'first' }]) },
+    );
+    expect(labels(fieldOf(other.now, STATE))).toEqual(['Waiting', 'Open', 'Closed']);
   });
 
   it('ops: an item with `map` and without `order` adds nothing', () => {
@@ -525,10 +548,11 @@ describe('ops: items and batches', () => {
   });
 
   it('ops: an item that is in the list twice counts once, the first', () => {
-    const { ops } = run(
+    const { ops, out } = run(
       { fields: [field('Size', { type: 'number' }), field('Mass', { type: 'number' })] },
       { raw: (items) => [...items, { ...(items[0] as SetupItem), label: 'Other' }] },
     );
+    expect(out.problems).toEqual([]);
     expect(ops.map((op) => op.op === 'add' && op.object.key)).toEqual(['x_size', 'x_mass']);
   });
 
@@ -846,6 +870,21 @@ describe('problems', () => {
     ).toEqual(['stale']);
   });
 
+  it('problems: `stale` for one new id with two labels in the same field', () => {
+    const part = { options: [forState('s', 'New'), forState('t', 'Old')] };
+    const { ops, out } = given(
+      part,
+      set([0, { optionIds: { new: id(5) } }], [1, { optionIds: { old: id(5) } }]),
+    );
+    expect(out.problems).toEqual([{ key: 'options:t', code: 'stale' }]);
+    // The first one's option is added; the second one's rows would have gone into it.
+    expect(ops).toHaveLength(1);
+    expect((ops[0] as { body: FieldBody }).body.options?.at(-1)).toEqual({
+      id: id(5),
+      label: { en: 'New' },
+    });
+  });
+
   it('problems: `id_taken` for an id that serves something else', () => {
     expect(only(boat, set([0, { objectId: STATE }]))).toEqual(['id_taken', 'parent_left']);
     expect(only(size, set([0, { objectId: THING }]))).toEqual(['id_taken']);
@@ -940,6 +979,17 @@ describe('review 2: the label field', () => {
     expect(kinds(run(mail, { doc: labelled }).ops, now)).toEqual(['add field']);
     const number = { fields: [field('Weight', { owner: { typeId: BOAT }, type: 'number' })] };
     expect(kinds(run(number, { doc: before }).ops, now)).toEqual(['add field']);
+  });
+
+  it('review 2: a type of the template without a label field gets none', () => {
+    const objects = SMALL.doc.objects.map((o) => {
+      if (o.id !== THING || !('body' in o)) return o;
+      const { labelFieldId: _label, ...body } = o.body as RecordTypeBody;
+      return { ...o, body };
+    });
+    const layer: Layer = { id: SMALL.id, doc: { ...SMALL.doc, objects } as ConfigDoc };
+    const { ops, now } = run({ fields: [field('Hull')] }, { layer });
+    expect(kinds(ops, now)).toEqual(['add field']);
   });
 });
 
