@@ -15,6 +15,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 115, rules: the board inside each chain's check-in; the owner speaks in one conversation (documents only), chain owner. Deploy: nothing
 2. Pull request 116, TADL, chain e. Deploy: nothing
+3. Pull request 117, TADT, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -53,7 +54,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-22T16:14Z, orders read 5 of 6; 10 places
 - b: last heard from 2026-12-22T16:32Z, orders read 5 of 6; 10 places
-- e: last heard from 2026-12-22T16:34Z, orders read 6 of 6; 10 places
+- e: last heard from 2026-12-22T16:48Z, orders read 6 of 6; 10 places
 
 ## Held by the owner
 
