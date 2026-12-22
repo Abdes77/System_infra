@@ -42,6 +42,18 @@ export interface FakeVendorOptions {
   pkce?: boolean;
   /** false: the vendor gives no refresh token for a code. Default true. */
   refreshTokens?: boolean;
+  /** The vendor's own token endpoint, in place of the form one. Default none. */
+  tokenEndpoint?: (req: RecordedRequest, vendor: OwnTokenEndpoint) => TestReply;
+}
+
+/** What a vendor's own token endpoint needs of the fake vendor. */
+export interface OwnTokenEndpoint {
+  clientId: string;
+  clientSecret: string;
+  /** Spends a code: `good` once, then `used`; a code never issued is `unknown`. */
+  takeCode(code: string): 'good' | 'used' | 'unknown';
+  /** A new access token, alive from now on. */
+  issueAccess(): string;
 }
 
 /** Switches of the token endpoint; change them between calls. */
@@ -113,6 +125,8 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
   const codes = new Map<string, { challenge: string; redirectUri: string }>();
   const access = new Set<string>();
   const refresh = new Set<string>();
+  /** The codes a vendor's own token endpoint took. */
+  const spent = new Set<string>();
   const mode: FakeVendorMode = { ...DEFAULT_MODE };
 
   /** The client's proof in the form the vendor was set up for, and only in that form. */
@@ -206,6 +220,22 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
     }
   };
 
+  const own: OwnTokenEndpoint = {
+    clientId,
+    clientSecret,
+    takeCode(code) {
+      if (spent.has(code)) return 'used';
+      if (!codes.delete(code)) return 'unknown';
+      spent.add(code);
+      return 'good';
+    },
+    issueAccess() {
+      const accessToken = token('at');
+      access.add(accessToken);
+      return accessToken;
+    },
+  };
+
   const revokeEndpoint = (req: RecordedRequest): TestReply => {
     if (req.method !== 'POST') return json(405, { error: 'invalid_request' });
     const form = new URLSearchParams(req.body);
@@ -231,7 +261,9 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
   };
 
   const server = await startTestServer((req) => {
-    if (isAt(req, opts.tokenUrl, '/token')) return tokenEndpoint(req);
+    if (isAt(req, opts.tokenUrl, '/token')) {
+      return opts.tokenEndpoint?.(req, own) ?? tokenEndpoint(req);
+    }
     if (isAt(req, opts.revokeUrl, '/revoke')) return revokeEndpoint(req);
     if (req.path === '/api/me') return meEndpoint(req);
     return json(404, { error: 'not_found' });
@@ -269,6 +301,7 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
     },
     reset() {
       codes.clear();
+      spent.clear();
       access.clear();
       refresh.clear();
       server.requests.length = 0;

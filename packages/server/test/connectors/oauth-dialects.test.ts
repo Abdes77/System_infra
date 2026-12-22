@@ -5,7 +5,7 @@
 // without a dialect is held byte for byte by `oauth-golden.test.ts`; here `google_ads` and
 // `oauth_probe_plain` play that connector.
 //
-// TikTok's token exchange is not JSON yet (TADHS04): its tests end before any token request.
+// TikTok's tests here end before any token request: its exchange is in `oauth-tiktok.test.ts`.
 import { format } from 'node:util';
 import { type Actor, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';

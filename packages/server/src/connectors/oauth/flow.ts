@@ -11,6 +11,9 @@
 // throws or logs a token, a code, a verifier, the client secret or the vendor's error text.
 // What a vendor wants otherwise (no PKCE, another name for the client id, members from the
 // environment) is its connector's entry in `dialects.ts`; without an entry nothing differs.
+// TikTok's token call (`token: 'tiktok'`, Q41.404) is JSON with the app secret in its body, the
+// one place the vendor takes it; like a form body it is neither recorded nor handed over as a
+// secret. Its token has no end and no refresh token, so no other grant is ever built for it.
 // The authorize URL's parameter order follows `authorizationUrl` of the owner's customer-support
 // repository (THIRD_PARTY.md).
 import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
@@ -46,7 +49,13 @@ export interface OAuthTokens {
   scopes: string[];
 }
 
-export type TokenAnswer = { ok: true; tokens: OAuthTokens } | { ok: false; code: string };
+/**
+ * The tokens, or a code. `vendorCode` is the vendor's own number for the refusal (1 to 10 digits),
+ * where its answer has one; never its text.
+ */
+export type TokenAnswer =
+  | { ok: true; tokens: OAuthTokens }
+  | { ok: false; code: string; vendorCode?: string };
 
 /** The longest token taken, in UTF-8 bytes (written by the platform, not typed by a person). */
 export const MAX_TOKEN_BYTES = 16_384;
@@ -55,6 +64,15 @@ export const DEFAULT_LIFETIME_SECONDS = 3600;
 /** The policy limits of every token and revoke call. */
 export const OAUTH_TIMEOUT_MS = 10_000;
 export const OAUTH_MAX_RESPONSE_BYTES = 65_536;
+
+/**
+ * What is kept of TikTok's answer beside the token: together no more than the 100 scopes a
+ * connection may have (`store.ts`).
+ */
+const MAX_TIKTOK_SCOPES = 40;
+const MAX_TIKTOK_ADVERTISERS = 60;
+const ADVERTISER_ID = /^[0-9]{1,30}$/;
+const VENDOR_NUMBER = /^[0-9]{1,10}$/;
 
 const FORM = 'application/x-www-form-urlencoded';
 const CONTROL = /\p{Cc}/u;
@@ -190,6 +208,43 @@ function nonEmpty(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
 }
 
+type CodeGrant = Extract<TokenGrant, { type: 'authorization_code' }>;
+
+/** The checks of a code grant; a TypeError never holds a value. */
+function checkCodeGrant(def: ConnectorDef, o: ConnectorOAuth, grant: CodeGrant): void {
+  if (o.flow !== 'code') throw new TypeError(`tokenRequest: ${def.key} has no code flow`);
+  if (!nonEmpty(grant.code) || !nonEmpty(grant.redirectUri)) {
+    throw new TypeError('tokenRequest: no code or redirect URI');
+  }
+  if (!isVerifierShape(grant.verifier)) throw new TypeError('tokenRequest: not a verifier');
+}
+
+/**
+ * TikTok's exchange of an `auth_code`: JSON with exactly these three members. Any other grant is a
+ * mistake of the caller, for the vendor has none.
+ */
+function tiktokTokenRequest(
+  def: ConnectorDef,
+  o: ConnectorOAuth,
+  client: OAuthClient,
+  grant: TokenGrant,
+): OAuthRequest {
+  if (grant.type !== 'authorization_code') {
+    throw new TypeError(`tokenRequest: ${def.key} exchanges a code only`);
+  }
+  checkCodeGrant(def, o, grant);
+  return {
+    request: {
+      method: 'POST',
+      url: o.tokenUrl,
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ app_id: client.id, secret: client.secret, auth_code: grant.code }),
+    },
+    secrets: {},
+    policy: policyOf(o.tokenUrl),
+  };
+}
+
 /** The token request of a grant, for the gate. */
 export function tokenRequest(
   def: ConnectorDef,
@@ -199,18 +254,11 @@ export function tokenRequest(
   const o = oauthOf(def, 'tokenRequest');
   checkClient(client, 'tokenRequest');
   const dialect = oauthDialect(def.key);
-  // Never a form request to a vendor that takes none: it would only spend the code.
-  if ((dialect?.token ?? 'form') !== 'form') {
-    throw new TypeError(`tokenRequest: ${def.key} takes no form`);
-  }
+  if (dialect?.token === 'tiktok') return tiktokTokenRequest(def, o, client, grant);
   const form = new URLSearchParams();
   switch (grant.type) {
     case 'authorization_code':
-      if (o.flow !== 'code') throw new TypeError(`tokenRequest: ${def.key} has no code flow`);
-      if (!nonEmpty(grant.code) || !nonEmpty(grant.redirectUri)) {
-        throw new TypeError('tokenRequest: no code or redirect URI');
-      }
-      if (!isVerifierShape(grant.verifier)) throw new TypeError('tokenRequest: not a verifier');
+      checkCodeGrant(def, o, grant);
       form.set('grant_type', 'authorization_code');
       form.set('code', grant.code);
       form.set('redirect_uri', grant.redirectUri);
@@ -280,14 +328,67 @@ function lifetimeOf(value: unknown): number | null | 'bad' {
 
 const BAD: TokenAnswer = { ok: false, code: 'oauth_bad_answer' };
 
+/** The first `max` different texts `read` makes of a list's values, in order; none without a list. */
+function firstOf(list: unknown, max: number, read: (value: unknown) => string | null): string[] {
+  const kept = new Set<string>();
+  if (!Array.isArray(list)) return [];
+  for (const value of list) {
+    if (kept.size === max) break;
+    const text = read(value);
+    if (text !== null) kept.add(text);
+  }
+  return [...kept];
+}
+
+/** A scope number as text; null for one JavaScript cannot hold exactly, which is another number. */
+const scopeNumber = (value: unknown): string | null =>
+  Number.isSafeInteger(value) && (value as number) >= 0 ? String(value) : null;
+
+const advertiser = (value: unknown): string | null =>
+  typeof value === 'string' && ADVERTISER_ID.test(value) ? `advertiser:${value}` : null;
+
 /**
- * Reads a token answer (RFC 6749 5.1 and 5.2). Returns the tokens, or a code; never vendor
- * text. Without `scope` in the answer the scopes are the ones asked for (`requested`).
+ * Reads TikTok's token answer, `{ code, message, data, request_id }`: `code` decides, not the HTTP
+ * status. The scopes are a hint only: what cannot be kept of them or of the account ids is dropped.
+ */
+function readTiktokAnswer(status: number, answer: Record<string, unknown>): TokenAnswer {
+  const { code, data } = answer;
+  if (typeof code !== 'number') return BAD;
+  if (code !== 0) {
+    const vendorCode = String(code);
+    return {
+      ok: false,
+      code: 'oauth_vendor_error',
+      ...(VENDOR_NUMBER.test(vendorCode) ? { vendorCode } : {}),
+    };
+  }
+  if (status < 200 || status > 299) return BAD;
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return BAD;
+  const { access_token: accessToken, scope, advertiser_ids: ids } = data as Record<string, unknown>;
+  if (!tokenOk(accessToken)) return BAD;
+  return {
+    ok: true,
+    tokens: {
+      accessToken,
+      expiresAt: null,
+      scopes: [
+        ...firstOf(scope, MAX_TIKTOK_SCOPES, scopeNumber),
+        ...firstOf(ids, MAX_TIKTOK_ADVERTISERS, advertiser),
+      ],
+    },
+  };
+}
+
+/**
+ * Reads a token answer (RFC 6749 5.1 and 5.2, or the `dialect`'s own). Returns the tokens, or a
+ * code; never vendor text. Without `scope` in the answer the scopes are the ones asked for
+ * (`requested`).
  */
 export function readTokenAnswer(
   res: EgressResponse,
   now: Date,
   requested: readonly string[] = [],
+  dialect?: OAuthDialect,
 ): TokenAnswer {
   let body: unknown;
   try {
@@ -297,6 +398,7 @@ export function readTokenAnswer(
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return BAD;
   const answer = body as Record<string, unknown>;
+  if (dialect?.token === 'tiktok') return readTiktokAnswer(res.status, answer);
   if (answer.error !== undefined && answer.error !== null) {
     return { ok: false, code: vendorErrorCode(answer.error) };
   }
