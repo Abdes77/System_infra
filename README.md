@@ -14,7 +14,7 @@ Empty.
 
 ## Who builds what
 
-Nothing claimed.
+- T09A: chain b, since 2026-12-22T14:06Z
 
 ## Chains
 
