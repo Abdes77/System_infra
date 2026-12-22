@@ -161,6 +161,17 @@ describe('workflowFeatureUnits', () => {
     expect(workflowFeatureUnits(body({ trigger: { kind: 'button' }, steps: [] }))).toEqual([
       'workflows.core',
     ]);
+    const ai = {
+      id: S.a,
+      type: 'ai',
+      instruction: en('Rate {{ 1 }}'),
+      output: { kind: 'number' },
+      saveAs: 'rating',
+    };
+    expect(workflowFeatureUnits(body({ trigger: { kind: 'button' }, steps: [ai] }))).toEqual([
+      'workflows.ai',
+      'workflows.core',
+    ]);
   });
 
   it('reads what it can from a body of the wrong shape, and never throws', () => {
