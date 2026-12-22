@@ -355,9 +355,10 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 
 ## T09F
 
-- T09FS01 (review): what a user is given of a data source, who may edit one, and the changed clauses of `docs/contracts/configuration.md` (permissions, frozen contract); run on opus at high. Commits: to fill at closing.
-- T09FS03 (review): `dataSources.rows`: roles, the preview rule, the cache (permissions and isolation); run on opus at high. Commits: to fill at closing.
-- T09FS06 (review): the match branch of the job `records.import`, which writes records for a person (permissions); run on opus at high. Commits: to fill at closing.
-- T09FS08 (review): the firing that runs an import as its owner, exactly once (permissions); run on opus at high. Commits: to fill at closing.
-- T09FS09 (review; the spec's harden step T09FS10): the procedure, the cache, the firing and the match read end to end; run on opus at high. Commits: to fill at closing.
-- T09F plan review: the completeness and architecture critic of the plan; run on opus at high. Commits: to fill at closing.
+- T09FS01 (review): what a user is given of a data source, who may edit one, and the changed clauses of `docs/contracts/configuration.md` (permissions, frozen contract); run on opus at high. Commits: 51ba20336, fad90f271.
+- T09FS03 (review): `dataSources.rows`: roles, the preview rule, the cache (permissions and isolation); run on opus at high. Commits: a83c4601b, e4ca1e581.
+- T09FS06 (review): the match branch of the job `records.import`, which writes records for a person (permissions); run on opus at high. Commits: 1c0df51ff, 89c6063d0.
+- T09FS08 (review): the firing that runs an import as its owner, exactly once (permissions); run on opus at high. Commits: b197c94e1, 1b96c4b48.
+- T09FS09 (review; the spec's harden step T09FS10): the procedure, the cache, the firing and the match read end to end; run on opus at high. Commits: e483fca7c, 2f3786d55, 79f09567b.
+- T09F plan review: the completeness and architecture critic of the plan; run on opus at high. Commits: 42d718d86 (the plan as committed).
+- T09F first merge of main (review): the preview rule of configuration.md §8.3 applied to data sources (permissions, frozen contract); run on opus at high. Commits: 51220d571, 22a820f0a.
