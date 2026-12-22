@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:00:35Z",
   "runner": "01LiNewzqJ7G1wHSipk44WoT",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "348f7de7362c57371a3a8c23a964360569ce7dc4",
-    "issued": false,
-    "issued_at": "2026-12-22T16:42:06Z",
+    "issued": true,
+    "issued_at": "2026-12-22T16:47:31Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "95f902725f204453eabda3c04e3197de965c9d7e"
   },
   "steps": {
     "TADWS01": {
@@ -219,5 +220,6 @@
     "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TADWS10a.md\" exited with code 1 (twice in a row). Last output:\n",
     "log": "autobuild/logs/TADWS10a.build.1.log",
     "at": "2026-12-22T16:42:06Z"
-  }
+  },
+  "reason": "owner order of 22 December 2026: pause all sessions until the owner resumes them with one plan"
 }
