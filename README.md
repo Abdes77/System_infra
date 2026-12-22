@@ -16,6 +16,7 @@ Empty.
 
 - T09A: chain b, since 2026-12-22T14:06Z
 - T09E: chain b, since 2026-12-22T14:06Z
+- T09F: chain b, since 2026-12-22T14:06Z
 
 ## Chains
 
