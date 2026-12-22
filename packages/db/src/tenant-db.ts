@@ -340,14 +340,15 @@ const CONNECTION_CODES = new Set([
 
 /**
  * Why a read that failed on the reporting copy runs once more on the database itself: `conflict`
- * for SQLSTATE 40001 with "conflict with recovery", `connection` for a lost or refused connection;
- * null for anything else, which is passed on unchanged.
+ * for SQLSTATE 40001 with "conflict with recovery", or 40P01 with that text (PostgreSQL's code when
+ * the read's buffer pin deadlocks with replay), `connection` for a lost or refused connection; null
+ * for anything else, which is passed on unchanged.
  */
 function rerunCause(failure: unknown): 'conflict' | 'connection' | null {
   if (failure === null || typeof failure !== 'object') return null;
   const { code, message } = failure as { code?: unknown; message?: unknown };
   if (typeof code !== 'string') return null;
-  if (code === '40001') {
+  if (code === '40001' || code === '40P01') {
     return typeof message === 'string' && message.includes('conflict with recovery')
       ? 'conflict'
       : null;

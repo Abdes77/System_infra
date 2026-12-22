@@ -23,6 +23,8 @@ const MAIN_VAR = 'REPORTING_TENANT_DATABASE_URL';
 const REPORTING = { copy: 'reporting' } as const;
 const TOPIC = 'test.ts9as02';
 const CONFLICT = { code: '40001', message: 'canceling statement due to conflict with recovery' };
+/** The same cancel when the read's buffer pin deadlocks with replay: PostgreSQL gives it 40P01. */
+const DEADLOCK_CONFLICT = { ...CONFLICT, code: '40P01' };
 
 const stub = (vars: Record<string, string>): void => {
   for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
@@ -264,6 +266,18 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
     expect(lines).toEqual([]);
   });
 
+  it('a recovery conflict reported as a deadlock (40P01) reruns fn once on the database itself too', async () => {
+    const sources: TenantReadTx['source'][] = [];
+    const result = await getTenantDb(tenant.tenantId, 'client', REPORTING).read(async (tx) => {
+      sources.push(tx.source);
+      if (tx.source === 'reporting') throw DEADLOCK_CONFLICT;
+      return see(tx);
+    });
+    expect(sources).toEqual(['reporting', 'main']);
+    expectMain(result);
+    expect(lines).toEqual([]);
+  });
+
   it('a conflict on the copy then a failure on the database itself is passed on, never a third run', async () => {
     let calls = 0;
     const failure = getTenantDb(tenant.tenantId, 'client', REPORTING).read(async () => {
@@ -287,6 +301,7 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
   it('40001 without the recovery text, any other error, and a read on the database itself are not rerun', async () => {
     const thrown = [
       { code: '40001', message: 'could not serialize access due to concurrent update' },
+      { code: '40P01', message: 'deadlock detected' },
       { code: '57014', message: 'canceling statement due to statement timeout' },
       { code: '42P01', message: 'conflict with recovery' },
       new Error('conflict with recovery'),

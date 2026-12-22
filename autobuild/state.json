@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T06:34:57Z",
   "runner": "016VpDmk2rLkBb6BY7pTjP86",
   "lean": true,
-  "current": {
-    "id": "TS9AS07",
-    "phase": "review",
-    "attempt": 2,
-    "base": "1444bd5cd35514af0e4d39d84791712ec08d1f9d",
-    "issued": false,
-    "issued_at": "2026-12-22T16:21:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS9AS01": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TS9AS07": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T23:39:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS9AS08": {
       "status": "todo",
@@ -97,13 +92,5 @@
     "TS9AS09"
   ],
   "watchdog": "trig_01P4JiBWKYyceY6BHvzSJovY",
-  "runner_started_at": "2026-12-18T06:35:03Z",
-  "last_failure": {
-    "id": "TS9AS07",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…STANCE' }\n\n ✓ |browser| packages/runtime/test/add-block.test.tsx (1 test) 64ms\n ✓ |node-isolated| packages/server/test/isolation/client-role.test.ts (1 test) 93ms\n ✓ |browser| packages/runtime/test/data/reads.test.tsx (6 tests) 91ms\n ✓ |browser| packages/runtime/test/data/clear.test.tsx (4 tests) 58ms\n ✓ |browser| packages/workflow/test/issues.test.ts (4 tests) 67ms\n ✓ |node-isolated| packages/permissions/test/contract/system-importers.test.ts (10 tests) 66ms\n ✓ |browser| packages/tax/test/calc.test.ts (210 tests) 49ms\n ✓ |browser| packages/runtime/test/nav/warm.test.tsx (17 tests) 88ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/money/test/fiscal.test.ts (124 tests) 79ms\nstderr | packages/builder/test/theme-editor/preview-colors.test.tsx > the colours of the preview > sets the variables of themeVariables on the preview element only\nQuery data cannot be undefined. Please make sure to return a value other than undefined from your query function. Affected query key: [\"me\"]\n\nstderr | packages/builder/test/theme-editor/preview-colors.test.tsx > the colours of the preview > sets nothing without a theme colour\nQuery data cannot be undefined. Please make sure to return a value other than undefined from your query function. Affected query key: [\"me\"]\n\n ✓ |browser| packages/builder/test/theme-editor/preview-colors.test.tsx (2 tests) 58ms\n ✓ |node-isolated| packages/server/test/notifications/push-adapter.test.ts (66 tests) 70ms",
-    "log": "autobuild/logs/TS9AS07.build.1.log",
-    "at": "2026-12-22T16:21:19Z"
-  }
+  "runner_started_at": "2026-12-18T06:35:03Z"
 }
