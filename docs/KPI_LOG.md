@@ -1732,3 +1732,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADGS16a | K6 | navigation p95 85.5 ms; shell 319.71 kB gzip | target met; visited p95 85.5 ms, hovered p95 44.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADGS16a | KAD14 | 33 of 33 operations with build, answer and error fixture; 0 plain e-mail or phone in built requests | target met; pnpm test packages/ads-wire-google |
+| 2026-12-22 | TADG closing | K6 | navigation p95 81.1 ms; shell 319.71 kB gzip | target met; visited p95 81.1 ms, hovered p95 44.2 ms; browser test e2e/perf/navigation.spec.ts |
