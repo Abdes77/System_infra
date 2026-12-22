@@ -1,0 +1,6540 @@
+[
+  {
+    "name": "No limit on the account",
+    "why": "Q41.118: the account's limit is null; there is then no month_cap. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["no-limit"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": null,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_limit"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "No limit on the total, the account over its own",
+    "why": "The total's limit is null, so no total_cap; 30,400 is over the account's 30,399 in both months. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["no-limit", "month-cap"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": null,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 30399,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_limit", "month_cap", "next_month_cap"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "A limit of 0 is a limit",
+    "why": "0 is no missing limit: not no_limit, but 30,400 is over 0. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["no-limit", "month-cap"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 0,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["month_cap", "next_month_cap"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "No limit and no rate",
+    "why": "The account has no limit and its euros no rate to the total in dollars: the total cannot be computed, so there are no figures and no total_cap. The funds are in euros and are enough: 50,400.",
+    "tags": ["no-limit", "no-rate"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": null,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_limit", "no_rate"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No rate: a rate with a comma",
+    "why": "\"1,1\" is no rate (`isRate`), so it is as if none were given: no_rate and no figures. The funds are in euros and enough.",
+    "tags": ["no-rate"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {
+          "EUR": "1,1"
+        }
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_rate"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No rate: a rate of zero",
+    "why": "\"0\" is no rate (`isRate`), so it is as if none were given: no_rate and no figures. The funds are in euros and enough.",
+    "tags": ["no-rate"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {
+          "EUR": "0"
+        }
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_rate"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No rate: another account that costs something",
+    "why": "The change is in dollars, but a euro account without a rate has a running campaign (30,400 euro cents this month), so the total cannot be computed.",
+    "tags": ["no-rate"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "eur",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "e",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_rate"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No rate: another account that costs nothing",
+    "why": "A euro account without a rate matters only with a cost over 0 this or next month; its campaign is paused, so it adds 0. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["no-rate"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "eur",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "e",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "No rate and below the minimum",
+    "why": "The account is in dollars, so the minimum can be compared: 99 is under the 100 cents of Google. The total in euros has no rate: no figures. The funds are in dollars: 30.4 x 99 = 3,010 and 10 x 198 are far under them.",
+    "tags": ["no-rate", "below-minimum"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 99,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_rate", "below_minimum"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum: a raise to 99",
+    "why": "Google 100 cents: the budget after the change, 99, is under it. Paused: 0.",
+    "tags": ["below-minimum", "raise-budget"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 50,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "c10054338bf53255827907be770d784a0593b34717bea4341e71153c93287a55",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 50,
+            "toMinor": 99
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "c10054338bf53255827907be770d784a0593b34717bea4341e71153c93287a55",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Exactly the minimum: a raise to 100",
+    "why": "Google 100 cents: 100 is not under it. Paused: 0.",
+    "tags": ["below-minimum", "raise-budget"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 50,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "933fcd26964b82d5dafcea9414398a815faa90aa9e0673245cb9c4bf97c1f6f5",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 50,
+            "toMinor": 100
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "933fcd26964b82d5dafcea9414398a815faa90aa9e0673245cb9c4bf97c1f6f5",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum: a start with a budget of 0",
+    "why": "The budget after the start is 0. The item is not costless, because its lifetime budget is null and not 0, so the start is raising and checked.",
+    "tags": ["below-minimum"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 0,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum: euros with a total in dollars",
+    "why": "90 euro cents x 1.1 = 99 dollar cents, under 100. 16 x 180 = 2,880, at most 30.4 x 90 = 2,736 in each month, x 1.1 = 3,009.6, rounded up 3,010; to the end day 2,736 + 10 x 180 = 4,536.",
+    "tags": ["below-minimum", "conversion"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {
+          "EUR": "1.1"
+        }
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 90,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 2736,
+          "accountNextMinor": 2736,
+          "totalMinor": 3010,
+          "totalNextMinor": 3010,
+          "fundsNeededMinor": 4536
+        }
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum: compared exactly, not rounded up",
+    "why": "91 x 1.0989010989 = 99.9999999999 dollar cents: under 100, though rounded up it would be 100. 30.4 x 91 = 2,766.4, rounded up 2,767, x 1.0989010989 = 3,040.66, up 3,041; to the end day 2,766.4 + 10 x 182 = 4,586.4, up 4,587.",
+    "tags": ["below-minimum", "conversion"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {
+          "EUR": "1.0989010989"
+        }
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 91,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 2767,
+          "accountNextMinor": 2767,
+          "totalMinor": 3041,
+          "totalNextMinor": 3041,
+          "fundsNeededMinor": 4587
+        }
+      }
+    ]
+  },
+  {
+    "name": "The minimum without dollars",
+    "why": "Account and total are in euros: the minimum in dollars cannot be computed, so 50 passes. 30.4 x 50 = 1,520; to the end day 1,520 + 10 x 100 = 2,520.",
+    "tags": ["below-minimum"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 50,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 1520,
+          "accountNextMinor": 1520,
+          "totalMinor": 1520,
+          "totalNextMinor": 1520,
+          "fundsNeededMinor": 2520
+        }
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum: a budget of 0 without dollars",
+    "why": "Account and total are in euros, so there is no minimum to compare with, but 0 or less is refused in every currency (Q41.118). The lifetime budget is null, so the item is not costless.",
+    "tags": ["below-minimum"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 0,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum: the kind comes from the create in the list",
+    "why": "demand_gen needs 500 cents, and 499 would do for a search campaign. 30.4 x 499 = 15,169.6, up 15,170; to the end day 15,169.6 + 10 x 998 = 25,149.6, up 25,150.",
+    "tags": ["below-minimum", "create-and-start"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": []
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "e83ac1601af2905274610323db58c12d2285c70d3932db3b0b2a66c0365946be",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "create_campaign",
+            "planKey": "c1",
+            "marker": "abcdefghijkl",
+            "endDay": "2027-02-10",
+            "campaign": {
+              "key": "c1",
+              "accountId": "acc",
+              "platform": "google",
+              "kind": "demand_gen",
+              "name": "Spring",
+              "dailyMinor": 499,
+              "startDay": "2027-01-16",
+              "endDay": null,
+              "bid": {
+                "strategy": "max_clicks",
+                "targetMinor": null,
+                "maxClickMinor": null
+              },
+              "targeting": {
+                "places": [
+                  {
+                    "country": "NL",
+                    "region": null,
+                    "city": null,
+                    "postalCode": null,
+                    "radiusKm": null,
+                    "latitude": null,
+                    "longitude": null
+                  }
+                ],
+                "excludedPlaces": [],
+                "languages": ["nl"],
+                "ageMin": null,
+                "ageMax": null,
+                "gender": "all",
+                "targets": []
+              },
+              "categories": [],
+              "localServices": false,
+              "negativeKeywords": []
+            }
+          },
+          "basis": {
+            "kind": "plan",
+            "planId": "p1",
+            "version": 1
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        },
+        {
+          "key": "73a66385e8ccd86635c38b51984448439a660c1f34d8009fd973f7979b1c9eb8",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": null,
+            "planKey": "c1",
+            "status": "active"
+          },
+          "basis": {
+            "kind": "plan",
+            "planId": "p1",
+            "version": 1
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "e83ac1601af2905274610323db58c12d2285c70d3932db3b0b2a66c0365946be",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      },
+      {
+        "key": "73a66385e8ccd86635c38b51984448439a660c1f34d8009fd973f7979b1c9eb8",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 15170,
+          "accountNextMinor": 15170,
+          "totalMinor": 15170,
+          "totalNextMinor": 15170,
+          "fundsNeededMinor": 25150
+        }
+      }
+    ]
+  },
+  {
+    "name": "Exactly the minimum of the kind in the list",
+    "why": "demand_gen needs 500 cents and has them: 30.4 x 500 = 15,200; to the end day 15,200 + 10 x 1,000 = 25,200.",
+    "tags": ["below-minimum", "create-and-start"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": []
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "e83ac1601af2905274610323db58c12d2285c70d3932db3b0b2a66c0365946be",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "create_campaign",
+            "planKey": "c1",
+            "marker": "abcdefghijkl",
+            "endDay": "2027-02-10",
+            "campaign": {
+              "key": "c1",
+              "accountId": "acc",
+              "platform": "google",
+              "kind": "demand_gen",
+              "name": "Spring",
+              "dailyMinor": 500,
+              "startDay": "2027-01-16",
+              "endDay": null,
+              "bid": {
+                "strategy": "max_clicks",
+                "targetMinor": null,
+                "maxClickMinor": null
+              },
+              "targeting": {
+                "places": [
+                  {
+                    "country": "NL",
+                    "region": null,
+                    "city": null,
+                    "postalCode": null,
+                    "radiusKm": null,
+                    "latitude": null,
+                    "longitude": null
+                  }
+                ],
+                "excludedPlaces": [],
+                "languages": ["nl"],
+                "ageMin": null,
+                "ageMax": null,
+                "gender": "all",
+                "targets": []
+              },
+              "categories": [],
+              "localServices": false,
+              "negativeKeywords": []
+            }
+          },
+          "basis": {
+            "kind": "plan",
+            "planId": "p1",
+            "version": 1
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        },
+        {
+          "key": "73a66385e8ccd86635c38b51984448439a660c1f34d8009fd973f7979b1c9eb8",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": null,
+            "planKey": "c1",
+            "status": "active"
+          },
+          "basis": {
+            "kind": "plan",
+            "planId": "p1",
+            "version": 1
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "e83ac1601af2905274610323db58c12d2285c70d3932db3b0b2a66c0365946be",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      },
+      {
+        "key": "73a66385e8ccd86635c38b51984448439a660c1f34d8009fd973f7979b1c9eb8",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 15200,
+          "accountNextMinor": 15200,
+          "totalMinor": 15200,
+          "totalNextMinor": 15200,
+          "fundsNeededMinor": 25200
+        }
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum: the kind comes from a create in flight",
+    "why": "The create that names the kind is in flight, not in the list; the stricter reading of Q41.118 takes its kind too: 499 is under the 500 of demand_gen. Figures as with the create in the list: 15,170 and 25,150.",
+    "tags": ["below-minimum", "start-of-create-in-flight"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": []
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "e83ac1601af2905274610323db58c12d2285c70d3932db3b0b2a66c0365946be",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "create_campaign",
+            "planKey": "c1",
+            "marker": "abcdefghijkl",
+            "endDay": "2027-02-10",
+            "campaign": {
+              "key": "c1",
+              "accountId": "acc",
+              "platform": "google",
+              "kind": "demand_gen",
+              "name": "Spring",
+              "dailyMinor": 499,
+              "startDay": "2027-01-16",
+              "endDay": null,
+              "bid": {
+                "strategy": "max_clicks",
+                "targetMinor": null,
+                "maxClickMinor": null
+              },
+              "targeting": {
+                "places": [
+                  {
+                    "country": "NL",
+                    "region": null,
+                    "city": null,
+                    "postalCode": null,
+                    "radiusKm": null,
+                    "latitude": null,
+                    "longitude": null
+                  }
+                ],
+                "excludedPlaces": [],
+                "languages": ["nl"],
+                "ageMin": null,
+                "ageMax": null,
+                "gender": "all",
+                "targets": []
+              },
+              "categories": [],
+              "localServices": false,
+              "negativeKeywords": []
+            }
+          },
+          "basis": {
+            "kind": "plan",
+            "planId": "p1",
+            "version": 1
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "changes": [
+        {
+          "key": "73a66385e8ccd86635c38b51984448439a660c1f34d8009fd973f7979b1c9eb8",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": null,
+            "planKey": "c1",
+            "status": "active"
+          },
+          "basis": {
+            "kind": "plan",
+            "planId": "p1",
+            "version": 1
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "73a66385e8ccd86635c38b51984448439a660c1f34d8009fd973f7979b1c9eb8",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 15170,
+          "accountNextMinor": 15170,
+          "totalMinor": 15170,
+          "totalNextMinor": 15170,
+          "fundsNeededMinor": 25150
+        }
+      }
+    ]
+  },
+  {
+    "name": "Below the minimum and an unknown budget",
+    "why": "The raise to 99 is under 100. A figure of -1 in the other account makes that one not computable, and with it the total (Q41.118: any account of the input): no figures. The other account is connected, so the need is known and the funds give no reason.",
+    "tags": ["below-minimum", "unknown-budget", "malformed"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 50,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "x",
+              "day": "2027-01-15",
+              "minor": -1
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": []
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "c10054338bf53255827907be770d784a0593b34717bea4341e71153c93287a55",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 50,
+            "toMinor": 99
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "c10054338bf53255827907be770d784a0593b34717bea4341e71153c93287a55",
+        "verdict": "refused",
+        "reasons": ["below_minimum", "unknown_budget"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "Broken data: a start and a pause",
+    "why": "A figure of -1 makes the account not computable (Q41.116). The start: unknown_budget, and with a managed account an unknown need is over the funds. The pause lowers and passes, so bad data stop no pause.",
+    "tags": ["unknown-budget", "malformed", "pause-broken-data"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "x",
+              "day": "2027-01-15",
+              "minor": -1
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        },
+        {
+          "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "paused"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["unknown_budget", "funds"],
+        "worstCase": null
+      },
+      {
+        "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "Broken data: a lower budget and a nearer end day",
+    "why": "With an account that is not computable no cost can be compared, so only the amounts and days themselves say what is raising (Q41.120): 500 is under 1,000 and 1 February before the 5th. Lowering passes (Q41.116).",
+    "tags": ["malformed", "pause-broken-data", "never-raising"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "x",
+              "day": "2027-01-15",
+              "minor": -1
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "99de606359af75903d0039c32cff5ea256102fbf362c10cfa4932aba2a40ed3c",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 500
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        },
+        {
+          "key": "1a73a9dc49fe3ea82b9e694bbf3f13f413c72715b57d353b168d4f8b4518ff9f",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-05",
+            "toDay": "2027-02-01"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "99de606359af75903d0039c32cff5ea256102fbf362c10cfa4932aba2a40ed3c",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": null
+      },
+      {
+        "key": "1a73a9dc49fe3ea82b9e694bbf3f13f413c72715b57d353b168d4f8b4518ff9f",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "Broken data in another managed account",
+    "why": "The start is in a connected account, so the funds do not matter for it; the total cannot be computed: unknown_budget alone.",
+    "tags": ["unknown-budget", "malformed"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "x",
+              "day": "2027-01-15",
+              "minor": -1
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": []
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["unknown_budget"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "Two accounts with one id",
+    "why": "Q41.116: no account is computable then. The start is refused, with the funds because the need is unknown; the pause passes.",
+    "tags": ["unknown-budget", "malformed", "pause-broken-data"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        },
+        {
+          "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "paused"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["unknown_budget", "funds"],
+        "worstCase": null
+      },
+      {
+        "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "A bad instant for now, and a pause",
+    "why": "Q41.116: a bad `now` makes every account not computable; a pause still passes, with no figures.",
+    "tags": ["malformed", "pause-broken-data"],
+    "input": {
+      "now": "soon",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "paused"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "An unknown budget is raised to a known one",
+    "why": "Q41.118: a budget on an item whose `dailyMinor` is null, also when it is paused: raising (Q41.120) and unknown_budget. Paused it costs 0, so there are figures.",
+    "tags": ["unknown-budget", "raise-budget-unknown"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "a42b79e5e963f66c30fe655e213a0a2c40168d9069b817954bfad9b159e1adbd",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 0,
+            "toMinor": 1000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "a42b79e5e963f66c30fe655e213a0a2c40168d9069b817954bfad9b159e1adbd",
+        "verdict": "refused",
+        "reasons": ["unknown_budget"],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Another running item has an unknown budget",
+    "why": "Q41.111, 7: `d` runs with both budgets null, so the account has no worst case: unknown_budget, and the need is unknown too: funds.",
+    "tags": ["unknown-budget"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "d",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["unknown_budget", "funds"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "A start with an unknown budget",
+    "why": "Paused it costs nothing; started, with both budgets null, it has no worst case (Q41.111, 7).",
+    "tags": ["unknown-budget", "raise-status"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["unknown_budget", "funds"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "An unknown budget and no end day",
+    "why": "The item has no end day, so its managed account has no worst case once it runs (Q41.111, 8), and the need is unknown: funds. The other account is malformed: unknown_budget.",
+    "tags": ["unknown-budget", "no-end-day", "malformed"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "bad",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "x",
+              "day": "2027-01-15",
+              "minor": -1
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": []
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["unknown_budget", "no_end_day", "funds"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "A start with a lifetime budget only",
+    "why": "Q41.111, 6: with `dailyMinor` null the 5,000 left are the cost of every range, so the budget is not unknown, and no daily budget is there to be under the minimum. 5,000 is the limit exactly.",
+    "tags": ["lifetime"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 5000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": 5000,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 5000,
+          "accountNextMinor": 5000,
+          "totalMinor": 5000,
+          "totalNextMinor": 5000,
+          "fundsNeededMinor": 5000
+        }
+      }
+    ]
+  },
+  {
+    "name": "No end day: a start in a managed account",
+    "why": "Q41.118: no end day after the change. A managed account then has no worst case, so no figures and no cap reasons, and the need is unknown: funds (settled by the plan).",
+    "tags": ["no-end-day"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_end_day", "funds"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No end day: a start in a connected account",
+    "why": "A connected account has its two months also without an end day (Q41.111, 8), so the figures stand and only no_end_day refuses. 30,400 in both months; no managed account: null.",
+    "tags": ["no-end-day"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_end_day"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "An end day 35 days ahead",
+    "why": "20 February is 35 days after 16 January: not more than 35. To the end day 30,400 + min(20 x 2,000, 30,400) = 60,800.",
+    "tags": ["no-end-day"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-20",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 60800
+        }
+      }
+    ]
+  },
+  {
+    "name": "An end day 36 days ahead",
+    "why": "21 February is 36 days after 16 January. To the end day 30,400 + min(21 x 2,000, 30,400) = 60,800.",
+    "tags": ["no-end-day"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-21",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_end_day"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 60800
+        }
+      }
+    ]
+  },
+  {
+    "name": "An end day moved to 36 days ahead",
+    "why": "8 February is 36 days after 3 January. At Google the month starts anew (5c): 1,000 + 2,000 + 2 x 1,000 + 29 x 1,000 = 34,000; to the end day 33,000 + 8 x 2,000 = 49,000, with 1,000 read 50,000.",
+    "tags": ["no-end-day", "raise-end-day"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "ba272df3b175177088a23cf63b85bd8dc64a78d1a54d6680d3298417fc6928a5",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-05",
+            "toDay": "2027-02-08"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "ba272df3b175177088a23cf63b85bd8dc64a78d1a54d6680d3298417fc6928a5",
+        "verdict": "refused",
+        "reasons": ["no_end_day"],
+        "worstCase": {
+          "accountMinor": 34000,
+          "accountNextMinor": 30400,
+          "totalMinor": 34000,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50000
+        }
+      }
+    ]
+  },
+  {
+    "name": "An end day 35 days ahead of the local day in Auckland",
+    "why": "At 23:30 UTC it is 12:30 on the 17th in Auckland, and 21 February is 35 days after the 17th. 15 x 2,000 = 30,000 this month; February 30,400; to the end day 30,000 + min(21 x 2,000, 30,400) = 60,400.",
+    "tags": ["no-end-day", "zone"],
+    "input": {
+      "now": "2027-01-16T23:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "Pacific/Auckland",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T23:30:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-21",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30000,
+          "accountNextMinor": 30400,
+          "totalMinor": 30000,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 60400
+        }
+      }
+    ]
+  },
+  {
+    "name": "An end day 36 days ahead of the local day in Los Angeles",
+    "why": "At 02:00 UTC on the 17th it is still the 16th in Los Angeles: 21 February is 36 days ahead. 16 x 2,000, at most 30,400; to the end day 30,400 + min(42,000, 30,400) = 60,800.",
+    "tags": ["no-end-day", "zone"],
+    "input": {
+      "now": "2027-01-17T02:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "America/Los_Angeles",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-17T02:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-21",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_end_day"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 60800
+        }
+      }
+    ]
+  },
+  {
+    "name": "No end day on another running item of the account",
+    "why": "The item of the change has an end day, but `d` runs without one, so the managed account has no worst case. \"Its cause gives its own\" reason (Q41.118): no_end_day, and funds because the need is unknown.",
+    "tags": ["no-end-day"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "d",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_end_day", "funds"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No end day in another account, a start in a connected one",
+    "why": "The managed account has a running item without an end day, so the total cannot be computed. The funds do not matter for a connected account; without no_end_day the start would be allowed with an unknown total. The cause gives its reason (Q41.118).",
+    "tags": ["no-end-day"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "man",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "d",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["no_end_day"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No end day and no figures",
+    "why": "8 February is 36 days after 3 January, and the figures were read 24 hours and a minute ago. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to the end day 40,800 + 8 x 2,400 = 60,000.",
+    "tags": ["no-end-day", "no-figures"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-02T11:59:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-08",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "refused",
+        "reasons": ["no_end_day", "no_figures"],
+        "worstCase": {
+          "accountMinor": 40800,
+          "accountNextMinor": 36480,
+          "totalMinor": 40800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 60000
+        }
+      }
+    ]
+  },
+  {
+    "name": "Figures of exactly 24 hours ago",
+    "why": "Q41.118: more than 24 hours is too old; this is 24. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to 5 February 40,800 + 12,000 = 52,800.",
+    "tags": ["no-figures"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-02T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 40800,
+          "accountNextMinor": 36480,
+          "totalMinor": 40800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 52800
+        }
+      }
+    ]
+  },
+  {
+    "name": "No figures and over the month",
+    "why": "Read 24 hours and a minute ago: no_figures; the limit is 40,799: month_cap, while 36,480 fits. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to 5 February 40,800 + 12,000 = 52,800.",
+    "tags": ["no-figures", "month-cap", "limit-plus-one"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 40799,
+          "figuresReadAt": "2027-01-02T11:59:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "refused",
+        "reasons": ["no_figures", "month_cap"],
+        "worstCase": {
+          "accountMinor": 40800,
+          "accountNextMinor": 36480,
+          "totalMinor": 40800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 52800
+        }
+      }
+    ]
+  },
+  {
+    "name": "Figures never read, two days after the first",
+    "why": "`figuresReadAt` null: `R` is the end of the first day with a budget, 2 January 00:00, 36 hours ago. Nothing is settled: the 1st and 2nd 4,000, from the 3rd 2 x 1,000 + 29 x 1,200 = 36,800: 40,800; February 36,480; to 5 February 40,800 + 12,000 = 52,800.",
+    "tags": ["no-figures"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "refused",
+        "reasons": ["no_figures"],
+        "worstCase": {
+          "accountMinor": 40800,
+          "accountNextMinor": 36480,
+          "totalMinor": 40800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 52800
+        }
+      }
+    ]
+  },
+  {
+    "name": "Figures never read, the day after the first",
+    "why": "It runs since the 2nd, so `R` is 3 January 00:00, 12 hours ago. The 2nd 2,000, from the 3rd 36,800: 38,800; February 36,480; to 5 February 38,800 + 12,000 = 50,800.",
+    "tags": ["no-figures"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 38800,
+          "accountNextMinor": 36480,
+          "totalMinor": 38800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 50800
+        }
+      }
+    ]
+  },
+  {
+    "name": "Figures never read, nothing ever ran",
+    "why": "No day before today has a budget over 0, so no figures are missing. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["no-figures"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "This month: met exactly",
+    "why": "Over is >, so 39,800 at a limit of the same is allowed. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "tags": ["limit-equal"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 39800,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 39800,
+          "accountNextMinor": 36480,
+          "totalMinor": 39800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 51800
+        }
+      }
+    ]
+  },
+  {
+    "name": "This month: passed by 1",
+    "why": "The limit is 39,799, 1 less than the cost. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "tags": ["limit-plus-one"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 39799,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "refused",
+        "reasons": ["month_cap"],
+        "worstCase": {
+          "accountMinor": 39800,
+          "accountNextMinor": 36480,
+          "totalMinor": 39800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 51800
+        }
+      }
+    ]
+  },
+  {
+    "name": "Next month: met exactly",
+    "why": "Over is >, so 56,000 at a limit of the same is allowed. LinkedIn with an end day has the day rule only: 16 x 2,000 = 32,000, February 28 x 2,000 = 56,000, to 10 February 32,000 + 20,000 = 52,000.",
+    "tags": ["limit-equal"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 56000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 32000,
+          "accountNextMinor": 56000,
+          "totalMinor": 32000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 52000
+        }
+      }
+    ]
+  },
+  {
+    "name": "Next month: passed by 1",
+    "why": "The limit is 55,999, 1 less than the cost. LinkedIn with an end day has the day rule only: 16 x 2,000 = 32,000, February 28 x 2,000 = 56,000, to 10 February 32,000 + 20,000 = 52,000.",
+    "tags": ["limit-plus-one"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 55999,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["next_month_cap"],
+        "worstCase": {
+          "accountMinor": 32000,
+          "accountNextMinor": 56000,
+          "totalMinor": 32000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 52000
+        }
+      }
+    ]
+  },
+  {
+    "name": "The total this month: met exactly",
+    "why": "Over is >, so 39,800 at a limit of the same is allowed. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "tags": ["limit-equal"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 39800,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 39800,
+          "accountNextMinor": 36480,
+          "totalMinor": 39800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 51800
+        }
+      }
+    ]
+  },
+  {
+    "name": "The total this month: passed by 1",
+    "why": "The limit is 39,799, 1 less than the cost. Raise to 1,200 on 3 January: 1,000 read + 2,000 for the 2nd + 2 x 1,000 + 29 x 1,200 = 39,800; February 30.4 x 1,200 = 36,480; to 5 February 38,800 + 5 x 2,400 = 50,800, with 1,000 read 51,800.",
+    "tags": ["limit-plus-one"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 39799,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "refused",
+        "reasons": ["total_cap"],
+        "worstCase": {
+          "accountMinor": 39800,
+          "accountNextMinor": 36480,
+          "totalMinor": 39800,
+          "totalNextMinor": 36480,
+          "fundsNeededMinor": 51800
+        }
+      }
+    ]
+  },
+  {
+    "name": "The total next month: met exactly",
+    "why": "Over is >, so 56,000 at a limit of the same is allowed. LinkedIn with an end day has the day rule only: 16 x 2,000 = 32,000, February 28 x 2,000 = 56,000, to 10 February 32,000 + 20,000 = 52,000.",
+    "tags": ["limit-equal"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 56000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 32000,
+          "accountNextMinor": 56000,
+          "totalMinor": 32000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 52000
+        }
+      }
+    ]
+  },
+  {
+    "name": "The total next month: passed by 1",
+    "why": "The limit is 55,999, 1 less than the cost. LinkedIn with an end day has the day rule only: 16 x 2,000 = 32,000, February 28 x 2,000 = 56,000, to 10 February 32,000 + 20,000 = 52,000.",
+    "tags": ["limit-plus-one"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 55999,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["next_total_cap"],
+        "worstCase": {
+          "accountMinor": 32000,
+          "accountNextMinor": 56000,
+          "totalMinor": 32000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 52000
+        }
+      }
+    ]
+  },
+  {
+    "name": "The funds: met exactly",
+    "why": "Over is >, so 50,400 at a limit of the same is allowed. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["limit-equal"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 50400,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "The funds: passed by 1",
+    "why": "The limit is 50,399, 1 less than the cost. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["limit-plus-one"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 50399,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["funds"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "Both months: met exactly",
+    "why": "Over is >, so 30,400 at a limit of the same is allowed. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["limit-equal"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 30400,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "Both months: passed by 1",
+    "why": "The limit is 30,399, 1 less than the cost. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["limit-plus-one"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 30399,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["month_cap", "next_month_cap"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "Next month and both totals",
+    "why": "Limit 40,000: only February is over. The total 31,999: both are over. LinkedIn with an end day has the day rule only: 16 x 2,000 = 32,000, February 28 x 2,000 = 56,000, to 10 February 32,000 + 20,000 = 52,000.",
+    "tags": ["next-month-cap", "total-cap"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 31999,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 40000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["next_month_cap", "total_cap", "next_total_cap"],
+        "worstCase": {
+          "accountMinor": 32000,
+          "accountNextMinor": 56000,
+          "totalMinor": 32000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 52000
+        }
+      }
+    ]
+  },
+  {
+    "name": "All four caps and the funds",
+    "why": "Limit and total 31,999, funds 51,999, each 1 or more too little. LinkedIn with an end day has the day rule only: 16 x 2,000 = 32,000, February 28 x 2,000 = 56,000, to 10 February 32,000 + 20,000 = 52,000.",
+    "tags": ["month-cap", "total-cap", "funds"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 31999,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 51999,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 31999,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["month_cap", "next_month_cap", "total_cap", "next_total_cap", "funds"],
+        "worstCase": {
+          "accountMinor": 32000,
+          "accountNextMinor": 56000,
+          "totalMinor": 32000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 52000
+        }
+      }
+    ]
+  },
+  {
+    "name": "Next month's total and the funds",
+    "why": "Total 32,000: this month fits exactly, February does not; the funds are 1 short of 52,000. LinkedIn with an end day has the day rule only: 16 x 2,000 = 32,000, February 28 x 2,000 = 56,000, to 10 February 32,000 + 20,000 = 52,000.",
+    "tags": ["total-cap", "funds"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 32000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 51999,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["next_total_cap", "funds"],
+        "worstCase": {
+          "accountMinor": 32000,
+          "accountNextMinor": 56000,
+          "totalMinor": 32000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 52000
+        }
+      }
+    ]
+  },
+  {
+    "name": "The total in dollars, an account in euros",
+    "why": "30,400 x 1.1 = 33,440, the limit exactly. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["conversion", "limit-equal"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 33440,
+        "currency": "USD",
+        "rates": {
+          "EUR": "1.1"
+        }
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 33440,
+          "totalNextMinor": 33440,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "A converted amount is rounded up",
+    "why": "30,400 x 1.000001 = 30,400.0304, up 30,401: over a total of 30,400 by less than a cent. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["conversion", "total-cap", "limit-plus-one"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 30400,
+        "currency": "USD",
+        "rates": {
+          "EUR": "1.000001"
+        }
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["total_cap", "next_total_cap"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30401,
+          "totalNextMinor": 30401,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "The total in dollars, an account in yen",
+    "why": "Yen have no digits after the point: 30,400 yen x 0.0067 = 203.68 dollars = 20,368 cents. The budget of 1,000 yen is 670 cents, over the 100. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["conversion", "limit-equal"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 20368,
+        "currency": "USD",
+        "rates": {
+          "JPY": "0.0067"
+        }
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "JPY"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "JPY",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 20368,
+          "totalNextMinor": 20368,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "No funds at all",
+    "why": "Q41.118: `funds` null is a reason of its own in a managed account. Without funds the need has no currency to be told in, so the figures cannot be given.",
+    "tags": ["funds"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["funds"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "Funds in another currency",
+    "why": "Q41.114: the need is unknown when a managed account has another currency than the funds: funds, and no figures.",
+    "tags": ["funds"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["funds"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "No managed account needs no funds",
+    "why": "Only connected accounts: `funds` null refuses nothing and the need is null. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["funds"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "A closed account counts against the funds: enough",
+    "why": "A closed managed account spent 10,000 before 1 January: needed 10,000 + 50,400 = 60,400, received 60,400. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["funds", "limit-equal"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 60400,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "old",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 0,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 10000,
+          "items": []
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 60400
+        }
+      }
+    ]
+  },
+  {
+    "name": "A closed account counts against the funds: not enough",
+    "why": "A closed managed account spent 10,000 before 1 January: needed 10,000 + 50,400 = 60,400, received 60,399. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["funds", "limit-plus-one"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 60399,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "old",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 0,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 10000,
+          "items": []
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "refused",
+        "reasons": ["funds"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 60400
+        }
+      }
+    ]
+  },
+  {
+    "name": "A refund puts the present state over the funds",
+    "why": "`c` runs and needs 40,400, but after a refund only 40,000 are left. The start of `d` (29 x 2,000, at most 30,400; to 5 February 40,400) is refused; the pause passes, though its own figure stays over the funds.",
+    "tags": ["refund", "funds", "pause"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 40000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            },
+            {
+              "id": "d",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "3ad1951c40d60c48526da2babfc1342e1f8c76b2054452b979c3b6b21d7c8121",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "d",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        },
+        {
+          "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "paused"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "3ad1951c40d60c48526da2babfc1342e1f8c76b2054452b979c3b6b21d7c8121",
+        "verdict": "refused",
+        "reasons": ["funds"],
+        "worstCase": {
+          "accountMinor": 60800,
+          "accountNextMinor": 60800,
+          "totalMinor": 60800,
+          "totalNextMinor": 60800,
+          "fundsNeededMinor": 80800
+        }
+      },
+      {
+        "key": "592ec06a0339275e6872a21e697a5c025b945323aaefca4daa7f887589998c07",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 40400
+        }
+      }
+    ]
+  },
+  {
+    "name": "A refund, and a start in a connected account",
+    "why": "The managed account needs 40,400 of 40,000. A connected account is paid by the customer, so the funds are no reason there. Its start on 3 January: 29 x 2,000, at most 30,400; the totals add up: 60,800. It runs since 1 January, the 1st read: 1,000 + (30,400 - 1,000) = 30,400; February 30,400; to 5 February 29,400 + 5 x 2,000 = 39,400, with what was read 40,400.",
+    "tags": ["refund", "funds"],
+    "input": {
+      "now": "2027-01-03T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 40000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "man",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-03T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-05",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "97fcb2cc1a57ef5de93e836b297472d3eaf03a46b331d01fba89d031b3dba059",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 60800,
+          "totalNextMinor": 60800,
+          "fundsNeededMinor": 40400
+        }
+      }
+    ]
+  }
+]

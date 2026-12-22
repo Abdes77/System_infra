@@ -8,7 +8,7 @@ import type { ChangeAction } from '../../src/change.ts';
 import type { GuardInput, GuardItem } from '../../src/guard.ts';
 import type { AdsPlatform } from '../../src/model.ts';
 
-interface FixedCase<Input, Expected> {
+export interface FixedCase<Input, Expected> {
   /** Unique over the kind. */
   name: string;
   /** The arithmetic, with the rule of autobuild/SPEC.md it follows. */
@@ -20,13 +20,14 @@ interface FixedCase<Input, Expected> {
 
 type Months = { minor: number; nextMinor: number };
 type Cost = Months & { untilEndMinor: number };
-type SpendInput = Omit<GuardInput, 'changes' | 'approved'>;
+export type SpendInput = Omit<GuardInput, 'changes' | 'approved'>;
 type ItemAt = { sentAt: string; confirmedAt: string; platform: AdsPlatform; timeZone: string };
 
 export type SpendCase = FixedCase<SpendInput, Record<string, Cost | null>>;
 export type ItemCase = FixedCase<{ item: GuardItem; action: ChangeAction; at: ItemAt }, GuardItem>;
 
-function load<Case>(kind: 'spend' | 'item'): Case[] {
+/** All cases of one folder of `test/fixtures`. */
+export function load<Case>(kind: 'spend' | 'item' | 'guard' | 'watch'): Case[] {
   const folder = fileURLToPath(new URL(`../fixtures/${kind}`, import.meta.url));
   return readdirSync(folder)
     .filter((file) => file.endsWith('.json'))
@@ -41,7 +42,7 @@ export const itemCases = load<ItemCase>('item');
 export const NEEDS_END_RANGE = 'no-end-managed';
 
 /** Calls `judge` with a copy of the input and makes sure that the copy is left as it was. */
-function untouched<Input, Result>(input: Input, judge: (copy: Input) => Result): Result {
+export function untouched<Input, Result>(input: Input, judge: (copy: Input) => Result): Result {
   const copy = structuredClone(input);
   const result = judge(copy);
   expect(copy).toStrictEqual(input);
