@@ -1,12 +1,14 @@
 // No staff procedure returns the records of a tenant (docs/ARCHITECTURE.md section 13). A tenant
 // holds one record whose every text value contains a sentinel string; every procedure of the staff
 // contract is called for that tenant and the sentinel appears in no answer, whatever the status.
-// The one exception is the archive of `tenants.export`, which holds the tenant's records by design:
+// The first exception is the archive of `tenants.export`, which holds the tenant's records by design:
 // since T11FS07 the procedure answers the id of its operation and `lifecycle.exportLink` a link to
 // the file; both answers carry no record data (a link is accepted as such), and the file behind
 // the link, read through the ops store's local route, must contain the sentinel, which shows that
-// the sentinel would be seen. The tenant is closed and deleted last. Every call that changed something left its
-// `platform.staff_audit` row, and no read left one.
+// the sentinel would be seen. The tenant is closed and deleted last. The second exception is a
+// retained file of the audit log: the deletion writes one with the sentinel, `lifecycle.archives`
+// and `lifecycle.certificate` name it without a value and `lifecycle.archiveLink` answers a link to
+// it. Every call that changed something left its `platform.staff_audit` row, and no read left one.
 // `templates.versions` and `upgrades.candidates` read the published configuration of every active
 // tenant, one tenant after another, and the shared `erp_test` holds the active tenants of every
 // file running at the same time (about 500 under the full suite): the case's run time grew with
@@ -67,6 +69,8 @@ const SENTINEL = 'zq9sentinel7x4k';
 const EXPORT = 'tenants.export';
 /** Answers the link to that archive: called with the export's operation, after the others. */
 const LINK = 'lifecycle.exportLink';
+/** Answers the link to a retained file of the audit log: called once the deletion wrote one. */
+const ARCHIVE_LINK = 'lifecycle.archiveLink';
 /** Called after every other procedure, in this order: they end the tenant. */
 const LAST = ['tenants.close', 'tenants.delete'];
 
@@ -207,6 +211,12 @@ describe('no record data in a staff answer', () => {
       'jobs.discard': { id: newId() },
       'lifecycle.retention': { tenantId },
       'lifecycle.setRetention': { tenantId, reason: 'sentinel test' },
+      'lifecycle.operations': { tenantId },
+      // No operation of that id; the certificate comes with the deletion (both called again below).
+      'lifecycle.cancel': { operationId: newId(), reason: 'sentinel test' },
+      'lifecycle.certificate': { tenantId },
+      'lifecycle.archives': { tenantId },
+      'lifecycle.archiveRuns': {},
       // Month 2014-01 has no figure, so no credits write succeeds here.
       'credits.months': {},
       'credits.month': { month: '2014-01' },
@@ -290,7 +300,9 @@ describe('no record data in a staff answer', () => {
       'staff.settingPresets.assign': { tenantId, preset: null },
     };
     // A procedure added to the contract must be listed here.
-    const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT && p !== LINK);
+    const paths = procedurePaths(adminContract).filter(
+      (p) => ![EXPORT, LINK, ARCHIVE_LINK].includes(p),
+    );
     expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
 
     const succeeded: string[] = [];
@@ -394,6 +406,43 @@ describe('no record data in a staff answer', () => {
 
     for (const name of LAST) await callOne(name);
     expect(succeeded).toEqual(expect.arrayContaining(['tenants.close', 'tenants.delete']));
+
+    // The deletion runs to its end; what staff read of it holds no value.
+    const deleted = answers.get('tenants.delete')?.data as { operationId: string };
+    const deletion = deleted.operationId;
+    state = null;
+    for (let i = 0; i < 20 && state !== 'done'; i++)
+      state = await runOperationInline(deletion, 20_000);
+    expect(state).toBe('done');
+    for (const name of [
+      'lifecycle.operations',
+      'lifecycle.certificate',
+      'lifecycle.archives',
+      'lifecycle.archiveRuns',
+    ]) {
+      await callOne(name);
+      expect(answers.get(name)?.status, name).toBe(200);
+    }
+    const operations = answers.get('lifecycle.operations')?.data as { items: { id: string }[] };
+    expect(operations.items.map((o) => o.id).sort()).toEqual([operationId, deletion].sort());
+
+    // The audit log the deletion kept holds the sentinel, behind an audited link only.
+    const kept = answers.get('lifecycle.archives')?.data as { items: { id: string }[] };
+    expect(kept.items.length).toBeGreaterThan(0);
+    const retained: string[] = [];
+    for (const { id } of kept.items) {
+      const res = await staff.call(ARCHIVE_LINK, { archiveId: id }, owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(Object.keys(res.data as object).sort()).toEqual(['expiresAt', 'url']);
+      expect(JSON.stringify(res.data).toLowerCase()).not.toContain(SENTINEL);
+      const got = await staff.fetch(
+        new Request(`https://${ADMIN_TEST_HOST}${(res.data as { url: string }).url}`),
+      );
+      expect(got.status).toBe(200);
+      retained.push(gunzipSync(Buffer.from(await got.arrayBuffer())).toString('utf8'));
+    }
+    expect(retained.join('')).toContain(SENTINEL);
+    succeeded.push(ARCHIVE_LINK);
 
     // Every success that changed something left its audit row; no read left one.
     const actions = new Set(

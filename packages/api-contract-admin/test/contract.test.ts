@@ -395,3 +395,70 @@ describe('the export as an operation (T11FS07)', () => {
     expect(output.safeParse({ url: link.url }).success).toBe(false);
   });
 });
+
+describe('the whole lifecycle group (T11FS10)', () => {
+  const procedures = contractToJson(adminContract).procedures;
+  const outputOf = (procedure: unknown) =>
+    (procedure as { '~orpc': { outputSchema: z.ZodType } })['~orpc'].outputSchema;
+
+  it('names the permissions of design part 11, 4.6', () => {
+    const permissions = Object.fromEntries(
+      procedures
+        .filter((p) => /^lifecycle\.|^tenants\.(export|delete)$/.test(p.path))
+        .map((p) => {
+          expect(p.meta, p.path).toMatchObject({ feature: 'admin.core' });
+          return [p.path, (p.meta as unknown as { permission: string }).permission];
+        }),
+    );
+    expect(permissions).toEqual({
+      'tenants.export': 'tenants.write',
+      'tenants.delete': 'tenants.write',
+      'lifecycle.operations': 'tenants.read',
+      'lifecycle.cancel': 'tenants.write',
+      'lifecycle.exportLink': 'tenants.write',
+      'lifecycle.retention': 'tenants.read',
+      'lifecycle.setRetention': 'tenants.write',
+      'lifecycle.certificate': 'tenants.read',
+      'lifecycle.archives': 'audit.read',
+      'lifecycle.archiveLink': 'tenants.write',
+      'lifecycle.archiveRuns': 'tenants.read',
+    });
+  });
+
+  it('bounds the pages and needs a tenant for archives and a reason for a cancel', () => {
+    const { operations, archives, archiveRuns, cancel } = adminContract.lifecycle;
+    for (const [list, base] of [
+      [operations, {}],
+      [archives, { tenantId: 't' }],
+      [archiveRuns, {}],
+    ] as const) {
+      const input = inputOf(list);
+      expect(input.safeParse(base).success).toBe(true);
+      expect(input.safeParse({ ...base, limit: 100, cursor: 'c' }).success).toBe(true);
+      for (const limit of [0, 101, 1.5]) {
+        expect(input.safeParse({ ...base, limit }).success).toBe(false);
+      }
+    }
+    expect(inputOf(archives).safeParse({}).success).toBe(false);
+    expect(inputOf(operations).safeParse({ kind: 'restore' }).success).toBe(false);
+    expect(inputOf(operations).safeParse({ state: 'copied' }).success).toBe(false);
+    expect(inputOf(cancel).safeParse({ operationId: 'op' }).success).toBe(false);
+  });
+
+  it('an archive run can be copied', () => {
+    const run = {
+      databaseId: 'main',
+      part: 'tenant_time.audit_log_v2_2025_01',
+      periodFrom: '2025-01-01T00:00:00.000Z',
+      periodTo: '2025-02-01T00:00:00.000Z',
+      state: 'copied',
+      errorCode: null,
+      finishedAt: null,
+    };
+    const output = outputOf(adminContract.lifecycle.archiveRuns);
+    expect(output.safeParse({ items: [run], nextCursor: null }).success).toBe(true);
+    expect(output.safeParse({ items: [{ ...run, state: 'gone' }], nextCursor: null }).success).toBe(
+      false,
+    );
+  });
+});

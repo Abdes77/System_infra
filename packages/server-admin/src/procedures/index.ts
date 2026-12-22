@@ -31,7 +31,17 @@ import {
   isolationRun,
 } from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
-import { lifecycleExportLink, lifecycleRetention, lifecycleSetRetention } from './lifecycle.ts';
+import {
+  lifecycleArchiveLink,
+  lifecycleArchiveRuns,
+  lifecycleArchives,
+  lifecycleCancel,
+  lifecycleCertificate,
+  lifecycleExportLink,
+  lifecycleOperations,
+  lifecycleRetention,
+  lifecycleSetRetention,
+} from './lifecycle.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -203,6 +213,12 @@ export const implemented: Tree = {
     retention: lifecycleRetention,
     setRetention: lifecycleSetRetention,
     exportLink: lifecycleExportLink,
+    operations: lifecycleOperations,
+    cancel: lifecycleCancel,
+    certificate: lifecycleCertificate,
+    archives: lifecycleArchives,
+    archiveLink: lifecycleArchiveLink,
+    archiveRuns: lifecycleArchiveRuns,
   },
 };
 
