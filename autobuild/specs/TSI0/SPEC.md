@@ -137,6 +137,8 @@ printed; a history that breaks a rule is kept as a named case. For comparison, t
 (design 5.4) gave at most 3.7 % for four figures and 98 to 100 %. One of the 8 planted faults is the one the review of the design found: the old
 side counted while the draw is closed (95 % of equal versions sent back at two points); another is a burst measured against the mean (up to 100 % in 14 days).
 
+**For the Fable review of TSI0S07:** the targets of KSI 2 by cause (5 %, 3.5 %, 15 %; `docs/DECISIONS.md`, part 44, D64) were set after the last look of the design's reviewer, who has not seen them. Judge them here: before, the target was 5 % for all causes together.
+
 ## Out of scope
 
 Tables, jobs, procedures (TSI1); the staff list (part 43); real cases (TSI2); the test's own verdict (TAB2).

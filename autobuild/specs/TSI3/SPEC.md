@@ -124,6 +124,8 @@ in a test with a clock that is moved on.
 
 Run long measurements in parts beside each other; none needs more than about ten minutes.
 
+**For the Fable review of TSI3S04, S06 and S07:** the rule "not alone" of Q44.414 (3 tenants, or 5 % of the active ones, within 24 hours; D60) was written after the last look of the design's reviewer and was not simulated. Judge it here, with the case of odd websites in KSI 3. The same holds for the 15 % in KSI 3 (D64).
+
 ## Out of scope
 
 Any new rule for going back or on (change TSI0 and its proof first); naming a winner (TAB2); other automations.
