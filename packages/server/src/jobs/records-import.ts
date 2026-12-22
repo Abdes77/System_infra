@@ -17,6 +17,14 @@
 // the last slice counts `created` and `updated` from the log rows of the import's ids (by action),
 // so no row is counted twice either.
 //
+// The version of a line (docs/design/part-40-changes.md, D10): a stored line may carry `version`,
+// the version of its record the row was decided on. The row is then written at that version, which
+// the store merges or refuses (`conflict`, records.md §6.9), and never creates a record: one that
+// is gone or not readable is `not_found`. A version on a line without an id, on a blank line or in
+// an import that is not `upsert`, or one that is no whole number of 1 or more, is `invalid_row`.
+// `importStart` writes no version and its input knows none; only a later module of the server that
+// stores its own lines may, nothing outside the server.
+//
 // Commits: `ctx.commit` records the event done with its first write, and a continuation queued
 // with `again` keeps the same event and would then be skipped. So every write of an unfinished
 // import, `queued` -> `running` and the progress, goes through `commitChange(ctx.db, …)`, and only
@@ -86,11 +94,16 @@ type ImportRow = {
   created_by: string;
 };
 
-/** One stored data row: its number in the file's body (0-based), its command id and cells. */
+/**
+ * One stored data row: its number in the file's body (0-based), its command id and cells, and the
+ * version of the record the row was decided on, when the module that stored the line gave one
+ * (`importStart` never does).
+ */
 interface Line {
   index: number;
   commandId: string | null;
   cells: string[] | null;
+  version?: number | undefined;
 }
 
 /** The import an event names: `{ importId }`, a lower-case UUID; null for anything else. */
@@ -120,7 +133,12 @@ const errorsOf = (value: unknown): ImportError[] =>
 const headerOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((c) => (typeof c === 'string' ? c : String(c))) : [];
 
-/** A stored line as written by `importStart` (`{ commandId, cells }`); anything else is kept null. */
+/**
+ * A stored line: `{ commandId, cells }` as `importStart` writes it, or with a `version` as well (a
+ * later module of the server). A command id or cells of another shape are kept null. A `version`
+ * that is present (null too) and no whole number of 1 or more makes the line unreadable: its cells
+ * are null, and its command id is kept, because `commandIdsOf` counts with it.
+ */
 function lineOf(index: number, value: unknown): Line {
   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
   const commandId = typeof v.commandId === 'string' && UUID.test(v.commandId) ? v.commandId : null;
@@ -128,7 +146,11 @@ function lineOf(index: number, value: unknown): Line {
     Array.isArray(v.cells) && v.cells.every((c) => typeof c === 'string')
       ? (v.cells as string[])
       : null;
-  return { index, commandId, cells };
+  const { version: given } = v;
+  const version =
+    typeof given === 'number' && Number.isSafeInteger(given) && given >= 1 ? given : undefined;
+  const readable = given === undefined || version !== undefined;
+  return { index, commandId, cells: readable ? cells : null, version };
 }
 
 /** The stored rows `from` to `from + count - 1` of the import, in order. */
@@ -365,10 +387,20 @@ export async function runImport(
       fail(rowNumber, null, 'invalid_row');
       continue;
     }
+    // A version names the record a row changes: not for a blank line or an import that creates.
+    if (line.version !== undefined && (row.mode !== 'upsert' || isBlankRow(line.cells))) {
+      fail(rowNumber, null, 'invalid_row');
+      continue;
+    }
     if (isBlankRow(line.cells)) continue;
     // Written by an earlier run (its claim committed with the row).
     if (done.has(line.commandId)) continue;
     const parsed = readRow(columns, line.cells, keyOf);
+    if (line.version !== undefined && parsed.id === undefined) {
+      fail(rowNumber, null, 'invalid_row');
+      continue;
+    }
+    parsed.version = line.version;
     if (parsed.errors.length > 0) {
       failed += 1;
       for (const e of parsed.errors) found.push({ row: rowNumber, ...e });

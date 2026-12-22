@@ -205,9 +205,14 @@ export function readHeader(
 
 export type Cell = { field: string | null; message: string };
 export type Values = Record<string, string | number | boolean | Money | string[] | null>;
-/** One data row read into values, keyed by field id, or what is wrong with its cells. */
+/**
+ * One data row read into values, keyed by field id, or what is wrong with its cells. `version` is
+ * the version of the record the row was decided on: never read from a cell, only set by the job
+ * `records.import` from a stored line that carries one.
+ */
 export interface ParsedRow {
   id: string | undefined;
+  version?: number | undefined;
   values: Values;
   errors: Cell[];
 }
@@ -312,25 +317,28 @@ export interface DryRow {
 /**
  * Writes one read row through the store: in `upsert` the readable record with the row's id is
  * updated (at its present version), otherwise a record is created (with the row's id when it has
- * one). `commandId` makes the write repeat-safe (records.md §6.14). With `dry` nothing is written:
- * the row is checked by `dryCheck`. Answers what the row did or would do; a refusal of the store
- * is thrown (`rowErrors` reads it).
+ * one). A row with a `version` is updated at that version instead (the store merges it or refuses
+ * it, records.md §6.9) and never creates: without a readable record it is a `NotFoundError`, in a
+ * dry run too; a dry run does not judge the version itself. `commandId` makes the write
+ * repeat-safe (records.md §6.14). With `dry` nothing is written: the row is checked by `dryCheck`.
+ * Answers what the row did or would do; a refusal of the store is thrown (`rowErrors` reads it).
  */
 export async function writeRow(
   store: RecordStore,
   type: RecordTypeDef,
   mode: ImportMode,
-  row: { id: string | undefined; values: Values },
+  row: { id: string | undefined; version?: number | undefined; values: Values },
   options: { commandId?: string | undefined; dry?: DryRow | undefined } = {},
 ): Promise<'created' | 'updated'> {
   const { id, values } = row;
   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
   const existing = mode === 'upsert' && id !== undefined ? await store.get(type.id, id) : null;
+  if (row.version !== undefined && !existing) throw new NotFoundError();
   if (options.dry) {
     dryCheck(type, options.dry.rule, options.dry.locked, existing !== null, id, values);
   } else if (existing) {
     await store.update(type.id, existing.id, {
-      expectedVersion: existing.version,
+      expectedVersion: row.version ?? existing.version,
       values,
       ...command,
     });
@@ -341,18 +349,21 @@ export async function writeRow(
 }
 
 /**
- * Writes one row of a started import with the command id `importStart` gave it (records.md §6.14),
- * as `writeRow` does. A row whose command was carried out before is answered `'written'`, never
- * refused: the `ValidationError` `key_reused` (an `upsert` row that was first created, then seen
- * as an existing record after a crash, claims its id for an update), and a `NotFoundError` when
- * `claimed(commandId)` says the id is in the command log (the replay found the record, but the
- * importer cannot read it now). Any other refusal of the store is thrown as `writeRow` throws it.
+ * Writes one row of a started import with the command id stored with it (records.md §6.14), as
+ * `writeRow` does, at the row's `version` when its stored line carries one (`importStart` writes
+ * none; a later module of the server may). The store claims the command id before it judges the
+ * version, so a replay is never refused as `conflict`. A row whose command was carried out before
+ * is answered `'written'`, never refused: the `ValidationError` `key_reused` (an `upsert` row that
+ * was first created, then seen as an existing record after a crash, claims its id for an update),
+ * and a `NotFoundError` when `claimed(commandId)` says the id is in the command log (the replay
+ * found the record, but the importer cannot read it now). Any other refusal of the store is thrown
+ * as `writeRow` throws it.
  */
 export async function writeCommandRow(
   store: RecordStore,
   type: RecordTypeDef,
   mode: ImportMode,
-  row: { id: string | undefined; values: Values },
+  row: { id: string | undefined; version?: number | undefined; values: Values },
   commandId: string,
   claimed: (commandId: string) => Promise<boolean>,
 ): Promise<'created' | 'updated' | 'written'> {
