@@ -565,7 +565,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS05'; exit 1; }; out=$(git diff --name-only $s -- packages apps templates tools e2e docs/contracts && git ls-files --others --exclude-standard -- packages apps templates tools e2e docs/contracts) || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"the acceptance step changed code or contracts: $out\"; exit 1; }",
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ' --grep='^TIMPCO: merge origin/main') && test -n \"$s\" || { echo 'no commit of TIMPCOS05'; exit 1; }; o=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ') && git diff --quiet $o -- packages/records/src/store/owner.ts packages/records/src/store/write.ts packages/records/test/owner packages/permissions/test/matrix/part-40-settings.test.ts packages/permissions/test/matrix/part-40-settings-oracle.ts packages/server/test/isolation/record-owner.test.ts docs/contracts/records.md docs/contracts/permissions.md || { echo 'the reviewed function, its tests or clauses changed since TIMPCOS05'; exit 1; }; out=$(git diff --name-only $s -- packages apps templates tools e2e docs/contracts && git ls-files --others --exclude-standard -- packages apps templates tools e2e docs/contracts) || { echo 'git failed'; exit 1; }; test -z \"$out\" || { echo \"the acceptance step changed code or contracts: $out\"; exit 1; }",
           "timeout_s": 120
         },
         {
@@ -589,7 +589,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ') && test -n \"$s\" || { echo 'no commit of TIMPCOS05'; exit 1; }; n=$(git diff --numstat $s -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md) || exit 1; echo \"$n\" | awk '$2+0 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin || exit 1; s=$(git log -1 -E --format=%H --grep='^TIMPCOS05: ' --grep='^TIMPCO: merge origin/main') && test -n \"$s\" || { echo 'no commit of TIMPCOS05'; exit 1; }; n=$(git diff --numstat $s -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md) || exit 1; echo \"$n\" | awk '$2+0 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 120
         },
         {

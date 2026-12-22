@@ -16,6 +16,7 @@ the text of the "ready" message. No product code changes.
 ## Owns
 
 - docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md, docs/DECISIONS.md: added text only
+- autobuild/FINDINGS.md: added lines only
 - docs/KPI_LOG.md, docs/acceptance/suites.json, autobuild/kpi.json: as the tools write them
 
 ## Do not change
@@ -37,6 +38,17 @@ the text of the "ready" message. No product code changes.
   verified, the reviews owed to Fable, and that people using the app see no change.
 - DECISIONS, in the track's section: `- TIMPCOS06:` naming `difference 5` and `difference 8` of
   `autobuild/CHAIN_C.md` and why the suite `verify` of `accept:run` was replaced by one full run to its end.
+
+**Added on 22 December 2026 (chain session, `autobuild/COORDINATION.md` in force).**
+- Every `- TIMPCOS06` line of docs/DECISIONS.md stands at the end of the section `## Final build, track TIMPCO`, which is not the last section
+  of the file; no existing line is moved.
+- The independent review of this permissions change ran on Opus at high; the owner's rule of 22 December 2026 asks for one on Fable before the
+  merge, which the chain session arranges. BUILD_REPORT and the `Ready message:` say that it is owed; the line is in autobuild/FABLE_OWED.md.
+- Tests that failed under load in the full verify runs of this track and pass alone (`packages/server/test/isolation/print.test.ts`, the
+  `prune-test-tenants` test; the reports TIMPCOS03.md and TIMPCOS05.review.md have the numbers) get a line each in autobuild/FINDINGS.md, in the form of that
+  file, unless it has one for the same test already: read what main says about print.test.ts now. A failing full verify is looked into
+  and named in the report, never repeated until green without a cause.
+- main 7cdb2546 is merged; the text checks of this step compare with that merge.
 
 **Measurements,** one after another, each alone on the machine:
 1. `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. A new container has a shallow
