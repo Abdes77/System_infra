@@ -2,7 +2,7 @@
   "page": "https://developers.facebook.com/docs/graph-api/guides/error-handling/",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "Code 4 is the app's own limit; the page calls it temporary and names no wait. The text of the message is invented. No page names the HTTP status.",
+  "note": "Code 4 is the app's own limit; the page calls it temporary and names no wait. The text of the message stands on the error reference of the Marketing API. No page names the HTTP status.",
   "input": {
     "cursor": null
   },
