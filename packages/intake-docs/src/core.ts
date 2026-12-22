@@ -1,0 +1,24 @@
+// What the reading process runs for a document: its kind from its bytes, then the reader of that
+// kind. Nothing outside of the reading process may call it, so src/index.ts does not export it.
+import { kindOf } from './kind.ts';
+import type { Emit, Outcome } from './process/entry.ts';
+import type { ReadTaskInput } from './process/protocol.ts';
+import type { Reader } from './reader.ts';
+import { readText } from './text.ts';
+import type { DocFormat } from './types.ts';
+
+/** A reader imports a large parser when it is first used, not at the top of its file. */
+const READERS: Partial<Record<DocFormat, Reader>> = {
+  text: readText,
+};
+
+export async function readHere(input: ReadTaskInput, emit: Emit): Promise<Outcome> {
+  const kind = await kindOf(input.bytes, input.hint);
+  if ('code' in kind) return kind;
+  const reader = READERS[kind.format];
+  if (!reader) return { code: 'unknown_format' };
+  // Only a PDF is read in several calls.
+  if (input.resume && kind.format !== 'pdf') return { code: 'corrupt' };
+  await emit.format(kind.format);
+  return reader({ ...input, emit });
+}

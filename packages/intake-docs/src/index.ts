@@ -1,5 +1,6 @@
 // `@erp/intake-docs`: reading documents (docs/design/part-40-documents.md 10.1). Node only.
 export { DOC_LIMITS, type DocLimits } from './limits.ts';
+export { readDocument } from './read.ts';
 export type { Cell, SourceTable } from './table.ts';
 export type {
   Band,

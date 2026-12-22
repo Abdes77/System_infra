@@ -37,7 +37,9 @@ export interface Tasks {
 }
 
 /** The tasks of the package. Each names its file in a dynamic import, so it loads when it is needed. */
-const TASKS: Tasks = {};
+const TASKS: Tasks = {
+  read: async () => (await import('../core.ts')).readHere,
+};
 
 /** Closes the ways out and the ways to write between the answers. */
 function close(): void {

@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU1S04",
+    "phase": "review",
+    "attempt": 1,
+    "base": "24d1c5f472baa7d3ce413190e2db3d0e2cf991ba",
+    "issued": false,
+    "issued_at": "2026-12-22T08:03:31Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU1S01": {
       "status": "done",
@@ -45,7 +54,7 @@
     },
     "TIMPU1S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPU1S04B": {
       "status": "todo",
