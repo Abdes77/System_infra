@@ -595,5 +595,17 @@ check-in it created itself).
   green on 310c020e. No T14E fault is seen. A reading for whoever repairs slow tests:
   `print.render` used 4.0 s of its 5 s limit even in the passing run, and its time-out makes
   the `print.outputs.cleanup` case after it fail too.
+- 22 December 2026, 07:30 UTC (check-ins of 05:25 and 06:25 arrived late with the one of
+  07:25): main's run on 453109cf (T14E) was green in all four jobs, deployment and the
+  migrations 1410 to 1412 included; main is ce9e5f39 (chain B's pull request 107), green and
+  deployed too. The one re-run of the failed job on 691aa9ae failed again in TOAU attack 1,
+  this time on `tenant.config_object_revs`, which fits the cause test repairs 3 measured: the
+  snapshot's `rowsOf` read rows without an order, and the planner changed the order between
+  two readings (same `ctid` and `xmin` for every row). Its repair (`order by 1` in the two
+  statements, no assertion changed, review approved, 30 of 30 runs under load) is on
+  `claude/chain-c-test-repairs-3`, head 1e4ab070; its first full verify failed only in the two
+  known `print.test.ts` cases. Its last turn ended without a report; it is told to merge main
+  ce9e5f39, run the quick checks and report, and the chain session then opens the pull
+  request. T14K has its first step in (62c499b6); T14F is building its first step.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
