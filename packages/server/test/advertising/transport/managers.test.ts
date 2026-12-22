@@ -725,6 +725,8 @@ describe('a refusal and a failure that will pass', () => {
   it.each([
     ['google', 'invalid_grant'],
     ['microsoft', 'invalid_grant'],
+    ['microsoft', 'interaction_required'],
+    ['microsoft', 'consent_required'],
     ['linkedin', 'invalid_grant'],
     ['linkedin', 'invalid_request'],
   ] as const)('%s, %s: the credential is dead', async (platform, error) => {
@@ -777,6 +779,9 @@ describe('a refusal and a failure that will pass', () => {
     // Our own app's secret, or a request of ours the vendor finds wrong: no new sign-in helps.
     ['oauth_invalid_client', 401, 'invalid_client'],
     ['oauth_invalid_request', 400, 'invalid_request'],
+    ['oauth_unauthorized_client', 400, 'unauthorized_client'],
+    // Definite from Microsoft only.
+    ['oauth_interaction_required', 400, 'interaction_required'],
   ])('%s keeps the inbox and the state, and gives the lease back', async (code, status, error) => {
     vendors.google.mode.error = { status, error };
     await setCredential('google');

@@ -443,9 +443,16 @@ async function willPass(work: Work, code: string): Promise<Outcome> {
   return { answer: refusal('paced', MANAGER_ACCESS_RETRY_MS), stored: false };
 }
 
-/** The refusals that only a new sign-in ends (docs/research/advertising-sign-in.md). */
+/**
+ * The refusals of a refresh that only a new sign-in ends, beside `invalid_grant`
+ * (docs/research/advertising-sign-in.md, "Dead tokens" and "Differs from the spec" 2).
+ */
+const DEAD_CREDENTIAL: Partial<Record<AdsPlatform, readonly string[]>> = {
+  microsoft: ['oauth_interaction_required', 'oauth_consent_required'],
+  linkedin: ['oauth_invalid_request'],
+};
 const isDeadCredential = (platform: AdsPlatform, code: string) =>
-  code === 'oauth_invalid_grant' || (platform === 'linkedin' && code === 'oauth_invalid_request');
+  code === 'oauth_invalid_grant' || (DEAD_CREDENTIAL[platform]?.includes(code) ?? false);
 
 const connectorOf = (platform: BuiltAdsPlatform): ConnectorDef => {
   const def = getConnector(ADS_PLATFORMS[platform].connector);
