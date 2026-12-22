@@ -27,15 +27,25 @@ import table from '../contract/expr-cases.json';
 import { STORAGES, tableOf } from '../contract/support.ts';
 
 const uuid = (n: number) => `0190a5e0-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
-/** An `orgUnit` field on each sample type (the sample schema has none). */
+/** An `orgUnit` and a `legalEntity` field on each sample type (the sample schema has neither). */
 const ORG = (i: number) => uuid(0x6a1 + 0x100 * i);
+const ENTITY = (i: number) => uuid(0x6a2 + 0x100 * i);
 const UNITS = [uuid(0xc01), uuid(0xc02)];
-const ORG_VALUES: Record<string, string> = { full: UNITS[0] as string, other: UNITS[1] as string };
+const ENTITIES = [uuid(0xc11), uuid(0xc12)];
+/** The values of the added fields, by field key and record name. */
+const ADDED_VALUES: Record<string, Record<string, string>> = {
+  org_unit: { full: UNITS[0] as string, other: UNITS[1] as string },
+  legal_entity: { full: ENTITIES[0] as string, other: ENTITIES[1] as string },
+};
 
 const SCHEMA: SchemaView = {
   types: sampleSchema().types.map((t, i) => ({
     ...t,
-    fields: [...t.fields, { id: ORG(i), key: 'org_unit', type: 'orgUnit' as FieldTypeKey }],
+    fields: [
+      ...t.fields,
+      { id: ORG(i), key: 'org_unit', type: 'orgUnit' as FieldTypeKey },
+      { id: ENTITY(i), key: 'legal_entity', type: 'legalEntity' as FieldTypeKey },
+    ],
   })),
 };
 type Spec = { id: string; values: Record<string, unknown> } & Record<string, unknown>;
@@ -74,7 +84,8 @@ describe.each(STORAGES)(
       const spec = RECORDS[name] as Spec;
       const byId: Record<string, unknown> = {};
       for (const f of type.fields) {
-        const v = f.key === 'org_unit' ? ORG_VALUES[name] : spec.values[f.key];
+        const added = ADDED_VALUES[f.key];
+        const v = added ? added[name] : spec.values[f.key];
         if (v !== undefined) byId[f.id] = v;
       }
       return byId;
@@ -96,7 +107,7 @@ describe.each(STORAGES)(
       fields.push({ ref: name, ft: s.type, held });
     }
 
-    it('covers every field type in applies to, the system fields and orgUnit included', () => {
+    it('covers every field type in applies to, the system fields and orgUnit and legalEntity included', () => {
       const types = new Set(fields.map((f) => f.ft));
       for (const ft of Object.keys(FIELD_TYPES) as FieldTypeKey[]) {
         expect(types.has(ft), ft).toBe(FIELD_TYPES[ft].ops.includes('in'));

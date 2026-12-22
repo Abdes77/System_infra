@@ -67,7 +67,7 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
 
 ## 2. Field types (`@erp/records/model`)
 
-- **2.1** The seventeen types (R7; `multiReference` and `attachment` added by part 03, `orgUnit` by part 12). `FIELD_TYPES` in `contract.ts` is this table as data. "Kind" is the typed-column kind and the SQL type `fieldSql` gives the value on both storage settings (§5). Every type also has the operator `empty`.
+- **2.1** The eighteen types (R7; `multiReference` and `attachment` added by part 03, `orgUnit` by part 12, `legalEntity` by part 14). `FIELD_TYPES` in `contract.ts` is this table as data. "Kind" is the typed-column kind and the SQL type `fieldSql` gives the value on both storage settings (§5). Every type also has the operator `empty`.
 
   | Type | Stored JSON | Cast from JSON | Kind | Operators | Sort | Group | Sum, avg |
   | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -88,8 +88,9 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
   | `multiReference` | array of record ids, lower-case UUIDs | `->` | `jsonb` | `hasAny hasAll` | no | no | no |
   | `attachment` | array of file ids, lower-case UUIDs | `->` | `jsonb` | `hasAny hasAll` | no | no | no |
   | `orgUnit` | org unit id, lower-case UUID | `(->>)::uuid` | `uuid` | `eq ne in` | no | yes | no |
+  | `legalEntity` | legal entity id, lower-case UUID | `(->>)::uuid` | `uuid` | `eq ne in` | no | yes | no |
 
-  Money is whole minor units plus an ISO 4217 code (R43): 10.50 EUR is `{ "amount": 1050, "currency": "EUR" }`. A date-time is an instant in UTC, always in the form `Date.prototype.toISOString()` gives; a date has no time and no zone (R43). Classes, used for comparison (§4.3): `text` (`text`, `longText`, `email`, `phone`, `url`), `id` (`reference`, `user`, `orgUnit`), `multiChoice` (`multiChoice`, `multiReference`, `attachment`), and every other type is a class of its own.
+  Money is whole minor units plus an ISO 4217 code (R43): 10.50 EUR is `{ "amount": 1050, "currency": "EUR" }`. A date-time is an instant in UTC, always in the form `Date.prototype.toISOString()` gives; a date has no time and no zone (R43). Classes, used for comparison (§4.3): `text` (`text`, `longText`, `email`, `phone`, `url`), `id` (`reference`, `user`, `orgUnit`, `legalEntity`), `multiChoice` (`multiChoice`, `multiReference`, `attachment`), and every other type is a class of its own.
 - **2.2** `normalizeValue(field, input): { ok: true, value } | { ok: false, code }` gives the stored form, `value: null` for "no value", or the reason of a refusal. It is pure and the same in the browser and on the server. Rules, in this order:
   - `null` and `undefined` give `null`. For the types stored as a string, an input that is not a string is `invalid_type`, and a string that is empty after trimming gives `null`.
   - `text`: trimmed; more than 500 characters `too_long`; a line break `invalid_format`. `longText`: kept as it is; more than 20000 characters `too_long`.
@@ -98,7 +99,7 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
   - `date`: trimmed, `YYYY-MM-DD` and a real calendar day, otherwise `invalid_format`. `dateTime`: trimmed, `YYYY-MM-DDTHH:mm[:ss[.s{1,3}]]` followed by `Z` or `±hh:mm`, a real day and time, otherwise `invalid_format`; stored converted to UTC in the form of §2.1.
   - `boolean`: `true` or `false`, otherwise `invalid_type`.
   - `choice`: trimmed, the id of one of `field.options`, otherwise `unknown_option`. `multiChoice`: an array of strings, otherwise `invalid_type`; each an option id, otherwise `unknown_option`; stored without duplicates in the order of `field.options`; an empty array gives `null`.
-  - `reference`, `user`, `orgUnit`: trimmed and lower-cased, a UUID (`8-4-4-4-12` hex digits), otherwise `invalid_format`. Whether the target exists is not checked here. `orgUnit`: the id of an org unit of the tenant, a lower-case UUID string; the store checks the unit when a save sets it (§6.8, §6.9).
+  - `reference`, `user`, `orgUnit`, `legalEntity`: trimmed and lower-cased, a UUID (`8-4-4-4-12` hex digits), otherwise `invalid_format`. Whether the target exists is not checked here. `orgUnit`: the id of an org unit of the tenant, a lower-case UUID string; the store checks the unit when a save sets it (§6.8, §6.9). `legalEntity`: the id of a legal entity of the tenant, a lower-case UUID string.
   - `email`: trimmed; more than 254 characters `too_long`; must match `^[^\s@]+@[^\s@]+\.[^\s@]+$`, otherwise `invalid_format`; stored lower-cased.
   - `phone`: spaces and the characters `( ) . -` are removed; the rest must match `^\+?[0-9]{3,15}$`, otherwise `invalid_format`.
   - `url`: trimmed; more than 2000 characters `too_long`; must parse as a URL with protocol `http:` or `https:`, otherwise `invalid_format`; stored as trimmed.
@@ -231,6 +232,6 @@ Appended by S027 (the integration of records and permissions). The clauses above
 - **§3.2 `invalid_target`.** A `reference` field without `targetTypeId` is not reported; only a `targetTypeId` that names no type of the schema, or a target on a field of another type, is `invalid_target`. The clause does not say whether a missing target is an issue (S015).
 - **§4.1, §4.6 `too_complex`.** Depth and node count are checked by a walk over the `and`, `or` and `not` nodes before the shape is checked, so a document that is too deep or too large and also malformed further down is `too_complex`, not `invalid_shape`. `compileExpr` and `evaluate` call `parseExpr` again on the expression they get, as a guard against hand-built input (S016).
 - **§2.5, §6.7 `groupBy`.** `groupBy` on the system field `id` is `not_groupable` although `id` behaves as a `reference`, which §2.1 calls groupable; §2.5 names `id` as not groupable and the frozen tests require it. A `period` that is not one of the five periods is `not_groupable` (S018).
-- **§2.4 `indexed`.** `indexed` has effect for number, date, date-time, choice, reference (relation), user and org unit (`orgUnit`, since T12CS03, column `v_id`) fields once the field's index is ready, and never changes a result; for every other type it has no effect (T01B). Since T02BS12 it also has effect for text, email, phone and URL fields, for `eq` and `in` only; their index keeps the first 200 characters of a value, and the full filter still runs on the rows (design part-02 2.18).
+- **§2.4 `indexed`.** `indexed` has effect for number, date, date-time, choice, reference (relation), user, org unit (`orgUnit`, since T12CS03, column `v_id`) and legal entity (`legalEntity`, since T14FS01, column `v_id`) fields once the field's index is ready, and never changes a result; for every other type it has no effect (T01B). Since T02BS12 it also has effect for text, email, phone and URL fields, for `eq` and `in` only; their index keeps the first 200 characters of a value, and the full filter still runs on the rows (design part-02 2.18).
 - **§6.1 reads.** Each read transaction of the store first sets planner settings local to that transaction (`jit` off; for `totals` also `enable_sort` off). They change plans, never results, and no server setting (S026).
 - **§7.2 `insertRawRecord`.** With `SAMPLE_FORCE_INDEXED=1` (and no `opts.schema`) it also writes the row's index entries and ready state rows in the same `commitChange` (T01B).

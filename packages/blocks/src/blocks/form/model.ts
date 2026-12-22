@@ -96,6 +96,7 @@ function fitted(field: ResolvedField, value: ScopeValue | undefined): StoredValu
     case 'reference':
     case 'user':
     case 'orgUnit':
+    case 'legalEntity':
       return typeof value === 'string' && UUID.test(value) ? value : undefined;
     default:
       return undefined;
