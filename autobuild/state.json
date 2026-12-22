@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T00:11:23Z",
+  "runner": "01LiNewyb5KSy22DdJd25ANu",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TADFS01a",
+    "TADFS01b",
+    "TADFS02",
+    "TADFS03a",
+    "TADFS03b",
+    "TADFS03c",
+    "TADFS03d",
+    "TADFS04a",
+    "TADFS04b",
+    "TADFS05",
+    "TADFS06",
+    "TADFS07",
+    "TADFS08",
+    "TADFS10",
+    "TADFS11",
+    "TADFS12",
+    "TADFS13",
+    "TADFS15",
+    "TADFS16"
+  ],
+  "watchdog": null
+}

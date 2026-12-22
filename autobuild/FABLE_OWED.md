@@ -307,3 +307,17 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+
+## Track TADF: wire package for Meta
+
+Run on Opus at high by an agent that did not see the work; the track's plan names no Fable at all.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TADF | TADFS04a (review) | independent review of requests and errors: credentials in a request, `accountOf` | to be filled in |
+| TADF | TADFS04b (review) | independent review of money and time | to be filled in |
+| TADF | TADFS08 (review) | independent review of changes of money: units, rounding, and the 0 of the account cap | to be filled in |
+| TADF | TADFS10 (review) | independent review of lead forms, leads and the signature check of the lead notification | to be filled in |
+| TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | to be filled in |
+| TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | to be filled in |
+| TADF | TADFS13 (review) | independent review of the harden step over the whole package | to be filled in |
