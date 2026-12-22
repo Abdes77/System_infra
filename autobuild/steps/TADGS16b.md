@@ -46,6 +46,8 @@ the next person can raise Google's version, and the owner sees what is left to d
 
 ## From earlier reviews
 
+- From TADGS15b and its review: `TADG-1` also names, as points for the live check, whether Google gives negative conversion values (one makes a page of `readFigures` unreadable) and whether `listLeads` can hold a lead whose form belongs to another account (it makes the page unreadable). `docs/BUILD_REPORT.md` names the open low points of both reports.
+- From TADGS15a: in `docs/HOWTO.md`, `apiVersion` is `API_VERSION` of `packages/ads-wire-google/src/request.ts`; only `API_VERSION` there and `apiVersionSunset` in `src/index.ts` are changed, and with them the `/v26/` addresses in `test/fields.ts` and in the fixtures.
 - `TADG-1` in `docs/HUMAN_TODO.md` also names OP3: whether Google accepts the second operation of `setBudget`. The research document and the brief of TADGS10 disagree on what to send if it does not (see `autobuild/reports/TADGS10.review.md`): name both readings, so that TADG2 decides with the live answer.
 
 ## Done when
