@@ -45,6 +45,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T14F: chain c, since 2026-12-22T21:16Z
 - T14K: chain c, since 2026-12-22T21:16Z
 - T14N: chain c, since 2026-12-22T21:18Z
+- T15K: chain c, since 2026-12-22T21:18Z
 - T15P: chain c, since 2026-12-22T21:16Z
 - T20C: chain e, since 2026-12-22T14:35Z
 - T21C: chain b, since 2026-12-22T14:07Z
