@@ -13,11 +13,11 @@
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96dedLaF48wnGLTUrT",
   "requirements": {
     "Q40.507": "The shapes of design 4.2 for this track in packages/server/src/intake-setup/types.ts, word for word",
-    "Q40.508": "proposeSetup maps to an existing object when name and type fit and never proposes a second one; equal input gives an equal result",
+    "Q40.508": "proposeSetup maps to an existing object when name and type fit and never proposes a second one; reviseSetup matches again after a person's choice; equal input gives an equal result",
     "Q40.509": "Names, types, limits and languages of proposed fields as P7; keys are chosen in setupOps from all of live",
     "Q40.510": "Pipelines, stage matching, order and shared labels as P8; no option is ever removed",
     "Q40.511": "templates/crm/intake/setup.json and a shape check that is handed the data; every name in it exists in the template",
-    "Q40.512": "setupOps gives types, roles, fields, label fields, options, look in batches of at most 200, one update per object at most, nothing for what is published; applyOps accepts every batch",
+    "Q40.512": "setupOps gives types, roles, fields, label fields, options, look in batches of at most 200, one update per object at most, nothing for what is published; applyOps accepts every batch; after a cut the rest, roles and label fields included",
     "Q40.513": "The only operation on a role adds the allow-all rules of new types to roles with customize, equal to addTypeOps",
     "Q40.514": "The grants (config.edit.data, customize for a new type, config.edit.pages for a look, config.publish) and the features (builder, builder.theme) needed are named",
     "Q40.515": "Hostile names and 5,000 fields give a valid result or a code, never an exception"
@@ -34,11 +34,11 @@
   "milestones": [
     {
       "id": "M1",
-      "title": "Shapes, matching, stages"
+      "title": "Shapes, names, matching"
     },
     {
       "id": "M2",
-      "title": "Operations and their proof"
+      "title": "Stages, operations and their proof"
     },
     {
       "id": "M3",
@@ -62,7 +62,7 @@
         "node autobuild/steps/timpcb-checks.mjs types",
         "node autobuild/steps/timpcb-checks.mjs pure",
         "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/'",
-        "node autobuild/steps/timpcb-checks.mjs tests 6 'support:'",
+        "node autobuild/steps/timpcb-checks.mjs tests 7 'support:>=7'",
         "node autobuild/steps/timpcb-checks.mjs report TIMPCBS01 'Existing code:' 'Packages:' 'Rule 14:'",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -105,7 +105,8 @@
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
-        "packages/server/package.json"
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
       ],
       "review": {
         "model": "opus",
@@ -115,17 +116,16 @@
     },
     {
       "id": "TIMPCBS02",
-      "title": "Names, types and matching (names.ts, fields.ts, match.ts)",
+      "title": "Names, field types and options (names.ts, fields.ts)",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Whether a second run gives nothing and no field is doubled is decided here by the order of matching; the brief fixes the rules, but the hostile inputs need judgment, so opus at high with an opus review.",
+      "why": "Which text counts as the same name, in every script, and which field may take which value decide whether data lands in the right place; hostile inputs need judgment, so opus at high with an opus review.",
       "depends_on": [
         "TIMPCBS01"
       ],
       "covers": [
-        "Q40.508",
         "Q40.509",
         "Q40.515"
       ],
@@ -133,7 +133,7 @@
         "node autobuild/steps/timpcb-checks.mjs types",
         "node autobuild/steps/timpcb-checks.mjs pure",
         "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/'",
-        "node autobuild/steps/timpcb-checks.mjs tests 45 'names:' 'matching:' 'fields:' 'options:' 'hostile:' 'review 5:'",
+        "node autobuild/steps/timpcb-checks.mjs tests 45 'support:>=7' 'names:>=14' 'fields:>=8' 'options:>=6' 'hostile:>=8'",
         "node autobuild/steps/timpcb-checks.mjs report TIMPCBS02 'Rule 14:' 'Settled details:'",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -176,7 +176,79 @@
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
-        "packages/server/package.json"
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPCBS02b",
+      "title": "Matching: proposing and revising (match.ts)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Whether a second run gives nothing, no field is doubled and a person's choice survives is decided here by the order of matching; that is judgment inside fixed rules, so opus at high with an opus review.",
+      "depends_on": [
+        "TIMPCBS02"
+      ],
+      "covers": [
+        "Q40.508",
+        "Q40.515"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs types",
+        "node autobuild/steps/timpcb-checks.mjs pure",
+        "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/'",
+        "node autobuild/steps/timpcb-checks.mjs tests 70 'matching:>=15' 'revise:>=9' 'hostile:>=10' 'review 5:'",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS02b 'Rule 14:' 'Settled details:' 'For TIMPC:'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS02b"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "packages/config",
+        "packages/records",
+        "packages/permissions",
+        "packages/db",
+        "packages/api-contract",
+        "packages/builder/src",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/test/limits",
+        "packages/server/test/contract",
+        "templates/crm/objects",
+        "templates/crm/template.json",
+        "tools",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
       ],
       "review": {
         "model": "opus",
@@ -187,13 +259,13 @@
     {
       "id": "TIMPCBS03",
       "title": "Stages, tags, pipelines and the template hints",
-      "milestone": "M1",
+      "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
       "why": "Merging stages of several pipelines into one field without losing or doubling a stage is judgment inside a fixed contract, so opus at high with an opus review.",
       "depends_on": [
-        "TIMPCBS02"
+        "TIMPCBS02b"
       ],
       "covers": [
         "Q40.510",
@@ -203,9 +275,9 @@
         "node autobuild/steps/timpcb-checks.mjs types",
         "node autobuild/steps/timpcb-checks.mjs pure",
         "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/' '^templates/crm/intake/setup\\.json$'",
-        "node autobuild/steps/timpcb-checks.mjs tests 70 'stages:' 'tags:' 'pipeline:' 'hints:' 'review 7:'",
+        "node autobuild/steps/timpcb-checks.mjs tests 95 'stages:>=11' 'tags:>=2' 'pipeline:>=3' 'hints:>=8' 'review 7:'",
         "test \"$(ls templates/crm/intake)\" = setup.json",
-        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS03 'Rule 14:' 'Settled details:'",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS03 'Rule 14:' 'Settled details:' 'For TIMPC:'",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -247,7 +319,8 @@
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
-        "packages/server/package.json"
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
       ],
       "review": {
         "model": "opus",
@@ -277,9 +350,10 @@
         "node autobuild/steps/timpcb-checks.mjs types",
         "node autobuild/steps/timpcb-checks.mjs pure",
         "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/' '^packages/builder/test/schema-editor/intake-type-ops\\.test\\.ts$'",
-        "node autobuild/steps/timpcb-checks.mjs tests 105 'ops:' 'roles:' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'expected:'",
+        "node autobuild/steps/timpcb-checks.mjs tests 135 'ops:>=20' 'roles:>=4' 'cut:>=4' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'expected:>=3'",
+        "node autobuild/steps/timpcb-checks.mjs expected",
         "pnpm test packages/builder/test/schema-editor/intake-type-ops.test.ts",
-        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS04 'Rule 14:' 'Settled details:'",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS04 'Rule 14:' 'Settled details:' 'For TIMPC:'",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -321,7 +395,8 @@
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
-        "packages/server/package.json"
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
       ],
       "review": {
         "model": "opus",
@@ -354,7 +429,8 @@
         "node autobuild/steps/timpcb-checks.mjs types",
         "node autobuild/steps/timpcb-checks.mjs pure",
         "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/' '^packages/builder/test/schema-editor/intake-type-ops\\.test\\.ts$'",
-        "node autobuild/steps/timpcb-checks.mjs tests 125 'KIMP40:' 'generator:' 'large:' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'review 7:'",
+        "node autobuild/steps/timpcb-checks.mjs tests 165 'KIMP40:>=21' 'KIMP40: reading' 'generator:>=8' 'large:>=3' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'review 7:'",
+        "node autobuild/steps/timpcb-checks.mjs expected",
         "pnpm test packages/builder/test/schema-editor/intake-type-ops.test.ts",
         "node autobuild/steps/timpcb-checks.mjs report TIMPCBS05 'KIMP40:' 'Probed:' 'Repaired:'",
         {
@@ -398,7 +474,8 @@
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
-        "packages/server/package.json"
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
       ],
       "review": {
         "model": "opus",
@@ -430,19 +507,15 @@
       ],
       "checks": [
         "node autobuild/steps/timpcb-checks.mjs paths '^docs/(ARCHITECTURE|BUILD_REPORT|KPI_LOG|DECISIONS)\\.md$' '^docs/acceptance/'",
-        "node autobuild/steps/timpcb-checks.mjs tests 125 'KIMP40:' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'review 7:'",
+        "node autobuild/steps/timpcb-checks.mjs tests 165 'KIMP40:>=21' 'KIMP40: reading' 'generator:>=8' 'large:>=3' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'review 7:'",
         "pnpm test packages/builder/test/schema-editor/intake-type-ops.test.ts",
         {
-          "cmd": "pnpm accept:run --only verify,check:selftest --strict",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm accept:run --only frozen:reviewed,e2e-gate:reviewed --strict",
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
           "timeout_s": 600
         },
         "node tools/checks/kpi-log.mjs KIMP40 && node tools/checks/findings.mjs --report",
-        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/KPI_LOG.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
-        "for f in ARCHITECTURE BUILD_REPORT; do grep -q '^## .*TIMPCB' docs/$f.md || { echo \"docs/$f.md has no TIMPCB section\"; exit 1; }; done; for w in proposeSetup setupOps parseTemplateHints setup.json KIMP40; do awk '/^## .*TIMPCB/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"the ARCHITECTURE section lacks $w\"; exit 1; }; done",
+        "git diff --numstat $(git merge-base origin/main HEAD) -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/KPI_LOG.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "for f in ARCHITECTURE BUILD_REPORT; do grep -q '^## .*TIMPCB' docs/$f.md || { echo \"docs/$f.md has no TIMPCB section\"; exit 1; }; done; for w in proposeSetup reviseSetup setupOps parseTemplateHints setup.json KIMP40; do awk '/^## .*TIMPCB/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"the ARCHITECTURE section lacks $w\"; exit 1; }; done",
         "node autobuild/steps/timpcb-checks.mjs report TIMPCBS06 'KIMP40:' 'Deploy: nothing' 'Deleted files:' 'For the chain session:'",
         "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS06"
       ],
@@ -463,7 +536,8 @@
         ".dependency-cruiser.cjs",
         "package.json",
         "pnpm-lock.yaml",
-        "pnpm-workspace.yaml"
+        "pnpm-workspace.yaml",
+        "autobuild/steps/timpcb-checks.mjs"
       ],
       "review": {
         "model": "opus",

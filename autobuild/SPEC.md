@@ -22,7 +22,8 @@ The chain rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAI
 - **Q40.507 Shapes.** The types of section 4.2 for this track in
   `packages/server/src/intake-setup/types.ts`.
 - **Q40.508 Matching.** `proposeSetup` maps to an existing object when name and type fit, and never
-  proposes a second one (P6). Equal input gives an equal result.
+  proposes a second one (P6). Equal input gives an equal result. `reviseSetup` matches again after a person's
+  choice (plan review 1 to 4).
 - **Q40.509 Fields.** Names, types, limits and languages as P7. The keys of new types and fields are chosen
   in `setupOps` from all of `live` (review line 5), not in `proposeSetup`.
 - **Q40.510 Stages.** Pipelines, stage matching, order and shared labels as P8. No option is removed.
@@ -66,6 +67,27 @@ a test whose title starts `review <n>:`.
 7. `setup.json` is handed in as data, the way TIMPP hands in its template file: nothing under
    `packages/server/src` loads from `templates/`, and there is no second loader.
 
+## Settled by the plan review
+
+The findings and what was done with each: `autobuild/PLAN_REVIEW.md`. Where these say more than the design, they hold.
+
+1. **Names** are compared by `nameKey`, which keeps the letters of every script; `slug` only makes keys. A match by
+   key counts only for a label of which the key lost nothing. (Q40.508)
+2. **Types are matched many to one**: two wished types of one name use one type. **Fields are matched one to one within
+   one source** (one `owner` as the wish names it); a field of another source may use the same field. (Q40.508)
+3. **`reviseSetup(items, w, live, hints, newId, chosen)`** is added to the design's functions, pure and exported. After a
+   person's choice it matches the other items again; ids, keys and the items in `chosen` stay. TIMPC stores `chosen`. (Q40.508, Q40.510)
+4. **A `map` item without `order` adds nothing**; its unmatched options are absent from `optionIds`. (Q40.508, P11)
+5. **All stage wishes of one owner share one field**, with a hint or without. (Q40.510, P8)
+6. **What is missing is read from the state**, not from what this call adds: the rules of roles and the label field are sent
+   also when the type is live already. `customize` is named as long as a role update is left. (Q40.512 to Q40.514)
+7. **`stale`** is a problem code more: an item names an option that its field does not have and that cannot be added. (Q40.512)
+8. **`url` fits `longText`, not `text`**: 2,000 characters against 500 (`packages/records/src/model/values.ts`). Design 14.3
+   allows the pair; TIMPC must not rely on it. (Q40.508)
+9. The plural name of a new type follows a label the person changed. (Q40.512)
+10. **The acceptance gate does not run `accept:run --only verify`**: its limit of 1,000 s is shorter than a green run here
+    (`docs/DECISIONS.md`, T17PS08a). The builder of the last step runs the full `pnpm verify` to its end, the orchestrator again at closing.
+
 ## KPIs of this track
 
 | KPI | Target | Command |
@@ -99,13 +121,14 @@ P6 to P11 of the design, with their reasons there.
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TIMPCBS01 | What exists | build | A report on the builder's functions and the schemas used; `types.ts`; the folder in the lists that need it | sonnet, medium | opus, medium | Q40.507 |
-| TIMPCBS02 | Names, types and matching | build | `match.ts`, `fields.ts` with tests, hostile names included | opus, high | opus, high | Q40.508, Q40.509, Q40.515 |
+| TIMPCBS02 | Names, field types and options | build | `names.ts`, `fields.ts` with tests, hostile names included | opus, high | opus, high | Q40.509, Q40.515 |
+| TIMPCBS02b | Matching: proposing and revising | build | `match.ts` with `proposeSetup` and `reviseSetup` | opus, high | opus, high | Q40.508, Q40.515 |
 | TIMPCBS03 | Stages and template hints | build | `stages.ts`, `template.ts`, `templates/crm/intake/setup.json` | opus, high | opus, high | Q40.510, Q40.511 |
 | TIMPCBS04 | Operations and grants | build | `ops.ts`; `test/intake-setup/type-ops.expected.json`, read by one test here and one in `packages/builder/test/` | opus, high | opus, high | Q40.509, Q40.512 to Q40.515 |
 | TIMPCBS05 | Generated set-ups | harden | KIMP40: a seeded generator; `applyOps` and the draft checks over every result; repairs | opus, high | opus, high | Q40.508 to Q40.515 |
-| TIMPCBS06 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE, BUILD_REPORT; the "ready" message with its `Deploy:` line (nothing to do) and the deleted-files reading | sonnet, medium | opus, medium | all |
+| TIMPCBS06 | Acceptance and documents | accept | A full `pnpm verify` with exit 0; `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; the KPIs; ARCHITECTURE, BUILD_REPORT; the "ready" message with its `Deploy:` line (nothing to do) and the deleted-files reading | sonnet, medium | opus, medium | all |
 
-Order: S01, then S02 and S03 in any order, then S04 to S06.
+Order: S01, S02, S02b, S03, S04, S05, S06, one after the other.
 The gates of the build steps are the step's own checks plus `node tools/verify.mjs --only
 typecheck`, `--only lint`, `--only check` and the report line `Verify: exit 0`
 (`autobuild/CHAIN_C.md`, difference 8).

@@ -43,7 +43,7 @@ with which every later test applies operations to a workspace.
   `export interface TypeHints { stage?: StageHint; tags?: string; owner?: string }` (field keys);
   `export interface TemplateHints { types: Record<string, TypeHints> }` (by the key of a record type).
 - `export const SETUP_PROBLEMS = ['unknown_item', 'unknown_type', 'parent_left', 'target_left', 'not_fitting',
-  'too_many_options', 'id_taken', 'too_large'] as const` and `SetupProblemCode`.
+  'too_many_options', 'stale', 'id_taken', 'too_large'] as const` and `SetupProblemCode`.
 - `export interface SetupProblem { key: string; code: SetupProblemCode }` and
   `export interface SetupOps { batches: DraftOp[][]; grants: GrantKey[]; features: FeatureKey[]; problems: SetupProblem[] }`
   (`features` comes from the review of the design, line 4). A comment says that the note `needs_roles_grant`
@@ -57,8 +57,8 @@ with which every later test applies operations to a workspace.
   with `grants.customize`, a role `editor` with `grants['config.edit.roles']` and not `customize`, a role `plain`
   without grants.
 - `EMPTY`: the empty tenant document. `liveOf(layer, doc)`: `LiveObject[]` of `effectiveConfig`.
-- `applyBatches(layer, doc, batches)`: applies the batches one after the other with the real `applyOps`
-  (`owner: 'tenant'`, `patches: true`, `base: doc`) and gives the new document; it throws on an empty batch or one
+- `applyBatches(layer, doc, batches, limits?: Partial<ConfigLimits>)`: applies the batches one after the other with the real
+  `applyOps` (`owner: 'tenant'`, `patches: true`, `base: doc`, `limits` over `DEFAULT_CONFIG_LIMITS`) and gives the new document; it throws on an empty batch or one
   of more than 200.
 - `unsound(layer, before, after)`: the issues of `stackIssues` on `after` plus `changeIssues` from `before`.
 - `wishes(part: Partial<Wishes>): Wishes`: the rest empty, `language: 'en'`.
@@ -74,26 +74,29 @@ track needs it (expected: none, as nothing is parsed here).
 ## Working on this machine
 
 - `pg_ctlcluster 16 main start` first (safe to repeat; the test run needs the database although this code does not).
-- While you work: `pnpm test packages/server/test/intake-setup` (about 20 s), `node tools/verify.mjs --only
-  typecheck`, `--only lint`, `--only check` (about 1 minute each; formatting: `pnpm exec biome check --write <paths>`).
-- When all is done, one full `pnpm verify` to its end. It takes 1,000 to 1,400 s here, more than one call may
-  last: start `pnpm verify > /tmp/TIMPCBS01-verify.log 2>&1; echo "exit $?" >> /tmp/TIMPCBS01-verify.log` in the
+- While you work: `pnpm test packages/server/test/intake-setup` (about 20 s). `pnpm typecheck`, `pnpm lint` and
+  `pnpm check` (about 1 minute each) may run side by side. `node tools/verify.mjs --only ...`, which the gate uses, may not:
+  each start empties `.tmp/verify`, and it takes one phase a call. Formatting: `pnpm exec biome check --write <paths>`.
+- When all is done, one full `pnpm verify` to its end, and nothing beside it. It takes 1,000 to 1,400 s here, more than one
+  call may last: start `pnpm verify > /tmp/TIMPCBS01-verify.log 2>&1; echo "exit $?" >> /tmp/TIMPCBS01-verify.log` in the
   background (limit at least 1,800,000 ms) and wait with repeated calls of
   `timeout 580 sh -c 'until grep -q "^exit " /tmp/TIMPCBS01-verify.log; do sleep 10; done'; tail -3 /tmp/TIMPCBS01-verify.log`.
-  Run nothing else meanwhile: `--only` empties `.tmp/verify`. Which files failed:
-  `node -e "const j=require('./.tmp/verify/vitest.json');console.log(j.testResults.filter(f=>f.status!=='passed').map(f=>f.name))"`.
+  Which files failed: `node -e "const j=require('./.tmp/verify/vitest.json');console.log(j.testResults.filter(f=>f.status!=='passed').map(f=>f.name))"`.
 - **The `Verify:` line.** The gate wants this in your report, alone on its line, exactly: `Verify: exit 0`. Only a run
   that ended with 0 gives it. A failure is yours to look at: repair it if this step caused it; if it is a time
   limit outside the step, run that file alone, run the full verify again, and say so.
-- **Reviewer:** if you change a file outside `autobuild/`, run the full verify again the same way and put the
-  line in your review too.
+- **Reviewer:** the gate looks at what you changed in the working tree. A file outside `autobuild/` and `docs/`: run the full
+  verify again the same way and put `Verify: exit 0` in your review. Only files under `docs/`: run
+  `node tools/verify.mjs --only check` and put `Verify: documents only, check exit 0`. Nothing: no such line. Never write a
+  line for a run you did not make.
 
 ## Done when
 
 - `node autobuild/steps/timpcb-checks.mjs types` and `... pure` exit 0
-- `node autobuild/steps/timpcb-checks.mjs tests 6 'support:'` exits 0: a `describe('support: ...')` with at least six
+- `node autobuild/steps/timpcb-checks.mjs tests 7 'support:>=7'` exits 0: a `describe('support: ...')` with at least seven
   tests: ids are valid, different and repeatable; both layers are sound; `applyBatches` adds a field to `thing`
-  and `unsound` is empty; a field with an unknown target is reported by `unsound`; 201 operations throw; `liveOf`
+  and `unsound` is empty; a field with an unknown target is reported by `unsound`; 201 operations throw; a raised `objects` lets
+  a type with 5,000 fields through, which the default refuses (`too_large`); `liveOf`
   shows an override of a template object
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
 - the report has `Existing code:`, `Packages:`, `Rule 14:` and the `Verify:` line
