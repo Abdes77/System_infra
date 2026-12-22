@@ -953,6 +953,77 @@ time, the connector's own key).
 }
 ```
 
+### `ai`
+
+Members: `instruction` (a template: text with `{{ formula }}` placeholders, rendered from the run
+when the step starts), `output` (what the answer is), `saveAs` (required, a variable name) and
+`next`. `output` is one of `{ "kind": "text", "maxChars"? }` (`maxChars` an integer from 1 to
+4,000; absent means 2,000 at run time, the runner applies it and the stored body keeps it
+absent), `{ "kind": "choice", "options": […] }` (1 to 20 options of 1 to 80 characters each, no
+option twice) and `{ "kind": "number" }`. Every member is strict: a `number` with `options` is
+refused. The step declares an outputs variable `<saveAs>` with one output, `answer`: a number for
+`number`, a text for `text` and `choice`; the steps below read it as `{{ rating.answer }}`. The
+placeholders of the instruction are checked like those of an email subject. Feature
+`workflows.ai`. The step is in the format only here: the engine runs it from a later step of the
+build (until then a run reaches it as `step_unknown`).
+
+<!-- corpus: step-ai.valid.json -->
+
+```json
+{
+  "name": {
+    "en": "Example workflow"
+  },
+  "enabled": true,
+  "trigger": {
+    "kind": "record",
+    "typeId": "10000000-0000-4000-8000-000000000001",
+    "on": [
+      "created",
+      "updated"
+    ]
+  },
+  "runAs": {
+    "kind": "trigger"
+  },
+  "start": "00000000-0000-4000-8000-000000000001",
+  "steps": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "type": "ai",
+      "instruction": {
+        "en": "Rate this lead: {{ name }}"
+      },
+      "output": {
+        "kind": "choice",
+        "options": [
+          "Hot",
+          "Warm",
+          "Cold"
+        ]
+      },
+      "saveAs": "rating",
+      "next": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "type": "email",
+      "to": [
+        {
+          "formula": "trigger_user.email"
+        }
+      ],
+      "subject": {
+        "en": "Lead is {{ rating.answer }}"
+      },
+      "body": {
+        "en": "Rated {{ rating.answer }}"
+      }
+    }
+  ]
+}
+```
+
 ## What a formula can name
 
 Every condition and value is a formula of part 7, checked with the purpose `condition` or
@@ -1196,6 +1267,16 @@ three is `invalid_template` (`from` at `{`, `to` one past `}`), unless it is par
 | `waitHoursMax` | 8,760 | hours of a `wait` |
 | `dueHoursMax` | 2,160 | hours of an approval's `dueHours` |
 
+`AI_STEP_LIMITS` (exported) holds the bounds of the `ai` step:
+
+| Name | Value | Meaning |
+| --- | --- | --- |
+| `options` | 20 | options of a `choice` output |
+| `optionChars` | 80 | characters of one option |
+| `maxChars` | 4,000 | the most a `text` output's `maxChars` may be |
+| `defaultMaxChars` | 2,000 | `maxChars` when the step leaves it out (applied at run time) |
+| `inputChars` | 20,000 | the most characters of a rendered instruction (enforced at run time) |
+
 Bounds of the shape that the package keeps to itself: 200 characters for the `name` of a
 workflow or a step, 1,000 for the `description`, 10,000 for a template or author text; 20
 languages per language map; 100 `fields` of a record trigger; 20 `roles` of a button; 200 keys of
@@ -1284,6 +1365,7 @@ from a body that fails the shape):
 | `workflows.incoming` | a `webhook` trigger |
 | `workflows.approvals` | an `approval` step |
 | `workflows.connectors` | a `callConnector` step (and, at run time, the connector's own key) |
+| `workflows.ai` | an `ai` step |
 
 Publishing checks them as part 4 checks its own (`feature_off` at `ops.<index>`). What a
 published configuration already holds keeps running only while its keys are on: a run whose key

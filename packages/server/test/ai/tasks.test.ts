@@ -19,8 +19,8 @@ afterEach(() => {
 });
 
 describe('the task settings', () => {
-  it('start with chat and ads.text on the default model at high effort, with 1024 and 8000 output tokens', () => {
-    expect(AI_TASKS).toEqual(['chat', 'ads.text']);
+  it('start with chat, workflow.step, builder.propose and ads.text on the default model at high effort, with 1024 output tokens for the first two', () => {
+    expect(AI_TASKS).toEqual(['chat', 'workflow.step', 'builder.propose', 'ads.text']);
     expect(AI_TASK_SETTINGS['ads.text']).toEqual({
       model: 'default',
       effort: 'high',
@@ -31,9 +31,29 @@ describe('the task settings', () => {
       effort: 'high',
       maxOutputTokens: 1024,
     });
+    expect(AI_TASK_SETTINGS['workflow.step']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 1024,
+    });
     vi.stubEnv('AI_TASK_OVERRIDES', '');
     expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
     expect(aiTaskOverridesProblem()).toBeNull();
+  });
+
+  it('give builder.propose the default model at high effort and 4096 output tokens (T13ES02a)', () => {
+    expect(AI_TASK_SETTINGS['builder.propose']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 4096,
+    });
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"builder.propose":{"effort":"medium"}}');
+    expect(taskSettings('builder.propose')).toEqual({
+      model: 'default',
+      effort: 'medium',
+      maxOutputTokens: 4096,
+    });
+    expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
   });
 
   it('merge the task entry of AI_TASK_OVERRIDES over the row, field by field', () => {

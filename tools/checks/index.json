@@ -35,5 +35,6 @@
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",
+  "ai-catalogue",
   "selftest"
 ]
