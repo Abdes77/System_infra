@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:54:19Z",
   "runner": "01Mqro98gRrivHsx61FBEdZR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPFBS04",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2276e8723305b44d0306ada58393d7711353002f",
+    "issued": false,
+    "issued_at": "2026-12-22T07:53:52Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPFBS01": {
       "status": "done",
@@ -44,7 +53,7 @@
     },
     "TIMPFBS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPFBS06": {
       "status": "todo",
@@ -70,6 +79,5 @@
     "TIMPFBS08"
   ],
   "watchdog": "trig_01YB36NwYETmKWpkVJBvcWJR",
-  "runner_started_at": "2026-12-22T02:54:22Z",
-  "reason": "merge main at the step boundary"
+  "runner_started_at": "2026-12-22T02:54:22Z"
 }
