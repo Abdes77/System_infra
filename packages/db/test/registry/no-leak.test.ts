@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { inspect } from 'node:util';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../../../../tools/db/databases.mjs';
@@ -84,11 +85,16 @@ let seen: string[] = [];
 
 const spies = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
-/** The text of an error: message, stack and the cause chain. */
+/**
+ * The text of an error: message, stack and the cause chain, and every field of its own as a log
+ * line or an error report would print it (Node's ERR_INVALID_URL carries the text it refused in
+ * `input`; review of the TS6A merge of main).
+ */
 function errorText(error: unknown): string {
   if (error instanceof Error) {
     const cause = error.cause === undefined ? '' : `\n${errorText(error.cause)}`;
-    return `${error.name}: ${error.message}\n${error.stack ?? ''}${cause}`;
+    const fields = `${inspect(error, { depth: 4 })}\n${JSON.stringify(error)}`;
+    return `${error.name}: ${error.message}\n${error.stack ?? ''}\n${fields}${cause}`;
   }
   return String(error);
 }
@@ -511,6 +517,32 @@ describe('the functions of the registry', () => {
     // A pool of the environment's own URL opens, and nothing is logged.
     const own = await observe(() => openTenantPool('main', 'client', e));
     expect(own.value).toBeDefined();
+    await endTenantPools();
+  }, 60_000);
+
+  it('openTenantPool: a credential whose text the driver cannot connect with leaves no part of it in any field of the error', async () => {
+    // Review of the TS6A merge of main: the command refuses such a text (`checkCredentialUrl`),
+    // so the row is written as the owner, as any other writer of the table could (TS6B's
+    // `db:create`). The driver's error names the host it could not find; no field of it (as a log
+    // line or an error report would print them) may hold the password or the URL.
+    const R = id('r');
+    const bad = `postgres://erp_client:${marker}@127.0.0.1:notaport/${scratch}`;
+    forbidden.add(bad);
+    const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: RING1 });
+    await owner?.unsafe(
+      `insert into platform.databases (id, region, kind, host, state, accepts_new)
+       values ($1, 'eu', 'shared', 'local', 'active', false)`,
+      [R],
+    );
+    await owner?.unsafe(
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ($1, 'client', $2, 'k1')`,
+      [R, sealSecret(bad, credentialAad(R, 'client'), keys)],
+    );
+    const refused = await observe(() => openTenantPool(R, 'client', clientEnv()));
+    expect(refused.error).toBeDefined();
+    expect(inspect(refused.error, { depth: 4 })).not.toContain(marker);
+    expect(JSON.stringify(refused.error)).not.toContain(marker);
     await endTenantPools();
   }, 60_000);
 });

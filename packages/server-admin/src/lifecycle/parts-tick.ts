@@ -30,6 +30,11 @@ export interface CronPartsSeams {
   databaseIds?: () => Promise<readonly string[]>;
   /** The tenant database ids with an admin connection; default: `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;
+  /**
+   * The ids with an admin connection in the environment alone, taken when `configuredIds` fails
+   * (the registry cannot be read); default: `datedPartsDatabaseIds({ registry: false })`.
+   */
+  environmentIds?: () => readonly string[] | Promise<readonly string[]>;
   /** The status read; default: `datedPartsStatus`. */
   status?: (databaseId: string) => Promise<DatedPartStatus[]>;
   /** The clock (the hour and the time left); default: the current time. */
@@ -96,7 +101,24 @@ export async function partsTick(options: PartsTickOptions): Promise<PartsTickSum
   let configured: Set<string>;
   try {
     ids = await (seams.databaseIds ?? platformDatabaseIds)();
-    const reachable = await (seams.configuredIds ?? (() => datedPartsDatabaseIds()))();
+    let reachable: readonly string[];
+    try {
+      reachable = await (seams.configuredIds ?? (() => datedPartsDatabaseIds()))();
+    } catch (error) {
+      // The registry cannot be read (a key ring that does not parse, a credential that does not
+      // open): reported, and the look goes on for the databases the environment names, as it did
+      // before the registry (docs/design/part-30.md 2.2: the environment still wins).
+      console.error(
+        'admin cron: lifecycle.parts could not read the registry; looking at the databases of the environment',
+      );
+      report(
+        'admin-cron:parts:registry',
+        reportableError(error, 'admin cron: lifecycle.parts could not read the registry'),
+      );
+      reachable = await (
+        seams.environmentIds ?? (() => datedPartsDatabaseIds({ registry: false }))
+      )();
+    }
     configured = new Set(reachable.map((id) => id.toLowerCase()));
   } catch (error) {
     console.error('admin cron: lifecycle.parts could not list the databases');

@@ -22,7 +22,7 @@
 // `maintainDatedParts` (the migrator pool of one tenant database) is not exported from the
 // package entry: app processes hold no migrator URL; owner code imports this file by path.
 import type postgres from 'postgres';
-import type { Env } from './env.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { quoteIdent } from './migrate.ts';
 import { tenantDatabaseIds } from './registry.ts';
 import { openTenantPool, tenantStatement } from './tenant-db.ts';
@@ -452,11 +452,18 @@ export async function maintainDatedParts(
  * The tenant database ids `datedPartsStatus` can read, sorted: those with an `erp_admin` URL in
  * `env` (default: the process environment) and those the registry has a sealed `admin` credential
  * of (`tenantDatabaseIds`, design part-30 2.3). Opens no tenant database (T11AS08: the admin cron
- * route skips an id of `platform.databases` without a connection).
+ * route skips an id of `platform.databases` without a connection). The registry's part fails as a
+ * whole when the registry cannot be read (the platform, a key ring that does not parse, a
+ * credential that does not open); with `registry: false` the answer is the environment's ids
+ * alone, read without any database: what the hourly look falls back to, so it never stops for the
+ * databases the environment names.
  */
-export function datedPartsDatabaseIds(
-  opts: Pick<DatedPartsOptions, 'env'> = {},
+export async function datedPartsDatabaseIds(
+  opts: Pick<DatedPartsOptions, 'env'> & { registry?: boolean } = {},
 ): Promise<string[]> {
+  if (opts.registry === false) {
+    return Object.keys(loadDbEnv('admin', commandEnv(undefined, opts.env)).tenantUrls).sort();
+  }
   return tenantDatabaseIds({ role: 'admin', env: opts.env });
 }
 

@@ -5,12 +5,12 @@
 // without one, migrated here as the global setup migrates the template; the file drops it in
 // `afterAll`. Names are `<prefix><unix seconds>_<random>`; a file's databases older than 15
 // minutes (a killed run) are dropped first.
-import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import type { DbRole } from '../../src/contract.ts';
 import { commandEnv, type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
 import { migrate } from '../../src/migrate.ts';
-import { createFromScratchTemplate, LOCAL_SUPERUSER } from '../../src/testing.ts';
+import { createFromScratchTemplate } from '../../src/testing.ts';
+import { psql } from '../dated/scratch.ts';
 
 /** The timeout of a hook that creates or drops a scratch database. */
 export const SCRATCH_TIMEOUT_MS = 120_000;
@@ -30,19 +30,13 @@ export function platformUrlFor(
   return url;
 }
 
-/** One statement as the local superuser in the database `postgres` (psql, as the helpers do). */
+/**
+ * One statement as the local superuser in the database `postgres`: the one psql runner of this
+ * package's tests (`psql` of ../dated/scratch.ts, which main brought with track T11A), not a
+ * second copy of it (review of the TS6A merge of main).
+ */
 export function superuserSql(text: string): string {
-  // The password travels in the environment of psql, not in its arguments.
-  const url = platformUrlFor('migrator', 'postgres', { name: LOCAL_SUPERUSER.name, password: '' });
-  const r = spawnSync(
-    'psql',
-    ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', url.toString(), '-c', text],
-    { encoding: 'utf8', env: { ...process.env, PGPASSWORD: LOCAL_SUPERUSER.password } },
-  );
-  if (r.error || r.status !== 0) {
-    throw new Error(`psql failed: ${r.error ? r.error.message : r.stderr.trim()}`);
-  }
-  return r.stdout.trim();
+  return psql(text);
 }
 
 /**

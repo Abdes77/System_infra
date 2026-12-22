@@ -278,6 +278,48 @@ describe('the hourly look of the cron route', () => {
     expect(reported).toHaveLength(5);
   }, 30_000);
 
+  it('still looks at the databases of the environment when the registry cannot be read, and reports that once', async () => {
+    // Review of the TS6A merge of main: the list of reachable databases is the registry's
+    // (`datedPartsDatabaseIds`), which fails as a whole on a key ring that does not parse or a
+    // credential that does not open. The look must not stop for the databases the environment
+    // names: it falls back to them and reports the registry's failure.
+    const [own, sealed] = [dbId('rg1'), dbId('rg2')];
+    const clock = { t: Date.now() };
+    const status = vi.fn(async () => freshRows(clock.t));
+    infos = [];
+    errors = [];
+    vi.spyOn(console, 'info').mockImplementation((...args) => void infos.push(args.join(' ')));
+    vi.spyOn(console, 'error').mockImplementation((...args) => void errors.push(args.join(' ')));
+    const reported: string[] = [];
+    const app = createAdminApp({
+      getStaffSession: () => null,
+      reportError: (e) => void reported.push((e as Error).message),
+      cronDrainSeams: { databaseIds: [] },
+      fleetTick: false,
+      rolloutTick: false,
+      cronPartsSeams: {
+        databaseIds: async () => [own, sealed],
+        configuredIds: async () => {
+          throw new Error('DATABASE_SECRET_KEYS entry 2 is not <kid>:<base64 of 32 bytes>');
+        },
+        environmentIds: () => [own],
+        status,
+        now: () => new Date(clock.t),
+      },
+    });
+    const res = await app.fetch(cronRequest());
+    expect(res.status).toBe(200);
+    // The environment's database is read; the one known only to the registry is skipped.
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(status).toHaveBeenCalledWith(own);
+    expect(await cursorOf(own)).toBe(hourOf(new Date(clock.t)));
+    expect(
+      infos.filter((l) => l.includes(sealed) && l.includes('no admin connection is configured')),
+    ).toHaveLength(1);
+    expect(errors.filter((l) => l.includes('could not read the registry'))).toHaveLength(1);
+    expect(reported).toEqual(['admin cron: lifecycle.parts could not read the registry']);
+  }, 30_000);
+
   it('stops when the route time is spent; the next call goes on', async () => {
     const [first, second] = [dbId('b1'), dbId('b2')];
     const clock = { t: Date.now() };

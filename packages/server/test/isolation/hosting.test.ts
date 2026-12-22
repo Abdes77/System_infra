@@ -116,6 +116,14 @@ async function callEach(side: Side, list: readonly ContractProcedure[]): Promise
     const some = list.slice(i, i + 8);
     answers.push(...(await Promise.all(some.map((p) => call(side, p.name, INPUTS[p.name])))));
   }
+  // Eight at a time must never be turned away by a limit (`RATE_LIMITED`, `TENANT_BUSY`): a 429
+  // would stand in for what the procedure itself answers, in the baseline and in the case alike.
+  for (const [i, answer] of answers.entries()) {
+    expect({ procedure: list[i]?.name, status: answer.status }).not.toEqual({
+      procedure: list[i]?.name,
+      status: 429,
+    });
+  }
   return answers;
 }
 

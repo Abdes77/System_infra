@@ -27,8 +27,12 @@ const source = (file: string) => readFileSync(join(SRC, file), 'utf8');
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) =>
   f.endsWith('.ts'),
 );
-// Code that opens a transaction or reaches the connection pools directly.
-const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
+// Code that opens a transaction or reaches the connection pools directly, also through the pool
+// seams of tenant-db.ts (track TS6A: `openTenantPool`, `tenantPool`, `tenantAdminPool` and
+// `tenantStatement`, one statement on a role's pool outside any tenant transaction and so without
+// `hosting.enter`): a file that reaches a pool through them stays on the list below.
+const opensTransactions =
+  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantAdminPool|tenantStatement)\(/;
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
@@ -272,6 +276,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
+        // any transaction on the client pool of one tenant database (`tenantStatement`).
+        'change-feed.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
@@ -288,6 +295,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',
+        // The default of one tenant database (`storage.defaults`), as the migrator (T02BS01),
+        // through `tenantStatement`.
+        'storage.ts',
         'tenant-db.ts',
         'testing.ts',
       ].filter((f) => files.includes(f)),

@@ -22,11 +22,13 @@ import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resealCredentials } from '../../../../tools/db/databases.mjs';
 import { type Change, DatabaseMismatchError, SealError } from '../../src/contract.ts';
+import { datedPartsDatabaseIds } from '../../src/dated-parts.ts';
 import { DbEnvError, type Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { databaseUrl, resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
 import { endTenantPools, openTenantPool, tenantDbFor } from '../../src/tenant-db.ts';
+import { tenantDatabases } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
 import {
   createScratch,
@@ -223,6 +225,27 @@ describe('a malformed DATABASE_SECRET_KEYS (TS6AS11)', () => {
     ).toBe(QDB);
     expect(await commitChange(db, change(counter))).toBe('written');
     expect(counter.n).toBe(1);
+  });
+});
+
+describe('the list of the hourly look at the dated parts under a key ring that does not parse', () => {
+  it('fails as the registry does, and still answers the databases the environment names when asked for those', async () => {
+    // Review of the merge of main: the look (packages/server-admin, parts-tick.ts) took the
+    // environment's list on main, which could not fail; with the registry's list a key ring that
+    // does not parse stopped the look for every database, also those the environment names.
+    const bad: Env = { ...envE, DATABASE_SECRET_KEYS: `${K1},x` };
+    const whole = await rejection(datedPartsDatabaseIds({ env: bad }));
+    expect(whole).toBeInstanceOf(DbEnvError);
+    expectClean(whole);
+    // The environment's own (`main`, and `b` under `pnpm test:split`), and nothing of the
+    // registry: `q` has a client URL only.
+    const own = tenantDatabases()
+      .map((d) => d.id)
+      .sort();
+    expect(own).toContain('main');
+    expect(own).not.toContain(Q);
+    expect(await datedPartsDatabaseIds({ env: bad, registry: false })).toEqual(own);
+    expect(await datedPartsDatabaseIds({ env: envE, registry: false })).toEqual(own);
   });
 });
 
