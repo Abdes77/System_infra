@@ -25,8 +25,13 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 const STAFF_GRANTS = (): Grants =>
   Object.fromEntries(GRANT_KEYS.map((key) => [key, true])) as Grants;
 
-/** The context the tenant `builder` handlers run with, for staff working on one tenant. */
-async function staffTenantContext(
+/**
+ * The context the tenant `builder` handlers run with, for staff working on one tenant. Its `config`
+ * is resolved from the empty stack, so it holds no record type and no view (configuration.md §5.11)
+ * whatever the tenant's features; the handlers judge a view by `context.features`, the tenant's own
+ * (`featureIssue`). Exported for its test.
+ */
+export async function staffTenantContext(
   tenantId: string,
   context: AdminContext,
   errors: unknown,
@@ -49,7 +54,7 @@ async function staffTenantContext(
   const found = row ? await platformApi('admin').tenant_runtime(tenantId) : null;
   if (!row || !found) throw raise.NOT_FOUND?.();
   // The tenant state of the request path (`TenantState`); staff edits are not refused by it.
-  const runtime = { ...found, billing: await platformApi('admin').billing_stage(tenantId) };
+  const runtime = { ...found, billing: await platformApi('admin').billing_state(tenantId) };
 
   const actor: Actor = {
     userId: null,
@@ -93,6 +98,7 @@ async function staffTenantContext(
       tenantId,
       expiresAt: new Date(),
       supportStaffId: context.staff.staffId,
+      host: null,
     },
     runtime,
     config: resolveConfig(input, [], user),

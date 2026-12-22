@@ -94,13 +94,24 @@ automatic segment detection, every screen.
 | TKNW2S01 | Knowledge in replies | build | Business block with `coreFacts`; tool `look_up_facts`; `knowledge.test.ts` (KK4). Proven by the test | opus, high | opus, high, independent (isolation; Fable owed) | Q37.20 |
 | TKNW2S02 | Tables | build | Tenant `3710`, platform `3711` with its functions; Drizzle; row factories; `client-role.extras.json`. Proven by `pnpm db:migrate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | opus, high, independent (isolation; Fable owed) | Q37.21 |
 | TKNW2S03 | Playbook documents | build | `@erp/knowledge/playbooks` ported; tests. Proven by `pnpm test packages/knowledge` | opus, medium | opus, medium | Q37.22 |
-| TKNW2S04 | Generation seam | build | Task `knowledge.playbook` in T13C's `AI_TASKS` with web search; seam; scripted model and recorded searches. Proven by the tests | opus, high | opus, medium | Q37.23 |
-| TKNW2S05 | Staff generation job | build | `staff.playbooks.generate` on queue `staff` (staff package); `playbooks.test.ts` (KK5). Proven by the test, `node tools/checks/staff-jobs.mjs` | opus, high | opus, medium | Q37.23 |
+| TKNW2S05 | Staff generation job on the AI SDK | build | `staff.playbooks.generate` on queue `staff` (staff package): one `generateText` call through the model adapter with the provider's web-search tool and the strict `submit_playbook` tool (AI SDK multi-step, step limit), task `knowledge.playbook` in T13C's `AI_TASKS`; no own loop; the SDK's mock model and recorded searches in tests; `playbooks.test.ts` (KK5). Proven by the test, `node tools/checks/staff-jobs.mjs` | opus, high | opus, medium | Q37.23 |
 | TKNW2S06 | Staff procedures | build | `staff.playbooks.*` with staff permissions; tests. Proven by the tests | opus, medium | opus, high, independent (permissions; Fable owed) | Q37.23 |
 | TKNW2S07 | Tenant overrides | build | `knowledge.playbook.*`; engine reads overrides; feature `knowledge.playbooks`; tests. Proven by the tests, `pnpm kpi:k1 --gate` | opus, medium | opus, medium | Q37.24 |
 | TKNW2S08 | Hardening and independent review | harden | Attack cases of Q37.25; an agent on `opus` at `high` that saw none of the work reviews them and the tool's reach; findings; `FABLE_OWED.md` line. Proven by `pnpm kpi:k1 --gate`, `node tools/checks/findings.mjs --closed TKNW2S08` | opus, high | opus, high, independent | Q37.25 |
 | TKNW2S09 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; KK4, KK5; `e2e` untouched | opus, medium | opus, medium | all |
 | TKNW2S10 | Documents | docs | `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Publish a playbook"), `docs/BUILD_REPORT.md`, `autobuild/UI_DEFERRED.md` rows, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.26 |
 
-Order: TKNW2S01 and TKNW2S02 first (independent); TKNW2S03 after TKNW2S02; TKNW2S04 after TKNW2S03;
-TKNW2S05, TKNW2S06 in order; TKNW2S07 after TKNW2S03; TKNW2S08 to TKNW2S10 last.
+Order: TKNW2S01 and TKNW2S02 first (independent); TKNW2S03 after TKNW2S02;
+TKNW2S05 after TKNW2S03, then TKNW2S06; TKNW2S07 after TKNW2S03; TKNW2S08 to TKNW2S10 last.
+
+
+## Change of 14 December 2026 (owner: no own AI harness)
+
+The research conversation (Q37.23) and `look_up_facts` (Q37.20) use the AI SDK on main (`ai` + `@ai-sdk/anthropic`: `generateText` with tools and multi-step stopping) through the model adapter; nothing of the source's own loop or model seam is ported. Step TKNW2S04 is merged into TKNW2S05 (id unused). Estimate 10 → 9 steps.
+
+## Need T13C dropped (owner's conversation, 16 December 2026)
+
+TKNW2 no longer needs T13C. It uses the existing model adapter (`askModel` in
+`packages/server/src/adapters/model.ts`, on `ai` and `@ai-sdk/anthropic`). If it needs a model per
+task, it adds a small configuration on that adapter. Its plan records the DECISIONS line "reuse
+existing model adapter instead of T13C".

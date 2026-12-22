@@ -23,6 +23,12 @@ import { indexTableOf, jsonRecordTable, tableOf } from '../src/store/get.ts';
 import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 type Layout = 'legacy' | 'split';
 const LAYOUTS: readonly Layout[] = ['legacy', 'split'];
 const USER = newId();

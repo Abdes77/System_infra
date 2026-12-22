@@ -87,6 +87,12 @@ You build one step of an unattended software build. Nobody is watching and nobod
     blocks and contracts) nor for small glue. One short search per qualifying step: installed
     packages first, then the npm registry; stop at the first good fit; no open-ended browsing.
     Country packs and US sales tax qualify (published charts of accounts, tax data, Stripe Tax SDK).
+    AI features (owner, 14 December 2026): never write an own AI harness. The agent loop, tool
+    calling, retries, streaming and structured output come from the AI SDK on main (`ai` +
+    `@ai-sdk/anthropic`: `generateText`/`streamText` with tools and multi-step stopping) through the
+    platform's model adapter; evaluations use an existing MIT/Apache tool when one fits. Only what
+    no library can know stays custom: tenant isolation, permissions and hidden fields, limits, audit,
+    and the feature's own prompts, tools and rules.
 
 15. **The owner's own channels and connectors** (owner, 8 December 2026). Messaging channels
     (email, SMS, WhatsApp, Facebook Messenger, Instagram, website chat), social media
@@ -101,6 +107,12 @@ You build one step of an unattended software build. Nobody is watching and nobod
     the step report says why. Each copied file gets a `THIRD_PARTY.md` row: source URL and
     branch, that commit, licence "owner's own code", changes made. Files that repository took
     from third parties keep their own licence and pass rule 14.
+    Reuse before port (owner, 15 December 2026): before each track that ports from Customer-Support
+    starts and at each step, check main for what already exists (connectors, the inbox core, AI calls
+    through the model adapter and the AI SDK, settings, scheduling and jobs, audit and outbox,
+    permissions and hidden fields, evals, widget pieces). Extend or reuse what exists; never port a
+    second copy; port only what is missing. Each dropped or shrunk step gets a DECISIONS line "reuse
+    existing <thing> instead of port". A reviewer flags any duplicate implementation as a MUST.
 
 16. **No new UI until the owner's mockups** (owner, 9 December 2026). Build no new screen, page,
     visual part of a block or layout. New features are built as data, logic, API procedures and

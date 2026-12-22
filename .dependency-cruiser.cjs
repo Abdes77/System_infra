@@ -5,26 +5,40 @@
 const folders = [
   'apps/client',
   'apps/admin',
+  'apps/portal',
   'apps/worker',
+  'packages/ads-signals',
+  'packages/ads-wire-meta',
+  'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
   'packages/blocks',
   'packages/blocks-staff',
   'packages/builder',
   'packages/config',
+  'packages/country-packs',
   'packages/db',
   'packages/egress',
   'packages/einvoice',
   'packages/formula',
   'packages/i18n',
   'packages/jobs',
+  'packages/knowledge',
+  'packages/ledger',
   'packages/money',
   'packages/permissions',
   'packages/print',
+  'packages/purchasing',
   'packages/records',
+  'packages/regions',
   'packages/runtime',
+  'packages/scheduling',
+  'packages/script-sandbox',
+  'packages/script-sdk',
   'packages/server',
   'packages/server-admin',
+  'packages/settings-registry',
+  'packages/stock',
   'packages/tax',
   'packages/ui',
   'packages/workflow',
@@ -48,16 +62,33 @@ const browserFormula = { subs: ['index', 'eval', 'print'] };
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
+  'packages/ads-signals': [],
+  'packages/ads-wire-meta': [],
+  // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
+  'packages/ai-evals': [T('print', { subs: ['html'] })],
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/knowledge': [],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
+  'packages/purchasing': [],
+  'packages/script-sdk': [],
+  // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
+  'packages/script-sandbox': [],
+  // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
+  'packages/stock': [],
   'packages/tax': [],
+  'packages/country-packs': [T('money'), T('tax')],
+  'packages/ledger': [],
+  'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
-  'packages/records': [T('db'), T('formula'), T('money')],
+  // `packages/workflow` (its `canonicalJson`, for the rollup definition hash) must stay free of
+  // workspace imports: it is allowed below records, and below config, which records may not reach.
+  'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
+  'packages/regions': [T('db', { subs: idOnly })],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -67,8 +98,19 @@ const allowed = {
     T('money'),
     T('workflow'),
   ],
-  'packages/print': [T('records', { subs: exprModel }), T('config')],
-  'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
+  'packages/print': [
+    T('records', { subs: exprModel }),
+    T('config'),
+    T('formula', { subs: ['parse', 'check', 'eval'] }),
+  ],
+  'packages/api-contract': [
+    T('records', { subs: exprModel }),
+    T('permissions'),
+    T('config'),
+    // The knowledge categories only (TKNWS09): the file imports nothing, so no parser reaches
+    // the contract or the browser bundle.
+    T('knowledge', { subs: ['categories'] }),
+  ],
   'packages/blocks': [
     T('formula', browserFormula),
     T('ui'),
@@ -79,6 +121,8 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
+    T('ledger'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -92,6 +136,8 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
+    T('ledger'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -107,6 +153,8 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('tax'),
+    T('country-packs'),
+    T('ledger'),
   ],
   'packages/server': [
     T('db'),
@@ -121,7 +169,14 @@ const allowed = {
     T('workflow'),
     T('egress'),
     T('einvoice'),
+    T('settings-registry'),
     T('tax'),
+    T('country-packs'),
+    T('script-sandbox'),
+    T('regions'),
+    T('scheduling'),
+    T('knowledge'),
+    T('ledger'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -134,13 +189,20 @@ const allowed = {
     T('config'),
     T('api-contract'),
     T('api-contract-admin'),
+    T('script-sandbox'),
+    T('settings-registry'),
+    T('regions'),
   ],
   'packages/blocks-staff': [T('blocks')],
+  // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
+  // of workflow.
+  'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
+  'apps/portal': [], // filled below
 };
 const staff = [
   'packages/blocks-staff',
@@ -149,15 +211,44 @@ const staff = [
   'apps/admin',
 ];
 // No app imports the worker entry, nor a server-only package (browser code).
-const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice'];
+const serverOnly = [
+  'apps/worker',
+  'packages/egress',
+  'packages/einvoice',
+  'packages/script-sandbox',
+  'packages/ai-evals',
+  'packages/regions',
+];
 for (const f of folders) {
   if (f === 'apps/client') {
     allowed[f] = folders
       .filter((x) => x !== f && !serverOnly.includes(x) && !staff.includes(x))
       .map((x) => [x, any]);
+  } else if (f === 'apps/portal') {
+    // The portal API entry (design part 20, 4.7): contract, blocks and runtime for its screens to
+    // come, the database package, the server and the UI kit; no builder, no staff package.
+    allowed[f] = [
+      'packages/api-contract',
+      'packages/blocks',
+      'packages/db',
+      'packages/i18n',
+      'packages/runtime',
+      'packages/server',
+      'packages/ui',
+    ].map((x) => [x, any]);
   } else if (f === 'apps/admin') {
     allowed[f] = folders.filter((x) => x !== f && !serverOnly.includes(x)).map((x) => [x, any]);
   }
+}
+
+// `@erp/script-sdk` imports no workspace package (`allowed` above) and every folder may import it;
+// the one named rule `script-sdk-runtime-only-sandbox` below keeps all but its root types
+// (`@erp/script-sdk`, `packages/script-sdk/src/index.ts`) for `packages/script-sandbox`.
+for (const f of folders) {
+  if (f === 'packages/script-sdk') continue;
+  // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
+  if (f === 'packages/stock') continue;
+  allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
 const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/(?!test/)`);
@@ -233,6 +324,17 @@ forbidden.push({
   to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
 });
 
+// Only the calculated columns of the report table load the formula parser and checker in
+// `@erp/print` (design part 10, 2.24 and 4.3): no settings half and no block of the shell loads them
+// through print (K6).
+forbidden.push({
+  name: 'print-parser-only-in-report-calc',
+  comment: 'packages/print/src reaches @erp/formula/parse and /check only from src/report/calc.ts',
+  severity: 'error',
+  from: { path: '^packages/print/src/', pathNot: '^packages/print/src/report/calc\\.ts$' },
+  to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
+});
+
 // The admin boundary (R46): apps/client, tests included, reaches no staff-only package.
 forbidden.push({
   name: 'client-reaches-staff',
@@ -256,6 +358,19 @@ forbidden.push({
   },
 });
 
+// Only the sandbox adapters read the runtime files of the script SDK (design part 19, 4.1): nothing
+// else imports `@erp/script-sdk/runtime`, `packages/script-sdk/src/runtime.ts` or
+// `packages/script-sdk/runtime/**`; the root types are open to every folder. Holds before and after
+// `packages/script-sandbox` (T19AS04) exists; the SDK's own tests may reach its own files.
+forbidden.push({
+  name: 'script-sdk-runtime-only-sandbox',
+  comment:
+    'only packages/script-sandbox imports the runtime of @erp/script-sdk; everyone else its root types',
+  severity: 'error',
+  from: { path: '^(apps|packages|tools)/', pathNot: '^packages/(script-sdk|script-sandbox)/' },
+  to: { path: '^(@erp/script-sdk/.+|packages/script-sdk/(?!src/index\\.ts$).+)' },
+});
+
 // Blocks reach data only through the hook context.
 forbidden.push({
   name: 'blocks-ban',
@@ -265,6 +380,67 @@ forbidden.push({
   to: {
     path: `^(${inFolder('packages/api-contract')}|${inFolder('packages/runtime')}|@orpc/|axios(/|$)|ky(/|$)|ofetch(/|$)|node-fetch(/|$)|cross-fetch(/|$)|undici(/|$)|got(/|$)|superagent(/|$)|swr(/|$)|@tanstack/(react-)?query(/|$))`,
   },
+});
+
+// The rollup module stays browser-safe (design part 32, 4.2): no `@erp/db`, no other workspace
+// package but `@erp/workflow` and `@erp/formula/eval`, nothing of the store, SQL or server half
+// of records. `src/contract.ts`, `src/expr/` and `src/model/` stay allowed (type-only `@erp/db`).
+const rollupFrom = { path: '^packages/records/src/rollup/' };
+forbidden.push({
+  name: 'records-rollup-browser',
+  comment:
+    'packages/records/src/rollup is browser code (design part 32, 4.2): no @erp/db, server package, store, SQL or formula half of records',
+  severity: 'error',
+  from: rollupFrom,
+  to: {
+    path: `^(${folders
+      .filter((f) => f !== 'packages/records')
+      .map(inFolder)
+      .join(
+        '|',
+      )}|@erp/records($|/(testing|system|formula)(/|$))|packages/records/src/(store|sql|formula)/|packages/records/src/(testing|index|index-fill|system)\\.ts$)`,
+    pathNot: `^(${inFolder('packages/workflow')}|${subpaths('packages/formula', ['eval'])})`,
+  },
+});
+// The same module imports no Node built-in (design part 32, 4.2).
+forbidden.push({
+  name: 'records-rollup-browser-core',
+  comment: 'packages/records/src/rollup is browser code (design part 32, 4.2): no Node built-in',
+  severity: 'error',
+  from: rollupFrom,
+  to: { dependencyTypes: ['core'] },
+});
+
+// The workflow format and its editor model are browser code (design part 8, 4.2a): no Node built-in.
+forbidden.push({
+  name: 'workflow-browser-core',
+  comment: 'packages/workflow/src is browser code (design part 8, 4.2a): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/workflow/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The portal function never loads the member path (design part 20, 4.2): nothing of
+// `packages/server/src/portal/` imports `auth/` (the sign-in library), `billing/` (it re-exports
+// the Stripe plugin) or `procedures/`; what it shares with the member API lives in `middleware/`.
+forbidden.push({
+  name: 'portal-no-member-path',
+  comment:
+    'packages/server/src/portal/ imports nothing of packages/server/src/auth, billing or procedures, so the portal function never loads the sign-in library',
+  severity: 'error',
+  from: { path: '^packages/server/src/portal/' },
+  to: { path: '^packages/server/src/(auth|billing|procedures)/' },
+});
+
+// The portal is a third hosting project for people outside the workspace: it reaches no staff
+// package and no builder (design part 20, 4.7).
+forbidden.push({
+  name: 'portal-reaches-staff',
+  comment:
+    'apps/portal may not import blocks-staff, api-contract-admin, server-admin, apps/admin or packages/builder',
+  severity: 'error',
+  from: { path: '^apps/portal/' },
+  to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
 });
 
 const ruleSet = {

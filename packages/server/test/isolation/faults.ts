@@ -10,6 +10,10 @@
 //               the user is a member (module mock of src/middleware/session.ts)
 //   handoff     a hand-off is redeemed on whatever host it arrives at (module mock of
 //               src/routes/handoff.ts)
+//   workspace-host  on the staff workspace's host the request path takes a session without
+//               comparing the host it was issued on: read as the client deployment's instance
+//               reads it, and checked as on any other tenant host (module mock of
+//               src/middleware/session.ts)
 //
 // The test files that build the app mock the two modules through `sessionModule` and
 // `handoffModule`; without the matching fault both return the real module unchanged. This file
@@ -18,7 +22,7 @@ import { createHash } from 'node:crypto';
 import type * as SessionModule from '../../src/middleware/session.ts';
 import type * as HandoffModule from '../../src/routes/handoff.ts';
 
-export const FAULTS = ['policy', 'membership', 'handoff'] as const;
+export const FAULTS = ['policy', 'membership', 'handoff', 'workspace-host'] as const;
 export type Fault = (typeof FAULTS)[number];
 
 export const fault: Fault | null = (() => {
@@ -47,8 +51,21 @@ if (fault === 'policy') {
   }
 }
 
-/** src/middleware/session.ts, with the membership check skipped under `membership`. */
+/**
+ * src/middleware/session.ts, with the membership check skipped under `membership`, and the
+ * comparison of the session's host on a workspace host skipped under `workspace-host`.
+ */
 export async function sessionModule(real: typeof SessionModule): Promise<typeof SessionModule> {
+  if (fault === 'workspace-host') {
+    const { createAuth } = await import('../../src/auth/index.ts');
+    // The workspace app's instance hides a session of another host as well (its get-session
+    // hook), so the fault reads the session through the shared instance, which compares no host.
+    const authenticate: typeof real.authenticate = (request, host, requestId, auth) =>
+      host.workspace
+        ? real.authenticate(request, { ...host, workspace: false }, requestId, createAuth())
+        : real.authenticate(request, host, requestId, auth);
+    return { ...real, authenticate };
+  }
   if (fault !== 'membership') return real;
   const { createAuth, getSession } = await import('../../src/auth/index.ts');
   const authenticate: typeof real.authenticate = async (request, host, requestId, auth) => {

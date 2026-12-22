@@ -17,7 +17,17 @@ const languages = (count: number) => {
 };
 const names = (count: number) => Array.from({ length: count }, (_, i) => `n${i}`);
 
-const S = { a: id(1), b: id(2), c: id(3), d: id(4), e: id(5), g: id(6), h: id(7), i: id(8) };
+const S = {
+  a: id(1),
+  b: id(2),
+  c: id(3),
+  d: id(4),
+  e: id(5),
+  g: id(6),
+  h: id(7),
+  i: id(8),
+  j: id(9),
+};
 const TYPE = id(20);
 const FIELD = id(21);
 const ROLE = id(22);
@@ -77,6 +87,14 @@ const everyStep = [
     input: { channel: f('"sales"'), text: { en: 'Deal {{ title }}' } },
     outputs: [{ name: 'ts', pointer: '/message/ts', type: 'text' }],
     saveAs: 'posted',
+    next: S.j,
+  },
+  {
+    id: S.j,
+    type: 'ai',
+    instruction: { en: 'Summarise {{ title }}', de: 'Fasse {{ title }} zusammen' },
+    output: { kind: 'choice', options: ['Hot', 'Cold'] },
+    saveAs: 'summary',
   },
   {
     id: S.i,
@@ -135,6 +153,13 @@ const update = (over: Json = {}) => ({
   ...over,
 });
 const email = (over: Json = {}) => ({ type: 'email', to: [], subject: en(), body: en(), ...over });
+const ai = (over: Json = {}) => ({
+  type: 'ai',
+  instruction: en('Summarise {{ title }}'),
+  output: { kind: 'text' },
+  saveAs: 'summary',
+  ...over,
+});
 const call = (over: Json = {}) => ({
   type: 'callConnector',
   connectionId: CONN,
@@ -170,6 +195,7 @@ describe('accepted bodies', () => {
         'approval',
         'wait',
         'callConnector',
+        'ai',
       ]),
     );
   });
@@ -595,6 +621,82 @@ describe('triggers', () => {
     expect(refusedAt(withTrigger({ kind: 'button', roles: ids(21) }))).toEqual(['trigger.roles']);
     expect(refusedAt(withTrigger({ kind: 'button', roles: [ROLE, ROLE] }))).toEqual([
       'trigger.roles',
+    ]);
+  });
+});
+
+describe('the ai step (design part 13, 2.33)', () => {
+  const choice = (options: unknown) => ai({ output: { kind: 'choice', options } });
+  const options = (n: number) => Array.from({ length: n }, (_, i) => `option ${i}`);
+  const text = (maxChars?: unknown) =>
+    ai({ output: maxChars === undefined ? { kind: 'text' } : { kind: 'text', maxChars } });
+  const at0 = (member: string) => `steps.0.${member}`;
+
+  it('accepts each output kind and a next', () => {
+    accepted(withStep(ai()));
+    accepted(withStep(ai({ output: { kind: 'number' } })));
+    accepted(withStep(choice(['Hot'])));
+    accepted(withStep(ai({ next: S.b })));
+  });
+
+  it('takes 1 to 20 options and refuses 0 and 21', () => {
+    accepted(withStep(choice(options(1))));
+    accepted(withStep(choice(options(20))));
+    expect(refusedAt(withStep(choice([])))).toEqual([at0('output.options')]);
+    expect(refusedAt(withStep(choice(options(21))))).toEqual([at0('output.options')]);
+  });
+
+  it('takes an option of 1 to 80 characters and refuses 0 and 81', () => {
+    accepted(withStep(choice(['x'])));
+    accepted(withStep(choice(['x'.repeat(80)])));
+    accepted(withStep(choice(['é'.repeat(80)])));
+    expect(refusedAt(withStep(choice([''])))).toEqual([at0('output.options.0')]);
+    expect(refusedAt(withStep(choice(['x'.repeat(81)])))).toEqual([at0('output.options.0')]);
+  });
+
+  it('refuses two equal options', () => {
+    expect(refusedAt(withStep(choice(['Hot', 'Cold', 'Hot'])))).toEqual([at0('output.options')]);
+  });
+
+  it('takes maxChars 1 to 4000 or none, and refuses 0, 4001 and 2.5', () => {
+    accepted(withStep(text()));
+    accepted(withStep(text(1)));
+    accepted(withStep(text(4000)));
+    expect(refusedAt(withStep(text(0)))).toEqual([at0('output.maxChars')]);
+    expect(refusedAt(withStep(text(4001)))).toEqual([at0('output.maxChars')]);
+    expect(refusedAt(withStep(text(2.5)))).toEqual([at0('output.maxChars')]);
+    expect(refusedAt(withStep(text('10')))).toEqual([at0('output.maxChars')]);
+  });
+
+  it('keeps maxChars as written: nothing is added to a stored body', () => {
+    const input = withStep(text());
+    const r = workflowBodySchema.safeParse(input);
+    expect(r.data).toEqual(input);
+  });
+
+  it('refuses an unknown member, a number with options and an unknown kind', () => {
+    expect(refusedAt(withStep(ai({ tools: [] })))).toEqual(['steps.0']);
+    expect(refusedAt(withStep(ai({ output: { kind: 'number', options: ['a'] } })))).toEqual([
+      at0('output'),
+    ]);
+    expect(refusedAt(withStep(ai({ output: { kind: 'text', options: ['a'] } })))).toEqual([
+      at0('output'),
+    ]);
+    expect(refusedAt(withStep(ai({ output: { kind: 'date' } })))).toEqual([at0('output.kind')]);
+    expect(refusedAt(withStep(ai({ output: undefined })))).toEqual([at0('output')]);
+  });
+
+  it('requires saveAs, a variable name', () => {
+    expect(refusedAt(withStep(ai({ saveAs: undefined })))).toEqual([at0('saveAs')]);
+    expect(refusedAt(withStep(ai({ saveAs: 'Bad Name' })))).toEqual([at0('saveAs')]);
+    expect(refusedAt(withStep(ai({ saveAs: '1x' })))).toEqual([at0('saveAs')]);
+  });
+
+  it('requires an instruction with an English text of at most 10,000 characters', () => {
+    expect(refusedAt(withStep(ai({ instruction: undefined })))).toEqual([at0('instruction')]);
+    expect(refusedAt(withStep(ai({ instruction: { de: 'Nur' } })))).toEqual([at0('instruction')]);
+    expect(refusedAt(withStep(ai({ instruction: en('x'.repeat(10_001)) })))).toEqual([
+      at0('instruction.en'),
     ]);
   });
 });

@@ -29,6 +29,7 @@ import {
 } from '../adapters/email.ts';
 import { EmailProviderError, emailProvider } from '../adapters/email-provider.ts';
 import { scrubError } from '../adapters/scrub.ts';
+import { tenantAllowance } from '../middleware/allowance.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import { addressHash } from './hash.ts';
 import { emailLimit, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from './limits.ts';
@@ -341,7 +342,8 @@ async function platformState(tenantId: string) {
       api.tenant_runtime(tenantId),
     ]);
     if (!runtime) throw new PlatformApiError('TENANT_NOT_FOUND');
-    return { info, domains, limits: runtime.limits };
+    // A trial's offer limits count here as in the request path (`email.external` 0 holds).
+    return { info, domains, limits: (await tenantAllowance(tenantId, runtime, api)).limits };
   } catch (error) {
     if (error instanceof PlatformApiError && error.code === 'TENANT_NOT_FOUND') {
       throw new EmailSendError('email: no such tenant', false, 'tenant_not_found', {

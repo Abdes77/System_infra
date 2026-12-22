@@ -1,0 +1,124 @@
+// The expiry of the change feed (docs/design/part-06.md 2.4 and 4.1 `expire-job.ts`): one entry of
+// the cron list, `feed-expire`, calls `feed.expire()` (`expireFeed`) on every tenant database
+// configured in the environment at most every 10 minutes, for the whole installation, never per
+// tenant. The cron route calls `run(tenantId, budget)` once per tenant per minute, so a run with
+// nothing to do costs nothing: `run` ignores `tenantId` (it reaches no query, log line or stored
+// value) and returns at once, without a database call, while the process memory says the cursor
+// `feed.expire` was set less than 10 minutes ago, or while another run of this process is under
+// way. Otherwise it reads the cursor (one call; a time less than 10 minutes back is remembered and
+// ends the run), sets it to now before the work (a failure below waits for the next turn, not the
+// next minute), then expires each database in turn: a failure on one is logged on one line (its
+// database id and error code, no SQL) and the others still run. Correctness never depends on this
+// job: the reader filters by transaction number (design 2.4).
+//
+// The process memory is module-level (`feedExpireMemory()` makes a fresh one); a test passes its
+// own in the options and never sees what an earlier run of the process remembered.
+import { expireFeed, type PlatformApi, platformApi, tenantDatabaseIds } from '@erp/db';
+import { scrubSecrets } from '../adapters/scrub.ts';
+import type { Budget, CronJob } from '../cron.ts';
+
+export const FEED_EXPIRE_JOB = 'feed-expire';
+export const FEED_EXPIRE_CURSOR = 'feed.expire';
+/** The least time between two expiries of the installation. */
+export const FEED_EXPIRE_EVERY_MS = 10 * 60 * 1000;
+/** A run with less budget left starts nothing. */
+export const FEED_EXPIRE_MIN_BUDGET_MS = 5_000;
+
+/** What one process remembers between runs (ms since the epoch, by the clock given). */
+export interface FeedExpireMemory {
+  /** No run does anything before this time: the cursor's time plus 10 minutes, as last seen. */
+  quietUntil: number | null;
+  /** When a run of this memory passed its guards and has not ended yet; null when none is. */
+  claimedAt: number | null;
+}
+
+/** A fresh, empty process memory. */
+export function feedExpireMemory(): FeedExpireMemory {
+  return { quietUntil: null, claimedAt: null };
+}
+
+const processMemory = feedExpireMemory();
+
+export interface FeedExpireOptions {
+  /** The clock; default the real time. */
+  now?: () => Date;
+  /** The cursor functions; default `platformApi()`. */
+  platform?: Pick<PlatformApi, 'job_cursor_get' | 'job_cursor_set'>;
+  /** The process memory; default the module's own. */
+  memory?: FeedExpireMemory;
+  /** Expires one tenant database; default `expireFeed` of `@erp/db`. */
+  expireFeed?: (databaseId: string) => Promise<void>;
+  /** The tenant databases; default `tenantDatabaseIds()`, read at each run. */
+  databaseIds?: () => readonly string[];
+  /** Takes the one line of a failure; default `console.error`. */
+  log?: (line: string) => void;
+}
+
+/** One line for the log: the error's code and first line, with secrets removed; never SQL. */
+function describe(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  const message = error instanceof Error ? error.message : String(error);
+  const line = scrubSecrets(message.split('\n')[0] ?? '').slice(0, 200);
+  return typeof code === 'string' ? `${code} ${line}` : line;
+}
+
+/**
+ * True when the cursor holds a time less than 10 minutes from `now` (then remembered in the
+ * memory). A cursor that cannot be read as a time, or one far in the future, does not gate.
+ */
+function cursorIsRecent(cursor: string | null, now: number, memory: FeedExpireMemory): boolean {
+  const at = cursor ? Date.parse(cursor) : Number.NaN;
+  if (!Number.isFinite(at) || Math.abs(now - at) >= FEED_EXPIRE_EVERY_MS) return false;
+  memory.quietUntil = Math.min(at, now) + FEED_EXPIRE_EVERY_MS;
+  return true;
+}
+
+const consoleLog = (line: string): void => console.error(line);
+
+/** Expires every tenant database once now; a failure on one is logged and the others still run. */
+async function expireAll(opts: FeedExpireOptions, log: (line: string) => void): Promise<void> {
+  const expire = opts.expireFeed ?? expireFeed;
+  const ids = opts.databaseIds ? opts.databaseIds() : tenantDatabaseIds();
+  for (const id of ids) {
+    try {
+      await expire(id);
+    } catch (error) {
+      log(`feed.expire_failed database ${id}: ${describe(error)}`);
+    }
+  }
+}
+
+export function feedExpireJob(opts: FeedExpireOptions = {}): CronJob {
+  return {
+    name: FEED_EXPIRE_JOB,
+    // The tenant id is ignored on purpose: the expiry is the same for every tenant of a database.
+    async run(_tenantId: string, budget: Budget) {
+      const memory = opts.memory ?? processMemory;
+      const now = (opts.now ?? (() => new Date()))().getTime();
+      if (memory.quietUntil !== null && now < memory.quietUntil) return;
+      if (memory.claimedAt !== null && now - memory.claimedAt < FEED_EXPIRE_EVERY_MS) return;
+      if (budget.remainingMs() < FEED_EXPIRE_MIN_BUDGET_MS) return;
+      // Claimed before the first await, so an overlapping run of this process returns at once.
+      const claimed = now;
+      memory.claimedAt = claimed;
+      const log = opts.log ?? consoleLog;
+      try {
+        const platform = opts.platform ?? platformApi();
+        try {
+          if (cursorIsRecent(await platform.job_cursor_get(FEED_EXPIRE_CURSOR), now, memory)) {
+            return;
+          }
+          // The cursor first: a failure below leaves the next turn to try again.
+          await platform.job_cursor_set(FEED_EXPIRE_CURSOR, new Date(now).toISOString());
+        } catch (error) {
+          log(`feed.expire_failed cursor: ${describe(error)}`);
+          return;
+        }
+        memory.quietUntil = now + FEED_EXPIRE_EVERY_MS;
+        await expireAll(opts, log);
+      } finally {
+        if (memory.claimedAt === claimed) memory.claimedAt = null;
+      }
+    },
+  };
+}

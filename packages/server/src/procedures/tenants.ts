@@ -1,8 +1,25 @@
 // `tenants` on `app.<domain>`: the workspaces of the signed-in user and the hand-off into one.
 // Membership comes from the sign-in library; the hostname of a workspace is the one provisioning
 // stored with its organization, confirmed by `resolve_host` (the same tenant, still active).
-import { PlatformApiError, platformApi } from '@erp/db';
-import { type UserTenant, userTenants } from '../auth/index.ts';
+// The hand-off (docs/design/part-05.md 2.9, docs/contracts/tenancy.md §6.3) carries the sign-in
+// of the calling session; it is made for a member, or for a person who holds an open invitation
+// to the tenant for their own verified address, and only when the tenant's policy and limits
+// accept that sign-in (else `SIGNIN_REQUIRED` says what is missing). A session that is not full
+// (enrolment-only, or without the second factor its person has) gets no hand-off at all.
+import { normaliseHost, PlatformApiError, platformApi } from '@erp/db';
+import {
+  createAuth,
+  handoffPolicy,
+  handoffRefusal,
+  invitedHere,
+  organizationHost,
+  sessionProof,
+  type UserTenant,
+  userTenants,
+} from '../auth/index.ts';
+import { instanceOf } from '../auth/instance.ts';
+import { hasAuthenticator } from '../auth/signin-hooks.ts';
+import { sessionState } from '../auth/signin-session.ts';
 import { resolveWorkspace } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -35,6 +52,41 @@ async function workspaces(context: RequestContext): Promise<Workspace[]> {
     .sort((a, b) => a.host.localeCompare(b.host));
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A hostname as a workspace's is written: lower-case labels, an optional port. */
+const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
+
+/**
+ * The workspace's hostname when it is `tenantId`'s, active and confirmed by `resolve_host`. It is
+ * returned as it resolves (no port): the hand-off URL carries no port (docs/ARCHITECTURE.md).
+ */
+async function confirmedHost(tenantId: string, host: string | null): Promise<string | null> {
+  if (!host) return null;
+  const name = host.trim().toLowerCase();
+  if (!HOSTNAME.test(name)) return null;
+  const ref = await resolveWorkspace(name);
+  if (!ref || ref.tenantId !== tenantId || ref.status !== 'active') return null;
+  return normaliseHost(name);
+}
+
+/**
+ * The workspace a hand-off may lead to: one of `tenants.mine`, or a tenant that holds an open
+ * invitation for the caller's verified address. Null otherwise.
+ */
+async function handoffTarget(
+  context: RequestContext,
+  tenantId: string,
+  userId: string,
+): Promise<{ id: string; host: string } | null> {
+  const mine = (await workspaces(context)).find((w) => w.id === tenantId);
+  if (mine) return { id: mine.id, host: mine.host };
+  if (!UUID.test(tenantId)) return null;
+  if (!(await invitedHere(tenantId, userId, context.auth))) return null;
+  const host = await confirmedHost(tenantId, await organizationHost(tenantId, context.auth));
+  return host ? { id: tenantId, host } : null;
+}
+
 export const tenants = {
   mine: impl.tenants.mine.handler(async ({ context }) => ({
     tenants: await workspaces(context),
@@ -42,12 +94,46 @@ export const tenants = {
   handoff: impl.tenants.handoff.handler(async ({ input, context, errors }) => {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
-    // A workspace the user is not a member of is "not found", like an unknown one.
-    const target = (await workspaces(context)).find((w) => w.id === input.tenantId);
+    const proof = sessionProof(context.session);
+    if (!proof) throw errors.UNAUTHENTICATED();
+    // Design 2.10: no hand-off carries a session that is not full. An enrolment-only session
+    // (rule R-B), or one without the second factor its person has now (rule R-A, read again here
+    // for a person who enrolled since the session was read), is told to sign in again.
+    const { internalAdapter } = await instanceOf(context.auth ?? createAuth()).$context;
+    const state = sessionState(
+      {
+        methods: proof.methods,
+        pending: context.session?.pending ?? null,
+        supportStaffId: context.session?.supportStaffId ?? null,
+      },
+      { twoFactorEnabled: await hasAuthenticator(internalAdapter, user.id) },
+    );
+    if (state !== 'full') {
+      throw errors.SIGNIN_REQUIRED({ data: { reason: 'second-factor', secondFactor: true } });
+    }
+    // A workspace the user is neither a member of nor invited to is "not found", like an
+    // unknown one; so is a `host` that is not this workspace's.
+    const target = await handoffTarget(context, input.tenantId, user.id);
     if (!target) throw errors.NOT_FOUND();
+    const host =
+      input.host === undefined ? target.host : await confirmedHost(target.id, input.host);
+    if (!host) throw errors.NOT_FOUND();
+    // The rule the redeem route applies, checked first so the page can say what is missing.
+    const { policy } = await handoffPolicy(target.id, context.auth);
+    const refusal = handoffRefusal(policy, proof);
+    if (refusal !== null) {
+      throw errors.SIGNIN_REQUIRED({
+        data: {
+          reason: refusal,
+          methods: [...policy.methods],
+          secondFactor: policy.secondFactor === 'required',
+        },
+      });
+    }
     try {
-      const ticket = await platformApi().handoff_create(user.id, target.id);
-      return { url: `https://${target.host}/api/handoff/redeem?token=${ticket.token}` };
+      const ticket = await platformApi().signin_handoff_create(user.id, target.id, proof);
+      const next = input.next === undefined ? '' : `&next=${encodeURIComponent(input.next)}`;
+      return { url: `https://${host}/api/handoff/redeem?token=${ticket.token}${next}` };
     } catch (error) {
       if (error instanceof PlatformApiError && error.code === 'TENANT_NOT_FOUND') {
         throw errors.NOT_FOUND();

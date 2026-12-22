@@ -1,0 +1,1678 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 50490a7..d66666c 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -119,3 +119,4 @@ pass over this list runs only when the owner says so. Each track adds its lines
+ | T06B | T06BS07b | independent review (section 12, sign-in: the signup code, `signup.verify` and the path from a proven address to a session in a tenant without payment) done on Opus at high; Fable second look owed | (at review) |
+ | T06B | T06BS08a | independent review (section 12, permissions: `billing.plans`, `billing.preview`, `billing.change` of the billing user, the plan following the subscription) done on Opus at high; Fable second look owed | (at review) |
+ | T06B | T06BS08b | independent review (section 12, permissions: `billing.checkout` and the attach of a Checkout session to an existing tenant) done on Opus at high; Fable second look owed | (at review) |
++| T06B | T06BS09b | independent review (section 12, isolation and permissions: `billing_advance` across tenants under concurrent deletes, one Checkout attach per tenant; migration 0645) done on Opus at high; Fable second look owed | (at review) |
+diff --git a/packages/server/src/billing/advance-job.ts b/packages/server/src/billing/advance-job.ts
+new file mode 100644
+index 0000000..ba08908
+--- /dev/null
++++ b/packages/server/src/billing/advance-job.ts
+@@ -0,0 +1,204 @@
++// The billing sweep `billing-advance` (docs/design/part-06.md 4.3 "Background", Q6.38 closing
++// part, Q6.43, Q6.44): one entry of the cron list for the whole installation, never per tenant.
++// The cron route calls `run(tenantId, budget)` for every job and tenant each minute, so, as
++// `fxFetchJob` (`../money/fx-fetch.ts`), `run` ignores `tenantId` and returns at once when
++//   1. another run of this process holds the memory (a claim younger than ten minutes);
++//   2. the process memory says a run started, here or in another process, less than ten minutes
++//      ago (no database call until then);
++//   3. `budget.remainingMs()` is below `BILLING_ADVANCE_MIN_BUDGET_MS`;
++//   4. the cursor `billing.advance` holds a start less than ten minutes away (one read; its
++//      answer is remembered).
++// Otherwise it sets the cursor to its start before any work, so every process skips the next ten
++// minutes, then:
++//   * `billing_advance(200)` until it returns nothing: the stored state of every tenant follows
++//     the computed one, and a card-less trial whose read-only time is over is closed (only it:
++//     a failed payment never closes a tenant). `noteBillingChange()` once per changed tenant, so
++//     this process drops its cached tenant states at once;
++//   * `billing_notices_claim(200)` until it returns nothing (each due notice is claimed once,
++//     again after an hour without `billing_notice_sent`, three times at most); for each claimed
++//     notice one `commitChange` on its tenant (action `billing.notice`, object the tenant, the
++//     system actor, the audit detail and the event payload `{ key, kind }`) whose event starts
++//     the job `billing.notice` (`../jobs/billing-notice.ts`), which mails it.
++//   The job queue skips every job of a closed tenant, so for a tenant whose status is `closed`
++//   (a trial closed a moment ago by `billing_advance`) this run also mails the notice itself with
++//   the job's own function (`sendBillingNotice`, the same keys). The event is written all the
++//   same (a change has one); were the tenant opened again, its job would find the notice no
++//   longer holding, and the keys would keep a second mail from going out anyway.
++//   No new batch starts once less than `BILLING_ADVANCE_STOP_BUDGET_MS` is left; what is left
++//   waits for the next run (an unsent claim is claimed again after an hour).
++// A notice that fails is logged `billing.notice_failed` with its kind and error code and left to
++// that repeat; a failure of a platform function is thrown to the cron route, which reports it.
++//
++// The options take the clock, the platform functions and the memory: a test wraps the platform
++// so that only its own tenants' claims are handled, and gives each "process" a memory of its own.
++import {
++  type BillingAdvance,
++  type BillingNotice,
++  commitChange,
++  getTenantDb,
++  type PlatformApi,
++  platformApi,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { ClientAuth } from '../auth/types.ts';
++import type { Budget, CronJob } from '../cron.ts';
++import { BILLING_NOTICE_TOPIC, sendBillingNotice } from '../jobs/billing-notice.ts';
++import { noteBillingChange } from './grace.ts';
++
++export const BILLING_ADVANCE_CURSOR = 'billing.advance';
++export const BILLING_ADVANCE_JOB = 'billing-advance';
++/** The sweep runs at most once in this time, across all processes. */
++export const BILLING_ADVANCE_EVERY_MS = 10 * 60 * 1000;
++/** A run with less budget left does not start. */
++export const BILLING_ADVANCE_MIN_BUDGET_MS = 8_000;
++/** No new batch starts with less budget left. */
++export const BILLING_ADVANCE_STOP_BUDGET_MS = 3_000;
++/** The rows one call of `billing_advance` or `billing_notices_claim` takes. */
++export const BILLING_ADVANCE_BATCH = 200;
++/** The audit action, and the topic of the event, of a claimed notice. */
++export const BILLING_NOTICE_ACTION = 'billing.notice';
++
++/** What one process remembers between runs. */
++export interface BillingAdvanceMemory {
++  /** The start of the last run known to this process (its own or the cursor's), ms. */
++  lastRunAt: number | null;
++  /** When a run of this memory passed its synchronous guards and has not ended yet, ms. */
++  claimedAt: number | null;
++}
++
++/** A fresh, empty process memory. */
++export function billingAdvanceMemory(): BillingAdvanceMemory {
++  return { lastRunAt: null, claimedAt: null };
++}
++
++const processMemory = billingAdvanceMemory();
++
++export interface BillingAdvanceOptions {
++  /** The clock; default the real time. */
++  now?: () => Date;
++  /** The platform functions; default `platformApi()`. */
++  platform?: PlatformApi;
++  /** The process memory; default the module's own. */
++  memory?: BillingAdvanceMemory;
++  /** The sign-in instance of the members, for the notices this run mails itself (default: shared). */
++  auth?: ClientAuth;
++}
++
++/** What a run did. */
++export interface BillingAdvanceResult {
++  /** The tenants whose stored state moved. */
++  advanced: BillingAdvance[];
++  /** The notices claimed. */
++  claimed: BillingNotice[];
++  /** The claimed notices this run handed on (an event; for a closed tenant also the mail). */
++  handled: number;
++  /** The claimed notices that failed (logged; claimed again after an hour). */
++  failed: number;
++}
++
++/** True when `at` lies less than the pause away from `t`, on either side (clocks differ a little). */
++const recent = (at: number, t: number): boolean => Math.abs(t - at) < BILLING_ADVANCE_EVERY_MS;
++
++/** A code safe to log: short and made of plain characters. */
++function codeOf(error: unknown): string {
++  const code = (error as { code?: unknown } | null | undefined)?.code;
++  return typeof code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error';
++}
++
++/** Hands one claimed notice on: the change with its event, and for a closed tenant the mail. */
++async function handOn(
++  notice: BillingNotice,
++  platform: PlatformApi,
++  opts: BillingAdvanceOptions,
++): Promise<void> {
++  const runtime = await platform.tenant_runtime(notice.tenantId);
++  if (!runtime) {
++    // The tenant is gone: nothing to mail, and nothing to claim again.
++    await platform.billing_notice_sent(notice.tenantId, notice.key);
++    return;
++  }
++  const closed = runtime.status === 'closed';
++  const payload = { key: notice.key, kind: notice.kind };
++  await commitChange(getTenantDb(notice.tenantId), {
++    actor: { userId: null, staffId: null, requestId: newId() },
++    action: BILLING_NOTICE_ACTION,
++    object: { kind: 'tenant', id: notice.tenantId },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async () => payload,
++    audit: (result) => result,
++    events: (result) => [{ topic: BILLING_NOTICE_TOPIC, payload: result }],
++  });
++  if (closed) {
++    // The job's own function; the real clock decides whether the notice still holds (the
++    // option `now` only spaces the runs).
++    await sendBillingNotice(notice.tenantId, payload, {
++      platform,
++      ...(opts.auth ? { auth: opts.auth } : {}),
++    });
++  }
++}
++
++/**
++ * One run of the sweep, unless a guard stops it (then `null`). `budget` is the cron call's.
++ */
++export async function runBillingAdvance(
++  budget: Budget,
++  opts: BillingAdvanceOptions = {},
++): Promise<BillingAdvanceResult | null> {
++  const now = opts.now ?? (() => new Date());
++  const platform = opts.platform ?? platformApi();
++  const memory = opts.memory ?? processMemory;
++  const start = now().getTime();
++  // Guards 1 to 3, before any await: two overlapping runs of one process cannot both pass.
++  if (memory.claimedAt !== null && recent(memory.claimedAt, start)) return null;
++  if (memory.lastRunAt !== null && recent(memory.lastRunAt, start)) return null;
++  if (budget.remainingMs() < BILLING_ADVANCE_MIN_BUDGET_MS) return null;
++  memory.claimedAt = start;
++  try {
++    const cursor = Date.parse((await platform.job_cursor_get(BILLING_ADVANCE_CURSOR)) ?? '');
++    if (Number.isFinite(cursor) && recent(cursor, start)) {
++      memory.lastRunAt = cursor;
++      return null;
++    }
++    await platform.job_cursor_set(BILLING_ADVANCE_CURSOR, new Date(start).toISOString());
++    memory.lastRunAt = start;
++
++    const result: BillingAdvanceResult = { advanced: [], claimed: [], handled: 0, failed: 0 };
++    const low = () => budget.remainingMs() < BILLING_ADVANCE_STOP_BUDGET_MS;
++    for (;;) {
++      const moved = await platform.billing_advance(BILLING_ADVANCE_BATCH);
++      if (moved.length === 0) break;
++      result.advanced.push(...moved);
++      for (let i = 0; i < moved.length; i += 1) noteBillingChange();
++      if (low()) return result;
++    }
++    while (!low()) {
++      const claimed = await platform.billing_notices_claim(BILLING_ADVANCE_BATCH);
++      if (claimed.length === 0) break;
++      result.claimed.push(...claimed);
++      for (const notice of claimed) {
++        try {
++          await handOn(notice, platform, opts);
++          result.handled += 1;
++        } catch (error) {
++          result.failed += 1;
++          console.error('billing.notice_failed', { kind: notice.kind, code: codeOf(error) });
++        }
++      }
++    }
++    return result;
++  } finally {
++    if (memory.claimedAt === start) memory.claimedAt = null;
++  }
++}
++
++/** The cron entry of the sweep; `tenantId` is ignored (the sweep is the installation's). */
++export function billingAdvanceJob(opts: BillingAdvanceOptions = {}): CronJob {
++  return {
++    name: BILLING_ADVANCE_JOB,
++    async run(_tenantId, budget) {
++      await runBillingAdvance(budget, opts);
++    },
++  };
++}
+diff --git a/packages/server/src/cron.ts b/packages/server/src/cron.ts
+index 1ee4619..af24088 100644
+--- a/packages/server/src/cron.ts
++++ b/packages/server/src/cron.ts
+@@ -2,6 +2,7 @@
+ // route calls `run(tenant, budget)` for every job and every tenant, so a later step (the daily
+ // usage sweep) adds a line to `jobs` and the route stays as it is.
+ import { type OutboxHandler, processOutbox } from '@erp/db';
++import { billingAdvanceJob } from './billing/advance-job.ts';
+ import { domainRecheckJob } from './custom-domains.ts';
+ import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
+ import { emailDailyJob } from './email/daily.ts';
+@@ -61,5 +62,6 @@ export const jobs: readonly CronJob[] = [
+   usageSweepJob(),
+   domainRecheckJob(),
+   emailDailyJob(),
++  billingAdvanceJob(),
+   fxFetchJob(),
+ ];
+diff --git a/packages/server/src/emails/billing-notice.tsx b/packages/server/src/emails/billing-notice.tsx
+new file mode 100644
+index 0000000..6134e2b
+--- /dev/null
++++ b/packages/server/src/emails/billing-notice.tsx
+@@ -0,0 +1,150 @@
++// The platform's own billing reminder mails (docs/design/part-06.md 4.3 "Background", Q6.43,
++// Q6.44): an overdue payment, a trial that ends soon, and the entry into `restricted`, `shut` and
++// `closed`. Sent by the job `billing.notice` to the person responsible for payment or the admins.
++// Texts come from the catalog namespace `billingMail`. No price, amount or card data is in them.
++// The link leads to the billing page on the workspace's host; a closed workspace, or one without
++// a host that resolves to it, gets the mail without a link and a text that says so.
++import { Button, Text } from 'react-email';
++import { EmailLayout, mutedStyle, textStyle } from './layout.tsx';
++import { emailText } from './text.ts';
++
++export type BillingNoticeMailKind =
++  | 'payment_failed'
++  | 'trial_ending'
++  | 'restricted'
++  | 'shut'
++  | 'closed';
++
++export interface BillingNoticeEmailProps {
++  kind: BillingNoticeMailKind;
++  /** The workspace's name. */
++  workspace: string;
++  /** The billing page on the workspace's host; null when the mail goes without a link. */
++  link: string | null;
++  /**
++   * The date the text names: `payment_failed` when the workspace becomes read-only,
++   * `trial_ending` when the trial ends, `restricted` when it can no longer be used. Absent: the
++   * sentence with the date is left out.
++   */
++  date?: Date | null | undefined;
++  lang?: string;
++}
++
++/** The parts every kind has; the subject and the sentence with the date are read by kind below. */
++type Part = 'preview' | 'heading' | 'intro' | 'action';
++
++const button = {
++  backgroundColor: '#111827',
++  borderRadius: '6px',
++  color: '#ffffff',
++  display: 'inline-block',
++  fontSize: '15px',
++  margin: '16px 0',
++  padding: '12px 20px',
++  textDecoration: 'none',
++};
++
++/** `2026-12-08`: a UTC day, as every time in the product. */
++const dayText = (at: Date): string => at.toISOString().slice(0, 10);
++
++interface MailValues {
++  [name: string]: string;
++  workspace: string;
++  date: string;
++  link: string;
++}
++
++function values(props: BillingNoticeEmailProps): MailValues {
++  return {
++    workspace: props.workspace,
++    date: props.date ? dayText(props.date) : '',
++    link: props.link ?? '',
++  };
++}
++
++/** The text of a part of the mail of `kind`; the catalog keys are written out for the key check. */
++function textOf(props: BillingNoticeEmailProps, part: Part): string {
++  const lang = props.lang ?? 'en';
++  const v = values(props);
++  switch (props.kind) {
++    case 'payment_failed':
++      return emailText(`billingMail.payment_failed.${part}`, lang, v);
++    case 'trial_ending':
++      return emailText(`billingMail.trial_ending.${part}`, lang, v);
++    case 'restricted':
++      return emailText(`billingMail.restricted.${part}`, lang, v);
++    case 'shut':
++      return emailText(`billingMail.shut.${part}`, lang, v);
++    case 'closed':
++      return emailText(`billingMail.closed.${part}`, lang, v);
++  }
++}
++
++/**
++ * The sentence with the date: `payment_failed`, `trial_ending` and `restricted` have one; it is
++ * left out without a date. The catalog keys are written out for the key check.
++ */
++function deadlineOf(props: BillingNoticeEmailProps): string | null {
++  if (!props.date) return null;
++  const lang = props.lang ?? 'en';
++  const v = values(props);
++  if (props.kind === 'payment_failed') {
++    return emailText('billingMail.payment_failed.deadline', lang, v);
++  }
++  if (props.kind === 'trial_ending') return emailText('billingMail.trial_ending.deadline', lang, v);
++  if (props.kind === 'restricted') return emailText('billingMail.restricted.deadline', lang, v);
++  return null;
++}
++
++export function BillingNoticeEmail(props: BillingNoticeEmailProps) {
++  const lang = props.lang ?? 'en';
++  const v = values(props);
++  const t = (part: Part): string => textOf(props, part);
++  const common = (key: 'button' | 'linkHint' | 'noLink' | 'closedNoLink' | 'note'): string => {
++    switch (key) {
++      case 'button':
++        return emailText('billingMail.button', lang, v);
++      case 'linkHint':
++        return emailText('billingMail.linkHint', lang, v);
++      case 'noLink':
++        return emailText('billingMail.noLink', lang, v);
++      case 'closedNoLink':
++        return emailText('billingMail.closedNoLink', lang, v);
++      case 'note':
++        return emailText('billingMail.note', lang, v);
++    }
++  };
++  const withoutLink = props.kind === 'closed' ? common('closedNoLink') : common('noLink');
++  const deadline = deadlineOf(props);
++  return (
++    <EmailLayout lang={lang} dir="ltr" preview={t('preview')} heading={t('heading')}>
++      <Text style={textStyle}>{t('intro')}</Text>
++      {deadline ? <Text style={textStyle}>{deadline}</Text> : null}
++      <Text style={textStyle}>{t('action')}</Text>
++      {props.link ? (
++        <Button href={props.link} style={button}>
++          {common('button')}
++        </Button>
++      ) : null}
++      <Text style={mutedStyle}>{props.link ? common('linkHint') : withoutLink}</Text>
++      <Text style={mutedStyle}>{common('note')}</Text>
++    </EmailLayout>
++  );
++}
++
++export function billingNoticeSubject(props: BillingNoticeEmailProps): string {
++  const lang = props.lang ?? 'en';
++  const v = values(props);
++  switch (props.kind) {
++    case 'payment_failed':
++      return emailText('billingMail.payment_failed.subject', lang, v);
++    case 'trial_ending':
++      return emailText('billingMail.trial_ending.subject', lang, v);
++    case 'restricted':
++      return emailText('billingMail.restricted.subject', lang, v);
++    case 'shut':
++      return emailText('billingMail.shut.subject', lang, v);
++    case 'closed':
++      return emailText('billingMail.closed.subject', lang, v);
++  }
++}
+diff --git a/packages/server/src/emails/index.ts b/packages/server/src/emails/index.ts
+index 5269ae1..f9e6141 100644
+--- a/packages/server/src/emails/index.ts
++++ b/packages/server/src/emails/index.ts
+@@ -2,6 +2,12 @@
+ import { createElement, type ReactElement } from 'react';
+ import { render, toPlainText } from 'react-email';
+ import type { EmailContent } from '../adapters/email.ts';
++import {
++  BillingNoticeEmail,
++  type BillingNoticeEmailProps,
++  type BillingNoticeMailKind,
++  billingNoticeSubject,
++} from './billing-notice.tsx';
+ import { DigestEmail, type DigestEmailProps, digestSubject } from './digest.tsx';
+ import {
+   DomainFailedEmail,
+@@ -36,6 +42,8 @@ import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx'
+ export { serviceCreditText } from './service-credit.tsx';
+ export { emailText } from './text.ts';
+ export type {
++  BillingNoticeEmailProps,
++  BillingNoticeMailKind,
+   DigestEmailProps,
+   DomainFailedEmailProps,
+   DomainNoticeEmailProps,
+@@ -128,3 +136,11 @@ export function domainNoticeMessage(
+ ): Promise<EmailContent> {
+   return message(to, domainNoticeSubject(props), createElement(DomainNoticeEmail, props));
+ }
++
++/** The platform's billing reminder of one kind (docs/design/part-06.md 4.3), ready for `sendEmail`. */
++export function billingNoticeMessage(
++  to: string,
++  props: BillingNoticeEmailProps,
++): Promise<EmailContent> {
++  return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
++}
+diff --git a/packages/server/src/emails/locales/en.json b/packages/server/src/emails/locales/en.json
+index 89913c9..df93886 100644
+--- a/packages/server/src/emails/locales/en.json
++++ b/packages/server/src/emails/locales/en.json
+@@ -92,5 +92,50 @@
+     "button": "Open your inbox",
+     "reason": "You get this email because your notification settings ask for a daily summary.",
+     "settings": "Change your notification settings"
++  },
++  "billingMail": {
++    "payment_failed": {
++      "subject": "Payment failed for {{workspace}}",
++      "preview": "We could not take the payment for {{workspace}}",
++      "heading": "Your payment failed",
++      "intro": "We could not take the latest payment for {{workspace}}.",
++      "deadline": "If it stays unpaid, the workspace becomes read-only on {{date}} (UTC).",
++      "action": "Please check the payment method on the billing page of the workspace."
++    },
++    "trial_ending": {
++      "subject": "The trial of {{workspace}} ends soon",
++      "preview": "Add a payment method to keep {{workspace}}",
++      "heading": "Your trial ends soon",
++      "intro": "The trial of {{workspace}} is coming to an end.",
++      "deadline": "It ends on {{date}} (UTC). After that the workspace becomes read-only.",
++      "action": "To keep working without a break, choose a plan and add a payment method on the billing page."
++    },
++    "restricted": {
++      "subject": "{{workspace}} is now read-only",
++      "preview": "{{workspace}} can be read but not changed",
++      "heading": "Your workspace is read-only",
++      "intro": "{{workspace}} is now read-only because no payment was received. You can still see your data, but not change it.",
++      "deadline": "If nothing is paid, the workspace can no longer be used from {{date}} (UTC).",
++      "action": "Pay on the billing page of the workspace to restore full access at once."
++    },
++    "shut": {
++      "subject": "{{workspace}} can no longer be used",
++      "preview": "{{workspace}} is shut until it is paid",
++      "heading": "Your workspace is shut",
++      "intro": "{{workspace}} can no longer be used because no payment was received. Your data is kept.",
++      "action": "Pay on the billing page of the workspace to open it again."
++    },
++    "closed": {
++      "subject": "{{workspace}} was closed",
++      "preview": "The trial of {{workspace}} ended unpaid",
++      "heading": "Your workspace was closed",
++      "intro": "The trial of {{workspace}} ended and no plan was chosen, so the workspace was closed.",
++      "action": "To use it again, contact support."
++    },
++    "button": "Open the billing page",
++    "linkHint": "Or open this link: {{link}}",
++    "noLink": "This email has no link to the workspace. Sign in to {{workspace}} and open its billing page.",
++    "closedNoLink": "The workspace is closed, so this email has no link to it.",
++    "note": "You get this email because you are responsible for payment, or manage the members, of {{workspace}}."
+   }
+ }
+diff --git a/packages/server/src/jobs/billing-notice.ts b/packages/server/src/jobs/billing-notice.ts
+new file mode 100644
+index 0000000..74336ea
+--- /dev/null
++++ b/packages/server/src/jobs/billing-notice.ts
+@@ -0,0 +1,256 @@
++// The job `billing.notice` (docs/design/part-06.md 4.3 "Background", Q6.43, Q6.44): the
++// platform's own billing reminder of one claimed notice. The sweep `billing-advance`
++// (`../billing/advance-job.ts`) claims the due notices (`billing_notices_claim`) and writes, for
++// each, one change of its tenant whose event `billing.notice` (`{ key, kind }`) starts this job.
++//
++// The job reads the payload and nothing else of it: the tenant is the job's own. It re-reads the
++// tenant's billing state; a notice whose condition no longer holds (paid meanwhile, the trial
++// bought, the state moved on) is marked sent without a mail. Otherwise the mail goes to the
++// person responsible for payment (`tenant_runtime.billingUserId`, while a member of the
++// tenant), or, when there is none, to `tenantAdmins(tenantId)`: one platform mail per recipient
++// (`sendEmail` with `platform: true` and the tenant for its `emails_sent`), each with the key
++// `billing-notice:<tenantId>:<notice key>:<user id>`. The key is not the job's: a notice claimed
++// again after an hour (a worker died between the send and `billing_notice_sent`) makes a new
++// event and job, and must not mail again. Then `billing_notice_sent`.
++//
++// The link leads to the billing page on the tenant's host (`tenantLink`). A `closed` notice, and
++// any notice of a tenant whose status is not `active`, is mailed without the link; so is one of
++// a tenant whose host no longer resolves to it. The job queue skips the jobs of a closed tenant,
++// so the sweep calls `sendBillingNotice` itself for those (see `../billing/advance-job.ts`).
++import {
++  BILLING_NOTICE_KINDS,
++  type BillingNoticeKind,
++  type BillingState,
++  type PlatformApi,
++  PlatformApiError,
++  platformApi,
++  type TenantRuntime,
++} from '@erp/db';
++import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
++import { sendEmail } from '../adapters/email.ts';
++import { createAuth, listTenantMembers } from '../auth/index.ts';
++import { instanceOf } from '../auth/instance.ts';
++import type { ClientAuth } from '../auth/types.ts';
++import { billingNoticeMessage } from '../emails/index.ts';
++import { type TenantAdmin, tenantAdmins } from '../tenant-admins.ts';
++import { TenantLinkError, tenantLink } from './tenant-link.ts';
++
++export const BILLING_NOTICE_JOB = 'billing.notice';
++/** The topic of the event the sweep writes with each claimed notice. */
++export const BILLING_NOTICE_TOPIC = 'billing.notice';
++/** The billing page of the client app. */
++export const BILLING_PAGE_PATH = '/billing';
++/**
++ * The language of the mail. No tenant stores a default language yet, and the catalog has only
++ * English; `emailText` falls back to English for any other (docs/DECISIONS.md, T06BS09).
++ */
++const MAIL_LANG = 'en';
++
++/** A claimed notice: its key (unique per tenant) and its kind. */
++export interface BillingNoticeRef {
++  key: string;
++  kind: BillingNoticeKind;
++}
++
++const DATE = '(\\d{4}-\\d{2}-\\d{2})';
++/** The key of each kind (`billing_notices_claim`, migration 0644); the date is its first group. */
++const KEY_OF: Record<BillingNoticeKind, RegExp> = {
++  payment_failed: new RegExp(`^past_due:${DATE}:d\\d{1,4}$`),
++  trial_ending: new RegExp(`^trial:${DATE}:b\\d{1,4}$`),
++  restricted: new RegExp(`^restricted:${DATE}$`),
++  shut: new RegExp(`^shut:${DATE}$`),
++  closed: new RegExp(`^closed:${DATE}$`),
++};
++
++/** The notice of an event's payload; null when the payload is not one (nothing is done then). */
++export function noticeOf(payload: unknown): BillingNoticeRef | null {
++  if (!payload || typeof payload !== 'object') return null;
++  const { key, kind } = payload as { key?: unknown; kind?: unknown };
++  if (typeof kind !== 'string' || !(BILLING_NOTICE_KINDS as readonly string[]).includes(kind)) {
++    return null;
++  }
++  if (typeof key !== 'string' || !KEY_OF[kind as BillingNoticeKind].test(key)) return null;
++  return { key, kind: kind as BillingNoticeKind };
++}
++
++const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
++const dateOfKey = (notice: BillingNoticeRef): string =>
++  KEY_OF[notice.kind].exec(notice.key)?.[1] ?? '';
++
++/** True while what the notice is about is still so: else it is marked sent without a mail. */
++export function noticeHolds(
++  notice: BillingNoticeRef,
++  state: BillingState,
++  runtime: TenantRuntime,
++  now: Date,
++): boolean {
++  switch (notice.kind) {
++    case 'payment_failed':
++      return (
++        (state.state === 'past_due' || state.state === 'restricted' || state.state === 'shut') &&
++        runtime.pastDueSince !== null &&
++        dayOf(runtime.pastDueSince) === dateOfKey(notice)
++      );
++    case 'trial_ending':
++      return (
++        state.state === 'trialing' &&
++        state.trialEndsAt !== null &&
++        now.getTime() < state.trialEndsAt.getTime() &&
++        dayOf(state.trialEndsAt) === dateOfKey(notice)
++      );
++    default:
++      return state.state === notice.kind;
++  }
++}
++
++/** The date the mail of the kind names (see `BillingNoticeEmailProps.date`). */
++function dateFor(kind: BillingNoticeKind, state: BillingState): Date | null {
++  if (kind === 'payment_failed') return state.restrictedAt;
++  if (kind === 'trial_ending') return state.trialEndsAt;
++  if (kind === 'restricted') return state.shutAt;
++  return null;
++}
++
++/** The person responsible for payment while a member of the tenant, else the tenant's admins. */
++async function recipientsOf(
++  tenantId: string,
++  runtime: TenantRuntime,
++  auth: ClientAuth | undefined,
++): Promise<TenantAdmin[]> {
++  if (runtime.billingUserId) {
++    const members = await listTenantMembers(tenantId, auth);
++    const billing = members.find((m) => m.userId === runtime.billingUserId);
++    if (billing?.email)
++      return [{ userId: billing.userId, email: billing.email, name: billing.name }];
++  }
++  return (await tenantAdmins(tenantId, auth)).filter((a) => a.email);
++}
++
++/** The billing page on the tenant's host, or null for a mail without the link. */
++async function linkOf(
++  tenantId: string,
++  notice: BillingNoticeRef,
++  runtime: TenantRuntime,
++  auth: ClientAuth | undefined,
++): Promise<string | null> {
++  if (notice.kind === 'closed' || runtime.status !== 'active') return null;
++  try {
++    return await tenantLink(tenantId, BILLING_PAGE_PATH, auth);
++  } catch (error) {
++    if (error instanceof TenantLinkError) return null;
++    throw error;
++  }
++}
++
++/** The idempotency key of one recipient's mail of one notice. */
++export const billingNoticeMailKey = (tenantId: string, key: string, userId: string): string =>
++  `billing-notice:${tenantId}:${key}:${userId}`;
++
++export interface SendBillingNoticeOptions {
++  /** The sign-in instance whose store holds the members (default: shared). */
++  auth?: ClientAuth;
++  /** The platform functions; default `platformApi()`. */
++  platform?: PlatformApi;
++  /** The clock; default the real time. */
++  now?: () => Date;
++}
++
++/** What one notice came to. */
++export interface BillingNoticeOutcome {
++  /** `mailed`: sent to every recipient; `lapsed`: the condition no longer holds; `none`: nobody to mail. */
++  outcome: 'mailed' | 'lapsed' | 'none';
++  /** The recipients' user ids, oldest member first. */
++  recipients: string[];
++}
++
++/**
++ * Mails the notice of tenant `tenantId` and marks it sent. A failed send is thrown after every
++ * recipient was tried (the notice stays unsent; a retry sends nothing twice: the keys).
++ */
++export async function sendBillingNotice(
++  tenantId: string,
++  notice: BillingNoticeRef,
++  opts: SendBillingNoticeOptions = {},
++): Promise<BillingNoticeOutcome> {
++  const platform = opts.platform ?? platformApi();
++  const now = (opts.now ?? (() => new Date()))();
++  const done = async (outcome: BillingNoticeOutcome): Promise<BillingNoticeOutcome> => {
++    await platform.billing_notice_sent(tenantId, notice.key);
++    return outcome;
++  };
++  const runtime = await platform.tenant_runtime(tenantId);
++  if (!runtime) return done({ outcome: 'none', recipients: [] });
++  let state: BillingState;
++  try {
++    state = await platform.billing_state(tenantId);
++  } catch (error) {
++    if (error instanceof PlatformApiError && error.code === 'TENANT_NOT_FOUND') {
++      return done({ outcome: 'none', recipients: [] });
++    }
++    throw error;
++  }
++  if (!noticeHolds(notice, state, runtime, now)) return done({ outcome: 'lapsed', recipients: [] });
++
++  const recipients = await recipientsOf(tenantId, runtime, opts.auth);
++  if (recipients.length === 0) return done({ outcome: 'none', recipients: [] });
++  const { adapter } = await instanceOf(opts.auth ?? createAuth()).$context;
++  const organization = await adapter.findOne<{ id: string; name: string }>({
++    model: 'organization',
++    where: [{ field: 'id', value: tenantId }],
++  });
++  if (!organization) return done({ outcome: 'none', recipients: [] });
++  const link = await linkOf(tenantId, notice, runtime, opts.auth);
++  const date = dateFor(notice.kind, state);
++
++  // Every recipient is tried; one failure does not keep the others from their mail.
++  const failures: unknown[] = [];
++  for (const recipient of recipients) {
++    try {
++      const message = await billingNoticeMessage(recipient.email, {
++        kind: notice.kind,
++        workspace: organization.name,
++        link,
++        date,
++        lang: MAIL_LANG,
++      });
++      // The owner's billing mail (docs/HOWTO.md "Send email"): platform mail from EMAIL_FROM,
++      // counted for the tenant's `emails_sent`.
++      await sendEmail({
++        ...message,
++        platform: true,
++        tenantId,
++        idempotencyKey: billingNoticeMailKey(tenantId, notice.key, recipient.userId),
++      });
++    } catch (error) {
++      failures.push(error);
++    }
++  }
++  if (failures.length > 0) {
++    throw new Error(`billing.notice: ${failures.length} of ${recipients.length} emails failed`, {
++      cause: failures[0],
++    });
++  }
++  return done({ outcome: 'mailed', recipients: recipients.map((r) => r.userId) });
++}
++
++/** The handler of `billing.notice`; `opts` are the seams of `sendBillingNotice`. */
++export async function billingNoticeJob(
++  ctx: JobContext,
++  opts: SendBillingNoticeOptions = {},
++): Promise<void> {
++  const notice = noticeOf(ctx.event?.payload);
++  if (!notice) return;
++  await sendBillingNotice(ctx.tenantId, notice, opts);
++}
++
++/** Defines `billing.notice` on the event `billing.notice`, unless this process knows it already. */
++export function registerBillingNoticeJob(): void {
++  if (jobByName(BILLING_NOTICE_JOB)) return;
++  const job = defineJob({
++    name: BILLING_NOTICE_JOB,
++    queue: 'interactive',
++    feature: 'core',
++    handler: (ctx) => billingNoticeJob(ctx),
++  });
++  onEvent(BILLING_NOTICE_TOPIC, job);
++}
+diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
+index 1c6647e..80a674c 100644
+--- a/packages/server/src/jobs/index.ts
++++ b/packages/server/src/jobs/index.ts
+@@ -7,6 +7,7 @@ import { outboxHandlers } from '../cron.ts';
+ import { registerInboxJobs } from '../inbox/jobs.ts';
+ import { reportError } from '../middleware/report.ts';
+ import { registerWorkflowJobs } from '../workflows/index.ts';
++import { registerBillingNoticeJob } from './billing-notice.ts';
+ import { registerCommentsNotifyJob } from './comments-notify.ts';
+ import { registerFileJobs } from './file-jobs.ts';
+ import { registerInvitationEmailJob } from './invitation-email.ts';
+@@ -42,6 +43,7 @@ export function withholdJobMessage(_text: string): string {
+ export function registerServerJobs(): void {
+   configureJobs({ scrub: withholdJobMessage, report: reportError });
+   registerInvitationEmailJob();
++  registerBillingNoticeJob();
+   registerRecordCountsJob();
+   registerRecordIndexFillJob();
+   registerRecordJobs();
+diff --git a/packages/server/test/billing/advance-notices.slow.test.ts b/packages/server/test/billing/advance-notices.slow.test.ts
+new file mode 100644
+index 0000000..833c42c
+--- /dev/null
++++ b/packages/server/test/billing/advance-notices.slow.test.ts
+@@ -0,0 +1,183 @@
++// T06BS09, the sweep run often (docs/design/part-06.md 3.3 and 4.3 "Background"; Q6.43, Q6.44;
++// KB3 at small size, the full size is T06BS12's): ten sweeps on five tenants mail each notice
++// once; a claim that is never sent is claimed again after an hour (`claimed_at` moved back as the
++// migrator), at most twice; a job that stopped between the send and `billing_notice_sent` (the
++// mail went out with its key, the notice stayed unsent) is claimed again after an hour and the
++// next job mails nothing: exactly one mail per notice and recipient. Left out of `pnpm verify`;
++// `ERP_SLOW_TESTS=1` runs it. The sweep runs on a narrowed platform (`advance-support.ts`).
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { withConn } from '@erp/db/testing';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { readFakeInboxSince } from '../../src/adapters/email.ts';
++import { billingAdvanceMemory, runBillingAdvance } from '../../src/billing/advance-job.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { BILLING_NOTICE_JOB } from '../../src/jobs/billing-notice.ts';
++import {
++  adminTenant,
++  type BillingTenant,
++  billingUserTenant,
++  dayOf,
++  daysAgo,
++  FULL_BUDGET,
++  narrowedPlatform,
++  noticesOf,
++  platformSql,
++  setBilling,
++  sweepClock,
++  usePolicy,
++} from './advance-support.ts';
++
++process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-billing-advance-slow-'));
++delete process.env.RESEND_API_KEY;
++
++/** Five overdue tenants: four with a person responsible for payment, one with two admins. */
++let tenants: BillingTenant[];
++let own: string[];
++let clock: Awaited<ReturnType<typeof sweepClock>>;
++let started: number;
++
++/** The recipients of a tenant's mail: the owner, or the admins (every user but the viewer). */
++const recipientsOf = (t: BillingTenant): string[] =>
++  t.emails.length === 1 ? t.emails : t.emails.slice(0, -1);
++
++/** One run of the sweep with a fresh memory; then the jobs of `jobsOf` (default all of the file). */
++async function sweep(jobsOf: readonly string[] = own) {
++  const result = await runBillingAdvance(FULL_BUDGET, {
++    now: () => clock.next(),
++    platform: narrowedPlatform(own),
++    memory: billingAdvanceMemory(),
++  });
++  expect(result, 'the sweep ran').not.toBeNull();
++  if (jobsOf.length > 0) {
++    const ran = await runJobsUntilIdle({ tenantIds: [...jobsOf] });
++    for (const r of ran.filter((x) => x.job === BILLING_NOTICE_JOB)) expect(r.outcome).toBe('done');
++  }
++  return result as NonNullable<typeof result>;
++}
++
++/** Moves the claims of `tenantId` without `sent_at` two hours back, as the migrator. */
++const ageClaims = (tenantId: string) =>
++  platformSql(
++    `update platform.billing_notices set claimed_at = claimed_at - interval '2 hours'
++      where tenant_id = $1::uuid and sent_at is null`,
++    [tenantId],
++  );
++
++beforeAll(async () => {
++  resetJobs();
++  registerServerJobs();
++  tenants = await Promise.all([
++    billingUserTenant('bss1'),
++    billingUserTenant('bss2'),
++    billingUserTenant('bss3'),
++    billingUserTenant('bss4'),
++    adminTenant('bss5', 2),
++  ]);
++  own = tenants.map((t) => t.tenantId);
++  await usePolicy(own);
++  clock = await sweepClock();
++  started = Date.now();
++}, 120_000);
++
++afterAll(async () => {
++  await closeJobsHarness();
++  if (own) {
++    await withConn('dispatch', 'tenant', async (c) => {
++      await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
++      await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
++    });
++    for (const tenantId of own) await setBilling(tenantId, {});
++  }
++  resetJobs();
++}, 60_000);
++
++describe('billing-advance run often', () => {
++  it('ten sweeps on five tenants mail each notice once, to each recipient', async () => {
++    const since = daysAgo(0);
++    for (const t of tenants) await setBilling(t.tenantId, { pastDueSince: since });
++    const claims: string[] = [];
++    for (let i = 0; i < 10; i += 1) {
++      const result = await sweep();
++      claims.push(...result.claimed.map((n) => `${n.tenantId} ${n.key}`));
++    }
++    const key = `past_due:${dayOf(since)}:d0`;
++    expect(claims.sort()).toEqual(own.map((id) => `${id} ${key}`).sort());
++    for (const t of tenants) {
++      for (const email of recipientsOf(t)) {
++        expect(await readFakeInboxSince(email, started), email).toHaveLength(1);
++      }
++      expect(await noticesOf(t.tenantId)).toEqual([
++        { key, kind: 'payment_failed', attempts: 1, sent: true },
++      ]);
++    }
++    // The viewer of the admin tenant is no recipient.
++    const viewer = tenants[4]?.emails.at(-1) as string;
++    expect(await readFakeInboxSince(viewer, started)).toEqual([]);
++  }, 120_000);
++
++  it('a claim never sent is claimed again after an hour, at most twice; the jobs then mail it once', async () => {
++    const t = tenants[0] as BillingTenant;
++    const since = daysAgo(3);
++    await setBilling(t.tenantId, { pastDueSince: since });
++    const key = `past_due:${dayOf(since)}:d3`;
++    const from = Date.now();
++    const others = own.filter((id) => id !== t.tenantId);
++    // Its jobs are held back: the claim stays without `sent_at`.
++    const claimed: string[][] = [];
++    for (let i = 0; i < 4; i += 1) {
++      const result = await sweep(others);
++      claimed.push(result.claimed.filter((n) => n.tenantId === t.tenantId).map((n) => n.key));
++      await ageClaims(t.tenantId);
++    }
++    expect(claimed).toEqual([[key], [key], [key], []]);
++    expect((await noticesOf(t.tenantId)).find((n) => n.key === key)).toMatchObject({
++      attempts: 3,
++      sent: false,
++    });
++    // Three events wait; their jobs mail once (the key of the mail) and mark the notice sent.
++    const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
++    expect(ran.filter((r) => r.job === BILLING_NOTICE_JOB).map((r) => r.outcome)).toEqual([
++      'done',
++      'done',
++      'done',
++    ]);
++    expect(await readFakeInboxSince(t.emails[0] as string, from)).toHaveLength(1);
++    expect((await noticesOf(t.tenantId)).find((n) => n.key === key)?.sent).toBe(true);
++    // Sent: no further sweep claims it.
++    await ageClaims(t.tenantId);
++    expect((await sweep()).claimed).toEqual([]);
++  }, 120_000);
++
++  it('a job stopped between the send and billing_notice_sent: claimed again, exactly one mail per notice and recipient', async () => {
++    const from = Date.now();
++    const since = daysAgo(7);
++    for (const t of tenants) await setBilling(t.tenantId, { pastDueSince: since });
++    const key = `past_due:${dayOf(since)}:d7`;
++    const first = await sweep();
++    expect(first.claimed.map((n) => n.key)).toEqual(own.map(() => key));
++    // The state a worker leaves when it dies after the mails went out and before
++    // `billing_notice_sent`: the mails are in the inbox, the notice is unsent.
++    await platformSql(
++      `update platform.billing_notices set sent_at = null
++        where tenant_id = any($1::uuid[]) and key = $2`,
++      [own, key],
++    );
++    for (const t of tenants) await ageClaims(t.tenantId);
++    const again = await sweep();
++    expect(again.claimed.map((n) => `${n.tenantId} ${n.key}`).sort()).toEqual(
++      own.map((id) => `${id} ${key}`).sort(),
++    );
++    for (const t of tenants) {
++      for (const email of recipientsOf(t)) {
++        expect(await readFakeInboxSince(email, from), email).toHaveLength(1);
++      }
++      expect((await noticesOf(t.tenantId)).find((n) => n.key === key)).toMatchObject({
++        attempts: 2,
++        sent: true,
++      });
++    }
++  }, 120_000);
++});
+diff --git a/packages/server/test/billing/advance-notices.test.ts b/packages/server/test/billing/advance-notices.test.ts
+new file mode 100644
+index 0000000..8fa13ad
+--- /dev/null
++++ b/packages/server/test/billing/advance-notices.test.ts
+@@ -0,0 +1,325 @@
++// T06BS09: the billing sweep `billing-advance` and the job `billing.notice` (docs/design/part-06.md
++// 3.3 and 4.3 "Background"; Q6.38 closing part, Q6.43, Q6.44). One sweep stores the computed
++// billing states, closes a card-less trial whose read-only time is over (a failed payment never
++// closes a tenant) and drops this process's cached tenant states; it runs at most once in ten
++// minutes, also across two processes (two memories, one cursor). Each due notice (reminder days 0,
++// 3, 7 and 12; seven and one day before a trial ends; entering `restricted`, `shut`, `closed`) is
++// mailed once, with the texts of the catalog `billingMail`, to the person responsible for payment
++// or, without one, to the admins; a notice paid meanwhile is marked sent without a mail; a closed
++// trial tenant gets its `closed` mail without a link. The sweep runs on a narrowed platform and
++// every assertion is on this file's tenants only (`advance-support.ts`).
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { withConn } from '@erp/db/testing';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { readFakeInboxSince, type StoredEmail } from '../../src/adapters/email.ts';
++import {
++  BILLING_ADVANCE_JOB,
++  billingAdvanceJob,
++  billingAdvanceMemory,
++  runBillingAdvance,
++} from '../../src/billing/advance-job.ts';
++import { billingChanges } from '../../src/billing/index.ts';
++import { jobs } from '../../src/cron.ts';
++import { billingNoticeMessage, emailText } from '../../src/emails/index.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { BILLING_NOTICE_JOB, noticeOf } from '../../src/jobs/billing-notice.ts';
++import {
++  adminTenant,
++  type BillingTenant,
++  billingUserTenant,
++  dayOf,
++  daysAgo,
++  FULL_BUDGET,
++  narrowedPlatform,
++  noticesOf,
++  platformSql,
++  setBilling,
++  storedOf,
++  sweepClock,
++  usePolicy,
++} from './advance-support.ts';
++
++process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-billing-advance-'));
++delete process.env.RESEND_API_KEY;
++
++const KINDS = ['payment_failed', 'trial_ending', 'restricted', 'shut', 'closed'] as const;
++type Kind = (typeof KINDS)[number];
++const subjectOf = (kind: Kind, workspace: string) =>
++  emailText(`billingMail.${kind}.subject`, 'en', { workspace });
++
++/** Overdue: its owner is responsible for payment. */
++let p: BillingTenant;
++/** A card-less trial: no one responsible for payment, one admin and one viewer. */
++let t: BillingTenant;
++let own: string[];
++let clock: Awaited<ReturnType<typeof sweepClock>>;
++
++/** One run of the sweep (a fresh memory unless given), then this file's tenants' jobs. */
++async function sweep(memory = billingAdvanceMemory()) {
++  const startedAt = Date.now();
++  const result = await runBillingAdvance(FULL_BUDGET, {
++    now: () => clock.next(),
++    platform: narrowedPlatform(own),
++    memory,
++  });
++  expect(result, 'the sweep ran').not.toBeNull();
++  const ran = await runJobsUntilIdle({ tenantIds: own });
++  // The queue skips the jobs of a closed tenant: the sweep mailed its notice itself.
++  for (const r of ran.filter((x) => x.job === BILLING_NOTICE_JOB)) {
++    const { status } = await storedOf(r.tenantId);
++    expect(r.outcome, status).toBe(status === 'closed' ? 'skipped' : 'done');
++  }
++  return { result: result as NonNullable<typeof result>, startedAt };
++}
++
++const inbox = (email: string, since: number): Promise<StoredEmail[]> =>
++  readFakeInboxSince(email, since);
++const subjects = async (email: string, since: number) =>
++  (await inbox(email, since)).map((m) => m.subject);
++const keysOf = (claimed: { tenantId: string; key: string }[], tenantId: string) =>
++  claimed.filter((n) => n.tenantId === tenantId).map((n) => n.key);
++
++beforeAll(async () => {
++  resetJobs();
++  registerServerJobs();
++  [p, t] = await Promise.all([billingUserTenant('bsp'), adminTenant('bst')]);
++  own = [p.tenantId, t.tenantId];
++  await usePolicy(own);
++  clock = await sweepClock();
++}, 60_000);
++
++afterAll(async () => {
++  await closeJobsHarness();
++  if (own) {
++    await withConn('dispatch', 'tenant', async (c) => {
++      await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
++      await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
++    });
++    await setBilling(p.tenantId, {});
++  }
++  resetJobs();
++}, 30_000);
++
++describe('billing-advance and billing.notice', () => {
++  it('is in the cron list and billing.notice is registered; the catalog has billingMail texts for the five kinds', () => {
++    expect(jobs.map((j) => j.name)).toContain(BILLING_ADVANCE_JOB);
++    expect(billingAdvanceJob().name).toBe(BILLING_ADVANCE_JOB);
++    for (const kind of KINDS) {
++      for (const part of ['subject', 'preview', 'heading', 'intro', 'action']) {
++        expect(emailText(`billingMail.${kind}.${part}`, 'en', { workspace: 'W' })).not.toBe('');
++      }
++      // English is the fallback of a language without a catalog.
++      expect(subjectOf(kind, 'W')).toBe(
++        emailText(`billingMail.${kind}.subject`, 'de-AT', { workspace: 'W' }),
++      );
++    }
++  });
++
++  it('one sweep stores the changed states and drops the cached states; two calls within ten minutes run once, across two memories; reminder day 0 and seven days before the end are mailed', async () => {
++    const since = daysAgo(0);
++    const trialEnd = new Date(Date.now() + 6.5 * 86_400_000);
++    await setBilling(p.tenantId, { pastDueSince: since });
++    await setBilling(t.tenantId, { trialEndsAt: trialEnd });
++    const changes = billingChanges();
++    const first = billingAdvanceMemory();
++    const second = billingAdvanceMemory();
++
++    const { result, startedAt } = await sweep(first);
++    expect(result.advanced).toEqual(
++      expect.arrayContaining([
++        { tenantId: p.tenantId, fromState: 'active', toState: 'past_due' },
++        { tenantId: t.tenantId, fromState: 'active', toState: 'trialing' },
++      ]),
++    );
++    expect(billingChanges()).toBeGreaterThanOrEqual(changes + 2);
++    expect(await storedOf(p.tenantId)).toEqual({ state: 'past_due', status: 'active' });
++    expect(await storedOf(t.tenantId)).toEqual({ state: 'trialing', status: 'active' });
++    const pKey = `past_due:${dayOf(since)}:d0`;
++    const tKey = `trial:${dayOf(trialEnd)}:b7`;
++    expect(keysOf(result.claimed, p.tenantId)).toEqual([pKey]);
++    expect(keysOf(result.claimed, t.tenantId)).toEqual([tKey]);
++
++    // The mail of P's owner is the message of the catalog, with the link to the billing page.
++    const [mail] = await inbox(p.emails[0] as string, startedAt);
++    const state = await withConn('migrator', 'platform', (c) =>
++      c.query('select restricted_at from platform_api.billing_state($1::uuid)', [p.tenantId]),
++    );
++    const expected = await billingNoticeMessage(p.emails[0] as string, {
++      kind: 'payment_failed',
++      workspace: p.name,
++      link: `https://${p.host}/billing`,
++      date: state[0]?.restricted_at as Date,
++      lang: 'en',
++    });
++    expect(mail).toMatchObject({
++      subject: expected.subject,
++      html: expected.html,
++      text: expected.text,
++    });
++    expect(mail?.text).toContain(`https://${p.host}/billing`);
++    expect(mail?.text).toContain(
++      emailText('billingMail.payment_failed.intro', 'en', { workspace: p.name }),
++    );
++    // T has no one responsible for payment: its admin is mailed, its viewer is not.
++    expect(await subjects(t.emails[0] as string, startedAt)).toEqual([
++      subjectOf('trial_ending', t.name),
++    ]);
++    expect(await inbox(t.emails[1] as string, startedAt)).toEqual([]);
++    expect((await noticesOf(p.tenantId)).find((n) => n.key === pKey)?.sent).toBe(true);
++    expect((await noticesOf(t.tenantId)).find((n) => n.key === tKey)?.sent).toBe(true);
++
++    // Five minutes later neither memory runs: the first remembers, the second reads the cursor.
++    const later = clock.at(5 * 60_000);
++    const noticesBefore = [await noticesOf(p.tenantId), await noticesOf(t.tenantId)];
++    for (const memory of [first, second]) {
++      expect(
++        await runBillingAdvance(FULL_BUDGET, {
++          now: () => later,
++          platform: narrowedPlatform(own),
++          memory,
++        }),
++      ).toBeNull();
++    }
++    expect([await noticesOf(p.tenantId), await noticesOf(t.tenantId)]).toEqual(noticesBefore);
++    // After ten minutes the second runs, and finds nothing new of this file's tenants.
++    const again = await sweep(second);
++    expect(again.result.advanced).toEqual([]);
++    expect(again.result.claimed).toEqual([]);
++    expect(await inbox(p.emails[0] as string, again.startedAt)).toEqual([]);
++  });
++
++  it('a notice paid meanwhile is marked sent without a mail', async () => {
++    const since = daysAgo(5);
++    await setBilling(p.tenantId, { pastDueSince: since });
++    const startedAt = Date.now();
++    const result = await runBillingAdvance(FULL_BUDGET, {
++      now: () => clock.next(),
++      platform: narrowedPlatform(own),
++      memory: billingAdvanceMemory(),
++    });
++    // Only the newest passed day is claimed; the older one is stored as sent.
++    const key = `past_due:${dayOf(since)}:d3`;
++    expect(keysOf(result?.claimed ?? [], p.tenantId)).toEqual([key]);
++    await setBilling(p.tenantId, {});
++    await runJobsUntilIdle({ tenantIds: own });
++    expect(await inbox(p.emails[0] as string, startedAt)).toEqual([]);
++    const notices = await noticesOf(p.tenantId);
++    expect(notices.filter((n) => n.key.startsWith(`past_due:${dayOf(since)}:`))).toEqual([
++      { key: `past_due:${dayOf(since)}:d0`, kind: 'payment_failed', attempts: 1, sent: true },
++      { key, kind: 'payment_failed', attempts: 1, sent: true },
++    ]);
++  });
++
++  it('each reminder, the trial reminders, restricted and shut are mailed once; a failed payment never closes; the closed trial gets its closed mail without the link', async () => {
++    const owner = p.emails[0] as string;
++    const admin = t.emails[0] as string;
++    const step = async (billing: { p: Date; t: Date | null }, want: { p: Kind[]; t: Kind[] }) => {
++      await setBilling(p.tenantId, { pastDueSince: billing.p });
++      if (billing.t) await setBilling(t.tenantId, { trialEndsAt: billing.t });
++      const { startedAt } = await sweep();
++      const sorted = async (email: string) => (await subjects(email, startedAt)).sort();
++      expect(await sorted(owner), 'P').toEqual(want.p.map((k) => subjectOf(k, p.name)).sort());
++      expect(await sorted(admin), 'T').toEqual(want.t.map((k) => subjectOf(k, t.name)).sort());
++      return startedAt;
++    };
++    // Reminder day 3; one day before the trial's end.
++    await step(
++      { p: daysAgo(3), t: new Date(Date.now() + 0.5 * 86_400_000) },
++      {
++        p: ['payment_failed'],
++        t: ['trial_ending'],
++      },
++    );
++    // Reminder day 7; the trial ended a day ago: read-only.
++    await step({ p: daysAgo(7), t: daysAgo(1) }, { p: ['payment_failed'], t: ['restricted'] });
++    expect(await storedOf(t.tenantId)).toEqual({ state: 'restricted', status: 'active' });
++    // Reminder day 12; the trial's 30 read-only days are over: closed, mailed without a link.
++    const closedAt = await step(
++      { p: daysAgo(12), t: daysAgo(31) },
++      {
++        p: ['payment_failed'],
++        t: ['closed'],
++      },
++    );
++    expect(await storedOf(t.tenantId)).toEqual({ state: 'closed', status: 'closed' });
++    const [closed] = await inbox(admin, closedAt);
++    expect(closed?.text).toContain(emailText('billingMail.closedNoLink', 'en', {}));
++    expect(closed?.text).not.toContain(t.host);
++    expect(closed?.html).not.toContain(t.host);
++    expect(closed?.text).not.toContain('/billing');
++    expect(await inbox(t.emails[1] as string, closedAt)).toEqual([]);
++    // Past the grace: read-only (and the day-12 reminder of that start).
++    await step({ p: daysAgo(15), t: null }, { p: ['payment_failed', 'restricted'], t: [] });
++    expect(await storedOf(p.tenantId)).toEqual({ state: 'restricted', status: 'active' });
++    // Past the shut days: shut.
++    await step({ p: daysAgo(31), t: null }, { p: ['payment_failed', 'shut'], t: [] });
++    // A failed payment never closes the tenant, however long it stays unpaid.
++    await step({ p: daysAgo(400), t: null }, { p: ['payment_failed'], t: [] });
++    expect(await storedOf(p.tenantId)).toEqual({ state: 'shut', status: 'active' });
++
++    // Nothing is mailed twice: a sweep with nothing new mails nothing, and every notice is sent.
++    const { result, startedAt } = await sweep();
++    expect(result.claimed).toEqual([]);
++    expect(await inbox(owner, startedAt)).toEqual([]);
++    expect(await inbox(admin, startedAt)).toEqual([]);
++    for (const tenantId of own) {
++      for (const n of await noticesOf(tenantId))
++        expect(n, n.key).toMatchObject({ sent: true, attempts: 1 });
++    }
++    // Each kind was claimed, for its tenant, under the key of its rule.
++    const keys = [...(await noticesOf(p.tenantId)), ...(await noticesOf(t.tenantId))].map(
++      (n) => n.key,
++    );
++    for (const prefix of ['past_due:', 'trial:', 'restricted:', 'shut:', 'closed:']) {
++      expect(
++        keys.some((k) => k.startsWith(prefix)),
++        prefix,
++      ).toBe(true);
++    }
++  });
++});
++
++describe('the payload of billing.notice', () => {
++  it('is a known kind with a key of its own rule; anything else is no notice', () => {
++    expect(noticeOf({ key: 'past_due:2026-01-02:d3', kind: 'payment_failed' })).toEqual({
++      key: 'past_due:2026-01-02:d3',
++      kind: 'payment_failed',
++    });
++    expect(noticeOf({ key: 'trial:2026-01-02:b1', kind: 'trial_ending', tenantId: 'x' })).toEqual({
++      key: 'trial:2026-01-02:b1',
++      kind: 'trial_ending',
++    });
++    for (const payload of [
++      null,
++      'closed:2026-01-02',
++      { key: 'closed:2026-01-02', kind: 'shut' },
++      { key: 'past_due:2026-01-02:d3', kind: 'trial_ending' },
++      { key: 'restricted:2026-01-02', kind: 'restricted_x' },
++      { key: 'shut:2026-01-02:x', kind: 'shut' },
++      { key: 7, kind: 'closed' },
++    ]) {
++      expect(noticeOf(payload), JSON.stringify(payload)).toBeNull();
++    }
++  });
++});
++
++describe('the sweep and other tenants', () => {
++  it('the cron entry ignores the tenant id it is called with', async () => {
++    // Its guards come first: within ten minutes of the last run it returns at once for any tenant.
++    const memory = billingAdvanceMemory();
++    const at = clock.next();
++    const job = billingAdvanceJob({ now: () => at, platform: narrowedPlatform(own), memory });
++    await job.run(p.tenantId, FULL_BUDGET);
++    expect(memory.lastRunAt).toBe(at.getTime());
++    const rows = await platformSql('select platform_api.job_cursor_get($1) as c', [
++      'billing.advance',
++    ]);
++    expect(rows[0]?.c).toBe(at.toISOString());
++    const before = memory.lastRunAt;
++    await job.run(t.tenantId, FULL_BUDGET);
++    expect(memory.lastRunAt).toBe(before);
++  });
++});
+diff --git a/packages/server/test/billing/advance-support.ts b/packages/server/test/billing/advance-support.ts
+new file mode 100644
+index 0000000..2c10ddc
+--- /dev/null
++++ b/packages/server/test/billing/advance-support.ts
+@@ -0,0 +1,206 @@
++// Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`).
++// `billing_advance` and `billing_notices_claim` act on every tenant of the shared test database
++// while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
++// that runs beside the whole suite"):
++//   * `billing_advance` runs while a migrator transaction holds every other tenant's billing and
++//     tenant row (`for no key update ... skip locked`, which foreign-key checks do not wait for):
++//     the function skips rows another transaction holds, so it moves only the file's tenants and
++//     never closes or restores a tenant of another file. The rows are let go right after;
++//   * `billing_notices_claim` answers only the file's tenants' claims (a claim of another tenant
++//     is made in the database, as it would be by any sweep, but neither mailed nor asserted).
++// The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
++// cursor's value, so a run of the file shortly after another is not taken for a repeat.
++import { join } from 'node:path';
++import type { ConfigObject } from '@erp/config';
++import { commitVersion } from '@erp/config/server';
++import { getTenantDb, type PlatformApi, platformApi } from '@erp/db';
++import { withConn } from '@erp/db/testing';
++import { setUserRoles } from '@erp/permissions/server';
++import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
++import { BILLING_ADVANCE_CURSOR, BILLING_ADVANCE_EVERY_MS } from '../../src/billing/advance-job.ts';
++import type { Budget } from '../../src/cron.ts';
++import { seedTenant } from '../../src/testing.ts';
++import { unique } from '../request-path/support.ts';
++
++const DAY = 86_400_000;
++const crm = readTemplate(join(templatesDir, 'crm')) as {
++  id: string;
++  doc: { objects: ConfigObject[] };
++};
++const roleId = (key: string): string => {
++  const found = crm.doc.objects.find((o) => o.kind === 'role' && o.key === key);
++  if (!found) throw new Error(`crm has no role ${key}`);
++  return found.id;
++};
++const seedActor = { userId: null, staffId: null, requestId: 'billing-advance-test-seed' };
++
++/** A budget that never runs out. */
++export const FULL_BUDGET: Budget = { remainingMs: () => 20_000, expired: () => false };
++
++export const platformSql = (text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++
++/** The sweep's platform, narrowed to `own` (see the top of this file). */
++export function narrowedPlatform(own: readonly string[]): PlatformApi {
++  const real = platformApi();
++  const mine = (tenantId: string) => own.includes(tenantId);
++  return {
++    ...real,
++    billing_advance: (limit) =>
++      withConn('migrator', 'platform', async (c) => {
++        await c.query('begin');
++        try {
++          await c.query(
++            `select 1 from platform.tenant_billing b join platform.tenants t on t.id = b.tenant_id
++              where b.tenant_id <> all($1::uuid[])
++                for no key update of b, t skip locked`,
++            [own],
++          );
++          return (await real.billing_advance(limit)).filter((m) => mine(m.tenantId));
++        } finally {
++          await c.query('rollback');
++        }
++      }),
++    async billing_notices_claim(limit) {
++      for (;;) {
++        const claimed = await real.billing_notices_claim(limit);
++        const ofMine = claimed.filter((n) => mine(n.tenantId));
++        if (ofMine.length > 0 || claimed.length === 0) return ofMine;
++      }
++    },
++  };
++}
++
++/** The sweep's clock: each `next()` is a run's start, eleven minutes after the one before. */
++export async function sweepClock(): Promise<{ next(): Date; at(offsetMs: number): Date }> {
++  const cursor = Date.parse((await platformApi().job_cursor_get(BILLING_ADVANCE_CURSOR)) ?? '');
++  let t = Math.max(Date.now(), Number.isFinite(cursor) ? cursor : 0) + BILLING_ADVANCE_EVERY_MS;
++  return {
++    next() {
++      t += BILLING_ADVANCE_EVERY_MS + 60_000;
++      return new Date(t);
++    },
++    at: (offsetMs) => new Date(t + offsetMs),
++  };
++}
++
++/** A billing policy of the run with the numbers the tests count on, set on `tenantIds`. */
++export async function usePolicy(tenantIds: readonly string[]): Promise<string> {
++  const key = `bs09-${Math.random().toString(36).slice(2, 10)}`;
++  await platformSql(
++    `insert into platform.billing_policy
++       (key, name, grace_days, shut_days, trial_readonly_days, reminder_days, trial_reminder_days)
++     values ($1, 'T06BS09', 14, 30, 30, '{0,3,7,12}', '{7,1}')`,
++    [key],
++  );
++  for (const tenantId of tenantIds) {
++    await platformSql(
++      `insert into platform.tenant_overrides (tenant_id, billing_policy) values ($1::uuid, $2)
++       on conflict (tenant_id) do update set billing_policy = excluded.billing_policy`,
++      [tenantId, key],
++    );
++  }
++  return key;
++}
++
++/** Sets the billing row of `tenantId`: the overdue payment's start and the trial's end. */
++export async function setBilling(
++  tenantId: string,
++  b: { pastDueSince?: Date | null; trialEndsAt?: Date | null; billingUserId?: string | null },
++): Promise<void> {
++  await platformSql(
++    `insert into platform.tenant_billing (tenant_id, past_due_since, trial_ends_at, billing_user_id)
++     values ($1::uuid, $2, $3, $4::uuid)
++     on conflict (tenant_id) do update
++       set past_due_since = excluded.past_due_since, trial_ends_at = excluded.trial_ends_at,
++           billing_user_id = coalesce(excluded.billing_user_id, platform.tenant_billing.billing_user_id),
++           updated_at = now()`,
++    [tenantId, b.pastDueSince ?? null, b.trialEndsAt ?? null, b.billingUserId ?? null],
++  );
++}
++
++/** `days` days (and a minute) back from now; a negative number is ahead. */
++export const daysAgo = (days: number): Date => new Date(Date.now() - days * DAY - 60_000);
++
++/** The UTC day of a time, as the notice keys hold it. */
++export const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
++
++export interface BillingTenant {
++  tenantId: string;
++  host: string;
++  name: string;
++  /** Addresses: the first user is the owner. */
++  emails: string[];
++  userIds: string[];
++}
++
++/**
++ * A tenant with only members and no configuration: nobody holds `manageMembers`, so its owner
++ * gets the mail only as the person responsible for payment (set here).
++ */
++export async function billingUserTenant(prefix: string): Promise<BillingTenant> {
++  const emails = [`${unique(`${prefix}own`)}@example.test`];
++  const subdomain = unique(prefix);
++  const seeded = await seedTenant({ subdomain, plan: 'standard', users: emails });
++  const userIds = emails.map((e) => seeded.users[e] as string);
++  await setBilling(seeded.tenantId, { billingUserId: userIds[0] ?? null });
++  return {
++    tenantId: seeded.tenantId,
++    host: seeded.host,
++    name: `Tenant ${subdomain}`,
++    emails,
++    userIds,
++  };
++}
++
++/**
++ * A tenant on the CRM template without a person responsible for payment: the first `admins`
++ * users hold the role `admin` (with `manageMembers`), the last one the role `viewer`.
++ */
++export async function adminTenant(prefix: string, admins = 1): Promise<BillingTenant> {
++  const seeded = await withConn('admin', 'platform', (conn) =>
++    seedTemplate(conn, seedActor, join(templatesDir, 'crm')),
++  );
++  const emails = Array.from(
++    { length: admins + 1 },
++    (_, i) => `${unique(`${prefix}${i < admins ? 'adm' : 'view'}`)}@example.test`,
++  );
++  const subdomain = unique(prefix);
++  const tenant = await seedTenant({ subdomain, plan: 'standard', users: emails });
++  const db = getTenantDb(tenant.tenantId);
++  await commitVersion(db, seedActor, {
++    source: 'provision',
++    expectedVersion: null,
++    pins: [{ templateId: crm.id, version: seeded.version }],
++    doc: { schemaVersion: 1, objects: [] },
++  });
++  const userIds = emails.map((e) => tenant.users[e] as string);
++  for (const [i, userId] of userIds.entries()) {
++    await setUserRoles(db, seedActor, userId, [roleId(i < admins ? 'admin' : 'viewer')]);
++  }
++  return {
++    tenantId: tenant.tenantId,
++    host: tenant.host,
++    name: `Tenant ${subdomain}`,
++    emails,
++    userIds,
++  };
++}
++
++/** The notices of `tenantId`, by key. */
++export const noticesOf = (tenantId: string) =>
++  platformSql(
++    `select key, kind, attempts, sent_at is not null as sent from platform.billing_notices
++      where tenant_id = $1::uuid order by key`,
++    [tenantId],
++  ) as Promise<{ key: string; kind: string; attempts: number; sent: boolean }[]>;
++
++/** The stored billing state and the status of `tenantId`. */
++export async function storedOf(tenantId: string): Promise<{ state: string; status: string }> {
++  const [row] = await platformSql(
++    `select b.state, t.status from platform.tenant_billing b
++       join platform.tenants t on t.id = b.tenant_id where b.tenant_id = $1::uuid`,
++    [tenantId],
++  );
++  return row as { state: string; status: string };
++}
+diff --git a/packages/server/test/email/union.test.ts b/packages/server/test/email/union.test.ts
+index 28fc00e..048feb1 100644
+--- a/packages/server/test/email/union.test.ts
++++ b/packages/server/test/email/union.test.ts
+@@ -412,6 +412,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
+     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
+     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
+     'packages/server/src/email/settings.ts': ['tenant:member'],
++    // T06BS09's billing reminders: the owner's billing mail to the person responsible for
++    // payment or the admins (docs/HOWTO.md "Send email"), platform mail counted for the tenant.
++    'packages/server/src/jobs/billing-notice.ts': ['platform:billingNoticeMessage'],
+     'packages/server/src/jobs/invitation-email.ts': ['tenant:member'],
+     // T07A's notification email and daily digest to a member of the workspace (merged after T09C;
+     // tenant mail, design part 9, 2.23).
+diff --git a/packages/server/test/isolation/jobs.test.ts b/packages/server/test/isolation/jobs.test.ts
+index 81f0fb0..8e92918 100644
+--- a/packages/server/test/isolation/jobs.test.ts
++++ b/packages/server/test/isolation/jobs.test.ts
+@@ -2,10 +2,10 @@
+ // tenant A while tenants B and C hold marked rows (B: the isolation world's tenant; C: a tenant
+ // whose names and addresses carry its own mark) and pending invitations; nothing of B or C is
+ // read into what the job produces or changed by it, and an event of A that names B's or C's rows
+-// does nothing to them. `auth.invitation.email` has its own case below; every other job of
+-// `registerServerJobs()` (the `on.<key>` jobs of `outboxHandlers`) and of `registerStaffJobs()`
+-// gets a generated case from its entry in packages/server/test/isolation-jobs, and a job without
+-// an entry is a failing case. The marker case of T02A attack 6 holds the list against the
++// does nothing to them. `auth.invitation.email` and `billing.notice` have their own cases below;
++// every other job of `registerServerJobs()` (the `on.<key>` jobs of `outboxHandlers`) and of
++// `registerStaffJobs()` gets a generated case from its entry in packages/server/test/isolation-jobs,
++// and a job without an entry is a failing case. The marker case of T02A attack 6 holds the list against the
+ // registries; attack 7 asserts that the table cases of `tenant.jobs_done` are generated.
+ import './faults.ts';
+ import { mkdtempSync } from 'node:fs';
+@@ -28,10 +28,11 @@ import { recordTablesOf } from '@erp/records/testing';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { countOrCode, DENIED, insertSql } from '../../../db/test/contract/support.ts';
+ import { registerStaffJobs } from '../../../server-admin/src/jobs/index.ts';
+-import { readFakeInbox } from '../../src/adapters/email.ts';
++import { readFakeInbox, readFakeInboxSince } from '../../src/adapters/email.ts';
+ import { inviteMember } from '../../src/auth/index.ts';
+ import { outboxHandlers } from '../../src/cron.ts';
+ import { registerServerJobs } from '../../src/index.ts';
++import { BILLING_NOTICE_JOB } from '../../src/jobs/billing-notice.ts';
+ import { INVITATION_EMAIL_JOB } from '../../src/jobs/invitation-email.ts';
+ import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+ import type { JobCaseIds, JobEntry, JobInputs } from '../isolation-jobs/types.ts';
+@@ -61,7 +62,7 @@ const jobEntries: JobInputs = Object.assign(
+ );
+ 
+ /** The jobs this file has a case of its own for; every other job is generated from its entry. */
+-const OWN_CASES = new Set([INVITATION_EMAIL_JOB]);
++const OWN_CASES = new Set([INVITATION_EMAIL_JOB, BILLING_NOTICE_JOB]);
+ 
+ // The registries are read before the cases are made, so every job gets its case.
+ resetJobs();
+@@ -268,6 +269,94 @@ describe('tenant jobs', () => {
+     await expectBAndCUnchanged();
+   }, 120_000);
+ 
++  it(`tenant job ${BILLING_NOTICE_JOB}: A's notice mails only A's billing user; an event of A naming B's notice sends nothing for B, and B's and C's rows are neither read nor changed`, async () => {
++    const tenantA = w.a.ids.tenantId;
++    const tenantB = w.b.ids.tenantId;
++    const platformSql = (text: string, params: unknown[]) =>
++      withConn('migrator', 'platform', (conn) => conn.query(text, params));
++    // A is overdue since an hour, its owner responsible for payment; B holds an unsent notice of
++    // its own (the table is no part of the fingerprint, so it is read by name below).
++    const [wasA] = await platformSql(
++      `select billing_user_id::text as billing_user_id, past_due_since
++         from platform.tenant_billing where tenant_id = $1::uuid`,
++      [tenantA],
++    );
++    const since = new Date(Date.now() - 60 * 60 * 1000);
++    const keyA = `past_due:${since.toISOString().slice(0, 10)}:d0`;
++    const keyB = 'shut:2026-01-02';
++    await platformSql(
++      `insert into platform.tenant_billing (tenant_id, billing_user_id, past_due_since)
++       values ($1::uuid, $2::uuid, $3)
++       on conflict (tenant_id) do update
++         set billing_user_id = excluded.billing_user_id, past_due_since = excluded.past_due_since`,
++      [tenantA, w.a.ids.ownerId, since],
++    );
++    await platformSql(
++      `insert into platform.billing_notices (tenant_id, key, kind) values ($1::uuid, $2, 'shut')
++       on conflict (tenant_id, key) do nothing`,
++      [tenantB, keyB],
++    );
++    const noticeOfB = () =>
++      platformSql(
++        `select key, kind, attempts, sent_at, claimed_at from platform.billing_notices
++          where tenant_id = $1::uuid order by key`,
++        [tenantB],
++      );
++    const wasB = await noticeOfB();
++    const started = Date.now();
++    try {
++      await writeEventOf(tenantA, 'billing.notice', { key: keyA, kind: 'payment_failed' });
++      const ran = await runJobsUntilIdle({ tenantIds: [tenantA] });
++      expect(ran.every((r) => r.tenantId === tenantA)).toBe(true);
++      expect(ran.filter((r) => r.job === BILLING_NOTICE_JOB).map((r) => r.outcome)).toEqual([
++        'done',
++      ]);
++      // Control: A's billing user got A's mail, with nothing of B or C in it.
++      const mail = await readFakeInboxSince(w.a.ownerEmail, started);
++      expect(mail).toHaveLength(1);
++      expect(mail[0]?.text).toContain(w.a.ids.host);
++      expect(leaksOf(mail, w.b)).toEqual([]);
++      expect(leaksOfC(mail)).toEqual([]);
++
++      // Events of A that name B's notice (and B and C as tenants) send nothing for B or C and
++      // touch none of their rows; the one whose kind holds for A is A's own notice, mailed once.
++      await writeEventOf(tenantA, 'billing.notice', { key: keyB, kind: 'shut', tenantId: tenantB });
++      await writeEventOf(tenantA, 'billing.notice', {
++        key: keyA,
++        kind: 'payment_failed',
++        tenantId: tenantB,
++      });
++      await writeEventOf(tenantA, 'billing.notice', {
++        key: keyA,
++        kind: 'payment_failed',
++        tenantId: c.tenantId,
++      });
++      const forged = await runJobsUntilIdle({ tenantIds: [tenantA] });
++      expect(forged.every((r) => r.tenantId === tenantA)).toBe(true);
++      expect(forged.filter((r) => r.job === BILLING_NOTICE_JOB).map((r) => r.outcome)).toEqual([
++        'done',
++        'done',
++        'done',
++      ]);
++      expect(await readFakeInboxSince(w.a.ownerEmail, started)).toHaveLength(1);
++      expect(await readFakeInboxSince(w.b.ownerEmail, started)).toEqual([]);
++      expect(await readFakeInboxSince(w.b.memberEmail, started)).toEqual([]);
++      expect(await readFakeInboxSince(`owner.${c.sentinel}@example.test`, started)).toEqual([]);
++      expect(await noticeOfB()).toEqual(wasB);
++      await expectBAndCUnchanged();
++    } finally {
++      await platformSql(
++        `update platform.tenant_billing set billing_user_id = $2::uuid, past_due_since = $3
++          where tenant_id = $1::uuid`,
++        [tenantA, wasA?.billing_user_id ?? null, wasA?.past_due_since ?? null],
++      );
++      await platformSql(
++        'delete from platform.billing_notices where tenant_id = $1::uuid and key = $2',
++        [tenantB, keyB],
++      );
++    }
++  }, 120_000);
++
+   // The `on.<key>` jobs of `outboxHandlers` and the staff jobs, from their registry entries.
+   for (const name of generated) {
+     const entry = jobEntries[name];
+@@ -283,9 +372,11 @@ describe('tenant jobs', () => {
+   }
+ 
+   it('T02A attack 6: every registered job has a case', () => {
+-    // The registries this file read are the product's: the invitation email and one job per
+-    // entry of outboxHandlers; staff jobs, when there are any, are named `staff.<…>`.
++    // The registries this file read are the product's: the invitation email, the billing notice
++    // and one job per entry of outboxHandlers; staff jobs, when there are any, are named
++    // `staff.<…>`.
+     expect(registered).toContain(INVITATION_EMAIL_JOB);
++    expect(registered).toContain(BILLING_NOTICE_JOB);
+     for (const key of Object.keys(outboxHandlers)) expect(registered).toContain(`on.${key}`);
+     // Every job has a case of its own here or a generated one from its entry.
+     const withoutCase = registered.filter((n) => !OWN_CASES.has(n) && !jobEntries[n]);
+diff --git a/packages/server/test/jobs/registry.test.ts b/packages/server/test/jobs/registry.test.ts
+index dd2a2d7..f31422f 100644
+--- a/packages/server/test/jobs/registry.test.ts
++++ b/packages/server/test/jobs/registry.test.ts
+@@ -69,7 +69,7 @@ describe('the every-minute sweep', () => {
+     expect(jobs.map((j) => j.name)).not.toContain('outbox');
+     // The other entries stay in the sweep as they are.
+     expect(jobs.map((j) => j.name)).toEqual(
+-      expect.arrayContaining(['usage-sweep', 'domain-recheck']),
++      expect.arrayContaining(['usage-sweep', 'domain-recheck', 'billing-advance']),
+     );
+   });
+ });

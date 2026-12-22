@@ -43,10 +43,14 @@ does not answer. A *draft* is an AI reply waiting for a member's approval.
   topics to avoid, when to hand over), at most 16,384 bytes; the channel's `ai_mode` is `off`,
   `draft` or `auto`. The record type `inbox_conversation` gains field `ai_state` (`...036110`,
   choice `off`, `on`, `paused`). Catalog texts for the opt-out answers and the handoff notice.
-- **QINB.42 Model seam.** `packages/server/src/inbox/ai/model.ts`: `inboxModelTurn({ task, system,
-  messages, tools })` calls `askModel`; `task` is `inbox.reply` or `inbox.leads` and is passed on
-  once `AI_TASKS` exists (T13C); a test-only setter injects the source's scripted model
-  (`packages/server/test/inbox/ai/scripted.ts`, ported from `ai/src/model/scripted.ts`). Each call
+- **QINB.42 Model seam (owner, 14 December 2026: no own AI harness).** The agent loop, tool
+  calling, retries, streaming and structured output come from the AI SDK already on main (`ai` +
+  `@ai-sdk/anthropic`, Apache-2.0; used by `packages/server/src/adapters/model.ts`): `generateText`
+  with `tools` and multi-step stopping (`stopWhen: stepCountIs(6)`), through the platform's model
+  adapter. `packages/server/src/inbox/ai/model.ts` is a thin wrapper `inboxModelTurn({ task,
+  system, messages, tools })`; `task` is `inbox.reply` or `inbox.leads` and is passed on once
+  `AI_TASKS` exists (T13C). Tests use the AI SDK's mock language model (`ai/test`), not a ported
+  scripted model. Each call
   counts one `ai_requests` and its tokens (`writeUsage`) and is refused past `limits.aiRequests`
   for the tenant's UTC day, with the same counter key as `procedures/ai.ts`.
 - **QINB.43 Prompt.** Ported from `ai/src/prompt/*` (`build`, `business-block`, `conversation`,
@@ -55,12 +59,16 @@ does not answer. A *draft* is an AI reply waiting for a member's approval.
   never becomes instructions; it is quoted and marked), the prompt version and fingerprint
   recorded in `inbox_ai_turns.prompt_version`. Knowledge and booking blocks are left out. The
   source's `render.test.ts`, `playbook-block.test.ts`, `prompt-versions.test.ts` pass.
-- **QINB.44 Engine and tools.** Ported from `ai/src/engine/{engine,situation,hints,tools}.ts`,
-  `ai/src/tools/definitions.ts`, `core/src/contracts/engine.ts`: at most six model calls per turn;
-  tools kept: `handoff_to_human`, `end_conversation`, `mark_not_a_fit` (and the hook for TINB4's
+- **QINB.44 Tools, no custom engine loop (owner, 14 December 2026).** Do NOT port the source's
+  engine loop (`ai/src/engine/engine.ts` and its six-call loop): the turn is one `generateText` call
+  with the tools below and a step limit of six (QINB.42). Port only what no library knows: the
+  tool definitions (`ai/src/tools/definitions.ts`) as AI SDK `tool()`s with zod input schemas, the
+  situation and hints text (`engine/{situation,hints}.ts`) as prompt parts. Tools kept:
+  `handoff_to_human`, `end_conversation`, `mark_not_a_fit` (and the hook for TINB4's
   `update_lead_fields`); every other tool of the source is left out. Tools act only on the
-  conversation of the turn (its id comes from the job, never from the model). The source's
-  `engine.test.ts` and `definitions.test.ts` cases that concern kept tools pass.
+  conversation of the turn (its id comes from the job, never from the model) and read through the
+  record store. The source's `definitions.test.ts` cases that concern kept tools pass; engine-loop
+  tests are replaced by a test that the step limit and tool results flow through the SDK.
 - **QINB.45 Guard and hours.** Ported from `ai/src/guard/{guard,money,parse}.ts` and
   `ai/src/hours.ts`: a reply that fails the guard is not sent; the turn ends in a handoff with the
   guard's codes in `inbox_ai_turns.guard_codes`. The source's `guard.test.ts` and `hours.test.ts`
@@ -161,9 +169,8 @@ Every screen.
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TINB3S01 | Tables and settings | build | Tenant `3620`, `3621`; Drizzle; row factories; `inbox/ai/settings.ts` ported; field `ai_state` in `inbox_conversation.json`; feature key; catalog; `packages/server/test/inbox/ai/settings.test.ts`. Proven by `pnpm db:migrate`, the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | opus, high, independent (isolation; Fable owed) | QINB.40, QINB.41 |
-| TINB3S02 | Model seam | build | `inbox/ai/model.ts`; usage and daily limit; `packages/server/test/inbox/ai/{scripted.ts,model.test.ts}`. Proven by the test | opus, high | opus, medium | QINB.42 |
+| TINB3S02 | Model seam and tools on the AI SDK | build | `inbox/ai/model.ts` (thin wrapper over `generateText` with `stopWhen: stepCountIs(6)` via the model adapter); usage and daily limit; tool definitions as AI SDK `tool()`s; `packages/server/test/inbox/ai/{model,tools}.test.ts` with the SDK's mock model. Proven by the tests | opus, high | opus, high | QINB.42, QINB.44 |
 | TINB3S03 | Prompt | build | `inbox/ai/prompt/*` ported; tests ported. Proven by the tests | opus, medium | opus, medium | QINB.43 |
-| TINB3S04 | Engine and tools | build | `inbox/ai/{contract.ts,engine/*,tools/definitions.ts}` ported; tests ported. Proven by the tests | opus, high | opus, high | QINB.44 |
 | TINB3S05 | Guard and hours | build | `inbox/ai/guard/*`, `inbox/ai/hours.ts` ported; `guard.test.ts` (KINB8), `hours.test.ts`. Proven by the tests | opus, medium | opus, medium | QINB.45 |
 | TINB3S06 | Reply job | build | `inbox/ai/reply/{claim,generate,commit,job,presence}.ts` ported; job `inbox.reply` with `onEvent('inbox.message.stored')`; `packages/server/test/inbox/ai/reply.test.ts`, `kpi.test.ts` (KINB9); isolation-jobs entry. Proven by the tests, `pnpm kpi:k1 --gate` | opus, high | opus, high | QINB.46 |
 | TINB3S07 | Takeover, opt-out, handoff notice | build | `inbox/handoff/{locks,opt-out,facts,text}.ts` ported; kind `inbox.handoff`; `packages/server/test/inbox/ai/{takeover,opt-out}.test.ts` (KINB7). Proven by the tests | opus, high | opus, high, independent (permissions; Fable owed) | QINB.47, QINB.48 |
@@ -174,7 +181,12 @@ Every screen.
 | TINB3S12 | Documents | docs | Added lines: `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Switch on AI replies for a channel"), `docs/RUNBOOK.md` (the AI limit, stuck leases), `docs/BUILD_REPORT.md`, `autobuild/UI_DEFERRED.md` rows, `THIRD_PARTY.md` complete. Proven by `pnpm verify` | sonnet, medium | opus, medium | QINB.52 |
 
 Order: TINB3S01, TINB3S02; TINB3S03 and TINB3S05 after TINB3S01 (may run at the same time);
-TINB3S04 after TINB3S02 and TINB3S03; TINB3S06 after TINB3S04 and TINB3S05; TINB3S07 after
+TINB3S06 after TINB3S02, TINB3S03 and TINB3S05; TINB3S07 after
 TINB3S06; TINB3S08 after TINB3S07; TINB3S09 to TINB3S12 last, in that order. Independent reviews
 run on `opus` at `high` by an agent that did not see the work and add a line to
 `autobuild/FABLE_OWED.md`; no step runs on `fable`.
+
+
+## Change of 14 December 2026 (owner: no own AI harness)
+
+The custom engine loop is not ported; the AI SDK on main does the loop, tool calls, retries and structured output (QINB.42, QINB.44). Step TINB3S04 is merged into TINB3S02; step ids are kept (TINB3S04 is unused). Estimate 12 → 11 steps.

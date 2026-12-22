@@ -20,15 +20,23 @@ export async function readDeviceSetting(ctx: Pick<TenantContext, 'db'>): Promise
 }
 
 /**
+ * True when the request asks for a preview: the preview header with either of its values
+ * (`PREVIEW_VALUES`: `1`, read-only, and `live`, configuration.md §8.3), whether the request path
+ * honoured it or not, also when it names roles to preview as. A preview's configuration may be the
+ * draft's, so what keeps data on a device or sets the tenant's offline use refuses it.
+ */
+export function previewAsked(headers: Pick<Headers, 'get'>): boolean {
+  return PREVIEW_ASKED.has(headers.get(PREVIEW_HEADER) ?? '');
+}
+
+/**
  * `memory` for a support session, for any request with the preview header (honoured or not) and
- * for a tenant whose setting is `memory`; otherwise `device`. The preview header is a preview
- * with either of its values (`PREVIEW_VALUES`: `1`, read-only, and `live`, configuration.md §8.3),
- * also when it names roles to preview as.
+ * for a tenant whose setting is `memory`; otherwise `device` (`previewAsked` says what a preview is).
  */
 export async function deviceMode(
   ctx: Pick<TenantContext, 'db' | 'session' | 'headers'>,
 ): Promise<DeviceMode> {
   if (ctx.session.supportStaffId) return 'memory';
-  if (PREVIEW_ASKED.has(ctx.headers.get(PREVIEW_HEADER) ?? '')) return 'memory';
+  if (previewAsked(ctx.headers)) return 'memory';
   return readDeviceSetting(ctx);
 }

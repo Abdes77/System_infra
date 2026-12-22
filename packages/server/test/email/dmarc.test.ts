@@ -1,7 +1,7 @@
 // The DMARC verdict of a sending domain (T09CS07, design part 9, 2.27): each verdict through an
 // injected resolver, a lookup that does not answer in time, DNS errors, and the fake resolver
 // chosen whenever the fake email provider is active (no RESEND_API_KEY), so no test queries DNS.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkDmarc,
   DMARC_TIMEOUT_MS,
@@ -11,6 +11,13 @@ import {
   fakeTxtResolver,
   type TxtResolver,
 } from '../../src/email/dmarc.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 /** A resolver answering `records` for `_dmarc.example.test` and recording the names asked. */
 function resolverOf(records: string[][]): TxtResolver & { asked: string[] } {
@@ -32,8 +39,7 @@ const dnsError =
 const savedKey = process.env.RESEND_API_KEY;
 afterEach(() => {
   vi.useRealTimers();
-  if (savedKey === undefined) delete process.env.RESEND_API_KEY;
-  else process.env.RESEND_API_KEY = savedKey;
+  vi.stubEnv('RESEND_API_KEY', savedKey);
 });
 
 describe('each verdict through an injected resolver', () => {
@@ -105,7 +111,7 @@ describe('the timeout', () => {
 
 describe('the default resolver', () => {
   it('is the fake, which finds no record, while RESEND_API_KEY is unset', async () => {
-    delete process.env.RESEND_API_KEY;
+    vi.stubEnv('RESEND_API_KEY', undefined);
     expect(defaultTxtResolver()).toBe(fakeTxtResolver);
     expect(await fakeTxtResolver('_dmarc.example.com')).toEqual([]);
     // Without an injected resolver the check never reaches DNS: `missing`.
@@ -113,7 +119,7 @@ describe('the default resolver', () => {
   });
 
   it('is the real lookup when RESEND_API_KEY is set', () => {
-    process.env.RESEND_API_KEY = 're_test_not_a_key';
+    vi.stubEnv('RESEND_API_KEY', 're_test_not_a_key');
     const resolver = defaultTxtResolver();
     expect(resolver).not.toBe(fakeTxtResolver);
     expect(typeof dnsTxtResolver()).toBe('function');

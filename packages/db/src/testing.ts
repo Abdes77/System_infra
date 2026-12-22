@@ -1,7 +1,9 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
 // §9). Nothing outside tests imports this file.
-import { randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getConstructionPlans } from 'pg-boss';
 import postgres from 'postgres';
 import type {
@@ -17,9 +19,13 @@ import { currentDbRole } from './db-role.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
+import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
 import { tenantPool } from './tenant-db.ts';
+
+/** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
+export { setTenantWorkWaitMs } from './tenant-work.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
 function urlOf(role: DbRole, target: DbTarget): string {
@@ -75,6 +81,28 @@ export async function withConn<T>(
   }
 }
 
+/**
+ * Switches `feature` on for one tenant by `platform.tenant_overrides.features`, as the migrator
+ * (the key is inserted into `platform.features` first when no migration filled it). A key that is
+ * already `true` is left as it is, so a repeated call writes nothing. For helpers of other
+ * packages' tests (`seedPortalUser` of `@erp/server/testing`): no source of `packages/server/src`
+ * writes the overrides (TSET attack 3).
+ */
+export async function grantTenantFeature(tenantId: string, feature: string): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+      feature,
+    ]);
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || $2::jsonb
+         where (platform.tenant_overrides.features ->> $3) is distinct from 'true'`,
+      [tenantId, JSON.stringify({ [feature]: true }), feature],
+    );
+  });
+}
+
 /** The tenant databases of this run: `main` alone, or `main` and `b` under `pnpm test:split`. */
 export function tenantDatabases(): TenantDatabase[] {
   const { tenantUrls } = loadDbEnv('migrator', commandEnv(undefined));
@@ -94,6 +122,58 @@ export async function purgeTenant(tenantId: string): Promise<void> {
   }
 }
 
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Resolves once the horizon of the change feed in one tenant database (the lowest transaction
+ * still running there) is above `txid`, so a poll returns what that transaction wrote. The
+ * horizon is shared by the whole database: another test file's open transaction holds it back,
+ * so a test waits here instead of asserting its first poll. Polls every 50 ms on one connection
+ * of the migrator, outside any transaction; rejects after `timeoutMs`.
+ */
+export async function waitForHorizonPast(
+  databaseId: string,
+  txid: bigint | string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const wanted = BigInt(txid);
+  const db = tenantDatabases().find((d) => d.id === databaseId.toLowerCase());
+  if (!db) throw new Error(`no tenant database "${databaseId}" is configured`);
+  const deadline = Date.now() + timeoutMs;
+  await withConn('migrator', db.target, async (conn) => {
+    for (;;) {
+      const [row] = await conn.query<{ horizon: string }>(
+        'select pg_snapshot_xmin(pg_current_snapshot())::text as horizon',
+      );
+      const horizon = BigInt(String(row?.horizon));
+      if (horizon > wanted) return;
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `waitForHorizonPast: the horizon of "${databaseId}" stayed at ${horizon}, not above ${wanted}, for ${timeoutMs} ms`,
+        );
+      }
+      await pause(50);
+    }
+  });
+}
+
+/**
+ * Calls `fn` every 50 ms until it answers a value other than `undefined`, `null` or `false`, and
+ * resolves to that value; rejects after `timeoutMs`, or at once when `fn` throws.
+ */
+export async function pollUntil<T>(
+  fn: () => Promise<T | undefined | null | false> | T | undefined | null | false,
+  timeoutMs = 10_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await fn();
+    if (value !== undefined && value !== null && value !== false) return value as T;
+    if (Date.now() >= deadline) throw new Error(`pollUntil: nothing within ${timeoutMs} ms`);
+    await pause(50);
+  }
+}
+
 /** The plan `createTestTenant` uses when the test names none; created when missing. */
 const TEST_PLAN = 'testing';
 
@@ -104,6 +184,25 @@ const TEST_PLAN = 'testing';
 export function testRecordLayout(): 'legacy' | 'split' {
   return process.env.RECORDS_TEST_LAYOUT === 'legacy' ? 'legacy' : 'split';
 }
+
+/**
+ * The flag `logs` of the test databases in this run: `v2` when `LOGS_TEST_FLAG=v2` (`pnpm
+ * test:logs-v2`), else `legacy`. The global setup gives the test databases the same flag.
+ */
+export function testLogFlag(): LogFlag {
+  return process.env.LOGS_TEST_FLAG === 'v2' ? 'v2' : 'legacy';
+}
+
+/**
+ * The per-process seam of the log tables (T11AS03): every `logTables` of this process answers
+ * `flag` until `null` is given, without reading or changing any database's flag. A test file
+ * that uses it gives `null` again in an `afterEach` or `afterAll` (files share their worker).
+ */
+export function useTestLogFlag(flag: LogFlag | null): void {
+  forceLogFlag(flag);
+}
+
+export { setLogFlagClock };
 
 /**
  * Writes the tenant's records state row (`testRecordLayout()`) as the migrator, by one statement
@@ -202,6 +301,78 @@ export async function poolProbe<R extends Row = Row>(
 }
 
 export { LOCAL_SUPERUSER };
+
+// ---------- the scratch template ----------
+
+/** What the name of every scratch template starts with: `erp_tpl_<16 hex>`. */
+export const SCRATCH_TEMPLATE_PREFIX = 'erp_tpl_';
+
+const dbPackage = join(dirname(fileURLToPath(import.meta.url)), '..');
+let templateName: string | undefined;
+
+/**
+ * The name of the scratch template of this checkout: `erp_tpl_` and 16 hex of a SHA-256 over the
+ * files of `packages/db/migrations` (path and content, in path order) and the migration runner,
+ * so a changed migration names a new template, and the run's log flag (`testLogFlag()`, T11AS03),
+ * which the template's `lifecycle.settings` holds. The global setup builds it (fully migrated, one
+ * database for the platform and the tenant schemas, as `pnpm db:migrate` does when every URL
+ * names one database).
+ */
+export function scratchTemplateName(): string {
+  if (templateName) return templateName;
+  const hash = createHash('sha256');
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile()) files.push(full);
+    }
+  };
+  walk(join(dbPackage, 'migrations'));
+  files.push(join(dbPackage, 'src', 'migrate.ts'));
+  for (const file of files.sort()) {
+    hash.update(`${relative(dbPackage, file).split('\\').join('/')}\0`);
+    hash.update(readFileSync(file));
+    hash.update('\0');
+  }
+  // A copy writes its log rows as the shared test databases do: the flag is part of the name.
+  hash.update(`logs=${testLogFlag()}\0`);
+  templateName = `${SCRATCH_TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
+  return templateName;
+}
+
+const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+const quoteLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;
+
+/**
+ * Creates the database `name` (owner erp_migrator) as a copy of the scratch template, with the
+ * template's database privileges (a copy does not take them over by itself): the same as creating
+ * it and running every migration, in a fraction of the time. `superuserSql` runs one SQL string
+ * as the local superuser in the database `postgres` and answers its unaligned output (the test
+ * helpers' own psql; this package starts no process). Answers false, and creates nothing, when
+ * the template (default: this checkout's) does not exist (a run without the global setup, or one
+ * whose migrations changed since); the caller then migrates.
+ */
+export function createFromScratchTemplate(
+  name: string,
+  superuserSql: (sql: string) => string,
+  template = scratchTemplateName(),
+): boolean {
+  const exists = superuserSql(
+    `select count(*) from pg_database where datname = ${quoteLiteral(template)}`,
+  ).trim();
+  if (exists !== '1') return false;
+  superuserSql(
+    `create database ${quoteIdent(name)} template ${quoteIdent(template)} owner erp_migrator`,
+  );
+  superuserSql(
+    `update pg_database set datacl =
+       (select datacl from pg_database where datname = ${quoteLiteral(template)})
+      where datname = ${quoteLiteral(name)}`,
+  );
+  return true;
+}
 
 /**
  * Environment that makes an API entry connect as the local superuser or as the table owner

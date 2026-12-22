@@ -31,7 +31,16 @@ const PUT = `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3::text, $4
 const CLEAR = 'select tenant_fn.restore_stage_clear($1::uuid, $2::uuid) as n';
 const SWAP = RESTORE_SWAP_SQL;
 /** The tables no function may touch (design 2.5). */
-const NEVER = ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'restore_stage'];
+// T11AS01 adds the dated twins of the audit log and the outbox (`audit_*`, `outbox_*`, §2.5).
+const NEVER = [
+  'audit_log',
+  'outbox',
+  'audit_log_v2',
+  'outbox_v2',
+  'jobs_done',
+  'staff_access',
+  'restore_stage',
+];
 /** Names that are no table of schema tenant as the catalog spells it, or one never rewound. */
 const BAD_TABLES = [
   '"records"',
@@ -125,7 +134,10 @@ async function fingerprint(target: DbTarget, tenant: string): Promise<Record<str
 }
 
 /** Drops the `xmin` of a fingerprint: what a row holds, not which version of it. */
-const contentOf = (rows: string[]): string[] => rows.map((r) => r.replace(/\|[^|]*\|/, '|')).sort();
+// The xmin is the second-to-last part: a key may hold `|` itself (a scope of
+// `tenant.record_counter_scopes`, `2026|`), the md5 never does.
+const contentOf = (rows: string[]): string[] =>
+  rows.map((r) => r.replace(/\|[^|]*(\|[^|]*)$/, '$1')).sort();
 
 /** Seeds one row of every factory of tenant-rows.ts for the tenant, committed. */
 async function seed(target: DbTarget, tenant: string): Promise<void> {

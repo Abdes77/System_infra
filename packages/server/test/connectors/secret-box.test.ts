@@ -1,13 +1,19 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   openSecrets,
   type SecretBox,
   SecretsUnavailableError,
   sealSecrets,
 } from '../../src/connectors/secret-box.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const original = process.env.TENANT_SECRETS_KEYS;
 const keyA = randomBytes(32).toString('base64');
@@ -79,11 +85,10 @@ function openByHand(box: SecretBox, key: Buffer, aad: string): string {
 }
 
 beforeEach(() => {
-  process.env.TENANT_SECRETS_KEYS = `a1:${keyA}`;
+  vi.stubEnv('TENANT_SECRETS_KEYS', `a1:${keyA}`);
 });
 afterEach(() => {
-  if (original === undefined) delete process.env.TENANT_SECRETS_KEYS;
-  else process.env.TENANT_SECRETS_KEYS = original;
+  vi.stubEnv('TENANT_SECRETS_KEYS', original);
 });
 
 describe('secret box', () => {
@@ -106,7 +111,7 @@ describe('secret box', () => {
   });
 
   it('opens with the key of .env.test', () => {
-    process.env.TENANT_SECRETS_KEYS = original;
+    vi.stubEnv('TENANT_SECRETS_KEYS', original);
     const box = sealSecrets(tenant, owner, values);
     expect(box.kid).toBe('t1');
     expect(openSecrets(tenant, owner, box)).toEqual(values);
@@ -146,10 +151,10 @@ describe('secret box', () => {
 
   it('does not open a box of an unknown kid', () => {
     const box = sealSecrets(tenant, owner, values);
-    process.env.TENANT_SECRETS_KEYS = `b1:${keyB}`;
+    vi.stubEnv('TENANT_SECRETS_KEYS', `b1:${keyB}`);
     expectUnavailable(() => openSecrets(tenant, owner, box));
     // The same key under another name is still an unknown kid.
-    process.env.TENANT_SECRETS_KEYS = `zz:${keyA}`;
+    vi.stubEnv('TENANT_SECRETS_KEYS', `zz:${keyA}`);
     expectUnavailable(() => openSecrets(tenant, owner, box));
   });
 
@@ -174,10 +179,10 @@ describe('secret box', () => {
   });
 
   it('seals with the first key and opens with any (rotation)', () => {
-    process.env.TENANT_SECRETS_KEYS = `a1:${keyA},b1:${keyB}`;
+    vi.stubEnv('TENANT_SECRETS_KEYS', `a1:${keyA},b1:${keyB}`);
     const old = sealSecrets(tenant, owner, values);
     expect(old.kid).toBe('a1');
-    process.env.TENANT_SECRETS_KEYS = `b1:${keyB}, a1:${keyA}`;
+    vi.stubEnv('TENANT_SECRETS_KEYS', `b1:${keyB}, a1:${keyA}`);
     const fresh = sealSecrets(tenant, owner, { token: 'next' });
     expect(fresh.kid).toBe('b1');
     expect(openSecrets(tenant, owner, old)).toEqual(values);
@@ -187,8 +192,7 @@ describe('secret box', () => {
   it('refuses to seal or open when the variable is missing or empty', () => {
     const box = sealSecrets(tenant, owner, values);
     for (const value of [undefined, '', '  ']) {
-      if (value === undefined) delete process.env.TENANT_SECRETS_KEYS;
-      else process.env.TENANT_SECRETS_KEYS = value;
+      vi.stubEnv('TENANT_SECRETS_KEYS', value);
       expectUnavailable(() => sealSecrets(tenant, owner, values));
       expectUnavailable(() => openSecrets(tenant, owner, box));
     }
@@ -208,7 +212,7 @@ describe('secret box', () => {
       [`a1:${keyA},a1:${keyB}`, /entry 2 repeats a kid/],
     ];
     for (const [value, message] of cases) {
-      process.env.TENANT_SECRETS_KEYS = value;
+      vi.stubEnv('TENANT_SECRETS_KEYS', value);
       expect(expectUnavailable(() => sealSecrets(tenant, owner, values)).message).toMatch(message);
       expectUnavailable(() =>
         openSecrets(tenant, owner, { v: 1, kid: 'a1', iv: '', tag: '', data: '' }),
@@ -233,7 +237,7 @@ describe('secret box', () => {
   it('opens a box stored by an earlier build (the stored format is pinned)', () => {
     // Made once with Node's crypto alone from the key of .env.test. If this stops opening, every
     // box in a database stops opening too: change the format only with a new `v`.
-    process.env.TENANT_SECRETS_KEYS = 't1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
+    vi.stubEnv('TENANT_SECRETS_KEYS', 't1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=');
     const stored: SecretBox = {
       v: 1,
       kid: 't1',
@@ -262,7 +266,7 @@ describe('secret box', () => {
       }
     }
     // The missing key still comes first: nothing about the call matters without it.
-    delete process.env.TENANT_SECRETS_KEYS;
+    vi.stubEnv('TENANT_SECRETS_KEYS', undefined);
     expectUnavailable(() => sealSecrets('', '', values));
   });
 
@@ -322,7 +326,7 @@ describe('secret box', () => {
     caught(() => openSecrets(tenant, newId(), box));
     caught(() => openSecrets(tenant, owner, { ...box, data: flip(box.data) }));
     for (const value of [keyA, `a1:${keyA}x`, `a1:${keyA},${keyB}`, `${values.token}:${keyA}`]) {
-      process.env.TENANT_SECRETS_KEYS = value;
+      vi.stubEnv('TENANT_SECRETS_KEYS', value);
       caught(() => sealSecrets(tenant, owner, values));
       caught(() => openSecrets(tenant, owner, box));
     }
@@ -339,7 +343,7 @@ describe('pnpm secrets:key', () => {
     const out = execFileSync('node', ['tools/secrets/key.mjs'], { encoding: 'utf8' });
     expect(out).toMatch(/^k1:[A-Za-z0-9+/]{43}=\n$/);
     const line = out.trim();
-    process.env.TENANT_SECRETS_KEYS = line;
+    vi.stubEnv('TENANT_SECRETS_KEYS', line);
     const box = sealSecrets(tenant, owner, values);
     expect(box.kid).toBe('k1');
     expect(openSecrets(tenant, owner, box)).toEqual(values);

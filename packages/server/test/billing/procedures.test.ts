@@ -63,6 +63,8 @@ describe('billing.status', () => {
       stage: 'ok',
       readOnlyAt: null,
       shutAt: null,
+      state: 'active',
+      trialEndsAt: null,
       billingUser: true,
     });
   });

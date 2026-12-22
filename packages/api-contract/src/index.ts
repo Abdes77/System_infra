@@ -10,6 +10,13 @@ export {
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
 export {
+  AI_BUILDER_DESCRIPTION_MAX,
+  AI_BUILDER_OPS_MAX,
+  type AiBuilderProposal,
+  aiBuilderProposalSchema,
+} from './contract/ai-builder.ts';
+export { FEED_CURSOR_MAX } from './contract/changes.ts';
+export {
   COMMENT_BODY_MAX,
   COMMENTS_CURSOR_MAX,
   TIMELINE_LIMIT_DEFAULT,
@@ -18,6 +25,13 @@ export {
   timelineEntrySchema,
 } from './contract/comments.ts';
 export { contract, type TenantContract } from './contract/index.ts';
+export {
+  PORTAL_USER_NAME_MAX,
+  PORTAL_USER_STATUSES,
+  PORTAL_USERS_LIMIT_MAX,
+  type PortalUserRow,
+  portalUserRowSchema,
+} from './contract/portal-users.ts';
 export * from './errors.ts';
 export {
   type ContractJson,
@@ -35,4 +49,31 @@ export {
   procedure,
   SCOPES,
 } from './meta.ts';
+export {
+  PORTAL_NAME_MAX,
+  type PortalContract,
+  portalContract,
+  portalMeSchema,
+  portalProfileSetInputSchema,
+} from './portal/contract.ts';
+export {
+  PORTAL_ACCESS,
+  PORTAL_EFFECTS,
+  type PortalAccess,
+  type PortalEffect,
+  type PortalProcedureMeta,
+  portalProcedure,
+} from './portal/meta.ts';
+export {
+  PUBLIC_API_VERSION,
+  publicContract,
+  publicPaths,
+} from './public.ts';
+export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
 export * as schemas from './schemas/index.ts';
+export {
+  SIGNIN_FIRST_FACTORS,
+  SIGNIN_SECOND_FACTORS,
+  type SigninFirstFactor,
+  type SigninSecondFactor,
+} from './signin-methods.ts';

@@ -181,11 +181,11 @@ const ENV = [
 /** A fresh fake inbox, EMAIL_FROM set, no fallback domain or platform name. */
 export async function freshEnv(): Promise<void> {
   for (const name of ENV) savedEnv[name] = process.env[name];
-  delete process.env.RESEND_API_KEY;
-  delete process.env.FALLBACK_EMAIL_DOMAIN;
-  delete process.env.PLATFORM_NAME;
-  process.env.EMAIL_FROM = 'Platform <platform@example.test>';
-  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-tenant-'));
+  vi.stubEnv('RESEND_API_KEY', undefined);
+  vi.stubEnv('FALLBACK_EMAIL_DOMAIN', undefined);
+  vi.stubEnv('PLATFORM_NAME', undefined);
+  vi.stubEnv('EMAIL_FROM', 'Platform <platform@example.test>');
+  vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-tenant-')));
 }
 
 export function restoreEnv(): void {
@@ -193,7 +193,6 @@ export function restoreEnv(): void {
   vi.restoreAllMocks();
   for (const name of ENV) {
     const value = savedEnv[name];
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    vi.stubEnv(name, value);
   }
 }

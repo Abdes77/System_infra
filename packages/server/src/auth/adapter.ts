@@ -41,14 +41,33 @@ export const snakeCase = (name: string): string =>
   name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const camelCase = (name: string): string => name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
 
+/**
+ * Library fields whose column is not their snake case: the passkey plugin's `credentialID` would
+ * be `credential_i_d` (docs/research/sign-in-methods.md, "Fields"); its column is `credential_id`.
+ * Both directions are mapped here, because the library's output transform reads each field under
+ * its own name (the plugin's `schema` option alone is not enough).
+ */
+export const FIELD_COLUMNS: Readonly<Record<string, string>> = { credentialID: 'credential_id' };
+const COLUMN_FIELDS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(FIELD_COLUMNS).map(([field, column]) => [column, field]),
+);
+
+/** The column of a library field (or model): its snake case, or the mapping above. */
+const columnName = (name: string): string =>
+  Object.hasOwn(FIELD_COLUMNS, name) ? (FIELD_COLUMNS[name] as string) : snakeCase(name);
+
+/** The library field of a column: its camel case, or the mapping above. */
+const fieldName = (column: string): string =>
+  Object.hasOwn(COLUMN_FIELDS, column) ? (COLUMN_FIELDS[column] as string) : camelCase(column);
+
 function ident(name: string): string {
-  const snake = snakeCase(name);
+  const snake = columnName(name);
   if (!IDENT.test(snake)) throw new Error(`auth adapter: invalid name "${name}"`);
   return `"${snake}"`;
 }
 
 const likeEscape = (s: string): string => s.replace(/[\\%_]/g, (c) => `\\${c}`);
-const isUuidColumn = (field: string): boolean => UUID_COLUMNS.has(snakeCase(field));
+const isUuidColumn = (field: string): boolean => UUID_COLUMNS.has(columnName(field));
 const validFor = (field: string, value: unknown): boolean =>
   !isUuidColumn(field) || value === null || (typeof value === 'string' && UUID.test(value));
 
@@ -155,7 +174,7 @@ const columnsOf = (select: string[] | undefined): string =>
 
 function rowOut(row: Data): Data {
   const out: Data = {};
-  for (const [k, v] of Object.entries(row)) out[camelCase(k)] = v;
+  for (const [k, v] of Object.entries(row)) out[fieldName(k)] = v;
   return out;
 }
 

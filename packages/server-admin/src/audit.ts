@@ -16,6 +16,7 @@ import { newId } from '@erp/db/id';
  */
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
+  'staff.settingPresets.list',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -32,6 +33,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'overrides.get',
   'audit.list',
   'usage.daily',
+  'limits.report',
   'recordStorage.tenant',
   'emailOps.domains',
   'emailOps.paused',
@@ -43,6 +45,21 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'jobs.failures',
   'tenantRestore.get',
   'tenantRestore.list',
+  'plans.list',
+  'plans.get',
+  'billingPolicies.list',
+  'trials.offers.list',
+  'fleet.overview',
+  'fleet.health',
+  'alerts.list',
+  'isolation.checks',
+  'design.platformGet',
+  'rollouts.list',
+  'rollouts.get',
+  'rollouts.targets',
+  'changeSets.list',
+  'changeSets.get',
+  'changeSets.preview',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -136,26 +153,49 @@ function summarizeValue(value: unknown): unknown {
   return null;
 }
 
+/** What stands in an audit row for an input field of `REDACTED_INPUT`. */
+export const REDACTED = '[redacted]';
+
+/**
+ * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
+ * per procedure: a preset value of module settings may hold anything a setting declares, a request
+ * to the builder help anything a person writes.
+ */
+export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
+  'staff.settingPresets.set': ['value'],
+  // What a person asks the model is never kept (design part 13, T13E).
+  'templates.aiPropose': ['description'],
+};
+
 /**
  * The input as the audit row keeps it: top-level fields, long texts cut, long or nested lists and
- * objects replaced by their size. Record data never travels in a staff procedure's input.
+ * objects replaced by their size, and the fields `REDACTED_INPUT` names for `procedure` replaced
+ * by `"[redacted]"`. Record data never travels in a staff procedure's input.
  */
-export function summarizeInput(input: unknown): Record<string, unknown> | null {
+export function summarizeInput(input: unknown, procedure?: string): Record<string, unknown> | null {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
+  const redacted =
+    procedure !== undefined && Object.hasOwn(REDACTED_INPUT, procedure)
+      ? (REDACTED_INPUT[procedure] ?? [])
+      : [];
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    if (value !== undefined) out[key] = summarizeValue(value);
+    if (redacted.includes(key)) out[key] = REDACTED;
+    else if (value !== undefined) out[key] = summarizeValue(value);
   }
   return out;
 }
 
 /**
- * What a procedure acts on, from its input: `tenant:<id>`, `template:<id>`, `tenants:<a,b>`,
- * `staff:<id>`.
+ * What a procedure acts on, from its input: `rollout:<id>`, `changeSet:<id>` (checked first, so a
+ * rollback naming `tenantIds` is still `rollout:<id>`), `tenant:<id>`, `template:<id>`,
+ * `tenants:<a,b>`, `staff:<id>`.
  */
 export function targetOf(input: unknown): string | null {
   if (input === null || typeof input !== 'object') return null;
   const i = input as Record<string, unknown>;
+  if (typeof i.rolloutId === 'string') return `rollout:${i.rolloutId}`;
+  if (typeof i.changeSetId === 'string') return `changeSet:${i.changeSetId}`;
   if (typeof i.tenantId === 'string') return `tenant:${i.tenantId}`;
   if (typeof i.templateId === 'string') return `template:${i.templateId}`;
   if (Array.isArray(i.tenantIds)) return `tenants:${i.tenantIds.map(String).join(',')}`;
@@ -206,7 +246,7 @@ export function staffAuditScope(
           staffId: base.staffId,
           procedure: base.procedure,
           target,
-          input: summarizeInput(base.input),
+          input: summarizeInput(base.input, base.procedure),
           requestId: base.requestId,
           ...(detail ? { detail } : {}),
         },

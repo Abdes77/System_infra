@@ -3,7 +3,8 @@
 // `tenant_runtime` and is cached for a short time. A transaction of an app role has a deadline
 // (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator. Every
 // transaction reads the tenant's storage state in its prologue; a write of an app role first
-// takes the tenant's shared records lock (design part-02 2.15).
+// takes the tenant's shared records lock (design part-02 2.15). A transaction of the role `client`
+// first takes a place of its tenant's cap on database work (tenant-work.ts, design part-06 2.9).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import type {
@@ -17,8 +18,9 @@ import type {
 } from './contract.ts';
 import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
-import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, platformUrlOf, tenantUrlOf } from './env.ts';
 import { platformApi } from './platform-api.ts';
+import { takeTenantWorkPlace } from './tenant-work.ts';
 
 export type Sql = ReturnType<typeof postgres>;
 
@@ -102,12 +104,40 @@ function poolOfUrl(url: string): Sql {
   return sql;
 }
 
+/** The connection URL of one tenant database id and role. */
+function tenantUrl(databaseId: string, role: DbRole, env?: Env): string {
+  const url = tenantUrlOf(role, databaseId, commandEnv(undefined, env));
+  if (!url) throw new Error(`no tenant database "${databaseId}" is configured`);
+  return url;
+}
+
 /** The pool for one tenant database id and role; internal (also used by the test seam). */
 export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
-  const { tenantUrls } = loadDbEnv(role, commandEnv(undefined, env));
-  const url = tenantUrls[databaseId.toLowerCase()];
-  if (!url) throw new Error(`no tenant database "${databaseId}" is configured`);
-  return poolOfUrl(url);
+  return poolOfUrl(tenantUrl(databaseId, role, env));
+}
+
+const databaseKeys = new Map<string, string>();
+
+/**
+ * The name of the database a URL reaches, the same for every role: host, port and database name,
+ * never the user or the password. Keys what is kept per database (the flag of logs.ts).
+ */
+function databaseKeyOf(url: string): string {
+  let key = databaseKeys.get(url);
+  if (key === undefined) {
+    let parsed: URL | undefined;
+    try {
+      parsed = new URL(url);
+    } catch {
+      // A URL the WHATWG parser refuses (`postgres://user@/db?host=/socket`): the URL without
+      // its user and password.
+    }
+    key = parsed
+      ? `${parsed.host}${parsed.pathname}`
+      : url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
+    databaseKeys.set(url, key);
+  }
+  return key;
 }
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
@@ -117,7 +147,7 @@ const databaseIds = new Map<string, { databaseId: string; at: number }>();
  * time. Internal to this package (also used by snapshot.ts).
  */
 export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
-  const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
+  const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
   const key = `${platformUrl}|${tenantId}`;
   const cached = databaseIds.get(key);
   if (cached && Date.now() - cached.at < DATABASE_CACHE_MS) return cached.databaseId;
@@ -165,10 +195,19 @@ function storageOf(row: Row | undefined): TenantStorage {
   return Object.freeze({ records: value as RecordStorage });
 }
 
-/** What `currentTenantStorage` finds: the state of one transaction, until it has ended. */
+/**
+ * What `currentTenantStorage` finds: the state of one transaction, until it has ended. `tenantId`
+ * is the transaction's tenant; `placeHolder` is the scope whose transaction holds the place of the
+ * tenant's cap this one runs under (itself, the running transaction it was opened in, or `null`
+ * when none: a role that is not counted).
+ */
 interface StorageScope {
   storage: TenantStorage | null;
   ended: boolean;
+  /** The transaction's tenant and the key of its database (`transactionDatabaseKey`). */
+  tenantId: string;
+  databaseKey: string;
+  placeHolder: StorageScope | null;
 }
 const SCOPES_KEY = Symbol.for('erp.db.tenantStorage');
 /**
@@ -179,6 +218,23 @@ function storageScopes(): AsyncLocalStorage<StorageScope> {
   const holder = globalThis as { [SCOPES_KEY]?: AsyncLocalStorage<StorageScope> };
   holder[SCOPES_KEY] ??= new AsyncLocalStorage<StorageScope>();
   return holder[SCOPES_KEY];
+}
+
+/** The database key of each transaction handle this file made, while it may be used. */
+const transactionKeys = new WeakMap<object, string>();
+
+/**
+ * The key of the database a tenant transaction runs on (host, port and database name; the same
+ * for every tenant of that database), or undefined for a handle that is not a running tenant
+ * transaction. A handle this file made is known by itself; a wrapper of it (`{ ...tx }`) by the
+ * running transaction of the same tenant. Internal to this package (logs.ts).
+ */
+export function transactionDatabaseKey(tx: { readonly tenantId: string }): string | undefined {
+  const own = transactionKeys.get(tx);
+  if (own !== undefined) return own;
+  const scope = storageScopes().getStore();
+  if (!scope || scope.ended || scope.tenantId !== tx.tenantId) return undefined;
+  return scope.databaseKey;
 }
 
 /**
@@ -210,12 +266,49 @@ const contexts = new WeakMap<TenantDb, TenantContext>();
  */
 async function inTenantTransaction<T>(
   tenantId: string,
-  { role, env }: TenantContext,
+  context: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
 ): Promise<T> {
+  // A transaction opened inside a running one of the same tenant that has not ended runs under
+  // the place that one holds (so nesting cannot block itself); any other transaction of the role
+  // `client` takes its own place of its own tenant, and gives it back exactly once when it ends.
+  // The migrator and the admin role are never counted.
+  const outer = storageScopes().getStore();
+  const holder = outer?.placeHolder;
+  const inherited =
+    outer?.tenantId === tenantId && !outer.ended && holder && !holder.ended ? holder : null;
+  const place =
+    inherited === null && context.role === 'client' ? await takeTenantWorkPlace(tenantId) : null;
+  // The scope `fn` and what it starts see; ended with the transaction.
+  const scope: StorageScope = {
+    storage: null,
+    ended: false,
+    tenantId,
+    databaseKey: '',
+    placeHolder: inherited,
+  };
+  if (place) scope.placeHolder = scope;
+  try {
+    return await runTenantTransaction(tenantId, context, mode, fn, scope);
+  } finally {
+    scope.ended = true;
+    place?.release();
+  }
+}
+
+/** The transaction of `inTenantTransaction`, run in `scope` once its place is settled. */
+async function runTenantTransaction<T>(
+  tenantId: string,
+  { role, env }: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+  scope: StorageScope,
+): Promise<T> {
   const databaseId = await databaseIdOf(tenantId, role, env);
-  const sql = tenantPool(databaseId, role, env);
+  const url = tenantUrl(databaseId, role, env);
+  const sql = poolOfUrl(url);
+  const databaseKey = databaseKeyOf(url);
   const limitMs = transactionLimitMs(role);
   // Set once the transaction holds its connection; `timedOut` once its deadline has passed.
   const ended: { startedAt: number | null; timedOut: TransactionTimeoutError | null } = {
@@ -231,8 +324,8 @@ async function inTenantTransaction<T>(
   };
   // Set by the transaction's callback: stops its deadline once `sql.begin` has settled.
   let disarm = (): void => {};
-  // The state `fn` and what it starts see; ended with the transaction.
-  const scope: StorageScope = { storage: null, ended: false };
+  // Known once the tenant's database is: set before `fn` and what it starts can see the scope.
+  scope.databaseKey = databaseKey;
   let result: T;
   try {
     result = (await sql.begin(mode, (tx) => {
@@ -342,7 +435,9 @@ async function inTenantTransaction<T>(
           }
           const storage = storageOf(stateRow);
           scope.storage = storage;
-          return storageScopes().run(scope, () => fn({ tenantId, storage, query }));
+          const handle = { tenantId, storage, query };
+          transactionKeys.set(handle, databaseKey);
+          return storageScopes().run(scope, () => fn(handle));
         };
         if (limitMs > 0) timer = setTimeout(expire, limitMs);
         run().then(

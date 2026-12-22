@@ -54,12 +54,19 @@ describe('the database role erp_admin in a tenant database', () => {
 
   // The tables of the record index are derived: staff may read them, never write them
   // (docs/design/part-01.md §3.2, migration 0111). The tenant's device setting is the tenant's
-  // own choice: staff only read it (docs/design/part-13.md §3, migration 1300).
+  // own choice: staff only read it (docs/design/part-13.md §3, migration 1300); so are the three
+  // tables of offline use (docs/design/part-21.md §3.1, migration 2100), its design pack (QDSN.3,
+  // migration 0060) and its sign-in policy (docs/design/part-05.md §3.4, tenant migration 0500).
   const ADMIN_READ_ONLY = [
     'record_index',
     'record_index_v2',
     'record_index_fields',
     'device_settings',
+    'signin_policy',
+    'design_settings',
+    'offline_settings',
+    'offline_working_sets',
+    'offline_devices',
   ];
   const readOnlyForAdmin = (privilege: string) =>
     ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
@@ -74,7 +81,11 @@ describe('the database role erp_admin in a tenant database', () => {
       expect(client, db.id).toContain('INSERT on tenant.audit_log');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
       expect(of('erp_admin').sort(), db.id).toEqual(
-        [...client.filter((p) => !readOnlyForAdmin(p)), 'SELECT on tenant.audit_log'].sort(),
+        [
+          ...client.filter((p) => !readOnlyForAdmin(p)),
+          'SELECT on tenant.audit_log',
+          'SELECT on tenant.audit_log_v2',
+        ].sort(),
       );
       expect(
         of('erp_admin')
@@ -82,10 +93,15 @@ describe('the database role erp_admin in a tenant database', () => {
           .sort(),
         db.id,
       ).toEqual([
+        'SELECT on tenant.design_settings',
         'SELECT on tenant.device_settings',
+        'SELECT on tenant.offline_devices',
+        'SELECT on tenant.offline_settings',
+        'SELECT on tenant.offline_working_sets',
         'SELECT on tenant.record_index',
         'SELECT on tenant.record_index_fields',
         'SELECT on tenant.record_index_v2',
+        'SELECT on tenant.signin_policy',
       ]);
       expect(
         of('erp_admin')
@@ -93,6 +109,17 @@ describe('the database role erp_admin in a tenant database', () => {
           .sort(),
         db.id,
       ).toEqual(['INSERT on tenant.audit_log', 'SELECT on tenant.audit_log']);
+      // T11A: the dated twin is append-only in the same way (§1.4, §1.7).
+      expect(
+        of('erp_admin')
+          .filter((p) => p.endsWith(' on tenant.audit_log_v2'))
+          .sort(),
+        db.id,
+      ).toEqual(['INSERT on tenant.audit_log_v2', 'SELECT on tenant.audit_log_v2']);
+      expect(
+        client.filter((p) => p.endsWith(' on tenant.audit_log_v2')),
+        db.id,
+      ).toEqual(['INSERT on tenant.audit_log_v2']);
     }
   });
 
@@ -143,8 +170,9 @@ describe('tenant_fn.purge_tenant (§2.5)', () => {
       }
       return out;
     });
-  const seed = async (c: SqlRunner, tenant: string): Promise<void> => {
+  const seed = async (c: SqlRunner, tenant: string, only?: string[]): Promise<void> => {
     for (const [table, factory] of Object.entries(tenantRows)) {
+      if (only !== undefined && !only.includes(table)) continue;
       const made = factory(tenant);
       for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
         const { text, params } = insertSql(p.table, p.row);
@@ -194,6 +222,56 @@ describe('tenant_fn.purge_tenant (§2.5)', () => {
       expect(seen.setting, id).toBe(b);
       expect(seen.before, id).toBeGreaterThan(0);
       expect(seen.after, id).toBe(seen.before);
+    }
+  });
+
+  // T06AS01: the two tenant tables of the change feed (migration 0600). `change_log` is split
+  // into parts of schema `feed_part`; the purge deletes through the parent.
+  it('clears the change log and the feed epoch of that tenant, and of no other (T06A)', async () => {
+    const FEED = ['change_log', 'change_feed_epoch'];
+    const c = newTenantId();
+    const d = newTenantId();
+    const own = (conn: SqlRunner, tenant: string): Promise<number[]> =>
+      Promise.all(
+        FEED.map(async (table) => {
+          const [row] = await conn.query(
+            `select count(*)::int as n from ${tbl(table)} where tenant_id = $1::uuid`,
+            [tenant],
+          );
+          return Number(row?.n);
+        }),
+      );
+    try {
+      for (const { id, target } of tenantDatabases()) {
+        const seen = await withConn('migrator', target, async (conn) => {
+          for (const t of [c, d]) {
+            await conn.query('begin');
+            await conn.query(SET, [t]);
+            await seed(conn, t, FEED);
+            await conn.query('commit');
+          }
+          const counts = async (t: string) => {
+            await conn.query('begin');
+            await conn.query(SET, [t]);
+            const n = await own(conn, t);
+            await conn.query('commit');
+            return n;
+          };
+          const before = [await counts(c), await counts(d)];
+          await conn.query('select tenant_fn.purge_tenant($1::uuid)', [c]);
+          return { before, after: [await counts(c), await counts(d)] };
+        });
+        expect(seen.before, `${id}: seeded`).toEqual([
+          [1, 1],
+          [1, 1],
+        ]);
+        expect(seen.after, `${id}: after the purge of one tenant`).toEqual([
+          [0, 0],
+          [1, 1],
+        ]);
+      }
+    } finally {
+      for (const t of [c, d]) await purgeTenant(t);
     }
   });
 
@@ -255,7 +333,8 @@ describe('tenant.files (§2.3)', () => {
 
 describe('the Drizzle definitions of packages/db/src/schema/tenant.ts', () => {
   // [name, type, not null, has a default] per column, as JSON text. The type is spelled as
-  // PostgreSQL prints it (`format_type`); a default is one the database fills in.
+  // PostgreSQL prints it (`format_type`); a default is one the database fills in (a generated
+  // column too: PostgreSQL keeps its expression as the column's default).
   const CATALOG = `
     select c.relname::text as name,
            (select json_agg(json_build_array(a.attname, format_type(a.atttypid, a.atttypmod),
@@ -290,7 +369,12 @@ describe('the Drizzle definitions of packages/db/src/schema/tenant.ts', () => {
         expect(real, `${db.id}: tenant.${t.name} does not exist`).toBeDefined();
         const described = {
           columns: t.columns
-            .map((c) => [c.name, c.getSQLType(), c.notNull, c.default !== undefined])
+            .map((c) => [
+              c.name,
+              c.getSQLType(),
+              c.notNull,
+              c.default !== undefined || c.generated !== undefined,
+            ])
             .sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
           key: t.primaryKeys.map((k) => k.columns.map((c) => c.name).join(',')).join(';'),
           checks: t.checks

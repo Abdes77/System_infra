@@ -1111,7 +1111,7 @@ function WeekGrid(props: ViewProps) {
   }
   const rowHeader = 'w-16 border px-1 text-end align-top font-normal text-muted-foreground text-xs';
   return (
-    <div className="max-h-[40rem] overflow-y-auto">
+    <div className="max-h-160 overflow-y-auto">
       <table
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days and hours
         role="grid"

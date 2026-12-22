@@ -9,6 +9,12 @@ import type { TestTenant } from '../src/contract.ts';
 import { RESERVED_SUBDOMAINS, resolveTenant } from '../src/index.ts';
 import { createTestTenant, withConn } from '../src/testing.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const suffix = Math.random().toString(36).slice(2, 8);
 const APP = `erp-${suffix}.test`;
 const WS = `ws-${suffix}.test`;

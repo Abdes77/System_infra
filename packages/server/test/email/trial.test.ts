@@ -14,6 +14,13 @@ import {
   usageSpy,
 } from './tenant-support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 let t: { tenantId: string; subdomain: string };
 let open: { tenantId: string; subdomain: string };
 beforeAll(async () => {

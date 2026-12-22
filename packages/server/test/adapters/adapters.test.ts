@@ -14,13 +14,20 @@ import {
   storeFile,
 } from '../../src/adapters/index.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
 const actor = () => ({ userId: null, staffId: newId(), requestId: newId() });
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 describe('email', () => {
   it('round-trips through the fake inbox', async () => {
-    delete process.env.RESEND_API_KEY;
-    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
+    vi.stubEnv('RESEND_API_KEY', undefined);
+    vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-')));
     const to = `${newId()}@example.test`;
     await sendEmail({ to, subject: 'Code', html: '<b>123456</b>', text: '123456', platform: true });
     await sendEmail({
@@ -36,8 +43,8 @@ describe('email', () => {
   });
 
   it('keeps one message per idempotency key in the fake inbox', async () => {
-    delete process.env.RESEND_API_KEY;
-    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
+    vi.stubEnv('RESEND_API_KEY', undefined);
+    vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-')));
     const to = `${newId()}@example.test`;
     // Platform mail (T09C: every send chooses); the key rides in the message.
     const message = { to, subject: 'Once', html: 'x', text: 'x', platform: true as const };
@@ -61,7 +68,7 @@ describe('email', () => {
   it('sends the idempotency key to Resend as the header Idempotency-Key', async () => {
     const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    process.env.RESEND_API_KEY = 'test-key-not-real';
+    vi.stubEnv('RESEND_API_KEY', 'test-key-not-real');
     try {
       const message = {
         to: 'a@example.test',
@@ -84,7 +91,7 @@ describe('email', () => {
       expect(own[0]).not.toBe(own[1]);
       expect(own).not.toContain('auth.invitation.email:1');
     } finally {
-      delete process.env.RESEND_API_KEY;
+      vi.stubEnv('RESEND_API_KEY', undefined);
       vi.unstubAllGlobals();
     }
   });

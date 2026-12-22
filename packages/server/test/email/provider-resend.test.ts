@@ -12,6 +12,13 @@ import {
 } from '../../src/adapters/index.ts';
 import { type ResendStub, startResendStub } from './resend-stub.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
 const KEY = 're_test_key_123';
 const SECRET = `whsec_${Buffer.from('resend-test-secret-key-bytes').toString('base64')}`;
 const OTHER_SECRET = `whsec_${Buffer.from('another-secret-key-bytes').toString('base64')}`;
@@ -44,8 +51,8 @@ afterAll(async () => {
 beforeEach(() => {
   stub.requests.length = 0;
   stub.answer(() => ({ status: 200, json: {} }));
-  delete process.env.EMAIL_WEBHOOK_SECRET;
-  delete process.env.EMAIL_REGION;
+  vi.stubEnv('EMAIL_WEBHOOK_SECRET', undefined);
+  vi.stubEnv('EMAIL_REGION', undefined);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -54,8 +61,7 @@ afterEach(() => {
     ['EMAIL_WEBHOOK_SECRET', saved.secret],
     ['EMAIL_REGION', saved.region],
   ] as const) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    vi.stubEnv(name, value);
   }
 });
 
@@ -63,9 +69,9 @@ const provider = () => resendEmailProvider({ apiKey: KEY, baseUrl: stub.baseUrl 
 
 describe('choosing the driver', () => {
   it('is Resend with RESEND_API_KEY, else the fake', () => {
-    process.env.RESEND_API_KEY = KEY;
+    vi.stubEnv('RESEND_API_KEY', KEY);
     expect(emailProvider().name).toBe('resend');
-    delete process.env.RESEND_API_KEY;
+    vi.stubEnv('RESEND_API_KEY', undefined);
     expect(emailProvider().name).toBe('fake');
   });
 });
@@ -233,7 +239,7 @@ describe('domains', () => {
   it('defaults the region to EMAIL_REGION, then eu-west-1', async () => {
     stub.answer(() => ({ json: { id: 'd_1', records: [] } }));
     await provider().createDomain('acme.test', { region: '' });
-    process.env.EMAIL_REGION = 'sa-east-1';
+    vi.stubEnv('EMAIL_REGION', 'sa-east-1');
     await provider().createDomain('acme.test', { region: '' });
     expect(stub.requests.map((r) => (r.body as { region: string }).region)).toEqual([
       'eu-west-1',
@@ -333,7 +339,7 @@ describe('delivery events', () => {
   }
 
   it('accepts a valid signature, in any header case', () => {
-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
     const headers = svix(SECRET, body, now);
     expect(provider().verifyEvent(headers, body, now)).toBe(true);
     const upper = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toUpperCase(), v]));
@@ -343,7 +349,7 @@ describe('delivery events', () => {
   });
 
   it('refuses a changed body, another secret and a stale or future timestamp', () => {
-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
     const headers = svix(SECRET, body, now);
     expect(provider().verifyEvent(headers, `${body} `, now)).toBe(false);
     expect(provider().verifyEvent(svix(OTHER_SECRET, body, now), body, now)).toBe(false);
@@ -354,7 +360,7 @@ describe('delivery events', () => {
   });
 
   it('accepts two signatures of which one is right', () => {
-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
     const right = svix(SECRET, body, now)['svix-signature'];
     const wrong = svix(OTHER_SECRET, body, now)['svix-signature'];
     for (const both of [`${wrong} ${right}`, `${right} ${wrong}`]) {
@@ -366,7 +372,7 @@ describe('delivery events', () => {
   });
 
   it('answers false, never throws, for missing, oversized or malformed headers', () => {
-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
     const good = svix(SECRET, body, now);
     const junk: Record<string, string>[] = [
       {},
@@ -401,9 +407,9 @@ describe('delivery events', () => {
   });
 
   it('refuses an unusable secret', () => {
-    process.env.EMAIL_WEBHOOK_SECRET = 'whsec_';
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', 'whsec_');
     expect(provider().verifyEvent(svix(SECRET, body, now), body, now)).toBe(false);
-    process.env.EMAIL_WEBHOOK_SECRET = 'whsec_not base64!';
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', 'whsec_not base64!');
     expect(provider().verifyEvent(svix(SECRET, body, now), body, now)).toBe(false);
   });
 

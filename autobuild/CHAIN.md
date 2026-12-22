@@ -1,5 +1,11 @@
 # The build chain: from the MVP to the final version
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 This file is the procedure of the unattended build of everything left in
 `docs/plan/ROADMAP.md`. The work is cut into **tracks** (`autobuild/tracks.json`): a part of
 `docs/plan/BUILD_ORDER.md`, or one work group of a part where splitting it lets more work run
@@ -142,7 +148,7 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    file's "Rules that keep parallel tracks from colliding" and "What never happens",
    `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
    change. It writes `autobuild/plan.json` (`project` `erp-final-<track id>`, `branch` the
-   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 900, `max_attempts` 4, `models`
+   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 1000, `max_attempts` 4, `models`
    the four tiers) and one brief per step in `autobuild/steps/`. It does not edit
    `autobuild/RULES.md`. It runs `node autobuild/ab.mjs validate` until there are no errors.
    Rules on top of the planning guide:
@@ -425,3 +431,78 @@ need nothing unmerged wait only for a free place. No designer is left to start.
 ## Tenant tables and the restore manifest (10 December 2026)
 
 Once TRST1 is merged, every new tenant table must be classified in its `TENANT_TABLES` manifest (restore, keep, counter, guard or transient; `docs/design/part-38.md`); its coverage tests fail otherwise. Tracks that merge after TRST1 classify their own tables at their main merge.
+
+## Postponed until the weekly reset (owner, 11 December 2026)
+
+Until Tue 15 December 16:00 UTC only TPERF, TNAV2, TRST1 and TINB run; TDSN, T07D, T08E and T10B pause after their current step; nothing new starts except a priority-1 repair of a red main. At the reset: resume the paused tracks first, then the normal order (TINB2, TINB3, TINB4, then the rest).
+
+## Scope from 15 December 2026 (owner)
+
+Only these tracks start or resume from Tue 15 December 16:00 UTC: TVSP, TDSN, T10B, T07D (after TVSP merges); TINB2, TINB3, TINB4; TKNW, TKNW2, TSCH, TSCH2, TOAU, TINT, TINT2, TEVL, TEVL2, TSET, TWEM, TOBX. No other track starts. When all of these are merged or blocked, the chain session disables its hourly check-in and tells the owner's conversation.
+
+## Reuse before port (owner, 15 December 2026)
+
+TINB2 to TINB4 and every part 37 track first check main for what already exists and reuse or extend it; they port from Customer-Support only what is missing, replan to drop duplicating steps (DECISIONS line "reuse existing <thing> instead of port"), and reviewers flag any duplicate implementation as a MUST (builder rule 15).
+
+## Part 37 modules wait for TVSP (15 December 2026, owner's conversation)
+
+The part 37 modules (TKNW, TKNW2, TSCH, TSCH2, TOAU, TINT, TINT2, TEVL, TEVL2, TSET, TWEM, TOBX) start only after TVSP (verify speed) has merged, because until then every gate's `pnpm verify` runs over its 1,000 s limit. T07D resumes at the same moment.
+
+## Run in parallel (owner, 16 December 2026)
+
+When TVSP merges, resume or start every track of the 15 December scope whose needs are met, all
+at once (12 at that moment: TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET,
+TOBX), and start TINB4, TKNW2, TSCH2, TINT2, TEVL2 and TWEM as their needs merge. `max_running`
+is 14. Nothing outside the 15 December scope starts. If the weekly usage limit is hit, tracks pause
+cleanly and resume after the next reset. TKNW2 no longer needs T13C (owner's conversation, 16
+December): it reuses the existing model adapter and starts once TKNW merges.
+
+## Chain B (owner, 17 December 2026)
+
+A second Claude account runs "chain B" on branch `claude/final-build-b` and merges its own pull
+requests into main. Its tracks have state `external` and `owner: "chain-b"` in `tracks.json`
+(their earlier state is kept in `prev_state`); `tracks.mjs` never shows them as startable. This
+chain never starts, plans or merges them. Chain B cannot message this chain: coordinate only
+through git. When main contains a chain B track's work, set that track to `merged` here so the
+needs of other tracks see it. None of the 15 December scope needs a chain B track.
+
+## Start before TVSP merges (owner, 17 December 2026)
+
+The part 37 modules start without waiting for TVSP. Each plans and builds, merges main before its
+first verify gate, and if TVSP is still not in main at that gate pauses cleanly (no retries used,
+no limit raised, nothing skipped), keeps the step's work as a patch and tells the chain session. It
+resumes as soon as TVSP merges. This replaces the section "Part 37 modules wait for TVSP".
+
+## Scope from 17 December 2026 (owner)
+
+The scope is the 15 December list plus the scaling groups TS6A–TS6E, TS7A–TS7F, TS9A, TS9M,
+TS9B, TS9C, TS10A, TS10S and TS10B, started as needs are met and places free (`max_running` 14).
+Accounting (parts 14–18), the chain B tracks and TCH stay out. Tracks that need a chain B track
+(T06A, T11A, T11F) wait until main has it. Order among the startable scaling tracks: TS7D, TS9M,
+TS6A, TS7A, TS9A, TS10A.
+
+## Room in the acceptance time budget (merge session, 17 December 2026)
+
+No acceptance suite is ever dropped, and the caps (core 12,600 s, extras 16,200 s) are never
+raised. A track that needs room for a new suite lowers the timeouts of suites that run far under
+theirs: run each such suite, keep every new timeout at least 1.5 times its measured wall time, put
+the measurements in the step report and a DECISIONS line, and never change `minPassed`.
+
+## Keep going (owner, 18 December 2026)
+
+Tracks do not pause, and the chain session does not move them to new containers, for small
+things. Flaky tests outside the track, timings near a limit and minor review notes go to
+autobuild/FINDINGS.md and the step report, and the track goes on; a gate that timed out is simply
+run again. Limits are unchanged.
+
+## Finding ids (chain, 18 December 2026)
+
+A track takes finding ids at its last merge of main: the next free id after what main then has,
+with a DECISIONS line if it renumbers. Ids are never reserved across tracks.
+
+## Merge lock (merge session, 18 December 2026)
+
+When a track has re-merged main for 2 or more rounds without landing, the chain session tells the
+owner's conversation, which sets a merge lock for chain B (file MERGE_LOCK on its branch, with a
+holder and an expiry) and merges that track as soon as its request arrives. Meanwhile the chain
+session sends no other merge request.

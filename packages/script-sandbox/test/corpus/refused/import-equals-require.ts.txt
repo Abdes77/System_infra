@@ -1,0 +1,6 @@
+// expect: import_not_allowed line 3
+import type { Json, ScriptContext } from '@erp/script-sdk';
+import fs = require('node:fs');
+export default async (ctx: ScriptContext): Promise<Json> => {
+  return { ok: true, tenant: ctx.tenant.id };
+};

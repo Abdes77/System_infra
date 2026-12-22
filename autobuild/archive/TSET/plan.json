@@ -1,0 +1,405 @@
+{
+  "version": 1,
+  "project": "erp-final-TSET",
+  "branch": "claude/final-build-tset",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "max_attempts": 4,
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmoYUPZtG4grciuTzdK",
+  "requirements": {
+    "Q37.120": "Package @erp/settings-registry: defineSetting, field builders (zod schema and form description from one call: text, number, boolean, choice, list, object, money, duration, time), validate, resolve through layers, stable value hash, docs; labels are catalog keys; the source's fields, resolve, hash, docs and entry tests pass",
+    "Q37.121": "Tenant table 3790 module_settings (reset keeps a tombstone); platform 3791 module_setting_presets with platform_api.module_setting_presets_of (read), tenant_overrides.setting_preset read by platform_api.module_setting_preset_name, staff writes through the staff side",
+    "Q37.122": "Store and resolver in packages/server/src/settings-module: resolved settings per tenant (default, the plan's or assigned preset, the tenant's values), cached per request; write through commitChange with audit; reset",
+    "Q37.123": "Procedures settings.module.get, .set, .reset (grant customize; only tenantEditable settings); staff staff.settingPresets.list, .set, .remove, .assign in packages/server-admin; feature settings.module off",
+    "Q37.124": "pnpm settings:docs writes docs/SETTINGS.md from the declarations; pnpm check fails when it is stale",
+    "Q37.125": "A tenant cannot write a preset or another tenant's value; a setting that is not tenantEditable cannot be set by a tenant; values validated on write and on read (an invalid stored value falls back to the layer below and is reported)",
+    "Q37.126": "No screen, no browser test; ported files recorded in THIRD_PARTY.md; screens recorded in autobuild/UI_DEFERRED.md"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; tenant.module_settings and the three settings.module.* procedures covered (platform table and functions proven by client-functions.test.ts and TSET attack 2; k1.mjs counts no platform table)",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TSETS10"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TSETS10"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "passes with tenant 3790 and platform 3791",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TSETS10"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+      "step": "TSETS10"
+    },
+    {
+      "id": "KT1",
+      "name": "Registry",
+      "target": "ported tests pass; resolving 200 settings for one tenant at most 5 ms after the first read",
+      "how": "pnpm test packages/settings-registry packages/server/test/settings-module; KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts",
+      "step": "TSETS10"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite",
+      "target": "0 new tests; 2,100 s cap untouched",
+      "how": "git diff --stat origin/main...HEAD -- e2e is empty (pnpm test:e2e runs at the closing, CHAIN step 6c)",
+      "step": "TSETS10"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Registry package and tables"
+    },
+    {
+      "id": "M2",
+      "title": "Store, resolver, tenant and staff API"
+    },
+    {
+      "id": "M3",
+      "title": "Docs generation, hardening, independent review"
+    },
+    {
+      "id": "M4",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TSETS01",
+      "title": "Package @erp/settings-registry, part 1: field builders, declarations, hash (ported)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A port with adaptation choices that shape every later step (labels to catalog keys, three new field kinds, reuse of canonicalJson, @noble/hashes and @erp/money) against a contract written in the brief and the source tests; opus at medium, reviewed by opus at high because every later step builds on these choices.",
+      "depends_on": [],
+      "covers": [
+        "Q37.120"
+      ],
+      "checks": [
+        "pnpm test packages/settings-registry",
+        "pnpm check:imports",
+        "node tools/checks/layout.mjs",
+        "pnpm check:licences",
+        "test $(grep -c 'TSETS01: ' docs/DECISIONS.md) -ge 16",
+        "test $(grep -c '^| packages/settings-registry/' THIRD_PARTY.md) -ge 5"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSETS02",
+      "title": "Package @erp/settings-registry, part 2: validate, resolve through layers, view, docs renderer (ported)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Pure functions against the exact contract in the brief, with the source's resolve and docs tests to port; a sonnet builder is safe because the tests pin the behaviour and an opus-high review checks the layer rules, which decide what every tenant resolves.",
+      "depends_on": [
+        "TSETS01"
+      ],
+      "covers": [
+        "Q37.120",
+        "Q37.125"
+      ],
+      "checks": [
+        "pnpm test packages/settings-registry",
+        "pnpm check:imports",
+        "test $(grep -c '^| packages/settings-registry/' THIRD_PARTY.md) -ge 10"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSETS03",
+      "title": "Tables: tenant 3790 module_settings, platform 3791 module_setting_presets with platform_api functions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two additive migrations modelled on TINB with exact columns in the brief, but a tombstone rule, a size backstop, a preset-name check that must fit every plan key and two definer functions the client may call: opus at high, with the security tests, K1, K4 and an independent opus-high review.",
+      "depends_on": [],
+      "covers": [
+        "Q37.121"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/module-settings-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security packages/server/test/isolation/client-functions.test.ts",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TSETS03 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSETS04",
+      "title": "Store, per-request resolver and the server's module registry",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The tenant data path (commitChange, versions, a cache that must never cross tenants, fall-back on invalid rows) and the KT1 timing need judgment; reviewed at high by an agent that did not see the work because it is isolation-relevant.",
+      "depends_on": [
+        "TSETS02",
+        "TSETS03"
+      ],
+      "covers": [
+        "Q37.122",
+        "Q37.125"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/settings-module",
+        "KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts",
+        "pnpm check:db-access",
+        "pnpm check:imports"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSETS05",
+      "title": "Tenant procedures settings.module.get, .set, .reset and feature settings.module",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Three procedures on the inbox exemplar's pattern over TSETS03's store; the isolation suite, the billing-stage matrix and K1 check them, and the permissions change gets an independent opus-high review.",
+      "depends_on": [
+        "TSETS04"
+      ],
+      "covers": [
+        "Q37.123",
+        "Q37.125"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/settings-module.test.ts packages/api-contract/test/contract.test.ts",
+        "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSETS06",
+      "title": "Staff presets: staff.settingPresets.list, .set, .remove, .assign",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Staff procedures copying the overrides.ts pattern with validation against the declarations; the staff matrix covers the permissions by itself and the independent opus-high review covers the preset writes.",
+      "depends_on": [
+        "TSETS04"
+      ],
+      "covers": [
+        "Q37.121",
+        "Q37.123",
+        "Q37.125"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/settings-presets",
+        "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server/test/settings-module"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSETS07",
+      "title": "pnpm settings:docs, the settings-docs check, screens recorded for later",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A generator script and a check on the documented check pattern with exact names in the brief; the selftest fixtures and a docs test prove it, and an opus review catches the rest.",
+      "depends_on": [
+        "TSETS04"
+      ],
+      "covers": [
+        "Q37.124",
+        "Q37.126"
+      ],
+      "checks": [
+        "pnpm settings:docs && node tools/checks/settings-docs.mjs",
+        "pnpm check:selftest",
+        "pnpm test packages/server/test/settings-module/docs.test.ts",
+        "grep -q 'settings.module.get' autobuild/UI_DEFERRED.md && grep -q 'staff.settingPresets' autobuild/UI_DEFERRED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "TSETS08",
+      "title": "Hardening: thirteen attack cases of Q37.125",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding which guard is missing and proving each case fails without it is judgment work over the whole track; no review of its own because the next step, the independent whole-track review on opus at high, reads this diff and spot-checks the cases.",
+      "depends_on": [
+        "TSETS05",
+        "TSETS06"
+      ],
+      "covers": [
+        "Q37.125"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation/settings-module.test.ts",
+        "test $(grep -cE \"it\\(['\\\"\\`]TSET attack [0-9]+:\" packages/server/test/isolation/settings-module.test.ts) -ge 13",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "node tools/checks/findings.mjs --schema"
+      ],
+      "review": null
+    },
+    {
+      "id": "TSETS09",
+      "title": "Independent review of the whole track (isolation and permissions), Fable owed",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The section-12 independent review (it would have run on Fable; opus at high under the owner rule of 9 December 2026) that also stands in for the hardening step's review; its own repairs get a second fresh opus-high review.",
+      "depends_on": [
+        "TSETS07",
+        "TSETS08"
+      ],
+      "covers": [
+        "Q37.125"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TSETS09",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "pnpm test packages/server/test/isolation/settings-module.test.ts packages/server/test/settings-module packages/server-admin/test/settings-presets",
+        "grep -q '| TSET | TSETS09 |' autobuild/FABLE_OWED.md && grep -q '| TSET | TSETS08 |' autobuild/FABLE_OWED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSETS10",
+      "title": "Acceptance: accept suites once (K1, K2, K4, K3-K7, selftest, frozen, e2e gate), KT1, browser suite untouched",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Runs the measurements once and reports them honestly; no design left, so medium; no review, as TINBS15, because the checks read the recorded results and the protected paths keep it from changing the track's code.",
+      "depends_on": [
+        "TSETS09"
+      ],
+      "covers": [
+        "Q37.120",
+        "Q37.121",
+        "Q37.122",
+        "Q37.123",
+        "Q37.124",
+        "Q37.125",
+        "Q37.126"
+      ],
+      "checks": [
+        "node -e \"const r=require('./docs/acceptance/suites.json');const now=Date.now();const want={'check:selftest':['pass'],'frozen:reviewed':['pass'],'e2e-gate:reviewed':['pass'],'kpi:k1':['pass'],'kpi:k2':['pass'],'kpi:k4':['pass'],'kpi:k3':['pass','missed'],'kpi:k5':['pass','missed'],'kpi:k6':['pass','missed'],'kpi:k7':['pass','missed']};let bad=0;for(const [id,ok] of Object.entries(want)){const e=r.find(x=>x.id===id);if(!e||!ok.includes(e.result)||now-Date.parse(e.at)>36*3600e3){console.error('suite',id,e?e.result+' at '+e.at:'missing');bad=1}}process.exit(bad)\"",
+        "pnpm test packages/settings-registry packages/server/test/settings-module",
+        "KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 03 04 05 06; do test -s autobuild/reports/TSETS$i.review.md && grep -q \"| TSET | TSETS$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TSETS$i\"; exit 1; }; done; grep -q '| TSET | TSETS08 |' autobuild/FABLE_OWED.md && grep -q '| TSET | TSETS09 |' autobuild/FABLE_OWED.md",
+        "grep -q 'TSETS10' docs/KPI_LOG.md && grep -q 'KT1' docs/KPI_LOG.md"
+      ],
+      "protect": [
+        "packages/server/test/isolation/settings-module.test.ts",
+        "packages/server/src/settings-module",
+        "packages/server/src/procedures/settings.ts",
+        "packages/server-admin/src/procedures/setting-presets.ts",
+        "packages/db/migrations"
+      ],
+      "review": null
+    },
+    {
+      "id": "TSETS11",
+      "title": "Documents: architecture, how-to, build report, third-party rows",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing added sections from the step reports and the exports with exact headings in the brief; the document checks and an opus review cover it.",
+      "depends_on": [
+        "TSETS10"
+      ],
+      "covers": [
+        "Q37.126"
+      ],
+      "checks": [
+        "grep -q '^## Declare a module setting' docs/HOWTO.md && grep -q '^## Final build, track TSET' docs/BUILD_REPORT.md && grep -q '^## Module settings registry (track TSET)' docs/ARCHITECTURE.md",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "e2e"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    }
+  ]
+}

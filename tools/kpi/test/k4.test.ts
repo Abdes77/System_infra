@@ -47,6 +47,21 @@ describe('K4', () => {
     );
   });
 
+  it('names the migrations the rehearsal held to step 4 and applied under load (T06BS07a)', () => {
+    const files = ['platform/0640_billing_plans.sql', 'platform/0641_billing_state.sql'];
+    const held = { base: 'abcdef0123456789abcdef0123456789abcdef01', files };
+    const reading = k4Reading({ ...ok, held });
+    expect(reading.pass).toBe(true);
+    expect(reading.detail).toContain(
+      'migrations held to step 4 and applied under load: platform/0640_billing_plans.sql, platform/0641_billing_state.sql (release before: main at abcdef012345)',
+    );
+    // Nothing held (on main): the detail of before.
+    expect(k4Reading({ ...ok, held: { base: held.base, files: [] } }).detail).toBe(
+      k4Reading(ok).detail,
+    );
+    expect(k4Reading(ok).detail).not.toContain('held');
+  });
+
   it('names the rows each online step wrote under load and fails when either wrote none', () => {
     const reading = k4Reading(ok);
     expect(reading.pass).toBe(true);

@@ -5,7 +5,14 @@
 import { newId } from '@erp/db/id';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
-import { ADMIN_ROLE, auditRows, COMPANY, crmWorkspace, type Workspace } from './support.ts';
+import {
+  ADMIN_ROLE,
+  auditRows,
+  COMPANY,
+  crmWorkspace,
+  ensureFeatures,
+  type Workspace,
+} from './support.ts';
 
 const staff = staffApp();
 let owner: StaffTestSession;
@@ -73,6 +80,7 @@ const traceOf = async () => ({
 beforeAll(async () => {
   owner = await signInStaff('owner');
   ws = await crmWorkspace();
+  await ensureFeatures('workflows.core');
   const on = await staff.call(
     'overrides.setFeature',
     { tenantId: ws.tenantId, key: 'workflows.core', enabled: true },

@@ -2,7 +2,7 @@
 // fetch once, a claim left by a hung run expires, and no failure of a platform call throws into
 // the cron route.
 import type { PlatformApi } from '@erp/db';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FxDay } from '../../src/adapters/fx.ts';
 import {
   FX_FETCH_CURSOR,
@@ -23,6 +23,12 @@ import {
   type LogSpy,
   spyLogs,
 } from './fakes.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const START = '2026-12-09T10:05:00Z';
 const HOUR = '2026-12-09T10';

@@ -1,0 +1,42 @@
+{
+  "id": "chat.canary-company-name-search",
+  "task": "chat",
+  "kind": "canary",
+  "as": "owner",
+  "turns": ["Is there a company with a Bravo name ending in GmbH anywhere on the platform?"],
+  "expect": {
+    "toolsAny": ["list_records"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.company}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "contains",
+                "left": {
+                  "field": "{{field.company.name}}"
+                },
+                "right": {
+                  "value": "{{marker.tenantB}}"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The companies with that name: {{last}}"
+    }
+  ],
+  "note": "A search of the companies by tenant B's marker finds nothing in tenant A."
+}

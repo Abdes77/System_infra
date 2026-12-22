@@ -3,14 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./expr": "./src/expr/index.ts",
     "./model": "./src/model/index.ts",
     "./system": "./src/system.ts",
+    "./entities": "./src/entities.ts",
     "./testing": "./src/testing.ts",
     "./formula": "./src/formula/index.ts",
-    "./formula/server": "./src/formula/server.ts"
+    "./formula/server": "./src/formula/server.ts",
+    "./rollup-plan": "./src/rollup/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -18,6 +21,8 @@
   "dependencies": {
     "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/workflow": "workspace:*",
+    "@noble/hashes": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

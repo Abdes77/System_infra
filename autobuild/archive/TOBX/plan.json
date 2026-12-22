@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "project": "erp-final-TOBX",
+  "branch": "claude/final-build-tobx",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmn5CmzkCuBDuVCsWHx",
+  "requirements": {
+    "Q37.140": "Every pattern of the source scrub.ts that packages/server/src/adapters/scrub.ts lacks (phone numbers, bearer/basic/token credentials, key=value credentials, long opaque keys, narrowed so frame paths and chunk names stay) is added there with a test, each linear in the length of the text, the existing markers and outputs unchanged; the URL query is already stripped by stripQueries (reused, not ported)",
+    "Q37.141": "packages/server/src/middleware/route-limiter.ts: a fixed-window per-process limiter (windowSeconds, max, maxKeys) ported from limiter.ts, keyed by the client address of the ported clientIp (trusted proxy hops) and the mounted prefix (and the hostname on /api/hooks/*), mounted in createApp before the host stage on /api/inbox/hooks/*, /api/schedule/hooks/*, /api/hooks/* (600 a minute), /api/inbox/widget/session (20) and /api/inbox/widget/config (60); 429 with retry-after past the limit, before any database read; the database counters stay the deployment-wide limits",
+    "Q37.142": "packages/server/src/health/readiness.ts gives a pure verdict from facts (database reachable with a safe role, migrations applied, queue lag, recent dead jobs, required configuration present), and GET /api/health/ready answers 200 or 503 with { status } to anyone and { status, codes } to the holder of CRON_SECRET: no tenant data, no secret, no variable name; every fact is gathered under a deadline",
+    "Q37.143": "The cases of the source observability.test.ts, edge.test.ts and readiness.test.ts for the ported parts (scrubText cases of the added patterns, createMemoryRateLimiter, clientIp, summarize, createReadinessCache) pass, adapted to the platform markers and names",
+    "Q37.144": "No screen, no new browser test (git diff --stat origin/main...HEAD -- e2e and git status -- e2e empty), no migration; every ported file has its THIRD_PARTY.md row; RUNBOOK, ARCHITECTURE, HOWTO and BUILD_REPORT gain the track sections"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0 leaks; the new case for GET /api/health/ready included",
+      "how": "pnpm kpi:k1 (the kpi:k1 suite of pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict, check 8 of TOBXS05; it writes autobuild/kpi.json); K2 to K8 keep main's readings",
+      "step": "TOBXS05"
+    },
+    {
+      "id": "KX1",
+      "name": "Readiness verdict and answer",
+      "target": "each failing fact gives 503 with its code (codes shown with the CRON_SECRET token only); all good gives 200 with no code",
+      "how": "pnpm test packages/server/test/health (readiness.test.ts for the rules, ready-route.test.ts for the answers) and the route check, checks 5 and 6 of TOBXS05",
+      "step": "TOBXS05"
+    },
+    {
+      "id": "KB",
+      "name": "New browser tests",
+      "target": "0",
+      "how": "with origin/main and its merge base present: test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain -uall -- e2e)\", check 1 of TOBXS05",
+      "step": "TOBXS05"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Scrub patterns and the route limiter"
+    },
+    {
+      "id": "M2",
+      "title": "Readiness rules and GET /api/health/ready"
+    },
+    {
+      "id": "M3",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TOBXS01",
+      "title": "Scrub patterns the platform lacks, added to adapters/scrub.ts with tests",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One file and one test file against a list of patterns the brief names one by one, with linear time and unchanged existing output proved by commands, so sonnet as the spec outlines; high because each pattern must stay linear and must not change what the F-12, reporter and envelope tests expect; an opus review at high because a missed or over-eager pattern leaks secrets into logs and reports or garbles them.",
+      "depends_on": [],
+      "covers": [
+        "Q37.140",
+        "Q37.143",
+        "Q37.144"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/adapters/scrub.test.ts packages/server/test/security/F-12-scrub.test.ts packages/server-admin/test/security/F-12-reporter.test.ts packages/server/test/request-path/sentry-envelope.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm exec tsx --eval 'import(\"./packages/server/src/adapters/scrub.ts\").then(async ({ scrubSecrets, scrubError }) => { const { cleanText } = await import(\"./packages/server/src/middleware/stack.ts\"); const bad = []; const t = \"call (303) 555-0142, +1 720-555-0199 or +447700900123; Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc123x; api_key=sk-ant-api03-AbCd123456 password: hunter2x; key hsrb_1a2b3c4d_Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe9Dc8Ba7 wpk_a1b2c3d4e5f6g7h8i9j0k1l2\"; for (const o of [scrubSecrets(t), scrubError(new Error(t))]) { for (const w of [\"555-0142\", \"720-555-0199\", \"447700900123\", \"eyJhbGci\", \"sk-ant\", \"hunter2x\", \"Zx9Yw8\", \"e5f6g7h8\"]) if (o.includes(w)) bad.push(\"kept \" + w); if (!o.includes(\"[phone]\")) bad.push(\"no [phone] marker\"); } for (const keep of [\"turn 550e8400-e29b-41d4-a716-446655440000 failed at 2026-11-13T10:00:00.000Z with code 131047 in pipeline-send-message-failed; nothing to hide: 12345 abcdef\", \"a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4\", \"/app/node_modules/.pnpm/@opentelemetry+api@1.9.0_f945e731a61c1a37cecbbe15b9dc65df/node_modules/@opentelemetry/api/build/src/index.js\", \"/app/assets/WorkflowBuilderCanvas-DkQ7f2Ra.js\"]) { if (scrubSecrets(keep) !== keep) bad.push(\"scrubSecrets changed: \" + scrubSecrets(keep)); if (cleanText(keep) !== keep) bad.push(\"cleanText changed: \" + cleanText(keep)); } const N = 2097152; const inputs = [\"Bearer \" + \"a\".repeat(N), \"api_key=\" + \"A\".repeat(N), \"a\".repeat(N), \"1-1.1 1(1)\".repeat(N / 10), \"+1 (1\".repeat(N / 5)]; for (const u of [\"1\", \"1-\", \"+1\", \"(1\", \"bearer \", \"token=\", \"a1\", \"api_key: \", \"1 \"]) inputs.push(u.repeat(Math.ceil(N / u.length)) + \"!\"); for (const s of inputs) { for (const [name, f] of [[\"scrubSecrets\", () => scrubSecrets(s)], [\"scrubError\", () => scrubError(new Error(s))]]) { const t0 = performance.now(); f(); const ms = performance.now() - t0; if (ms > 2000) bad.push(name + \" not linear on \" + JSON.stringify(s.slice(0, 12)) + \": \" + Math.round(ms) + \" ms\"); } } if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        "test -z \"$(git status --porcelain -uall -- packages apps tools templates | awk '{print $NF}' | grep -vxE 'packages/server/src/adapters/scrub.ts|packages/server/test/adapters/scrub.test.ts')\" || { echo \"files outside this step changed:\"; git status --porcelain -uall -- packages apps tools templates; exit 1; }",
+        "grep -F '| packages/server/src/adapters/scrub.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/adapters/scrub.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/adapters/scrub.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/adapters/scrub.test.ts with the source commit\"; exit 1; }",
+        "pnpm check:licences"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools",
+        "templates",
+        "packages/db",
+        "packages/jobs",
+        "packages/api-contract",
+        "packages/server-admin",
+        "packages/server/package.json",
+        ".env.test",
+        ".env.test.split",
+        ".env.example",
+        "packages/server/src/middleware",
+        "packages/server/src/routes",
+        "packages/server/src/app.ts",
+        "packages/server/test/security",
+        "packages/server/test/request-path",
+        "packages/server/test/isolation"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOBXS02",
+      "title": "Route limiter: port the fixed-window limiter and clientIp, mount them in front of the open webhook and widget routes",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The middleware is a port, but its place in the request path (before the host stage and every database read), the key (address, mounted prefix and for /api/hooks the hostname, never the raw path), the trusted-proxy address and leaving the existing webhook tests unchanged need judgment, so opus at high; the opus review at high is the independent review: the limiter sits in front of every tenant's open routes and shares one count across tenants per address on the provider prefixes.",
+      "depends_on": [],
+      "covers": [
+        "Q37.141",
+        "Q37.143",
+        "Q37.144"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path/route-limiter.test.ts packages/server/test/request-path/client-ip.test.ts",
+          "timeout_s": 600
+        },
+        "pnpm exec tsx --eval 'Promise.all([import(\"./packages/server/src/middleware/route-limiter.ts\"), import(\"./packages/server/src/middleware/client-ip.ts\")]).then(([m, ip]) => { const bad = []; const want = { \"/api/inbox/hooks/*\": [600, false], \"/api/schedule/hooks/*\": [600, false], \"/api/hooks/*\": [600, true], \"/api/inbox/widget/session\": [20, false], \"/api/inbox/widget/config\": [60, false] }; const got = Object.fromEntries(m.OPEN_ROUTE_LIMITS.map((x) => [x.route, [x.max, x.keyByHost === true]])); if (JSON.stringify(Object.keys(got).sort()) !== JSON.stringify(Object.keys(want).sort())) bad.push(\"OPEN_ROUTE_LIMITS routes: \" + Object.keys(got).join(\", \")); for (const [r, w] of Object.entries(want)) if (JSON.stringify(got[r]) !== JSON.stringify(w)) bad.push(r + \" [max, keyByHost] \" + JSON.stringify(got[r])); if (m.OPEN_ROUTE_LIMITS.some((x) => x.windowSeconds !== 60)) bad.push(\"a window is not 60 s\"); let now = 1000000; const l = m.createMemoryRateLimiter({ max: 2, windowSeconds: 60, maxKeys: 100, now: () => now }); const a = [l.hit(\"a\").allowed, l.hit(\"a\").allowed, l.hit(\"a\")]; if (!a[0] || !a[1] || a[2].allowed || !(a[2].retryAfterSeconds >= 1)) bad.push(\"third hit of a window is not refused with retryAfterSeconds\"); if (!l.hit(\"b\").allowed) bad.push(\"another key shares the count\"); now += 60000; if (!l.hit(\"a\").allowed) bad.push(\"a new window does not start afresh\"); for (let i = 0; i < 1000; i += 1) l.hit(\"ip-\" + i); if (l.size() > 100) bad.push(\"more than maxKeys keys: \" + l.size()); const d = m.createMemoryRateLimiter({ now: () => 0 }); for (let i = 0; i < 120; i += 1) d.hit(\"x\"); if (d.hit(\"x\").allowed) bad.push(\"default is not 120 a minute\"); const at = (h, o) => ip.clientIp(new Request(\"https://a.erp.test/x\", { headers: h }), o); if (at({ \"x-forwarded-for\": \"198.51.100.1, 203.0.113.7\" }, { trustedHops: 1 }) !== \"203.0.113.7\") bad.push(\"clientIp does not take the entry the one trusted proxy added\"); if (at({ \"x-forwarded-for\": \"198.51.100.1, 203.0.113.7\" }, { trustedHops: 2 }) !== \"198.51.100.1\") bad.push(\"clientIp with two hops\"); if (at({ \"x-forwarded-for\": \"203.0.113.7\" }, { trustedHops: 3 }) !== \"203.0.113.7\") bad.push(\"clientIp with too few entries\"); if (at({ \"cf-connecting-ip\": \"192.0.2.5\", \"x-forwarded-for\": \"203.0.113.7\" }, { header: \"cf-connecting-ip\", trustedHops: 1 }) !== \"192.0.2.5\") bad.push(\"clientIp ignores the edge header\"); if (at({}, { trustedHops: 1 }) !== null) bad.push(\"clientIp without a header is not null\"); if (at({ \"x-forwarded-for\": \"x\".repeat(200) }, { trustedHops: 1 }).length !== 64) bad.push(\"clientIp is not cut at 64\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node --env-file=.env.test --import tsx --eval 'import(\"./packages/server/src/app.ts\").then(async ({ createApp }) => { const bad = []; let calls = 0; const stub = { name: \"tobx-stub\", stage: \"open\", mount(app) { app.post(\"/api/hooks/x\", (c) => { calls += 1; return c.body(null, 204); }); } }; const app = createApp({ routes: [stub], openRouteLimits: [{ route: \"/api/hooks/*\", windowSeconds: 60, max: 1, keyByHost: true }] }); const send = (host, method, xff) => app.fetch(new Request(\"https://\" + host + \"/api/hooks/x\", { method, headers: xff ? { \"x-forwarded-for\": xff } : {} })); const first = await send(\"a.erp.test\", \"POST\", \"203.0.113.9\"); const second = await send(\"a.erp.test\", \"POST\", \"203.0.113.9\"); const get = await send(\"a.erp.test\", \"GET\", \"203.0.113.9\"); if (first.status !== 204) bad.push(\"first call \" + first.status); if (second.status !== 429 || !second.headers.get(\"retry-after\")) bad.push(\"second call \" + second.status + \" retry-after \" + second.headers.get(\"retry-after\")); if (get.status !== 429) bad.push(\"a GET to the prefix is not limited: \" + get.status); if (calls !== 1) bad.push(\"the stub ran \" + calls + \" times before the other host\"); const other = await send(\"b.erp.test\", \"POST\", \"203.0.113.9\"); if (other.status !== 204) bad.push(\"another hostname shares the count: \" + other.status); for (let i = 0; i < 5; i += 1) { const r = await send(\"a.erp.test\", \"POST\"); if (r.status !== 204) bad.push(\"a request without x-forwarded-for was refused: \" + r.status); } if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } process.exit(0); })'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path packages/server/test/workflows/hooks.test.ts packages/server/test/inbox/hooks-test.test.ts packages/server/test/security/F-03-rate-limit.test.ts",
+          "timeout_s": 1500
+        },
+        "test -z \"$(git status --porcelain -uall -- packages apps tools templates | awk '{print $NF}' | grep -vxE 'packages/server/src/middleware/route-limiter.ts|packages/server/src/middleware/client-ip.ts|packages/server/src/middleware/errors.ts|packages/server/src/app.ts|packages/server/src/routes/hooks.ts|packages/server/test/request-path/route-limiter.test.ts|packages/server/test/request-path/client-ip.test.ts')\" || { echo \"files outside this step changed:\"; git status --porcelain -uall -- packages apps tools templates; exit 1; }",
+        "grep -F '| packages/server/src/middleware/route-limiter.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/middleware/route-limiter.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/request-path/route-limiter.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/request-path/route-limiter.test.ts with the source commit\"; exit 1; }; grep -F '| packages/server/src/middleware/client-ip.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/middleware/client-ip.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/request-path/client-ip.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/request-path/client-ip.test.ts with the source commit\"; exit 1; }",
+        "grep -qx 'TRUSTED_PROXY_HOPS=' .env.example && grep -qx 'CLIENT_IP_HEADER=' .env.example && pnpm check:licences"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools",
+        "templates",
+        "packages/db",
+        "packages/jobs",
+        "packages/api-contract",
+        "packages/server-admin",
+        "packages/server/package.json",
+        ".env.test",
+        ".env.test.split",
+        "packages/server/src/adapters",
+        "packages/server/src/inbox",
+        "packages/server/src/workflows",
+        "packages/server/src/auth",
+        "packages/server/src/routes/inbox-hooks.ts",
+        "packages/server/src/routes/index.ts",
+        "packages/server/test/workflows",
+        "packages/server/test/inbox",
+        "packages/server/test/security",
+        "packages/server/test/isolation",
+        "packages/server/test/adapters",
+        "packages/server/test/request-path/health.test.ts",
+        "packages/server/test/request-path/errors.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOBXS03",
+      "title": "Readiness rules: the pure verdict from facts, its codes and the evaluation cache",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A pure module with no input or output whose types, codes, limits, order and cache behaviour the brief fixes, proved by its unit tests and an independent command that repeats every rule, so sonnet at medium; an opus review at medium checks the rules against the spec and the port.",
+      "depends_on": [],
+      "covers": [
+        "Q37.142",
+        "Q37.143",
+        "Q37.144"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/health/readiness.test.ts",
+          "timeout_s": 600
+        },
+        "pnpm exec tsx --eval 'import(\"./packages/server/src/health/readiness.ts\").then(async (m) => { const bad = []; const good = { database: \"ok\", migrationsPending: 0, queueLagSeconds: 0, deadJobs: 0, missingConfiguration: [] }; const v = m.readinessVerdict(good); if (v.ready !== true || v.codes.length !== 0) bad.push(\"all good is not ready: \" + JSON.stringify(v)); const cases = [[{ database: \"unavailable\" }, \"database-unavailable\"], [{ database: \"role-unsafe\" }, \"database-role-unsafe\"], [{ migrationsPending: 1 }, \"migrations-pending\"], [{ queueLagSeconds: 601 }, \"queue-lag\"], [{ deadJobs: 51 }, \"jobs-dead\"], [{ missingConfiguration: [\"AUTH_SECRET\"] }, \"configuration-missing\"]]; for (const [patch, code] of cases) { const r = m.readinessVerdict({ ...good, ...patch }); if (r.ready !== false || JSON.stringify(r.codes) !== JSON.stringify([code])) bad.push(code + \": \" + JSON.stringify(r)); } const edge = m.readinessVerdict({ ...good, queueLagSeconds: 600, deadJobs: 50 }); if (!edge.ready) bad.push(\"600 s of lag and 50 recent failures are within the limits\"); const unknown = m.readinessVerdict({ ...good, migrationsPending: null, queueLagSeconds: null, deadJobs: null }); if (!unknown.ready || unknown.codes.length) bad.push(\"a fact this process cannot read gives a code: \" + JSON.stringify(unknown)); const all = m.readinessVerdict({ database: \"unavailable\", migrationsPending: 2, queueLagSeconds: 9999, deadJobs: 999, missingConfiguration: [\"X\"] }); if (JSON.stringify(all.codes) !== JSON.stringify([\"database-unavailable\", \"migrations-pending\", \"queue-lag\", \"jobs-dead\", \"configuration-missing\"])) bad.push(\"codes order: \" + JSON.stringify(all.codes)); if (JSON.stringify(m.READINESS_CODES) !== JSON.stringify([\"database-unavailable\", \"database-role-unsafe\", \"migrations-pending\", \"queue-lag\", \"jobs-dead\", \"configuration-missing\"])) bad.push(\"READINESS_CODES: \" + JSON.stringify(m.READINESS_CODES)); if (m.READINESS_LIMITS.queueLagSeconds !== 600 || m.READINESS_LIMITS.deadJobs !== 50 || m.READINESS_CACHE_MS !== 15000) bad.push(\"limits or cache time\"); let now = 0; let n = 0; const c = m.createReadinessCache({ now: () => now, evaluate: async () => { n += 1; return n; } }); await Promise.all([c(), c(), c()]); now += 14999; await c(); if (n !== 1) bad.push(\"the cache evaluated \" + n + \" times within 15 s\"); now += 2; await c(); if (n !== 2) bad.push(\"the cache did not evaluate again after 15 s\"); now -= 5000; await c(); if (n !== 3) bad.push(\"a clock going backwards did not evaluate again\"); let release; let p = 0; const slow = m.createReadinessCache({ now: () => now, evaluate: () => { p += 1; return new Promise((r) => { release = r; }); } }); const first = slow(); now += 60000; const again = slow(); if (p !== 1) bad.push(\"a second evaluation started while one was pending\"); release(\"x\"); await Promise.all([first, again]); let f = 0; let fail = true; const flaky = m.createReadinessCache({ now: () => now, evaluate: async () => { f += 1; if (fail) throw new Error(\"down\"); return \"ok\"; } }); await flaky().catch(() => {}); fail = false; if ((await flaky()) !== \"ok\" || f !== 2) bad.push(\"a rejected evaluation was kept\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        "test -f packages/server/src/health/readiness.ts && ! grep -nE \"^import \" packages/server/src/health/readiness.ts",
+        "test -z \"$(git status --porcelain -uall -- packages apps tools templates | awk '{print $NF}' | grep -vxE 'packages/server/src/health/readiness.ts|packages/server/test/health/readiness.test.ts')\" || { echo \"files outside this step changed:\"; git status --porcelain -uall -- packages apps tools templates; exit 1; }",
+        "grep -F '| packages/server/src/health/readiness.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/health/readiness.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/health/readiness.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/health/readiness.test.ts with the source commit\"; exit 1; }",
+        "pnpm check:licences"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools",
+        "templates",
+        "packages/db",
+        "packages/jobs",
+        "packages/api-contract",
+        "packages/server-admin",
+        "packages/server/package.json",
+        ".env.test",
+        ".env.test.split",
+        ".env.example",
+        "packages/server/src/routes",
+        "packages/server/src/middleware",
+        "packages/server/src/adapters",
+        "packages/server/src/app.ts",
+        "packages/server/src/domain.ts",
+        "packages/server/test/request-path",
+        "packages/server/test/isolation",
+        "packages/server/test/security"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "TOBXS04",
+      "title": "Readiness route GET /api/health/ready: facts from the database, the queue and the settings, codes for the token holder, with its K1 case",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Gathering the facts touches the database roles, the job queue of every tenant database (with deadlines) and the production settings, each of which must fail closed into a code and never into tenant data or a secret, and the codes are shown only to the holder of CRON_SECRET, so opus at high; the opus review at high is the independent review of an open route (codes only, no tenant row, K1 proves it).",
+      "depends_on": [
+        "TOBXS03"
+      ],
+      "covers": [
+        "Q37.142",
+        "Q37.144"
+      ],
+      "checks": [
+        "test -f packages/server/test/health/ready-route.test.ts && test -f packages/server/test/isolation/health-ready.test.ts",
+        "CRON_SECRET=tobx-check-secret pnpm exec tsx --eval 'Promise.all([import(\"./packages/server/src/routes/health.ts\"), import(\"./packages/server/node_modules/hono/dist/index.js\")]).then(async ([m, { Hono }]) => { const bad = []; const good = { database: \"ok\", migrationsPending: 0, queueLagSeconds: 0, deadJobs: 0, missingConfiguration: [] }; const auth = { authorization: \"Bearer tobx-check-secret\" }; const mk = (facts) => { const app = new Hono(); let n = 0; m.readinessRouteWith(async () => { n += 1; return facts; }, () => 0).mount(app); return { app, n: () => n }; }; const ask = async (app, h) => { const r = await app.request(\"/api/health/ready\", { headers: h ?? {} }); return { s: r.status, cc: r.headers.get(\"cache-control\"), text: await r.text() }; }; let r = await ask(mk(good).app, auth); if (r.s !== 200 || r.text !== JSON.stringify({ status: \"ready\", codes: [] }) || r.cc !== \"no-store\") bad.push(\"all good with the token: \" + JSON.stringify(r)); r = await ask(mk(good).app); if (r.s !== 200 || r.text !== JSON.stringify({ status: \"ready\" }) || r.cc !== \"no-store\") bad.push(\"all good, anonymous: \" + JSON.stringify(r)); const cases = [[{ database: \"unavailable\" }, \"database-unavailable\"], [{ database: \"role-unsafe\" }, \"database-role-unsafe\"], [{ migrationsPending: 1 }, \"migrations-pending\"], [{ queueLagSeconds: 601 }, \"queue-lag\"], [{ deadJobs: 51 }, \"jobs-dead\"], [{ missingConfiguration: [\"AUTH_SECRET\"] }, \"configuration-missing\"]]; for (const [patch, code] of cases) { const t = await ask(mk({ ...good, ...patch }).app, auth); if (t.s !== 503 || t.text !== JSON.stringify({ status: \"not_ready\", codes: [code] }) || t.cc !== \"no-store\") bad.push(code + \" with the token: \" + JSON.stringify(t)); const y = await ask(mk({ ...good, ...patch }).app); if (y.s !== 503 || y.text !== JSON.stringify({ status: \"not_ready\" })) bad.push(code + \" anonymous: \" + JSON.stringify(y)); for (const secret of [\"AUTH_SECRET\", \"tobx-check-secret\"]) if (t.text.includes(secret) || y.text.includes(secret)) bad.push(\"secret text in the body of \" + code); } const wrong = await ask(mk(good).app, { authorization: \"Bearer wrong\" }); if (wrong.text.includes(\"codes\")) bad.push(\"a wrong token sees codes\"); const c = mk(good); await Promise.all(Array.from({ length: 20 }, () => ask(c.app))); if (c.n() !== 1) bad.push(\"20 calls at once gathered \" + c.n() + \" times\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } process.exit(0); })'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node --env-file=.env.test --import tsx --eval 'Promise.all([import(\"./packages/server/src/health/facts.ts\"), import(\"./packages/db/src/queue.ts\")]).then(async ([f, q]) => { const bad = []; const x = await f.gatherReadinessFacts(); if (x.database !== \"ok\") bad.push(\"database \" + x.database); if (x.migrationsPending !== null) bad.push(\"migrationsPending is not null\"); if (q.dispatchConfigured() && (typeof x.queueLagSeconds !== \"number\" || typeof x.deadJobs !== \"number\")) bad.push(\"the queue is configured but its facts are not numbers: \" + JSON.stringify(x)); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } process.exit(0); })'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/health packages/server/test/request-path/health.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/server/test/isolation/health-ready.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "grep -q \"readinessRoute\" packages/server/src/routes/index.ts || { echo \"routes/index.ts does not list readinessRoute\"; exit 1; }",
+        "test -z \"$(git status --porcelain -uall -- packages apps tools templates | awk '{print $NF}' | grep -vxE 'packages/server/src/health/facts.ts|packages/server/src/health/readiness.ts|packages/server/src/routes/health.ts|packages/server/src/routes/index.ts|packages/server/src/domain.ts|packages/server/test/health/ready-route.test.ts|packages/server/test/isolation/health-ready.test.ts')\" || { echo \"files outside this step changed:\"; git status --porcelain -uall -- packages apps tools templates; exit 1; }",
+        "pnpm check:licences"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools",
+        "templates",
+        "packages/db",
+        "packages/jobs",
+        "packages/api-contract",
+        "packages/server-admin",
+        "packages/server/package.json",
+        ".env.test",
+        ".env.test.split",
+        ".env.example",
+        "packages/server/test/health/readiness.test.ts",
+        "packages/server/src/middleware",
+        "packages/server/src/adapters",
+        "packages/server/src/app.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/workflows",
+        "packages/server/src/auth",
+        "packages/server/src/routes/cron.ts",
+        "packages/server/test/request-path",
+        "packages/server/test/security",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation/api.ts",
+        "packages/server/test/isolation/faults.ts",
+        "packages/server/test/isolation/registry.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOBXS05",
+      "title": "Acceptance of track TOBX: browser suite untouched, no migration, reviews applied, KX1, K1 case, suites",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "Runs fixed commands in a fixed order and records their readings; it repairs nothing (all code and documents are protected), its checks are the acceptance commands themselves and a failure blocks instead of retrying, so haiku at medium without a review; skip_verify because accept:run runs pnpm verify as its first suite.",
+      "depends_on": [
+        "TOBXS01",
+        "TOBXS02",
+        "TOBXS03",
+        "TOBXS04"
+      ],
+      "covers": [
+        "Q37.140",
+        "Q37.141",
+        "Q37.142",
+        "Q37.143",
+        "Q37.144"
+      ],
+      "checks": [
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain -uall -- e2e)\"",
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; test -z \"$(git diff --name-only origin/main...HEAD -- packages/db/migrations)\" && test -z \"$(git status --porcelain -uall -- packages/db/migrations)\"",
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; node tools/checks/frozen.mjs && node tools/checks/e2e-gate.mjs --reviewed && test -z \"$(git diff --name-only origin/main...HEAD -- docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\" && test -z \"$(git status --porcelain -uall -- docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\"",
+        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"TOBXS01\", \"TOBXS02\", \"TOBXS03\", \"TOBXS04\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
+        "CRON_SECRET=tobx-check-secret pnpm exec tsx --eval 'Promise.all([import(\"./packages/server/src/routes/health.ts\"), import(\"./packages/server/node_modules/hono/dist/index.js\")]).then(async ([m, { Hono }]) => { const bad = []; const good = { database: \"ok\", migrationsPending: 0, queueLagSeconds: 0, deadJobs: 0, missingConfiguration: [] }; const auth = { authorization: \"Bearer tobx-check-secret\" }; const mk = (facts) => { const app = new Hono(); let n = 0; m.readinessRouteWith(async () => { n += 1; return facts; }, () => 0).mount(app); return { app, n: () => n }; }; const ask = async (app, h) => { const r = await app.request(\"/api/health/ready\", { headers: h ?? {} }); return { s: r.status, cc: r.headers.get(\"cache-control\"), text: await r.text() }; }; let r = await ask(mk(good).app, auth); if (r.s !== 200 || r.text !== JSON.stringify({ status: \"ready\", codes: [] }) || r.cc !== \"no-store\") bad.push(\"all good with the token: \" + JSON.stringify(r)); r = await ask(mk(good).app); if (r.s !== 200 || r.text !== JSON.stringify({ status: \"ready\" }) || r.cc !== \"no-store\") bad.push(\"all good, anonymous: \" + JSON.stringify(r)); const cases = [[{ database: \"unavailable\" }, \"database-unavailable\"], [{ database: \"role-unsafe\" }, \"database-role-unsafe\"], [{ migrationsPending: 1 }, \"migrations-pending\"], [{ queueLagSeconds: 601 }, \"queue-lag\"], [{ deadJobs: 51 }, \"jobs-dead\"], [{ missingConfiguration: [\"AUTH_SECRET\"] }, \"configuration-missing\"]]; for (const [patch, code] of cases) { const t = await ask(mk({ ...good, ...patch }).app, auth); if (t.s !== 503 || t.text !== JSON.stringify({ status: \"not_ready\", codes: [code] }) || t.cc !== \"no-store\") bad.push(code + \" with the token: \" + JSON.stringify(t)); const y = await ask(mk({ ...good, ...patch }).app); if (y.s !== 503 || y.text !== JSON.stringify({ status: \"not_ready\" })) bad.push(code + \" anonymous: \" + JSON.stringify(y)); for (const secret of [\"AUTH_SECRET\", \"tobx-check-secret\"]) if (t.text.includes(secret) || y.text.includes(secret)) bad.push(\"secret text in the body of \" + code); } const wrong = await ask(mk(good).app, { authorization: \"Bearer wrong\" }); if (wrong.text.includes(\"codes\")) bad.push(\"a wrong token sees codes\"); const c = mk(good); await Promise.all(Array.from({ length: 20 }, () => ask(c.app))); if (c.n() !== 1) bad.push(\"20 calls at once gathered \" + c.n() + \" times\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } process.exit(0); })'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/health packages/server/test/adapters/scrub.test.ts packages/server/test/request-path packages/server/test/security/F-12-scrub.test.ts packages/server/test/security/F-03-rate-limit.test.ts packages/server-admin/test/security/F-12-reporter.test.ts packages/server/test/workflows/hooks.test.ts packages/server/test/inbox/hooks-test.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/server/test/isolation/health-ready.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict",
+          "timeout_s": 5400
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/DECISIONS.md",
+        "docs/HUMAN_TODO.md",
+        "docs/security",
+        "THIRD_PARTY.md",
+        ".env.example",
+        ".env.test",
+        ".env.test.split"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TOBXS06",
+      "title": "Documents: readiness codes in the runbook, architecture, HOWTO for open routes, build report, THIRD_PARTY rows",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists item by item, with the code protected and each section proved by a search, so sonnet at medium; an opus review at medium reads the texts against the code, because the operator acts on the runbook's codes and later tracks follow the HOWTO.",
+      "depends_on": [
+        "TOBXS01",
+        "TOBXS02",
+        "TOBXS03",
+        "TOBXS04"
+      ],
+      "covers": [
+        "Q37.144"
+      ],
+      "checks": [
+        "s=$(awk '/^## Readiness: GET \\/api\\/health\\/ready \\(track TOBX\\)$/{s=1;next} s&&/^## /{exit} s' docs/RUNBOOK.md | tr '\\n' ' '); for w in database-unavailable database-role-unsafe migrations-pending queue-lag jobs-dead configuration-missing '15 s' '600 s' 'last hour' 50 staff CRON_SECRET '/api/health' 'no-store'; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/RUNBOOK.md: the readiness section misses $w\"; exit 1; }; done",
+        "s=$(awk '/^## Open routes answer 429 \\(route limiter, track TOBX\\)$/{s=1;next} s&&/^## /{exit} s' docs/RUNBOOK.md | tr '\\n' ' '); for w in x-forwarded-for TRUSTED_PROXY_HOPS CLIENT_IP_HEADER 600 '/api/inbox/widget/session' '/api/inbox/widget/config' hostname 'per process' 'retry-after' OPEN_ROUTE_LIMITS; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/RUNBOOK.md: the limiter section misses $w\"; exit 1; }; done",
+        "h=$(grep -E '^## ([0-9]+\\. )?Route limiter and readiness \\(track TOBX\\)$' docs/ARCHITECTURE.md) || { echo \"docs/ARCHITECTURE.md: no section Route limiter and readiness (track TOBX)\"; exit 1; }; s=$(awk -v h=\"$h\" '$0==h{s=1;next} s&&/^## /{exit} s' docs/ARCHITECTURE.md | tr '\\n' ' ') && for w in middleware/route-limiter.ts middleware/client-ip.ts OPEN_ROUTE_LIMITS health/readiness.ts health/facts.ts readinessVerdict /api/health/ready 'queue.stats()' 'failures.list' tooManyRequests; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md: the TOBX section misses $w\"; exit 1; }; done",
+        "s=$(awk '/^## Put the route limiter in front of a new open route$/{s=1;next} s&&/^## /{exit} s' docs/HOWTO.md | tr '\\n' ' '); for w in OPEN_ROUTE_LIMITS packages/server/src/middleware/route-limiter.ts route-limiter.test.ts clientIp keyByHost; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md: the limiter section misses $w\"; exit 1; }; done",
+        "s=$(awk '/^## Final build, track TOBX$/{s=1;next} s&&/^## /{exit} s' docs/BUILD_REPORT.md); for id in TOBXS01 TOBXS02 TOBXS03 TOBXS04 TOBXS05 TOBXS06; do printf '%s\\n' \"$s\" | grep -Eq \"^\\| $id \\|\" || { echo \"docs/BUILD_REPORT.md: no row for $id\"; exit 1; }; done; for w in 'Not verified' 'Left to the chain session' 'pnpm kpi:k1' 'git diff --stat origin/main...HEAD -- e2e' 'Readiness (KX1)'; do printf '%s' \"$s\" | tr '\\n' ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: the TOBX section misses $w\"; exit 1; }; done",
+        "grep -F '| packages/server/src/adapters/scrub.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/adapters/scrub.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/adapters/scrub.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/adapters/scrub.test.ts with the source commit\"; exit 1; }; grep -F '| packages/server/src/middleware/route-limiter.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/middleware/route-limiter.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/request-path/route-limiter.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/request-path/route-limiter.test.ts with the source commit\"; exit 1; }; grep -F '| packages/server/src/middleware/client-ip.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/middleware/client-ip.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/request-path/client-ip.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/request-path/client-ip.test.ts with the source commit\"; exit 1; }; grep -F '| packages/server/src/health/readiness.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/src/health/readiness.ts with the source commit\"; exit 1; }; grep -F '| packages/server/test/health/readiness.test.ts ' THIRD_PARTY.md | grep -qF 5e75fe36b576617e6b0c1c77781239d5c18196c1 || { echo \"THIRD_PARTY.md: no row for packages/server/test/health/readiness.test.ts with the source commit\"; exit 1; }",
+        "test \"$(awk '/^## Final build, track TOBX$/{s=1;next} s&&/^## /{exit} s' docs/DECISIONS.md | grep -c '^- TOBX plan: ')\" -ge 8 && test \"$(awk '/^## Final build, track TOBX$/{s=1;next} s&&/^## /{exit} s' docs/DECISIONS.md | grep -c 'reuse existing')\" -ge 4",
+        "node tools/checks/owner-docs.mjs && pnpm check:licences",
+        "base=$(git log --format='%H %s' | awk '$2 != \"TOBXS06:\" {print $1; exit}'); git diff --numstat \"$base\" -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md THIRD_PARTY.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        "test -z \"$(git status --porcelain -uall -- packages apps tools templates e2e)\""
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "docs/security",
+        "docs/acceptance",
+        ".env.example",
+        ".env.test",
+        ".env.test.split"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    }
+  ]
+}

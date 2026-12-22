@@ -167,3 +167,64 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-11T10:31Z T10A merged 42269c6 (PR 41); HUMAN_TODO 11.TDEP-1 done (test deploy from committed build)
 - 2026-12-11T13:57Z T12C merged 70afa92 (PR 42); Fable-done line; TPERF approved (P1)
 - 2026-12-11T15:52Z TNAV merged 8952e69 (PR 43); TNAV2 approved (P1)
+- 2026-12-11T16:01Z owner: postpone until Tue 15 Dec 16:00 UTC; pausing TDSN, T07D, T08E, T10B
+- 2026-12-11T16:21Z TDSN paused at TDSNS08, 7/14, head 04fbaf7d
+- 2026-12-11T16:34Z T10B paused at T10BS03 review, 3/14, head 09e564bd
+- 2026-12-11T16:53Z T08E paused at T08ES16b review, 20/24, head d7f4b4c4
+- 2026-12-11T17:20Z T07D paused after T07DS12a, 14/20, head e7b86d0a; all four paused
+- 2026-12-11T19:18Z owner: finish the workflow too: T08E resumed
+- 2026-12-11T19:47Z TINB merged 9a88351 (PR 44); rule: no inbox.* key on before TINB2
+- 2026-12-12T01:17Z TFX3 merged a2e35ac (PR 45): calendar-dependent red main repaired
+- 2026-12-12T04:20Z TNAV2 merged 7eec602 (PR 48); QDSN.8 added to TDSN for its resume
+- 2026-12-12T05:22Z TRST1 merged f810617 (PR 47); restore-manifest rule now active (CHAIN.md)
+- 2026-12-12T06:27Z T08E merged 84f7ea7 (PR 46); trigger_user finding must close before workflows.* on
+- 2026-12-12T12:39Z TPERF merged 718ef6a (PR 49); all kept tracks merged; idle until Tue 15 Dec 16:00 UTC
+- 2026-12-14T08:16Z owner: finish calculated fields: T07D resumed
+- 2026-12-14T13:29Z TVSP started early (P1 repair: main verify over limit); T07D paused until TVSP merges
+- 2026-12-14T13:41Z owner: pause everything until Tue 15 Dec 16:00 UTC (TVSP pausing)
+- 2026-12-15T16:06Z reset: TVSP, TDSN, T10B resumed; TINB2, TINB3 started; part 37 modules held until TVSP lands (verify time blocks every gate)
+- 2026-12-15T16:53Z T10B paused again: verify 1,083 s > 1,000 s; waits for TVSP
+- 2026-12-15T17:22Z TINB2 paused at S01 gate (verify 1,350 s); waits for TVSP
+- 2026-12-15 17:35 UTC: TINB3 paused at TINB3S01 attempt 1 (verify 900 s gate; no limit raised); WIP patch saved; resumes after TVSP merges.
+- 2026-12-15 18:27 UTC: TDSN paused at TDSNS08 attempt 1 (verify 900 s gate; 7 of 15 done, head 6ed61eb4); resumes after TVSP merges. Only TVSP is running.
+- 2026-12-16 11:40 UTC: information from the owner's conversation "Leadrank automation integration": part 39 (lead finding, 17 tracks TLF*, 303 steps) designed in pull request 50 (documents only). Not in the 15 December scope; no track started; starts only if the owner adds it to the scope.
+- 2026-12-16 12:25 UTC: OWNER line (relayed): run as many tracks in parallel as possible after TVSP merges; max_running 14; 12 tracks to start/resume at TVSP merge.
+- 2026-12-16 12:24 UTC: TKNW2 need T13C dropped (owner's conversation): reuse existing model adapter (askModel); starts once TKNW merges.
+- 2026-12-17 10:12 UTC: TVSP opened pull request 51 (head c3918442; local verify 709 s on a fresh database); GitHub checks running.
+- 2026-12-17 10:30 UTC: OWNER line (relayed): chain B owns 41 tracks (state external, owner chain-b); none needed by this chain's scope.
+- 2026-12-17 10:36 UTC: OWNER (relayed): start part 37 modules before TVSP merges. Started TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX (each pauses at its first verify gate if TVSP is not in main). Paused TDSN, T10B, T07D, TINB2, TINB3 have only gate work left (next action is a gate retry), so they stay paused until TVSP merges.
+- 2026-12-17 13:05 UTC: TVSP PR 51 ready (head a4125877, verify+e2e green); independent review OK TO MERGE (autobuild/merge-checks/TVSP.md); merge request sent. TKNW, TSCH, TOAU, TEVL, TOBX, TSET, TINT paused at first gate awaiting TVSP.
+- 2026-12-17 13:00 UTC: TVSP merged (3f8d8bec, PR 51). Resuming TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX. Open SHOULD for a later track: packages/server/test/security into the isolated test dirs.
+- 2026-12-17 13:45 UTC: OWNER (in this session): step-gate verify_timeout_s 900 -> 1,000 for every track plan; acceptance limit stays 1,000 s. Resuming TDSN; all running tracks told.
+- 2026-12-17 13:55 UTC: OWNER (approved in this session): scope adds scaling groups. 12 of 14 places used: starting TS7D and TS9M now; TS6A, TS7A, TS9A, TS10A start as places free.
+- 2026-12-17 19:55 UTC: TS7D PR 52 ready (head 9f8a0a03, verify+e2e green); independent review OK TO MERGE, three SHOULD items added to TS7E's spec; merge request sent.
+- 2026-12-17 19:58 UTC: TS7D merged (0d894360, PR 52). Budget rule added to CHAIN.md (no suite dropped; lower measured timeouts, >=1.5x margin).
+- 2026-12-17 20:00 UTC: started TS6A (place freed by TS7D).
+- 2026-12-17 22:05 UTC: TOBX PR 53 ready; verify flake in implies.test.ts rerun once, green; merge request sent; FINDINGS line added.
+- 2026-12-17 22:10 UTC: TOBX merged (06469154, PR 53). The two test repairs (implies.test.ts flake, security tests isolated) are TS10A's first step.
+- 2026-12-17 22:12 UTC: started TS10A (place freed by TOBX; first step the two test repairs).
+- 2026-12-18 04:05 UTC: TS9M PR 57 ready (head 8f09aef6, green); merge request sent. TSET PR 59 told to merge main. T07D PR 58 re-merging main. TDSN told to repair warm-start regression before acceptance.
+- 2026-12-18 04:08 UTC: TS9M merged (7b85c570, PR 57). tenant-restore cli.test.ts flake handed to TS10A's repairs.
+- 2026-12-18 04:10 UTC: started TS7A (place freed by TS9M).
+- 2026-12-18 04:30 UTC: T07D PR 58 independent review DO NOT MERGE (MUST: currency_mix refusal leaks hidden field; SHOULD: rule path, findings.mjs check weakened, §6.2 wording). Sent to T07D for repair.
+- 2026-12-18 05:16 UTC: TDSN moved to a fresh container (session_016VpDmmVVFCQm8fLGDx3LCA): old container's verify 1,283 s on a clean DB. Continues at TDSNS14a attempt 2.
+- 2026-12-18 06:15 UTC: TSET PR 59 ready (head b56381db, green); independent review OK TO MERGE; merge request sent.
+- 2026-12-18 06:20 UTC: TSET merged (83b8b561, PR 59). findings.mjs --schema failure on main (T21B, chain B) routed by the owner's conversation to chain B; not repaired here.
+- 2026-12-18 06:22 UTC: started TS9A (place freed by TSET). All startable scaling tracks now running.
+- 2026-12-18 06:35 UTC: T07D repair independently reviewed: OK TO MERGE. Waiting for T07D's new head after its main merge.
+- 2026-12-18 06:50 UTC: TOAU PR 60 independent review OK TO MERGE; S1 (refresh token loss) and S2 (connectors.core on refresh) sent to TOAU with its main merge.
+- 2026-12-18 07:42 UTC: TEVL merged (18577652, PR 61). constructor own-key fix added to TEVL2's spec. Local verify now ~998 s: owner's conversation asks for a TVSP2 (verify speed).
+- 2026-12-18 07:45 UTC: TVSP2 prepared (verify speed second pass, merge session's request); starts at the next free place.
+- 2026-12-18 07:47 UTC: TINB3 (11/12 done) moved to a fresh container (session_016VpDmjsqMwdUSDXVF3FMCR): old container's verify over 1,000 s.
+- 2026-12-18 08:45 UTC: T07D merged (6f44455e, PR 58). config.resolved hidden-field-id leak assigned to TS10A as MUST; 40P01 lock-probe flake in FINDINGS. Chain B's T10D, TF14, T12D now have T07D in main.
+- 2026-12-18 09:15 UTC: OWNER (in this session): stop pausing for small things; leave them as FINDINGS notes and keep going. All tracks told; TINT resumed.
+- 2026-12-18 09:38 UTC: started TVSP2 (owner approved the session in this chat).
+- 2026-12-18 10:15 UTC: TOAU merged (fbd81254, PR 60). TOAUS09 constraint added to TINT2's spec. TVSP2 already running (owner approved in this session).
+- 2026-12-18 11:50 UTC: TDSN merged (e93fa277, PR 65).
+- 2026-12-18 13:10 UTC: TSCH PR 69 ready, merge request sent. Finding-id rule added to CHAIN.md.
+- 2026-12-18 13:12 UTC: TSCH merged (3ef3e066, PR 69). Worker tenant-claim check sent to TS10A as MUST.
+- 2026-12-18 15:20 UTC: merge lock set for T10B (until 17:18 UTC); other merge requests held.
+- 2026-12-18 16:35 UTC: T10B merged (51dc3a2d, PR 62). Merge lock to TKNW until 19:33 UTC.
+- 2026-12-18 17:32 UTC: TKNW merged (1159e0a3, PR 66). Lock to TINB3 until 20:30 UTC.
+- 2026-12-18 18:45 UTC: TINB3 merged (a9432d0e, PR 68). Lock released.
+- 2026-12-18 18:47 UTC: started TINB4, TSCH2, TKNW2 (TINB3 merged).

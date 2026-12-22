@@ -1,5 +1,5 @@
 // Verifies the hosting configuration (R54, QDEP.1): apps/client/vercel.json and
-// apps/admin/vercel.json parse, name region fra1, rewrite every other path to index.html, keep
+// apps/admin/vercel.json (and apps/portal/vercel.json, below) parse, name region fra1, rewrite every other path to index.html, keep
 // index.html and the service worker out of the cache, cache hashed assets as immutable, and send
 // /api/* to the one function. That function is `server/hosted.ts`, bundled by the buildCommand
 // (`tools/build/functions.mjs`, Build Output API v3); no `api/` folder and no `functions` key may
@@ -7,7 +7,11 @@
 // the build writes into config.json (vercel.json crons would be merged by `vercel build` itself
 // and escape `CRON_MODE=external`): the default build of each has exactly one cron, every minute
 // on /api/internal/cron (the admin API's drains queue `staff` while no staff worker is alive,
-// docs/design/part-02.md section 2.7). Fixtures pass a folder as the first argument.
+// docs/design/part-02.md section 2.7). The portal (T20AS05, docs/design/part-20.md 2.2 and 4.7) is
+// an API-only hosting project with its own rules: its buildCommand is the function build alone
+// (no `pnpm build`: no Vite app yet), it has no cron at all (neither a `crons` key nor a
+// `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
+// `Referrer-Policy: no-referrer`. Fixtures pass a folder as the first argument.
 import { existsSync } from 'node:fs';
 import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
 import { finish, read, repoRoot } from './lib.mjs';
@@ -15,7 +19,14 @@ import { finish, read, repoRoot } from './lib.mjs';
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
 const errors = [];
 
-for (const app of ['client', 'admin']) {
+const header = (config, source, name) =>
+  (Array.isArray(config.headers) ? config.headers : [])
+    .filter((h) => h.source === source)
+    .flatMap((h) => h.headers ?? [])
+    .find((h) => String(h.key).toLowerCase() === name.toLowerCase())?.value;
+
+for (const app of ['client', 'admin', 'portal']) {
+  const portal = app === 'portal';
   const file = `apps/${app}/vercel.json`;
   if (!existsSync(`${root}/${file}`)) {
     errors.push(`${file} is missing`);
@@ -50,7 +61,12 @@ for (const app of ['client', 'admin']) {
   if (config.functions !== undefined)
     errors.push(`${file} must have no functions key (the build writes the function's settings)`);
   const buildCommand = String(config.buildCommand ?? '');
-  if (!buildCommand.includes(`node ../../tools/build/functions.mjs ${app}`))
+  if (portal) {
+    if (buildCommand !== `node ../../tools/build/functions.mjs ${app}`)
+      errors.push(
+        `${file}: buildCommand must be exactly node ../../tools/build/functions.mjs ${app} (no pnpm build)`,
+      );
+  } else if (!buildCommand.includes(`node ../../tools/build/functions.mjs ${app}`))
     errors.push(`${file}: buildCommand does not run node ../../tools/build/functions.mjs ${app}`);
   const headers = Array.isArray(config.headers) ? config.headers : [];
   const value = (re) =>
@@ -60,12 +76,25 @@ for (const app of ['client', 'admin']) {
       .find((h) => String(h.key).toLowerCase() === 'cache-control')?.value ?? '';
   if (value(/index\.html/) !== 'no-cache')
     errors.push(`${file}: index.html is not Cache-Control: no-cache`);
-  if (value(/sw\.js/) !== 'no-cache')
+  if (!portal && value(/sw\.js/) !== 'no-cache')
     errors.push(`${file}: the service worker is not Cache-Control: no-cache`);
+  if (portal) {
+    if (header(config, '/(.*)', 'X-Robots-Tag') !== 'noindex, nofollow')
+      errors.push(`${file}: /(.*) does not send X-Robots-Tag: noindex, nofollow`);
+    if (header(config, '/(.*)', 'Referrer-Policy') !== 'no-referrer')
+      errors.push(`${file}: /(.*) does not send Referrer-Policy: no-referrer`);
+    if (headers.some((h) => /sw\.js/.test(h.source)))
+      errors.push(`${file}: the portal has no service worker, so no sw.js header rule`);
+  }
   if (!/immutable/.test(value(/^\/assets\//)))
     errors.push(`${file}: hashed assets are not immutable`);
   if (config.crons !== undefined)
     errors.push(`${file} must have no crons: they belong in apps/${app}/${CRONS_FILE}`);
+  if (portal) {
+    if (existsSync(`${root}/apps/${app}/${CRONS_FILE}`))
+      errors.push(`apps/${app}/${CRONS_FILE} must not exist: the portal has no cron`);
+    continue;
+  }
   let crons = [];
   try {
     crons = outputConfig({ root, app, cronMode: '' }).crons ?? [];
@@ -79,4 +108,4 @@ for (const app of ['client', 'admin']) {
     errors.push(`apps/${app}: the default build must have only the every-minute cron entry`);
 }
 
-finish('deploy-config', errors, 'both vercel.json files and their builds are complete');
+finish('deploy-config', errors, 'the three vercel.json files and their builds are complete');
