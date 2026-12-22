@@ -9,9 +9,11 @@ what design 14.3 names. (Q40.1 to Q40.10)
 ## Read
 
 - docs/design/part-40.md 14.1 and 14.3; every file of packages/intake/src
-- the sections "Rules" of autobuild/steps/TIMPKS03.md to TIMPKS09.md (what was settled on purpose)
+- the sections "Rules" of autobuild/steps/TIMPKS03.md to TIMPKS09.md (what was settled on purpose); O1's two limits as
+  autobuild/reports/TIMPKS09D.md names them under `O1 outcome:` (LOWERED: 0.45 and 0.05; FALLBACK: 0.5 and 0.1)
 - what is tested already, before you probe: `grep -rhoE "(it|test)(\.each)?\(.*" packages/intake/test --include=*.test.ts`
 - `grep -hE '^(- )?(Deviations|For TIMPKS09|Fixture findings|Dictionary additions|Repaired):' -A3 autobuild/reports/TIMPKS*.md`
+- `grep -hiE '(for TIMPKS|later step|left open|low)' autobuild/reports/TIMPKS*.review.md` (points the reviews left for later)
 
 ## Owns
 
@@ -20,8 +22,10 @@ what design 14.3 names. (Q40.1 to Q40.10)
 
 ## Do not change
 
-- Every existing test, the fixtures, the scorer, the dictionaries, tools/**, package.json: they are what proves that a
+- Every existing test, the fixtures, the scorers, the dictionaries, tools/**, package.json: they are what proves that a
   repair broke nothing.
+- **O1's two limits**, whatever you find: they may not be tuned again, by you or your reviewer. Do not open test/fixtures/held-out/** or
+  test/fixtures/fresh/**, nor print a header, an id or a miss of them.
 
 ## Interfaces
 
@@ -39,6 +43,8 @@ what design 14.3 names. (Q40.1 to Q40.10)
      and map key: right answers, and `Object.prototype` unchanged at the end;
   4. texts that collide after `normalizeHeader` (`C`, `C#`; `★`, `☆`; full-width and Arabic digits; `İ`, `ß`), headers that are
      only signs, equal table names, rows shorter and longer than the columns, `sampleRows` 0, −1, NaN, Infinity;
+     from the review of TIMPKS04, not tested yet: a column `Kontaktnummer` against a field labelled `Kontraktsnummer` (likeness
+     about 0.86) must stay open;
   5. money: `(1 234,50) kr`, `-$5`, `1.234,5678 EUR`, `0,005` in a two-digit currency, both signs of a half, 0-digit and
      3-digit currencies, the safe limit and one beyond, a mark against the plan's currency;
   6. dates: 29 February, year 0999 and 10000, `24:00`, `12:00 AM`, both clock changes of a southern and a northern zone,
@@ -47,17 +53,22 @@ what design 14.3 names. (Q40.1 to Q40.10)
   8. whether any function changes its input or returns a part of it that a caller could change, and whether the two
      `WeakMap` caches can answer wrongly for a changed plan (documented or repaired);
   9. privacy: no error message, issue path or thrown text carries a cell's content beyond `RowIssue.value`;
-  10. **wrong without a word**: small tables of your own whose columns a rule puts in the wrong field or type with nothing in `open`.
+  10. **wrong without a word**: small tables of your own whose columns a rule puts in the wrong field or type with nothing in `open`;
+  11. **foreign tables**, with the limits as they are: `proposePlan` with the fixture targets (test/fixtures/targets.ts) on at least 8 small tables of your
+     own that are none of them: invoices, invoice lines, stock lists, time sheets, two each, one English and one Swedish, with their usual headers (`Customer`, `Date`,
+     `Amount`, `Status` and `Name` among them). Each should be `type_unknown`. One that is open gets a test `edge: foreign …`; one that gets a type is
+     listed under `Foreign tables:` with its headers, the type, the score, the margin and the fields given. It is not repaired by a limit or a word list.
 - A repair keeps the settled rules. **If a rule itself is dangerous** (it imports something wrong without a word), or a test is
   wrong, leave the code as it is: tests pin the rule and you may not change them. Write under `Test findings:` the rule, the
   proof (input and answer), and the change you propose, towards leaving the column or value open.
-- `Figures before:` and `Figures after:` in the report: the `READINGS` line of `pnpm exec tsx tools/kpi/intake.ts --print`. No figure may be
-  worse than in autobuild/reports/TIMPKS09B.md; the gate compares them.
+- `Figures before:` and `Figures after:` in the report: the `READINGS` line of `pnpm exec tsx tools/kpi/intake.ts --print`. No figure, those of the
+  fresh tables included, may be worse than in autobuild/reports/TIMPKS09B.md; the gate compares them. A figure under its limit since TIMPKS09D is no
+  finding and not yours to raise: it stays reported as missed.
 
 **Reviewer.** You have no list of protected files. Decide every line of `Test findings:`: where the rule is dangerous, change
 the code, its tests and a fixture that expects it **together**, with a `docs/DECISIONS.md` line (rule, reason, the reading that leaves it
-open); where it is not, say why. A target less within reach but fewer wrong fields is the right side. If a figure of
-KIMP2b falls for such a change, still within its limit, write `Figures lowered:` and the reason in your report.
+open); where it is not, say why. Never the fresh tables (a wrong one goes under `Fixture findings:`) and never O1's limits. A target less within reach but fewer wrong fields is the right side. If a figure of
+KIMP2b falls for such a change, a met limit still met, write `Figures lowered:` and the reason in your report.
 
 ## Working on this machine
 
@@ -89,7 +100,7 @@ KIMP2b falls for such a change, still within its limit, write `Figures lowered:`
 - `surface.test.ts` passes, at least 2 tests
 - the date, transform and edge tests pass with `TZ=America/Sao_Paulo` and `TZ=Asia/Kathmandu`
 - `pnpm exec tsx tools/kpi/intake.ts --print --gate` exits 0, no figure worse than TIMPKS09B's
-- the report has `Probed:` (ten points), `Repaired:`, `Test findings:`, `Figures before:` and `Figures after:`
+- the report has `Probed:` (eleven points), `Foreign tables:` (each table: open, or what it got), `Repaired:`, `Test findings:`, `Figures before:` and `Figures after:`
 
 ## Out of scope
 

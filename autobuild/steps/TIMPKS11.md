@@ -10,7 +10,7 @@ one step, as the spec has them: the documents only repeat this run's readings. (
 
 - autobuild/SPEC.md: "KPIs of this track", Q40.11, "Decisions taken by default"
 - packages/intake/src/index.ts and the head comment of each file of packages/intake/src
-- of the reports only: `grep -hE '^(- )?(STATUS|KIMP|Used|Repaired|Rule finding|Rule changed|Test findings|Deviations|For the chain session)' -A3 autobuild/reports/TIMPKS*.md`
+- of the reports only: `grep -hE '^(- )?(STATUS|KIMP|O1 outcome|Wrong types|Foreign tables|Headers removed|Used|Repaired|Rule finding|Rule changed|Test findings|Deviations|For the chain session)' -A3 autobuild/reports/TIMPKS*.md`
 - docs/ARCHITECTURE.md: the package table and the code block of section 2 (lines 1 to 140) and `## 6h.` (the shape of a
   library section); docs/BUILD_REPORT.md from `## Final build, track T17P` (the shape); docs/HOWTO.md "Add a country pack"
 
@@ -31,7 +31,9 @@ one step, as the spec has them: the documents only repeat this run's readings. (
 2. `pnpm accept:run --only check:selftest --strict` (writes docs/acceptance/suites.json); `node tools/checks/frozen.mjs --reviewed`;
    `node tools/checks/e2e-gate.mjs --reviewed`.
 3. `pnpm exec tsx tools/kpi/intake.ts --step TIMPKS11 --gate` (writes KIMP2a, KIMP2b and KIMP9; once: on a retry only if
-   `docs/KPI_LOG.md` has no TIMPKS11 rows yet).
+   `docs/KPI_LOG.md` has no TIMPKS11 rows yet). It exits 0 also when a type share, or the right fields of the fresh tables, miss
+   their limit: KIMP2b then stands as `pass: false` in `autobuild/kpi.json`. **That is a true result, not a failure of this step**: write it as
+   missed, change nothing, close `STATUS: DONE`. Wrong fields over 2 % on any set do fail it.
 4. K6: the reading at the start, `git show de325dfe:autobuild/kpi.json` (shell 317.25 kB), then once
    `K6_STEP=TIMPKS11 pnpm kpi:k6 --gate` (about 5 minutes, in the background; without the variable the row in
    `docs/KPI_LOG.md` carries another step's name; on a retry only if it has no such row yet). The gate reads
@@ -45,7 +47,7 @@ one step, as the spec has them: the documents only repeat this run's readings. (
 and a bullet beside the other libraries (what it may import, who may import it: no package yet, TIMPS adds `server`);
 one section `## 6i. Understanding tables (track TIMPK)` before `## 7.` (the next free letter if `6i` is taken): what it is for,
 the path columns → profiles → matches → plan → rows, each public function with its rule in one or two sentences, the
-limits, what stays open on purpose, that it holds no word of a template (M15), its packages, its tests and KPIs.
+limits (O1's two numbers from `src/propose.ts`), what stays open on purpose, that it holds no word of a template (M15), its packages, its tests and KPIs.
 
 **docs/HOWTO.md**: two sections at the end. `## Add a header to the intake dictionary` (which file, the concept, D1 to D5 of
 TIMPKS04 in plain words, `pnpm test packages/intake`, never for one customer's private wording, a new language is a new file and
@@ -54,15 +56,18 @@ issues in `src/plan.ts`, `src/transforms.ts`, the proposal only if rules can cho
 stored plans of version 1 must stay valid).
 
 **docs/BUILD_REPORT.md**: a section `## Final build, track TIMPK` at the very end like T17P's: what was built, that nothing changes
-for people using the app, the step table, the commands with results, KIMP2a, KIMP2b, KIMP9 and K6 against their targets, K1 to
+for people using the app, the step table, the commands with results, KIMP2a, KIMP2b (all, held-out and fresh tables, each figure met or `missed`; that O1's
+limits were chosen with the held-out figures in view, so that only the fresh tables are an independent proof, and which outcome
+TIMPKS09D had), KIMP9 and K6 against their targets, K1 to
 K5 and K7 "not run: no tenant table, procedure, migration, online step or importer", what is not verified. No table row starts
 with a bare suite or KPI id of another track.
 
 **docs/DECISIONS.md**: the spec's four "Decisions taken by default", one line each, and any settled rule the reports name that has
 no line yet; the acceptance arrangement of point 6.
 
-The report also has: `KIMP2a:`, `KIMP2b:`, `KIMP9:`, `K6:` (start and now), `Deploy: nothing` (no variable, start-up check or
-migration), and `For the chain session:` (full names in one column stay open for TIMPP or TIMPA; whatever else a later track needs).
+The report also has: `KIMP2a:`, `KIMP2b:`, `KIMP2b fresh:` (`missed on the fresh set` where it is), `KIMP9:`, `K6:` (start and now), `Deploy: nothing` (no variable, start-up check or
+migration), and `For the chain session:` (full names in one column stay open for TIMPP or TIMPA; every missed figure of KIMP2b;
+the `Foreign tables:` that got a type; whatever else a later track needs).
 
 ## Working on this machine
 
@@ -90,9 +95,10 @@ migration), and `For the chain session:` (full names in one column stay open for
 ## Done when
 
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
-- the commands of points 1 to 4 exit 0; `autobuild/kpi.json` has passing KIMP2a, KIMP2b, KIMP9 and K6
+- the commands of points 1 to 4 exit 0; `autobuild/kpi.json` has passing KIMP2a, KIMP9 and K6, and KIMP2b as it was measured: `pass` true only
+  when every figure of all three sets is within its limit, else false and called missed in the report and in docs/BUILD_REPORT.md
 - no line is removed from docs/ARCHITECTURE.md, docs/HOWTO.md and docs/DECISIONS.md compared with de325dfe
-- outside `autobuild/`, only the track's own files differ from de325dfe
+- outside `autobuild/`, only the track's own files differ from de325dfe (with, if the lowered limits stayed, one sentence of docs/design/part-40.md)
 - the documents name every public function, and `node tools/checks/report.mjs` exits 0
 
 ## Out of scope

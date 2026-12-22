@@ -3,12 +3,13 @@
 ## Outcome
 
 Generated tables prove that detection, proposal and applying never throw and always give declared shapes (second
-half of KIMP9), and one command prints or writes the track's three readings. (Q40.10)
+half of KIMP9), and one command prints or writes the track's three readings, a missed one as missed. (Q40.10)
 
 ## Read
 
 - autobuild/SPEC.md: Q40.10, "KPIs of this track"; packages/intake/test/generate.ts, test/generated-rows.test.ts
-  (the pattern to follow), test/score.ts (types and `LIMITS`), test/map-with-plan.ts
+  (the pattern to follow), test/score.ts (types and `LIMITS`), test/score-tables.ts, test/map-with-plan.ts
+- autobuild/reports/TIMPKS09D.md: only the lines `O1 outcome:`, `KIMP2b:`, `KIMP2b fresh:` and the last `O1READINGS`
 - tools/kpi/kdep1.mjs (the shape of a small writer) and tools/kpi/test/kdep1.test.ts
 - the two helpers, as signatures: `writeReading(id, { value, target, pass, detail }, root?)` of tools/kpi/lib.mjs merges one entry
   into `<root>/autobuild/kpi.json`; `logRow(root, row)` of tools/kpi/k3.mjs appends one line to `<root>/docs/KPI_LOG.md`, a row
@@ -23,7 +24,8 @@ half of KIMP9), and one command prints or writes the track's three readings. (Q4
 
 ## Do not change
 
-- The fixtures, the scorer, every earlier test, test/generate.ts, the dictionaries, the rules of the package.
+- The fixtures, the scorers, every earlier test, test/generate.ts, the dictionaries, the rules of the package and the limits of O1.
+- Never print a header, an id or a miss of a held-out or fresh table; do not open their files.
 - autobuild/kpi.json and docs/KPI_LOG.md: TIMPKS11 writes the readings.
 
 ## Interfaces
@@ -39,18 +41,25 @@ half of KIMP9), and one command prints or writes the track's three readings. (Q4
 - `generated-tables.test.ts`: 2,000 tables in 20 tests of 100, titles `tables: seed <n> …`, each asserting no exception, no bad shape,
   `objects × 4 >= tables` and `values > 0`; `same seed: …` (equal answers twice). Prints `KIMP9 tables …`.
 - `tools/kpi/intake.ts` (`pnpm exec tsx tools/kpi/intake.ts`; no `package.json` script) computes all readings from the same functions
-  as the tests: `scoreKinds(detectColumns)`, `scoreMapping(mapWithPlan)`, `runGeneratedRows` and `runGeneratedTables` with the tests' numbers
+  as the tests: `scoreKinds(detectColumns)`, `scoreMapping(mapWithPlan)`, `scoreTables(FRESH, mapWithPlan)` (the fresh tables), `runGeneratedRows` and `runGeneratedTables` with the tests' numbers
   and seeds.
-  - `--print` writes nothing and prints a readable line per KPI, all and held-out figures, no miss of a held-out table; the
-    last line is `READINGS ` and one JSON object: `{"KIMP2a":n,"KIMP2aHeldOut":n,"KIMP2b":{"right":n,"wrong":n,"type":n},
-    "KIMP2bHeldOut":{…},"KIMP9":n}` (KIMP9: exceptions and bad shapes together), on one line.
-  - `--step <id>` writes `KIMP2a` (percent), `KIMP2b` (`{ right, wrong, type }`) and `KIMP9` (a count) with target, `pass` (all and held-out
-    figures within `LIMITS`) and `detail` (the held-out figures), and one `docs/KPI_LOG.md` row each.
-  - `--gate` exits 1 when a target is missed. An unknown flag, or `--step` without a value, exits 2 and writes nothing.
+  - `--print` writes nothing and prints a readable line per KPI with the figures of all and of held-out tables, and for KIMP2b a line of its
+    own `KIMP2b fresh tables: …`; then a line `MISSED <KPI> <set> <figure>: <reading>, limit <limit>` for every figure outside `LIMITS`. The last line
+    is `READINGS ` and one JSON object on one line: `{"KIMP2a":n,"KIMP2aHeldOut":n,"KIMP2b":{"right":n,"wrong":n,"type":n},
+    "KIMP2bHeldOut":{…},"KIMP2bFresh":{…},"KIMP9":n}` (KIMP9: exceptions and bad shapes together).
+  - `--step <id>` writes `KIMP2a` (percent), `KIMP2b` (`{ right, wrong, type }` of all tables) and `KIMP9` (a count) with target, `pass` and
+    `detail`, and one `docs/KPI_LOG.md` row each. **`pass` of KIMP2b is true only when all three figures of all three sets (all, held-out, fresh) are
+    within `LIMITS`**, else false. Its `detail`: the held-out and the fresh figures, each named, what is missed, and `limits of O1 chosen with the held-out figures in view`.
+  - `--gate` exits 1 for: KIMP2a under its limit (all, held-out), wrong fields over `LIMITS.wrong` on **any** set, the fresh one included, right fields under
+    `LIMITS.right` on all or held-out tables, KIMP9 over 0. **A right type under its limit on any set, or right fields under theirs on the fresh
+    set, is printed as `MISSED` and recorded as `pass: false`, but does not fail the gate** (the chain session's decision: the track closes with the true figure).
+    kpi-mapping.test.ts asserts the type figures where TIMPKS09D's outcome has them met.
+  - An unknown flag, or `--step` without a value, exits 2 and writes nothing.
 - `tools/kpi/test/intake.test.ts` runs the writing against a temporary root with made-up scores: `print: …` (no file written), `write: …`
-  (three entries, three rows, other entries kept), `gate: …` (each target missed once, held-out figures too), `flags: …`.
+  (three entries, three rows, other entries kept; a missed type and a missed fresh figure each give `pass: false`), `gate: …` (each figure that fails it,
+  once a set; each one that does not: exit 0 with a `MISSED` line), `flags: …`.
 
-**Decision to write:** the command's `pass` needs the held-out figures too.
+**Decisions to write:** the command's `pass` needs the held-out and the fresh figures too; which misses the gate reports without failing, and why.
 
 **Reviewer.** Read the generator (do its tables mean something: references, money, dates, hostile texts that reach `applyPlan`?), the
 command, and any repair of `src`. If your change moves a figure, put the new `READINGS` line in the builder's report too.
@@ -83,7 +92,7 @@ command, and any repair of `src`. If your change moves a figure, put the new `RE
 - `generated-tables.test.ts` passes: 20 tests `tables: …`, 2,000 tables, 0 exceptions, 0 bad shapes
 - `tools/kpi/test/intake.test.ts` passes with the four groups of titles
 - `pnpm exec tsx tools/kpi/intake.ts --print --gate` exits 0 and its `READINGS` line stands in the report, copied exactly
-- the report has `KIMP2a:`, `KIMP2b:`, `KIMP9:` and `Repaired:` (or "none")
+- the report has `KIMP2a:`, `KIMP2b:`, `KIMP2b fresh:` (with `missed on the fresh set` where it is), `KIMP9:` and `Repaired:` (or "none")
 
 ## Out of scope
 
