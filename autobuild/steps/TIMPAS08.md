@@ -25,10 +25,10 @@ What the reviews left open is settled, the limits hold at their edges, and the c
 
 - **First** compare the package's exports with what these files import. A name that is gone or changed: adapt here, say so under `Package changes:`.
 - Every line under `Left for TIMPAS08:` gets an answer in the report: repaired (with the test) or not, with the reason. Every test finding likewise.
-- **Limits at their edge**, each one below, at and above: 12 columns asked, 60,000 characters, names of 200, 20 rows, 5 examples of 80 characters, 50 objects, 200 fields, 2,000 map entries, the plan's byte limit, `timeLimitMs` of 0, −1, NaN, 19,999, 20,000, 20,001, and 5,000 ms left after the rules.
+- **Limits at their edge**, each one below, at and above: 12 columns asked, 60,000 characters, names of 200, 20 rows, 5 examples of 80 characters, 50 objects, 200 fields, 2,000 map entries, the plan's byte limit, 50 entries of `stillToAsk`, 500 positions in `done.dates`, `timeLimitMs` of 0, −1, NaN, 19,999, 20,000, 20,001, and 5,000 ms left after the rules.
 - **Reliability**: two calls at once for one tenant (usage of both counted, no shared state between them); the reader of the tenant's state fails for one and not for the other; no timer or listener stays behind after a call (100 calls, counted).
 - **Time** of `buildMapRequest` and `mergeProposal` for the largest file (50 tables, 500 columns, 50 targets of 200 fields): each under 2 s; the script runs about a minute at most.
-- **Small and plain**: no unused export, no second copy of a helper the server has, each file's header says what it is for. Nothing in the three files names an object of the CRM template.
+- **Small and plain**: no unused export, no second copy of a helper the server has, each file's header says what it is for. Nothing in these files names an object of the CRM template.
 
 ## Working on this machine
 

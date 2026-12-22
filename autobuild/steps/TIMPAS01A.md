@@ -1,6 +1,23 @@
-# TIMPAS01 · What exists; the task, the feature key, the dependency line
+# TIMPAS01A · What exists; the task, the feature key, the dependency line
 
 Needs from TIMPK: nothing unbuilt.
+
+## This step replaces TIMPAS01
+
+TIMPAS01 was built and passed a full `pnpm verify`, but its plan protected
+`packages/api-contract/test/contract.test.ts`, which pins the list of feature keys and has to grow
+with every new key. That was a fault of the plan. The finished work is in
+`autobuild/failed/TIMPAS01.patch`: read it, apply it with `git apply --3way --exclude='autobuild/*'`
+(then `git reset -q` so nothing stays staged), and check it against this brief instead of building
+it again. Then:
+
+- in `packages/api-contract/test/contract.test.ts` (yours in this step, nothing else in that
+  package) add `'intake.ai',` as the last entry after `'ai.builder',` and name the key at the end
+  of the title: `then the builder help key ai.builder, then the intake AI key intake.ai, re-exported
+  unchanged from @erp/config`. If `main` added keys meanwhile, `intake.ai` stays last;
+- write the decision lines and the report under the id TIMPAS01A. The old report's text is
+  in the patch or in git (`autobuild/reports/TIMPAS01.md`) and may be reused where it still holds;
+- run the full `pnpm verify` once more on the final tree: the old log had another tree.
 
 ## Outcome
 
@@ -79,15 +96,15 @@ T13E and T13F are in main. The clone is shallow: about 45 older branches have no
   code), as long as they do not share a database or port: typecheck, lint and one test file without a database go together.
   A new measuring script takes about a minute at most. This never means leaving out a check.
 - Print this step's checks (never edit autobuild/plan.json); those that read your report come after the report:
-  `node -e "for(const c of require('./autobuild/plan.json').steps.find(s=>s.id==='TIMPAS01').checks)console.log(c.cmd||c)"`
+  `node -e "for(const c of require('./autobuild/plan.json').steps.find(s=>s.id==='TIMPAS01A').checks)console.log(c.cmd||c)"`
 - **Full verify**, last and once, after your own checks pass. It takes 20 to 25 minutes and the gate does not run it for this step:
-  `mkdir -p .tmp && nohup sh -c 'pnpm verify; echo "exit $?"' > .tmp/timpas01-verify.log 2>&1 &`, then, repeated until it ends,
-  `timeout 540 sh -c 'until tail -n 1 .tmp/timpas01-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing meanwhile.
+  `mkdir -p .tmp && nohup sh -c 'pnpm verify; echo "exit $?"' > .tmp/timpas01a-verify.log 2>&1 &`, then, repeated until it ends,
+  `timeout 540 sh -c 'until tail -n 1 .tmp/timpas01a-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing meanwhile.
   Keep the log: the gate reads its last line. Only when that is `exit 0`, write `Verify: exit 0` on a line of its own in the report. A failing test of this
   track: repair the code. One elsewhere: run its file alone; if it passes, run the whole again and name it under
   `Verify notes:`; if it fails alone, report `STATUS: BLOCKED`. Never a skip, a retry, a raised limit, a loosened test.
-- Under `autobuild/` write only `autobuild/reports/TIMPAS01.md`. Decisions go at the very end of docs/DECISIONS.md under
-  `## Final build, track TIMPA` (add the heading if it is missing), one line each, starting `- TIMPAS01:`.
+- Under `autobuild/` write only `autobuild/reports/TIMPAS01A.md`. Decisions go at the very end of docs/DECISIONS.md under
+  `## Final build, track TIMPA` (add the heading if it is missing), one line each, starting `- TIMPAS01A:`.
 - Reviewer: do **not** run the full `pnpm verify`, whatever your general instructions say; after a change run this step's checks. The next
   builder's full verify covers what you leave.
 

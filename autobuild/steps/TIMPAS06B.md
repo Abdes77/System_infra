@@ -17,7 +17,7 @@ who sees nothing else. **Nothing here measures a model.** (Q40.66)
 
 ## Owns
 
-- packages/server/src/intake/ai-map-request.ts, ai-map-answer.ts, ai-map.ts with their tests in packages/server/test/intake/
+- packages/server/src/intake/ai-map-request.ts, ai-map-answer.ts, ai-map-open.ts, ai-map.ts with their tests in packages/server/test/intake/
 - packages/server/test/ai-eval/intake-map-ceiling.test.ts (new); docs/DECISIONS.md
 
 ## Do not change

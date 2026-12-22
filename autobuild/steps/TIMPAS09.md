@@ -27,7 +27,7 @@ has not been measured. (Q40.67, and the proof of Q40.60 to Q40.66)
 
 ## What to write
 
-- **ARCHITECTURE**, a new section at the end, heading `## The AI's part in mapping a file (track TIMPA)`: the three files and what each does; the path of a call (rules, checks, one turn, merge, `stillToAsk` as `{ table, from }`) and the contract for its caller; what of a file is sent at each `samples` value; the rule that no text of the model reaches the plan;
+- **ARCHITECTURE**, a new section at the end, heading `## The AI's part in mapping a file (track TIMPA)`: the four files and what each does; the path of a call (rules, checks, one turn, merge, `stillToAsk` as `{ table, from }[]` that the caller stores unread, `dropped` with the tables the AI did not finish) and the contract for its caller (later calls need only `{ plan, stillToAsk }`; what a plan cannot show); what of a file is sent at each `samples` value; the rule that no text of the model reaches the plan;
   limits; usage and allowance; the fallback model's second request; where the evaluation lives.
 - **HOWTO**: under "Run the AI evaluation" one line for `intake.map` (stand-in, live, readings: `node tools/kpi/intake-map.mjs`), and one on adding a case.
 - **HUMAN_TODO**: 12.TIMP-4 has the command of the live run already: **add no second one**; add one indented line under it: which constants to lower first if answers take over 20 s, and that `node tools/kpi/intake-map.mjs --step <id> --report <file>` then writes KIMP2. Under 12.TIMP-8 one indented line with the privacy note: column names and at most 5

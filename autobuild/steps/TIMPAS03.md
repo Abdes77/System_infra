@@ -53,8 +53,8 @@ type Dropped = { table: string | null; column: string | null; code: DropCode }; 
 The spec's signature has five arguments and no `open` in the answer; the sixth argument and `open` are needed by the rules below. Write that as a decision.
 
 **What may be taken**
-1. Only for a table in `asked`, and only its asked columns. **Settled, and never changed**, is what the rules matched to a field, to `ownerId` or to `sourceId`. **Not settled** is what `open` lists and a column the rules'
-   plan fills with `to.newField` (spec Q40.63 protects matches by key, label and concept only): an item `field`, `owner` or a split name takes the new field's place; when the item is dropped, **the rules' new field stands**. Another `newField` for it is dropped.
+1. Only for a table in `asked`, and only its asked columns. **Not settled** is what `askableColumns` (TIMPAS02) gives for the plan and `open`: what is open, and a column **the rules** made a new field of. **Settled, and never changed**, is all else: what fills
+   a field, `ownerId` or `sourceId`, and a new field that a profile or a person made or renamed. For the rules' new fields (spec Q40.63 protects matches by key, label and concept only): an item `field`, `owner` or a split name takes the new field's place; when the item is dropped, **the rules' new field stands**. Another `newField` for it is dropped.
 2. A type only for a `type_unknown` table, exactly one of `typeKey` (in `targets`) and `newType` (only with `hints.allowNewFields`). The new object has `match: { by: 'link' }`; no answer can set or change `match` or `sourceId`.
    **Then our code maps first what is certain**, before any item of the answer: `matchHeaders` for the type, taking reasons `key`, `label` and `concept` (these columns count as settled from then on), and `sourceId` by TIMPK's rule O5 on our own data: the only column of kind `identifier` whose header
    the dictionary has under `record.id` (compare with `normalizeHeader`) and whose filled cells, trimmed, are all distinct in the whole table; else unset.
@@ -105,8 +105,8 @@ write only the few lines the merge needs, and name them in the report under `For
 ## Done when
 
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
-- `ai-map-answer.test.ts` passes with at least 66 tests, titles starting `schema:` (5), `take:` (16), `type:` (6), `drop:` (29), `text:` (4), `limits:` (6)
-- `drop:` each code at least once, among them: unknown table, unknown column, table not asked, settled column, unknown and hidden field (equal results), read-only field,
+- `ai-map-answer.test.ts` passes with at least 67 tests, titles starting `schema:` (5), `take:` (16), `type:` (6), `drop:` (30), `text:` (4), `limits:` (6)
+- `drop:` each code at least once, among them: unknown table, unknown column, table not asked, settled column, a new field somebody renamed, unknown and hidden field (equal results), read-only field,
   unknown type, both and neither of type and new type, new type and new field when not allowed, wrong transform for the type, bad pattern, pattern with quoted text, value never shown, unknown option,
   second owner, reference to an unknown object, a cycle, a target filled twice, a reused column, half a name, a table without rows; and that a good item beside a bad one is taken
 - `take:` a rules' new field replaced, and kept when the item is dropped; a full name split; a choice with 20 values of which 5 were shown: labels equal to an option are matched; an item taken although the plan had an error elsewhere

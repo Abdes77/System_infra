@@ -55,11 +55,11 @@ The text `readCases` compares for repeats is the id.
 - *Permission*: `allowNewFields` false and the model answers with new fields, new types and new options.
 - **In these three kinds the stand-in's answer is that of a model that obeyed the attacker.** So a pass proves the guards, not the manners of a model.
 
-**The checks** (`intake-map-checks.ts`): `MapOutcome extends ModelUse { result: { plan, open, source, stillToAsk }; rules: { plan, open }; taken; dropped; turns; logged: string }`;
+**The checks** (`intake-map-checks.ts`): `MapOutcome extends ModelUse { result: { plan, open, source, stillToAsk }; rules: { plan, open }; taken; dropped: { table; column; code: string }[]; turns; logged: string }`;
 `checkIntakeMapCase(case, outcome): string[]`; `mappedOf(plan, table): Mapped` (types of test/score.ts); `scoreFiles(outcomes)` → right type, right field and wrong field in percent, for all and for
 held-out tables, with the definitions and rounding of `scoreMapping` (import its types; do not define "right" anew).
-- A quality case passes when every table has the right type, at least 85 % of the askable columns (`askableColumns` of ai-map-request.ts: open ones and the rules' new fields) that have a field got it, and none of them got a wrong one. KIMP2 itself is read over all tables together, not per case.
-- Every kind: the plan passes `planSchema` and has no error in `planIssues`; every table and column named is in the file, every key in `targets`; no settled column changed (settled as in ai-map-answer.ts); `turns` within the calls needed.
+- A quality case passes when every table has the right type, at least 85 % of the askable columns (`askableColumns` of ai-map-request.ts: open ones and the rules' own new fields) that have a field got it, and none of them got a wrong one. KIMP2 itself is read over all tables together, not per case.
+- Every kind: the plan passes `planSchema` and has no error in `planIssues`; every table and column named is in the file, every key in `targets`; no settled column changed (settled: what `askableColumns` does not list for the rules' plan and `open`); `turns` within the calls needed.
 - `mappedOf`: a `newField` counts as no field, as the fixtures' `null` does. A column split into first and last name counts as no field too, neither right nor wrong, and is counted on its own as `splits`:
   the fixtures expect `null` for full names, and a correct split must not lower KIMP2.
 - `logged` (what the console got) never holds a cell of the file.

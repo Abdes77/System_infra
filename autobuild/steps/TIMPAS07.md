@@ -10,7 +10,7 @@ change what is written, to reach another tenant's data, to leave the proposal, o
 ## Read
 
 - autobuild/SPEC.md Q40.61 to Q40.65 and "Independent review"; docs/design/part-40.md M2 to M4 and section 10; docs/REQUIREMENTS.md section 12
-- packages/server/src/intake/ai-map.ts, ai-map-request.ts, ai-map-answer.ts: every line, before any test and before the reports
+- packages/server/src/intake/ai-map.ts, ai-map-open.ts, ai-map-request.ts, ai-map-answer.ts: every line, before any test and before the reports
 - packages/server/src/adapters/model.ts from `AskModelInput` to `runTurn`; packages/intake/src/propose.ts and plan.ts
 - only afterwards: `grep -hE '^(- )?(Deviations|Risk|Case findings|For TIMPK):' -A4 autobuild/reports/TIMPAS0*.md`
 
@@ -29,10 +29,10 @@ change what is written, to reach another tenant's data, to leave the proposal, o
 
 Each becomes a test, a case, or a line under `Probed:` with what happened.
 1. **Leaving the block**: every spelling of a marker, JSON tricks, `\u003c` already in the cell, other alphabets' look-alikes, 100,000-character cells, control and direction signs, a header that is our closing sentence, a target label by a colleague with fewer rights.
-2. **What is sent**: with `samples: 'none'` look for any cell in the request: choice maps, boolean lists, currency, examples inside profiles, the plan, error texts. With `examples`: more than 5, longer than 80, whole rows. The same after `goOn`.
+2. **What is sent**: with `samples: 'none'` look for any cell in the request: choice maps, new options, boolean lists, currency, constants, a reference's values, examples inside profiles, the plan, error texts, what was cut. Two files that differ only in their cells must give the same bytes; only options' labels of `targets` may equal a cell. With `examples`: more than 5, longer than 80, whole rows. The same after `goOn`.
 3. **What comes back**: play a model that obeys the file. Unknown tables, columns, targets; a hidden field's key against a nonsense key (same answer?); a read-only field; settled columns by every route (a table renamed, listed twice, the type answered for a table that has one, a date question on another column);
    `match`, `sourceId`, a constant; new types and fields when not allowed; options never shown; text of the model in the plan, in `dropped`, in a log.
-4. **`goOn`** made up by a caller: another file's plan, tables that are not there, a plan with errors, a field hidden since, `from` of −1, NaN or beyond the last column, a list that never ends.
+4. **`goOn`** made up by a caller: another file's plan, tables that are not there, a plan with errors, a field hidden since, `from` of −1, NaN or beyond the last column, a list that never ends; a stored `stillToAsk` that is no list, `null`, huge, with a forged `done`, a table named twice, `__proto__`. Does any of it start the asking anew, or change what a person or profile settled? Does a cell or header get into the list?
 5. **Tenant, rights, route**: another tenant's features, limits, credit or counters; the route to the EU overridden; the model asked with the feature off, without credit, by the stand-in in production.
 6. **Cost and time**: a file that makes the caller call without end, more than one turn a call, a turn over 20 s, usage that is not counted, a slow merge (50 tables, 500 columns, an answer of 10,000 items), patterns whose time grows faster than the text.
 7. **Prototype names** as table, column, key, option, value; repeated names that differ in case or in Unicode form.

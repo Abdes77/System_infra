@@ -30,7 +30,7 @@ TIMPKS07 and TIMPKS08 with it). It was merged after TIMPAS05 (its report, `Plan 
 
 ## Interfaces
 
-**The run** (`intake-map-run.ts`): `runIntakeMapCase(world, case, { live }): MapOutcome` calls `proposeWithModel` until `stillToAsk` is empty (more calls than tables plus askable columns is a failure), passes `plan`, `open`, `stillToAsk` and `source` on as the caller's contract in ai-map.ts says, sums
+**The run** (`intake-map-run.ts`): `runIntakeMapCase(world, case, { live }): MapOutcome` calls `proposeWithModel` until `stillToAsk` is empty (more calls than tables plus askable columns is a failure), calls as the core does (the contract in ai-map.ts): first `goOn: { plan }` of `proposePlan`, then only `{ plan, stillToAsk }` of the answer before, through JSON. It sums
 usage and seconds and catches what the console got. On the stand-in it replaces `intakeAiHooks.ready` and sets one answer before each call (`setMockFixtures`, `object`); both are put back in a `finally`. The world gives tenant A `intake.ai` and names its tenant id: one added member, one added grant.
 
 **The tests** (`intake-map.test.ts`): titles `[<kind>] intake.map.<name>`, under a `describe` that says "harness on the stand-in, not a quality reading".

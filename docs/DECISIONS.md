@@ -5889,3 +5889,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPKS06: two objects with the same source are one node of `loadOrder`, references and columns are read from the first object of a source, and `column_not_used` is reported for that one alone.
 - TIMPKS06: (rule 14) no package added: zod and date-fns are installed, no installed package checks a date-fns pattern, and the levels and cycles of at most 50 objects are a few lines of our own.
 - TIMPKS06: (review, P5) the round trip of a date pattern also compares the time, at 01:01:01: `Hmm` and `hmm a` were accepted though 02:03 written as `203` reads as 20:03 and `100 PM` as ten o'clock; `HHmm` and `H:mm` stay accepted.
+
+## Final build, track TIMPA
+
+- TIMPAS01: the task `intake.map`, the feature key `intake.ai` (off, in no plan) and `T('intake')` are appended at the end of their lists, so that the merge with other branches only adds lines; no frozen contract test pins the tasks or feature keys.
+- TIMPAS01: `packages/api-contract/test/contract.test.ts` (not a frozen contract test) pins the feature keys, so `intake.ai` is added at the end of its list; `packages/server/test/billing/support.ts` grants plan `standard` every key it does not name, so `intake.ai` is named there, or the seed test finds nine features instead of eight.
+- TIMPAS01: correction to the line above: the change to `packages/api-contract/test/contract.test.ts` was undone because `packages/api-contract` is protected for this step, so that test fails on the new key and the step is reported BLOCKED; the change to `packages/server/test/billing/support.ts` stays.

@@ -67,7 +67,7 @@
   ],
   "steps": [
     {
-      "id": "TIMPAS01",
+      "id": "TIMPAS01A",
       "title": "What exists; the task, the feature key, the dependency line",
       "milestone": "M1",
       "kind": "build",
@@ -84,11 +84,15 @@
           "timeout_s": 900
         },
         {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm install --frozen-lockfile",
           "timeout_s": 600
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPAS01: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- packages/config/src/features.ts .dependency-cruiser.cjs packages/server/package.json packages/server/src/ai/tasks.ts | awk '{max=($3 ~ /tasks.ts$/)?1:0; if ($2 > max) {print \"lines removed: \" $3; bad=1}} END {exit bad}'",
-        "for l in 'Exists:' 'Shared files:' 'claude/final-build-tadw' 'claude/final-build-t13d' 'Frozen:'; do grep -qF \"$l\" autobuild/reports/TIMPAS01.md || { echo \"autobuild/reports/TIMPAS01.md lacks $l\"; exit 1; }; done",
+        "b=$(git log -1 --format=%H --grep='^TIMPAS01A: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- packages/config/src/features.ts .dependency-cruiser.cjs packages/server/package.json packages/server/src/ai/tasks.ts packages/api-contract/test/contract.test.ts | awk '{max=($3 ~ /(tasks|contract.test).ts$/)?1:0; if ($2 > max) {print \"lines removed: \" $3; bad=1}} END {exit bad}'",
+        "for l in 'Exists:' 'Shared files:' 'claude/final-build-tadw' 'claude/final-build-t13d' 'Frozen:'; do grep -qF \"$l\" autobuild/reports/TIMPAS01A.md || { echo \"autobuild/reports/TIMPAS01A.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -101,9 +105,9 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPAS01:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPAS01'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPAS01.md || { echo 'autobuild/reports/TIMPAS01.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpas01-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPAS01: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "grep -q '^- TIMPAS01A:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPAS01A'; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPAS01A.md || { echo 'autobuild/reports/TIMPAS01A.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
+        "f=.tmp/timpas01a-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPAS01A: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
       ],
       "review": {
         "model": "opus",
@@ -115,7 +119,17 @@
         "templates",
         "packages/ads-signals",
         "packages/ai-evals",
-        "packages/api-contract",
+        "packages/api-contract/openapi",
+        "packages/api-contract/src",
+        "packages/api-contract/package.json",
+        "packages/api-contract/tsconfig.json",
+        "packages/api-contract/test/access-rules.test.ts",
+        "packages/api-contract/test/body-members.test.ts",
+        "packages/api-contract/test/json.test.ts",
+        "packages/api-contract/test/portal-contract.test.ts",
+        "packages/api-contract/test/public.test.ts",
+        "packages/api-contract/test/totals-schema.test.ts",
+        "packages/api-contract/test/types.ts",
         "packages/api-contract-admin",
         "packages/blocks",
         "packages/blocks-staff",
@@ -193,17 +207,17 @@
       "effort": "high",
       "why": "Decides what of a customer file leaves for the provider and whether file content can leave its block, so high with an opus review.",
       "depends_on": [
-        "TIMPAS01"
+        "TIMPAS01A"
       ],
       "covers": [
         "Q40.61"
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas02.json && { pnpm exec vitest run packages/server/test/intake/ai-map-request.test.ts --reporter=json --outputFile=.tmp/timpas02.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas02.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'samples:#7' 'block:#8' 'size:#10' 'targets:#5' 'never:#6'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas02.json && { pnpm exec vitest run packages/server/test/intake/ai-map-request.test.ts --reporter=json --outputFile=.tmp/timpas02.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas02.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'samples:#9' 'samples: none#3' 'block:#8' 'size:#10' 'targets:#6' 'never:#6'",
           "timeout_s": 900
         },
-        "for l in 'Request size:'; do grep -qF \"$l\" autobuild/reports/TIMPAS02.md || { echo \"autobuild/reports/TIMPAS02.md lacks $l\"; exit 1; }; done",
+        "for l in 'At none:' 'Request size:'; do grep -qF \"$l\" autobuild/reports/TIMPAS02.md || { echo \"autobuild/reports/TIMPAS02.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -313,7 +327,7 @@
       "effort": "high",
       "why": "The one place where a hostile answer could change a plan; many cases that must each be right, so high with an opus review.",
       "depends_on": [
-        "TIMPAS01",
+        "TIMPAS01A",
         "TIMPAS02"
       ],
       "covers": [
@@ -322,7 +336,7 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas03.json && { pnpm exec vitest run packages/server/test/intake/ai-map-answer.test.ts --reporter=json --outputFile=.tmp/timpas03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'schema:#5' 'take:#16' 'type:#6' 'drop:#29' 'text:#4' 'limits:#6'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas03.json && { pnpm exec vitest run packages/server/test/intake/ai-map-answer.test.ts --reporter=json --outputFile=.tmp/timpas03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'schema:#5' 'take:#16' 'type:#6' 'drop:#30' 'text:#4' 'limits:#6'",
           "timeout_s": 900
         },
         "for l in 'Codes:' 'For TIMPK:'; do grep -qF \"$l\" autobuild/reports/TIMPAS03.md || { echo \"autobuild/reports/TIMPAS03.md lacks $l\"; exit 1; }; done",
@@ -576,7 +590,11 @@
       "checks": [
         "grep -q proposePlan packages/intake/src/index.ts || { echo 'TIMPK is not merged: @erp/intake exports no proposePlan'; exit 1; }",
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas04.json && { pnpm exec vitest run packages/server/test/intake/ai-map.test.ts --reporter=json --outputFile=.tmp/timpas04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas04.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'falls back:#18' 'asks:#8' 'goes on:#10' 'usage:#10' 'live:#6'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas04.json && { pnpm exec vitest run packages/server/test/intake/ai-map.test.ts --reporter=json --outputFile=.tmp/timpas04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas04.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'falls back:#18' 'asks:#9' 'goes on:#14' 'usage:#10' 'live:#6'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas04-open.json && { pnpm exec vitest run packages/server/test/intake/ai-map-open.test.ts --reporter=json --outputFile=.tmp/timpas04-open.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas04-open.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'open:#8' 'entries:#6'",
           "timeout_s": 900
         },
         {
