@@ -22,7 +22,7 @@ import { authDb, getTenantDb } from '@erp/db';
 import { createFromScratchTemplate, dbUrlEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
-import { createAuth } from '../../src/auth/index.ts';
+import { createAuth, inviteMember } from '../../src/auth/index.ts';
 import { authFunctions } from '../../src/auth/keys.ts';
 import { notingAuthDb, surfacingUnavailable, writes } from '../../src/auth/unavailable.ts';
 import { tenantOf } from '../../src/middleware/context.ts';
@@ -341,6 +341,33 @@ describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS
     req.headers.set('x-forwarded-for', '203.0.113.9');
     await expectSignInUnavailable(await testApp(quiet).fetch(req));
   });
+
+  // Read by our hooks, not by the adapters, before the library accepts anything.
+  for (const read of ['billing_stage', 'tenant_runtime']) {
+    it(`accept-invitation that loses ${read}; the invitation still works`, async () => {
+      const inviter = await signInAs(owner, tenant.host);
+      const email = `${unique('invited')}@x.test`;
+      const headers = new Headers({ host: tenant.host, cookie: inviter.cookie });
+      const invitation = await inviteMember(headers, tenant.tenantId, email, []);
+      const { cookie } = await signInAs(email, tenant.host);
+      const accept = () =>
+        request(
+          'POST auth/organization/accept-invitation',
+          { invitationId: invitation.id },
+          cookie,
+        );
+      // The host stage reads them too: lost only once the invitation was looked up.
+      let found = false;
+      const relay = await fence((text) => {
+        found ||= text.includes('auth_invitation_get');
+        return found && text.includes(`platform_api.${read}`);
+      });
+      await expectSignInUnavailable(await testApp(quiet).fetch(accept()));
+      expect(relay.ended()).toBeGreaterThan(0);
+      vi.unstubAllEnvs();
+      expect((await testApp(quiet).fetch(accept())).status).toBe(200);
+    });
+  }
 
   it('a sign-out that deleted the session stays a success', async () => {
     const session = await signInAs(owner, tenant.host);

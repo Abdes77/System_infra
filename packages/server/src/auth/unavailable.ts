@@ -1,10 +1,10 @@
 // `SERVICE_UNAVAILABLE` for the sign-in library (docs/design/part-31.md 2.10). The library answers a
 // lost database connection itself: it wraps the driver's error in its own 500, turns a session it
 // could not read into "no session" (401), and answers sign-out with success although nothing was
-// deleted; `isDbUnavailable` never sees the driver's error. So the connection its adapters use notes
-// that error in the scope of the call, and the call throws it instead of the library's answer: the
-// app's `onError` (or the oRPC handler) then maps it to 503 and reports it once. Both instances
-// (client and staff) use this file.
+// deleted; `isDbUnavailable` never sees the driver's error. So the connection its adapters use, and
+// the reads of our own hooks (`noting`), note that error in the scope of the call, and the call
+// throws it instead of the library's answer: the app's `onError` (or the oRPC handler) then maps it
+// to 503 and reports it once. Both instances (client and staff) use this file.
 //
 // Never when the call may have changed something: once a write of the call succeeded, or a
 // transaction started, the library's own answer stays. A sign-in code that was used up is not
@@ -35,6 +35,21 @@ export function writes(statement: string): boolean {
 }
 
 /**
+ * Runs `work` and notes its connection failure in the scope of the call: every statement of the
+ * adapters, and the reads a hook of ours makes on another connection before the library changes
+ * anything (the library answers their failure with its own 500 too).
+ */
+export async function noting<T>(work: () => Promise<T>): Promise<T> {
+  const call = scope.getStore();
+  try {
+    return await work();
+  } catch (error) {
+    if (call && isDbUnavailable(error)) call.failure ??= error;
+    throw error;
+  }
+}
+
+/**
  * `db` for the adapters of a sign-in instance: a connection failure outside a transaction is noted
  * in the scope of the call. `counters`: the connection of the rate limits and of the clean-up of
  * expired codes, whose writes change nothing a person asked for.
@@ -43,26 +58,18 @@ export function notingAuthDb(db: AuthDb, use: 'adapter' | 'counters' = 'adapter'
   return {
     async query<R extends Record<string, unknown>>(text: string, params?: readonly unknown[]) {
       const call = scope.getStore();
-      try {
-        const rows = await db.query<R>(text, params);
-        if (call && use === 'adapter' && writes(text)) call.changed = true;
-        return rows;
-      } catch (error) {
-        if (call && isDbUnavailable(error)) call.failure ??= error;
-        throw error;
-      }
+      const rows = await noting(() => db.query<R>(text, params));
+      if (call && use === 'adapter' && writes(text)) call.changed = true;
+      return rows;
     },
     async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
       const call = scope.getStore();
-      try {
-        return await db.transaction((tx) => {
+      return noting(() =>
+        db.transaction((tx) => {
           if (call) call.changed = true;
           return fn(tx);
-        });
-      } catch (error) {
-        if (call && isDbUnavailable(error)) call.failure ??= error;
-        throw error;
-      }
+        }),
+      );
     },
   };
 }

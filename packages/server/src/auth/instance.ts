@@ -22,7 +22,7 @@ import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
 import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
-import { notingAuthDb, surfacingUnavailable } from './unavailable.ts';
+import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
 
 const DAY = 24 * 60 * 60;
 export const SESSION_SECONDS = 30 * DAY;
@@ -397,11 +397,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           await sweepExpiredVerifications(limitsDb);
         }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
-          await refuseForeignInvitation(
-            ctx as unknown as HookContext & InvitationLookup,
-            sessionOriginOf,
-            tenantOf,
-            alias,
+          await noting(() =>
+            refuseForeignInvitation(
+              ctx as unknown as HookContext & InvitationLookup,
+              sessionOriginOf,
+              tenantOf,
+              alias,
+            ),
           );
           return;
         }
@@ -455,7 +457,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
-        membershipLimit: async (_user, org) => seatLimit(org.id),
+        membershipLimit: async (_user, org) => noting(() => seatLimit(org.id)),
         // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
