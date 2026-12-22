@@ -665,6 +665,15 @@ function fileBlock(
     const asked: AskedTable[] = [];
     let rowsSent = 0;
     let examplesSent = 0;
+    // Before the context: without these tables a question about a reference has no answer.
+    const otherTables = linked.flatMap((view) => {
+      if (namesLeft <= 0) return [];
+      namesLeft -= 1;
+      const some = view.columns.filter(isNameable).slice(0, namesLeft);
+      namesLeft -= some.length;
+      const list = some.map(({ name, kind }) => ({ name, kind }));
+      return [{ name: view.source.name, ...typeOf(view), columns: list }];
+    });
     const out = tables.flatMap(({ candidate, asked: all, others, keys }) => {
       const now = all.slice(0, columnsLeft);
       columnsLeft -= now.length;
@@ -720,14 +729,6 @@ function fileBlock(
               : undefined,
         },
       ];
-    });
-    const otherTables = linked.flatMap((view) => {
-      if (namesLeft <= 0) return [];
-      namesLeft -= 1;
-      const some = view.columns.filter(isNameable).slice(0, namesLeft);
-      namesLeft -= some.length;
-      const list = some.map(({ name, kind }) => ({ name, kind }));
-      return [{ name: view.source.name, ...typeOf(view), columns: list }];
     });
     const text = block('file', {
       tables: out,

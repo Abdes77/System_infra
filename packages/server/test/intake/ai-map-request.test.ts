@@ -691,6 +691,26 @@ describe('the size', () => {
     );
   });
 
+  it('size: the tables a reference may mean stay when names of other columns are cut', () => {
+    const columns = ['Buyer', ...Array.from({ length: 480 }, (_, i) => `${i} ${'n'.repeat(150)}`)];
+    const deals = mapTable('Deals', columns, [columns.map((_, i) => `v${i}`)]);
+    const firms = mapTable('Firms', ['Code', 'Title'], [['v0', 'x']]);
+    const built = build({
+      tables: [deals, firms],
+      targets: [
+        type('deal', [field('buyer', 'reference', { referenceTo: 'firm' })]),
+        type('firm', [field('title')]),
+      ],
+      plan: planOf(object('Deals', 'deal'), object('Firms', 'firm', [maps('Title', 'title')])),
+      open: [{ kind: 'reference_unresolved', table: 'Deals', column: 'Buyer' }],
+    });
+    const { tables, otherTables } = fileOf(built);
+    expect(tables[0]?.otherColumns?.length).toBeLessThan(480);
+    expect(otherTables?.map(({ name }) => name)).toEqual(['Firms']);
+    expect(otherTables?.[0]?.columns.map(({ name }) => name)).toEqual(['Code', 'Title']);
+    expect(sizeOf(built)).toBeLessThanOrEqual(MAX_REQUEST_CHARS);
+  });
+
   it('size: examples past the second go before columns, and those come back in the next request', () => {
     const table = heavy('T', 12, 9);
     const targets = [
