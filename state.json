@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-22T14:06:09.213Z",
+   "beat": "2026-12-22T14:06:34.196Z",
    "slots": 10
   },
   "b": {
@@ -92,6 +92,11 @@
    "chain": "b",
    "at": "2026-12-22T14:06:31.269Z",
    "session": "session_01LiNex3fWLfHhJPGwXzPp15"
+  },
+  "TADW": {
+   "chain": "e",
+   "at": "2026-12-22T14:06:34.196Z",
+   "session": "session_01LiNewzqJ7G1wHSipk44WoT"
   }
  },
  "holds": {},

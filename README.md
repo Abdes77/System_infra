@@ -19,6 +19,7 @@ Empty.
 - T09F: chain b, since 2026-12-22T14:06Z
 - T11F: chain b, since 2026-12-22T14:06Z
 - T12D: chain b, since 2026-12-22T14:06Z
+- TADW: chain e, since 2026-12-22T14:06Z
 
 ## Chains
 
