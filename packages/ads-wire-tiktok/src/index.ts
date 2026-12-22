@@ -1,6 +1,7 @@
 // The wire of TikTok's advertising API (v1.3): pure request builders and answer readers. The
 // server sends the requests through the gate; this package sends nothing.
-import { accountOfNotBuilt, leadHookNotBuilt, notBuilt } from './not-built.ts';
+import { accountOf } from './account-of.ts';
+import { leadHookNotBuilt, notBuilt } from './not-built.ts';
 import type { AdsWire } from './wire.ts';
 
 export { WIRE_NOTES } from './notes.ts';
@@ -47,5 +48,5 @@ export const wire: AdsWire = {
     moveBalance: notBuilt('manager.moveBalance'),
   },
   leadHook: leadHookNotBuilt,
-  accountOf: accountOfNotBuilt,
+  accountOf,
 };

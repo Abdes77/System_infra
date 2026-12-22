@@ -1,0 +1,10 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1700000000000000",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Made up for the tests."
+  },
+  "bodyText": "{\"object\":2}",
+  "value": null
+}
