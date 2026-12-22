@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T02:39:42Z",
   "runner": "01Mqro96pEcNuxqzDFYQ7V5z",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPCOS05",
+    "phase": "review",
+    "attempt": 2,
+    "base": "fa310344b625227afff4e0607d543eefcfeb8a57",
+    "issued": false,
+    "issued_at": "2026-12-22T11:18:27Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPCOS01": {
       "status": "done",
@@ -41,7 +50,7 @@
     },
     "TIMPCOS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPCOS06": {
       "status": "todo",
@@ -57,5 +66,13 @@
     "TIMPCOS06"
   ],
   "watchdog": "trig_01PqVXhEzLNsCVE2zpu3Y2Sy",
-  "runner_started_at": "2026-12-22T02:39:45Z"
+  "runner_started_at": "2026-12-22T02:39:45Z",
+  "last_failure": {
+    "id": "TIMPCOS05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"awk '/^## Final build, track TIMPCO$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -qE '^- TIMPCOS05' || { echo 'no such TIMPCOS05 line in the track section of docs/DECISIONS.md'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nno such TIMPCOS05 line in the track section of docs/DECISIONS.md",
+    "log": "autobuild/logs/TIMPCOS05.build.1.log",
+    "at": "2026-12-22T11:18:27Z"
+  }
 }
