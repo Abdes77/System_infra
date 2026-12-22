@@ -699,6 +699,7 @@ What it protects and what it does not:
   something they cannot see, and that a condition on a field they cannot see exists; never which.
 - An attached file belongs to the record it is attached to and follows that record's rights, no
   longer those of the record it was printed from.
+
 Added by T12DS13, what changed after T12DS09 (T12DS11; the role writes are in the list above):
 
 - To keep the list page as fast as before, a process keeps one frozen schema view per tenant and

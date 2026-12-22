@@ -1865,9 +1865,9 @@ short form of this subsection.
 
 ### Tags, named actions and the delegation rule (track T12D)
 
-Pinned by `docs/contracts/permissions.md` §1.3, §1.4, §2.12, §2.13, §2.14, §3.11 and §7.3,
+Pinned by `docs/contracts/permissions.md` §1.3, §1.4, §2.2, §2.9 to §2.14, §3.11 and §7.3,
 `docs/contracts/records.md` §3.1, §3.4, §6.2 and §6.16, and `docs/contracts/configuration.md` §2.3,
-§2.8, §3.6, §5.8, §7.14 and §8.3. No migration and no online step.
+§2.8, §3.6, §5.8, §7.3, §7.14, §7.15 and §8.3. No migration and no online step.
 
 The first bullets of this section name four actions and three files of the store that enforce them.
 Since this track there are also named actions, and a fourth file,
@@ -1881,9 +1881,10 @@ Since this track there are also named actions, and a fourth file,
   `hidden` or `readonly` per tag. `expandTagRules` (`packages/permissions/src/tags.ts`, pure) turns
   them into `fields` entries before the policy is built, the stricter winning, so the policy, the
   store and a later tagged field need nothing more. It runs in `rolesOf`
-  (`packages/config/src/format/stack.ts`) on the request path (`roleDefOf` keeps the two members of a
-  stored role) and in the publish and upgrade checks. It fails closed: a role that still carries tag
-  rules allows nothing in `buildAccessPolicy` and is covered by nobody (`covers`).
+  (`packages/config/src/format/stack.ts`) on the request path, and in `roleDefOf`
+  (`packages/server/src/workflows/publish-check.ts`) in the publish and upgrade checks of workflows;
+  only `storedRoleDef` gives a role with its tag rules as stored. It fails closed: a role that still
+  carries tag rules allows nothing in `buildAccessPolicy` and is covered by nobody (`covers`).
 - **The caches.** `heldRolesOf` (`packages/config/src/server/loader.ts`, T12DS02a) keeps the expanded
   roles per loaded stack and role set (at most 500 sets). `requestSchemaOf` (same file, T12DS11) keeps
   one frozen schema view per published version for stacks with tags and computed fields, so the
@@ -1896,8 +1897,9 @@ Since this track there are also named actions, and a fourth file,
   `store.allows(typeId, action, recordId?)` and the `action` of the store's `list` answer them with the
   same conditions and branches as the four actions; a named action always needs `read` too.
 - **Where `export` is checked.** `records.exportCsv`; `print.render`, `print.outputDownload`,
-  `print.outputAttach` and the render job; report files (`packages/server/src/reports/export.ts`). The
-  render job and report files build their store with `exportAccess` under `actionPolicy` (§2.13).
+  `print.outputAttach` and the render job; report files (`packages/server/src/reports/export.ts`).
+  `print.render`, its job and report files ask a store built with `exportAccess` under `actionPolicy`
+  (§2.13); the CSV lists with `action: 'export'`; the other two ask `store.allows`.
   `print.preview` is a read. The browser PDF reads `access.export` of `config.resolved` and prints no
   record where it is refused or opaque; the server cannot tell it from a read.
 - **`covers`** (`packages/permissions/src/delegation.ts`, permissions.md §2.14, pure): may the holder

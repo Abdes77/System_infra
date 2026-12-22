@@ -569,8 +569,9 @@ A named action is a right finer than `read`, `create`, `update` and `delete`, su
 the delegation rule (track T12D)").
 
 1. **The key.** `^[a-z][a-z0-9_]{0,39}$`, not one of the four actions, at most 20 per type rule
-   (`NAMED_ACTION_PATTERN`, `NAMED_ACTIONS_MAX` in `packages/permissions/src/contract.ts`). Start it
-   with the subject of the work group, so parallel tracks do not collide.
+   (`NAMED_ACTION_PATTERN`, `NAMED_ACTIONS_MAX` in `packages/permissions/src/contract.ts`). It is
+   a plain verb the module adds, such as `approve` or `post` (design part 12, 2.14), and counts only
+   for the record types whose rules name it.
 2. **Check it in the module.** Before the module acts on a record, ask the request's own store:
    `await ctx.store.allows(typeId, key, recordId)`, and throw `ForbiddenError` when it answers `false`.
    To act on many records, list them with `action: key` (the store's `list`), which keeps only those on
@@ -579,8 +580,8 @@ the delegation rule (track T12D)").
 3. **It needs `read`.** A named action on a record the member may not read is refused.
 4. **A role without the key is refused**, unless the key is `export`, which then equals the role's
    `read`. So a new key gives nothing to anybody until a role names it: add the rule under
-   `actions.<key>` in the templates that should have it (or through `builder.draftApply`). A `when` or
-   `via` with a role variable needs the feature `access.rules`.
+   `actions.<key>` in the templates that should have it (or through `builder.draftApply`). A rule
+   with `via`, or with a `when` that names a role variable, needs the feature `access.rules`.
 5. `covers` (nobody hands out or publishes an action they do not hold) and `access.explain` pick the
    key up from the roles; nothing to register.
 6. **Tests.** Add the key to the named-action matrix (`KEYS` and the role sets of

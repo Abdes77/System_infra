@@ -6044,3 +6044,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - T12DS13: the THREAT_MODEL addition covers only T12DS11's kept schema view (T12DS10 and T12DS12 changed no product code, and the role writes after them are already in the section).
 - T12DS13: the suite rows are a small table inside the track's BUILD_REPORT section (as in the T06C section), with views-resolve repeated because the brief's "Done when" names it.
 - T12DS13: the K rows of the BUILD_REPORT section give T12DS12's readings; nothing was run again for the documents, and the review column says what state.json holds.
+- T12DS13: (review) the how-to "Add a named action" names a key by a plain verb (`approve`, `post`), as design part 12, 2.14 does; the prefix rule of `autobuild/CHAIN.md` lists feature keys, block types, procedures and record types, not named actions.
