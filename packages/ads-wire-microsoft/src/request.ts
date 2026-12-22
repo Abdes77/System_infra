@@ -12,17 +12,19 @@ const CUSTOMER = `https://${CUSTOMER_HOST}/CustomerManagement/${API_VERSION}/`;
 const MAX_BODY_BYTES = 262_144;
 const SECRETS: readonly WireSecretName[] = ['oauthAccessToken', 'developerToken'];
 
-/** Refuses an input that breaks the contract. The message is ours and never quotes the input. */
+/** The error of an input that is not sent. The message is ours and never quotes the input. */
+export const refusal = (code: string, field: string | null, message: string): WireError => ({
+  class: 'invalid',
+  code,
+  message,
+  retryAfterMs: null,
+  field,
+  outcome: 'not_applied',
+});
+
+/** Refuses an input that breaks the contract. */
 export function refuse(code: string, field: string | null, message: string): never {
-  const cause: WireError = {
-    class: 'invalid',
-    code,
-    message,
-    retryAfterMs: null,
-    field,
-    outcome: 'not_applied',
-  };
-  throw new TypeError(`${code}: ${message}`, { cause });
+  throw new TypeError(`${code}: ${message}`, { cause: refusal(code, field, message) });
 }
 
 /** An id for a header, an address or a body: digits only, so it cannot break out of any of them. */

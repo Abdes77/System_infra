@@ -13,7 +13,7 @@ export const IMAGE_LIMITS = {
   maxHeight: 2048,
 } as const;
 
-const base64 = (bytes: Uint8Array) =>
+export const base64 = (bytes: Uint8Array) =>
   btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
 
 export const uploadImage: WireOperations['uploadImage'] = {

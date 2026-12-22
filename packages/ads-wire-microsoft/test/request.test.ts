@@ -11,6 +11,7 @@ import {
   idFrom,
   idText,
   readJson,
+  refusal,
   refuse,
   reportingRequest,
 } from '../src/request.ts';
@@ -188,6 +189,21 @@ describe('downloadRequest', () => {
 });
 
 describe('refuse and idText', () => {
+  it('gives the same error thrown and as a value', () => {
+    const error = refusal('bad_time', 'at', 'The time is wrong.');
+    expect(error).toStrictEqual({
+      class: 'invalid',
+      code: 'bad_time',
+      message: 'The time is wrong.',
+      retryAfterMs: null,
+      field: 'at',
+      outcome: 'not_applied',
+    });
+    expect(() => refuse('bad_time', 'at', 'The time is wrong.')).toThrow(
+      expect.objectContaining({ message: 'bad_time: The time is wrong.', cause: error }),
+    );
+  });
+
   it('throws a TypeError whose cause is the whole WireError', () => {
     refuses('missing_field', 'name', () => refuse('missing_field', 'name', 'The name is missing.'));
   });
