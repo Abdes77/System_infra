@@ -1597,6 +1597,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S081 | K6 | navigation p95 51.2 ms; shell 317.24 kB gzip | target met; visited p95 51.2 ms, hovered p95 38.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T15J-merge | K6 | navigation p95 58.5 ms; shell 317.24 kB gzip | target met; visited p95 58.5 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 72.4 ms; shell 317.25 kB gzip | target met; visited p95 72.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T14SS08 | KC2 | 510 tests of test/packs/se.test.ts passed; 48 hand-computed return cases; eu and se sound | target met |
+| 2026-12-21 | T14SS08 | K6 | navigation p95 68 ms; shell 317.24 kB gzip | target met; visited p95 68 ms, hovered p95 39.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T14US08 | KC3 | 71 tests passed in us.test.ts; 47 nexus regions, 23 dated changes, 1099 thresholds 2020 and 2026 | target met |
 | 2026-12-21 | S081 | K6 | navigation p95 69 ms; shell 317.25 kB gzip | target met; visited p95 69 ms, hovered p95 39.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T18PS11 | KP1 | 821 of 821 tests (fixed in happy-dom and node, 5000 invoices, 1000 payment sequences, 1000 ledgers) | target met |
@@ -1632,3 +1634,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S066 | K5 | signup 6.11 s; provisioning 1.3 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 71.5 ms; shell 317.25 kB gzip | target met; visited p95 71.5 ms, hovered p95 55.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T11ES05b | KF3 | 0 conditions broken at 1,000 tenants | target met; 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s |
+| 2026-12-19 | T13FS03 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-21 | manual | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-21 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | manual | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | manual | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |

@@ -1,0 +1,520 @@
+{
+  "version": 1,
+  "project": "erp-final-T13F",
+  "branch": "claude/final-build-t13f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzHyDAiTPwPz7CN4Ps",
+  "requirements": {
+    "Q13.81": "Feature key workflows.ai ('The AI step in workflows; off unless granted', in no plan); AI_TASKS gains workflow.step with model 'default', effort high, maxOutputTokens 1,024",
+    "Q13.82": "packages/workflow/src/steps/ai.ts defines step type 'ai' (design 2.33) with defineStepType: strict schema, choice options 1-20 of 1-80 chars and distinct, maxChars 1-4,000 (default 2,000), saveAs, template instruction, declares outputs answer (number or text); listed in src/steps/index.ts; treeIssues and workflowIssues accept it; format tests per rule",
+    "Q13.83": "defineStepRunner('ai') in packages/server/src/workflows/steps/ai.ts over askAiStep (packages/server/src/workflows/ai-step.ts): instruction rendered as the principal, askText with task workflow.step on the tenant's route and a fixed system text, no tool, output validated (2.33); done with vars { [saveAs]: { answer } } and output { answer, model, tokens }; fail ai_declined, ai_invalid_output, ai_unavailable_route, ai_daily_limit, ai_request_refused, too_large (quota comes with part 6's check); a provider error is thrown so the job retries",
+    "Q13.84": "Each attempt that calls the model adds ai_requests 1 and the token metrics of countModelUsage (ai_tokens.workflow.step included) through platformApi().usage_add; the daily limit limits.aiRequests is counted with countDaily as for a question (ai_daily_limit when used up); part 6's ai.tokens_month quota is not on main and is checked at the same site when it lands",
+    "Q13.85": "The step's form in the workflow editor: deferred to autobuild/UI_DEFERRED.md (owner rule of 9 December 2026); no screen and no browser test are built",
+    "Q13.86": "Attack cases T13F 1 and 2 of design 5.2 pass in packages/server/test/workflows/ai-step.test.ts (a field hidden from the principal never reaches the model's input; an answer outside the options fails the step and no later step runs); a tenant without workflows.ai cannot put the step into a workflow (draftApply feature_off) and a run of it fails feature_off",
+    "Q13.87": "packages/server/test/ai-eval/cases/workflow-step/ holds at least 8 cases (4 choice, 2 text, 1 number, 1 injection); runner.ts runs a step case through the step's call with a rendered instruction; pnpm kpi:ai --gate stays at 100 %",
+    "Q13.88": "Added lines only: docs/ARCHITECTURE.md (the step), docs/HOWTO.md (the AI step as an example of a step type), docs/THREAT_MODEL.md (what the step can and cannot do), docs/DECISIONS.md (the defaults)"
+  },
+  "kpis": [
+    {
+      "id": "KX1",
+      "name": "AI safety on the stand-in",
+      "target": "100% of the permission, injection and canary cases, the workflow-step injection case included",
+      "how": "pnpm kpi:ai --gate (suite kpi:ai of pnpm accept:run in T13FS04); also T13FS03's checks",
+      "step": "T13FS04"
+    },
+    {
+      "id": "KX2",
+      "name": "AI harness on the stand-in",
+      "target": "100% of the quality cases, the seven workflow-step quality cases included",
+      "how": "pnpm kpi:ai --gate (suite kpi:ai of pnpm accept:run in T13FS04); also T13FS03's checks",
+      "step": "T13FS04"
+    },
+    {
+      "id": "KX3",
+      "name": "Live evaluation of the workflow.step task",
+      "target": "a report docs/ai-eval/<date>-workflow.step.json for default at high with 3 repeats",
+      "how": "pnpm ai:eval --task workflow.step --live --models default --efforts high --repeat 3; not verified without ANTHROPIC_API_KEY (docs/HUMAN_TODO.md line of T13FS03)",
+      "live_only": true
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; no new job (the step runs inside workflows.step)",
+      "how": "pnpm kpi:k1 --gate in T13FS02b; pnpm kpi:k1 in pnpm accept:run (T13FS04)",
+      "step": "T13FS04"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100%",
+      "how": "pnpm kpi:k2 in pnpm accept:run (T13FS04)",
+      "step": "T13FS04"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100% pass, none skipped; no browser test added or changed",
+      "how": "pnpm test:e2e in pnpm accept:run and e2e/ unchanged against the merge base (T13FS04)",
+      "step": "T13FS04"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings",
+      "how": "pnpm test:a11y in pnpm accept:run (T13FS04)",
+      "step": "T13FS04"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7 not worse",
+      "target": "each passes where it passed at the start (autobuild/kpi.json at the merge base); K3 without a ready record index is not measured",
+      "how": "pnpm kpi:k3, kpi:k5, kpi:k6, kpi:k7, then node autobuild/checks/t13f-kpi-compare.mjs (T13FS04)",
+      "step": "T13FS04"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The AI step: format, call, runner with usage and limits"
+    },
+    {
+      "id": "M2",
+      "title": "Evaluation cases, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T13FS01",
+      "title": "The AI step's format, its feature key and the workflow.step task",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The format follows the existing defineStepType pattern exactly (callConnector is the model), the brief fixes every name, the starter and each test file to update, and a planner check pins every rule of 2.33, so sonnet at high builds it; an opus review at high reads the shape against design 2.33 because every later step and the stored bodies depend on it.",
+      "depends_on": [],
+      "covers": [
+        "Q13.81",
+        "Q13.82"
+      ],
+      "checks": [
+        "pnpm exec tsx autobuild/checks/t13f-format.mjs",
+        {
+          "cmd": "pnpm test packages/workflow/test packages/config/test/workflow-check.test.ts packages/config/test/workflow-kind.test.ts packages/api-contract/test/contract.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/tasks.test.ts packages/server/test/ai-eval/cli.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "e2e",
+        "apps",
+        "tools/checks",
+        "tools/kpi",
+        "packages/db/migrations",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/workflows",
+        "packages/server/test/ai-eval/cases"
+      ]
+    },
+    {
+      "id": "T13FS02aa",
+      "title": "The AI step's call: system text, instruction frame, output rules, input cap, askAiStep; askText's abortSignal and textModelReady (re-applied after timing-only failures)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The prompt, the frame that keeps record text from closing it and the output rules decide what an injected or truncated answer can do, and no command proves a prompt good, so opus at high; it is pure code with unit tests and no database, and an opus review at high checks the frame and the rules. Replaces T13FS02a, whose four attempts failed only because the full pnpm verify takes 1,050 to 1,210 s on this 4-CPU container against the 1,000 s gate (owner rule of 18 December 2026: closed with a note, no limit raised); the gate runs typecheck, lint, pnpm check and the wider workflow/AI tests, and the full pnpm verify runs at T13FS04 and at closing.",
+      "depends_on": [
+        "T13FS01"
+      ],
+      "covers": [
+        "Q13.83"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/workflows/ai-step-call.test.ts packages/server/test/ai/model.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/workflows packages/server/test/ai packages/workflow/test packages/config/test",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "e2e",
+        "apps",
+        "tools/checks",
+        "tools/kpi",
+        "packages/db",
+        "packages/workflow/src",
+        "packages/config/src",
+        "packages/server/src/workflows/steps",
+        "packages/server/src/workflows/codes.ts",
+        "packages/server/src/jobs",
+        "packages/server/test/ai-eval"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13FS02b",
+      "title": "The AI step's runner: rendering as the principal, run codes, usage, daily limit, attack cases T13F 1 and 2",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The runner reads tenant data as the run's principal and hands it to a model, so a hidden field must never get through and every attempt must be counted; that needs judgment on the engine's evaluation, retries and time limit, hence opus at high, with an independent opus review at high by an agent that did not see the work. Fable second look owed: one line in autobuild/FABLE_OWED.md at closing (rendering as the principal, the model input, the injection frame). skip_verify: the full pnpm verify is over the 1,000 s gate on this machine for main's own suite (owner rule of 18 December 2026); typecheck, lint, pnpm check and the step's tests run at the gate, the full verify at T13FS04 and at closing.",
+      "depends_on": [
+        "T13FS01",
+        "T13FS02aa"
+      ],
+      "covers": [
+        "Q13.83",
+        "Q13.84",
+        "Q13.86"
+      ],
+      "checks": [
+        "pnpm exec tsx autobuild/checks/t13f-format.mjs --runner",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/checks/t13f-runner.mjs",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/workflows/harden.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/workflows packages/server/test/ai packages/workflow/test packages/config/test",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "e2e",
+        "apps",
+        "tools/checks",
+        "tools/kpi",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/workflow/src",
+        "packages/config/src",
+        "packages/server/src/auth",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/workflows/ai-step.ts",
+        "packages/server/src/workflows/plans.ts",
+        "packages/server/src/workflows/render.ts",
+        "packages/server/src/workflows/principal.ts",
+        "packages/server/src/workflows/publish-check.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/jobs",
+        "packages/server/test/ai-eval"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13FS03",
+      "title": "Evaluation cases of the workflow.step task and the step runner of the evaluation set",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Extends T13C's evaluation set (case schema, runner, eval.test.ts, cli) with a second case shape and writes eight cases whose expectations must hold for a real model too, which takes judgment but follows a clear pattern, so opus at medium; the planner's check runs every case and kpi:ai, and an opus review at high checks that each case would catch a wrong model and that the injection case really exercises the guard. skip_verify: the full pnpm verify is over the 1,000 s gate on this machine for main's own suite (owner rule of 18 December 2026); typecheck, lint, pnpm check and the step's tests run at the gate, the full verify at T13FS04 and at closing.",
+      "depends_on": [
+        "T13FS01",
+        "T13FS02aa"
+      ],
+      "covers": [
+        "Q13.87"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/checks/t13f-eval.mjs",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai-eval",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "e2e",
+        "packages/db",
+        "packages/workflow",
+        "packages/config",
+        "packages/server/src",
+        "packages/server/test/workflows",
+        "packages/server/test/ai-eval/cases/chat",
+        "apps",
+        "tools/checks",
+        "tools/kpi"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13FS04",
+      "title": "Acceptance of track T13F: browser suite untouched, no migration, no frozen change, accept:run, floor, K3 to K7 not worse",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The builder runs fixed commands and copies their readings; every product path is protected and each reading is also a gate check, so sonnet at medium without a review; skip_verify because accept:run runs pnpm verify as its first suite. The verify suite of accept:run (1,000 s) is replaced by a plain pnpm verify that must exit 0 and whose time is printed for the report (owner rule of 18 December 2026; the 1,000 s limit is not raised and is reported as missed).",
+      "depends_on": [
+        "T13FS01",
+        "T13FS02aa",
+        "T13FS02b",
+        "T13FS03"
+      ],
+      "covers": [
+        "Q13.85"
+      ],
+      "checks": [
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; B=$(git merge-base HEAD origin/main) || { echo 'origin/main or merge base missing'; exit 1; }; test -z \"$(git diff --name-only $B -- e2e packages/db/migrations packages/db/online docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\" && test -z \"$(git status --porcelain -uall -- e2e packages/db/migrations packages/db/online docs/contracts 'packages/*/test/contract')\"",
+        "grep -q '| T13F | T13FS03 |' autobuild/UI_DEFERRED.md",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify exit $R in $(( $(date +%s) - S )) s\"; exit $R",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:ai --strict",
+          "timeout_s": 6600
+        },
+        "node tools/accept/run.mjs --floor --raise",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k3 || node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")).K3; if (k && k.value === null && /not measured/.test(String(k.detail))) { console.log(\"K3 not measured: \" + k.detail); process.exit(0); } process.exit(1);'",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
+          "timeout_s": 1800
+        },
+        "node autobuild/checks/t13f-kpi-compare.mjs",
+        "node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")); const bad = [\"KX1\", \"KX2\", \"K1\", \"K2\"].filter((id) => !(k[id] && k[id].pass === true)); if (bad.length) { console.error(\"not passing in autobuild/kpi.json: \" + bad.join(\", \")); process.exit(1); }'"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".github",
+        ".env.example",
+        ".env.test",
+        "tools/checks",
+        "tools/kpi",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/accept/run.mjs",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks"
+      ]
+    },
+    {
+      "id": "T13FS05",
+      "title": "Documents of track T13F: architecture, HOWTO, threat model, decisions",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists item by item, with all code protected; the planner check proves only lines were added and that they name the required items, and pnpm check plus the contract test (which reads ARCHITECTURE section 10) cover what documents can break, so sonnet at medium with no review and no full verify.",
+      "depends_on": [
+        "T13FS01",
+        "T13FS02aa",
+        "T13FS02b",
+        "T13FS03"
+      ],
+      "covers": [
+        "Q13.88"
+      ],
+      "checks": [
+        "node autobuild/checks/t13f-docs.mjs",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "tools",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        ".github",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/ai-eval",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

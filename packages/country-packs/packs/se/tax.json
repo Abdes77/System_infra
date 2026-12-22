@@ -1,0 +1,479 @@
+{
+  "regime": "eu_vat",
+  "engine": "pack",
+  "registrationSchemes": ["vat", "oss"],
+  "defaults": {
+    "sales": "S25",
+    "purchases": "S25"
+  },
+  "codes": [
+    {
+      "code": "S25",
+      "name": {
+        "sv": "Moms 25 %",
+        "en": "VAT 25 %"
+      },
+      "category": "S",
+      "rateClass": "standard",
+      "appliesTo": "both",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "25"
+        }
+      ]
+    },
+    {
+      "code": "S12",
+      "name": {
+        "sv": "Moms 12 %",
+        "en": "VAT 12 %"
+      },
+      "category": "S",
+      "rateClass": "reduced",
+      "appliesTo": "both",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "12"
+        }
+      ]
+    },
+    {
+      "code": "S6",
+      "name": {
+        "sv": "Moms 6 %",
+        "en": "VAT 6 %"
+      },
+      "category": "S",
+      "rateClass": "reduced2",
+      "appliesTo": "both",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "6"
+        }
+      ]
+    },
+    {
+      "code": "Z",
+      "name": {
+        "sv": "Nollskattesats",
+        "en": "Zero rate"
+      },
+      "category": "Z",
+      "rateClass": "zero",
+      "appliesTo": "both",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "E",
+      "name": {
+        "sv": "Undantagen från moms",
+        "en": "Exempt from VAT"
+      },
+      "category": "E",
+      "rateClass": "none",
+      "appliesTo": "both",
+      "exemptionCode": "VATEX-EU-132",
+      "exemptionText": {
+        "sv": "Undantagen från skatteplikt enligt mervärdesskattelagen (2023:200)",
+        "en": "Exempt from VAT under the Swedish VAT Act (2023:200)"
+      },
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "AE",
+      "name": {
+        "sv": "Omvänd betalningsskyldighet",
+        "en": "Reverse charge"
+      },
+      "category": "AE",
+      "rateClass": "none",
+      "appliesTo": "sales",
+      "exemptionCode": "VATEX-EU-AE",
+      "exemptionText": {
+        "sv": "Omvänd betalningsskyldighet",
+        "en": "Reverse charge"
+      },
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "K",
+      "name": {
+        "sv": "Gemenskapsintern varuleverans",
+        "en": "Intra-Community supply of goods"
+      },
+      "category": "K",
+      "rateClass": "none",
+      "appliesTo": "sales",
+      "exemptionCode": "VATEX-EU-IC",
+      "exemptionText": {
+        "sv": "Gemenskapsintern varuleverans, artikel 138 i mervärdesskattedirektivet",
+        "en": "Intra-Community supply of goods, Article 138 of the VAT Directive"
+      },
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "G",
+      "name": {
+        "sv": "Export utanför EU",
+        "en": "Export outside the EU"
+      },
+      "category": "G",
+      "rateClass": "none",
+      "appliesTo": "sales",
+      "exemptionCode": "VATEX-EU-G",
+      "exemptionText": {
+        "sv": "Export av varor utanför EU, undantagen från skatteplikt",
+        "en": "Export of goods outside the EU, exempt from VAT"
+      },
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "O",
+      "name": {
+        "sv": "Utanför momsens tillämpningsområde",
+        "en": "Outside the scope of VAT"
+      },
+      "category": "O",
+      "rateClass": "none",
+      "appliesTo": "sales",
+      "exemptionCode": "VATEX-EU-O",
+      "exemptionText": {
+        "sv": "Omsättning utanför Sverige, ingen svensk moms",
+        "en": "Supply outside Sweden, not subject to Swedish VAT"
+      },
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PEG25",
+      "name": {
+        "sv": "Inköp av varor från annat EU-land, 25 %",
+        "en": "Purchase of goods from another EU country, 25 %"
+      },
+      "category": "AE",
+      "rateClass": "standard",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "eu_goods",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PEG12",
+      "name": {
+        "sv": "Inköp av varor från annat EU-land, 12 %",
+        "en": "Purchase of goods from another EU country, 12 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "eu_goods",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PEG6",
+      "name": {
+        "sv": "Inköp av varor från annat EU-land, 6 %",
+        "en": "Purchase of goods from another EU country, 6 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced2",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "eu_goods",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PES25",
+      "name": {
+        "sv": "Inköp av tjänster från annat EU-land, 25 %",
+        "en": "Purchase of services from another EU country, 25 %"
+      },
+      "category": "AE",
+      "rateClass": "standard",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "eu_services",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PES12",
+      "name": {
+        "sv": "Inköp av tjänster från annat EU-land, 12 %",
+        "en": "Purchase of services from another EU country, 12 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "eu_services",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PES6",
+      "name": {
+        "sv": "Inköp av tjänster från annat EU-land, 6 %",
+        "en": "Purchase of services from another EU country, 6 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced2",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "eu_services",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PNS25",
+      "name": {
+        "sv": "Inköp av tjänster från land utanför EU, 25 %",
+        "en": "Purchase of services from a country outside the EU, 25 %"
+      },
+      "category": "AE",
+      "rateClass": "standard",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "non_eu_services",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PNS12",
+      "name": {
+        "sv": "Inköp av tjänster från land utanför EU, 12 %",
+        "en": "Purchase of services from a country outside the EU, 12 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "non_eu_services",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PNS6",
+      "name": {
+        "sv": "Inköp av tjänster från land utanför EU, 6 %",
+        "en": "Purchase of services from a country outside the EU, 6 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced2",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "non_eu_services",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PRG25",
+      "name": {
+        "sv": "Inköp av varor i Sverige med omvänd betalningsskyldighet, 25 %",
+        "en": "Domestic purchase of goods with reverse charge, 25 %"
+      },
+      "category": "AE",
+      "rateClass": "standard",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "domestic_reverse_goods",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PRS25",
+      "name": {
+        "sv": "Inköp av tjänster i Sverige med omvänd betalningsskyldighet, 25 %",
+        "en": "Domestic purchase of services with reverse charge, 25 %"
+      },
+      "category": "AE",
+      "rateClass": "standard",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "domestic_reverse_services",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PIM25",
+      "name": {
+        "sv": "Import av varor från land utanför EU, 25 %",
+        "en": "Import of goods from outside the EU, 25 %"
+      },
+      "category": "AE",
+      "rateClass": "standard",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "import",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PIM12",
+      "name": {
+        "sv": "Import av varor från land utanför EU, 12 %",
+        "en": "Import of goods from outside the EU, 12 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "import",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    },
+    {
+      "code": "PIM6",
+      "name": {
+        "sv": "Import av varor från land utanför EU, 6 %",
+        "en": "Import of goods from outside the EU, 6 %"
+      },
+      "category": "AE",
+      "rateClass": "reduced2",
+      "appliesTo": "purchases",
+      "exemptionCode": "VATEX-EU-AE",
+      "purchaseKind": "import",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "0"
+        }
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "id": "se-health-education",
+      "exemptionCode": "VATEX-EU-132",
+      "text": {
+        "sv": "Undantagen från skatteplikt: sjukvård, tandvård, social omsorg och utbildning (mervärdesskattelagen 2023:200)",
+        "en": "Exempt from VAT: health care, dental care, social care and education (Swedish VAT Act 2023:200)"
+      },
+      "categories": ["E"]
+    },
+    {
+      "id": "se-reverse-charge",
+      "exemptionCode": "VATEX-EU-AE",
+      "text": {
+        "sv": "Omvänd betalningsskyldighet",
+        "en": "Reverse charge"
+      },
+      "categories": ["AE"]
+    },
+    {
+      "id": "se-intra-community",
+      "exemptionCode": "VATEX-EU-IC",
+      "text": {
+        "sv": "Gemenskapsintern varuleverans, artikel 138 i mervärdesskattedirektivet",
+        "en": "Intra-Community supply of goods, Article 138 of the VAT Directive"
+      },
+      "categories": ["K"]
+    },
+    {
+      "id": "se-export",
+      "exemptionCode": "VATEX-EU-G",
+      "text": {
+        "sv": "Export av varor utanför EU, undantagen från skatteplikt",
+        "en": "Export of goods outside the EU, exempt from VAT"
+      },
+      "categories": ["G"]
+    },
+    {
+      "id": "se-outside-scope",
+      "exemptionCode": "VATEX-EU-O",
+      "text": {
+        "sv": "Omsättning utanför Sverige, ingen svensk moms",
+        "en": "Supply outside Sweden, not subject to Swedish VAT"
+      },
+      "categories": ["O"]
+    }
+  ]
+}

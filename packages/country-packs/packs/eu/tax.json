@@ -1,0 +1,891 @@
+{
+  "regime": "eu_vat",
+  "foreign": [
+    {
+      "country": "AT",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "20"
+        }
+      ]
+    },
+    {
+      "country": "AT",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2016-01-01",
+          "rate": "13"
+        }
+      ]
+    },
+    {
+      "country": "AT",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "10"
+        }
+      ]
+    },
+    {
+      "country": "AT",
+      "rateClass": "super_reduced",
+      "rates": [
+        {
+          "validFrom": "2026-07-01",
+          "rate": "4.9"
+        }
+      ]
+    },
+    {
+      "country": "BE",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "21"
+        }
+      ]
+    },
+    {
+      "country": "BE",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "12"
+        }
+      ]
+    },
+    {
+      "country": "BE",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "6"
+        }
+      ]
+    },
+    {
+      "country": "BG",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "20"
+        }
+      ]
+    },
+    {
+      "country": "BG",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2011-04-01",
+          "rate": "9"
+        }
+      ]
+    },
+    {
+      "country": "CY",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2014-01-13",
+          "rate": "19"
+        }
+      ]
+    },
+    {
+      "country": "CY",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "8"
+        },
+        {
+          "validFrom": "2014-01-13",
+          "rate": "9"
+        }
+      ]
+    },
+    {
+      "country": "CY",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "CY",
+      "rateClass": "super_reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "3"
+        }
+      ]
+    },
+    {
+      "country": "CZ",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2013-01-01",
+          "rate": "21"
+        }
+      ]
+    },
+    {
+      "country": "CZ",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2013-01-01",
+          "rate": "15"
+        },
+        {
+          "validFrom": "2024-01-01",
+          "rate": "12"
+        }
+      ]
+    },
+    {
+      "country": "DE",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2021-01-01",
+          "rate": "19"
+        }
+      ]
+    },
+    {
+      "country": "DE",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2021-01-01",
+          "rate": "7"
+        }
+      ]
+    },
+    {
+      "country": "DK",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "25"
+        }
+      ]
+    },
+    {
+      "country": "EE",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2009-07-01",
+          "rate": "20"
+        },
+        {
+          "validFrom": "2024-01-01",
+          "rate": "22"
+        },
+        {
+          "validFrom": "2025-07-01",
+          "rate": "24"
+        }
+      ]
+    },
+    {
+      "country": "EE",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2009-01-01",
+          "rate": "9"
+        },
+        {
+          "validFrom": "2025-01-01",
+          "rate": "13"
+        }
+      ]
+    },
+    {
+      "country": "EE",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2022-01-01",
+          "rate": "5"
+        },
+        {
+          "validFrom": "2025-01-01",
+          "rate": "9"
+        }
+      ]
+    },
+    {
+      "country": "ES",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2012-09-01",
+          "rate": "21"
+        }
+      ]
+    },
+    {
+      "country": "ES",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2012-09-01",
+          "rate": "10"
+        }
+      ]
+    },
+    {
+      "country": "ES",
+      "rateClass": "super_reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "4"
+        }
+      ]
+    },
+    {
+      "country": "FI",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2013-01-01",
+          "rate": "24"
+        },
+        {
+          "validFrom": "2024-09-01",
+          "rate": "25.5"
+        }
+      ]
+    },
+    {
+      "country": "FI",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2013-01-01",
+          "rate": "14"
+        },
+        {
+          "validFrom": "2026-01-01",
+          "rate": "13.5"
+        }
+      ]
+    },
+    {
+      "country": "FI",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2013-01-01",
+          "rate": "10"
+        }
+      ]
+    },
+    {
+      "country": "FR",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2014-01-01",
+          "rate": "20"
+        }
+      ]
+    },
+    {
+      "country": "FR",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2014-01-01",
+          "rate": "10"
+        }
+      ]
+    },
+    {
+      "country": "FR",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "5.5"
+        }
+      ]
+    },
+    {
+      "country": "FR",
+      "rateClass": "super_reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "2.1"
+        }
+      ]
+    },
+    {
+      "country": "GR",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2016-06-01",
+          "rate": "24"
+        }
+      ]
+    },
+    {
+      "country": "GR",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "13"
+        }
+      ]
+    },
+    {
+      "country": "GR",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "6"
+        }
+      ]
+    },
+    {
+      "country": "HR",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2012-03-01",
+          "rate": "25"
+        }
+      ]
+    },
+    {
+      "country": "HR",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2014-01-01",
+          "rate": "13"
+        }
+      ]
+    },
+    {
+      "country": "HR",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2013-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "HU",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2012-01-01",
+          "rate": "27"
+        }
+      ]
+    },
+    {
+      "country": "HU",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2009-07-01",
+          "rate": "18"
+        }
+      ]
+    },
+    {
+      "country": "HU",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "IE",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2021-03-01",
+          "rate": "23"
+        }
+      ]
+    },
+    {
+      "country": "IE",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2003-01-01",
+          "rate": "13.5"
+        }
+      ]
+    },
+    {
+      "country": "IE",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2011-07-01",
+          "rate": "9"
+        }
+      ]
+    },
+    {
+      "country": "IE",
+      "rateClass": "super_reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "4.8"
+        }
+      ]
+    },
+    {
+      "country": "IT",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2013-10-01",
+          "rate": "22"
+        }
+      ]
+    },
+    {
+      "country": "IT",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "10"
+        }
+      ]
+    },
+    {
+      "country": "IT",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2016-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "IT",
+      "rateClass": "super_reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "4"
+        }
+      ]
+    },
+    {
+      "country": "LT",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2009-09-01",
+          "rate": "21"
+        }
+      ]
+    },
+    {
+      "country": "LT",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "9"
+        },
+        {
+          "validFrom": "2025-01-01",
+          "rate": "12"
+        }
+      ]
+    },
+    {
+      "country": "LT",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "LU",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2015-01-01",
+          "rate": "17"
+        },
+        {
+          "validFrom": "2023-01-01",
+          "rate": "16"
+        },
+        {
+          "validFrom": "2024-01-01",
+          "rate": "17"
+        }
+      ]
+    },
+    {
+      "country": "LU",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2015-01-01",
+          "rate": "8"
+        },
+        {
+          "validFrom": "2023-01-01",
+          "rate": "7"
+        },
+        {
+          "validFrom": "2024-01-01",
+          "rate": "8"
+        }
+      ]
+    },
+    {
+      "country": "LU",
+      "rateClass": "super_reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "3"
+        }
+      ]
+    },
+    {
+      "country": "LU",
+      "rateClass": "parking",
+      "rates": [
+        {
+          "validFrom": "2015-01-01",
+          "rate": "14"
+        },
+        {
+          "validFrom": "2023-01-01",
+          "rate": "13"
+        },
+        {
+          "validFrom": "2024-01-01",
+          "rate": "14"
+        }
+      ]
+    },
+    {
+      "country": "LV",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2012-07-01",
+          "rate": "21"
+        }
+      ]
+    },
+    {
+      "country": "LV",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "12"
+        }
+      ]
+    },
+    {
+      "country": "LV",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2018-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "MT",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2004-01-01",
+          "rate": "18"
+        }
+      ]
+    },
+    {
+      "country": "MT",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "7"
+        }
+      ]
+    },
+    {
+      "country": "MT",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "MT",
+      "rateClass": "parking",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "12"
+        }
+      ]
+    },
+    {
+      "country": "NL",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2012-10-01",
+          "rate": "21"
+        }
+      ]
+    },
+    {
+      "country": "NL",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2019-01-01",
+          "rate": "9"
+        }
+      ]
+    },
+    {
+      "country": "PL",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "23"
+        }
+      ]
+    },
+    {
+      "country": "PL",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "8"
+        }
+      ]
+    },
+    {
+      "country": "PL",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "PT",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "23"
+        }
+      ]
+    },
+    {
+      "country": "PT",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2010-07-01",
+          "rate": "13"
+        }
+      ]
+    },
+    {
+      "country": "PT",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2010-07-01",
+          "rate": "6"
+        }
+      ]
+    },
+    {
+      "country": "RO",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2017-01-01",
+          "rate": "19"
+        },
+        {
+          "validFrom": "2025-08-01",
+          "rate": "21"
+        }
+      ]
+    },
+    {
+      "country": "RO",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "9"
+        },
+        {
+          "validFrom": "2025-08-01",
+          "rate": "11"
+        }
+      ]
+    },
+    {
+      "country": "SE",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "25"
+        }
+      ]
+    },
+    {
+      "country": "SE",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "12"
+        }
+      ]
+    },
+    {
+      "country": "SE",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2000-01-01",
+          "rate": "6"
+        }
+      ]
+    },
+    {
+      "country": "SI",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2013-07-01",
+          "rate": "22"
+        }
+      ]
+    },
+    {
+      "country": "SI",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2013-07-01",
+          "rate": "9.5"
+        }
+      ]
+    },
+    {
+      "country": "SI",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2020-01-01",
+          "rate": "5"
+        }
+      ]
+    },
+    {
+      "country": "SK",
+      "rateClass": "standard",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "20"
+        },
+        {
+          "validFrom": "2025-01-01",
+          "rate": "23"
+        }
+      ]
+    },
+    {
+      "country": "SK",
+      "rateClass": "reduced",
+      "rates": [
+        {
+          "validFrom": "2011-01-01",
+          "rate": "10"
+        },
+        {
+          "validFrom": "2025-01-01",
+          "rate": "19"
+        }
+      ]
+    },
+    {
+      "country": "SK",
+      "rateClass": "reduced2",
+      "rates": [
+        {
+          "validFrom": "2025-01-01",
+          "rate": "5"
+        }
+      ]
+    }
+  ]
+}
