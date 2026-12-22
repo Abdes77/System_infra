@@ -154,6 +154,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
 | portal:signin | `pnpm test packages/server/test/portal/signin.test.ts` | pass | 11.6 | KP2: the sign-in by emailed code (start, verify, sign-out, floor, throttles, session cookie) |
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
+| portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
@@ -3694,6 +3695,94 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
 
+## Final build, track T20E
+
+Track T20E let a tenant's portal answer on a hostname of its own: `platform.portal_domains` and six platform functions (migration `2002`, the provisioning lock `2003`), the custom path of `resolvePortalHost` with its 30 s per-process cache, the host-bound portal session, the portal hosting project (`HOSTING_PORTAL_PROJECT_ID`), `portalDomains.list`, `.request`, `.verify` and `.remove` (feature `portal.domains`, grant `customize`), the portal path of the job `domain-recheck` and its emails. "Custom portal domains (track T20E)" in `docs/ARCHITECTURE.md` describes the code, `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` rows PD-1 to PD-9 the risks. Readings are from the gate's run of T20ES05 (`docs/acceptance/suites.json`, `docs/acceptance/k3-vs-base.json`, `autobuild/kpi.json`).
+
+| KPI | Target | Reading (start to now) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks; the four member procedures and six platform functions covered; the T20E cases | 2108 cases, 0 failed; tenant tables 88 of 88, procedures 196 of 196, jobs 43 of 43 | pass |
+| K2 | 100 % | 12974 of 12974 | pass |
+| K3 | not worse than the start (list p95 <= 300 ms, total <= 1000 ms) | branch median grouped total 529.7 ms against base 531 ms, list p95 42 ms against 42.6 ms (`docs/acceptance/k3-vs-base.json`) | pass |
+| K4 | 0 failed of >= 5000 | 0 failed of 5107 (migration under load, 0 jobs lost or run twice) | pass |
+| K5 | not worse (signup <= 60 s, provisioning <= 5 s) | signup 5.87 s to 5.62 s; provisioning 3.13 s | pass |
+| K6 | not worse (shell <= 350 kB, navigation p95 <= 150 ms) | shell 307.46 kB to 307.48 kB; navigation p95 56.1 ms | pass |
+| K7 | not worse (100 % of fixtures) | 100 % to 100 % (69 of 69) | pass |
+| KDEP1 | every app with a `vercel.json` builds and answers | passed in the gate (`deploy-build.mjs --kpi`) | pass |
+
+Suites of this track: `portal:domains` pass 8.5 s and `portal:containment` pass 7.5 s (rows in "Suites"); `check:selftest` pass 27.6 s, `frozen:reviewed` and `e2e-gate:reviewed` pass, `kpi:k1` pass 165.2 s, `kpi:k2` pass 58.1 s, `kpi:k4` pass 183.3 s, `test:a11y` pass (29 passed, 357.3 s), `test:e2e` pass (184 passed, 1960.9 s). `verify` is recorded `fail` at 1001.1 s: it stopped at its 1,000 s limit with no test failed, the limit was not raised, and the whole suite passes in two halves (1,208 files, 0 failed). The "Suites" row of `verify` was changed to say so, because `report.mjs` requires the result of `docs/acceptance/suites.json`.
+
+Deferred: the settings page `settings/portal-domain`, its browser suite `e2e/portal/domain.spec.ts` and its accessibility case (the T20E row of `autobuild/UI_DEFERRED.md`; the procedures are proven by API-level tests with the hosting mock). Not verified: the provider's handling of a custom name on a second project of the same team (`docs/HUMAN_TODO.md`, "Portals", line 4), and `HOSTING_PORTAL_PROJECT_ID` against the real provider. Reviews by Fable (second looks) are owed for T20ES01, T20ES02, T20ES03a, T20ES03b and T20ES04 (their reports, "Fable owed").
+
+## Final build, track T06C
+
+Track T06C keeps one tenant from slowing the others (roadmap S4): the ten fair-use keys and their two modes (`observe`, the default, and `enforce` through `limits.enforce` or `LIMITS_ENFORCE=1`), request buckets per process behind `RateStore`, a cap on each tenant's database transactions (`db.concurrent`), three quotas (`records.count`, `storage.bytes`, `ai.tokens_month`) with the job `limits.measure` and the check `quota-sites`, an import in slices (`records.importStart`, `importStatus`, `importCancel`, the job `records.import` on the `bulk` queue, each row written once through its `commandId`, its sweep and a restore step), `limits.status` for the tenant, `limits.report` for staff, and the `over.*` metrics. To bring KL1 to its target the rescue step T06CS11a added a front door per tenant on the request path, a 2 s host-to-tenant cache, coalesced usage writes and environment readers without a scan (`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)"). Platform migration `0620`, tenant migration `0621`. No screen was built (three rows of `autobuild/UI_DEFERRED.md`); the client app retries refused reads and shows one toast for a refused write.
+
+Requirements of `autobuild/archive/T06C/SPEC.md`:
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q6.15 | met (T06CS01) | `packages/server/test/limits/mode.test.ts` |
+| Q6.16 | met (T06CS01) | `platform_api.usage_now`, `docs/contracts/tenancy.md` §3 with its record line |
+| Q6.17 | met (T06CS02); the buckets are an exact sliding log, not token buckets (`docs/DECISIONS.md` T06CS02) | `packages/server/test/limits/rate.test.ts`, `rate-request.test.ts`, KL2 |
+| Q6.18 | met (T06CS02); the draft could not be read, the three names stay | `packages/server/test/limits/rate-request.test.ts` |
+| Q6.19 | met (T06CS02); nothing charges `key` or `portal` yet | `packages/server/test/limits/rate.test.ts` |
+| Q6.20 | met (T06CS03), `tenancy.md` §4.1 | `packages/db/test/tenant-work.test.ts`, `packages/server/test/limits/tenant-busy.test.ts` |
+| Q6.21 | met (T06CS04) | `packages/server/test/limits/quota.test.ts`, `pnpm check` (`quota-sites`), `pnpm check:selftest` |
+| Q6.22 | met (T06CS04) | `packages/server/test/limits/measure.test.ts` |
+| Q6.23 | met (T06CS05a, T06CS05b); the 200-row limit of `importCsv` acts only in `enforce` (`docs/DECISIONS.md`, T06C plan) | `packages/server/test/limits/import-start.test.ts` |
+| Q6.24 | met (T06CS06) through `commandId` and `tenant.command_log` instead of `tenant.import_done` (`docs/DECISIONS.md`, T06C plan review round 1) | `packages/server/test/limits/import-job.test.ts`, KL4 |
+| Q6.25 | met for `limits.status`, retries and refusal texts (T06CS07); the import dialog and `/settings/usage` deferred (owner, 9 December 2026) | `packages/server/test/limits/status.test.ts` |
+| Q6.26 | met for `limits.report` (T06CS08); the staff route deferred (owner, 9 December 2026) | `packages/server-admin/test/limits.test.ts` |
+| Q6.27 | met (T06CS09) | `packages/server/test/isolation/limits.test.ts` (attack cases 1 to 9), `pnpm kpi:k1` |
+| Q6.28 | met (T06CS12, written at closing) | this section; `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, `docs/HUMAN_TODO.md` |
+
+Readings of T06CS11b, the acceptance run after the KL1 repair (`autobuild/archive/T06C/reports/T06CS11b.md`, 18 December 2026; start = 363f031c, the parent of the plan commit):
+
+| Measure | Target | Start | T06CS11b | Verdict |
+| --- | --- | --- | --- | --- |
+| KL1 neighbour effect | B's list p95 beside A at most 1.5 x B alone | 14.59 (T06CS11a's start) | 1.24 (30.96 ms alone, 38.41 ms beside A) | pass |
+| KL2 user bucket | 594 to 606 of 1,200 accepted, each refusal with `Retry-After` | not applicable | 600 | pass |
+| KL3 cost of the limit code | at most 1 ms at p95 | not applicable | 0.116 ms | pass |
+| KL4 import with 5 kills | 5,000 rows each once | not applicable | 5000 | pass |
+| KL5 observe | 0 refusals, `over.*` counted | not applicable | 0 | pass |
+| K1 isolation | 0 leaks | | 0 leaks | pass |
+| K2 permission matrix | 100 % | | 100 % | pass |
+| K3 list and total | list p95 300 ms, grouped 1000 ms | base median 520.3 and 586.9 ms | list p95 56.1 ms, grouped 572.5 ms; compare ratios 1.115 and 1.123 | target met; worse than the start beyond 5 % |
+| K4 migration under load | 0 failed of at least 5,000 | | 0 failed of 5103 (first run 1 failed of 5109, flaky) | pass |
+| K5 signup | 60 s, provisioning 5 s | 3.37 s, 0.68 s | 4.7 to 5.02 s, 0.74 to 0.91 s (2.93 s inside the e2e run) | target met; worse than the start beyond 5 % |
+| K6 navigation and shell | 150 ms, 350 kB | 57 ms, 297.79 kB | 54.6 ms, 299.15 kB | pass, not worse |
+| K7 fixtures | 100 % | 68 of 68 | 68 of 68 | pass, not worse |
+| test:e2e | all pass | | 184 passed, 0 failed, 0 skipped | pass |
+| verify | exit 0 | | 799.7 s, 909 files, 32,662 tests | pass |
+
+T06CS11b stopped only on the two comparisons with the start (K3, K5), with every target met, so the documents step T06CS12 was skipped in the run and done at closing (owner, 18 December 2026: a step stopped only by timing is closed with a note). The closing readings against main follow below.
+
+Suites of `docs/acceptance/suites.json` not listed elsewhere in this report:
+
+| Suite | Result |
+| --- | --- |
+| views-resolve | pass |
+
+Not met or not verified: the three screens (usage view, import dialog, staff route `limits`) are deferred; no shared `RateStore` (Redis) exists, so request limits count per process; no limit per network address exists in front of the tenant routes; nothing was run in `enforce` outside tests and KPIs. Reviews: T06CS01 to T06CS09 and T06CS11a were reviewed by an agent that did not see the work, on Opus at high; Fable second looks are owed for T06CS03, T06CS06, T06CS08, T06CS11a and the merge of main (`autobuild/FABLE_OWED.md`).
+
+What the owner must do (`docs/HUMAN_TODO.md` items 12.T06C-1 to 12.T06C-5): decide whether the front door may count whole requests, waits on outside services included, against `db.concurrent` before `LIMITS_ENFORCE=1`; have the import dialog built before `LIMITS_ENFORCE=1` (it must call `records.importStart`, and `importStart`/`importStatus` do not yet report the computed columns they drop); read `over.db.concurrent` knowing it is counted twice in `observe`; two weeks after release raise the limits of tenants over for good reason, then set `LIMITS_ENFORCE=1`; a Redis `RateStore` when an account exists; the host's limit per address.
+
+Closing readings against main (18 December 2026, on d4fa30e0 with the documents of this section; main = origin/main's merge commit fbd81254 and its `autobuild/kpi.json`; tolerance 5 %, or K5 0.5 s, K6 5 ms and 1 kB, K7 never lower):
+
+| Measure | Target | Main | T06C at closing | Verdict |
+| --- | --- | --- | --- | --- |
+| verify | exit 0 | | pass, 947.8 s; 1,021 files and 35,263 tests passed | pass |
+| test:e2e | all pass | | 184 passed, 0 failed, 0 flaky, 0 skipped (2,009 s) | pass |
+| K2 permission matrix | 100 % | 100 % | 100 % (12,524 of 12,524) | pass |
+| K4 migration under load | 0 failed of at least 5,000 | 0 failed of 5106 | first run 1 failed of 5115 (`proxy: A failed: read ECONNRESET` during the switch); rerun 0 failed of 5101, 1531 events, 0 lost, 0 twice | pass on the rerun |
+| KL1 to KL5 | as above | not applicable | first run KL1 1.56 (missed); rerun KL1 1.35, KL2 600, KL3 0.014 ms, KL4 5000, KL5 0 | pass on the rerun |
+| K3 list and total | 300 ms, 1000 ms | list p95 44.6 ms, total 631.8 ms | list p95 58.3 ms, total 606.3 ms; `k3-compare --base fbd81254`: branch median 599.9 ms, base 621.5 ms (ratio 0.965) | pass, not worse than main |
+| K5 signup | 60 s, provisioning 5 s | 5.03 s, 0.99 s | 7.25 s / 3.88 s, rerun 6.41 s / 1.34 s | target met; worse than main's recorded reading beyond tolerance (not met) |
+| K6 navigation and shell | 150 ms, 350 kB | 49.2 ms, 299.64 kB | 65 ms, rerun 75.4 ms; 300.39 kB | target met; navigation worse than main's recorded reading beyond tolerance (not met); shell within 1 kB |
+| K7 fixtures | 100 % | 69 of 69 | 69 of 69 | pass, not worse |
+
+K5 and K6 read worse than main's recorded figures twice, so their cause was looked for. Main (fbd81254) was measured on the same machine in a worktree, its runs alternating with this branch's: K5 signup main 7.78, 6.00, 6.55 s (median 6.55 s, provisioning median 1.32 s) against the branch's 6.48, 5.94, 6.94 s (median 6.48 s, provisioning 1.16 s); K6 navigation p95 main 75.1, 97.2, 78.2 ms (median 78.2 ms) against the branch's 81.1, 72.4, 72.5 ms (median 72.5 ms); main's shell 300.03 kB here against 300.39 kB. On the same machine the branch is not slower than main, so no cause in T06C's request path (front door, coalesced usage writes, host cache) was found and no code was changed: the gap lies in the machine and its load, not in the branch. The comparison with main's recorded K5 and K6 stays not met as measured.
 ## Final build, track T14C
 
 Track T14C added `packages/country-packs` (`@erp/country-packs`): the format of a country pack (the data one
@@ -4073,3 +4162,87 @@ unit per line for a stated VAT). The GRNI residue after a receipt reversal is fo
 when `grniClearing` runs, so every reversal of a stock line must call it with `qty: 0n, netBase: 0n` and
 book the result, and a credit on a stock line invoiced beyond what was received (a two-way invoice
 before the goods) is refused by `grniClearing`, a gap for T17I.
+
+## Final build, track T11E
+
+Track T11E built rollouts in waves and change sets (part 11, Q11.57 to Q11.67): a change set writes
+one list of draft operations once and publishes a new version of several templates; a rollout plans
+the tenants pinned to a template (nothing written to them), upgrades tenant number one first and
+then waves by tenant id, checks each wave (failed upgrades, failed jobs, server errors), pauses with
+the alert `rollout_paused` when a check fails, and can be paused, resumed, cancelled and rolled
+back. It adds the platform migration `1115_rollouts.sql` (four tables), the fourteen staff
+procedures `rollouts.*` and `changeSets.*` (permissions `upgrades.run`, `templates.read`,
+`templates.write`; no new permission or feature key) and `pnpm kpi:rollout`. The admin cron route
+now answers `{ drain, fleet, rollouts }`, and the staff worker runs a second loop
+(`docs/ARCHITECTURE.md`, "Rollouts in waves and change sets"; how to run one in
+`docs/RUNBOOK.md`). Nothing changes for people using the app until staff start a rollout; the
+staff screens are not built.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T11ES01 | Tables, creation, planning functions | done | applied |
+| T11ES01b | The rollout tick: frame, lease, planning, cron route and staff worker | done | applied |
+| T11ES02a | The gate and the alert `rollout_paused` | done | applied |
+| T11ES02 | Applying waves and control | done | applied |
+| T11ES02b | Rollback of a rollout | done | applied |
+| T11ES03 | Change sets | done | applied |
+| T11ES04 | Staff procedures and permissions | done | applied |
+| T11ES05 | Isolation cases of rollouts and change sets (K1) | done | applied |
+| T11ES05b | KF3: a rollout over 1,000 tenants (`pnpm kpi:rollout`) | done | applied |
+| T11ES06 | Integration: a change set, two rollouts, a pause, a resume | done (2 attempts) | applied |
+| T11ES07 | Acceptance: run and record | done | none |
+| T11ES08 | Documents | done | none |
+
+Readings of T11ES07 (`autobuild/archive/T11E/reports/T11ES07.md`, 19 December 2026, before `main` was merged
+into the track; "start" is the plan commit `f6d7f9f4`):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (track T11E) | pass | 0 leaks over 1841 cases (start 1728); tables 77 of 77, procedures 162 of 162, jobs 38 of 38 |
+| K2 (track T11E) | pass | 100 % (12567 of 12567 matrix cases; start 12524) |
+| K2 staff rows (track T11E) | pass | `packages/server-admin/test/rollouts/permissions.test.ts` 9 of 9 |
+| K4 (track T11E) | pass | 0 failed of 5105 requests, 0 jobs lost or run twice (1531 events), the old session kept working (start 0 of 5113) |
+| K7 (track T11E) | pass | 100 % (69 of 69 fixtures; start 69) |
+| KF3 (track T11E) | pass | 0 conditions broken at 1,000 tenants; paused at wave 2; final 999 applied and 1 failed (the planted one), 0 lost, 0 applied twice; rollout total 11.1 s, command 22.3 s; new in this track, no start reading |
+| K3 (track T11E) | pass | list p95 37.6 ms, grouped total 545.8 ms (start 36.4 / 512.7 ms); same machine against `f6d7f9f4`: branch median total 523.3 ms, base 519.2 ms, ratio 1.008, not worse |
+| K5 (track T11E) | pass | signup 5.39 s, provisioning 1.04 s (start 5.87 / 3.23 s) |
+| K6 (track T11E) | pass | navigation p95 59 ms, shell 303.77 kB gzip (start 58.8 ms / 303.71 kB: target met, 0.2 ms and 0.06 kB above the start) |
+| browser suite (track T11E) | pass | `pnpm test:e2e` 184 passed (floor 184, no browser test added); accessibility 29 passed |
+| kpi:rollout | pass | `pnpm kpi:rollout --gate`, KF3, 22.7 s (the new suite of this track, timeout 180 s; room made by lowering `test:pwa` from 240 s to 60 s) |
+
+Readings at closing (21 December 2026, `main` with T06B merged into the track):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (T11E closing) | pass | 0 leaks over 2375 cases; tables 93 of 93, procedures 208 of 208, jobs 49 of 49 (read again after T06C was merged; 2333 cases before) |
+| K2 (T11E closing) | pass | 100 % (12974 of 12974 matrix cases), the same after T06C was merged |
+| K3 (T11E closing) | pass | list p95 47.7 ms, grouped total 553.3 ms (`main`'s record: 47.7 / 487.4 ms, another container) |
+| K4 (T11E closing) | pass | 0 failed of 5111 requests with `1115_rollouts.sql` applied under load, 0 jobs lost or run twice; request latency p50 1,964 ms and p95 5,800 ms (`main`'s record: 54 and 1,642 ms, another container; latency has no target) |
+| K5 (T11E closing) | pass | signup 6.11 s, provisioning 1.3 s |
+| K6 (T11E closing) | pass | navigation p95 71.5 ms, shell 317.25 kB gzip |
+| K7 (T11E closing) | pass | 69 of 69 fixtures |
+| KF3 (T11E closing) | pass | 0 conditions broken; rollout total 15.1 s, command 36.2 s |
+| browser suite (T11E closing) | pass | 190 passed, 0 failed, 0 flaky |
+
+- `pnpm verify` at closing: exit 0 with 50,329 tests passed, in 1,390.7 s without a time limit; it is
+  over the 1,000 s limit of a gate (the owner's rule of 18 December 2026 applies), and the record of
+  the suite `verify` in `docs/acceptance/suites.json` is `main`'s own time-out.
+- Not verified: no real email of `rollout_paused` was sent (no email account in the build).
+  `rehearse:restore` failed twice during T11ES05b on "manifest matches the live counts"; it is not a
+  suite of this track, its entry was put back to `main`'s and it should be looked at. In one run of
+  the isolation folder 2 tests of `packages/server/test/isolation/print.test.ts` failed (not this
+  track); they passed alone and in the closing `pnpm verify`.
+- Left as noted by the reviews: a failed target is never tried again by a resume; a staff pause
+  reason that is exactly a gate code raises the alert; a tenant publish in the instant before a
+  rollback takes its lock can be rolled over (as `upgrades.rollback` could before); applying a
+  change set to a template without a published version can publish version 1 although the preview
+  says `no_published_version`. Flaky runs of tests outside the track were seen at several gates,
+  most often `packages/server-admin/test/fleet/alert-rules.test.ts` (a race with the credits
+  tests).
+- Reviews owed to Fable (run on Opus at high): the independent reviews of T11ES04 (permissions)
+  and T11ES05 (tenant isolation), and the completeness critic of the plan. The other reviews of the
+  track ran on Opus as the plan chose and are not owed.
+- Screens deferred to `autobuild/UI_DEFERRED.md` (the T11E line is there): the rollouts pages (list,
+  create, preview report, start, pause, resume, cancel, rollback) and the change sets pages (create,
+  preview, apply, then start a rollout). They call `rollouts.*`, `changeSets.*`, `templates.list`
+  and `templates.versions`.

@@ -193,6 +193,11 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The tenant's measured usage (migration 0620): like usage_add it takes a tenant id and trusts
+  // the caller; an id of another kind or of tenant B names no row of A.
+  usage_now: {
+    args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
+  },
   funnel_track: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
@@ -267,6 +272,46 @@ export const functions: PlatformInputs = {
     ],
   },
   domain_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // Portal names (T20ES01, migration 2002, docs/design/part-20.md 3.3). A hostname is public, as
+  // for `resolve_host`: B's host is no portal name and answers nothing. The others take A's own
+  // host, a workspace name: `portal_domain_request` refuses it as taken whoever asks, and the
+  // rest reach only the portal rows of the tenant named, so B's id with A's host or A's id with
+  // B's host finds no row (DOMAIN_NOT_FOUND) and changes nothing of B. B's ids of another kind
+  // name no tenant (TENANT_NOT_FOUND) and are no valid hostname (INVALID_HOSTNAME).
+  portal_domain_resolve: {
+    args: [{ type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] }],
+    trusted: ['host'],
+  },
+  portal_domain_request: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  portal_domain_activate: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  portal_domain_check_record: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+      { type: 'boolean', value: () => false },
+    ],
+  },
+  portal_domain_deactivate: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  portal_domain_due: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],

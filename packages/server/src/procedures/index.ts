@@ -17,12 +17,14 @@ import { files } from './files.ts';
 import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
+import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalDomains } from './portal-domains.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
@@ -64,12 +66,14 @@ export const procedures = {
   files,
   formulas,
   inbox,
+  limits,
   schedule,
   knowledge,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   org,
   people,
+  portalDomains,
   portalSettings,
   portalUsers,
   print,

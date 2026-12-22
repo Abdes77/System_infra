@@ -394,6 +394,47 @@ describe('failures', () => {
     expect(all.byTenant.get(a)).toBe(3);
     await expect(queue.failures.openCounts(['x'])).rejects.toThrow(TypeError);
   });
+
+  it('openCountsSince counts the open rows of each tenant after its own time (T11ES02a)', async () => {
+    const [a, b, none] = [newTenant(), newTenant(), newTenant()];
+    const t0 = new Date('2026-12-01T10:00:00.000Z');
+    const at = (minutes: number) => new Date(t0.getTime() + minutes * 60_000);
+    for (const row of [
+      failure(a, { failedAt: at(-5) }), // before a's time: not counted
+      failure(a, { failedAt: at(0) }), // at a's time: not counted (strictly after)
+      failure(a, { failedAt: at(1) }),
+      failure(a, { failedAt: at(2) }),
+      failure(b, { failedAt: at(1) }), // before b's time
+      failure(b, { failedAt: at(30) }),
+    ]) {
+      await queue.failures.add(row);
+    }
+    // A resolved row after the time is not open.
+    const done = failure(b, { failedAt: at(40) });
+    await queue.failures.add(done);
+    await queue.failures.resolve(done.id, 'retried', randomUUID());
+    const counts = await queue.failures.openCountsSince(
+      new Map([
+        [a, t0],
+        [b, at(10)],
+        [none, t0],
+      ]),
+    );
+    expect([...counts].sort()).toEqual(
+      [
+        [a, 2],
+        [b, 1],
+      ].sort(),
+    );
+    // Each tenant by its own time: a later time for a counts fewer rows.
+    expect(await queue.failures.openCountsSince(new Map([[a, at(1)]]))).toEqual(new Map([[a, 1]]));
+    expect(await queue.failures.openCountsSince(new Map([[b, at(50)]]))).toEqual(new Map());
+    expect(await queue.failures.openCountsSince(new Map())).toEqual(new Map());
+    await expect(queue.failures.openCountsSince(new Map([['x', t0]]))).rejects.toThrow(TypeError);
+    await expect(
+      queue.failures.openCountsSince(new Map([[a, new Date(Number.NaN)]])),
+    ).rejects.toThrow(TypeError);
+  });
 });
 
 // `jobs.due` and `jobs.failures` are shared by every test file running at the same time: their

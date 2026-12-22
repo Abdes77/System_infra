@@ -24,6 +24,9 @@ import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
 import { tenantPool } from './tenant-db.ts';
 
+/** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
+export { setTenantWorkWaitMs } from './tenant-work.ts';
+
 /** The connection URL of one role to one target, from the environment of the run. */
 function urlOf(role: DbRole, target: DbTarget): string {
   // erp_dispatch has no platform URL and nothing to reach there (tenancy.md §1.8).
