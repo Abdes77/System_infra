@@ -14,7 +14,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | Document | What it is for |
 | --- | --- |
 | `REQUIREMENTS.md` | What the platform must do. |
-| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today two owner questions and the checks with vendors). |
+| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today three owner questions and the checks with vendors). |
 | `ACCOUNTS.md` | Accounts and keys already connected, where they are kept, and what is still missing. |
 | `HUMAN_TODO.md` | The launch checklist: one ordered list, with how to confirm each step. |
 | `BUILD_REPORT.md` | What the MVP build delivered and measured. |
