@@ -229,28 +229,38 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - 22 December 2026, 17:25 UTC: all ten track sessions confirmed the pause with their work
   pushed; the heads and the first act of each on resume are in `autobuild/PAUSE_BRIEF_E.md`.
   The owner's pause is order 7 on the board (to all chains, read by chain E).
+- 22 December 2026, 18:58 UTC: **chain E resumed** on order 8 of the owner (18:49 UTC, read on
+  the board): the second account goes on, each track merges `main` first and continues from its
+  `PAUSE:` commit. A new session of this account (`session_01LiNex3mfAitBVrduDDXAVx`, asked by
+  the owner to carry out order 8) had switched the check-ins back on and sent each track its
+  resume line; the chain session confirmed it to each track, because it had told them to
+  resume on its word only. **Held by order 8 until the owner has finished explaining what he
+  wants: TADP (policies), TADA (planner), TADX (text tests).** The board refuses their claim;
+  their specs are not written before he has. Chain B, as keeper, lands the lane: pull request
+  115 first, then 116 and 117. `autobuild/PAUSE_BRIEF_E.md` stays as the record of the pause.
 
 ## Where chain E is
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
-| TADK | Kernel and spending guard | nothing | **paused** 22 December 2026, 16:50 UTC; 14 of 23 steps closed, head `32cd01d7` at the pause order; `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
+| TADK | Kernel and spending guard | nothing | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 14 of 23 steps closed, head `32cd01d7` at the pause order; `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
 | TADN | Signals (`@erp/ads-signals`) | merged only | **merged** on 22 December 2026, 09:48 UTC (pull request 111, merge commit `b72034c5`; `verify` green after its one re-run, `e2e` green) |
-| TADW | Ad text | nothing | **paused** 22 December 2026, 16:50 UTC; 18 of 24 steps closed, step TADWS10a open, head `95f90272` at the pause order; `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
-| TADH | The door | nothing | **paused** 22 December 2026, 16:50 UTC; 13 of 21 steps closed, head `64b52686` at the pause order; `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
-| TADY | The money | nothing | **paused** 22 December 2026; 10 of 25 steps closed, TADYS08 open and not begun, head `66478de2` (confirmed 17:25 UTC); `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
-| TADG | Wire: Google Ads | merged only | **paused** 22 December 2026, 16:50 UTC; 21 of 23 steps closed, head `4ba06aed` at the pause order; `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
+| TADW | Ad text | nothing | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 18 of 24 steps closed, step TADWS10a open, head `95f90272` at the pause order; `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
+| TADH | The door | nothing | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 13 of 21 steps closed, head `64b52686` at the pause order; `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
+| TADY | The money | nothing | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 10 of 25 steps closed, TADYS08 open and not begun, head `66478de2` (confirmed 17:25 UTC); `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
+| TADG | Wire: Google Ads | merged only | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 21 of 23 steps closed, head `4ba06aed` at the pause order; `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
 | TADF | Wire: Meta (`@erp/ads-wire-meta`) | merged only | **merged** on 22 December 2026, 15:05 UTC (pull request 114, merge commit `6befe96f`; `verify` and `e2e` green on the first run); Meta was never called, live checks `docs/HUMAN_TODO.md` TADF-1 and TADF-2 |
-| TADB | Wire: Microsoft Advertising | merged only | **paused** 22 December 2026, 16:50 UTC; 15 of 17 planned steps closed (the plan counts 23 with the replaced ids), head `bff3b13d` at the pause order; `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
-| TADT | Wire: TikTok | merged only | closed, 17 of 17 steps; pull request 117 on head `fa36c895`, number 3 in the lane; **not merged, waits for the resume**; `session_01LiNex1EhHMYJobptab1jmU` (first session `session_01LiNex2W1Jh3JbmuBrW9tF6`), branch `claude/final-build-tadt` |
-| TADL | Wire: LinkedIn | merged only | closed, 17 of 17 steps; pull request 116, `verify` and `e2e` green on head `a8eaa0d8`, number 2 in the lane; **not merged, waits for the resume**; `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
+| TADB | Wire: Microsoft Advertising | merged only | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 15 of 17 planned steps closed (the plan counts 23 with the replaced ids), head `bff3b13d` at the pause order; `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
+| TADT | Wire: TikTok | merged only | closed, 17 of 17 steps; pull request 117 on head `fa36c895`, number 3 in the lane; not merged: waits for pull request 115, which chain B lands first; `session_01LiNex1EhHMYJobptab1jmU` (first session `session_01LiNex2W1Jh3JbmuBrW9tF6`), branch `claude/final-build-tadt` |
+| TADL | Wire: LinkedIn | merged only | closed, 17 of 17 steps; pull request 116, `verify` and `e2e` green on head `a8eaa0d8`, number 2 in the lane; not merged: waits for pull request 115, which chain B lands first; `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
 | TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
-| TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
+| TADM, TADI, TADV | design section 5 | TADS and more | designed |
+| TADP, TADA, TADX | design section 5 | TADS and more | designed; **held by order 8** of the owner (22 December 2026) |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
-| TADC, TADX | design section 5 | TADI and more | designed |
+| TADC | design section 5 | TADI | designed |
 | TADZ | Wire: Amazon Ads | question C14 | designed, held |
-| T06D | AI use beyond the allowance, billed through a meter (part 6; home chain B) | T06B, T06C (in `main`) | **paused** 22 December 2026, 16:50 UTC; 1 of 8 steps closed, head `3bd5e3d5` at the pause order; `session_01LiNex1d3hdsTT4DvCsjuhS`, branch `claude/final-build-t06d`; claimed on the board by chain E |
-| T20C | Portal fair use (part 20; home chain B) | T20A, T06C (in `main`) | **paused** 22 December 2026, 16:50 UTC; 1 of 5 steps closed, head `18a7197c` at the pause order; `session_01LiNewzp8RAcHGdYQYFm5qS`, branch `claude/final-build-t20c`; claimed on the board by chain E |
+| T06D | AI use beyond the allowance, billed through a meter (part 6; home chain B) | T06B, T06C (in `main`) | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 1 of 8 steps closed, head `3bd5e3d5` at the pause order; `session_01LiNex1d3hdsTT4DvCsjuhS`, branch `claude/final-build-t06d`; claimed on the board by chain E |
+| T20C | Portal fair use (part 20; home chain B) | T20A, T06C (in `main`) | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 1 of 5 steps closed, head `18a7197c` at the pause order; `session_01LiNewzp8RAcHGdYQYFm5qS`, branch `claude/final-build-t20c`; claimed on the board by chain E |
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
 
