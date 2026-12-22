@@ -148,6 +148,8 @@ export interface AskTextInput {
   /** Instead of the task's output limit. */
   maxOutputTokens?: number;
   route?: AiRoute;
+  /** Cancels the turn (the caller's job ending), as `askModel`'s `abortSignal`. */
+  abortSignal?: AbortSignal;
 }
 /** One text answer without tools. */
 export interface TextAnswer {
@@ -783,6 +785,7 @@ export async function askText(input: AskTextInput): Promise<TextAnswer> {
     tools: {},
     ...(input.route ? { route: input.route } : {}),
     ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
+    ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
     textOnly: true,
   });
   return {
@@ -913,6 +916,21 @@ export function stepsModelReady(route: AiRoute = 'default'): boolean {
   if (modelHooks.languageModel) return true;
   if (route === 'eu') return euConfigured();
   return Boolean(process.env.ANTHROPIC_API_KEY && process.env.AI_MODEL);
+}
+
+/**
+ * Whether `askText` has a real model to ask on `route` for `task` (no request is made): false on
+ * the stand-in (no AI setting at all), whose echo must never become an answer that is kept (a
+ * workflow's AI step: T13FS02a); on `eu` the eu route's settings; on the default route
+ * `ANTHROPIC_API_KEY` and a model id, `AI_MODEL` or the task's own model when its row (with
+ * `AI_TASK_OVERRIDES`) names one. A malformed `AI_TASK_OVERRIDES` throws, as the turn would.
+ */
+export function textModelReady(route: AiRoute = 'default', task?: AiTask): boolean {
+  if (!liveMode()) return false;
+  if (route === 'eu') return euConfigured();
+  if (!process.env.ANTHROPIC_API_KEY) return false;
+  const settings = turnSettings(task);
+  return Boolean(settings.model === 'default' ? process.env.AI_MODEL : settings.model);
 }
 
 /**

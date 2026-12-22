@@ -37,7 +37,9 @@ export function configForStage(config: ResolvedConfig, stage: BillingStageName):
 
 export const config = {
   resolved: impl.config.resolved.handler(({ context }) => {
-    const { config: resolved, configVersion, runtime } = tenantContext(context);
-    return { version: configVersion, config: configForStage(resolved, runtime.billing.stage) };
+    const { config: own, drawn, configVersion, runtime } = tenantContext(context);
+    // A preview draws the fields only the draft has too, marked and empty (§8.3).
+    const shown = configForStage(drawn ?? own, runtime.billing.stage);
+    return { version: configVersion, config: shown };
   }),
 };

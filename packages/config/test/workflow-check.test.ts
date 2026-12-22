@@ -334,6 +334,47 @@ describe('what a formula names (design 2.21)', () => {
     expect(probeCodes(RECORD, 'call.body', [call])).toEqual(['unknown_name']);
   });
 
+  it("an ai step's answer saved above: a text, or a number for the number kind", () => {
+    const answer = (output: Record<string, unknown>): Step =>
+      ({
+        id: STEP(1),
+        type: 'ai',
+        instruction: { en: 'Summarise {{ subject }}' },
+        output,
+        saveAs: 'verdict',
+      }) as Step;
+    const text = answer({ kind: 'text' });
+    const choice = answer({ kind: 'choice', options: ['Hot', 'Cold'] });
+    const number = answer({ kind: 'number' });
+    expect(probeCodes(RECORD, 'verdict.answer & ""', [text])).toEqual([]);
+    expect(probeCodes(RECORD, 'verdict.answer & ""', [choice])).toEqual([]);
+    expect(probeCodes(RECORD, 'verdict.answer + 1', [number])).toEqual([]);
+    expect(probeCodes(RECORD, 'verdict.answer + 1', [text])).toEqual(['type_mismatch']);
+    expect(probeCodes(RECORD, 'verdict.nosuch', [text])).toEqual(['unknown_name']);
+    expect(probeCodes(RECORD, 'verdict.answer', [])).toEqual(['unknown_name']);
+  });
+
+  it("an ai step's instruction names what a template names: a readable field is no issue, an unknown name is invalid_formula", () => {
+    const ai = (instruction: string): Step =>
+      ({
+        id: STEP(1),
+        type: 'ai',
+        instruction: { en: instruction },
+        output: { kind: 'text' },
+        saveAs: 'verdict',
+      }) as Step;
+    const good = bodyOf(RECORD, [ai('Summarise {{ subject }} for {{ customer.name }}')]);
+    expect(codes(good)).toEqual([]);
+    expect(codesAt(stackOf(workflow(WORKFLOW, good)))).toEqual([]);
+    const bad = bodyOf(RECORD, [ai('Summarise {{ nosuch }}')]);
+    expect(codes(bad)).toEqual([`steps.${STEP(1)}.instruction.en unknown_name`]);
+    expect(codesAt(stackOf(workflow(WORKFLOW, bad)))).toEqual(['invalid_formula']);
+    const hidden = (typeId: string, fieldId: string) => typeId === TICKET && fieldId === F.secret;
+    expect(codes(bodyOf(RECORD, [ai('{{ secret }}')]), { hidden })).toEqual([
+      `steps.${STEP(1)}.instruction.en unknown_name`,
+    ]);
+  });
+
   it('a variable saved in another branch is unknown_name', () => {
     const body = bodyOf(RECORD, [
       {

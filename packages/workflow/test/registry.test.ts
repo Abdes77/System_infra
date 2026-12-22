@@ -1,4 +1,4 @@
-// The step registry and the eight step definitions (step T08BS02, docs/design/part-08.md 4.2a and
+// The step registry and the nine step definitions (step T08BS02, docs/design/part-08.md 4.2a and
 // 10.2): the order of `stepTypes()`, the sealed registry, and for one sample step of each type
 // exactly what it branches to, names, computes, writes and declares, and its feature key.
 import { describe, expect, it } from 'vitest';
@@ -43,7 +43,7 @@ const ctx = (trigger: Trigger, scope: ScopeEntry[] = []) => ({ trigger, scope })
 const samples: Step[] = [];
 
 describe('the registry', () => {
-  it('lists the eight step types in the order of src/steps/index.ts', () => {
+  it('lists the nine step types in the order of src/steps/index.ts', () => {
     expect(stepTypes().map((t) => t.type)).toEqual([
       'condition',
       'createRecord',
@@ -53,6 +53,7 @@ describe('the registry', () => {
       'approval',
       'wait',
       'callConnector',
+      'ai',
     ]);
   });
 
@@ -62,7 +63,7 @@ describe('the registry', () => {
         shape: { steps: { element: { options: unknown[] } } };
       }
     ).shape.steps.element.options;
-    expect(steps).toHaveLength(8);
+    expect(steps).toHaveLength(9);
     steps.forEach((schema, i) => {
       expect(schema).toBe(stepTypes()[i]?.schema);
     });
@@ -482,6 +483,42 @@ describe('callConnector', () => {
   });
 });
 
+describe('ai', () => {
+  const step: Step = {
+    id: STEP,
+    type: 'ai',
+    instruction: en('Classify {{ name }}'),
+    output: { kind: 'choice', options: ['Hot', 'Cold'] },
+    saveAs: 'category',
+    next: NEXT,
+  };
+  const d = def('ai');
+  samples.push(step);
+
+  it('reads the step exactly', () => {
+    expect(d.branches(step)).toStrictEqual([NEXT]);
+    expect(d.refs(step)).toStrictEqual([]);
+    expect(d.formulas(step)).toStrictEqual([]);
+    expect(d.templates(step)).toStrictEqual([
+      { path: at('instruction'), text: en('Classify {{ name }}'), kind: 'template' },
+    ]);
+    expect(d.declares?.(step)).toStrictEqual({
+      name: 'category',
+      kind: 'outputs',
+      outputs: [{ name: 'answer', type: 'text' }],
+      from: STEP,
+    });
+    expect(d.feature).toBe('workflows.ai');
+  });
+
+  it('declares a number for the number kind and a text for the text kind', () => {
+    const number = { ...step, output: { kind: 'number' } } as Step;
+    const text = { ...step, output: { kind: 'text', maxChars: 10 } } as Step;
+    expect(d.declares?.(number)?.outputs).toStrictEqual([{ name: 'answer', type: 'number' }]);
+    expect(d.declares?.(text)?.outputs).toStrictEqual([{ name: 'answer', type: 'text' }]);
+  });
+});
+
 describe('every sample step', () => {
   it('passes the shape of its own definition', () => {
     const all: Step[] = [
@@ -489,7 +526,7 @@ describe('every sample step', () => {
       { id: STEP, type: 'condition', when: f('x') },
       { id: STEP, type: 'wait', hours: 1 },
     ];
-    expect(new Set(all.map((s) => s.type)).size).toBe(8);
+    expect(new Set(all.map((s) => s.type)).size).toBe(9);
     for (const s of all) expect(def(s.type).schema.safeParse(s).success, s.type).toBe(true);
   });
 });

@@ -51,8 +51,8 @@ are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 | KPI | Target | Command |
 | --- | --- | --- |
 | K1, K2 | whole; cases 44 to 52 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
-| KIMP31 owners | 100 % of records with a known owner have that owner or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` |
-| KIMP33 speed | 10,000 owners set within 20 minutes of job time | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts` |
+| KIMP41 owners | 100 % of records with a known owner have that owner or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` |
+| KIMP43 speed | 10,000 owners set within 20 minutes of job time | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app

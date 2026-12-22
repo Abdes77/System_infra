@@ -8,7 +8,7 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type DraftReads, draftWithLayers } from '../../src/procedures/builder.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
-import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
+import { type GrantWorkspace, grantWorkspace, pageOp } from '../permissions/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import {
   answer,
@@ -35,7 +35,7 @@ interface Info {
 }
 interface Resolved {
   version: number;
-  config: { recordTypes: { id: string; fields: { key: string }[] }[] };
+  config: { recordTypes: { id: string; fields: { key: string }[] }[]; pages: { key: string }[] };
 }
 
 let ws: Workspace;
@@ -72,6 +72,7 @@ async function resolved(m: Member, preview = false) {
     status: res.status,
     version: body.json.version,
     keys: body.json.config.recordTypes.find((t) => t.id === DEAL)?.fields.map((f) => f.key) ?? [],
+    pages: body.json.config.pages.map((p) => p.key),
   };
 }
 
@@ -80,7 +81,7 @@ const draft = async () =>
 const configVersionOf = async (m: Member) =>
   (await answer<{ configVersion: number }>(as(m).call('me.get'))).data.configVersion;
 
-async function apply(...ops: ReturnType<typeof addField>[]) {
+async function apply(...ops: (ReturnType<typeof addField> | ReturnType<typeof pageOp>)[]) {
   const d = await draft();
   return answer<View>(as(admin()).call('builder.draftApply', { expectedRev: d.rev, ops }));
 }
@@ -126,6 +127,7 @@ describe('the gates', () => {
 
 describe('a draft and its preview', () => {
   const key = 'x_drafted';
+  const page = 'x_drafted_page';
   afterAll(discardIfOpen);
 
   it('opens from the published version and carries the layers under it', async () => {
@@ -139,18 +141,24 @@ describe('a draft and its preview', () => {
 
   it('changes nothing for other users and shows only to its editor', async () => {
     const before = await configVersionOf(ws.members.sales);
-    const res = await apply(addField(key));
+    const res = await apply(addField(key), pageOp(newId(), page));
     expect(res.status).toBe(200);
     expect(res.data).toMatchObject({ open: true, baseVersion: 1, issues: [] });
 
     for (const role of ['admin', 'sales', 'viewer', 'limited'] as const) {
-      expect((await resolved(ws.members[role])).keys, role).not.toContain(key);
+      const r = await resolved(ws.members[role]);
+      expect(r.keys, role).not.toContain(key);
+      expect(r.pages, role).not.toContain(page);
     }
-    expect((await resolved(admin(), true)).keys).toContain(key);
+    // The editor's preview draws the draft's page and its field (§8.3).
+    const own = await resolved(admin(), true);
+    expect(own.pages).toContain(page);
+    expect(own.keys).toContain(key);
     for (const role of ['sales', 'viewer', 'limited'] as const) {
       const r = await resolved(ws.members[role], true);
       expect(r.status, role).toBe(200);
       expect(r.keys, role).not.toContain(key);
+      expect(r.pages, role).not.toContain(page);
     }
     expect(await configVersionOf(ws.members.sales)).toBe(before);
     const versions = await answer<{ versions: Info[] }>(as(admin()).call('builder.versions'));
@@ -163,7 +171,9 @@ describe('a draft and its preview', () => {
       as(admin()).call('builder.draftDiscard', { expectedRev: d.rev }),
     );
     expect(res.data.open).toBe(false);
-    expect((await resolved(admin(), true)).keys).not.toContain(key);
+    const own = await resolved(admin(), true);
+    expect(own.keys).not.toContain(key);
+    expect(own.pages).not.toContain(page);
   });
 
   it('refuses a bad operation with VALIDATION and a stale revision with CONFLICT', async () => {

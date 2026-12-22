@@ -1,6 +1,8 @@
 // The preview: the app drawn from the draft. The runtime gets the configuration and the data
-// through an API client whose requests carry `x-config-preview: 1`, so the server answers from
-// the open draft for this user only; everyone else keeps seeing the published version. The
+// through an API client whose requests carry `x-config-preview: 1`, so the server gives this user
+// the pages, navigation and views of the open draft, over records read with the published record
+// types, fields and roles (a field only the draft has is drawn empty until it is published);
+// everyone else keeps seeing the published version. The
 // preview is read-only (the server refuses every record write) unless a holder of
 // `config.publish` switches on "Live actions", which sends `x-config-preview: live` instead; the
 // switch is off each time the preview opens (configuration.md §8.3). With the feature

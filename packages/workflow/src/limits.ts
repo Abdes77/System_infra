@@ -15,6 +15,20 @@ export const WORKFLOW_LIMITS = {
   dueHoursMax: 2160,
 } as const;
 
+/** The bounds of the `ai` step (design part 13, 2.33). */
+export const AI_STEP_LIMITS = {
+  /** Options of a `choice` output. */
+  options: 20,
+  /** Characters of one option. */
+  optionChars: 80,
+  /** The most a `text` output's `maxChars` may be. */
+  maxChars: 4000,
+  /** `maxChars` when the step leaves it out; applied by the runner, not stored in the body. */
+  defaultMaxChars: 2000,
+  /** The most characters of a rendered instruction; enforced by the runner. */
+  inputChars: 20_000,
+} as const;
+
 /** Languages of one `LocalizedText`. */
 export const LANGUAGES_MAX = 20;
 /** Characters of a text of the workflow `name` and of a step `name`. */

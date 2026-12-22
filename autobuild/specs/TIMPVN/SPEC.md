@@ -1,0 +1,80 @@
+# Spec of track TIMPVN: reading from Notion
+
+Reading the databases a person shares from Notion.
+
+The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
+`TIMPVNS01` to `TIMPVNS05`. No migration, no online step. Branch
+`claude/final-build-timpvn`. **Needs in `main`:** TIMPV1. The chain rules are
+`autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
+
+## Where the track starts
+
+- `packages/server/src/intake/sources/` holds the interface, the runner and the exemplar `pipedrive.ts`; `packages/server/test/intake/sources/` holds the kit. Read them first: this track adds a vendor the same way and changes none of them.
+- Connectors: `docs/HOWTO.md`, "Add a connector" and "Add a connector with OAuth". Labels are in the client's catalog, not in the file point 4 names (design section 2).
+- Shared files get added lines only: `connectors/types/index.ts`, `intake/sources/index.ts`, `packages/config/src/features.ts`, the two catalogs, the list in `packages/server/test/connectors/registry.test.ts`. Other vendor tracks run at the same time; a merge keeps both sides.
+- The vendor's npm client may be read for the shape of answers, never used for a call (part 40, M13; builder rule 14). No n8n, no Nango. A copied type file gets its `THIRD_PARTY.md` row.
+- The check `no-crm-code` refuses the words deal, contact, company and companies in code and strings of `packages/*/src` (plurals `deals` and `contacts` and names such as `deal_id` pass). Never build such a word from parts (design S9).
+- If TIMPVH is in `main`, every `import_*` operation sets `sources: ['import']` (design 6.5).
+- **The vendor's terms (design 7.1).** The notes report clauses that may forbid this use to a competing product. The code is built and proved against the fake only. No app is registered at the vendor, no live check is run and the key stays off until the owner's line in `docs/HUMAN_TODO.md` ("terms read, use allowed") is ticked. The file door does not depend on this.
+
+## Requirements
+
+- **Q40.275 The vendor facts are checked first.** Compare design sections 2 and 7 with the notes on Notion in `docs/design/part-40-vendors/` (written on the branches `claude/part-40-vendors-*`) and the vendor's own documentation: hosts, sign-in, paths, paging, largest page, time filters, limits, error answers. Write what was confirmed, from which page, and what was not, at the head of the connector file. To check above all: the version (`2026-12-01` was the newest found: it gives only the title unless the properties are named, so they always are), how many properties fit in one address, whether the limit counts per workspace, the users capability. Where the documentation cannot be opened, the design's value is built, the line says "not confirmed", and the live check of Q40.282 covers it.
+- **Q40.276 The connector.** `packages/server/src/connectors/types/notion.ts`: entry `notion`, host `api.notion.com`, secret `token` (an internal integration's token) as bearer, the version header fixed in the file; POST only to the constant search and query paths. The operations come from one function so that TIMPVO can add `notion_signin`. Read operations as design section 4, "In the connector file": names `import_*`, `output: []`, every input checked, no URL taken, `timeoutMs` and `maxResponseBytes` set, a "next" address cut to its cursor. `test` reads the account. Features `intake.notion`, off; labels in `packages/i18n/locales/en.json`, namespace `connectors`, with `ar-XB.json` made by the house command.
+- **Q40.277 The objects and fields.** In `packages/server/src/intake/sources/`, `notion.ts` with `defineIntakeSource`: every data source the integration can see, found by search and, since search is not complete, through the parent databases; archived rows too, marked in a column; fields from its properties (title, text, number, select, status, several choices, date with its end in a second column, people, relation, e-mail, phone, address, checkbox, formula, rollup, created and edited times); pages outside databases are left out and counted. Fields with their types, options, references and the column rule S10.
+- **Q40.278 Reading.** `read` gives pages as `SourcePage`: ids, `changedAt`, cells by the rules of design section 4, the same columns on every page. Stopped after any page and resumed from its cursor, the read is complete.
+- **Q40.279 What changed.** By the filter `last_edited_time` on or after, sorted by `created_time`. The vendor cuts times to the minute: the five minutes of design section 4 cover it.
+- **Q40.280 Limits.** 180 calls in 60 s; 429 and 529 are waits. A query that ends at 10,000 rows with `request_status` `incomplete` goes on in a new window from the last `created_time` seen (never `last_edited_time`: rows move while people work). If more than 10,000 rows share one minute the object stops with `refused`, never as if complete. `waitMs` is returned before the limit is hit; a refusal gives the right `SourceErrorCode`.
+- **Q40.281 The fake and the proof.** `packages/server/test/intake/sources/fakes/notion.ts` with made-up data (at least three full pages of the largest object at the page size the source asks for, empty values, long text, odd characters, options, references, rows with one time stamp), written from the checked facts and before the source; it checks the sign-in, refuses unknown paths and behaves as the vendor does at its limits. The kit's standard cases and attack cases (design section 5) all pass for every entry.
+- **Q40.282 Live check and documents.** `packages/server/test/live/intake-notion.live.test.ts` (skipped without its variables); lines in `docs/HUMAN_TODO.md`: the terms line, first; then an internal integration in a test workspace with read capabilities only, and its token; the screens in `autobuild/UI_DEFERRED.md`; `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `.env.example` where a variable is new.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KIMP20 complete reading | 100 % of the fake's rows read, each kept once, with the read stopped after every page in turn | `pnpm test packages/server/test/intake/sources` |
+| KIMP21 only reading | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another | `pnpm test packages/server/test/intake/sources` |
+| KIMP22 secrets | 0 planted secrets in pages, codes, call records and audit rows | `pnpm test packages/server/test/intake/sources` |
+| K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
+
+## What changes for people using the app
+
+Nothing. The keys start off, and until TIMPVW nothing in the app starts a read.
+
+## Frozen clauses changed
+
+None.
+
+## Out of scope
+
+- Understanding, staging, writing records, preferences as configuration, file bytes (TIMPK, TIMPP, TIMPS, TIMPC, TIMPF).
+- Any operation that writes at the vendor.
+- Any screen (builder rule 16).
+
+## Decisions taken by default
+
+- A name, path or limit that cannot be confirmed is built as the design says and marked (Q40.275).
+- A relation or a list of people longer than 25 is cut by the vendor: the rest is asked by property within `maxCalls` (4), and a cell still cut is counted, never passed as whole.
+- A relation to a table that was not shared is missing without an error: the source compares and counts such columns where the other side shows them.
+- The version is the newest the checked facts cover, and changes only with the fake.
+- A page's body text is not read; the notes say so to the person through TIMPVW's notices.
+
+## Screens for later
+
+The platform in the picker, its sign-in and its list of objects (design section 8).
+
+## Step outline
+
+Tier and effort are suggestions. "Independent" means an agent that did not see the work; where the
+house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates follow
+`autobuild/CHAIN_D.md`.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TIMPVNS01 | What exists; the vendor facts; the fake | test | Q40.275 in the report; the fake and its fixtures, failing cases for the source | opus, high | opus, high | Q40.275, Q40.281 |
+| TIMPVNS02 | The connector | build | The connector file, features, labels, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.276, Q40.280 |
+| TIMPVNS03 | The source | build | Objects, fields, reading, what changed; KIMP20 to KIMP22 pass | opus, high | opus, high | Q40.277 to Q40.280 |
+| TIMPVNS04 | Harden | harden | The review reads connector and source as an attacker with a vendor account (hosts, paths, cursors, scopes, endless reads, secrets); repairs with a test each | opus, high | opus, high, independent | Q40.275 to Q40.281 |
+| TIMPVNS05 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs in the report; Q40.282 | sonnet, medium | sonnet, medium | all |
+
+Order: as numbered.
