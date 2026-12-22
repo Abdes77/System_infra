@@ -1,0 +1,84 @@
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 05a53ad04..88de57372 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1505,3 +1505,4 @@ fails unless this table has a row for that KPI.
+ | 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 186.0 s) |
+ | 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.0 s) |
+ | 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
++| 2026-12-21 | T14CS09 | KC1 | 1547 tests passed; 222 validator cases in happy-dom and node, 191 agreement fixtures, 48 report cases | target met |
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index bd7509850..32baeade3 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -2,27 +2,28 @@
+   {
+     "id": "verify",
+     "command": "pnpm verify",
+-    "result": "pass",
+-    "exitCode": 0,
+-    "seconds": 967.2,
+-    "at": "2026-12-18T08:29:46.712Z",
+-    "tail": "push live check skipped: no keys\n ↓ |node-isolated| packages/server/test/live/push.live.test.ts (1 test | 1 skipped)\n ✓ |browser| apps/client/test/search.test.ts (3 tests) 4ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 8773ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 1744ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 1838ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 1871ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1780ms\n\n Test Files  965 passed | 17 skipped (982)\n      Tests  34192 passed | 30 skipped (34222)\n   Start at  08:13:41\n   Duration  965.25s (tests 78%, import 18%, environment 2%, transform 1%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 966.7 s\nverify: ok in 966.9 s"
++    "result": "fail",
++    "exitCode": null,
++    "seconds": 1001.1,
++    "at": "2026-12-21T07:38:32.489Z",
++    "timedOut": true,
++    "tail": "   ✓ a tenant whose versions were written in both forms (2)\n     ✓ two provisions at once in different forms leave one tenant wholly in one form 322ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| apps/client/test/page-data-pages.test.tsx (10 tests) 4649ms\n   ✓ the / home redirect and the /p/ pages load their data first (QDSN.8) (10)\n     ✓ (a) from another page to / with a home page: the previous page stays, then the home page draws with its data, the history entry replaced 1492ms\n     ✓ (b) / without a home page shows the welcome text, and the app host the picker, reading no page data 322ms\n     ✓ (c) from one /p/ page to another: the previous page stays until the next page's reads answered, which then draws with its data 1363ms\n     ✓ (e) a signed-out visitor and a locked workspace read no page data and end at /login and /billing 348ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/workflows/flow.test.ts (1 test) 4477ms\n   ✓ the whole flow through the procedures (1)\n     ✓ publish as data, a record change, an approval, a button and a signed incoming call 3628ms\nverify: SIGTERM, stopping every phase\n ELIFECYCLE  Command failed.\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Test failed. See above for more details.\nverify: pnpm test stopped after 1000.5 s (another phase failed)\n\ntimed out after 1000 s"
+   },
+   {
+     "id": "test:e2e",
+     "command": "pnpm test:e2e",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 2038.6,
+-    "at": "2026-12-18T09:03:45.283Z",
++    "seconds": 2111.9,
++    "at": "2026-12-21T08:13:44.444Z",
+     "counts": {
+-      "passed": 184,
++      "passed": 190,
+       "failed": 0,
+       "flaky": 0,
+       "skipped": 0,
+       "didNotRun": 0
+     },
+-    "tail": "[WebServer] stripe-mock: invoice.paid evt_mock6a012a161e3345e68e -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mockd1349c96e2fa9afd36 -> 200\nK5_RESULT {\"signupMs\":3365,\"provisionMs\":702}\n  ✓  171 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.5s)\n  ✓  172 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.5s)\n  ✓  173 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.3s)\n  ✓  174 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (887ms)\n  ✓  175 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.4s)\n  ✓  176 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.6s)\n  ✓  177 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.5s)\n  ✓  178 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.2s)\n  ✓  179 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (7ms)\n  ✓  180 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (800ms)\n  ✓  181 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (174ms)\n  ✓  182 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (245ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  183 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (5.3s)\n  ✓  184 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.2s)\n\n  184 passed (33.8m)"
++    "tail": "[WebServer] stripe-mock: invoice.paid evt_mock13128dcdaff8fbbeb8 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock0b261f3b8c1f72ff8a -> 200\nK5_RESULT {\"signupMs\":3697,\"provisionMs\":752}\n  ✓  177 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.9s)\n  ✓  178 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.4s)\n  ✓  179 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.2s)\n  ✓  180 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (786ms)\n  ✓  181 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.2s)\n  ✓  182 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.3s)\n  ✓  183 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.4s)\n  ✓  184 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.0s)\n  ✓  185 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (7ms)\n  ✓  186 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (880ms)\n  ✓  187 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (210ms)\n  ✓  188 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (305ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  189 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (5.4s)\n  ✓  190 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.1s)\n\n  190 passed (35.0m)"
+   },
+   {
+     "id": "test:a11y",
+@@ -63,9 +64,9 @@
+     "command": "pnpm check:selftest",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 25.1,
+-    "at": "2026-12-18T09:04:10.368Z",
+-    "tail": "selftest: egress-only/imapflow-import fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: settings-docs/missing fails as expected\nselftest: settings-docs/stale fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 163 fixtures of 29 checks"
++    "seconds": 32.9,
++    "at": "2026-12-21T08:14:17.349Z",
++    "tail": "selftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest ok: 198 fixtures of 35 checks"
+   },
+   {
+     "id": "rehearse:restore",
+@@ -442,8 +443,8 @@
+     "command": "node tools/checks/frozen.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 0.4,
+-    "at": "2026-12-18T11:28:56.344Z",
++    "seconds": 0.8,
++    "at": "2026-12-21T08:14:18.152Z",
+     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
+   },
+   {
+@@ -452,7 +453,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
+-    "at": "2026-12-18T11:28:56.374Z",
++    "at": "2026-12-21T08:14:18.198Z",
+     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+   },
+   {

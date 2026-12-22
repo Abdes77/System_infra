@@ -1,7 +1,14 @@
-// `GET /api/handoff/redeem?token=…` (docs/contracts/tenancy.md §6.3): the tenant host redeems a
-// one-time hand-off and starts its own session. The token works once, for 60 seconds, and only on
-// the host of the tenant it was issued for. Every refusal is the same `404`, so a caller learns
-// nothing about which token exists; none of them sets a cookie or creates a session. A `support`
+// `GET /api/handoff/redeem?token=…&next=…` (docs/contracts/tenancy.md §6.3): the tenant host
+// redeems a one-time hand-off and starts its own session. The token works once, for 60 seconds,
+// and only on the host of the tenant it was issued for. Every refusal of the token is the same
+// `404`, so a caller learns nothing about which token exists; none of them sets a cookie or
+// creates a session. A `self` hand-off carries the sign-in of the platform session it was made
+// from (docs/design/part-05.md 2.9): the tenant takes it only when it satisfies the tenant's
+// policy and limits, and for a member or a person invited under their own verified address; a
+// refusal is a `403`, the token spent; so is a hand-off without a second factor to a tenant that
+// requires one, or of a person who has an authenticator (rules R-A and R-B: through the hand-off
+// there is no enrolment-only session). The browser then goes to `next` when it is a safe path on
+// this host, else to `/`. A `support`
 // hand-off (made by the staff API's `support.start`) opens a session as that user which names the
 // staff member and ends one hour after redemption (docs/ARCHITECTURE.md section 11). Before that
 // session exists, the tenant's own database gets its row of `tenant.staff_access` (docs/design/
@@ -15,15 +22,40 @@ import { commitChange, getTenantDb, type Handoff, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Context } from 'hono';
 import {
+  type ClientAuth,
+  carriedSignin,
+  createAuth,
   createHandoffSession,
   createSupportSession,
   deleteHandoffSession,
+  handoffPolicy,
+  handoffRefusal,
+  invitedHere,
+  isHookRefusal,
   isMember,
+  LOCAL_PATH_MAX_LENGTH,
+  localPath,
   supportSessionEnd,
 } from '../auth/index.ts';
+import { instanceOf } from '../auth/instance.ts';
+import { hasAuthenticator } from '../auth/signin-hooks.ts';
+import { sessionState } from '../auth/signin-session.ts';
 import type { AppEnv, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
+
+/** The longest `next` the route follows (design 2.9). */
+export const NEXT_MAX_LENGTH = LOCAL_PATH_MAX_LENGTH;
+
+/**
+ * Where the browser goes after a redemption: `next` when it is a path on this host (it starts
+ * with one `/`, holds no `//`, no backslash, no control character and nothing outside printable
+ * ASCII, at most 512 characters), else `/`. Anything else could lead off the host
+ * (`//evil.example`, `/\evil.example`) or break the header.
+ */
+export function safeNext(next: string | null | undefined): string {
+  return localPath(next) ? next : '/';
+}
 
 /** 64 lower-case hex characters, as `handoff_create` issues them. */
 const TOKEN = /^[0-9a-f]{64}$/;
@@ -45,9 +77,9 @@ export function setSupportRedeemHookForTests(hook: (() => Promise<void>) | null)
 }
 
 /** The browser follows this and arrives signed in; the cookie belongs to this host only. */
-function signedIn(setCookie: string, requestId: string): Response {
+function signedIn(setCookie: string, requestId: string, location = '/'): Response {
   const headers = new Headers({
-    location: '/',
+    location,
     'cache-control': 'no-store',
     'referrer-policy': 'no-referrer',
     'x-request-id': requestId,
@@ -56,18 +88,57 @@ function signedIn(setCookie: string, requestId: string): Response {
   return new Response(null, { status: 302, headers });
 }
 
-/** A `self` hand-off: the user signs themselves in on this tenant's host. */
+/**
+ * A `self` hand-off: the user signs themselves in on this tenant's host, with the sign-in the
+ * hand-off carries. Every refusal comes after `handoff_redeem`, so the token is spent.
+ */
 async function redeemSelf(
   c: Context<AppEnv>,
   tenant: TenantInfo,
   handoff: Handoff,
+  auth: ClientAuth | undefined,
 ): Promise<Response> {
   // The hand-off was issued for another tenant: refused, the token is spent.
   if (handoff.tenantId !== tenant.id) return fail(c, 'NOT_FOUND');
-  // A person removed since the hand-off was made gets no session.
-  if (!(await isMember(tenant.id, handoff.userId))) return fail(c, 'FORBIDDEN');
-  const session = await createHandoffSession(handoff.userId, tenant.id, handoff.id, tenant.host);
-  return signedIn(session.setCookie, c.get('requestId'));
+  const proof = await platformApi().signin_handoff_proof(handoff.id);
+  if (!proof) return fail(c, 'NOT_FOUND');
+  // A member, or a person invited to this tenant under their own verified address. A person
+  // removed, or whose invitation was accepted elsewhere, revoked or has expired, gets no session.
+  const member = await isMember(tenant.id, handoff.userId, auth);
+  if (!member && !(await invitedHere(tenant.id, handoff.userId, auth))) {
+    return fail(c, 'FORBIDDEN');
+  }
+  // The rule of design 2.9: the carried methods satisfy the tenant's policy, the sign-in is
+  // within the idle limit of its choice and within the total limit.
+  const carried = carriedSignin(proof);
+  if (!carried) return fail(c, 'FORBIDDEN');
+  // Rule R-A (design 2.10): a person who has an authenticator now gets no session from a sign-in
+  // without the second factor. The session hook refuses it too; this answers before any row.
+  const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
+  const state = sessionState(
+    { methods: carried.methods, pending: null, supportStaffId: null },
+    { twoFactorEnabled: await hasAuthenticator(internalAdapter, handoff.userId) },
+  );
+  if (state !== 'full') return fail(c, 'FORBIDDEN');
+  const { policy } = await handoffPolicy(tenant.id, auth);
+  if (handoffRefusal(policy, carried) !== null) return fail(c, 'FORBIDDEN');
+  let session: Awaited<ReturnType<typeof createHandoffSession>>;
+  try {
+    session = await createHandoffSession(
+      handoff.userId,
+      tenant.id,
+      handoff.id,
+      tenant.host,
+      auth,
+      carried,
+    );
+  } catch (error) {
+    // The session hook's refusals (an authenticator without a second factor, a method the
+    // policy refuses, a policy changed meanwhile): no session exists, the answer is a 4xx.
+    if (isHookRefusal(error)) return fail(c, 'FORBIDDEN');
+    throw error;
+  }
+  return signedIn(session.setCookie, c.get('requestId'), safeNext(c.req.query('next')));
 }
 
 /** The row of `tenant.staff_access` a support sign-in writes; the payload of its event. */
@@ -189,7 +260,8 @@ async function redeemSupport(
 export const handoffRoute: RouteModule = {
   name: 'handoff',
   stage: 'host',
-  mount(app) {
+  mount(app, deps) {
+    const auth = deps?.auth;
     app.get('/api/handoff/redeem', async (c) => {
       const host = c.get('host');
       const tenant = host.tenant;
@@ -198,7 +270,7 @@ export const handoffRoute: RouteModule = {
       const handoff = await platformApi().handoff_redeem(sha256(token));
       if (!handoff) return fail(c, 'NOT_FOUND');
       if (handoff.kind === 'support') return redeemSupport(c, tenant, handoff);
-      return redeemSelf(c, tenant, handoff);
+      return redeemSelf(c, tenant, handoff, auth);
     });
   },
 };

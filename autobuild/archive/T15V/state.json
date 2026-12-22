@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-09T14:14:38Z",
+  "runner": "01Mqro967382VoTuHUdQwP4f",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T15VS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T16:15:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15VS02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T17:24:11Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15VS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T18:20:22Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15VS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T19:14:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15VS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T20:02:20Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15VS06": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live einvoice",
+          "missing": [
+            "STORECOVE_API_KEY"
+          ]
+        }
+      ],
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T20:37:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T15VS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T21:35:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15VS08": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T15VS09": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T15VS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T11:10:16Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15VS08a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T04:23:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T15VS09a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "node tools/db/ensure.mjs && pnpm test --shard=2/2"
+      ],
+      "done_at": "2026-12-21T10:40:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T15VS01",
+    "T15VS02",
+    "T15VS03",
+    "T15VS04",
+    "T15VS05",
+    "T15VS06",
+    "T15VS07",
+    "T15VS08a",
+    "T15VS09a",
+    "T15VS10"
+  ],
+  "watchdog": "trig_01UoAJp5fHWcpAzwWCuLzKPE",
+  "runner_started_at": "2026-12-09T14:14:44Z",
+  "taken_over_at": "2026-12-20T22:20:35Z",
+  "last_failure": {
+    "id": "T15VS09",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… > shows each setting in declaration order with its default, preset and tenant source, and an invalid stored row as an issue\nsettings.module.invalid_value {\n  tenantId: '01a29793-2fc7-7281-b8cd-0a1a6c98533a',\n  module: 'tsets05_view_2397a27523_1',\n  key: 'reply.ratio',\n  layer: 'tenant',\n  reason: 'invalid_value',\n  codes: [ 'invalid_type' ]\n}\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/files/seams.test.ts (2 tests) 2995ms\n   ✓ the file seams of track T03 (2)\n     ✓ a record the job records.links.apply deletes by a cascade rule lets go of its files; a record it clears keeps them 1820ms\n ✓ |node-isolated| packages/server/test/procedures/settings-module.test.ts (11 tests) 2566ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/auth/signin-methods.test.ts (21 tests) 3455ms\n   ✓ the client API entry (1)\n     ✓ refuses to start with GOOGLE_OIDC_DISCOVERY_URL set and APP_ENV=production 3443ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/procedures/workflow-hooks.test.ts (8 tests) 2804ms\n ✓ |node-isolated| packages/server/test/workflows/retention.test.ts (10 tests) 2952ms\n   ✓ workflows.cleanup: slices (1)\n     ✓ 2,500 old step runs take three runs, the first two answering again 301ms",
+    "log": "autobuild/logs/T15VS09.build.4.log",
+    "at": "2026-12-21T07:49:04Z"
+  },
+  "finished_at": "2026-12-21T11:10:25Z"
+}

@@ -65,6 +65,75 @@ export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
   return { platformUrl, tenantUrls };
 }
 
+/** A database id as the `_<ID>` of a variable name: upper case letters, digits and `_`. */
+const ID_NAME = /^[A-Z0-9_]+$/;
+
+/**
+ * The platform URL of `role`, as `loadDbEnv(role, env).platformUrl` gives it (the same errors, ''
+ * for `dispatch`), read from the few names it needs instead of a scan of every name of `env`. The
+ * request path asks for it on every database call (`poolOf`, `databaseIdOf`); a scan of
+ * `process.env` per call took 28 % of the API's processor time under a flood (KL1,
+ * docs/DECISIONS.md T06CS11a). Nothing is memoised: a test that changes `process.env` or passes
+ * its own `env` gets the answer for that environment at once.
+ */
+export function platformUrlOf(role: DbRole, env: Env = process.env): string {
+  if (role === 'dispatch') {
+    if (!nonEmpty(env.DISPATCH_TENANT_DATABASE_URL)) {
+      throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+    }
+    return '';
+  }
+  return platformAndMain(role, env).platformUrl;
+}
+
+/**
+ * The URL of tenant database `databaseId` (any case) for `role`, as
+ * `loadDbEnv(role, env).tenantUrls[databaseId.toLowerCase()]` gives it (the same errors), or
+ * undefined when none is configured; read by name, without a scan of `env` (see `platformUrlOf`).
+ */
+export function tenantUrlOf(
+  role: DbRole,
+  databaseId: string,
+  env: Env = process.env,
+): string | undefined {
+  const id = databaseId.toLowerCase();
+  const upper = id.toUpperCase();
+  // Only an id that is the lowercased group of some variable name can be named by one.
+  const named = ID_NAME.test(upper) && upper.toLowerCase() === id;
+  if (role === 'dispatch') {
+    const main = nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
+    if (!main) throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+    const own = named ? nonEmpty(env[`DISPATCH_TENANT_DATABASE_URL_${upper}`]) : undefined;
+    return own ?? (id === 'main' ? main : undefined);
+  }
+  const { main } = platformAndMain(role, env);
+  const prefix = rolePrefix[role];
+  // The role's own form wins over the plain one, as in `loadDbEnv`.
+  const own = named
+    ? (nonEmpty(env[`${prefix}_TENANT_DATABASE_URL_${upper}`]) ??
+      nonEmpty(env[`TENANT_DATABASE_URL_${upper}`]))
+    : undefined;
+  return own ?? (id === 'main' ? main : undefined);
+}
+
+/** The platform URL and the main tenant URL of an app role, with the errors of `loadDbEnv`. */
+function platformAndMain(
+  role: Exclude<DbRole, 'dispatch'>,
+  env: Env,
+): { platformUrl: string; main: string } {
+  const prefix = rolePrefix[role];
+  const platformUrl =
+    nonEmpty(env[`${prefix}_PLATFORM_DATABASE_URL`]) ?? nonEmpty(env.PLATFORM_DATABASE_URL);
+  if (!platformUrl) {
+    throw new DbEnvError(`${prefix}_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set`);
+  }
+  const main = nonEmpty(env[`${prefix}_TENANT_DATABASE_URL`]) ?? nonEmpty(env.TENANT_DATABASE_URL);
+  if (!main) {
+    throw new DbEnvError(`${prefix}_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`);
+  }
+  return { platformUrl, main };
+}
+
 /**
  * The non-empty values of the variables of `names` (the names of `env`) that `re` matches, by
  * the lowercased first group. Only matching values are read: every database handle calls

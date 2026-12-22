@@ -1,12 +1,36 @@
 // The session a hand-off redemption creates on a tenant host (docs/contracts/tenancy.md §6.3):
 // a normal session of the sign-in library for the user, with the tenant set, and the host-only
 // cookie that carries it. A `support` hand-off (docs/ARCHITECTURE.md section 11) makes a session
-// that also names the staff member and ends one hour after redemption; the library's refresh
-// never extends it (the adapter keeps its expiry, `getSession` caps it at creation plus one hour).
+// that also names the staff member and ends one hour after redemption; nothing extends it (the
+// library's renewal is off, `signin_session_touch` skips it, `auth_session_update` keeps its
+// expiry, `getSession` caps it at creation plus one hour). The session hook (./signin-hooks.ts)
+// gives a support session `methods = {support}`; a hand-off session made without sign-in values
+// keeps the six columns of design 3.1 null.
+//
+// A `self` hand-off carries the sign-in of the platform session it was made from (docs/design/
+// part-05.md 2.9): `carriedSignin` reads it (a hand-off without methods counts as an emailed code
+// sign-in made when it was created), `handoffRefusal` is the acceptance rule both
+// `tenants.handoff` and the redeem route apply, and `invitedHere` says whether a person who is not
+// a member holds an open invitation to the tenant for their own verified address.
+import type { HandoffProof, SigninProof } from '@erp/db';
+import { platformApi } from '@erp/db';
+import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
 import { createAuth } from './index.ts';
-import { instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
+import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
+import { hostOfMetadata } from './members.ts';
+import {
+  limitsFor,
+  type PolicyOf,
+  policyOf,
+  type SigninPolicy,
+  satisfies,
+} from './signin-policy.ts';
+import { firstFactorOf } from './signin-session.ts';
 import type { ClientAuth } from './types.ts';
+
+/** How long a hand-off is valid (`handoff_create`, `signin_handoff_create`). */
+export const HANDOFF_SECONDS = 60;
 
 export interface HandoffSession {
   sessionId: string;
@@ -21,6 +45,10 @@ interface SessionFields {
   host: string | null;
   supportStaffId?: string;
   expiresAt?: Date;
+  /** The carried sign-in; the session hook takes them from a server call as they are. */
+  methods?: string[];
+  authenticatedAt?: Date;
+  remember?: boolean;
 }
 
 async function sessionFor(
@@ -72,7 +100,10 @@ export async function deleteHandoffSession(made: HandoffSession, auth?: ClientAu
 /**
  * A session for `userId` on the tenant, linked to the hand-off it came from and recording `host`,
  * the hostname that redeemed it. The cookie has no Domain attribute, so only that host receives
- * it.
+ * it. `proof` is the sign-in the hand-off carried: the session keeps its `methods` and
+ * `authenticatedAt` (its total limit counts from the original sign-in) and `remember` selects its
+ * idle limit. The session hook refuses (an `APIError`, see `HANDOFF_HOOK_REFUSALS`) a person with
+ * an authenticator whose methods hold no second factor and a first factor the policy refuses.
  */
 export async function createHandoffSession(
   userId: string,
@@ -80,8 +111,162 @@ export async function createHandoffSession(
   handoffId: string,
   host: string | null,
   auth?: ClientAuth,
+  proof?: SigninProof,
 ): Promise<HandoffSession> {
-  return sessionFor(userId, { tenantId, handoffId, host }, auth);
+  const carried = proof
+    ? {
+        methods: [...proof.methods],
+        authenticatedAt: new Date(proof.authenticatedAt),
+        remember: proof.remember,
+      }
+    : {};
+  return sessionFor(userId, { tenantId, handoffId, host, ...carried }, auth);
+}
+
+/** The codes the session hook refuses a session with (./signin-hooks.ts). */
+export const HANDOFF_HOOK_REFUSALS: readonly string[] = [
+  'second_factor_required',
+  'method_not_allowed',
+  'policy_changed',
+];
+
+/** True for a refusal of the session hook: the redeem route answers it with a 4xx. */
+export function isHookRefusal(error: unknown): boolean {
+  if (!(error instanceof APIError)) return false;
+  const code = (error.body as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' && HANDOFF_HOOK_REFUSALS.includes(code);
+}
+
+/**
+ * The sign-in a hand-off carries. A hand-off without methods (made by `handoff_create`, as code
+ * from before part 5 does during the release) counts as an emailed-code sign-in made when the
+ * hand-off was created (`expires_at` minus 60 seconds), without "Stay signed in". A hand-off that
+ * carries methods but no usable sign-in (no method, or no sign-in time) carries nothing the rule
+ * can accept: null, and the redeem route refuses it rather than count it as a fresh sign-in.
+ */
+export function carriedSignin(proof: HandoffProof): SigninProof | null {
+  if (proof.methods !== null) {
+    if (proof.methods.length === 0 || !proof.authenticatedAt) return null;
+    return {
+      methods: [...proof.methods],
+      authenticatedAt: new Date(proof.authenticatedAt),
+      remember: proof.remember === true,
+    };
+  }
+  return {
+    methods: ['email-code'],
+    authenticatedAt: new Date(new Date(proof.expiresAt).getTime() - HANDOFF_SECONDS * 1000),
+    remember: false,
+  };
+}
+
+/** Why a carried sign-in is refused: `SIGNIN_REQUIRED`'s `reason` (design 4.6). */
+export type HandoffRefusal = 'policy' | 'second-factor';
+
+/**
+ * The rule of design 2.9: a carried sign-in is accepted when its methods satisfy the policy and
+ * `now − authenticatedAt` is within the idle limit of its choice (`remember` only selects one the
+ * policy offers) and within the total limit. Null when accepted; `second-factor` when only the
+ * required second factor is missing; `policy` otherwise (a refused first factor, or a sign-in too
+ * old for the limits). A sign-in time in the future is refused too.
+ */
+export function handoffRefusal(
+  policy: SigninPolicy,
+  proof: SigninProof,
+  now: Date = new Date(),
+): HandoffRefusal | null {
+  // One of the carried first factors must be accepted (as `satisfies` and the session hook
+  // read it): a sign-in that holds the emailed code and a registered passkey meets a
+  // passkeys-only policy (design 2.11).
+  const accepted = proof.methods.some(
+    (m) => firstFactorOf([m]) !== null && policy.methods.includes(m),
+  );
+  if (!accepted) return 'policy';
+  if (!satisfies(policy, proof.methods)) return 'second-factor';
+  const at = new Date(proof.authenticatedAt).getTime();
+  const age = now.getTime() - at;
+  if (!Number.isFinite(at) || age < -HANDOFF_SECONDS * 1000) return 'policy';
+  const limits = limitsFor(policy, proof.remember, new Date(at), now);
+  if (!(age <= limits.idleSeconds * 1000)) return 'policy';
+  if (!(age <= policy.absoluteSeconds * 1000)) return 'policy';
+  return null;
+}
+
+/**
+ * The tenant's effective policy as the instance `auth` sees it (its `builtMethods` and
+ * `tenantFeatures`; the shared instance without one), so the hand-off checks what the session
+ * hook will check.
+ */
+export function handoffPolicy(tenantId: string, auth?: ClientAuth): Promise<PolicyOf> {
+  return policyOf(tenantId, depsOf(auth ?? createAuth()));
+}
+
+/**
+ * True when the user is not asked for more than an invited person may do: their address is
+ * verified and the tenant holds an open (pending, unexpired) invitation for exactly that address
+ * (`signin_invitation_open`, case ignored). Reads the user row now, through the library.
+ */
+export async function invitedHere(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  const user = (await context.internalAdapter.findUserById(userId)) as {
+    email?: string | null;
+    emailVerified?: boolean | null;
+  } | null;
+  const email = user?.email?.trim() ?? '';
+  if (!user || user.emailVerified !== true || email === '') return false;
+  return platformApi().signin_invitation_open(tenantId, email);
+}
+
+/** Whether the person's address is verified, read now through the library. */
+export async function addressVerified(userId: string, auth?: ClientAuth): Promise<boolean> {
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  const user = (await context.internalAdapter.findUserById(userId)) as {
+    emailVerified?: boolean | null;
+  } | null;
+  return user?.emailVerified === true;
+}
+
+/**
+ * The first factors that prove at least what the emailed code proves of a founder whose address
+ * is verified: a passkey (T05S09) and a Google or Microsoft sign-in (T05S13).
+ */
+export const FOUNDER_PROOF_METHODS: readonly string[] = ['passkey', 'google', 'microsoft'];
+
+/**
+ * The sign-in the hand-off of `signup.status` carries into the workspace its founder has just
+ * made. A new workspace has the legacy policy, which accepts the emailed code only. A founder
+ * signed in on the platform address with a passkey proved more than an emailed code does: the
+ * passkey was added in a full session of their own (design 2.11), user verification is required,
+ * and it counts as both factors (T05S09). A founder signed in with Google or Microsoft proved what
+ * the emailed code proves: the provider asserted the address as verified (design 2.13 rule 1),
+ * which is what creates or links the person in the first place, exactly as the emailed code does
+ * (T05S13). So when the policy accepts none of the proof's first factors but does accept
+ * `email-code`, the proof holds one of `FOUNDER_PROOF_METHODS` and the person's address is
+ * verified, the hand-off carries `email-code` in front of the proof's own methods (sign-in time
+ * and choice unchanged). Otherwise the proof as it is: the acceptance rule itself
+ * (`handoffRefusal`, the session hook, R-A) is not changed and still applies at the redemption.
+ * Only while the workspace keeps the policy its signup gave it (`version` 0, no stored row): once
+ * an admin stored a policy, the proof goes as it is and that policy decides, so a founder never
+ * carries an `email-code` they did not prove past a policy written later (T05S14a F2).
+ */
+export function founderProof(
+  policy: SigninPolicy,
+  proof: SigninProof,
+  verified: boolean,
+  version = 0,
+): SigninProof {
+  if (version !== 0) return proof;
+  const accepted = proof.methods.some(
+    (m) => firstFactorOf([m]) !== null && policy.methods.includes(m),
+  );
+  const proven = proof.methods.some((m) => FOUNDER_PROOF_METHODS.includes(m));
+  if (accepted || !verified || !proven) return proof;
+  if (!policy.methods.includes('email-code')) return proof;
+  return { ...proof, methods: ['email-code', ...proof.methods] };
 }
 
 /** The end of a support session that starts now: one hour later. */
@@ -107,4 +292,37 @@ export async function createSupportSession(
     { tenantId, handoffId, host, supportStaffId: staffId, expiresAt },
     auth,
   );
+}
+
+/**
+ * The sign-in of a calling session as a hand-off carries it, or null when the session does not
+ * hold the three values (a context built without a sign-in behind it).
+ */
+export function sessionProof(
+  session: {
+    methods?: readonly string[] | undefined;
+    authenticatedAt?: Date | undefined;
+    remember?: boolean | undefined;
+  } | null,
+): SigninProof | null {
+  if (!session?.methods || !session.authenticatedAt || session.remember === undefined) return null;
+  return {
+    methods: [...session.methods],
+    authenticatedAt: new Date(session.authenticatedAt),
+    remember: session.remember,
+  };
+}
+
+/** The hostname provisioning stored with the tenant's organization, or null. */
+export async function organizationHost(
+  tenantId: string,
+  auth?: ClientAuth,
+): Promise<string | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const organization = await adapter.findOne<{ id: string; metadata?: unknown }>({
+    model: 'organization',
+    where: [{ field: 'id', value: tenantId }],
+  });
+  if (!organization || organization.id !== tenantId) return null;
+  return hostOfMetadata(organization.metadata);
 }

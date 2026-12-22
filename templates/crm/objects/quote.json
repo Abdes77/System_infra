@@ -1,0 +1,335 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000000106",
+      "kind": "record_type",
+      "key": "quote",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Quote"
+        },
+        "pluralName": {
+          "en": "Quotes"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011601"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011601",
+      "kind": "field",
+      "key": "number",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "text",
+        "name": {
+          "en": "Number"
+        },
+        "order": 10,
+        "autoNumber": {
+          "pattern": "Q-{YYYY}-{seq:4}"
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011602",
+      "kind": "field",
+      "key": "deal",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "reference",
+        "name": {
+          "en": "Deal"
+        },
+        "order": 20,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000103"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011603",
+      "kind": "field",
+      "key": "company",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "reference",
+        "name": {
+          "en": "Company"
+        },
+        "order": 30,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011604",
+      "kind": "field",
+      "key": "contact",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "reference",
+        "name": {
+          "en": "Contact"
+        },
+        "order": 40,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000102"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011605",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 50,
+        "options": [
+          {
+            "id": "draft",
+            "label": {
+              "en": "Draft"
+            }
+          },
+          {
+            "id": "sent",
+            "label": {
+              "en": "Sent"
+            }
+          },
+          {
+            "id": "accepted",
+            "label": {
+              "en": "Accepted"
+            }
+          },
+          {
+            "id": "declined",
+            "label": {
+              "en": "Declined"
+            }
+          },
+          {
+            "id": "expired",
+            "label": {
+              "en": "Expired"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011606",
+      "kind": "field",
+      "key": "issued_on",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "date",
+        "name": {
+          "en": "Issued on"
+        },
+        "order": 60,
+        "defaultValue": {
+          "formula": "TODAY()"
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011607",
+      "kind": "field",
+      "key": "valid_until",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "date",
+        "name": {
+          "en": "Valid until"
+        },
+        "order": 70,
+        "defaultValue": {
+          "formula": "ADDMONTHS(TODAY(), 1)"
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011608",
+      "kind": "field",
+      "key": "notes",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "longText",
+        "name": {
+          "en": "Notes"
+        },
+        "order": 80
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011609",
+      "kind": "field",
+      "key": "total",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000106",
+        "type": "money",
+        "name": {
+          "en": "Total"
+        },
+        "order": 90,
+        "computed": {
+          "formula": "SUM(quote_line.amount)",
+          "stored": true
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000000107",
+      "kind": "record_type",
+      "key": "quote_line",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Quote line"
+        },
+        "pluralName": {
+          "en": "Quote lines"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011703"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011701",
+      "kind": "field",
+      "key": "quote",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "reference",
+        "name": {
+          "en": "Quote"
+        },
+        "order": 10,
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000106",
+        "onDelete": "cascade"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011702",
+      "kind": "field",
+      "key": "position",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "number",
+        "name": {
+          "en": "Position"
+        },
+        "order": 20
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011703",
+      "kind": "field",
+      "key": "product",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "text",
+        "name": {
+          "en": "Product"
+        },
+        "order": 30,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011704",
+      "kind": "field",
+      "key": "description",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "longText",
+        "name": {
+          "en": "Description"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011705",
+      "kind": "field",
+      "key": "quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "number",
+        "name": {
+          "en": "Quantity"
+        },
+        "order": 50,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011706",
+      "kind": "field",
+      "key": "unit_price",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "money",
+        "name": {
+          "en": "Unit price"
+        },
+        "order": 60,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011707",
+      "kind": "field",
+      "key": "discount_pct",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "number",
+        "name": {
+          "en": "Discount (%)"
+        },
+        "order": 70
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011708",
+      "kind": "field",
+      "key": "amount",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000107",
+        "type": "money",
+        "name": {
+          "en": "Amount"
+        },
+        "order": 80,
+        "computed": {
+          "formula": "ROUND(quantity * unit_price * (1 - IFBLANK(discount_pct, 0) / 100))"
+        }
+      }
+    }
+  ]
+}

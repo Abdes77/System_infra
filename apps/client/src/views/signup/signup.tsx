@@ -103,6 +103,7 @@ export function SignupPage({ cancelled }: { cancelled: boolean }) {
         subdomain,
         seats: seatCount,
       });
+      if (!started.checkoutUrl) throw new Error('signup: no checkout URL');
       window.location.assign(started.checkoutUrl);
     } catch (error) {
       const issue = issuesOf(error)[0];

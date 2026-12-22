@@ -64,6 +64,9 @@ const ENTRY_FUNCTIONS = [
   'expireFeed',
   'failEvent',
   'getTenantDb',
+  // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
+  // memory only, for the hostname cache of the request path; they reach no database.
+  'hostChanges',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
@@ -73,6 +76,7 @@ const ENTRY_FUNCTIONS = [
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
+  'noteHostChange',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
   'pingDb',
@@ -93,12 +97,19 @@ const ENTRY_FUNCTIONS = [
   'registerSnapshotHostSuffix',
   // T11AS03: forgets the flags this process read; reaches no database.
   'resetLogFlagCache',
+  // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it
+  // reaches no database.
+  'resolvableHost',
   'resolveTenant',
   // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
   'setDbRole',
+  // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
+  // the two readers of its counters change numbers in memory only; the pure helper reads limits.
+  // None opens a transaction or reaches a pool.
+  'setTenantWorkLimit',
   'setTransactionLimitMs',
   'settleEvents',
   // T11AS03: one fixed update of the given transaction's tenant on both outbox tables.
@@ -111,11 +122,14 @@ const ENTRY_FUNCTIONS = [
   // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
   // tenant on the old outbox and jobs_done; opens nothing.
   'sweepOldLogs',
+  'takeTenantWorkOver',
   // T06AS03: the ids of the configured tenant databases; it reaches no database.
   'tenantDatabaseIds',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
+  'tenantWorkInUse',
+  'tenantWorkSettingsOf',
   // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
   'updateOutboxRow',
   // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.

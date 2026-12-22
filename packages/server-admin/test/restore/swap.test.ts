@@ -119,6 +119,9 @@ let captures: string[] = [];
 let txLimitBefore: string | undefined;
 let bBefore: Awaited<ReturnType<typeof tenantState>>;
 
+/** R's import, `running` at the restore point. */
+const R_IMPORT = newId();
+
 /** A's prepared rows and what the configuration looked like. */
 const A = {
   r1: newId(),
@@ -246,6 +249,11 @@ function restoreCompare(newVersion: number): Record<string, Compare> {
   for (const table of RESTORE_TABLES) out[table] = {};
   out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
   out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
+  // The built-in step `records.imports.stop` fails every import the snapshot holds `queued` or
+  // `running` (design part 6, 2.11): its status, end and errors are the step's, the rest restored,
+  // and it deletes their chunks: R's import is the one with a chunk.
+  out.imports = { leaveOut: ['status', 'finished_at', 'errors'] };
+  out.import_chunks = { where: `t.import_id <> '${R_IMPORT}'::uuid` };
   return out;
 }
 
@@ -400,9 +408,19 @@ beforeAll(async () => {
     await setCounter(qa, a.tenantId, A.c2, 9);
     await insertEvent(qa, a.tenantId, A.e1, MAIL_TOPIC, new Date(at.getTime() - 60_000));
   });
-  // R: records enough for pages of one row.
+  // R: records enough for pages of one row; an import `running` at the point, with a chunk.
   await onTenant(r.tenantId, async (qr) => {
     for (let i = 0; i < 3; i++) await insertRecord(qr, r.tenantId, newId());
+    await qr(
+      `insert into tenant.imports (tenant_id, id, type_id, mode, status, header, rows, created_by)
+       values ($1::uuid, $2::uuid, $3::uuid, 'create', 'running', '["name"]'::jsonb, 1, $4::uuid)`,
+      [r.tenantId, R_IMPORT, A.type, r.ownerId],
+    );
+    await qr(
+      `insert into tenant.import_chunks (tenant_id, import_id, seq, first_row, lines)
+       values ($1::uuid, $2::uuid, 0, 0, $3::jsonb)`,
+      [r.tenantId, R_IMPORT, JSON.stringify([{ commandId: newId(), cells: ['x'] }])],
+    );
   });
 
   captures = await kit.capture(takenAt);
@@ -880,6 +898,41 @@ describe('A run stopped after every step', () => {
     },
     RUN_CASE_MS,
   );
+});
+
+describe('the built-in import step', () => {
+  it('runs with no hook registered: R’s imports of the point are failed, their chunks gone', async () => {
+    // R's run above registered no replay hook.
+    const { details, imports, chunks } = await onTenant(r.tenantId, async (qr) => ({
+      details: await qr(
+        `select detail from tenant.audit_log
+          where tenant_id = $1::uuid and action = 'tenant.restore.applied'`,
+        [r.tenantId],
+      ),
+      imports: await qr(
+        `select id::text as id, status, finished_at, errors from tenant.imports
+          where tenant_id = $1::uuid`,
+        [r.tenantId],
+      ),
+      chunks: await qr(
+        `select import_id::text as import_id from tenant.import_chunks
+          where tenant_id = $1::uuid`,
+        [r.tenantId],
+      ),
+    }));
+    expect(details).toHaveLength(1);
+    const detail = details[0]?.detail as JsonObject;
+    expect(detail.replays).toEqual(['config.republish', 'records.imports.stop']);
+    expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
+    // The one of the point the test wrote, and the one of the fill (`queued`): both failed.
+    expect(imports.map((i) => i.id)).toContain(R_IMPORT);
+    for (const row of imports) {
+      expect([row.id, row.status]).toEqual([row.id, 'failed']);
+      expect(row.finished_at).not.toBeNull();
+      expect(row.errors).toContainEqual({ row: 0, field: null, message: 'restored' });
+    }
+    expect(chunks.map((c) => c.import_id)).not.toContain(R_IMPORT);
+  });
 });
 
 describe('Q38.16: a real run whose source fails', () => {

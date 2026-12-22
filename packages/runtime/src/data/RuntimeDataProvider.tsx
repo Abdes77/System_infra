@@ -20,6 +20,8 @@ import {
   BlockRuntimeContext,
   type CsvTransfer,
   type LabelsState,
+  type MoneyRates,
+  type MoneyState,
   type PageScope,
   type PeopleLookup,
   type PeopleState,
@@ -69,10 +71,11 @@ import {
   registerRuntimeClient,
   setFeedPolling,
 } from './cache.ts';
-import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
+import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
   changeRow,
@@ -85,7 +88,14 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
-import { listOptions, recordOptions, totalsOptions } from './queries.ts';
+import {
+  CURRENCIES_FEATURE,
+  listOptions,
+  moneyContextOptions,
+  moneyRatesOptions,
+  recordOptions,
+  totalsOptions,
+} from './queries.ts';
 import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
@@ -96,8 +106,16 @@ import {
 } from './timeline.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
+type RecordsClient = ContractRouterClient<TenantContract>['records'];
+/**
+ * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
+ * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ */
+type JobImport = 'importStart' | 'importStatus' | 'importCancel';
+
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
+export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+  records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
   /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
   ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
@@ -126,6 +144,14 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
    * the runtime offers `formulas`, a client without it offers none.
    */
   formulas?: Pick<ContractRouterClient<TenantContract>['formulas'], 'plans'>;
+  /**
+   * The money context (`money.context`, feature `core`) and the day's rates (`money.rates.table`,
+   * feature `money.currencies`); with them the runtime offers `useMoney`, a client without it
+   * offers none. The shell asks neither: a block that calls `useMoney` does.
+   */
+  money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
+    rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
+  };
 };
 
 /** The feature key of the change feed. */
@@ -186,6 +212,8 @@ interface DataContext {
   api: RuntimeApi;
   tenantId: string;
   userId: string;
+  /** The tenant's feature keys, as `me.get` answered. */
+  features: readonly string[];
 }
 const DataCtx = createContext<DataContext | null>(null);
 
@@ -312,10 +340,10 @@ function useTotalsImpl(
   views?: readonly ResolvedView[],
   scope: Scope | null = null,
 ): TotalsState {
-  const { api, tenantId } = useData();
+  const { api, tenantId, features } = useData();
   const read = useExpanded<TotalsQuery>(query, 'totals', views, scope);
   const q = useQuery({
-    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS),
+    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS, features),
     enabled: read.error === null,
   });
   if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
@@ -324,7 +352,45 @@ function useTotalsImpl(
     groups: q.data?.groups ?? [],
     truncated: q.data?.truncated ?? false,
     ...(q.data?.capped ? { capped: true as const } : {}),
+    ...(q.data?.conversion ? { conversion: q.data.conversion } : {}),
     error: q.error ? toDataError(q.error) : null,
+  };
+}
+
+/**
+ * The money context, asked the first time a block calls this, and with `rates: true` and the
+ * feature `money.currencies` the day's rates. Both are read again after a `money.*` change made
+ * in this browser (`watchMoneyChanges`).
+ */
+function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
+  const { api, tenantId, features } = useData();
+  const context = useQuery(moneyContextOptions(api, tenantId));
+  const wantRates =
+    opts?.rates === true && features.includes(CURRENCIES_FEATURE) && api.money?.rates !== undefined;
+  const rates = useQuery({ ...moneyRatesOptions(api, tenantId), enabled: wantRates });
+  const table = rates.data;
+  const mapped = useMemo<MoneyRates | null>(
+    () =>
+      table
+        ? {
+            base: table.base,
+            day: table.day,
+            rates: Object.fromEntries(
+              Object.entries(table.rates).map(([code, r]) => [
+                code,
+                { rate: r.rate, stale: r.stale },
+              ]),
+            ),
+          }
+        : null,
+    [table],
+  );
+  const failed = context.isError || (wantRates && rates.isError);
+  const waiting = context.isPending || (wantRates && rates.isPending);
+  return {
+    status: failed ? 'error' : waiting ? 'loading' : 'ready',
+    context: context.data ?? null,
+    rates: wantRates ? mapped : null,
   };
 }
 
@@ -482,20 +548,6 @@ function applyConflict(client: QueryClient, tenantId: string, error: unknown): v
 
 /** A write is repeated at most this often, and only when no HTTP answer came. */
 export const MAX_WRITE_RETRIES = 2;
-
-const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
-
-/**
- * True when the request ended without an HTTP answer: `fetch` rejects with a `TypeError` on a
- * network failure and with an `AbortError` (or `TimeoutError`) on an abort. An API error (it has a
- * `code` or a `status`) is an answer and is never repeated.
- */
-export function endedWithoutAnswer(error: unknown): boolean {
-  if (error === null || typeof error !== 'object') return false;
-  const e = error as { code?: unknown; status?: unknown; name?: unknown };
-  if (typeof e.code === 'string' || typeof e.status === 'number') return false;
-  return error instanceof TypeError || (typeof e.name === 'string' && NO_ANSWER_NAMES.has(e.name));
-}
 
 // TanStack Query repeats the mutation function with the same variables, so the `commandId` made
 // for the action stays the same on each repeat.
@@ -793,8 +845,8 @@ function MeGate({
   const userName = me.data?.user.name ?? '';
   const features = me.data?.features;
   const data = useMemo(
-    () => (tenantId && userId ? { api, tenantId, userId } : null),
-    [api, tenantId, userId],
+    () => (tenantId && userId && features ? { api, tenantId, userId, features } : null),
+    [api, tenantId, userId, features],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   const hasCsv = features?.includes('records.csv') ?? false;
@@ -913,6 +965,13 @@ function MeGate({
         : undefined,
     [hasFormulas, api, tenantId, configVersion],
   );
+  // Money exists when the client can call `money.context` (feature `core`); nothing is asked
+  // until a block calls `useMoney`. A change of `money.*` made in this browser reads it again.
+  const hasMoney = api.money?.context !== undefined;
+  useEffect(() => {
+    if (!hasMoney || !tenantId) return;
+    return watchMoneyChanges(client, tenantId);
+  }, [hasMoney, client, tenantId]);
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -925,6 +984,7 @@ function MeGate({
             ...(printer ? { print: printer } : {}),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
+            ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -972,6 +1032,7 @@ function MeGate({
       printer,
       formulasAccess,
       reporter,
+      hasMoney,
     ],
   );
 
@@ -986,4 +1047,4 @@ function MeGate({
   );
 }
 
-export { RuntimeDataError };
+export { endedWithoutAnswer, RuntimeDataError };

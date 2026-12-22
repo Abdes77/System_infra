@@ -261,6 +261,8 @@ async function main() {
     { db: SOURCE },
   );
   delete beforeAcme[layout === 'split' ? 'tenant.records' : 'tenant.records_v2'];
+  // Nor does it hold the stage of a tenant restore (part 38): the export leaves it out too.
+  delete beforeAcme['tenant.restore_stage'];
   // Globex is compared on every table, the index tables included: deleting acme touches none.
   const beforeGlobex = liveCounts(globex, { all: true });
   const chunks = [];

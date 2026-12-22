@@ -8,31 +8,87 @@ import { wipeAllDeviceCopies } from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
-import { QueryClient, queryOptions } from '@tanstack/react-query';
+import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query';
 
 export type AppEventName =
   | 'refresh-required'
   | 'unauthenticated'
   | 'signed-out'
-  | 'read-only-refused';
+  | 'read-only-refused'
+  | 'limits-refused';
+
+/** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
+export interface LimitsRefusal {
+  code: 'RATE_LIMITED' | 'TENANT_BUSY' | 'QUOTA_EXCEEDED';
+  /** The quota key (`records.count`) of `QUOTA_EXCEEDED`; absent for the two rate codes. */
+  key?: string;
+}
 
 const events = new EventTarget();
 
-/** Tells every listener that `name` happened. */
-export function emitAppEvent(name: AppEventName): void {
-  events.dispatchEvent(new Event(name));
+/** Tells every listener that `name` happened; with `detail` the event is a `CustomEvent`. */
+export function emitAppEvent(name: AppEventName, detail?: unknown): void {
+  events.dispatchEvent(detail === undefined ? new Event(name) : new CustomEvent(name, { detail }));
 }
 
 /** Listens to an app event; returns the function that stops listening. */
-export function onAppEvent(name: AppEventName, listener: () => void): () => void {
-  events.addEventListener(name, listener);
-  return () => events.removeEventListener(name, listener);
+export function onAppEvent<T = undefined>(
+  name: AppEventName,
+  listener: (detail: T) => void,
+): () => void {
+  const handler = (event: Event) => listener((event as CustomEvent<T>).detail);
+  events.addEventListener(name, handler);
+  return () => events.removeEventListener(name, handler);
 }
 
 /** The error code of an API answer, when it is one of ours. */
 export function errorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' ? code : undefined;
+}
+
+/** The data of an API error, when it has some. */
+function errorData(error: unknown): Record<string, unknown> {
+  const data = (error as { data?: unknown } | null)?.data;
+  return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
+}
+
+/** The refusal of a limit (rate, busy, quota) an API error stands for; `undefined` for any other. */
+export function limitsRefusalOf(error: unknown): LimitsRefusal | undefined {
+  const code = errorCode(error);
+  if (code === 'RATE_LIMITED' || code === 'TENANT_BUSY') return { code };
+  if (code === 'QUOTA_EXCEEDED') {
+    const { key } = errorData(error);
+    return typeof key === 'string' ? { code, key } : { code };
+  }
+  return undefined;
+}
+
+/**
+ * The catalog key of the text a refused write shows: `limits:rate.write` for the two rate codes,
+ * `limits:quota.<key>` for a quota.
+ */
+export function limitsTextKey(refusal: LimitsRefusal): string {
+  return refusal.code === 'QUOTA_EXCEEDED'
+    ? `limits:quota.${refusal.key ?? 'other'}`
+    : 'limits:rate.write';
+}
+
+/** How many times a read refused by a rate limit is tried again. */
+const RATE_RETRIES = 2;
+
+/** A read refused with RATE_LIMITED or TENANT_BUSY is tried again, twice at most; no other error is. */
+function retryRead(failureCount: number, error: unknown): boolean {
+  const code = errorCode(error);
+  return (code === 'RATE_LIMITED' || code === 'TENANT_BUSY') && failureCount < RATE_RETRIES;
+}
+
+/** The wait before the next try: the `retryAfterSeconds` the refusal named (one second without). */
+function retryAfter(_failureCount: number, error: unknown): number {
+  const seconds = errorData(error).retryAfterSeconds;
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+    ? seconds * 1000
+    : 1000;
 }
 
 const interceptors = [
@@ -45,6 +101,9 @@ const interceptors = [
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
+      // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
+      // where every write passes, also those of the page runtime (its own QueryClient).
+      if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));
       throw error;
     }
   },
@@ -73,7 +132,8 @@ const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
 
 /**
  * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
- * `x-config-preview-roles`: the server answers from the user's draft (§8). One client per kind
+ * `x-config-preview-roles`: the server draws the app from the draft and answers records from the
+ * published version (§8.3). One client per kind
  * and set of roles, so a component that depends on it draws once.
  */
 export function previewApiFor({
@@ -104,7 +164,22 @@ export function previewApiFor({
 export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({});
 
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  // A write refused by a rate limit shows one toast (see Root); a write is never tried again by
+  // itself. QUOTA_EXCEEDED is raised by the interceptor above, for every client.
+  mutationCache: new MutationCache({
+    onError: (error) => {
+      const refusal = limitsRefusalOf(error);
+      if (refusal && refusal.code !== 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', refusal);
+    },
+  }),
+  defaultOptions: {
+    queries: {
+      retry: retryRead,
+      retryDelay: retryAfter,
+      refetchOnWindowFocus: false,
+    },
+    mutations: { retry: false },
+  },
 });
 
 // A chunk that fails to load means the build changed under the open page.
@@ -142,6 +217,8 @@ export type Branding = {
   colors: { primary?: string; accent?: string };
   /** Key of the design pack the workspace shows (`default` when the answer names no known pack). */
   design: string;
+  /** The workspace's fixed mode of the pack (Settings, Design); null: the pack's own appearance. */
+  mode: 'light' | 'dark' | null;
 };
 
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -152,7 +229,7 @@ const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
  * Only plain hex colours are accepted.
  */
 async function loadBranding(): Promise<Branding> {
-  type Answer = { colors?: Record<string, unknown>; design?: unknown };
+  type Answer = { colors?: Record<string, unknown>; design?: unknown; mode?: unknown };
   const [base, answer] = await Promise.all([
     api.branding.get(),
     fetch('/api/branding/colors', { headers: { 'x-build-id': __BUILD_ID__ } })
@@ -168,11 +245,18 @@ async function loadBranding(): Promise<Branding> {
     ...base,
     colors: { primary: pick('primary'), accent: pick('accent') },
     design: designKeyOf(answer),
+    mode: modeOf(answer),
   };
 }
 
 export const brandingQuery = () =>
   queryOptions({ queryKey: ['branding'], queryFn: loadBranding, staleTime: 5 * 60_000 });
+
+/** The mode of an answer `{ mode }`: `light` or `dark`, null for anything else. */
+function modeOf(answer: unknown): 'light' | 'dark' | null {
+  const mode = (answer as { mode?: unknown } | null)?.mode;
+  return mode === 'light' || mode === 'dark' ? mode : null;
+}
 
 /** The pack key of an answer `{ design }`; `default` for anything that is not a known pack. */
 function designKeyOf(answer: unknown): string {

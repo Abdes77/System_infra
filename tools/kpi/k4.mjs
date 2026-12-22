@@ -49,6 +49,18 @@ export function onlineRowsOf(r) {
 }
 
 /**
+ * The hold mode of the rehearsal (T06BS07a): the branch's migration files `main` does not have,
+ * held back from step 1 and applied in step 4 under load; empty when nothing was held.
+ */
+export function heldOf(r) {
+  const files = Array.isArray(r.held?.files) ? r.held.files.map(String) : [];
+  if (files.length === 0) return '';
+  const base =
+    typeof r.held.base === 'string' ? ` (release before: main at ${r.held.base.slice(0, 12)})` : '';
+  return `; migrations held to step 4 and applied under load: ${files.join(', ')}${base}`;
+}
+
+/**
  * The reading: the value is the number of failed requests; `pass` also needs the old session, no
  * job lost or run twice, and rows written by each online step of `ONLINE_STEPS`.
  */
@@ -76,7 +88,8 @@ export function k4Reading(r) {
     `${r.jobs?.twice ?? '?'} run twice; online steps under load: ` +
     Object.entries(online)
       .map(([step, n]) => `${step} ${n} rows`)
-      .join(', ');
+      .join(', ') +
+    heldOf(r);
   return { value: r.failed, pass, detail };
 }
 

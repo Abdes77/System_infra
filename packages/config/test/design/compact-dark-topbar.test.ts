@@ -84,6 +84,7 @@ const PAIRS: [DesignColorToken, DesignColorToken][] = [
   ['sidebar', 'sidebar-foreground'],
   ['sidebar-primary', 'sidebar-primary-foreground'],
   ['sidebar-accent', 'sidebar-accent-foreground'],
+  ['signal', 'signal-foreground'],
 ];
 
 describe('contrast formulas', () => {

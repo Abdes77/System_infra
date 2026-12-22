@@ -16,9 +16,13 @@
 // 4. the built-in replay step `config.republish`: the restored published configuration becomes a
 //    new version above the greatest live one, so a version number a cache keys on never comes
 //    back with another document (the loader caches by version);
+//    Then the built-in replay step `records.imports.stop`: every CSV import the restore leaves
+//    `queued` or `running` becomes `failed` (`finished_at` now, an error `restored`) and its
+//    chunks are deleted, because `tenant.command_log` is kept and a resumed import would skip the
+//    rows whose commands were claimed after the restore point;
 // 5. sets aside the tenant's unprocessed outbox events written after the restore point, staff jobs
 //    (`job.staff.*`) excepted: they belong to the undone time and never go out;
-// 6. runs every registered replay hook;
+// 6. runs every registered replay hook (none is needed for the two built-in steps);
 // 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
 //    before the swap began), with the event `tenant.restore.applied`.
 // A throw anywhere rolls all of it back. A swap ended by the transaction limit of its process
@@ -42,7 +46,7 @@ import {
 import { OUTBOX_IDS_MAX } from './count.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
-import { CONFIG_REPUBLISH, RECORDS_COPYING, restoreReplays } from './replay.ts';
+import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
 import { stagedTables } from './stage.ts';
 
 /** The object kind of the tenant's entries about a run. */
@@ -93,6 +97,38 @@ async function appliedDetail(
     [tenantId, RUN_OBJECT, runId, APPLIED_ACTION],
   );
   return row ? asObject(row.detail) : null;
+}
+
+// ---- records.imports.stop ----
+
+/** The error entry an import stopped by a restore gets (the form of `records.importCsv`). */
+const RESTORED_ERROR = { row: 0, field: null, message: 'restored' };
+
+/**
+ * The built-in replay step `records.imports.stop` (design part 6, 2.11): the tenant's imports that
+ * the restored rows leave `queued` or `running` become `failed` with `finished_at` now and the
+ * error `restored`, and their chunks (raw CSV cells) are deleted. Answers how many it stopped.
+ */
+async function stopImports(q: Query, tenantId: string): Promise<number> {
+  const [present] = await q(
+    `select to_regclass('tenant.imports') is not null
+        and to_regclass('tenant.import_chunks') is not null as present`,
+  );
+  if (present?.present !== true) return 0;
+  const stopped = await q(
+    `update tenant.imports
+        set status = 'failed', finished_at = now(), errors = errors || $2::jsonb
+      where tenant_id = $1::uuid and status in ('queued', 'running')
+      returning id::text as id`,
+    [tenantId, JSON.stringify([RESTORED_ERROR])],
+  );
+  if (stopped.length === 0) return 0;
+  await q(
+    `delete from tenant.import_chunks
+      where tenant_id = $1::uuid and import_id = any($2::uuid[])`,
+    [tenantId, stopped.map((row) => String(row.id))],
+  );
+  return stopped.length;
 }
 
 // ---- config.republish ----
@@ -308,6 +344,8 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       }
       // 4. config.republish.
       const config = await republishConfig(q, tx.tenantId, live);
+      // 4. records.imports.stop.
+      const imports = await stopImports(q, tx.tenantId);
       // 5. The outbox.
       const outbox = await setAsideEvents(q, tx.tenantId, run.at);
       // 6. The replay hooks, after the rows are loaded.
@@ -322,7 +360,8 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
         undoAt,
         swappedAt,
         ms: Math.round(performance.now() - began),
-        replays: [CONFIG_REPUBLISH, ...restoreReplays().map((h) => h.name)],
+        replays: [...BUILT_IN_REPLAYS, ...restoreReplays().map((h) => h.name)],
+        imports: { stopped: imports },
       };
       if (config !== null) detail.config = config;
       return { detail, ids: outbox.ids, config };

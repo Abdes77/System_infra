@@ -378,6 +378,10 @@ describe('changes.since across tenants and members', () => {
     "tenant procedure changes.since: tenant B writes 50 records; A's polls with A's cursor, B's cursor and forged cursors (B's database id, epoch 0, txid 0, txid 2^62, 500 characters) name no type and no id of B",
     async () => {
       const admin = A.members.admin;
+      // A's own deals (made in beforeAll) are below the horizon before A's first cursor is taken.
+      // Without this wait they can arrive after it on a slow machine, and "A's cursor" then names
+      // A's own rows: the case is about B's rows, which A must never get (19 December 2026).
+      await settled(A);
       const firstA = await poll(app, A, admin, null);
       const firstB = await poll(app, B, B.members.admin, null);
       const store = await storeOf(B, B.members.admin);

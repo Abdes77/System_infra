@@ -3,10 +3,12 @@
 // (`config`, `schema`, `policy`, `store`) that `../context.ts` adds for a member of a tenant.
 import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
-import type { Actor, BillingStage, Branding, TenantDb, TenantRuntime } from '@erp/db';
+import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
+import type { FrontDoorOutcome } from '../limits/front-door.ts';
+import type { RateStore } from '../limits/rate.ts';
 import type { UsageCounters } from '../usage.ts';
 
 export interface TenantInfo {
@@ -40,11 +42,14 @@ export interface HostInfo {
 }
 
 /**
- * The state of a tenant the request path reads (item 6): `tenant_runtime` and the non-payment
- * stage of `billing_stage` (docs/design/part-01.md 2.5), under one 30 s cache. `locked` is the
+ * The state of a tenant the request path reads (item 6): `tenant_runtime` and the billing state
+ * of `billing_state` (docs/design/part-06.md 2.13 and 4.3), under one 30 s cache. `features` and
+ * `limits` already hold what the state does to them (a trial's offer, a read-only policy's
+ * features); `status` is `closed` once the billing state is. `billing.stage`, `restrictedAt` and
+ * `shutAt` keep the meaning of `billing_stage` (docs/design/part-01.md 2.5). `locked` is the
  * frozen column of `tenant_runtime`; the API enforces `billing.stage`, never `locked`.
  */
-export type TenantState = TenantRuntime & { billing: BillingStage };
+export type TenantState = TenantRuntime & { billing: BillingState };
 
 /** The base context of a handler: `{ tenant, user, actor, features, limits, db }` and the rest. */
 export interface RequestContext {
@@ -63,10 +68,12 @@ export interface RequestContext {
   features: readonly string[];
   limits: Readonly<Record<string, number>>;
   db: TenantDb | null;
-  session: AuthSession | null;
+  session: ContextSession | null;
   runtime: TenantState | null;
   /** What the signed-in member sees (configuration.md §5); null outside a tenant procedure. */
   config: ResolvedConfig | null;
+  /** A preview only: what `config.resolved` answers (configuration.md §8.3); for nothing else. */
+  drawn?: ResolvedConfig | undefined;
   /** Every record type and field, as the record store takes them. */
   schema: SchemaView | null;
   /** What the member may do, by record type. */
@@ -89,6 +96,8 @@ export interface RequestContext {
   attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
+  /** The request buckets that count this request (`limits.status` reads them); default the process's. */
+  rateStore?: RateStore | undefined;
   /**
    * Only for a procedure with `meta.access: 'lazy'`, which gets no access before its handler
    * (`config`, `schema`, `policy`, `store` are null and `grants` all `false`): the context with
@@ -98,12 +107,26 @@ export interface RequestContext {
   buildAccess?: (() => Promise<RequestContext>) | undefined;
 }
 
+/**
+ * The sign-in values of a session (design part 5, 4.2): what `getSession` adds since T05S04, and
+ * its token (T05S06, kept by a policy change of the caller's own).
+ */
+type SigninValues = 'methods' | 'authenticatedAt' | 'remember' | 'pending' | 'token';
+
+/**
+ * The session of a request: what `getSession` returned. A context staff code builds for a tenant
+ * (no sign-in behind it) may leave the sign-in values out; code that reads them treats an absent
+ * value as "no sign-in" (for example not fresh).
+ */
+export type ContextSession = Omit<AuthSession, SigninValues> &
+  Partial<Pick<AuthSession, SigninValues>>;
+
 /** The context of a procedure of scope `tenant`: a tenant, a member and a database. */
 export type TenantContext = RequestContext & {
   tenant: TenantInfo;
   user: UserInfo;
   db: TenantDb;
-  session: AuthSession;
+  session: ContextSession;
   runtime: TenantState;
   config: ResolvedConfig;
   schema: SchemaView;
@@ -139,6 +162,8 @@ export interface AppEnv {
   Variables: {
     requestId: string;
     host: HostInfo;
+    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` of a tenant. */
+    frontDoor?: FrontDoorOutcome;
   };
 }
 

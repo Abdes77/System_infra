@@ -21,7 +21,7 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 2400,
-      "minPassed": 184
+      "minPassed": 190
     },
     {
       "id": "test:a11y",
@@ -34,7 +34,7 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 240
+      "timeout": 60
     },
     {
       "id": "test:split",
@@ -140,11 +140,24 @@
       "timeout": 600
     },
     {
+      "id": "kpi:billing",
+      "command": "pnpm kpi:billing",
+      "step": "T06BS12",
+      "timeout": 420
+    },
+    {
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
       "timeout": 130,
       "kpi": "KF1"
+    },
+    {
+      "id": "kpi:rollout",
+      "command": "pnpm kpi:rollout --gate",
+      "step": "T11ES05b",
+      "timeout": 180,
+      "kpi": "KF3"
     },
     {
       "id": "kpi:device",
@@ -237,7 +250,7 @@
       "id": "S093:test:e2e-e2e/extras/puck.spec.ts",
       "command": "pnpm test:e2e e2e/extras/puck.spec.ts",
       "step": "S093",
-      "timeout": 240,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -258,7 +271,7 @@
       "id": "S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts",
       "command": "pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts",
       "step": "S094",
-      "timeout": 240,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -279,7 +292,7 @@
       "id": "S095:test:e2e-e2e/extras/csv.spec.ts",
       "command": "pnpm test:e2e e2e/extras/csv.spec.ts",
       "step": "S095",
-      "timeout": 240,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -329,7 +342,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 270,
+      "timeout": 220,
       "extras": true,
       "kpi": "K1"
     },
@@ -365,7 +378,7 @@
       "id": "S098:test:e2e-e2e/extras/pdf.spec.ts",
       "command": "pnpm test:e2e e2e/extras/pdf.spec.ts",
       "step": "S098",
-      "timeout": 240,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -386,7 +399,7 @@
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 270,
+      "timeout": 220,
       "extras": true,
       "kpi": "K1"
     },
@@ -401,7 +414,7 @@
       "id": "S099:kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S099",
-      "timeout": 220,
+      "timeout": 105,
       "extras": true,
       "kpi": "K2"
     },
@@ -475,6 +488,30 @@
       "timeout": 360
     },
     {
+      "id": "signin:takeover",
+      "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
+      "step": "T05S13",
+      "timeout": 75
+    },
+    {
+      "id": "signin:routes",
+      "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
+      "step": "T05S03b",
+      "timeout": 75
+    },
+    {
+      "id": "signin:existing-sessions",
+      "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
+      "step": "T05S04",
+      "timeout": 75
+    },
+    {
+      "id": "signin:library-facts",
+      "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
+      "step": "T05S01",
+      "timeout": 75
+    },
+    {
       "id": "script-sandbox:compile",
       "command": "pnpm test packages/script-sandbox/test/compile.test.ts",
       "step": "T19AS04",
@@ -521,13 +558,19 @@
       "id": "portal:signin",
       "command": "pnpm test packages/server/test/portal/signin.test.ts",
       "step": "T20AS09",
-      "timeout": 60
+      "timeout": 40
     },
     {
       "id": "portal:containment",
       "command": "pnpm test packages/server/test/portal/containment.test.ts",
       "step": "T20AS10",
-      "timeout": 60
+      "timeout": 40
+    },
+    {
+      "id": "portal:domains",
+      "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
+      "step": "T20ES03b",
+      "timeout": 40
     },
     {
       "id": "kpi:ai",

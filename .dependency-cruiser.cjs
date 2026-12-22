@@ -7,6 +7,7 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'packages/ads-signals',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -14,6 +15,7 @@ const folders = [
   'packages/blocks-staff',
   'packages/builder',
   'packages/config',
+  'packages/country-packs',
   'packages/db',
   'packages/egress',
   'packages/einvoice',
@@ -21,9 +23,11 @@ const folders = [
   'packages/i18n',
   'packages/jobs',
   'packages/knowledge',
+  'packages/ledger',
   'packages/money',
   'packages/permissions',
   'packages/print',
+  'packages/purchasing',
   'packages/records',
   'packages/regions',
   'packages/runtime',
@@ -33,6 +37,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
+  'packages/stock',
   'packages/tax',
   'packages/ui',
   'packages/workflow',
@@ -56,6 +61,7 @@ const browserFormula = { subs: ['index', 'eval', 'print'] };
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
+  'packages/ads-signals': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
   'packages/db': [],
@@ -65,10 +71,15 @@ const allowed = {
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
+  'packages/purchasing': [],
   'packages/script-sdk': [],
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],
+  // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
+  'packages/stock': [],
   'packages/tax': [],
+  'packages/country-packs': [T('money'), T('tax')],
+  'packages/ledger': [],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -108,6 +119,8 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
+    T('ledger'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -121,6 +134,8 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
+    T('ledger'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -136,6 +151,8 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('tax'),
+    T('country-packs'),
+    T('ledger'),
   ],
   'packages/server': [
     T('db'),
@@ -152,10 +169,12 @@ const allowed = {
     T('einvoice'),
     T('settings-registry'),
     T('tax'),
+    T('country-packs'),
     T('script-sandbox'),
     T('regions'),
     T('scheduling'),
     T('knowledge'),
+    T('ledger'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -225,6 +244,8 @@ for (const f of folders) {
 // (`@erp/script-sdk`, `packages/script-sdk/src/index.ts`) for `packages/script-sandbox`.
 for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
+  // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
+  if (f === 'packages/stock') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 

@@ -243,6 +243,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
+  imports: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      mode: 'create',
+      header: ['name'],
+      rows: 1,
+      created_by: newId(),
+    },
+  }),
+  import_chunks: (tenantId) => ({
+    row: { tenant_id: tenantId, import_id: newId(), seq: 0, first_row: 0, lines: [] },
+  }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),
@@ -264,6 +278,39 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   user_group_members: (tenantId) => ({
     row: { tenant_id: tenantId, group_id: newId(), user_id: newId() },
   }),
+  legal_entities: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      code: `E${newId().replace(/-/g, '').slice(-7).toUpperCase()}`,
+      base_currency: 'USD',
+      is_default: false,
+    },
+  }),
+  currencies: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      code: [...newId().replace(/-/g, '').slice(-3)]
+        .map((h) => String.fromCharCode(65 + Number.parseInt(h, 16)))
+        .join(''),
+    },
+  }),
+  exchange_rates: (tenantId) => {
+    const hex = newId().replace(/-/g, '');
+    const year = 2000 + (Number.parseInt(hex.slice(-6, -3), 16) % 100);
+    const month = 1 + (Number.parseInt(hex.slice(-3, -2), 16) % 12);
+    const day = 1 + (Number.parseInt(hex.slice(-2), 16) % 28);
+    return {
+      row: {
+        tenant_id: tenantId,
+        rate_type: 'spot',
+        base: 'USD',
+        quote: 'SEK',
+        day: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        rate: '1.5',
+      },
+    };
+  },
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
@@ -380,6 +427,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // The sign-in policy (T05S02, tenant migration 0500): one row per tenant.
+  signin_policy: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      methods: ['email-code', 'passkey'],
+      second_factor: 'required',
+      idle_minutes: 720,
+      remember_idle_days: 30,
+      absolute_hours: 2160,
+    },
+  }),
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {

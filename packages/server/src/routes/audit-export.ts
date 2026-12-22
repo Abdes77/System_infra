@@ -7,12 +7,18 @@
 // Every download is itself in the log: the row `audit.export` is committed before the first byte,
 // and without it nothing is sent.
 import { contract, type ProcedureMeta } from '@erp/api-contract';
-import { type AuditPageFilter, auditDateOf, commitChange, decodeAuditCursor } from '@erp/db';
+import {
+  type AuditPageFilter,
+  auditDateOf,
+  commitChange,
+  decodeAuditCursor,
+  TenantBusyError,
+} from '@erp/db';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { type AppEnv, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
-import { type AuthorizeDeps, authorizeProcedure } from '../middleware/rpc.ts';
+import { type AuthorizeDeps, authorizeProcedure, endOfTenantRequest } from '../middleware/rpc.ts';
 import {
   type AuditFilterInput,
   type AuditItem,
@@ -191,9 +197,11 @@ function startedElsewhere(c: Context<AppEnv>): boolean {
 /** Mounts the export at `path` with the deps of the rpc stage, after the host stage. */
 export function mountAuditExport(app: Hono<AppEnv>, path: string, deps: AuthorizeDeps): void {
   const meta = contract.audit.list['~orpc'].meta as ProcedureMeta;
-  // Every answer of the path, the file and each refusal or failure, is never cached.
+  // Every answer of the path, the file and each refusal or failure, is never cached and carries
+  // the `RateLimit-*` headers, as an answer of the rpc stage does.
   app.use(path, async (c, next) => {
     await next();
+    endOfTenantRequest(c, c.res.headers);
     c.res.headers.set('cache-control', 'no-store');
   });
   app.get(path, async (c) => {
@@ -219,6 +227,9 @@ export function mountAuditExport(app: Hono<AppEnv>, path: string, deps: Authoriz
     await recordExport(t, query);
     const filter = auditFilterOf({ from: query.from, to: query.to, ...query.filters });
     const body = await exportBody(t, filter, query.format, (error) => {
+      // The cap on database work refused a later page: the download breaks off, which is no
+      // failure to report (design part 6, 2.9).
+      if (error instanceof TenantBusyError) return;
       // The app's `onError` does not see a failure after the answer began.
       Promise.resolve()
         .then(() => deps.report?.(error, { requestId }))

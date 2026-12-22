@@ -6,6 +6,54 @@
     "intro": "Enter this code to sign in. It is valid for {{minutes}} minutes.",
     "ignore": "If you did not ask to sign in, you can ignore this email."
   },
+  "passwordCode": {
+    "subject": "Your code to set a password: {{code}}",
+    "preview": "Your code to set a password is {{code}}",
+    "heading": "Set your password",
+    "intro": "Enter this code to set your password. It is valid for {{minutes}} minutes.",
+    "sessions": "Setting a password signs you out on every device; sign in again afterwards.",
+    "ignore": "If you did not ask to set a password, you can ignore this email: nothing changes."
+  },
+  "securityNotice": {
+    "notYou": "If this was not you, sign in with an emailed code, check how you sign in in your account settings, and contact support.",
+    "reason": "You get this email because it concerns how you sign in. It cannot be turned off.",
+    "passwordSet": {
+      "subject": "A password was set for your account",
+      "preview": "Your password was set at {{at}}",
+      "heading": "Your password was set",
+      "intro": "A password was set for your account at {{at}}, with a code sent to this address. You were signed out on every device."
+    },
+    "authenticatorAdded": {
+      "subject": "An authenticator app was added to your account",
+      "preview": "An authenticator app was added at {{at}}",
+      "heading": "An authenticator app was added",
+      "intro": "An authenticator app was added to your account at {{at}}. From now on, signing in also asks for its code."
+    },
+    "authenticatorRemoved": {
+      "subject": "The authenticator app was removed from your account",
+      "preview": "The authenticator app was removed at {{at}}",
+      "heading": "The authenticator app was removed",
+      "intro": "The authenticator app was removed from your account at {{at}}. Signing in no longer asks for its code."
+    },
+    "authenticatorRemovedBySupport": {
+      "subject": "Support removed the authenticator app from your account",
+      "preview": "Support removed the authenticator app at {{at}}",
+      "heading": "Support removed the authenticator app",
+      "intro": "At your request, our support team removed the authenticator app from your account at {{at}}. Signing in no longer asks for its code; add one again in your account settings."
+    },
+    "passkeyAdded": {
+      "subject": "A passkey was added to your account",
+      "preview": "A passkey was added at {{at}}",
+      "heading": "A passkey was added",
+      "intro": "A passkey was added to your account at {{at}}. It can now be used to sign in."
+    },
+    "passkeyRemoved": {
+      "subject": "A passkey was removed from your account",
+      "preview": "A passkey was removed at {{at}}",
+      "heading": "A passkey was removed",
+      "intro": "A passkey was removed from your account at {{at}}. It can no longer be used to sign in."
+    }
+  },
   "invitation": {
     "subject": "{{inviter}} invited you to {{organization}}",
     "preview": "Join {{organization}}",
@@ -90,6 +138,30 @@
     "intro": "The DNS check of {{hostname}} failed for 48 hours, so the domain was disconnected and everyone signed in on it was signed out.",
     "action": "To use this domain again, add it in the workspace settings and create the DNS record it shows."
   },
+  "portalDomainNotice": {
+    "note": "You get this email because you manage the members of this workspace. The portal address is the custom address of your workspace's customer portal."
+  },
+  "portalDomainExpired": {
+    "subject": "The request for the portal address {{hostname}} expired",
+    "preview": "The portal address {{hostname}} was not connected in time",
+    "heading": "A portal address request expired",
+    "intro": "The DNS record for the portal address {{hostname}} was not found within 7 days of the request, so the request was removed.",
+    "action": "To use this portal address, connect it to the portal again and create the DNS record it shows."
+  },
+  "portalDomainFailing": {
+    "subject": "The portal address {{hostname}} no longer points to your portal",
+    "preview": "The DNS check of the portal address {{hostname}} failed",
+    "heading": "A portal address fails its check",
+    "intro": "The DNS check of the portal address {{hostname}} failed. Until it is fixed, your portal users may not reach the portal on this address.",
+    "action": "Check that the DNS record is in place. If the check keeps failing, the portal address is disconnected at {{deadline}}."
+  },
+  "portalDomainDeactivated": {
+    "subject": "The portal address {{hostname}} was disconnected",
+    "preview": "The portal address {{hostname}} is no longer connected",
+    "heading": "A portal address was disconnected",
+    "intro": "The DNS check of the portal address {{hostname}} failed for 48 hours, so the portal address was disconnected and every portal user signed in on it was signed out.",
+    "action": "Your portal users can still sign in on the portal's default address. To use this portal address again, connect it to the portal again and create the DNS record again."
+  },
   "serviceCredit": {
     "description": "Service credit {{month}}"
   },
@@ -108,6 +180,51 @@
     "button": "Open your inbox",
     "reason": "You get this email because your notification settings ask for a daily summary.",
     "settings": "Change your notification settings"
+  },
+  "billingMail": {
+    "payment_failed": {
+      "subject": "Payment failed for {{workspace}}",
+      "preview": "We could not take the payment for {{workspace}}",
+      "heading": "Your payment failed",
+      "intro": "We could not take the latest payment for {{workspace}}.",
+      "deadline": "If it stays unpaid, the workspace becomes read-only on {{date}} (UTC).",
+      "action": "Please check the payment method on the billing page of the workspace."
+    },
+    "trial_ending": {
+      "subject": "The trial of {{workspace}} ends soon",
+      "preview": "Add a payment method to keep {{workspace}}",
+      "heading": "Your trial ends soon",
+      "intro": "The trial of {{workspace}} is coming to an end.",
+      "deadline": "It ends on {{date}} (UTC). After that the workspace becomes read-only.",
+      "action": "To keep working without a break, choose a plan and add a payment method on the billing page."
+    },
+    "restricted": {
+      "subject": "{{workspace}} is now read-only",
+      "preview": "{{workspace}} can be read but not changed",
+      "heading": "Your workspace is read-only",
+      "intro": "{{workspace}} is now read-only because no payment was received. You can still see your data, but not change it.",
+      "deadline": "If nothing is paid, the workspace can no longer be used from {{date}} (UTC).",
+      "action": "Pay on the billing page of the workspace to restore full access at once."
+    },
+    "shut": {
+      "subject": "{{workspace}} can no longer be used",
+      "preview": "{{workspace}} is shut until it is paid",
+      "heading": "Your workspace is shut",
+      "intro": "{{workspace}} can no longer be used because no payment was received. Your data is kept.",
+      "action": "Pay on the billing page of the workspace to open it again."
+    },
+    "closed": {
+      "subject": "{{workspace}} was closed",
+      "preview": "{{workspace}} is closed and can no longer be used",
+      "heading": "Your workspace was closed",
+      "intro": "{{workspace}} was closed and can no longer be used.",
+      "action": "To use it again, or if you think this is a mistake, contact support."
+    },
+    "button": "Open the billing page",
+    "linkHint": "Or open this link: {{link}}",
+    "noLink": "This email has no link to the workspace. Sign in to {{workspace}} and open its billing page.",
+    "closedNoLink": "The workspace is closed, so this email has no link to it.",
+    "note": "You get this email because you are responsible for payment, or manage the members, of {{workspace}}."
   },
   "platformNotice": {
     "linkHint": "Or open this link: {{link}}"

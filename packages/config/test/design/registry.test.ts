@@ -1,5 +1,5 @@
-// The registry of design packs (TDSNS01): both built-in packs parse, each key is its file name and
-// each name is in the catalog; the list puts `default` first.
+// The registry of design packs (TDSNS01): every built-in pack parses, each key is its file name and
+// each name is in the catalog; the list puts `vanyre` first, then `default`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -30,7 +30,7 @@ describe('design pack registry', () => {
     .sort();
 
   it('lists every pack file, and each parses with its key equal to its file name', () => {
-    expect(files).toEqual(['compact-dark-topbar.json', 'default.json']);
+    expect(files).toEqual(['compact-dark-topbar.json', 'default.json', 'vanyre.json']);
     expect(BUILT_IN_DESIGN_PACKS.map((p) => `${p.key}.json`).sort()).toEqual(files);
     for (const file of files) {
       const raw = JSON.parse(readFileSync(new URL(file, packsDir), 'utf8'));
@@ -55,6 +55,8 @@ describe('design pack registry', () => {
     expect(designPack('nope')).toBeUndefined();
     expect(isDesignPackKey('default')).toBe(true);
     expect(isDesignPackKey('compact-dark-topbar')).toBe(true);
+    expect(designPack('vanyre')?.layout).toBe('sidebar');
+    expect(isDesignPackKey('vanyre')).toBe(true);
     expect(isDesignPackKey('nope')).toBe(false);
     expect(isDesignPackKey(1)).toBe(false);
     expect(isDesignPackKey(undefined)).toBe(false);
@@ -70,8 +72,11 @@ describe('design pack registry', () => {
     expect(designPack('default')?.colors.light.primary).toBe('oklch(0.205 0 0)');
   });
 
+  // The owner's pack `vanyre` comes first since 19 December 2026; the title stays as the
+  // test-count baseline (tools/test/count-baseline.json) names it.
   it('lists default first, then by key', () => {
     expect(designPackList()).toEqual([
+      { key: 'vanyre', nameKey: 'common:design.packs.vanyre' },
       { key: 'default', nameKey: 'common:design.packs.default' },
       { key: 'compact-dark-topbar', nameKey: 'common:design.packs.compact-dark-topbar' },
     ]);

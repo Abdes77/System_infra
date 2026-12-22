@@ -18,11 +18,13 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, fleet, alerts, isolation and design', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts and changeSets', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
         'audit',
+        'billingPolicies',
+        'changeSets',
         'connectorTypes',
         'credits',
         'design',
@@ -30,8 +32,12 @@ describe('staff contract', () => {
         'fleet',
         'isolation',
         'jobs',
+        'limits',
         'overrides',
+        'plans',
         'recordStorage',
+        'rollouts',
+        'signin',
         'staff',
         'staffRoles',
         'staffUsers',
@@ -40,6 +46,7 @@ describe('staff contract', () => {
         'tenantConfig',
         'tenantRestore',
         'tenants',
+        'trials',
         'upgrades',
         'usage',
       ].sort(),
@@ -78,6 +85,42 @@ describe('staff contract', () => {
       'staffUsers.setRole',
     ]);
     for (const p of users) expect(p.meta, p.path).toMatchObject({ permission: 'staff.manage' });
+  });
+
+  it('the plans and billingPolicies procedures carry the permissions of design part 6, 4.3', () => {
+    const json = contractToJson(adminContract);
+    const permissionOf = Object.fromEntries(
+      json.procedures
+        .filter((p) => p.path.startsWith('plans.') || p.path.startsWith('billingPolicies.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'plans.list': 'tenants.read',
+      'plans.get': 'tenants.read',
+      'plans.save': 'plans.write',
+      'plans.setFeature': 'plans.write',
+      'plans.setLimit': 'plans.write',
+      'billingPolicies.list': 'tenants.read',
+      'billingPolicies.save': 'plans.write',
+    });
+    // The plan list of the admin screen stays where it is.
+    expect(procedurePaths(adminContract)).toContain('tenants.plans');
+  });
+
+  it('the stage override and trial procedures carry the permissions of design part 6, 4.3', () => {
+    const json = contractToJson(adminContract);
+    const permissionOf = Object.fromEntries(
+      json.procedures
+        .filter((p) => p.path.startsWith('trials.') || p.path === 'overrides.setStage')
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'overrides.setStage': 'billing.override',
+      'trials.offers.list': 'tenants.read',
+      'trials.offers.save': 'plans.write',
+      'trials.offers.end': 'plans.write',
+      'trials.extend': 'billing.override',
+    });
   });
 
   it('every procedure names admin.core and a permission of the seeded roles', () => {
@@ -284,5 +327,92 @@ describe('the fleet groups (T11DS04)', () => {
       expect(list.safeParse({ limit: 101 }).success).toBe(false);
       expect(list.safeParse({ limit: 1.5 }).success).toBe(false);
     }
+  });
+});
+
+describe('the rollout and change set groups (T11ES04)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  const ROLLOUTS = [
+    'cancel',
+    'create',
+    'get',
+    'list',
+    'pause',
+    'resume',
+    'rollback',
+    'start',
+    'targets',
+  ];
+
+  it('has rollouts and changeSets with the permissions of design 4.5', () => {
+    expect(Object.keys(adminContract.rollouts).sort()).toEqual(ROLLOUTS);
+    expect(Object.keys(adminContract.changeSets).sort()).toEqual([
+      'apply',
+      'create',
+      'get',
+      'list',
+      'preview',
+    ]);
+    for (const name of ROLLOUTS) {
+      expect(meta(`rollouts.${name}`), name).toEqual({
+        feature: 'admin.core',
+        permission: 'upgrades.run',
+      });
+    }
+    for (const name of ['list', 'get', 'preview']) {
+      expect(meta(`changeSets.${name}`), name).toEqual({
+        feature: 'admin.core',
+        permission: 'templates.read',
+      });
+    }
+    for (const name of ['create', 'apply']) {
+      expect(meta(`changeSets.${name}`), name).toEqual({
+        feature: 'admin.core',
+        permission: 'templates.write',
+      });
+    }
+  });
+
+  it('create takes 1 to 200 ops valid under draftOpSchema; preview and apply at most 50 templates', () => {
+    const create = inputOf(adminContract.changeSets.create);
+    const op = { op: 'remove', id: 'x' };
+    expect(create.safeParse({ name: 'n', ops: [op] }).success).toBe(true);
+    expect(create.safeParse({ name: 'n', ops: Array(200).fill(op) }).success).toBe(true);
+    expect(create.safeParse({ name: 'n', ops: [] }).success).toBe(false);
+    expect(create.safeParse({ name: 'n', ops: Array(201).fill(op) }).success).toBe(false);
+    expect(create.safeParse({ name: 'n', ops: [{ op: 'drop', id: 'x' }] }).success).toBe(false);
+    for (const procedure of [adminContract.changeSets.preview, adminContract.changeSets.apply]) {
+      const input = inputOf(procedure);
+      expect(input.safeParse({ changeSetId: 'c', templateIds: ['t'] }).success).toBe(true);
+      expect(input.safeParse({ changeSetId: 'c', templateIds: Array(50).fill('t') }).success).toBe(
+        true,
+      );
+      expect(input.safeParse({ changeSetId: 'c', templateIds: Array(51).fill('t') }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('the lists take a limit of 1 to 100 and a cursor; targets filter by state and wave', () => {
+    const lists = [
+      inputOf(adminContract.rollouts.list),
+      inputOf(adminContract.changeSets.list),
+      inputOf(adminContract.rollouts.targets),
+    ];
+    for (const [i, list] of lists.entries()) {
+      const base = i === 2 ? { rolloutId: 'r' } : {};
+      expect(list.safeParse({ ...base, cursor: 'c', limit: 1 }).success).toBe(true);
+      expect(list.safeParse({ ...base, limit: 100 }).success).toBe(true);
+      expect(list.safeParse({ ...base, limit: 0 }).success).toBe(false);
+      expect(list.safeParse({ ...base, limit: 101 }).success).toBe(false);
+    }
+    const list = inputOf(adminContract.rollouts.list);
+    expect(list.safeParse({ state: 'paused' }).success).toBe(true);
+    expect(list.safeParse({ state: 'gone' }).success).toBe(false);
+    const targets = inputOf(adminContract.rollouts.targets);
+    expect(targets.safeParse({ rolloutId: 'r', state: 'rolled_back', wave: 0 }).success).toBe(true);
+    expect(targets.safeParse({ rolloutId: 'r', state: 'done' }).success).toBe(false);
+    expect(targets.safeParse({ rolloutId: 'r', wave: -1 }).success).toBe(false);
   });
 });

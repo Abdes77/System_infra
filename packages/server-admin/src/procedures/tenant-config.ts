@@ -59,7 +59,7 @@ export async function staffTenantContext(
   const found = row ? await platformApi('admin').tenant_runtime(tenantId) : null;
   if (!row || !found) throw raise.NOT_FOUND?.();
   // The tenant state of the request path (`TenantState`); staff edits are not refused by it.
-  const runtime = { ...found, billing: await platformApi('admin').billing_stage(tenantId) };
+  const runtime = { ...found, billing: await platformApi('admin').billing_state(tenantId) };
 
   const actor: Actor = {
     userId: null,

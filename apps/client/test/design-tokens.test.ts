@@ -176,6 +176,27 @@ describe('the default pack in the compiled stylesheet', async () => {
     expect(output).toMatch(/html, :host \{[^}]*font-family: var\(--default-font-family, /);
   });
 
+  it('draws the headings of the pack vanyre tighter and its numbers tabular, and no other pack', () => {
+    expect(output).toMatch(
+      /\[data-design="vanyre"\] \{\s*font-variant-numeric: tabular-nums;\s*\}/,
+    );
+    expect(output).toMatch(
+      /\[data-design="vanyre"\] :is\(h1, h2, h3, h4\) \{\s*letter-spacing: -0\.02em;\s*\}/,
+    );
+    expect(output.match(/letter-spacing: -0\.02em/g)?.length).toBe(1);
+  });
+
+  it('serves the two fonts as WOFF2 files that exist', () => {
+    const urls = [...output.matchAll(/url\("\.\/fonts\/([^"]+)"\) format\("([^"]+)"\)/g)];
+    expect(urls.map((m) => [m[1], m[2]])).toEqual([
+      ['manrope-wght.woff2', 'woff2'],
+      ['alexandria-arabic-wght.woff2', 'woff2'],
+    ]);
+    for (const [, file] of urls) {
+      expect(existsSync(join(uiDir, 'src', 'fonts', file ?? '')), file).toBe(true);
+    }
+  });
+
   it('reads each shadow utility from its --design-shadow variable', () => {
     for (const [utility, size] of Object.entries(shadowUtilities)) {
       expect(utilityRule(output, utility), utility).toContain(

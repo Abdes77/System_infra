@@ -5,7 +5,8 @@
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
 //   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
-//   and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
+//   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in, target dev
+//   only), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
 //   and `pnpm worker:staff` (apps/admin/server/worker.ts, admin role), started as
 //   `node --import tsx <file>` so a signal reaches the worker itself.
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
@@ -49,6 +50,21 @@ const env = {
   // Connector calls of a local stack never leave the machine: the file fake of the egress gate
   // writes each call into this folder (relative to the repository root) and answers 200 {}.
   FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR || `.tmp/egress-${target}`,
+  // Google and Microsoft sign-in against the stand-in identity provider (tools/idp-mock) in the
+  // target `dev` only; `e2e` stays dormant so its browser suite runs the release configuration
+  // (docs/DECISIONS.md, T05). Any text serves as client id and secret. A method not yet built is
+  // dropped with a warning by the client API.
+  ...(target === 'dev'
+    ? {
+        GOOGLE_OIDC_DISCOVERY_URL: `http://127.0.0.1:${PORTS.idpMock}/google/.well-known/openid-configuration`,
+        MICROSOFT_AUTHORITY: `http://127.0.0.1:${PORTS.idpMock}/microsoft`,
+        GOOGLE_CLIENT_ID: 'idp-mock-google-client',
+        GOOGLE_CLIENT_SECRET: 'idp-mock-google-secret',
+        MICROSOFT_CLIENT_ID: 'idp-mock-microsoft-client',
+        MICROSOFT_CLIENT_SECRET: 'idp-mock-microsoft-secret',
+        SIGNIN_METHODS: 'password,passkey,totp,google,microsoft',
+      }
+    : {}),
   ...envFile(target),
   // The master key of the secrets of connections reaches the client API only (its `extra` below);
   // a key in the calling shell is not handed to the other processes and steps.
@@ -136,6 +152,11 @@ try {
     `app.localhost:${PORTS.clientApp}`,
   ]);
   await ready(PORTS.stripeMock, '/health');
+  // The identity provider stand-in (target dev only): the client API reads its addresses.
+  if (target === 'dev') {
+    start('idp mock', 'node', ['tools/idp-mock/server.mjs', '--port', String(PORTS.idpMock)]);
+    await ready(PORTS.idpMock, '/health');
+  }
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),

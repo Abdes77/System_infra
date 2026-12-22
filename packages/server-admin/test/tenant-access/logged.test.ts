@@ -33,6 +33,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
+import { createRollout } from '../../src/fleet/rollouts/index.ts';
 import type { AdminContext } from '../../src/procedures/base.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { cancelRun, requestRun } from '../../src/restore/engine.ts';
@@ -68,6 +69,8 @@ interface Entry {
 }
 
 const T12H = 'published version and pins only, no record or log row; T12H moves it to a tick';
+const ROLLOUT_TICK =
+  'the rollout tick (worker or cron, no staff request); published versions and pins only, no record or log row, and an upgrade it writes logs itself with the staff id that started the rollout';
 const PHASE = 'a job phase of a tenant restore (worker, no staff request); the run logs itself';
 
 /** Every place of `src/` that may name a tenant opener, one expression each. */
@@ -98,10 +101,22 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'config/upgrade.ts',
-    expression: 'open: TenantOpener = (tenantId) => getTenantDb(tenantId),',
+    expression: 'const openTenant: TenantOpener = (tenantId) => getTenantDb(tenantId);',
     kind: 'exempt',
     reason:
-      'the default opener of applyUpgrade, for tools/seed (no staff member); upgrades.apply passes staffTenantDb',
+      'the default opener of planTenantUpgrade, applyUpgrade and rollbackUpgrade, for tools/seed and the rollout tick (no staff request); upgrades.* and rollouts.rollback pass staffTenantDb',
+  },
+  {
+    file: 'fleet/rollouts/plan.ts',
+    expression: 'const published = await getPublished(getTenantDb(tenantId));',
+    kind: 'exempt',
+    reason: `planCandidate of planRolloutPage: ${ROLLOUT_TICK}`,
+  },
+  {
+    file: 'fleet/rollouts/waves.ts',
+    expression: 'const tenantDb = getTenantDb(tenantId);',
+    kind: 'exempt',
+    reason: `upgradeWrittenOf, the recheck of a target: ${ROLLOUT_TICK}`,
   },
   {
     file: 'fleet/health.ts',
@@ -233,6 +248,21 @@ const REQUEST_PATHS = [
     reason: 'requestRun and cancelRun commit the tenant change with the staff id (own change)',
   },
   {
+    procedure: 'rollouts.rollback',
+    file: 'fleet/rollouts/control.ts',
+    name: 'rollbackRollout',
+    verdict: 'logged',
+    reason:
+      'opens each tenant through its `open` option, which the procedure sets to staffTenantDb',
+  },
+  {
+    procedure: 'rollouts.create, rollouts.start, rollouts.pause, rollouts.resume, rollouts.cancel',
+    file: 'fleet/rollouts/control.ts',
+    name: 'transition',
+    verdict: 'exempt',
+    reason: 'change the platform row of the rollout only; the tick plans and applies later',
+  },
+  {
     procedure: 'tenants.create',
     file: 'procedures/tenants.ts',
     name: 'provision',
@@ -302,6 +332,21 @@ describe('the source guard', () => {
       expect(file?.text, rel).toContain('staffTenantDb');
     }
     expect(files.find((f) => f.rel === 'tenant-access.ts')?.text).toContain('getTenantDb(');
+  });
+
+  it('a procedure that calls a function with a default opener passes staffTenantDb', () => {
+    const WITH_DEFAULT = /\b(planTenantUpgrade|applyUpgrade|rollbackUpgrade|rollbackRollout)\(/;
+    const callers = files.filter(
+      (f) => f.rel.startsWith('procedures/') && WITH_DEFAULT.test(f.text),
+    );
+    expect(callers.map((f) => f.rel)).toEqual(['procedures/rollouts.ts', 'procedures/upgrades.ts']);
+    for (const f of callers) expect(f.text, f.rel).toContain('staffTenantDb(');
+    // No staff procedure runs the units of the rollout tick, whose openers are exempt above.
+    const TICK =
+      /\b(planRolloutPage|runRolloutTick|applyRunningRollout|recheck\w+|upgradeWrittenOf)\b/;
+    expect(
+      files.filter((f) => f.rel.startsWith('procedures/') && TICK.test(f.text)).map((f) => f.rel),
+    ).toEqual([]);
   });
 
   it('names each request path through a background folder or another package', () => {
@@ -385,6 +430,28 @@ async function addFailure(t: TestTenant): Promise<string> {
     attempts: 5,
     code: 'internal',
     message: 'it failed',
+  });
+  return id;
+}
+
+/** A finished rollout with tenant A as its one applied target; resolves to its id. */
+async function doneRollout(): Promise<string> {
+  const actor = { userId: null, staffId: owner.staffId, requestId: newId() };
+  const { id } = await createRollout(
+    { templateId, version: 1, selector: { tenantIds: [a.tenantId] }, observeMinutes: 0 },
+    actor,
+  );
+  await withConn('migrator', 'platform', async (conn) => {
+    await conn.query(
+      `update platform.rollouts set state = 'done', finished_at = now() where id = $1::uuid`,
+      [id],
+    );
+    await conn.query(
+      `insert into platform.rollout_targets
+         (rollout_id, tenant_id, wave, state, from_version, config_version, planned_at, applied_at)
+       values ($1::uuid, $2::uuid, 1, 'applied', 1, 2, now(), now())`,
+      [id, a.tenantId],
+    );
   });
   return id;
 }
@@ -484,6 +551,14 @@ afterAll(async () => {
     });
   }
   for (const s of scratch) await s.drop();
+  await withConn('migrator', 'platform', async (conn) => {
+    await conn.query(
+      `delete from platform.rollout_targets where rollout_id in
+         (select id from platform.rollouts where template_id = $1::uuid)`,
+      [templateId],
+    );
+    await conn.query('delete from platform.rollouts where template_id = $1::uuid', [templateId]);
+  });
   await withConn('migrator', 'platform', (conn) =>
     conn.query('delete from platform.tenant_restore_runs where tenant_id = any($1::uuid[])', [
       tenants.map((t) => t.tenantId),
@@ -580,6 +655,12 @@ const CASES: Case[] = [
     input: () => ({ tenantId: a.tenantId }),
   },
   {
+    procedure: 'rollouts.rollback',
+    access: 'upgrade',
+    role: 'client',
+    input: async () => ({ rolloutId: await doneRollout() }),
+  },
+  {
     procedure: 'jobs.retry',
     access: 'job_retry',
     role: 'admin',
@@ -656,11 +737,13 @@ describe('the sites without a role of their own keep the process role', () => {
     ['upgrades.rollback', () => ({ tenantId: a.tenantId })],
     ['upgrades.plan', () => ({ tenantIds: [a.tenantId], target: target() })],
     ['upgrades.apply', () => ({ tenantIds: [a.tenantId], target: target() })],
+    ['rollouts.rollback', async () => ({ rolloutId: await doneRollout() })],
   ] as const)('%s opens on admin when the process runs as admin', async (procedure, input) => {
+    const given = await input();
     const from = opened.length;
     setDbRole('admin');
     try {
-      expect(await call(procedure, input()), procedure).toBeLessThan(500);
+      expect(await call(procedure, given), procedure).toBeLessThan(500);
     } finally {
       setDbRole('client');
     }
@@ -735,6 +818,31 @@ describe('the helper', () => {
 });
 
 describe('fail closed', () => {
+  it('rollouts.rollback refuses a tenant whose row cannot be written, unread', async () => {
+    const rolloutId = await doneRollout();
+    const before = (await accessRows(a.tenantId)).length;
+    const from = opened.length;
+    setStaffTenantAccessForTests({
+      write: () => {
+        throw new Error('the log row cannot be written (test)');
+      },
+      opened: (entry) => void opened.push(entry),
+    });
+    try {
+      const res = await staff.call('rollouts.rollback', { rolloutId }, owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data).toEqual({
+        rolledBack: 0,
+        refused: [{ tenantId: a.tenantId, code: 'ERROR' }],
+        left: 0,
+      });
+    } finally {
+      setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+    }
+    expect(opened.slice(from)).toEqual([]);
+    expect(await accessRows(a.tenantId)).toHaveLength(before);
+  });
+
   it('answers an error and hands out no database when the row cannot be written', async () => {
     let tried = 0;
     setStaffTenantAccessForTests({

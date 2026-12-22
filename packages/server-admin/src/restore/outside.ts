@@ -42,7 +42,9 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'jobs.failures': { treatment: 'keep', reason: 'failures are evidence of what happened and stay' },
   'platform.tenants': { treatment: 'keep', reason: 'name, subdomain, status, plan, branding and database are platform decisions a tenant moment does not change' },
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
+  'platform.portal_domains': { treatment: 'keep', reason: 'portal names: DNS, certificates and the hosting project are outside facts' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
+  'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },
   'platform.tenant_overrides': { treatment: 'keep', reason: 'staff decisions with their own audit' },
   'platform.tenant_restore_runs': { treatment: 'keep', reason: 'the restore runs themselves: the record of what was restored' },
   'platform.usage_daily': { treatment: 'keep', reason: 'the meter bills and only moves forward' },
@@ -53,6 +55,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.email_sends': { treatment: 'keep', reason: 'mail already sent cannot be unsent; the meter counts it' },
   'platform.email_tenant_state': { treatment: 'keep', reason: 'the platform decision on the tenant sending mail, from outside facts' },
   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
+  'platform.trial_uses': { treatment: 'keep', reason: 'records the outside world: one card-less trial per address ever, so the abuse rule must survive a restore' },
   'platform.tenant_health': { treatment: 'keep', reason: 'a snapshot of measured facts that the next health pass rewrites' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
   'platform.scripts': { treatment: 'keep', reason: 'staff decisions and the code they approved live outside the tenant database; restoring the tenant data must not rewind them' },
@@ -62,6 +65,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.script_operations': { treatment: 'keep', reason: 'queued and finished script work is a record of what was done outside the tenant database' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
   'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
+  'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */

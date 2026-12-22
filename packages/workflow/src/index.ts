@@ -3,7 +3,7 @@
 
 export { canonicalJson } from './canonical.ts';
 export { workflowIssues } from './issues.ts';
-export { WORKFLOW_LIMITS } from './limits.ts';
+export { AI_STEP_LIMITS, WORKFLOW_LIMITS } from './limits.ts';
 export { nextStep } from './next.ts';
 export { workflowFeatureUnits, workflowRefs } from './refs.ts';
 export { defineStepType, stepTypes } from './registry.ts';
@@ -11,6 +11,7 @@ export { nextRunAt } from './schedule.ts';
 export { workflowBodySchema } from './schema.ts';
 export { scopeAt } from './scope.ts';
 export { simulate } from './simulate.ts';
+export { aiStepOutputSchema } from './steps/ai.ts';
 export { parseTemplate } from './template.ts';
 export { treeIssues } from './tree.ts';
 export type {

@@ -22,6 +22,7 @@ export {
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
+export * from './offline/index.ts';
 export * from './print/index.ts';
 export { BlockTree, isVisible } from './render/BlockTree.tsx';
 export { useOpenPage, useRuntime } from './render/context.tsx';

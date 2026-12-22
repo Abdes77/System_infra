@@ -8,8 +8,13 @@
 //     override of a page and of a role is published through the store
 //     (tools/rehearse/overrides.ts); the online steps of earlier releases (every step before 0250:
 //     0002, 0100, 0101) run to their end, as the release before left them
-//     (tools/rehearse/online-earlier.ts); build A of the current tree is made and its API and files
-//     are put behind the switch proxy (tools/rehearse/proxy.mjs).
+//     (tools/rehearse/online-earlier.ts); when the release before has `tenant.legal_entities`
+//     (its provisioning made one default entity each), the seeded tenants' rows are deleted as
+//     the superuser, so that step 1415 has every tenant to do under load; when it has not (hold
+//     mode on track T14E: migrations 1410 to 1412 come with this release, in step 4), there is
+//     nothing to delete and the tenants have no default entity by themselves; build A of the
+//     current tree is made and its API and files are put behind the switch proxy
+//     (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
 //  3. A browser session opens on build A and visits the dashboard only.
@@ -20,14 +25,17 @@
 //  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
 //     0250_records_split (track T02B: the move to the split record tables), 0300_record_versions and 0301_record_links (track T03: the history and the links of the
 //     existing records; the rows each wrote, the `rows` of their maintenance audit rows, go into
-//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2) and 0401 (whole-body
-//     overrides to patches); the
+//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2), 0401 (whole-body
+//     overrides to patches) and 1415 (every tenant's default legal entity); the
 //     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
 //     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
 //     rehearsal fails when a step failed, a tenant was reported as failed or skipped
 //     (tools/rehearse/online.mjs), or afterwards a tenant is not in storage 2 with its overrides
 //     as patches (`tools/config/storage.ts --check rows` and `--check patches`, and
-//     `tools/rehearse/overrides.ts --verify`).
+//     `tools/rehearse/overrides.ts --verify`), or an active tenant has no default entity. Just
+//     before the steps every active tenant must lack its default entity (so 1415 does real work
+//     under load); the default entities step 1415 made go into `K4_RESULT` as
+//     `online.entitiesMade`, the seeded rows deleted in step 1 as `online.entitiesDeleted`.
 //  7. The old browser session edits a record and opens the deals board, a block it had not loaded.
 //  8. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
 //     line `K4_RESULT {...}` for tools/kpi/k4.mjs. Its member `latencyBy` (TPERFS04a) says where
@@ -47,6 +55,18 @@
 // `rehearsal.probe`, `record.created` committed after worker B's first heartbeat without "done"
 // of `rehearsal.probe.b`, either topic without `processed_at`); `twice` (events with more than
 // one audit row of a probe). They go into `K4_RESULT` as `jobs`.
+//
+// Hold mode (T06BS07a, KPI K4 of a track's own migrations): on a branch whose migration files
+// `main` does not have (`heldMigrations`: added since `git merge-base HEAD origin/main`, else
+// `main`, committed or not), those files are held back from step 1 and applied in step 4,
+// together with the rehearsal migration, while the load runs. The release before is then `main`'s
+// tree at that merge base (`git archive` into .tmp/rehearse-base, `pnpm install --offline`): step
+// 1 migrates, seeds, publishes the overrides and runs the earlier online steps with its code, and
+// build A, API A and worker A are made from it, because the branch's own code may need the held
+// migrations (its seed and its request path do). Builds B and the steps after 4 are the branch's.
+// The rehearsal fails when a held file was applied before step 4 or is missing after it;
+// `K4_RESULT.held` names the files (`base`, `files`). On `main` itself nothing is held and the
+// rehearsal is the one of before. `--split` never holds.
 //
 // Exits 0 when the script ran to the end, whatever the failure count; 1 when a step of the
 // rehearsal itself failed (no result line then).
@@ -102,7 +122,13 @@ import {
   parseSplitLine,
   sleep,
 } from './lib.mjs';
-import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
+import {
+  defaultEntityProblems,
+  earlierSteps,
+  onlineProblems,
+  REQUIRED_STEPS,
+  readOnlineSteps,
+} from './online.mjs';
 
 // Both log tables of a database (the flag `logs` decides which one a save writes; a fresh database
 // writes the new ones): the audit rows of the new table and the rows of the old table without a
@@ -137,6 +163,10 @@ const BROWSER_USER = 'admin@acme.test';
 const WORK = join(root, '.tmp', 'rehearse');
 const INBOX = join(WORK, 'inbox');
 const MIGRATION = 'tools/rehearse/migrations/9999_rehearsal.sql';
+/** Hold mode: the tree of the release before (`main` at the merge base), with its packages. */
+const BASE_DIR = join(root, '.tmp', 'rehearse-base');
+/** The migration files of a branch, as `git` names them. */
+const MIGRATION_FILE = /^packages\/db\/migrations\/(platform|tenant)\/[^/]+\.sql$/;
 /** The topics the load writes (packages/records/src/store/write.ts). */
 export const TOPICS = ['record.created', 'record.updated'];
 /** How long a worker may take to stop after SIGTERM, and the queue to empty after the load. */
@@ -204,9 +234,89 @@ const log = (line) => console.log(`rehearse: ${line}`);
 const started = Date.now();
 const since = () => `${((Date.now() - started) / 1000).toFixed(1)} s`;
 
-function run(command, args, extra = {}) {
-  const r = spawnSync(command, args, { cwd: root, env: { ...env, ...extra }, stdio: 'inherit' });
+function run(command, args, extra = {}, cwd = root) {
+  const r = spawnSync(command, args, { cwd, env: { ...env, ...extra }, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${r.status})`);
+}
+
+/** The lines `git` prints in the repository; throws when it fails. */
+function gitLines(args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(r.stderr ?? '').trim()}`);
+  return r.stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+}
+
+/**
+ * Hold mode: the migration files of this branch that `main` does not have. `base` is
+ * `git merge-base HEAD origin/main` (else `main`; null when neither is known, and then nothing is
+ * held); `files` are those `git diff --name-only --diff-filter=A <base>` names under
+ * packages/db/migrations (committed or only in the working tree) and the untracked new ones there,
+ * sorted. On `main` itself the list is empty.
+ */
+export function heldMigrations(git = gitLines) {
+  let base = null;
+  for (const ref of ['origin/main', 'main']) {
+    try {
+      const [sha] = git(['merge-base', 'HEAD', ref]);
+      if (sha && /^[0-9a-f]{40,64}$/.test(sha)) {
+        base = sha;
+        break;
+      }
+    } catch {
+      // that ref is not known here: try the next
+    }
+  }
+  if (!base) return { base: null, files: [] };
+  const added = git([
+    'diff',
+    '--name-only',
+    '--diff-filter=A',
+    base,
+    '--',
+    'packages/db/migrations',
+  ]);
+  const untracked = git([
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '--',
+    'packages/db/migrations',
+  ]);
+  const files = [...new Set([...added, ...untracked])].filter((f) => MIGRATION_FILE.test(f)).sort();
+  return { base, files };
+}
+
+/** `kind/name` of a held file, as the ledger `meta.schema_migrations` keeps it. */
+export const ledgerName = (file) => file.split('/').slice(-2).join('/');
+
+/** The held files (`kind/name`) the rehearsal database's ledger lists as applied. */
+function appliedOf(held) {
+  if (held.length === 0) return [];
+  const names = `array[${held.map((f) => literal(ledgerName(f))).join(', ')}]::text[]`;
+  const text = sql(
+    `select string_agg(kind || '/' || name, ',' order by kind, name) from meta.schema_migrations
+      where kind || '/' || name = any(${names})`,
+  );
+  return text === '' ? [] : text.split(',');
+}
+
+/**
+ * Hold mode: `main`'s tree at `base` in BASE_DIR, its packages installed from the store (the
+ * lockfile is the branch's or older, so nothing is fetched). Returns the folder.
+ */
+function prepareBase(base) {
+  rmSync(BASE_DIR, { recursive: true, force: true });
+  mkdirSync(BASE_DIR, { recursive: true });
+  const r = spawnSync('sh', ['-c', `git archive ${base} | tar -x -C "${BASE_DIR}"`], {
+    cwd: root,
+    stdio: 'inherit',
+  });
+  if (r.status !== 0) throw new Error(`could not extract the tree of ${base} (${r.status})`);
+  run('pnpm', ['install', '--offline', '--frozen-lockfile'], {}, BASE_DIR);
+  return BASE_DIR;
 }
 
 /**
@@ -265,15 +375,15 @@ async function waitFor(what, test, timeoutMs = 120_000) {
   throw new Error(`${what}: not ready after ${timeoutMs / 1000} s`);
 }
 
-function startApi(name, id) {
+function startApi(name, id, cwd = root) {
   const child = track(
     spawn(process.execPath, ['--import', 'tsx', 'apps/client/server/index.ts'], {
-      cwd: root,
+      cwd,
       env: {
         ...env,
         PORT: String(API_PORT[name]),
         BUILD_ID: id,
-        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+        TSX_TSCONFIG_PATH: join(cwd, 'tools/dev/tsconfig.json'),
       },
       stdio: ['ignore', 'inherit', 'inherit'],
     }),
@@ -282,15 +392,15 @@ function startApi(name, id) {
 }
 
 /** The worker beside API `name` (tools/rehearse/worker.ts); its lines are passed on, prefixed. */
-function startJobWorker(name, id) {
+function startJobWorker(name, id, cwd = root) {
   const child = track(
     spawn(process.execPath, ['--import', 'tsx', 'tools/rehearse/worker.ts'], {
-      cwd: root,
+      cwd,
       env: {
         ...env,
         BUILD_ID: id,
         REHEARSAL_BUILD: name,
-        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+        TSX_TSCONFIG_PATH: join(cwd, 'tools/dev/tsconfig.json'),
       },
       stdio: ['ignore', 'pipe', 'inherit'],
     }),
@@ -301,6 +411,16 @@ function startJobWorker(name, id) {
 
 /** One value of the rehearsal database, as text. */
 const sql = (query) => psql(query, { db: DATABASE });
+/** The lines of a query's answer, empty lines left out. */
+const sqlLines = (query) => sql(query).split('\n').filter(Boolean);
+/**
+ * The active tenants and the tenants with a default legal entity, as two separate queries, never
+ * one joining the platform and tenant schemas.
+ */
+const defaultEntities = () => ({
+  active: sqlLines(`select id from platform.tenants where status = 'active'`),
+  withDefault: sqlLines('select tenant_id from tenant.legal_entities where is_default'),
+});
 /** The database's time now, as text (compared with `created_at` in the database). */
 const dbNow = () => sql('select now()::text');
 
@@ -770,12 +890,24 @@ async function rehearse() {
   const ids = { A: buildId({}), B: '' };
   log(`build A has id ${ids.A}`);
 
-  // 1. The database, build A, its API and the proxy.
+  // 1. The database, build A, its API and the proxy. Hold mode: all of it from `main`'s tree.
   await freePorts([PORT, API_PORT.A, API_PORT.B]);
   run(process.execPath, [join(root, 'tools/db/ensure.mjs')]);
+  const hold = SPLIT ? { base: null, files: [] } : heldMigrations();
+  const prior = hold.files.length > 0 ? prepareBase(hold.base) : root;
+  if (hold.files.length > 0) {
+    log(
+      `hold mode: ${hold.files.length} migration file(s) main does not have wait for step 4 ` +
+        `(${hold.files.map(ledgerName).join(', ')}); the release before is main at ${hold.base}`,
+    );
+  }
   psql(`drop database if exists ${DATABASE} with (force)`);
   psql(`create database ${DATABASE} owner erp_migrator`);
-  run('pnpm', ['db:migrate', '--target', 'rehearsal']);
+  run('pnpm', ['db:migrate', '--target', 'rehearsal'], {}, prior);
+  {
+    const early = appliedOf(hold.files);
+    if (early.length > 0) throw new Error(`held migrations applied in step 1: ${early.join(', ')}`);
+  }
   if (SPLIT) {
     asMigrator(
       `update storage.defaults set value = 'legacy', updated_at = now() where key = 'records'`,
@@ -792,13 +924,23 @@ async function rehearse() {
     if (value !== 'legacy') throw new Error(`the logs flag says "${value}", not legacy`);
     log('logs flag set to legacy before the seed');
   }
-  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1']);
+  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1'], {}, prior);
   const preT03 = makePreT03();
   log(
     `pre-T03 data: ${preT03.versions} history and ${preT03.links} link rows of the seeded records removed`,
   );
-  run('pnpm', ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal']);
-  run('pnpm', ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal']);
+  run(
+    'pnpm',
+    ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal'],
+    {},
+    prior,
+  );
+  run(
+    'pnpm',
+    ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal'],
+    {},
+    prior,
+  );
   {
     const rows = readOnlineSteps(DATABASE);
     const earlier = earlierSteps(rows.map((r) => r.id));
@@ -812,14 +954,33 @@ async function rehearse() {
       throw new Error('a step of this release ran before the load');
     }
   }
+  // When the release before has `tenant.legal_entities`, its seed provisions every tenant's
+  // default entity: without them step 1415 does real work under load. Only this rehearsal
+  // database's rows, as the superuser. When it has not (hold mode: migrations 1410 to 1412 come in
+  // step 4), the tenants have no default entity and there is nothing to delete; the check before
+  // step 6 proves either way that every active tenant lacks one.
+  let entitiesDeleted = 0;
+  if (sql(`select to_regclass('tenant.legal_entities') is not null`) === 't') {
+    entitiesDeleted = Number(
+      sql('with gone as (delete from tenant.legal_entities returning 1) select count(*) from gone'),
+    );
+    log(`deleted the ${entitiesDeleted} seeded legal entity row(s) for step 1415`);
+  } else {
+    log(
+      'the release before has no tenant.legal_entities: no default entity to delete for step 1415',
+    );
+  }
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
-  run(process.execPath, ['tools/rehearse/build.mjs', '--out', join(WORK, 'A')], {
-    BUILD_ID: ids.A,
-  });
-  const apiA = startApi('A', ids.A);
-  const workerA = startJobWorker('A', ids.A);
+  run(
+    process.execPath,
+    ['tools/rehearse/build.mjs', '--out', join(WORK, 'A')],
+    { BUILD_ID: ids.A },
+    prior,
+  );
+  const apiA = startApi('A', ids.A, prior);
+  const workerA = startJobWorker('A', ids.A, prior);
   await apiReady('A');
   await firstBeat('A', ids.A);
   log(`worker A (build ${ids.A}) beats at ${since()}`);
@@ -841,6 +1002,12 @@ async function rehearse() {
   run('pnpm', ['db:migrate', '--target', 'rehearsal', '--extra', `tenant=${MIGRATION}`]);
   const migrationMs = Date.now() - t4;
   log(`migration applied in ${migrationMs} ms at ${since()}`);
+  if (hold.files.length > 0) {
+    const applied = appliedOf(hold.files);
+    const missing = hold.files.map(ledgerName).filter((f) => !applied.includes(f));
+    if (missing.length > 0) throw new Error(`held migrations not applied in step 4: ${missing}`);
+    log(`held migrations applied under load: ${applied.join(', ')}`);
+  }
 
   // 5. Build B, its API, the switch, A stops after its open requests.
   ids.B = nextBuildId(ids.A);
@@ -876,7 +1043,18 @@ async function rehearse() {
     log(`${kept} audit row(s) of the load's tenants kept before the switch at ${since()}`);
   }
 
-  // 6. The online steps, while the load runs on build B.
+  // 6. The online steps, while the load runs on build B. Every active tenant lacks its default
+  // entity until step 1415 makes it (`tenant.legal_entities` exists from step 4 at the latest).
+  const entitiesBefore = defaultEntities();
+  {
+    const wrong = defaultEntityProblems(
+      'before',
+      entitiesBefore.active,
+      entitiesBefore.withDefault,
+    );
+    if (wrong.length > 0)
+      throw new Error(`step 1415 would have nothing to do: ${wrong.join('; ')}`);
+  }
   load.phase('online');
   const t6 = Date.now();
   const totalBeforeOnline = load.state.total;
@@ -895,6 +1073,16 @@ async function rehearse() {
   if (problems.length > 0) {
     throw new Error(`the online steps did not finish every tenant: ${problems.join('; ')}`);
   }
+  const entitiesAfter = defaultEntities();
+  {
+    const wrong = defaultEntityProblems('after', entitiesAfter.active, entitiesAfter.withDefault);
+    if (wrong.length > 0) throw new Error(wrong.join('; '));
+  }
+  const entitiesMade = entitiesAfter.withDefault.length - entitiesBefore.withDefault.length;
+  log(
+    `step 1415 made ${entitiesMade} default entit${entitiesMade === 1 ? 'y' : 'ies'} under load ` +
+      `(${entitiesBefore.active.length} active tenant(s) had none before it)`,
+  );
   for (const check of ['rows', 'patches']) {
     await runAsync('pnpm', [
       'exec',
@@ -983,12 +1171,15 @@ async function rehearse() {
     openOnAAtSwitch: openOnA,
     drainMs,
     migrationMs,
+    held: { base: hold.base, files: hold.files.map(ledgerName) },
     online: {
       ms: onlineMs,
       requests: duringOnline,
       steps: REQUIRED_STEPS,
       rows: onlineRowsAfter,
       preT03,
+      entitiesDeleted,
+      entitiesMade,
     },
     builds: { A: ids.A, B: ids.B },
     jobs,
@@ -1159,11 +1350,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.exit(1);
     });
   }
+  // Hold mode: `main`'s tree is only for this run.
+  const dropBase = () => rmSync(BASE_DIR, { recursive: true, force: true });
   rehearse().then(
-    (code) => process.exit(code),
+    (code) => {
+      dropBase();
+      process.exit(code);
+    },
     (error) => {
       console.error(`rehearse: ${error instanceof Error ? error.stack : error}`);
       stopAll();
+      dropBase();
       process.exit(1);
     },
   );

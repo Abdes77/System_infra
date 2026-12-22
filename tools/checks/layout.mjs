@@ -7,12 +7,14 @@ const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '.
 const expected = {
   apps: ['client', 'admin', 'portal', 'worker'],
   packages: [
+    'ads-signals',
     'ui',
     'i18n',
     'db',
     'jobs',
     'records',
     'permissions',
+    'purchasing',
     'config',
     'workflow',
     'blocks',
@@ -28,7 +30,9 @@ const expected = {
     'egress',
     'formula',
     'money',
+    'stock',
     'tax',
+    'country-packs',
     'einvoice',
     'script-sdk',
     'script-sandbox',
@@ -36,6 +40,7 @@ const expected = {
     'regions',
     'scheduling',
     'knowledge',
+    'ledger',
   ],
 };
 

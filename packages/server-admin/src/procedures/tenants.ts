@@ -11,6 +11,7 @@ import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
+import { effectiveDays } from './overrides.ts';
 import { workspaceOrigin } from './support.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -219,10 +220,16 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
   const id = input.tenantId;
   const db = authDb('admin');
   const [row] = await db.query<
-    TenantRow & { plan_name: string; created_at: Date; closed_at: Date | null; grace_days: number }
+    TenantRow & {
+      plan_name: string;
+      created_at: Date;
+      closed_at: Date | null;
+      grace_days: number | null;
+      shut_days: number | null;
+    }
   >(
     `select t.id::text as id, t.name, t.subdomain, t.status, t.plan_key, p.name as plan_name,
-            t.created_at, t.closed_at, coalesce(o.grace_days, 14) as grace_days
+            t.created_at, t.closed_at, o.grace_days, o.shut_days
        from platform.tenants t
        join platform.plans p on p.key = t.plan_key
        left join platform.tenant_overrides o on o.tenant_id = t.id
@@ -236,7 +243,11 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     [id],
   );
   const runtime = await platformApi('admin').tenant_runtime(id);
-  const { stage } = await platformApi('admin').billing_stage(id);
+  const { stage, policyKey } = await platformApi('admin').billing_state(id);
+  const { graceDays } = await effectiveDays(policyKey, {
+    graceDays: row.grace_days,
+    shutDays: row.shut_days,
+  });
   const members = await listTenantMembers(id);
   const published = await getPublished(getTenantDb(id, 'admin'));
   const templates = published?.pins.length
@@ -254,7 +265,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     hostnames: domains.map((d) => ({ ...d, url: workspaceOrigin(d.hostname) })),
     billing: {
       pastDueSince: iso(runtime?.pastDueSince),
-      graceDays: row.grace_days,
+      graceDays,
       graceUntil: iso(runtime?.graceUntil),
       locked: stage === 'shut',
       billingUserId: runtime?.billingUserId ?? null,

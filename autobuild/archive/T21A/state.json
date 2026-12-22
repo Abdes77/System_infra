@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-18T08:04:36Z",
+  "runner": "01LiNewz3fEXLSJVcNYBTDut",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T21AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:22:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T21AS02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-18T09:18:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21AS03": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T21AS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T12:29:24Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21AS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T14:13:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped"
+    },
+    "T21AS06a": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T15:53:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21AS06b": {
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-18T17:33:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21AS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T18:42:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21AS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T19:33:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21AS09": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict"
+      ],
+      "done_at": "2026-12-18T21:36:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T21AS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T21:39:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T21AS03a": {
+      "status": "done",
+      "attempts": 3,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-18T11:31:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped"
+    }
+  },
+  "known": [
+    "T21AS01",
+    "T21AS02",
+    "T21AS03a",
+    "T21AS04",
+    "T21AS05",
+    "T21AS06a",
+    "T21AS06b",
+    "T21AS07",
+    "T21AS08",
+    "T21AS09",
+    "T21AS10"
+  ],
+  "watchdog": "trig_01LLwCBafDTyPiCoQNucPqqJ",
+  "runner_started_at": "2026-12-18T08:04:40Z",
+  "finished_at": "2026-12-18T21:39:43Z"
+}

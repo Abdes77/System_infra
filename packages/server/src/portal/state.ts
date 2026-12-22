@@ -1,6 +1,6 @@
 // The portal's state gate (docs/design/part-20.md 2.8 and 4.2): it runs after the host stage and
 // before every route of a tenant. A tenant whose runtime row is missing or not `active`, that
-// lacks the feature `portal`, or whose `portal_settings` row is missing or not enabled is not
+// lacks the feature `portal` (on a custom portal name also `portal.domains`, T20E), or whose `portal_settings` row is missing or not enabled is not
 // found (404) on every route, sign-in included. A tenant in the non-payment stage `shut` answers
 // `402 TENANT_LOCKED` on every route but `GET /api/portal/bootstrap`, which reports `locked`.
 // The member API enforces the stage and never `tenant_runtime.locked` (`middleware/rpc.ts`), so
@@ -11,12 +11,16 @@
 // another process sees it within 30 s.
 import type { LocalizedText } from '@erp/config';
 import type { TenantDb } from '@erp/db';
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
 import type { MiddlewareHandler } from 'hono';
 import { type TtlCache, ttlCache } from '../middleware/cache.ts';
 import { errorResponse } from '../middleware/errors.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import type { PortalEnv } from './context.ts';
+import { portalLabelOf } from './domain.ts';
+
+/** The feature that opens the portal on the tenant's own names (design 4.1, T20E). */
+export const PORTAL_DOMAINS_FEATURE = 'portal.domains';
 
 /** How long a settings row is kept per tenant in one app. */
 export const PORTAL_SETTINGS_TTL_MS = 30_000;
@@ -109,7 +113,10 @@ export function portalSettingsReader(now?: () => number): PortalSettingsReader {
 }
 
 export interface PortalStateDeps {
-  /** The tenant-state reader of the app (`runtimeReaderWith`, the plan's limits, 30 s). */
+  /**
+   * The tenant-state reader of the app (`portalRuntimeReader`: the plan's limits with the billing
+   * state applied as in the member API, 30 s).
+   */
   runtime: RuntimeReader;
   settings: PortalSettingsReader;
 }
@@ -127,9 +134,18 @@ export function portalStateStage(deps: PortalStateDeps): MiddlewareHandler<Porta
     const tenant = c.get('host')?.tenant;
     if (!tenant) return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
     const runtime = await deps.runtime.get(tenant.id);
+    // The tenant's own cap on database work (`db.concurrent`, `limits.enforce`; tenancy §4.1),
+    // before the first transaction of the request, as the member API sets it.
+    setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(runtime?.limits ?? {}));
     if (runtime?.status !== 'active')
       return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
     if (!runtime.features.includes('portal'))
+      return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
+    // A custom portal name (no portal label) serves only a tenant granted `portal.domains`.
+    if (
+      portalLabelOf(c.get('host').hostname) === null &&
+      !runtime.features.includes(PORTAL_DOMAINS_FEATURE)
+    )
       return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
     const settings = await deps.settings.get(tenant.id);
     if (!settings?.enabled) return errorResponse('NOT_FOUND', undefined, c.get('requestId'));

@@ -14,7 +14,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | Document | What it is for |
 | --- | --- |
 | `REQUIREMENTS.md` | What the platform must do. |
-| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today two owner questions and the checks with vendors). |
+| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today three owner questions and the checks with vendors). |
 | `ACCOUNTS.md` | Accounts and keys already connected, where they are kept, and what is still missing. |
 | `HUMAN_TODO.md` | The launch checklist: one ordered list, with how to confirm each step. |
 | `BUILD_REPORT.md` | What the MVP build delivered and measured. |
@@ -41,6 +41,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `WORKFLOWS.md` | The workflow format: every member, what formulas may name, templates, limits and issue codes. |
 | `DECISIONS.md` | Choices made while building, one line each; the owner's launch decisions at the end. |
 | `../autobuild/CHAIN.md` | How the unattended build from the MVP to the final version runs: one run per part of `plan/BUILD_ORDER.md`, what is measured, how a part is merged, and where the chain is. |
+| `../autobuild/COORDINATION.md` | How the chains that build at the same time work together: one board (`node autobuild/coord.mjs board`), one lane into `main`, one keeper of `main`, one place for the owner's orders and new features. Proposed on 21 December 2026; it starts when the owner tells each chain to join. |
 | `THREAT_MODEL.md`, `security/` | Security findings and the inventory they were checked against. |
 | `KPI_LOG.md`, `acceptance/` | Measured readings of the build. |
 | `research/` | Background research kept for its sources. |
