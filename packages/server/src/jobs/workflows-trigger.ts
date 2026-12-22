@@ -15,6 +15,7 @@
 import type { JsonObject, TenantDb } from '@erp/db';
 import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
 import { commandIdOf } from '@erp/records';
+import { isQuiet } from '../intake/mark.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { type SkipReason, startRun } from '../workflows/runs.ts';
 import { matchRecordEvent, type RecordEventKind } from '../workflows/triggers.ts';
@@ -94,6 +95,7 @@ async function runTrigger(ctx: JobContext): Promise<void> {
     { requestId: `wf:trigger:${event.id}` },
   );
   if (matches.length === 0) return;
+  if (await isQuiet(ctx.db, payload, 'workflows')) return;
   const depth = await depthOfWrite(ctx.db, typeId, id, version);
   await ctx.commit<Started>({
     actor: ctx.actor,

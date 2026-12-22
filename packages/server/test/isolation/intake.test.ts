@@ -24,6 +24,7 @@ import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { useLocalStore } from '../files/support.ts';
 import { cases as collect } from './intake-cases/collect.ts';
 import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
+import { cases as mark } from './intake-cases/mark.ts';
 import { cases as projects } from './intake-cases/projects.ts';
 import {
   addProject,
@@ -75,6 +76,7 @@ const BUILT: Record<string, Cases> = {
   projects,
   uploads,
   collect,
+  mark,
 };
 
 /** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */

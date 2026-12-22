@@ -653,6 +653,63 @@ export async function moveRun(
   return runOf(row as RunRow);
 }
 
+// ---------- which row of a source a record is ----------
+
+/** The row of a source a record came from, as the last write of the intake left it. */
+export interface RecordLink {
+  projectId: string;
+  /** The key of the object (the table) the row stands in. */
+  sourceObject: string;
+  /** The row's id at the source; it may be an e-mail address, so it goes into no log or audit. */
+  sourceKey: string;
+  /** The record's version after the intake's last write. */
+  recordVersion: number;
+  /** When the source says the row changed; null for files. */
+  sourceChangedAt: Date | null;
+  /** The run that wrote it last. */
+  runId: string;
+}
+
+/**
+ * The link of a record, or null when no import made or changed it. More than one row may have become
+ * the same record: then the one written last answers, always the same one. It says nothing about who
+ * may see the record or the project: for jobs, never for a procedure's answer.
+ */
+export async function linkOf(
+  db: TenantDb,
+  typeId: string,
+  recordId: string,
+): Promise<RecordLink | null> {
+  if (!UUID.test(typeId) || !UUID.test(recordId)) return null;
+  const [row] = await db.read((tx) =>
+    tx.query<{
+      project_id: string;
+      source_object: string;
+      source_key: string;
+      record_version: number;
+      source_changed_at: Time | null;
+      run_id: string;
+    }>(
+      `select project_id::text as project_id, source_object, source_key, record_version,
+              source_changed_at, run_id::text as run_id
+         from tenant.intake_links
+        where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
+        order by record_version desc, project_id desc, source_object, source_key
+        limit 1`,
+      [tx.tenantId, typeId, recordId],
+    ),
+  );
+  if (!row) return null;
+  return {
+    projectId: row.project_id,
+    sourceObject: row.source_object,
+    sourceKey: row.source_key,
+    recordVersion: row.record_version,
+    sourceChangedAt: row.source_changed_at === null ? null : new Date(row.source_changed_at),
+    runId: row.run_id,
+  };
+}
+
 // ---------- events ----------
 
 export const projectChanged = (projectId: string): OutboxEvent => ({
