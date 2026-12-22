@@ -992,6 +992,22 @@ export const deviceSettings = tenantSchema.table(
 );
 
 /**
+ * The tenant's network allow-list (migration 1215, design part 12, 3.2), one row per tenant. No
+ * row means no restriction. The ranges are checked in code.
+ */
+export const networkPolicy = tenantSchema.table(
+  'network_policy',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    cidrs: text('cidrs').array().notNull(),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId] })],
+);
+
+/**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
  * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in
