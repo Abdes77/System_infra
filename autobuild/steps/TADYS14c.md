@@ -13,12 +13,12 @@ nohup node autobuild/steps/verify-proof.mjs run TADYS14c > .tmp/run-TADYS14c.out
 One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS14c.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
 `node autobuild/steps/verify-proof.mjs check TADYS14c packages/server/test/isolation/advertising-funds.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
 
-A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`), run the full verify again, at most twice more, and
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`, then `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, never with plain `node`), run the full verify again, at most twice more, and
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
 
 ## Outcome
 
-`node tools/kpi/ads-funds.mjs --only KAD16 [--gate]` runs generated histories (first charge, raise, lower, renewal, declined card, stop, refund that waits or fails, is refused or is tried again, dashboard refund, dispute, dispute while a refund is pending, a refund whose answer is lost, a dashboard refund while ours is pending, a void charge that was paid and later disputed, an invoice paid by customer credit without money, a budget raised for next month, late
+`node tools/kpi/ads-funds.mjs --only KAD16 [--gate]` runs generated histories (first charge, raise, lower, renewal, declined card, stop, refund that waits or fails, is refused or is tried again, dashboard refund, dispute, dispute while a refund is pending, a refund whose answer is lost, a dashboard refund while ours is pending, a void charge that was paid and later disputed, an invoice paid by customer credit without money, a budget raised for next month, a dispute that is lost with a part back, money used by lead finding before a stop and a refund, late
 spending, lost events, 1,000 tenants) and compares media, fee and tax per tenant, received less refunded and disputed, with the stand-in's own invoices, refunds and disputes. Target: a difference of 0
 minor units, and every customer balance at Stripe where it began. It refuses a reading (exit 1, nothing written) below 1,000 tenants or when a kind of history occurred fewer than 50 times.
 A failing history becomes a named case. A sample runs in `pnpm test`.
@@ -29,7 +29,7 @@ replayed event. K1 and K2 cover the new tables, function, jobs and procedures.
 
 ## Read
 
-- autobuild/SPEC.md: Q41.528, "KPIs of this track"
+- autobuild/SPEC.md: Q41.528, Q41.529, "KPIs of this track"
 - docs/design/part-41.md lines 917 to 953 (section 10.1)
 - tools/kpi/ads-funds.mjs, ads-funds-worker.ts (S14a, S14b)
 - packages/server/test/advertising/funds/ledger.properties.ts, support.ts
@@ -50,6 +50,8 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 ## Interfaces
 
 - The histories use the seeded generator of `fast-check` or the one of `ledger.properties.ts`; the comparison uses `/mock/ledger` only.
+- **Refunded and disputed together may exceed what was paid** in the stand-in's figures, because a customer may dispute what was already refunded (TADYS05b). The ledger never books a loss above the rest of the charge. So the comparison takes, per invoice, the lower of paid and refunded plus disputed, and does not report that as a difference; a named case shows it.
+- Lead finding: the worker registers a small share port of its own that books `shared` rows through `bookEntry` and answers `open` once before `settled` (that may leave one `shared` row of 0, contract 17.6). `shared` rows are no money at Stripe: compare the kinds `received`, `refunded` and `disputed`, not `receivedMinor`. In these histories `left` is also checked: never below 0, and nothing that was used is refunded.
 - Isolation cases are titled `TADY attack <n>: ...`.
 - KAD16 ends in 15 minutes. Run a measure in the background, one at a time and never beside `pnpm verify`, and wait for the exit file in several calls:
   `nohup bash -c 'node tools/kpi/ads-funds.mjs --only KAD16 --gate > .tmp/kad16.log 2>&1; echo "exit $?" > .tmp/kad16.exit' >/dev/null 2>&1 &`

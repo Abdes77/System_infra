@@ -13,7 +13,7 @@ nohup node autobuild/steps/verify-proof.mjs run TADYS16 > .tmp/run-TADYS16.out 2
 One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS16.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
 `node autobuild/steps/verify-proof.mjs check TADYS16 packages/server/test/advertising/funds/sync.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
 
-A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`), run the full verify again, at most twice more, and
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`, then `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, never with plain `node`), run the full verify again, at most twice more, and
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
 
 ## Outcome
@@ -45,7 +45,7 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 - **The full verify and the limit.** `accept:run --only verify` has a limit of 1,000 s that this container cannot meet; the limit stays. The proof is your own full `pnpm verify` (gate note) and one line in docs/DECISIONS.md:
   `- TADYS16: ... autobuild/CHAIN_C.md differences 5 and 8 ...`. `pnpm test:e2e` is run by the orchestrator at closing.
 - The report has one line each: `KAD13:`, `KAD15:`, `KAD16:`, `K1:`, `K2:`, `K4:`, `K6:` (value, target, verdict, before the track), `Frozen:`, `Licences:`, `Deploy:` (the sentence of "Ready message", plus: "one line `startFundsPort();` in the start of the
-  client and the staff app, which cannot fail; one call in the deletion of a tenant"), `Not verified:` (the `Not confirmed:` lines of all reports and contract section 15, "Not settled"), `For the chain session:`.
+  client and the staff app, which cannot fail; one call in the deletion of a tenant; migrations 4105, 4106 and 4107"), `Not verified:` (the `Not confirmed:` lines of all reports and contract section 15, "Not settled"), `For the chain session:`.
 - Run the measures one after the other in the background with a log and an exit file, never beside `pnpm verify`.
 
 ## Done when

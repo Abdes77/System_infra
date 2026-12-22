@@ -2,7 +2,7 @@
 
 Written with the plan on 21 December 2026 against the code of commit 3873efb6, corrected on 22 December after
 three critics read it and a second reading of the money rules (`autobuild/PLAN_REVIEW.md`); the branch scan and Stripe's pages were read then (sections 15, 16). A brief names the
-sections its builder reads. `autobuild/SPEC.md` holds the requirements (`Q41.501` to `Q41.528`); this
+sections its builder reads. `autobuild/SPEC.md` holds the requirements (`Q41.501` to `Q41.529`); this
 file holds names, signatures, the settled details and the places where the spec did not match the
 code. Where both speak, section 0 here wins. A builder that must differ says so under `Deviations:`.
 Paths without a package are under `packages/server/src/advertising/funds/`.
@@ -60,6 +60,8 @@ Paths without a package are under `packages/server/src/advertising/funds/`.
 21. **A void charge that was paid all the same** (section 7) stays void, but its money is taken off the charge that replaced it, in the transaction
     that books it, and no replacement is tried before Stripe was told of the void. The spec only books and carries the money: the tenant would pay both at once.
 22. **Customer credit is given back when an invoice counts as paid without money** (section 7): Stripe has used it, and nothing may be owed.
+23. **One budget also pays for lead finding** (part 39, added on 22 December 2026). Everything about it is in section 17, once; the other sections only point there.
+    Where the hand-over of part 39 and an older sentence of this file disagree, section 17 wins.
 
 ## 1. Existing code used, one row per need (CHAIN_E difference 5)
 
@@ -90,7 +92,7 @@ Not found on `main` or npm for this shape, so written here: the ledger, prepaid 
 `types.ts` S02 · `ledger.ts`, `book.ts`, `spend.ts` S03 · `fee.ts`, `index.ts` S04 · `deps.ts`, `charges.ts`, `customer.ts`,
 `currencies.ts`, `text.ts`, `locales/en.json` S06a · `invoice.ts` S06b · `alarm.ts`, `sync.ts`, `stop.ts` (`windDown`) S07a ·
 `events.ts`, giving credit back in `sync.ts` S07b · `agreement.ts`, `failure.ts`, `attempt.ts`, `tell.ts` S08 · `amounts.ts`, `set-budget.ts` S09a · `port.ts`,
-`../funds-port.ts` S09b · `renewal.ts`, `job.ts` S10 · `refund.ts`, `loss.ts` (`splitLoss`) S11a · `stop.ts` (`stopFunds`) S11b ·
+`../funds-port.ts` S09b · `../share-port.ts`, `share.ts`, `coverage.ts` S09c (built **before** S09b; `monthMedia` S09d, after S13b) · `renewal.ts`, `job.ts` S10 · `refund.ts`, `loss.ts` (`splitLoss`) S11a · `stop.ts` (`stopFunds`) S11b ·
 `dispute.ts` S12 · `staff.ts` S13a · `deletion.ts` S13b.
 Later steps add exports to `index.ts` and entries to `locales/en.json`. Tests are in
 `packages/server/test/advertising/funds/`; the shared helper there is `support.ts` (S06a).
@@ -100,7 +102,8 @@ Later steps add exports to `index.ts` and entries to `locales/en.json`. Tests ar
 ```ts
 // types.ts
 export interface Parts { mediaMinor: number; feeMinor: number; taxMinor: number }
-export type LedgerKind = 'received' | 'refunded' | 'disputed' | 'spent' | 'corrected' | 'absorbed' | 'adjusted';
+export type LedgerKind = 'received' | 'refunded' | 'disputed' | 'spent' | 'corrected' | 'absorbed' | 'adjusted'
+  | 'shared';                                              // S09c: used by lead finding, section 17
 export interface LedgerEntry extends Parts { sourceKey: string; kind: LedgerKind; currency: string;
   accountId: string | null; day: string | null; chargeId: string | null; note: string | null }
 export interface LedgerView { receivedMinor: number; spentMinor: number; leftMinor: number;
@@ -127,11 +130,11 @@ export interface LedgerApi {
 
 **Signs** (`left` is the sum of `media_minor`): `received` +; `spent` − or 0; `corrected` − when the
 spending rose, + when it fell; `refunded`, `disputed` − (+ when a refund failed or a dispute was won);
-`absorbed` + (− when taken back); `adjusted` either. Fee and tax carry the sign of their row; they are 0
-on `spent`, `corrected`, `absorbed`, `adjusted`. Amounts are safe integers, −0 is written as 0, else
+`absorbed` + (− when taken back); `adjusted` either; `shared` − or 0. Fee and tax carry the sign of their row; they are 0
+on `spent`, `corrected`, `absorbed`, `adjusted`, `shared`. Amounts are safe integers, −0 is written as 0, else
 `bad_entry`. `spentMinor` = −(spent + corrected).
 
-**Rules.** An entry of kind `spent`, `corrected`, `refunded` or `disputed` with media below 0 that
+**Rules.** An entry of kind `spent`, `corrected`, `refunded`, `disputed` or `shared` with media below 0 that
 brings `left` below 0 is followed by `absorbed` for the difference. One of kind `corrected`, `refunded`
 or `disputed` with media above 0 first takes back `min(absorbed, media)`. `received` and `adjusted` take
 nothing back. `adjusted` below 0 that would bring `left` below 0 throws `below_zero`. A loss above
@@ -159,7 +162,7 @@ export function bookSpend(tx: TenantWriteTx, input: SpendInput): Promise<void>;
 ```
 
 `bigint` columns arrive as text: read them with one helper that refuses unsafe integers. Lock order:
-`ads_settings`, `ads_months` (TADS), then `ads_funding`; this track takes only the last.
+`ads_settings`, `ads_months` (TADS), then `ads_funding`, then `finder_shares` (part 39, only inside its port); this track itself takes only `ads_funding` (section 17.2).
 
 ## 5. Dependencies, changes, events, alarms
 
@@ -189,7 +192,7 @@ Stripe is never called inside a transaction. Events, ids and codes only: `advert
 
 ```ts
 // alarm.ts (S07a)
-export type FundsAlarmCode = 'invoice_mismatch' | 'paid_without_money' | 'refund_failed' | 'dispute' | 'fee_missing';
+export type FundsAlarmCode = 'invoice_mismatch' | 'paid_without_money' | 'refund_failed' | 'dispute' | 'fee_missing' | 'share_open';   // share_open: S11a, section 17.6
 export interface FundsAlarm { code: FundsAlarmCode; tenantId: string | null; chargeId?: string;
   invoiceId?: string; refundId?: string; disputeId?: string }
 export function setFundsAlarm(listener: ((a: FundsAlarm) => void | Promise<void>) | null): void;
@@ -343,12 +346,13 @@ Repeats change nothing.
   `max(0, shareUp(inForce, 1, daysIn) × days after the last settled day − spending booked for those days, all accounts together)`.
   **Last settled day**: the latest of three days: (a) today − 35; (b) the day before collection began, that is before the day on which the newest `first` whose money was received (or that cost 0) was made;
   (c) the smallest of the accounts' latest booked days, **of the accounts whose latest booked day is at most 7 days before the latest booked day of any account**: one that is closed or silent for longer has
-  no days to come. Only accounts booked in the last 35 days are looked at; with none, (a) and (b) alone.
+  no days to come. Only accounts booked in the last 35 days are looked at; with none, (a) and (b) alone. "Booked" means rows of kind `spent` or `corrected` with an account, never `shared`.
+  This is **today's rule**. While lead finding has a share, `need` follows section 17.4, which uses it.
   Examples for 3,100 in December (100 a day), renewal on the 27th, received on 1 December: account A settled to 26 December at 100 a day, B to 20 December with 0: `need` = 11 × 100 − 600 = 500, not 1,100.
   A closed, last booked on 27 November, B settled to 26 December, 1,300 spent in all: `need` = 5 × 100 = 500, of `left` 1,800 are 1,300 carried, 1,800 charged (not 3,100).
 - late renewal (after the second day of M, for the running month): `shareUp(wanted, daysLeft, daysIn)` in place of `wanted`, `need` up to yesterday.
 - A renewal is made only while `renew` is true, a budget is in force and no `first` is unpaid. A month is **covered** when a renewal for it or a `first` whose
-  `throughMonth` reaches it is not `void`.
+  `throughMonth` reaches it is not `void`. (`paidThrough` of section 17.3 is another question: what is *paid*.)
 
 ## 9. `setBudget` (S09a) and the port (S09b)
 
@@ -371,11 +375,17 @@ Two calls at once meet on the lock: the second finds the charge of the first and
 - Lower: `budget_minor` and `wanted_minor` fall at once, nothing is charged. **The budget paid for next month falls too**: every call sets `budget_minor` and `next_budget_minor` to at most the new budget and clears
   `next_budget_minor` and `next_from` when they equal `budget_minor`. So 100 in force, 300 renewed for January, then 50 or 100 asked: 50 or 100 also in January; what was paid is carried over.
 - Raise and lower also void an unpaid `renewal` of the old amount; the job makes the new one.
+- As built in S09a (`docs/DECISIONS.md`): a raise under the floor holds without payment, and the next raise counts from the budget last *paid for*; an unpaid `first` or `raise` of an earlier month
+  is made anew also for the same budget; a call whose budget another call replaced answers amount 0 and no page.
+  After its review: a raise of 0 that the money of a replaced charge covered is no free step, so the next raise counts from its budget (told from a free one by its cost, `paidBudgets`); a call that paid the charge of another call, for another
+  budget, answers amount 0 too, and `paid` only when a budget at least as high as asked for is in force. An unpaid renewal that is tried again answers `paid: true` while this month still has the lower budget:
+  **what holds now is `budgetInForce`, not `paid`**.
 - Fee used: `chargeableFee(funding, currentBp)` = the lower of agreed and current; `setBudget` has just
   agreed to the current one.
 - `paymentUrl`: for `tax_location` a fresh portal link, for every other unpaid charge its hosted page.
 
-`view`: null without a ledger row; `receivedMinor` without fee and tax; takes the funding row `for share`. `budgetInForce(tx)`: `inForce` with its currency, null when none. `summary.nextChargeOn`: the next
+`view`: null without a ledger row; `receivedMinor` is that of `ledgerOf` (one code, no list of kinds: every row but `spent` and `corrected`, so a `shared` row lowers it), without fee and tax and
+**without taking off what lead finding may still use**: TADS subtracts `openMinor` itself (section 17.5); takes the funding row `for share`. `budgetInForce(tx)`: `inForce` with its currency, null when none. `summary.nextChargeOn`: the next
 day a renewal is made, null without `renew`.
 
 ## 10. The jobs (S10, S11b)
@@ -408,16 +418,16 @@ export interface PlannedRefund { chargeId: string; via: 'credit_note' | 'refund'
 /** `retry` (staff only): also what failed before. Without it the `failed` part is left out. */
 export function planRefunds(leftMinor: number, paid: readonly PaidRest[], retry: boolean): PlannedRefund[];
 export type RefundCause = 'stopped' | 'asked' | 'staff' | 'deleted';
-/** Media paid back, 0 when nothing can be. */
-export function beginRefunds(db: TenantDb, actor: Actor, cause: RefundCause, deps?: FundsDeps): Promise<{ refundMinor: number }>;
+/** Media paid back, 0 when nothing can be. `isShareOpen`: lead finding is still under way, so nothing was planned (section 17.6). */
+export function beginRefunds(db: TenantDb, actor: Actor, cause: RefundCause, deps?: FundsDeps): Promise<{ refundMinor: number; isShareOpen: boolean }>;
 export function continueRefund(db: TenantDb, refundId: string, deps?: FundsDeps): Promise<void>;
 ```
 
 `PaidRest` comes from the `received` rows, so a paid `void` charge is in it. A second stop with `refundNow` moves `refund_after` forward only. Phase 4 plans
 once: when every planned refund has its row, `refund_after` is null, whatever becomes of them. A failed refund waits for staff.
 
-**One refund, in this order.** (1) `syncInvoice` of the invoice, so that losses from outside are known. (2) `creditNotes.preview` gives the tax and what the card and the balance get. (3) One transaction under
-the lock plans again, writes the `ads_refunds` row (`sending`, `via`, `refund_minor`, `credit_minor`) and the ledger row `refund:<ads_refunds.id>`, event `lowered`. (4) `creditNotes.create`, key `ads:refund:<id>`,
+**One refund, in this order.** (0) Once per `beginRefunds`: a transaction that calls `settleShare` (section 17.6). (1) `syncInvoice` of the invoice, so that losses from outside are known. (2) `creditNotes.preview` gives the tax and what the card and the balance get. (3) One transaction under
+the lock calls `settleShare` again, plans again, writes the `ads_refunds` row (`sending`, `via`, `refund_minor`, `credit_minor`) and the ledger row `refund:<ads_refunds.id>`, event `lowered`. (4) `creditNotes.create`, key `ads:refund:<id>`,
 metadata `{ kind, tenantId, refundId }`. States: `sending`, then `waiting` (`pending`, `requires_action`) or `done` (`succeeded`), or `failed` (`failed`, `canceled`).
 
 - **Looking for it at Stripe** is one function for every purpose, `findRefund(row, facts)`: with `via: 'credit_note'` among the credit notes of the invoice, with `via: 'refund'` among the refunds of its payment
@@ -427,7 +437,11 @@ metadata `{ kind, tenantId, refundId }`. States: `sending`, then `waiting` (`pen
   have been the reason, and stage 3 books it in the same change. Network errors, 429 and 5xx leave `sending`: the next sync looks for it and goes on, or makes it.
 - **The refund fails later.** The credit note stays and its balance part reached the customer. Only the card part is booked back, split by `splitLoss` over the parts of the row.
 - **Trying again** (staff only): what a credit note already covers (`failed`) goes out by `refunds.create` on the payment intent of the invoice, a new row with `via: 'refund'`, metadata and key as above; what lies
-  above it by a new credit note. Media, fee and tax of such a row are in the proportion of the failed one.
+  above it by a new credit note. Media, fee and tax of such a row are in the proportion of the failed one. **The credit note for the rest is made first**, then the `refunds.create`: Stripe takes refunds
+  of the Refund API off what can still be credited, so the other order is refused (TADYS05b). `planRefunds` lists them in that order per invoice.
+- **A refusal ends it.** A retry that is refused, or a credit note that is refused after a retry, ends in `failed` with one alarm: the booking is reversed once, there is no second booking, no other way is tried in the
+  same call, and no job takes it up again. When `creditNotes.preview` already refuses (a definite 4xx), nothing is booked: the `ads_refunds` row is written as `failed` with tax, card and balance part 0, no ledger row,
+  one alarm. Such a row has no credit note and so is in no `PaidRest.failed`; it counts as "has its row" for phase 4, which therefore does not loop.
 
 ## 12. Losses from outside (S12; `splitLoss` in S11a)
 
@@ -437,8 +451,11 @@ metadata `{ kind, tenantId, refundId }`. States: `sending`, then `waiting` (`pen
 
 **Losses from outside are compared, not counted**: refunds, credit notes and disputes by the same function. For each object of the invoice, oldest first,
 
-- the **target** is what Stripe has taken for it now: a refund its amount while it is not `failed` or `canceled`, else 0; a credit note the part that went to the customer's balance; a dispute `dispute.amount` (in the
-  currency of the charge) while the money is withdrawn, 0 before and after it is reinstated. The `balance_transactions` of a dispute are in the currency of our Stripe account and only say *whether* money moved;
+- the **target** is what Stripe has taken for it now: a refund its amount while it is not `failed` or `canceled`, else 0; a credit note the part that went to the customer's balance; a dispute what is **withdrawn less what was
+  reinstated**: 0 before money moved, `dispute.amount` (in the currency of the charge) while all of it is withdrawn, 0 when all of it came back, and **between the two when a part came back**. A *lost* dispute can return
+  part of the money (a payment refunded in part before; Stripe's page `disputes/best-practices`), so the state `lost` decides nothing. The `balance_transactions` of a dispute are in the currency of our Stripe account, so they give
+  only the proportion: `won` is 0; else `shareUp(dispute.amount, out − back, first)`, at least 0 and at most `dispute.amount`, with `out` and `back` the sums of the withdrawn and the reinstated amounts and `first` the first withdrawal,
+  all without Stripe's fees. Example: 1,000 disputed, 1,100 dollars out, 330 back: target 700;
 - **booked** is the sum of the ledger rows with its keys (section 0 item 9), read under the lock;
 - a target above it is booked as a loss, as far as the rest of the charge allows; one below it as money that came back. `<n>` is the number of its rows + 1.
 
@@ -464,6 +481,7 @@ included**; otherwise a refund waits up to 35 days.
 // staff.ts: engine functions the staff handlers call; amounts and ids, no names
 export function fundsOverview(db: TenantDb, deps?: FundsDeps): Promise<FundsOverview>;
 export function fundsRows(db: TenantDb, q: { cursor?: string; limit?: number }): Promise<{ rows: LedgerRowOut[]; nextCursor: string | null }>;
+/** Money put in also makes an unpaid renewal anew (section 17.7). */
 export function adjustFunds(db: TenantDb, actor: Actor, input: { mediaMinor: number; reason: string }, deps?): Promise<{ leftMinor: number }>;
 export function staffRefund(db: TenantDb, actor: Actor, deps?): Promise<{ refundMinor: number }>;
 export function ledgerSpendOf(db: TenantDb, q: { accountId: string; month: string }): Promise<{ spentMinor: number; currency: string | null }>;
@@ -474,7 +492,7 @@ export function settleFundsForDeletion(tenantId: string, deps?: FundsDeps): Prom
 
 Deletion always comes to an end: no row in `ads_funds` and `ads_charges`: return without a Stripe
 call. Else tell Stripe of voids and sync every charge with an invoice; not stopped: stop it (system actor, `refundNow`) and refuse
-`advertising_not_settled`; `spendOpen`: the same refusal; else void unpaid charges and refund with
+`advertising_not_settled`; `spendOpen`: the same refusal; lead finding still under way (`isShareOpen`, section 17.6): the same refusal; else void unpaid charges and refund with
 cause `deleted`; a refund `sending` or `waiting`: `advertising_refund_open`. A `failed` refund refuses while
 its money is still refundable; staff either call `funds.refund` (tries again with a new row) or, having paid by
 hand, take the amount out with `funds.adjust`. Then nothing is refundable and the deletion goes on.
@@ -488,6 +506,8 @@ hand, take the amount out with `funds.adjust`. Then nothing is refundable and th
 - Vitest's limit is 5 s a case, stays so, and cases double under load. So **each case takes under 2 s alone**; one that takes over 1 s is also shown to pass
   `node tools/test/under-load.mjs --runs 20 --file <file> --name '<case>'`. One stand-in per file, no sleeping. Volume belongs in `tools/kpi/ads-funds.mjs`.
 - A crash is `at` throwing at a point; the same function is then called again. A race is `at` waiting at a point while the other call runs.
+- The local databases fill with closed test tenants, and `tools/db/prune-test-tenants.test.ts` then runs into its limit. Before a full run, after many runs of your own:
+  `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` (with plain `node` it fails; it leaves tenants closed in the last 5 minutes).
 - `describe` titles named in a brief are required, and every case in them must have run and passed: the gate looks for them.
 
 ## 15. Stripe's pages, read on 22 December 2026
@@ -535,3 +555,156 @@ for a too small amount, and whether the credit note over the whole invoice then 
 | `pnpm-workspace.yaml`, `tools/checks/pins.mjs` | T12E (and TADK, the same line) |
 
 TADH, TADW, TADK had not reached these files on that day. An edit of ours stays lines in a list or one branch.
+
+## 17. The share of lead finding (part 39): the one place for it
+
+Written on 22 December 2026 from the hand-over of part 39. A tenant's one budget pays for advertising and for lead finding. The money stays in this ledger; part 39 (track TLFM) says through a
+port how much of it is kept, and books what it used. **With no port registered, or one that answers 0 and 0, every amount, row and answer of this track is what it is without this section.** Tests prove that.
+
+### 17.1 The ledger kind `shared` (S09c)
+
+What lead finding used: `media_minor` − or 0, fee and tax 0, **no charge and no account**, `day` allowed, source key `finder:<day>:<n>`. Else `bad_entry`. It is booked with `bookEntry` by `packages/server/src/finder/money/` only, but for the row of 0 that marks a raised alarm (17.6).
+
+- `ledgerView` and the SQL `VIEW` take as received every row that is not `spent` or `corrected`, so they need no change and a `shared` row lowers `receivedMinor` and `leftMinor` by its amount.
+- `absorbedBy` treats every kind but `received` and `adjusted` as a loss or a gain, so a `shared` row the ledger has no money for is followed by `absorbed`: our loss, and the booking never fails for lack of money.
+- `rest` and `taken` go by the charge, `bookSpend` by the account: neither sees a `shared` row. `splitLoss` neither. Refundable is the lower of `left` and the rest of the paid invoices, so what was used is not paid back.
+- **Migration 4107**, `4107_ads_funds_shared.sql`, puts the kind into `ads_funds_kind_check`. 4105 is not edited: it is applied in databases that exist (`MigrationChangedError`), and `docs/HOWTO.md` forbids it.
+  The same list stands in `packages/db/src/schema/tenant.ts`, the type in `types.ts`, the shape in `isWellFormed`.
+
+### 17.2 The port and the locks (S09c)
+
+`../share-port.ts` holds the block of Q41.529 word for word, comments included, as the hand-over has it, so that the later merged file can replace it without a difference. **What the block does not say stands word for word in the comment at the head of the file**
+(the gate looks for both sentences there, and compares the block by itself):
+
+> The caller holds the row lock on `ads_funding`; TADS's callers took `ads_settings` and `ads_months` before it. `view` and `settle` lock nothing but `finder_shares` and finder tables after it, and call nothing that locks.
+> `view` reads only; only `settle` writes, and its caller holds `ads_funding` for update.
+
+`share.ts` is the only file of this track that calls the port:
+
+```ts
+/** What lead finding claims of this month and keeps open over all months; 0 and 0 without a port. A negative or unsafe answer throws. */
+export function shareView(tx: TenantWriteTx, now: Date): Promise<{ claimedMinor: number; openMinor: number }>;
+/** The months of `view`'s `openMinor`: the present and the next one in UTC. The one place to put TADS's helper in, once it exists. */
+export function shareMonths(now: Date): string[];
+/** Whether the tenant has the feature key `finder.core`. Read BEFORE the transaction, as `fundsOn`; also for a closed tenant. */
+export function hasFinderKey(tenantId: string, deps?: Pick<FundsDeps, 'platform'>): Promise<boolean>;
+/** The port's answer. Without a port: 'open' when the ledger holds a `shared` row or the tenant has the key, else 'settled'. */
+export function settleShare(tx: TenantWriteTx, hasKey: boolean): Promise<'settled' | 'open'>;
+/** A port is registered, or the ledger holds a `shared` row, or the tenant has the key: when none, a refund makes no transaction for it (17.6). */
+export function hasShare(tx: Reader, hasKey: boolean): Promise<boolean>;
+```
+
+- **Lock order: `ads_settings`, `ads_months`, `ads_funding`, `finder_shares`.** This track never takes the first two (they are TADS's) and always has `ads_funding` (`lockFunding`) before it calls. If the port locked `ads_settings` or `ads_months`, the order
+  would be turned round. `settle` books with `bookEntry`; that takes `ads_funding` once more, which its caller already holds for update, so it waits for nobody and is no exception. `view` must not call it: a caller of TADS may hold the row only
+  `for share` (`view` of the funds port), and two such callers that both go on to `for update` block each other for ever.
+  When part 39 books by itself it calls `lockFunding` before it locks `finder_shares`.
+- **Which months.** `shareView` asks `view` twice under the same lock. `openMinor` comes from the call with `shareMonths(now)`. **`claimedMinor` comes from a call with the present month alone**: the port answers the highest claim over the months given, so a larger share
+  that begins next month would make advertising's part of *this* month look smaller, `need` too small, and next month's charge too low. So TADS's helper can take the place of `shareMonths` later and moves no charge. The list of three or four months in the
+  port's comment is for the guard of TADS, which compares several months with one total.
+- **`settle` can be called again at any time**, also after a crash behind a commit: what is booked is not booked twice, and once settled it goes on saying `settled`.
+- **Part 39 registers its port in every process that runs code of this track**, like `startFundsPort` (section 9): the server app, the **staff app** (`funds.refund`, `funds.adjust` and the deletion run there) and wherever jobs run.
+  A process without it would take the share for 0 and pay back money for letters already sent, also before the first `shared` row is booked. TLFM has to prove it with a test in both apps; this track guards it too: no port, and a `shared` row or the key
+  `finder.core`, is `open`. `shareView` still answers 0 and 0 without a port: it only sizes a renewal, and that is then today's rule. Without a stop such an `open` never ends; that is right, for a running tenant is not refunded.
+- **The key is read outside the transaction.** A `TenantWriteTx` knows no features, and nothing joins platform and tenant tables. `hasFinderKey` asks `platformApi().tenant_runtime(tenantId)` and looks for the text `finder.core` in `features`, without a look at the
+  status: a closed tenant's letters were sent too. **While no track has defined the key** the answer is false: no plan can hold it (`platform.plan_features` refers to `platform.features`), and `features` is a list of texts, not of `FeatureKey`, so it compiles and nothing changes.
+- The port is called inside a transaction, so it never calls out of the database.
+
+### 17.3 Two readers for part 39 (`coverage.ts`)
+
+They lock nothing; a caller that decides by them holds `ads_funding`. A charge **counts** when it is `paid` (also one of 0), or `void`, no `renewal`, and with a `received` row (the `where` of `PAID_BUDGETS` in `set-budget.ts` after its review; one code for both). A raise of 0 counts too: whether it was a free step is a question of amounts, which `paidBudgets` alone asks, and it changes no month.
+
+**`paidThrough` (S09c).**
+
+```ts
+/** The last month 'YYYY-MM' that is paid; null when none is. */
+export function paidThrough(tx: Reader, now?: Date): Promise<string | null>;
+```
+
+With a budget in force, the highest `through_month` of the counting charges made since the newest counting `first`, that one included. Without a budget in force: null (after a stop nothing is covered, whatever an old charge says), except for
+a tenant without any charge whose ledger holds `adjusted` money: the present month. Examples: `first` on 10 December: December; on 28 December: January; the renewal of January made on 27 December and unpaid on 5 January: December.
+
+**`monthMedia` (S09d). WAIT: replaced by the text the orchestrator sends; do not build from it.** Part 39 redefines it. Until then nothing in this track uses it, and no other step may.
+
+```ts
+/** The advertising money there is for a month, whatever paid it; 0 for one that is not paid. */
+export function monthMedia(tx: Reader, month: string, now?: Date): Promise<number>;
+```
+
+The definition so far: 0 for a month before the present one, after `paidThrough`, or without a budget in force. Else the budget in force **in that month** (`next_budget_minor` from `next_from` on), whole or in part.
+In part, `shareUp(budget, days left, days in the month)`, when the newest counting `first` or `renewal` for that month was made inside it: a `first` on any day, a `renewal` after its second day. The days are counted **from
+the day the charge was made, that day included**, since its amount was worked out from that day, not from the day it was paid. The month after a `first` that pays for two is whole.
+A raise inside the month counts with the new budget; money carried over, `adjusted` and charges of 0 make no difference.
+**It is the measure for a share, not money at hand**: after a raise inside the month, a dashboard refund or a renewal that carried too much, less than this is `left`. Whoever spends by it also checks `left` less what advertising can
+still spend, under the lock; what is booked beyond `left` is our loss (`absorbed`).
+
+Examples, budget 1,000.00: `first` on 10 December: December 709.68. `first` on 28 December: December 129.04, January 1,000.00. Renewal of January made on 27 December and paid on 8 January:
+1,000.00; made on 5 January: 870.97. 1,000.00 in force and 3,000.00 renewed on 27 December: December 1,000.00, January 3,000.00.
+
+### 17.4 The renewal (S10)
+
+`renewal for M = max(0, wanted − max(0, left − need))` as in section 8. With `claimed` and `open` of `shareView`, read under the lock in the transaction that makes the renewal, and `ads(b)` = today's rule of section 8 for a budget `b`
+(`max(0, shareUp(b, 1, daysIn) × days after the last settled day − spending booked for those days)`):
+
+0. `paidThrough` already reaches M (its money came with a void `first` or a `raise`, sections 7 and 8, and no renewal or `first` covers it): `need = ads(inForce)`. The port's `open` then holds M's own share, and `wanted` holds it too:
+   kept twice, the tenant would be charged a whole share too much.
+1. `claimed` and `open` both 0: `need = ads(inForce)`. Nothing changes.
+2. Else, **no account has a booked day in the last 35 days, and collection began more than 14 days ago** (the newest counting `first` was made more than 14 UTC days before today): `need = open`. Nothing manages an account there, no day would ever be
+   settled, and the rule would collect more every month. (Until day 14 an account may still be starting, or its days not be settled yet: rule 3, which then counts from the beginning of collection.)
+3. Else `need = max(ads(inForce), ads(max(0, inForce − claimed)) + open)`.
+
+`claimed` is always the claim of the present month, never a higher one of the next (17.2). Without a port rule 1 holds.
+
+A `shared` row, also one with a `day`, is neither spending booked nor a settled day. A late renewal uses the same `need` up to yesterday. `wanted` stays the whole budget: it holds the share.
+
+**An account that starts late.** TADS books every day of an open managed account, also with 0, and 0 for the day before its first day (`bookSpend`). That is a settled day, so rule 3 counts from the account's first day. Without that booking, and more than 14 days after the beginning, rule 2 takes its tenant for one without accounts and keeps nothing for its first days. The next month is then collected too low, at an even pace by the days between its start and the end of
+the month, at most by the budget less `claimed`. Nothing is spent that was not paid for: the guard goes by the money received, so advertising only pauses earlier, and the renewal after that asks for the whole budget again. Example: collection
+since 1 December, first day of the account 22 December, nothing booked by the 27th, lead finding used 100.00 of 400.00: `need` 300.00, charge 400.00; advertising uses 193.60 by the 31st, and January has 806.40 instead of 1,000.00.
+With TADS's booking of 0 for 21 December: `need` = 10 × 19.36 + 300.00 = 493.60 by the second part of rule 3, 10 × 32.26 = 322.60 by the first, so 493.60; charge 593.60, and January has 1,000.00.
+
+### 17.5 One example for all (budget 1,000.00, share 400.00, 27 December)
+
+Paid 1,000.00 on 1 December. Advertising is settled to 25 December at 500.00; lead finding used 100.00 and booked it. `claimed` 400.00, `open` 300.00.
+
+| Figure | Amount | Who works it out |
+| --- | --- | --- |
+| `left` | 1,000 − 500 − 100 = 400.00 | ledger |
+| `receivedMinor` of the port's `view` | 1,000 − 100 = 900.00 | S09b |
+| money the guard may use | 900 − 300 = 600.00, of which 500.00 are spent | TADS |
+| `ads(1,000.00)`: 32.26 × 6 days | 193.56 | S10 |
+| `ads(600.00)`: 19.36 × 6 days, plus `open` | 116.16 + 300.00 = 416.16 | S10 |
+| `need`, carried, charge | 416.16; 0; **1,000.00** | S10 |
+
+With today's rule alone the charge would be 793.56 and January 206.44 short once lead finding uses its 300.00. Lead finding books 50.00 more: `receivedMinor` 850.00, `open` 250.00, the guard still sees 600.00.
+Taking `openMinor` off inside the port's `view` as well would count it twice.
+
+Rule 2: nobody manages an account; lead finding has booked 300.00 of 400.00: `left` 700.00, `need` = `open` = 100.00, carried 600.00, charge 400.00.
+
+### 17.6 Paying back (S11a, S11b, S13a, S13b)
+
+Money for letters that are sent but not booked yet must not go back. So **every refund of ours first calls `settleShare`**: the planned one, the closing job's, `funds.refund` by staff, and the deletion.
+
+- **First under the lock, in both transactions: `renew` is true, so the tenant has started again: nothing is asked, planned or booked**, and the answer is 0. Else a restart between the job's look and the refund would close the running month of
+  lead finding and pay back money that the new `first` was already made cheaper by.
+- **With nothing to refund the port is not asked** (a plan from `left` as it is; `settle` can only lower it), except for cause `deleted`. So `funds.refund` for a tenant whose money comes only from staff, for whom `spendOpen` is always
+  false, never closes its month. **When `hasShare` is false (no port, no `shared` row, no key `finder.core`) there is no first transaction**, so no audit row and no event that was not there before. `hasFinderKey` is read once, before the first transaction.
+- It is called in `beginRefunds` twice, each time after `lockFunding` and before `left` is read: in a first transaction, before anything is asked of Stripe, and in the transaction that plans again and writes the rows, for something may have been
+  used in between. A refund that is already `sending` goes on without it.
+- **`open`: no refund is planned or booked, but what `settle` booked is kept.** So the transaction commits and the refusal follows after it; an error thrown inside `apply` would undo the bookings. `beginRefunds` answers `isShareOpen: true`;
+  `refund_after` stays, and the job asks again at its next run; `staffRefund` throws `spend_open`; the deletion refuses `advertising_not_settled`.
+- **`spendOpen` is asked first.** `settle` closes lead finding's month, so it is never called for a tenant whose refund is refused anyway (not stopped, or days of advertising missing).
+- **`open` is reported, and comes to an end.** Its age is read from `stopped_at`: part 39 promises to settle within about a day of the stop. An `open` answer
+  1. at least **2 days** after `stopped_at` raises the alarm `share_open`, once for each stop. Nobody asks before `spendOpen` is false, so with a paid tenant the first `open` is at least 7 days old and raises it at once;
+  2. less than **35 days** after `stopped_at` (the same 35 days as `spendOpen`) holds the refund and the deletion;
+  3. from 35 days on is taken for `settled`: `beginRefunds` goes on (`isShareOpen: false`), what `settle` booked is kept, and the alarm is raised now if it was not before. What is booked later is our loss (`absorbed`).
+
+  **"Once" is kept by the ledger**, without a column: the transaction that sees the `open` books a `shared` row of 0 with the key `share_open:<stopped_at as ISO text>` (the currency of the ledger, else of the funding row), and the alarm is raised after the commit
+  only when `bookEntry` wrote it. It changes no total; a new stop has a new key. It is the only `shared` row this track writes itself. A process that dies between the commit and the alarm loses that alarm, as with every other alarm here.
+  The rule stands in `refund.ts`, so the job, the closing job, staff and the deletion share it. A tenant that was never stopped is not concerned: `spendOpen` or the check of `renew` refuses it first, or nothing can be refunded.
+- A loss from outside (section 12) asks nobody: that money has already left. It takes the whole rest of the charge, also what lead finding used of it, and the difference is `absorbed`: **we bear it**, until the dispute is won.
+  Example: 1,000.00 paid, 400.00 `shared`, 1,000.00 disputed: `left` 0, `absorbed` 400.00; won: `left` 600.00, `absorbed` 0. What is booked after the dispute is ours too.
+
+### 17.7 Money put in by staff (S13a)
+
+A tenant whose money comes only from `funds.adjust` would stand still after its first unpaid renewal, since an unpaid renewal covers its month. So when `adjustFunds` **wrote a row above 0**, `renew` is true and the key is on, the
+same transaction does `markVoid` for the unpaid renewal and makes it anew by the job's own function (`renewIn` of `renewal.ts`) from what is `left` now, for the month of the voided one; is that month over, none is made here and the job makes the one that is due. With enough at hand its charge is 0: `paid` at once, the budget holds, `paidThrough` moves on,
+the message `renewed` is sent. Else a smaller renewal is due. After the commit Stripe is told of the void (`settleVoid`); when it is silent the job does it. A repeat of the same request makes nothing anew. Money taken out changes no renewal.

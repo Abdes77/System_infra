@@ -3,7 +3,7 @@
 Part 41 (advertising; owner, 21 December 2026, `docs/REQUIREMENTS.md` section 16). Design:
 `docs/design/part-41.md` sections 4.11, 4.10, 5, 7, 8.2 to 8.4, 8.6, 10.1, 11, 13.3 and 14.8, and
 decision A22. Research: `docs/research/advertising-managed-accounts.md` section 7. Step ids
-`TADYS01` to `TADYS17`. Migrations 4105 to 4109; 4105 and 4106 are used. Branch
+`TADYS01` to `TADYS17`. Migrations 4105 to 4109; 4105, 4106 and 4107 are used. Branch
 `claude/final-build-tady`. Needs only `main`. The chain rules of this track are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_E.md`.
 
@@ -27,6 +27,7 @@ ledger of that money, and pays back what is not spent. It starts no advertisemen
 - *Wanted budget* and *budget in force*: what the tenant last asked for, and what is paid for.
 - *Agreement*: the record that a person agreed to later charges, and to which fee.
 - *Absorbed*: spending beyond the money, which we carry.
+- *Shared*: money of the budget that lead finding (part 39) used (Q41.529).
 - *Stand-in*: `tools/stripe-mock`, the local copy of Stripe. No test or step calls Stripe.
 
 ## Where the track starts
@@ -69,7 +70,8 @@ creates and edits nothing under `packages/ads*`, `packages/ads-wire-*`, `package
 `packages/server/src/advertising/funds-port.ts`, `packages/server/test/advertising/funds/`,
 `packages/api-contract-admin/src/advertising/funds.ts`,
 `packages/server-admin/src/procedures/advertising/funds.ts`, `tools/stripe-mock/invoicing.mjs`,
-`tools/kpi/ads-funds.mjs` with its worker, and the two migrations.
+`tools/kpi/ads-funds.mjs` with its worker, `packages/server/src/advertising/share-port.ts`, and the
+three migrations.
 
 **Existing files edited.** Before its first edit of a file, a step runs `git fetch` and looks at the
 branches named here.
@@ -107,7 +109,7 @@ manifest. Amounts are `bigint` in minor units, `currency char(3)`, times UTC, id
 
 | Table | Key and rules | Columns |
 | --- | --- | --- |
-| `tenant.ads_funds` | `(tenant_id, id)`; unique `(tenant_id, source_key)`; insert only, by grant | `source_key text`, `kind text` (`received`, `refunded`, `disputed`, `spent`, `corrected`, `absorbed`, `adjusted`), `media_minor`, `fee_minor`, `tax_minor` (all signed), `currency`, `account_id`, `day date`, `charge_id`, `note` |
+| `tenant.ads_funds` | `(tenant_id, id)`; unique `(tenant_id, source_key)`; insert only, by grant | `source_key text`, `kind text` (`received`, `refunded`, `disputed`, `spent`, `corrected`, `absorbed`, `adjusted`; `shared` by migration 4107), `media_minor`, `fee_minor`, `tax_minor` (all signed), `currency`, `account_id`, `day date`, `charge_id`, `note` |
 | `tenant.ads_charges` | `(tenant_id, id)`; unique `(tenant_id, purpose, period)`; index `(tenant_id, state, next_at)` | `purpose` (`first`, `renewal`, `raise`), `period text`, `through_month char(7)`, `budget_minor`, `media_minor`, `fee_minor`, `fee_bp int`, `tax_minor`, `currency`, `stripe_invoice_id`, `payment_url`, `state` (`draft`, `open`, `paid`, `failed`, `void`), `tries smallint`, `next_at`, `error_code` |
 | `tenant.ads_funding` | `(tenant_id)` | `budget_minor`, `wanted_minor`, `currency` (all three may be null), `renew boolean`, `refund_after`, `fee_bp_override int`, `agreed_at`, `agreed_by uuid`, `agreed_fee_bp int`, `agreed_budget_minor` |
 | `tenant.ads_refunds` | `(tenant_id, id)`; index `(tenant_id, state, next_at)` | `charge_id`, `media_minor`, `fee_minor`, `tax_minor`, `currency`, `cause` (`stopped`, `asked`, `staff`, `deleted`), `state` (`sending`, `waiting`, `done`, `failed`), `stripe_credit_note_id`, `stripe_refund_id`, `error_code`, `next_at` |
@@ -127,11 +129,11 @@ The migration also gives `advertising.read` to the role `support`, idempotently,
 
 **Q41.503 Ledger rules.** `funds/ledger.ts` is pure: no database, no clock, no Stripe.
 `ledgerView(rows)` returns `{ receivedMinor, spentMinor, leftMinor, absorbedMinor, feeMinor,
-taxMinor, currency }`. `receivedMinor` is `received` + `adjusted` + `absorbed` less `refunded` and
-`disputed`, media only. For every history:
+taxMinor, currency }`. `receivedMinor` is the media of every row **but `spent` and
+`corrected`**; no kind is listed, so a `shared` row (Q41.529) lowers it. For every history:
 
 1. `leftMinor = receivedMinor − spentMinor`, `leftMinor ≥ 0`, `absorbedMinor ≥ 0`.
-2. A row that lowers the money (`spent`, `corrected` upwards, `refunded`, `disputed`) and would
+2. A row that lowers the money (`spent`, `corrected` upwards, `refunded`, `disputed`, `shared`) and would
    bring `left` below 0 is followed in the same transaction by an `absorbed` row for the difference.
 3. A row that raises it again (`corrected` downwards, a dispute won) first takes back `absorbed`.
 4. `received` and `adjusted` never take back `absorbed`: a new payment never pays an old hole.
@@ -145,8 +147,9 @@ taxMinor, currency }`. `receivedMinor` is `received` + `adjusted` + `absorbed` l
 the tenant's `ads_funding` row first (`for update`). A row whose `source_key` exists is not written
 again and is not an error. Keys: `paid:<invoice>`, `credit:<credit note>`, `refund:<refund>`,
 `refund_failed:<refund>`, `dispute:<dispute>`, `dispute_won:<dispute>`, `spent:<account>:<day>:<n>`,
-`adjust:<request id>`, `absorbed:<key of the row it follows>`. **Lock order:** TADS's
-`ads_settings`, its `ads_months`, then `ads_funding`. This track takes only the last one.
+`adjust:<request id>`, `finder:<day>:<n>` (part 39), `absorbed:<key of the row it follows>`. **Lock
+order:** TADS's `ads_settings`, its `ads_months`, then `ads_funding`, then `finder_shares` of part 39.
+This track itself takes only `ads_funding`.
 
 **Q41.505 Spending.** `bookSpend` gets the settled total of one account's day. The first booking of
 a day is `spent`. The same day with the same total writes nothing. With another total only the
@@ -255,7 +258,8 @@ settled day to the end of the month (budget ÷ days in the month, rounded up, pe
 `wanted_minor` is the budget used, and unpaid raises are voided. A charge of 0 is recorded as `paid`
 without an invoice and without a ledger row. No renewal while a `first` is unpaid. A renewal made
 late, after the second day of the month, counts only the days left. An unpaid renewal is voided when
-the next one is made.
+the next one is made. While lead finding has a share, `need` also keeps what it may still use
+(Q41.529).
 
 **Q41.517 Failure is not debt.** Tries: five, three and one day before the month, and on its second
 day. For `first` and `raise`: on the day itself and after one and three days. Codes stored in
@@ -276,7 +280,8 @@ Registered with one line in `registerServerJobs()`. Stripe is called outside dat
 
 **Q41.519 Stop.** `stop` sets `renew = false` at once and voids unpaid invoices. `refund_after` is
 30 days later, or 7 days later with `refundNow` (spending settles in 7 days). Money that still
-arrives after a stop sets `refund_after` again. `setBudget` clears it.
+arrives after a stop sets `refund_after` again. `setBudget` clears it. No refund is made while lead
+finding is still under way (Q41.529).
 
 **Q41.520 Refund.** `funds/refund.ts`. Refundable media is the lower of `left` and what remains of
 the paid invoices; staff gifts (`adjusted`) are never paid out. Newest invoice first, one credit
@@ -305,7 +310,8 @@ raises the alarm `dispute`. The tenant may start again by paying.
 **Q41.522 Deleting a tenant.** `deleteTenant` first calls `settleFundsForDeletion(tenantId)`: it
 voids unpaid advertising invoices and refunds what is refundable. The deletion is refused with
 CONFLICT `advertising_not_settled` (spending of the last 7 days may be open) or
-`advertising_refund_open` (a refund is `sending`, `waiting` or `failed`). A tenant without rows in
+`advertising_refund_open` (a refund is `sending`, `waiting` or `failed`). Lead finding still under way
+is `advertising_not_settled` too (Q41.529). A tenant without rows in
 `ads_funds` and `ads_charges` passes without a Stripe call. It works for closed tenants. With
 `cancelSubscriptions: false` (test tools) nothing is called. Pausing the campaigns is TADS's part.
 
@@ -331,11 +337,18 @@ export function registerFundsPort(port: FundsPort): void;
 export function fundsPort(): FundsPort | null;
 ```
 
+`receivedMinor` is `ledgerView`'s: everything but `spent` and `corrected`; a `shared` row lowers it.
+
 `TenantWriteTx`, `TenantDb` and `Actor` are types of `@erp/db`. How this track fills it:
 
 - `view` takes the `ads_funding` row `for share`; null when the tenant never had funds.
+  `receivedMinor` is built from the same code as `ledgerView`, never from a list of kinds. The comment
+  in the block above names the kinds that existed when both tracks copied it; it stays word for word,
+  and the sentence below the block is the rule. The part of the money that lead finding may still use
+  is not taken off here: TADS subtracts it.
 - `setBudget`: `chargeMinor` is media + fee + tax once Stripe has worked out the tax, else media +
-  fee. `paid` is true when the invoice is paid at once or nothing had to be charged. Two calls at
+  fee. `paid` is true when the invoice is paid at once or nothing had to be charged; which budget holds
+  now is said by `budgetInForce` alone. Two calls at
   the same moment make one charge. `budgetMinor` is a safe integer above 0; the lowest budget and
   the ceiling are TADS's checks.
 - `summary`: null only when no fee is set. `feeMinor` is the fee of one month at the wanted budget,
@@ -358,8 +371,8 @@ budgetMinor: number; currency: string } | null>`, which TADS reads after
 | `fees.setTenant` | money | `{ tenantId, feeBp: number \| null }` → `{ tenantId, feeBp }` |
 | `funds.get` | read | `{ tenantId }` → budget, wanted budget, fee and its source, agreement time, the `ledgerView`, charges and refunds that are not finished |
 | `funds.list` | read | `{ tenantId, cursor?, limit? }` (≤ 100) → ledger rows, newest first, and `nextCursor` |
-| `funds.adjust` | money | `{ tenantId, mediaMinor, reason }` → the new `leftMinor`; `reason` 3 to 500 characters; never below 0 (`below_zero`) |
-| `funds.refund` | money | `{ tenantId }` → `{ refundMinor }`; refused with `spend_open` while a day of the last 7 may be unsettled; retries failed refunds |
+| `funds.adjust` | money | `{ tenantId, mediaMinor, reason }` → the new `leftMinor`; `reason` 3 to 500 characters; never below 0 (`below_zero`); money put in makes an unpaid renewal anew (Q41.529) |
+| `funds.refund` | money | `{ tenantId }` → `{ refundMinor }`; refused with `spend_open` while a day of the last 7 may be unsettled and while lead finding is still under way (Q41.529); retries failed refunds |
 | `funds.compare` | read | `{ lines: [{ tenantId, accountId, month, invoicedMinor, currency }] }` (≤ 500) → per line `ledgerMinor`, `diffMinor`, `diffBp`, `ok` (at most 100 bp) |
 
 Tenant rows are read and written through `getTenantDb`, one tenant at a time. Reads are listed in
@@ -394,6 +407,55 @@ entry: `packages/server/test/isolation-inputs/advertising-funds.ts`,
 the staff matrix, and named attack cases: an event whose metadata names another tenant; an invoice
 of another tenant with this tenant's `chargeId`; a customer shared by two tenants; a staff member
 with `advertising.read` only calling each money procedure.
+
+### Lead finding
+
+**Q41.529 The share of lead finding.** One budget of a tenant pays for advertising and for lead finding
+(part 39; its hand-over of 22 December 2026). The money stays in `ads_funds`. The port,
+`packages/server/src/advertising/share-port.ts`, word for word in whichever track writes it first; the
+later merged keeps one:
+
+```ts
+export interface BudgetSharePort {
+  /**
+   * After the locks on ads_settings, ads_months, ads_funding. months: every UTC month, 'YYYY-MM', that this month or the
+   * next month of any account of the tenant can touch in its own zone: three for one account away from UTC, four when a tenant has accounts on
+   * both sides of it. Both answers are 0 or more.
+   */
+  view(tx: TenantWriteTx, months: string[]): Promise<{ claimedMinor: number; openMinor: number }>;
+  /** Books what is used and closes what can be closed. 'open': something is still under way, ask again. */
+  settle(tx: TenantWriteTx): Promise<'settled' | 'open'>;
+}
+export function registerBudgetShare(port: BudgetSharePort): void;
+export function budgetShare(): BudgetSharePort | null;
+```
+
+The caller holds the row lock on `ads_funding`; TADS's callers took `ads_settings` and `ads_months` before it. `view` and `settle` lock nothing but `finder_shares` and finder tables after it, and call nothing that locks.
+`view` reads only; only `settle` writes, and its caller holds `ads_funding` for update.
+
+The two sentences above stand word for word in the head comment of the file; the block itself stays as
+part 39 sent it. `settle` can be repeated after a crash.
+
+None registered means zero, and then every amount and answer of this track is as without it, with one
+guard: no port, but a `shared` row in the ledger or the tenant's key `finder.core`, counts as `open`. What this
+track does (the rules with their example: `autobuild/steps/TADY-contract.md` section 17):
+
+1. The ledger kind `shared`, added by migration 4107: media only, 0 or below, no charge, no account. What
+   the ledger has no money for is `absorbed`. `bookEntry`, `lockFunding` and `ledgerOf` are exported for
+   `packages/server/src/finder/money/`.
+2. Two readers: `paidThrough(tx)`, the last month that is paid (TADYS09c), and `monthMedia(tx, month)`,
+   the advertising money there is for a month (TADYS09d; part 39 still sends its definition).
+3. A renewal keeps what lead finding may still use: `need` is the larger of the rule of Q41.516 and (the
+   same rule on the budget less `claimedMinor` of the present month, plus `openMinor`); without any
+   booked account, more than 14 days after collection began, `openMinor` alone. For a month that is paid already the rule of Q41.516 stays as it is. A `shared` row
+   is no settled day.
+4. Every refund and the deletion of a tenant first call `settle`. While it says `open`, a refund is not
+   made (`spend_open`) and a deletion is refused (`advertising_not_settled`). With nothing to refund, or
+   after a new start, it is not asked, except for a deletion. An `open` raises the alarm `share_open` once,
+   from 2 days after the stop on, and holds nothing any more from 35 days on.
+5. `funds.adjust` that puts money in makes an unpaid renewal anew; with enough at hand its charge is 0
+   and it counts as paid.
+6. Staff read the kind as "lead finding", never as a correction: `funds.list` answers the code `shared`.
 
 ## KPIs of this track
 
@@ -436,7 +498,9 @@ stops at the record in `docs/DECISIONS.md` and an independent review.
 1. **Requirement ids** `Q41.501` and up, as the coordinating session gave them. Together they are
    the design's Q41.4.
 2. **Two migration numbers.** The design puts all in 4105. Tenant and platform migrations are
-   separate files, and a number is used once: 4105 tenant, 4106 platform.
+   separate files, and a number is used once: 4105 tenant, 4106 platform. Later came
+   4107 (tenant) with the ledger kind of part 39: 4105 was already applied in databases by then, and an
+   applied file is never edited.
 3. **More columns, and a table `ads_refunds`.** The design has no place for a refund on its way,
    waiting or failed, for the wanted budget, for the agreement or for `source_key`.
 4. **The webhook branch stands before `billing_event_once`**, which loses an event on a crash. The
@@ -468,6 +532,8 @@ stops at the record in `docs/DECISIONS.md` and an independent review.
 18. **The notice about working with third parties** goes on every advertising invoice, not only the
     first and the renewals. It is one text and cannot be forgotten.
 19. **`no_customer`** also covers a customer that two organisations share. Rare, and safe.
+20. **Lead finding's share is one step of its own** (TADYS09c, built before TADYS09b), because it changes
+    the ledger and the port builds on it.
 
 ## Screens for later
 
@@ -475,7 +541,7 @@ To `autobuild/UI_DEFERRED.md` in the documents step:
 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
-| TADY | TADYS13 | Staff, Money: fees per plan and tenant, ledger, charges, refunds waiting and failed, comparison with platform invoices | `advertisingFunds.fees.*`, `advertisingFunds.funds.*` |
+| TADY | TADYS13 | Staff, Money: fees per plan and tenant, ledger, charges, refunds waiting and failed, comparison with platform invoices; the ledger kind `shared` reads "Lead finding", not "Correction" | `advertisingFunds.fees.*`, `advertisingFunds.funds.*` |
 
 The tenant's screens (budget, "we need something: pay") belong to TADS and use `paymentUrl`.
 
@@ -492,10 +558,12 @@ The tenant's screens (budget, "we need something: pay") belong to TADS and use `
 | TADYS07 | `syncInvoice`, the webhook branch, service credits; the existing billing tests unchanged and green | build | `funds/sync.ts`, `funds/events.ts`; `billing/events.ts`, `credits/compute.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.512, Q41.513, Q41.526 |
 | TADYS08 | The agreement; no card, the bank asks, tax address missing, declined; notifications, alarms, events | build | `funds/agreement.ts`, `failure.ts`, `alarm.ts`; notification kinds and texts | `opus` high | `opus` high, independent, Fable owed | Q41.507, Q41.517, Q41.525 |
 | TADYS09 | First charge, raise, lower; the port | build | `funds/amounts.ts`, `set-budget.ts`, `funds-port.ts`, `funds/index.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.514, Q41.515, Q41.523 |
+| TADYS09c | (before TADYS09b) The share of lead finding: ledger kind `shared`, the share port, `paidThrough` | build | migration 4107, `share-port.ts`, `funds/share.ts`, `coverage.ts`; `ledger.ts`, `types.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.529, Q41.503 |
 | TADYS10 | The job; renewal and carry-over | build | `funds/job.ts`, `renewal.ts`; one line in `jobs/index.ts`; job isolation entry | `opus` high | `opus` high, independent, Fable owed | Q41.516, Q41.518 |
 | TADYS11 | Stop and refund by credit note; waiting and failed refunds | build | `funds/stop.ts`, `refund.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.519, Q41.520 |
 | TADYS12 | Outside refunds and disputes | build | `funds/dispute.ts`, additions to `sync.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.521 |
 | TADYS13 | Staff ledger, adjust, refund, compare; deleting a tenant | build | `funds.*`; `funds/deletion.ts`; one call in `delete.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.522, Q41.524 |
+| TADYS09d | (after TADYS13) `monthMedia`, the advertising money of a month, by the definition part 39 sends | build | `funds/coverage.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.529 |
 | TADYS14 | The measures KAD15 and KAD16 with real processes and kills; the attack cases; K1, K2 | test | `tools/kpi/ads-funds.mjs`, `ads-funds-worker.ts`, sample in `pnpm test`, isolation inputs | `opus` high | `opus` high | Q41.528; KAD15, KAD16 |
 | TADYS15 | Harden: an agent that did not see the work looks for ways to charge twice, credit without money, refund too much, reach another tenant or touch a subscription | harden | findings as named tests, and the fixes | `opus` high, not seen the work | `opus` high, independent, Fable owed | all |
 | TADYS16 | Licences and `THIRD_PARTY.md`; acceptance: `pnpm accept:run --only verify,check:selftest --strict`, KAD15, KAD16, K1, K2, K4, K6 | accept | report with all readings, `docs/KPI_LOG.md` | `opus` medium | `opus` medium | KPIs |

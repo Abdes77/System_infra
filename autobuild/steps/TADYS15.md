@@ -13,30 +13,30 @@ nohup node autobuild/steps/verify-proof.mjs run TADYS15 > .tmp/run-TADYS15.out 2
 One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS15.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
 `node autobuild/steps/verify-proof.mjs check TADYS15 packages/server/test/advertising/funds/dodges.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
 
-A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`), run the full verify again, at most twice more, and
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`, then `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, never with plain `node`), run the full verify again, at most twice more, and
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
 
 ## Outcome
 
 You did not see this track being built. Read the code as someone who wants to lose us money or reach another tenant, and try each of these for real, against the
 stand-in: charge a period twice (also by asking for three budgets in a row while the first is paid); spend above a budget that was lowered; keep a customer's credit; get credit without paying (credit balance, zero invoice, paid out of band, currency, edited metadata, an old void invoice); refund more than was paid,
-twice, or while it is spent; spend beyond the ledger; keep a refund and win a dispute; block a tenant's lock from another tenant; void while a payment runs; touch a subscription, its stage or a service credit; act
+twice, or while it is spent; spend beyond the ledger; keep a refund and win a dispute; get money back, or spend it on advertising, that lead finding has used or still keeps; make a renewal collect more every month; block a tenant's lock from another tenant; void while a payment runs; touch a subscription, its stage or a service credit; act
 without agreement or with a higher fee; use the key switched off; overflow or round amounts; leak a name, address, link or key into a log, an event, an audit row or an error; stop the server from starting
 when a variable is missing. Repair what you find at its cause, each with a named test. The report lists every attempt, also those that failed.
 
 ## Read
 
 - autobuild/SPEC.md (rules at the top, requirements)
-- autobuild/steps/TADY-contract.md sections 0, 3, 6 to 13 (what the code promises: test the promises, do not trust them)
+- autobuild/steps/TADY-contract.md sections 0, 3, 6 to 13, 17 (what the code promises: test the promises, do not trust them)
 - docs/design/part-41.md lines 917 to 953
-- packages/server/src/advertising/**, packages/server/src/billing/events.ts, packages/server-admin/src/procedures/advertising/funds.ts, procedures/delete.ts, packages/db/migrations/tenant/4105_ads_funds.sql, platform/4106_ads_fees.sql
+- packages/server/src/advertising/**, packages/server/src/billing/events.ts, packages/server-admin/src/procedures/advertising/funds.ts, procedures/delete.ts, packages/db/migrations/tenant/4105_ads_funds.sql, 4107_ads_funds_shared.sql, platform/4106_ads_fees.sql
 - packages/server/test/advertising/funds/support.ts; the titles of the other tests there (`grep -rn "describe(" packages/server/test/advertising`)
 - Do not read `autobuild/reports/TADY*`: your view must be your own.
 
 ## Owns
 
 - packages/server/test/advertising/funds/dodges.test.ts
-- repairs in the files of this track named in autobuild/SPEC.md "Own files" and "Existing files edited"; a schema fault only by a new additive migration 4107
+- repairs in the files of this track named in autobuild/SPEC.md "Own files" and "Existing files edited"; a schema fault only by a new additive migration 4108
 
 ## Do not change
 

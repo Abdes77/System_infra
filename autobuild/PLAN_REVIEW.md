@@ -7,7 +7,7 @@ read the plan on 22 December 2026: architecture (A1 to A15), step design (S1 to 
 **The one warning of `ab.mjs validate`** ("the last step should be kind accept"): the spec puts the documents (TADYS17) after the acceptance (TADYS16), as T14U did, because they
 describe its readings. TADYS17 changes documents only; its gate checks them and runs `node tools/verify.mjs --only check`.
 
-`models` is haiku, sonnet, opus: with Fable in the list the retry ladder of `ab.mjs` would move a step to it. No step and no review runs on Fable; sixteen reviews get a line in `autobuild/FABLE_OWED.md`.
+`models` is haiku, sonnet, opus: with Fable in the list the retry ladder of `ab.mjs` would move a step to it. No step and no review runs on Fable; eighteen reviews get a line in `autobuild/FABLE_OWED.md`.
 
 ## Architecture and money
 
@@ -82,3 +82,56 @@ name the cases. Checked against docs.stripe.com the same day (credit notes, cust
 | Found while applying | A later row of a dispute, or a daily reading of an old one, would have ended collection again after the tenant had started anew: only the first row of a dispute does (contract 12) |
 
 The histories of KAD15 (TADYS14a) and KAD16 (TADYS14c) hold these sequences, KAD15 at least 50 tenants of each; two paid raises for one month are judged by their sum.
+
+## Amendment of 22 December 2026: lead finding's share (part 39)
+
+Part 39 shares a tenant's one budget with advertising and asked eight things of this track. No step after TADYS09a had begun. The rules stand once, in contract section 17; the briefs point there. 25 steps became 27.
+
+| Choice | Reason |
+| --- | --- |
+| TADYS09c, built before TADYS09b | Migration, ledger kind, a second port and a reader of money do not fit beside the port and the start-up lines of two apps; money, so an independent review of its own |
+| Migration 4107, not an edit of 4105 | 4105 is applied in the local databases, and the runner refuses a changed file; `docs/HOWTO.md` forbids it. A hardening migration would now be 4108 |
+| The comment in `FundsPort` stays word for word | TADS holds the same block and compares it with design 14.8; the rule stands below the block in Q41.523 and in the test `funds port: a shared row` |
+| Notes of TADYS05b, 07b, 08 and 09a | Now in the briefs of TADYS09b to TADYS14c and in contract sections 9, 11, 12 and 14 |
+
+**The new warning of `ab.mjs validate`** ("milestone M5 has 4 steps but no integrate step"): TADYS14b integrates the whole track, reads these modules as one program and reviews their combined diff; each of the four steps has a review of its own.
+
+### Independent critic of this amendment, 22 December 2026
+
+Read: the hand-over, the built code of `funds/`, 4105, and the design of part 39 with the spec of TLFM on `claude/final-build-tlfr`. By hand and in agreement with the text: every figure of contract 17.3 and 17.5; no account over four months (`left` after each renewal and month: 1,000.00);
+an account settled to 26 December that began on the 22nd (`need` 396.80, charge 593.60, January 1,000.00); `left` 100.00 with 300.00 open (charge 1,000.00, no carry-over); lowered from 1,000.00 to 500.00 (`need` 319.38, charge 419.38, January 519.38); made on 5 January (870.97); a renewal of 0.
+A letter booked just before or after a renewal lowers `left` and `open` alike and moves no charge.
+
+| Found | Changed |
+| --- | --- |
+| A process without the port takes the share for 0 in silence; refund by staff, adjustment and deletion run in the staff app | Contract 17.2: part 39 registers in every process, with a test in both apps |
+| `view` was allowed to call `bookEntry`: two callers that hold `ads_funding` `for share` and go on to `for update` block each other | Contract 17.2: only `settle` books, `view` reads |
+| The tenant starts again between the job's look and the refund: `settle` would close the running month, and money be paid back that the new `first` was made cheaper by | `renew` is read under the lock in both transactions (17.6, S11a) |
+| `funds.refund` for a tenant with staff money only: `spendOpen` is false without a `received` row, so `settle` would close the month of a running tenant | Nothing to refund: the port is not asked, except for a deletion (17.6, S11a, S13a) |
+| "Nothing registered changes nothing" was not so: the first transaction of a refund writes an audit row and an event | Left out without a port (`hasShare`, 17.2, 17.6) |
+| A month paid by a void `first` still gets a renewal; the port's `open` then holds that month's share and the tenant would be charged a whole share too much | Rule 0 in 17.4, test in S10 |
+| An account that starts late: the shortfall can be larger than 12 days (at most budget less claimed). The guard goes by money received, so nothing unpaid is spent; advertising pauses | Example and cure in 17.4: TADS books 0 for the day before the first day; both cases in S10 |
+| `monthMedia` can be more than there is (a raise inside the month, a dashboard refund) | 17.3: a measure for a share, never money at hand |
+| Not written: that `settle` can be repeated after a crash, who bears a dispute of used money, which month `funds.adjust` renews | 17.2, 17.6 (example), 17.7 |
+
+Right as written: 4107 (a check is validated past row security; the lock lasts until the file commits, short for this table; an older release reads the kind rightly, since `VIEW` names only `spent` and `corrected`); restore (`ads_funds` and `finder_shares` are both `keep`) and purge go by table, not by kind;
+the places that name kinds are all in brief 09c; no check, test title, limit, protected file or review was taken out; no step passes eight items under "Done when" (S10 and S13a are the fullest).
+
+**Decided by the orchestrator, 22 December 2026** (1 and 2 were widened by the final hand-over, below; told to the chain session; it may still change 1 and 2):
+
+1. *`settle` that says `open` for ever*: ends 35 days after the stop, with the alarm `share_open` (contract 17.6), as `spendOpen` does.
+2. *A missing port with `shared` rows in the ledger*: `settleShare` answers `open` (contract 17.2).
+3. *A job that asks every 15 minutes* writes an audit row and an event each time while it is `open`: accepted, since 1 gives it an end and part 39 promises about a day.
+
+### After the final hand-over, 22 December 2026
+
+| Point | What was done |
+| --- | --- |
+| What the port may lock | The block stays as part 39 sent it, so files of two tracks can be compared and replaced. The two new sentences stand below it in Q41.529 and in the head comment of `share-port.ts`; the gate of TADYS09c compares the block and looks for both sentences |
+| The oracle of S02 | TADYS09c adds `shared` to `ledger.reference.ts`; it is no longer protected in that step, and the gate allows 10 changed lines. `ledger.cases.ts` and `ledger.properties.ts` stay protected |
+| "No managed account" | 14 days instead of 7; TADS books 0 for the day before an account's first day |
+| Months given to `view` | Two calls: `openMinor` with the present and the next month (`shareMonths`, the place for TADS's helper), `claimedMinor` with the present month alone. A higher share next month would else make the next charge too low |
+| No port | `open` also when the tenant has `finder.core`. The key is read before the transaction, as `fundsOn` does |
+| An `open` that lasts | Alarm once from 2 days after `stopped_at`, end at 35 days. "Once" is the unique source key of a `shared` row of 0: no column, no change of the existing tests of `ads_funding` |
+| `monthMedia` | A step of its own, TADYS09d, after TADYS13b: part 39 still changes its definition. While the marker `WAIT:` stands in its brief or in contract 17.3 the gate refuses it. TADYS14a stands after it but does not depend on it: a definition that never comes must not leave out the measures and the hardening |
+| Review of TADYS09a | Contract 9 "As built"; TADYS09b: `budgetInForce`, not `paid`; TADYS09c shares only the condition, not the walk over raises of 0 |

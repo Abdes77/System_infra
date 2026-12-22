@@ -13,7 +13,7 @@ nohup node autobuild/steps/verify-proof.mjs run TADYS14a > .tmp/run-TADYS14a.out
 One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS14a.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
 `node autobuild/steps/verify-proof.mjs check TADYS14a tools/kpi/test/ads-funds.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
 
-A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`), run the full verify again, at most twice more, and
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`, then `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, never with plain `node`), run the full verify again, at most twice more, and
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
 
 ## Outcome
@@ -47,6 +47,8 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 
 ## Interfaces
 
+- The stand-in's `reorder` is global: it swaps every two events, whoever they belong to. With tenants in parallel, an order within one tenant needs `hold` and `release { ids }` (TADYS05b).
+- No share port is registered here, and no tenant has the key `finder.core`: KAD15 measures the track without lead finding. KAD16 (S14c) has the histories with it.
 - The worker process takes the point to die at from its command line and passes `at` to the product's functions; no product code reads an environment variable for it.
 - S14c adds `--only KAD16` to the same files. Readings are pure functions with tests, as in `billing.mjs`.
 - The run ends in 25 minutes on 4 CPUs: tenants in parallel, periods by moving the clock.

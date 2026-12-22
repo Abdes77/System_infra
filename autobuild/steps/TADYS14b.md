@@ -13,12 +13,12 @@ nohup node autobuild/steps/verify-proof.mjs run TADYS14b > .tmp/run-TADYS14b.out
 One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS14b.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
 `node autobuild/steps/verify-proof.mjs check TADYS14b packages/server/test/advertising/funds/sync.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
 
-A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`), run the full verify again, at most twice more, and
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`, then `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, never with plain `node`), run the full verify again, at most twice more, and
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
 
 ## Outcome
 
-The parts fit together. Read the whole `packages/server/src/advertising/` folder once as one program; repair what does not fit (names, double code, an interface that differs from the contract, a state two modules read differently); then
+The parts fit together. Read the whole `packages/server/src/advertising/` folder once as one program; repair what does not fit (names, double code, an interface that differs from the contract, a state two modules read differently; a query that lists the ledger kinds by name and forgets `shared`; a way to a refund that does not ask `settleShare`); then
 run KAD15 and repair what it finds, each fault at its cause and as a named test in the folder, until the reading is 0. Review the combined diff of the milestone while reading. The report lists under `Plan changes needed:` which later briefs or
 contract sections no longer match, with the correction for each, or "none".
 
