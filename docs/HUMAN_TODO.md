@@ -1073,3 +1073,27 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-13** Put Google's notice on working with third parties on the website, easy to see (A22). Usual time: 10 minutes.
 - **41-14** Run each platform's live check once: `node tools/ads/live-<platform>.mjs`. It creates a paused campaign, reads it back, removes it, and spends nothing. Usual time: 30 min each.
 - **41-15** Run the worker app before about 500 tenants use advertising. Usual time: with hosting.
+
+## Part 40: switching in (imports)
+
+From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes in
+`docs/design/part-40-vendors/`). Imports from files need none of these lines.
+
+12.TIMP-1 (**owner, first**) **Have a lawyer read the API terms of eight vendors**: ServiceTitan, Salesforce, Zoho, Pipedrive, Jobber, Airtable, Notion and monday.com. Their terms reportedly limit use by a competing product or want a partner programme, and nobody has read them in full. The question for all eight: may a competing CRM read a customer's data through your API at that customer's written request? Until you have answered, these connections stay off and no app is registered (`docs/design/part-40-sources.md`, section 7.1). GoHighLevel's terms reportedly bar competitors too and Housecall Pro's API terms were not found: ask about both at the same time.
+   - Confirm: a yes or no per vendor is an `OWNER:` line of `docs/DECISIONS.md`; for ServiceTitan the yes is in writing from the vendor or the lawyer.
+12.TIMP-2 (**owner**) **One real export file per system, in English and in Swedish**, from anyone who uses it (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, ServiceTitan, Housecall Pro, GoHighLevel, monday.com, Airtable, Notion, Google and Outlook contacts, an iPhone address book), to confirm the column names. This repository is public: hand them over privately, never commit them.
+   - Confirm: the column names of each file agree with its profile, or the profile is corrected.
+12.TIMP-3 (**owner**) **A developer app and a test account with sample data at each vendor**: Google and Microsoft first; HubSpot, GoHighLevel and Housecall Pro when their connections are built; the eight of 12.TIMP-1 only after a yes. What each vendor asks for, its review included, is in section 6 of its note; each track adds its exact line here.
+   - Confirm: `pnpm test:live intake-<vendor>` passes.
+12.TIMP-4 (after item 5.5, the AI key) **Run the live AI evaluations of the import**: `pnpm ai:eval --task intake.map --live`, later `--task intake.extract --live`. Without a model key their figures are marked "not live".
+   - Confirm: the reports are under `docs/ai-eval/`, and `intake.ai` is switched on only after them.
+12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
+   - Confirm: the open points of the vendor's note are ticked or corrected.
+12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
+   - Confirm: the files are on the right records, and the platform's file came from a host its code names.
+12.TIMP-7 (Claude, with a test account of 12.TIMP-3, before `intake.changes` is switched on for customers) **Try the keep-in-step path once for real**: start fetching changes, change a record on both sides, delete one at the vendor, then cut over and look in the vendor's settings that the access is gone.
+   - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
+12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
+   - Confirm: both sentences are in the published notice.
+12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
