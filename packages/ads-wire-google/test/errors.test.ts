@@ -1,10 +1,21 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { cleanText, ERROR_CLASSES, errorOf, failuresOf, unknownError } from '../src/errors.ts';
+import {
+  ACCOUNT_REASONS,
+  cleanText,
+  decidingViolation,
+  ERROR_CLASSES,
+  errorOf,
+  failuresOf,
+  TOO_NEW_REASON,
+  unknownError,
+  violationsOf,
+} from '../src/errors.ts';
 import type { WireResponse } from '../src/wire.ts';
 import { fixturesOf, responseOf } from './fixtures.ts';
 
 const FAILURE = 'type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure';
+const BAD_REQUEST = 'type.googleapis.com/google.rpc.BadRequest';
 
 function response(status: number, body: unknown, headers = {}): WireResponse {
   return { status, headers, body: new TextEncoder().encode(JSON.stringify(body)) };
@@ -148,6 +159,69 @@ describe('errorOf', () => {
     const error = errorOf(response(400, { error: { details: [{ '@type': FAILURE, errors }] } }));
     expect(JSON.stringify(error)).not.toMatch(/ya29|invented|jane|Bearer|access_token/);
     expect(error.code.length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('field violations of Data Manager', () => {
+  const refused = (status: number, ...violations: unknown[]) =>
+    response(status, {
+      error: {
+        message: 'There was a problem with the request.',
+        details: [
+          { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'INVALID_ARGUMENT' },
+          { '@type': BAD_REQUEST, fieldViolations: violations },
+        ],
+      },
+    });
+  const wrong = { field: 'events.events[0].currency', description: 'Wrong.', reason: 'WRONG' };
+  const tooNew = { field: 'destinations[0]', description: 'New.', reason: TOO_NEW_REASON };
+
+  it('gives a conversion that is too new six hours, whatever the status (C15)', () => {
+    for (const status of [400, 412, 429, 503]) {
+      for (const answer of [refused(status, tooNew), refused(status, wrong, tooNew)]) {
+        expect(errorOf(answer), `${status}`).toEqual({
+          class: 'rate',
+          code: TOO_NEW_REASON,
+          message: 'New.',
+          retryAfterMs: 21_600_000,
+          field: 'destinations[0]',
+          outcome: 'not_applied',
+        });
+      }
+    }
+  });
+
+  it('is `permission` where a person must act in the account, whatever the status (C16)', () => {
+    for (const reason of ACCOUNT_REASONS) {
+      for (const status of [400, 403, 429, 503]) {
+        const error = { class: 'permission', code: reason, outcome: 'not_applied' };
+        expect(errorOf(refused(status, { reason })), reason).toMatchObject(error);
+        expect(errorOf(refused(status, wrong, { reason })), reason).toMatchObject(error);
+        const alone = { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason };
+        expect(errorOf(response(status, { error: { details: [alone] } }))).toMatchObject(error);
+      }
+    }
+    expect(
+      decidingViolation(violationsOf(refused(400, { reason: 'NOT_ALLOWLISTED' }, tooNew))),
+    ).toMatchObject({ code: TOO_NEW_REASON });
+  });
+
+  it('gives each one, in order, filled in from the whole answer', () => {
+    expect(violationsOf(refused(400, wrong, {}, tooNew))).toMatchObject([
+      { class: 'invalid', code: 'WRONG', message: 'Wrong.', field: wrong.field },
+      {
+        class: 'invalid',
+        code: 'INVALID_ARGUMENT',
+        message: 'There was a problem with the request.',
+        field: null,
+      },
+      { class: 'rate', code: TOO_NEW_REASON },
+    ]);
+    expect(decidingViolation([])).toBeUndefined();
+    for (const status of [400, 503]) {
+      expect(violationsOf(response(status, {}))).toEqual([]);
+      expect(violationsOf({ status, headers: {}, body: new Uint8Array([255]) })).toEqual([]);
+    }
   });
 });
 

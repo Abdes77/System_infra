@@ -1,5 +1,6 @@
-// Google's errors as `WireError` (Q41.607, with C9 of docs/research/advertising-wire-google.md).
-// Nothing here throws: what cannot be read gives the class of its HTTP status.
+// Google's errors as `WireError` (Q41.607, with C9, C15 and C16 of
+// docs/research/advertising-wire-google.md). Nothing here throws: what cannot be read gives the
+// class of its HTTP status.
 import { isObject, type JsonObject, member, parseJson } from './read.ts';
 import type { WireError, WireErrorClass, WireResponse } from './wire.ts';
 
@@ -38,6 +39,20 @@ export const ERROR_CLASSES: readonly (readonly [string, string, WireErrorClass])
   ['*', 'CONCURRENT_MODIFICATION', 'conflict'],
   ['*', 'PENDING_UPDATE_PROPOSAL_EXISTS', 'conflict'],
   ['internalError', '*', 'transient'],
+];
+
+/** Data Manager's reason for a conversion that is only hours old (C15). */
+export const TOO_NEW_REASON = 'CONVERSION_ACTION_TOO_RECENTLY_CREATED';
+const TOO_NEW_WAIT_MS = 6 * 3_600_000;
+
+/** Reasons of Data Manager that no other value repairs: a person must act in the account (C16). */
+export const ACCOUNT_REASONS: readonly string[] = [
+  'TERMS_AND_CONDITIONS_NOT_SIGNED',
+  'DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED',
+  'DESTINATION_ACCOUNT_NOT_ENABLED_ENHANCED_CONVERSIONS_FOR_LEADS',
+  'DESTINATION_ACCOUNT_DATA_POLICY_PROHIBITS_ENHANCED_CONVERSIONS',
+  'NOT_ALLOWLISTED',
+  'EU_POLITICAL_ADVERTISING_DECLARATION_REQUIRED',
 ];
 
 /** The class of an HTTP status below 500; one that is not here is `unknown`. */
@@ -220,6 +235,9 @@ interface Frame {
   code: string;
   message: string;
   retryAfterMs: number | null;
+  /** Data Manager's reason for the whole answer, and whether a day's quota is used up. */
+  reason: string;
+  daily: boolean;
 }
 
 /** `code` counts when Google names none. */
@@ -229,12 +247,15 @@ function frameOf(
   code: string,
   retryAfterMs: number | null,
 ): Frame {
+  const info = detailsOf(envelope, 'ErrorInfo')[0];
   return {
     envelope,
     status,
     code: cleanCode(text(envelope, 'status')) || code,
     message: cleanMessage(text(envelope, 'message')),
     retryAfterMs,
+    reason: cleanCode(text(info, 'reason')),
+    daily: /PerDay/i.test(text(member(info, 'metadata'), 'quota_limit')),
   };
 }
 
@@ -253,32 +274,69 @@ function adsError(error: JsonObject, frame: Frame): WireError {
   });
 }
 
-/** An error without a Google Ads failure: Data Manager, or only the outer object. */
-function plainError({ envelope, status, code, message, retryAfterMs }: Frame): WireError {
-  // All violations have the class of the status, so the first one decides.
-  const violation = detailsOf(envelope, 'BadRequest').flatMap((detail) =>
-    objects(detail, 'fieldViolations'),
-  )[0];
-  const info = detailsOf(envelope, 'ErrorInfo')[0];
-  const daily = /PerDay/i.test(text(member(info, 'metadata'), 'quota_limit'));
-  return wireError({
-    class: status === 429 && daily ? 'quota' : classOfStatus(status),
-    code: cleanCode(text(violation, 'reason') || text(info, 'reason')) || code,
-    message: cleanMessage(text(violation, 'description')) || message,
-    retryAfterMs,
+/** An error without a Google Ads failure, for one field violation if there is any. */
+function plainError(frame: Frame, violation?: JsonObject): WireError {
+  const { status, daily } = frame;
+  const code = cleanCode(text(violation, 'reason')) || frame.reason || frame.code;
+  const parts = {
+    code,
+    message: cleanMessage(text(violation, 'description')) || frame.message,
     field: cleanMessage(text(violation, 'field')) || null,
+  };
+  // These two say what to do, whatever the status is.
+  if (code === TOO_NEW_REASON) {
+    return wireError({ ...parts, class: 'rate', retryAfterMs: TOO_NEW_WAIT_MS });
+  }
+  if (ACCOUNT_REASONS.includes(code)) {
+    return wireError({ ...parts, class: 'permission', retryAfterMs: null });
+  }
+  return wireError({
+    ...parts,
+    class: status === 429 && daily ? 'quota' : classOfStatus(status),
+    retryAfterMs: frame.retryAfterMs,
   });
+}
+
+/** An error for each field violation of Data Manager, in Google's order. */
+const violationsIn = (frame: Frame): WireError[] =>
+  detailsOf(frame.envelope, 'BadRequest')
+    .flatMap((detail) => objects(detail, 'fieldViolations'))
+    .map((violation) => plainError(frame, violation));
+
+/**
+ * The violation that speaks for all of them: a conversion that is too new, because then waiting
+ * helps; else one that needs a person; else the first.
+ */
+export function decidingViolation(violations: readonly WireError[]): WireError | undefined {
+  return (
+    violations.find(({ code }) => code === TOO_NEW_REASON) ??
+    violations.find(({ code }) => ACCOUNT_REASONS.includes(code)) ??
+    violations[0]
+  );
+}
+
+/** Data Manager's answer, or one with only the outer object. */
+const dataError = (frame: Frame): WireError =>
+  decidingViolation(violationsIn(frame)) ?? plainError(frame);
+
+function frameOfResponse({ status, headers, body }: WireResponse): Frame {
+  const envelope = member(parseJson(body), 'error');
+  return frameOf(envelope, status, `http_${status}`, headerDelay(headers));
+}
+
+/** An error for each field violation in an answer of Data Manager whose status is not 2xx. */
+export function violationsOf(response: WireResponse): WireError[] {
+  return violationsIn(frameOfResponse(response));
 }
 
 /** The error of an answer whose status is not 2xx. */
 export function errorOf(response: WireResponse): WireError {
   const { status } = response;
-  const envelope = member(parseJson(response.body), 'error');
-  const frame = frameOf(envelope, status, `http_${status}`, headerDelay(response.headers));
-  const errors = adsErrorsOf(envelope);
+  const frame = frameOfResponse(response);
+  const errors = adsErrorsOf(frame.envelope);
   // One error decides all members together: the first that is not only our wrong input.
   const deciding = errors.find((error) => classOf(error, status) !== 'invalid') ?? errors[0];
-  return deciding === undefined ? plainError(frame) : adsError(deciding, frame);
+  return deciding === undefined ? dataError(frame) : adsError(deciding, frame);
 }
 
 /**
@@ -299,7 +357,7 @@ export function failuresOf(
     null,
   );
   const errors = adsErrorsOf(partialFailureError);
-  if (errors.length === 0) return [{ index: null, error: plainError(frame) }];
+  if (errors.length === 0) return [{ index: null, error: dataError(frame) }];
   return errors.map((error) => ({
     index: indexOf(pathOf(error)[0]),
     error: adsError(error, frame),
