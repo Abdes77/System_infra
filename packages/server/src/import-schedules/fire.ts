@@ -63,13 +63,15 @@ export interface FireOptions {
 }
 
 /** How a firing ends: with an import, or with the code of why there is none. */
-type Outcome = (
+type Outcome =
   | { prepared: PreparedImport }
-  | { code: string; pause?: true; transient?: boolean; rows?: number }
-) & {
+  | { code: string; pause?: true; transient?: boolean; rows?: number };
+
+/** What a firing found before its outside call; it holds also when the firing is given up. */
+interface Found {
   /** The unfinished import before this one, whose job is lost: the commit cancels it. */
   lostImportId?: string;
-};
+}
 
 /** What a firing did: ids, the outcome and a count, for its audit row and its event. */
 interface Fired extends JsonObject {
@@ -204,6 +206,7 @@ async function judge(
   ctx: JobContext,
   row: ImportScheduleRow,
   runtime: RuntimeReader,
+  found: Found,
 ): Promise<Outcome> {
   const state = await runtime.get(ctx.tenantId);
   if (!state) return { code: 'workspace_read_only' };
@@ -213,8 +216,8 @@ async function judge(
   const last = row.lastImportId;
   const before = last === null ? 'finished' : await ctx.db.read((tx) => importState(tx, last));
   if (before === 'running') return { code: 'still_running' };
-  const outcome = await fetchAsOwner(ctx, row, state);
-  return last !== null && before === 'lost' ? { ...outcome, lostImportId: last } : outcome;
+  if (last !== null && before === 'lost') found.lostImportId = last;
+  return fetchAsOwner(ctx, row, state);
 }
 
 /** What `work` gives within `ms`, else the outcome `timeout`; what comes later is dropped. */
@@ -236,10 +239,11 @@ async function outcomeOf(
   ctx: JobContext,
   row: ImportScheduleRow,
   options: { runtime: RuntimeReader; ms: number },
-): Promise<Outcome> {
+): Promise<Outcome & Found> {
+  const found: Found = {};
   let outcome: Outcome;
   try {
-    outcome = await inTime(judge(ctx, row, options.runtime), options.ms);
+    outcome = await inTime(judge(ctx, row, options.runtime, found), options.ms);
   } catch (error) {
     // Every place of the tenant's database was taken: the runner waits and uses no attempt.
     if (error instanceof TenantBusyError || !ctx.lastAttempt) throw error;
@@ -250,12 +254,12 @@ async function outcomeOf(
       reportableError(error, `job ${ctx.job} failed: the firing was given up`),
       { requestId: ctx.actor.requestId },
     );
-    return { code: 'failed' };
+    return { code: 'failed', ...found };
   }
   if ('code' in outcome && outcome.transient && !ctx.lastAttempt) {
     throw new FiringError(outcome.code);
   }
-  return outcome;
+  return { ...outcome, ...found };
 }
 
 /** Writes the outcome under the locks, judged again (see the top). `seen` is the row judged. */
@@ -263,7 +267,7 @@ async function settle(
   tx: TenantWriteTx,
   firing: Firing,
   seen: ImportScheduleRow,
-  outcome: Outcome,
+  outcome: Outcome & Found,
 ): Promise<Fired> {
   const now = clockNow();
   const row = await lockScheduleRow(tx, seen.id);

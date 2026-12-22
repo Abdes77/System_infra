@@ -147,18 +147,19 @@ describe('a firing', () => {
       [s.id],
     );
     expect(events.map((e) => e.payload)).toEqual(audits.map((a) => a.detail));
-    // Nowhere in the audit log or the events of the tenant, whatever wrote them.
-    for (const [source, needle] of [
-      [AUDIT_LOG_SOURCE, word],
-      [OUTBOX_SOURCE, word],
-      [AUDIT_LOG_SOURCE, HOST],
-      [OUTBOX_SOURCE, HOST],
+    // A cell nowhere in the audit log or the events of the tenant, whatever wrote them (no record is
+    // written yet); the host, which a change of its connection may name, in none of this schedule's.
+    for (const [source, needle, beside] of [
+      [AUDIT_LOG_SOURCE, word, ''],
+      [OUTBOX_SOURCE, word, ''],
+      [AUDIT_LOG_SOURCE, HOST, s.id],
+      [OUTBOX_SOURCE, HOST, s.id],
     ] as const) {
       const found = await onRows(
         x.tenantId,
         `select 1 from ${source} s
           where s.tenant_id = $1::uuid and s::text like '%' || $2 || '%' and s::text like '%' || $3 || '%'`,
-        [needle, s.id],
+        [needle, beside],
       );
       expect(found, needle).toEqual([]);
     }
@@ -365,6 +366,23 @@ describe('one import at a time', () => {
     s.answer(replyOf([]));
     await x.fire(s.id);
     await expectCode(s.id, 'no_rows', 1);
+    expect(await x.imports(s.id)).toMatchObject([{ status: 'cancelled', chunks: 0 }]);
+  });
+
+  it('F8-05 a firing given up at its deadline takes the lost one away too', async () => {
+    const s = await small();
+    await x.fire(s.id);
+    await setImport(s.id, `created_at = now() - interval '25 hours'`);
+    const held = heldReply(() => replyOf(rowsOf(fresh(), 1)));
+    s.answer(held.handler);
+    x.options.deadlineMs = 4_000;
+    try {
+      expect(await x.fire(s.id, { last: true })).toBe('done');
+    } finally {
+      held.open();
+    }
+    expect(s.requests()).toBe(2);
+    await expectCode(s.id, 'timeout', 1);
     expect(await x.imports(s.id)).toMatchObject([{ status: 'cancelled', chunks: 0 }]);
   });
 
