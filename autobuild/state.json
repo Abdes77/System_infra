@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T09FS09",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "384cafae9c5204b9e49e336597fc503eef713147",
     "issued": false,
-    "issued_at": "2026-12-22T16:13:04Z"
+    "issued_at": "2026-12-22T19:00:25Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T09FS01": {
@@ -117,7 +119,7 @@
     "T09FS10",
     "T09FS11"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01GPDsmNRBdiLVxBx7rFpGBH",
   "runner_started_at": "2026-12-22T01:04:36Z",
   "taken_over_at": "2026-12-22T19:00:21Z"
 }
