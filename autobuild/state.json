@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T12DS06a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "f719ddfc4732b42449b78b4256053049f5455c77",
     "issued": false,
-    "issued_at": "2026-12-21T23:38:31Z"
+    "issued_at": "2026-12-22T00:38:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T12DS01": {
@@ -164,7 +166,7 @@
     "T12DS12",
     "T12DS13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01BDX6snUotAiNAoKoKSnYmY",
   "runner_started_at": "2026-12-18T15:10:04Z",
   "taken_over_at": "2026-12-22T00:38:12Z"
 }
