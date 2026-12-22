@@ -186,7 +186,7 @@ check-in it created itself).
 | T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none: merged 21 December 2026 (its own check-in is its own to remove) |
 | T14F | session_01Mqro97PiVsuy8t5npJ2CbE | none (its own) |
 | T14K | session_01Mqro96gx4iy36NNcdA9h5s | none (its own) |
-| repairs 3 | session_01Mqro994sVYxgNHeXjza6bi | none |
+| repairs 3 | session_01Mqro994sVYxgNHeXjza6bi | none: merged 22 December 2026 |
 
 ## Where chain C is
 
@@ -613,5 +613,10 @@ check-in it created itself).
   `--reviewed` checks exit 0 here. The diff is `order by 1` in the two statements of `rowsOf`
   and a section of `docs/DECISIONS.md`. Pull request 110 is open; it merges on green `verify`
   and `e2e`.
+- 22 December 2026, 08:07 UTC: pull request 110 (test repairs 3, head 59f089d4, which held
+  main ce9e5f39; main had not moved) was green in `verify` and `e2e` on the first run and is
+  merged into main as 9568fb04f. The OAuth isolation snapshots now read rows in a fixed order.
+  Still open for whoever repairs slow tests: `print.test.ts` case 8 at about 4 s of 5 s.
+  Running: T14F, T14K.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
