@@ -5486,3 +5486,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS05: in the address of `createAccount` white space around a text falls away, a text of white space only counts as empty, and in the street any run of white space, a line break too, is one space.
 - TADBS05 (review): `payable` is null, not true, for `ClearFinancialStatus` with a `PauseReason` other than none, 0 and 1: the page calls it a flag, so a number we do not know may hold the pause by billing.
 - TADBS05 (review): `getObject` says "not found" only when every partial error of the answer is of class `notFound`; `createAccount` answers `unreadable` (outcome `unknown`) when an error and an account id stand in one answer.
+- TADBS06: `{` and `}` are refused in headlines, descriptions, paths and `finalUrl`, not in the name of a campaign or an ad group: Microsoft replaces them in ads and addresses only, and a name is shown to nobody.
+- TADBS06: an address with white space or without a host is `bad_url` too, because Microsoft wants a well-formed one; ad groups and ads are sent as `Active` only for the exact word `active`, everything else as `Paused`.
+- TADBS06: the three creates check the marker like `findByMarker` (`bad_marker`); a name or address that holds its marker somewhere else than at the end passes, because it can still be found.
+- TADBS06: an error beside anything but `null` in the list of ids has the outcome `unknown`, also when that entry cannot be read as an id: the object may exist.

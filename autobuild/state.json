@@ -63,12 +63,18 @@
       "review": "applied"
     },
     "TADBS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "blocked",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/TADBS06.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. # TADBS06: Creating campaigns, ad groups, ads and images",
+      "blocked_at": "2026-12-22T09:20:43Z"
     },
     "TADBS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS06, which was not built"
     },
     "TADBS08": {
       "status": "todo",
@@ -87,20 +93,24 @@
       "attempts": 0
     },
     "TADBS12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS06, which was not built"
     },
     "TADBS13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS12, which was not built"
     },
     "TADBS14": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS13, which was not built"
     },
     "TADBS15": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TADBS13, which was not built"
     }
   },
   "known": [
@@ -124,5 +134,13 @@
   ],
   "watchdog": "trig_01HyaHLFwY6fEsWymBjnTG3K",
   "runner_started_at": "2026-12-22T00:09:34Z",
-  "taken_over_at": "2026-12-22T00:59:23Z"
+  "taken_over_at": "2026-12-22T00:59:23Z",
+  "last_failure": {
+    "id": "TADBS06",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADBS06.md) says:\n# TADBS06: Creating campaigns, ad groups, ads and images\n\nThe code is complete and the full `pnpm verify` is green. One item of \"Done when\" fails: `tadb-checks.mjs scope` (and `scope frozen`).\nIts cause is a merge on this branch, not a file of this step, and I may not repair it.\n\n## What blocks\n\n```\n$ node autobuild/checks/tadb-checks.mjs scope frozen\ntadb scope failed:\n  packages/server/test/isolation/print.test.ts is outside this track\nexit 1\n```\n\n- `scope` lists every file that differs from `git merge-base HEAD origin/main` (d696835a6). Merge a528c96df took in chain E's\n  reviewed repair of that test (1ec1f01b8), which is not on `main`. So the check counts it as a change of this track.\n- A fetch alone does not help. On GitHub (read with `gh api`, 22 December, about 09:20 UTC) `main` lacks 1ec1f01b8 (compare: diverged,\n  7 commits behind) and holds another version of the file.\n- Every later step of this track that runs `scope` fails the same way until this is settled.\n\nFor the orchestrator, one of:\n1. get 1ec1f01b8 onto `main` through chain E, then merge the new `main` into this branch. Nothing in the checks changes;\n2. a replan that lets `scope` pass this one file, with the new ",
+    "log": null,
+    "at": "2026-12-22T09:20:43Z"
+  }
 }
