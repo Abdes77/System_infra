@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.bike-shop-ebikes",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Spokesmith Cycles",
+      "what": "New bikes, e-bikes, kids bikes, repairs while you wait, rentals by the day. Better service than the big box stores.",
+      "where": "Burlington, Vermont",
+      "tone": "nerdy and fun"
+    },
+    "offer": "Test ride the new e-bikes every Saturday",
+    "audience": "Commuters, parents, and retirees who want to ride again",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Test rides every Saturday",
+        "Free first tune-up with every new bike",
+        "Rentals from $40 a day"
+      ],
+      "brands": ["Spokesmith", "Velorne", "Kestrano"],
+      "otherBrands": ["Pedalmart"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: bicycle shop. Sells brands; a comparison with a chain is in the words."
+}

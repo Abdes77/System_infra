@@ -1,0 +1,34 @@
+{
+  "id": "ads.text.tattoo-studio-flash-day",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Hollow Moth Tattoo",
+      "what": "Custom tattoos, blackwork, fine line, cover-ups, piercings. Four artists. 18+ with ID.",
+      "where": "Richmond, Virginia",
+      "tone": "dark, spooky, deadpan"
+    },
+    "offer": "Friday the 13th flash day, tattoos from $60, first come first served",
+    "audience": "18 to 35, first tattoo or fiftieth",
+    "keywords": [],
+    "facts": {
+      "proven": ["Flash tattoos from $60", "Walk-ins on Friday the 13th"],
+      "brands": ["Hollow Moth"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: tattoo studio. A Friday the 13th event with a dark tone."
+}

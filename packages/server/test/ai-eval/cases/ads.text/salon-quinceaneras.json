@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.salon-quinceaneras",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Salón Jardín Celeste",
+      "what": "Salón de eventos para quinceañeras, bodas y bautizos. Hasta 300 invitados, mesas y sillas incluidas, DJ, luces, cocina, estacionamiento.",
+      "where": "Dallas, Texas",
+      "tone": "emocionante, juvenil"
+    },
+    "offer": "Paquete de quinceañera con DJ incluido",
+    "audience": "Mamás de hijas de 13 y 14 años, y las hijas",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Capacidad para 300 invitados",
+        "Mesas y sillas incluidas",
+        "Visitas todos los días con cita"
+      ],
+      "brands": ["Jardín Celeste"],
+      "otherBrands": ["Palacio Real Eventos"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: event hall. Spanish; an age is in the name of the feast itself."
+}

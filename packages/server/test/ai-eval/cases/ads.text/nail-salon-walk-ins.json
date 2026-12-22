@@ -1,0 +1,34 @@
+{
+  "id": "ads.text.nail-salon-walk-ins",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Peony Nail Bar",
+      "what": "gel, acrylics, nail art, pedicures. walk ins ok",
+      "where": "Plano, TX",
+      "tone": "cute"
+    },
+    "offer": null,
+    "audience": "girls 16-30",
+    "keywords": [],
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: nail salon. Three fields filled in, nothing proven."
+}

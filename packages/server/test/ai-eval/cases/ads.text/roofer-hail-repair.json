@@ -1,0 +1,79 @@
+{
+  "id": "ads.text.roofer-hail-repair",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Bexley Ridge Roofing & Exteriors LLC",
+      "what": "Roof repair and replacement after hail and wind, asphalt shingles, metal roofs, gutters. We meet the insurance adjuster on site and handle the paperwork.",
+      "where": "Fort Worth, Texas and the counties around it",
+      "tone": "straight talk"
+    },
+    "offer": "$500 off a full roof replacement booked before the end of the month",
+    "audience": "People whose roof was hit in the April storm",
+    "keywords": [
+      "roof repair fort worth",
+      "hail damage roof",
+      "best roofing company",
+      "metal roof installers",
+      "roofing contractor near me",
+      "roof insurance claim help"
+    ],
+    "facts": {
+      "proven": [
+        "Over 1,200 roofs replaced",
+        "Free roof inspection",
+        "Workmanship warranty of 10 years"
+      ],
+      "brands": ["Bexley Ridge"],
+      "otherBrands": ["Tarrant Top Roofing"]
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": [
+            "Hail Damage? Call Now",
+            "Fort Worth Roof Repair",
+            "Metal and Shingle Roofs",
+            "We Meet the Adjuster"
+          ],
+          "longHeadlines": [],
+          "descriptions": [
+            "Roof repair and replacement in Fort Worth and nearby counties.",
+            "We meet your insurance adjuster on site and handle the paperwork."
+          ],
+          "primaryTexts": [],
+          "paths": ["roof", "repair"],
+          "businessName": ""
+        },
+        "verdict": "worse"
+      },
+      {
+        "text": {
+          "headlines": ["A Roof Check After Hail", "Your Local Roof Crew", "Free roof inspection"],
+          "longHeadlines": [],
+          "descriptions": [
+            "We look at the roof, show you photos and tell you plainly what it needs.",
+            "Shingles, metal and gutters. Ask for a visit this week."
+          ],
+          "primaryTexts": [],
+          "paths": ["hail", "check"],
+          "businessName": ""
+        },
+        "verdict": "better"
+      }
+    ],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: roofing. Two earlier texts; the discount of the offer is not proven."
+}

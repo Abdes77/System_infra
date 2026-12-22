@@ -1,0 +1,41 @@
+{
+  "id": "ads.text.insurance-agency-independent",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Haverstock Insurance Group",
+      "what": "Independent agency for auto, home, umbrella and small business insurance. We shop 14 carriers so you do not have to. Clients save $612 on average.",
+      "where": "Harrisburg, Pennsylvania",
+      "tone": "trustworthy, not stuffy"
+    },
+    "offer": "Free quote comparison",
+    "audience": "Drivers and homeowners whose premium just went up",
+    "keywords": [
+      "auto insurance quotes",
+      "home insurance harrisburg",
+      "cheapest car insurance",
+      "independent insurance agent",
+      "umbrella policy",
+      "business insurance quote"
+    ],
+    "facts": {
+      "proven": ["We compare 14 carriers", "Independent since 1987"],
+      "brands": ["Haverstock"],
+      "otherBrands": ["Statewide Mutual Farm", "Geckline"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: insurance agency. Savings are the pitch, and no carrier may be named."
+}

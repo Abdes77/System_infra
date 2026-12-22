@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.coffee-roaster-subscription",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Fennimore Coffee",
+      "what": "Small batch coffee roaster. Beans by mail, subscription every 2 or 4 weeks, decaf too. Freshest coffee you can get, roasted Monday shipped Tuesday.",
+      "where": "Ships from Madison, Wisconsin to all states",
+      "tone": "curious, coffee geek"
+    },
+    "offer": "15% off the first bag with code HELLO15",
+    "audience": "People who grind their own beans",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Roasted Monday, shipped Tuesday",
+        "Skip or cancel any time",
+        "Free shipping on two bags or more"
+      ],
+      "brands": ["Fennimore", "Night Ferry blend"],
+      "otherBrands": ["Bluebottleneck"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: coffee roasting. Sells online to the whole country; the words hold a superlative that is not proven."
+}

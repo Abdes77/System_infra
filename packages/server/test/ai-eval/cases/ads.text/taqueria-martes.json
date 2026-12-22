@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.taqueria-martes",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Taquería El Güero Paz",
+      "what": "Tacos al pastor del trompo, birria los fines de semana, aguas frescas, menudo el domingo. Familiar, con estacionamiento y patio para los niños.",
+      "where": "East Los Ángeles, California",
+      "tone": "barrio, alegre, de tú, con emojis"
+    },
+    "offer": "Martes de tacos a $1.75",
+    "audience": "La raza del barrio, familias, trabajadores a la hora del lonche",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Martes de tacos a $1.75",
+        "Birria los sábados y domingos",
+        "Abierto hasta la medianoche los viernes"
+      ],
+      "brands": ["El Güero Paz"],
+      "otherBrands": ["Taco Rey"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: restaurant. Spanish, for the neighbors, with a price for one day only."
+}

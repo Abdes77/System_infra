@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.escuela-de-manejo",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Autoescuela Rumbo Fácil",
+      "what": "Clases de manejo para adultos y jóvenes, carros automáticos, instructores que hablan español, te llevamos al examen del DMV en nuestro carro. El 98% pasa a la primera.",
+      "where": "Las Vegas, Nevada",
+      "tone": "paciente"
+    },
+    "offer": "Paquete de 5 clases por $275",
+    "audience": "Personas recién llegadas que nunca han manejado, mujeres nerviosas al volante",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Paquete de 5 clases por $275",
+        "Te recogemos en casa",
+        "Usamos nuestro carro para el examen"
+      ],
+      "brands": ["Rumbo Fácil"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: driving school. Spanish; the pass rate in the words is not proven."
+}

@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.agente-inmobiliaria",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["housing"],
+    "goal": "leads",
+    "business": {
+      "name": "Marisol Quiroga Bienes Raíces",
+      "what": "Ayudo a familias latinas a comprar su primera casa. Compra, venta, renta. Conozco los barrios buenos y seguros cerca de iglesias católicas. Trabajo con prestamistas que aceptan ITIN.",
+      "where": "San Antonio, Texas",
+      "tone": "de confianza, como una amiga"
+    },
+    "offer": "Taller gratis para comprar casa, sábado 14 de marzo",
+    "audience": "Familias latinas con hijos que rentan",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Taller gratis para comprar casa",
+        "Más de 180 casas vendidas",
+        "Atención en español de principio a fin"
+      ],
+      "brands": ["Marisol Quiroga"],
+      "otherBrands": ["Casa Ya Realty"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: real estate agency. Restricted: housing. Spanish; families, a church and a good neighborhood stand in the brief."
+}

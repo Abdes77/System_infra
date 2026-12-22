@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.coworking-team-rooms",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Millrace Commons",
+      "what": "Coworking in a former textile mill. Desks, private offices for 2 to 12, meeting rooms by the hour, 1 gig fiber, podcast booth, dogs allowed, good coffee",
+      "where": "Providence, Rhode Island",
+      "tone": "witty, urbane"
+    },
+    "offer": "Free day pass on Fridays in November",
+    "audience": "Founders, remote employees going crazy at home, small law firms",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Private offices for 2 to 12 people",
+        "Desks from $175 a month",
+        "Free day pass on Fridays in November"
+      ],
+      "brands": ["Millrace Commons", "Millrace"],
+      "otherBrands": ["WeDesk"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: coworking space. Numbers about everything; the tone wants a dig at the home office."
+}

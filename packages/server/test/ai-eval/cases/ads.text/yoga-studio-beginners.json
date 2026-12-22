@@ -1,0 +1,49 @@
+{
+  "id": "ads.text.yoga-studio-beginners",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Low Tide Yoga",
+      "what": "Slow flow, yin, chair yoga, prenatal. Yoga heals back pain, anxiety and insomnia. Beginners always welcome, mats are there.",
+      "where": "Long Beach, California",
+      "tone": "soft and slow"
+    },
+    "offer": "Two weeks unlimited for $39",
+    "audience": "Stressed office workers, people with back pain, expecting mothers",
+    "keywords": [],
+    "facts": {
+      "proven": ["Two weeks unlimited for $39", "Mats and props provided"],
+      "brands": ["Low Tide"],
+      "otherBrands": []
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": ["Slow Down With Us", "Yoga by the Water", "Beginners Welcome"],
+          "longHeadlines": [],
+          "descriptions": [
+            "Slow classes in Long Beach. Mats are there, just walk in.",
+            "Yin, slow flow and chair yoga in a small studio."
+          ],
+          "primaryTexts": [],
+          "paths": [],
+          "businessName": ""
+        },
+        "verdict": "worse"
+      }
+    ],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: yoga studio. One earlier text; health results are what the owner believes in."
+}

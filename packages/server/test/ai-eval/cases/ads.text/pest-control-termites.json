@@ -1,0 +1,46 @@
+{
+  "id": "ads.text.pest-control-termites",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Sandhill Pest Co.",
+      "what": "Termites, roaches, ants, scorpions, rodents. One time treatments or a quarterly plan. Products that are safe around pets once dry.",
+      "where": "Las Cruces, New Mexico",
+      "tone": "practical"
+    },
+    "offer": "First quarterly treatment half price",
+    "audience": "Homeowners and landlords; people buying a house who need a termite letter",
+    "keywords": [
+      "exterminator las cruces",
+      "termite inspection",
+      "termite inspection for home sale",
+      "roach exterminator",
+      "scorpion control",
+      "best pest control"
+    ],
+    "facts": {
+      "proven": [
+        "100% satisfaction guaranteed or we come back free",
+        "Same day termite letters",
+        "No contracts",
+        "Locally owned since 2006"
+      ],
+      "brands": ["Sandhill"],
+      "otherBrands": ["Bugsworth", "Terminade"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: pest control. A guarantee is among the proven claims."
+}

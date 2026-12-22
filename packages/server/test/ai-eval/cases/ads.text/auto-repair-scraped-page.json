@@ -1,0 +1,41 @@
+{
+  "id": "ads.text.auto-repair-scraped-page",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "DEL RIO AUTO CARE!!",
+      "what": "Skip to content | HOME | SERVICES | COUPONS | CONTACT\n\n*** WELCOME TO DEL RIO AUTO CARE!! ***\nYour ONE STOP shop for ALL your car care needs!!!   ✔ Brakes ✔ Oil changes ✔ A/C ✔ Check engine light ✔ Smog\n\n$10 OFF ANY OIL CHANGE w/ this coupon (exp. 3/31/2019)\n\n\"best mechanic in SJ, honest and fast\" - Maria G.\n\nMon-Fri 8-5:30 Sat 8-2 closed Sun. Call us (408) 555-0100 or email shop@delrio-auto.example.com. Find us on Facebook!!\n(c) 2019 Del Rio Auto Care. Site by WebWizrd. Lorem ipsum dolor sit amet",
+      "where": "san jose, ca - near the flea market",
+      "tone": "they want it LOUD"
+    },
+    "offer": "$10 OFF ANY OIL CHANGE",
+    "audience": "local drivers, older cars, people who cant afford the dealer",
+    "keywords": [
+      "oil change san jose",
+      "brake repair",
+      "smog check near me",
+      "honest mechanic",
+      "check engine light on",
+      "cheap oil change coupon"
+    ],
+    "facts": {
+      "proven": ["ASE certified mechanics", "Open Saturdays 8 to 2"],
+      "brands": ["Del Rio Auto Care"],
+      "otherBrands": ["Lubexpress", "Dealertown Motors"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: auto repair. The messy one: the words are what a program took off the old website."
+}

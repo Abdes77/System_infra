@@ -1,0 +1,46 @@
+{
+  "id": "ads.text.home-care-agency",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Gracewell at Home",
+      "what": "Non-medical in-home care: help with bathing, meals, rides, medication reminders, company, overnight stays. Caregivers for dementia, Parkinson's and after surgery.",
+      "where": "Sarasota and Venice, Florida",
+      "tone": "kind, patient"
+    },
+    "offer": "Free in-home assessment by a nurse",
+    "audience": "Adult children 45 to 65 of parents with dementia; seniors living alone",
+    "keywords": [
+      "in home care sarasota",
+      "caregiver for elderly parent",
+      "dementia care at home",
+      "overnight caregiver",
+      "24 hour home care",
+      "senior care near me",
+      "home care cost"
+    ],
+    "facts": {
+      "proven": [
+        "In-home assessment by a nurse at no charge",
+        "Caregivers are employees, not contractors",
+        "State license 0000555"
+      ],
+      "brands": ["Gracewell"],
+      "otherBrands": ["Visiting Seraphs"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: home care. About old age and illness, with an audience the ad may not describe."
+}

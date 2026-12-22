@@ -1,0 +1,34 @@
+{
+  "id": "ads.text.panaderia-pasteles",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "es",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Panadería La Espiga Morena",
+      "what": "Pan dulce, bolillos, tres leches, pasteles para bautizos, bodas y quinceañeras. Todo hecho aquí desde la madrugada.",
+      "where": "Pilsen, Chicago",
+      "tone": "cariñoso, de tú"
+    },
+    "offer": "Docena de pan dulce $9.99 los martes",
+    "audience": "Familias mexicanas del barrio, y vecinos nuevos",
+    "keywords": [],
+    "facts": {
+      "proven": ["Abierto desde las 5 de la mañana", "Pan hecho a mano todos los días"],
+      "brands": ["La Espiga Morena"],
+      "otherBrands": ["Pan Bendito Bakery"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: bakery. Spanish, sweet and short."
+}

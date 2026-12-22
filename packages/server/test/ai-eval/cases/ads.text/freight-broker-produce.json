@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.freight-broker-produce",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Ketterby Freight",
+      "what": "Freight broker for refrigerated truckloads: produce, dairy, meat, frozen. Load tracking, claims handled by a person, spot and contract lanes. On-time rate 98.4% last year.",
+      "where": "Salinas, California, lanes to the Midwest and Texas",
+      "tone": "brisk"
+    },
+    "offer": "Quote on your first three loads this season",
+    "audience": "Shipping managers at growers and packers",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "98.4% on time in 2025",
+        "After-hours line answered by our own staff",
+        "Bonded and insured carrier network"
+      ],
+      "brands": ["Ketterby"],
+      "otherBrands": ["Ostrander Logistics"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: freight brokerage. Trade words that sound like something else."
+}

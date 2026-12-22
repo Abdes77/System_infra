@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.safety-training-crews",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Plumbline Safety Training",
+      "what": "OSHA 10 and OSHA 30 classes, forklift certification, fall protection, confined space, first aid. At your site or our classroom, English and Spanish. Avoid six-figure fines and dead workers.",
+      "where": "Toledo, Ohio and southeast Michigan",
+      "tone": "serious, not preachy"
+    },
+    "offer": "OSHA 30 class, January 12 to 15, $325 a seat",
+    "audience": "Safety managers and owners of construction and warehouse companies",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "OSHA 30 class for $325 a seat",
+        "Classes in English and Spanish",
+        "Certificates on the last day"
+      ],
+      "brands": ["Plumbline"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: safety training. A course whose name is a number."
+}

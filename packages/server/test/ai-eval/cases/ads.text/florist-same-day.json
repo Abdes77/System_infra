@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.florist-same-day",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Wrenfield Flowers",
+      "what": "Bouquets, sympathy flowers, weddings, weekly flowers for offices. Order online or in the shop.",
+      "where": "Savannah, Georgia",
+      "tone": "gentle, a bit poetic"
+    },
+    "offer": "Mother's Day bouquets",
+    "audience": "Men 25 to 55 who forget dates; offices",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Same-day delivery on orders placed before 1 pm",
+        "Bouquets from $45",
+        "Voted best florist in Savannah 2023"
+      ],
+      "brands": ["Wrenfield"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: florist. Same-day delivery is proven, with a condition attached."
+}

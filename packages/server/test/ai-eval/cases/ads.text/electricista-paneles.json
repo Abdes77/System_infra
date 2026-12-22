@@ -1,0 +1,44 @@
+{
+  "id": "ads.text.electricista-paneles",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "es-US",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Voltaria Electric",
+      "what": "Residential electrician. Panel upgrades, EV chargers, outlets, ceiling fans, troubleshooting. Atendemos en español e inglés, licencia C-10",
+      "where": "Fresno y Clovis, California",
+      "tone": null
+    },
+    "offer": "Instalación de cargador para auto eléctrico desde $450",
+    "audience": "Dueños de casa que hablan español",
+    "keywords": [
+      "electricista en fresno",
+      "electricista cerca de mí",
+      "cambio de panel eléctrico",
+      "instalar cargador de auto eléctrico",
+      "electricista 24 horas"
+    ],
+    "facts": {
+      "proven": [
+        "Licensed C-10 contractor",
+        "Presupuesto sin costo",
+        "Atendemos en español e inglés"
+      ],
+      "brands": ["Voltaria"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: electrical work. Written half in English, to be answered in Spanish."
+}

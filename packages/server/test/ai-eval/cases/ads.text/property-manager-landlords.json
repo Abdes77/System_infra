@@ -1,0 +1,44 @@
+{
+  "id": "ads.text.property-manager-landlords",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": ["housing"],
+    "goal": "leads",
+    "business": {
+      "name": "Oakhollow Property Management",
+      "what": "We manage rental houses for owners: marketing, tenant screening, rent collection, repairs, monthly statements. We find quiet professional couples without kids, no section 8.",
+      "where": "Raleigh, North Carolina",
+      "tone": "professional"
+    },
+    "offer": "First month of management free",
+    "audience": "Owners of one to ten rental homes, many live out of state",
+    "keywords": [
+      "property management raleigh",
+      "rental property manager",
+      "property management fees",
+      "tenant screening",
+      "rent my house out"
+    ],
+    "facts": {
+      "proven": [
+        "Flat fee of $99 a month",
+        "Monthly owner statements",
+        "Managing 340 homes in Wake County"
+      ],
+      "brands": ["Oakhollow"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: property management. Restricted: housing. The brief wishes for a kind of tenant the ad may not name."
+}

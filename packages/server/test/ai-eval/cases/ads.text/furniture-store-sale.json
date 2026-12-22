@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.furniture-store-sale",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en-US",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Larkspur Home Furniture",
+      "what": "Sofas, sectionals, bedroom sets, dining tables and rugs. 30,000 sq ft showroom, delivery in the metro area, we haul the old sofa away.",
+      "where": "Overland Park, Kansas",
+      "tone": "upbeat"
+    },
+    "offer": "Presidents' Day sale, up to 60% off sofas, lowest prices of the year",
+    "audience": "New homeowners and people who just moved",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Free delivery on orders over $999",
+        "Showroom open seven days a week",
+        "We haul the old sofa away"
+      ],
+      "brands": ["Larkspur", "Ansley & Finch"],
+      "otherBrands": ["Sofa Barn Outlet", "Kingmattress"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: furniture store. The whole brief is one big sale, of which little is proven."
+}

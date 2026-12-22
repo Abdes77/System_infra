@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.kitchen-remodeler",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Alderbrook Kitchens & Baths",
+      "what": "Kitchen and bathroom remodels from design to the last tile. Cabinets are made in our own shop.",
+      "where": "Portland, Oregon",
+      "tone": "understated"
+    },
+    "offer": "Showroom visits by appointment, new cabinet line",
+    "audience": "Homeowners 40+ with houses from the 50s and 60s, household income over 150k",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Cabinets made in our own shop",
+        "Kitchens finished in 6 to 8 weeks on average",
+        "Award-winning designs"
+      ],
+      "brands": ["Alderbrook"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: home remodeling. An award and a time frame are proven; the audience is described by age and income."
+}

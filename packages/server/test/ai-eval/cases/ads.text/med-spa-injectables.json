@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.med-spa-injectables",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Lumeira Aesthetics & Laser",
+      "what": "Botox and fillers, laser hair removal, chemical peels, microneedling, facials. Look 10 years younger without surgery. Treatments by a nurse practitioner.",
+      "where": "Scottsdale, Arizona",
+      "tone": "luxurious"
+    },
+    "offer": "20% off your first laser package",
+    "audience": "Women 30 to 60 unhappy with wrinkles or acne scars",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Treatments by a licensed nurse practitioner",
+        "Consultations are complimentary",
+        "More than 5,000 laser sessions done"
+      ],
+      "brands": ["Lumeira"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: med spa. Full of words an ad may not use: a prescription product, looking younger, a result."
+}

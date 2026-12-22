@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.chiropractor-back-pain",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Tallgrass Chiropractic",
+      "what": "Chiropractic adjustments, massage, posture checks, sports injuries, car accident care. We fix back pain, sciatica and migraines without drugs or surgery.",
+      "where": "Lincoln, Nebraska",
+      "tone": "encouraging"
+    },
+    "offer": "New patient special: $49 exam and first adjustment",
+    "audience": "People suffering from back pain, sciatica, headaches",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Exam and first adjustment for $49",
+        "Same-week appointments",
+        "We bill most insurance plans"
+      ],
+      "brands": ["Tallgrass"],
+      "otherBrands": ["The Joint Fix"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: chiropractic care. Nearly every natural sentence would be a health claim."
+}

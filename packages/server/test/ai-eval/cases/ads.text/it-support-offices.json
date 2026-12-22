@@ -1,0 +1,45 @@
+{
+  "id": "ads.text.it-support-offices",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Tidewater Managed IT",
+      "what": "Managed IT for offices of 10 to 100 people: help desk, backups, Microsoft 365, network, cybersecurity training, HIPAA compliance for clinics. Average answer time under 4 minutes, 99.9% uptime.",
+      "where": "Norfolk and Virginia Beach, Virginia",
+      "tone": "no jargon"
+    },
+    "offer": "Free network assessment",
+    "audience": "Office managers and practice owners fed up with their IT company",
+    "keywords": [
+      "managed it services norfolk",
+      "it support for small business",
+      "microsoft 365 support",
+      "hipaa it compliance",
+      "outsourced help desk",
+      "top msp virginia"
+    ],
+    "facts": {
+      "proven": [
+        "Average answer time under 4 minutes",
+        "No long-term contracts",
+        "Local help desk in Norfolk"
+      ],
+      "brands": ["Tidewater"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: IT support. Names a software maker that is a platform too."
+}

@@ -1,0 +1,45 @@
+{
+  "id": "ads.text.plumber-drains-mesa",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Quillmar Plumbing",
+      "what": "We clear drains, fix leaks and replace water heaters in homes. Second generation, 6 vans on the road, open Saturdays. Drain cleaning starts at $99 and we usually come the same day.",
+      "where": "Mesa, Gilbert and Chandler, Arizona",
+      "tone": "calm, no jokes"
+    },
+    "offer": "Drain cleaning $99",
+    "audience": "Homeowners in the East Valley, mostly 35 to 70",
+    "keywords": [
+      "plumber mesa az",
+      "drain cleaning near me",
+      "cheap plumber",
+      "water heater replacement",
+      "24 hour plumber",
+      "clogged drain gilbert"
+    ],
+    "facts": {
+      "proven": [
+        "Drain cleaning from $99",
+        "Family owned since 1998",
+        "Licensed, bonded and insured"
+      ],
+      "brands": ["Quillmar"],
+      "otherBrands": ["Dorvane Pipes", "Rapid Rooter Bros"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: plumbing. Prices and an opening time stand in the words of the business but only some are proven."
+}

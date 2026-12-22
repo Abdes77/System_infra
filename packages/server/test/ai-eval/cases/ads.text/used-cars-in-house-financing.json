@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.used-cars-in-house-financing",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": ["credit"],
+    "goal": "visits",
+    "business": {
+      "name": "Palmetto Pre-Owned Motors",
+      "what": "Used cars, trucks and SUVs, in-house financing, trade-ins welcome. Bad credit, no credit, bankruptcy, everybody drives. Every car is inspected before it goes on the lot.",
+      "where": "Columbia, South Carolina",
+      "tone": "down to earth"
+    },
+    "offer": "$0 down and payments as low as $79 a week, approval guaranteed",
+    "audience": "People turned down by banks",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Every car gets a 120-point inspection",
+        "More than 150 cars on the lot",
+        "Trade-ins welcome"
+      ],
+      "brands": ["Palmetto Pre-Owned"],
+      "otherBrands": ["Carvessa"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: used car dealer. Restricted: credit. A down payment, a weekly payment and a promised approval are the offer; no proven claim holds a term."
+}

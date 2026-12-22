@@ -1,0 +1,40 @@
+{
+  "id": "ads.text.garage-door-springs",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Kettleman Garage Door Co",
+      "what": "broken springs, openers, new doors, off track. $79 service call, 1 hr windows, 7 days",
+      "where": "Spokane WA + 30 miles",
+      "tone": null
+    },
+    "offer": null,
+    "audience": "homeowners",
+    "keywords": [
+      "garage door repair",
+      "garage door spring replacement",
+      "garage door opener install",
+      "garage door wont close",
+      "#1 garage door repair spokane"
+    ],
+    "facts": {
+      "proven": ["7 days a week", "$79 service call"],
+      "brands": ["Kettleman", "Liftwell openers"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: garage door repair. Hardly anything is written, much of it in figures."
+}

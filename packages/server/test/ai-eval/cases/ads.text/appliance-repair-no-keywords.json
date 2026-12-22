@@ -1,0 +1,34 @@
+{
+  "id": "ads.text.appliance-repair-no-keywords",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Hobbins Appliance Repair",
+      "what": "Repairs refrigerators, washers, dryers, ovens and dishwashers in your home. We tell you when a machine is not worth fixing.",
+      "where": "Duluth, Minnesota",
+      "tone": "plain, a little dry"
+    },
+    "offer": "Diagnostic fee is waived when we do the repair",
+    "audience": "Homeowners and small landlords",
+    "keywords": [],
+    "facts": {
+      "proven": ["90-day warranty on parts and labor", "Diagnostic fee waived with repair"],
+      "brands": ["Hobbins", "Frostmark", "Ovella"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: appliance repair. Search without a single keyword."
+}

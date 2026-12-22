@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.sign-shop-storefronts",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Bracket & Beam Signworks",
+      "what": "Storefront signs, channel letters, monument signs, vehicle wraps, ADA room signs. We did the signs for the Hartwell Clinic and all 11 Pico Burger locations. Survey, permit, build, install.",
+      "where": "Albuquerque, New Mexico",
+      "tone": "craftsman, to the point"
+    },
+    "offer": null,
+    "audience": "Property managers, franchise owners, facility managers, architects",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Built in our own shop in Albuquerque",
+        "We pull the permits",
+        "UL listed electric signs"
+      ],
+      "brands": ["Bracket & Beam"],
+      "otherBrands": ["SignRapid"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: sign making. A trade that sells to other firms, with a customer named in the words."
+}

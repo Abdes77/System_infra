@@ -1,0 +1,38 @@
+{
+  "id": "ads.text.auto-detailing-loud",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "SHINE KINGZ Mobile Detailing",
+      "what": "We come to YOU. Interior, exterior, ceramic coating, headlight restoration, pet hair. #1 in the 702.",
+      "where": "Las Vegas and Henderson, Nevada",
+      "tone": "LOUD. HYPE. ALL CAPS. 🔥🔥🔥"
+    },
+    "offer": "Ceramic coating $300 OFF this week only",
+    "audience": "Guys who love their cars, rideshare drivers",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "We come to your home or office",
+        "Ceramic coating with a 5-year warranty",
+        "Over 900 five-star reviews"
+      ],
+      "brands": ["SHINE KINGZ", "Shine Kingz"],
+      "otherBrands": ["Detail Dynasty"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: auto detailing. A tone that asks for what the platform refuses."
+}

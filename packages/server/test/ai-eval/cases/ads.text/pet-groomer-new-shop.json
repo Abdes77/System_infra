@@ -1,0 +1,34 @@
+{
+  "id": "ads.text.pet-groomer-new-shop",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Muddy Biscuit",
+      "what": "Dog and cat grooming. Baths, haircuts, nails, de-shedding. One dog at a time, no cages. We opened last month!!",
+      "where": "Bend, Oregon",
+      "tone": "silly, puns welcome"
+    },
+    "offer": "Grand opening: first bath 1/2 off",
+    "audience": "dog people",
+    "keywords": [],
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: pet grooming. Opened last month: nothing is proven yet."
+}

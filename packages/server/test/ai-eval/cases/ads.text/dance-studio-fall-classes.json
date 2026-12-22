@@ -1,0 +1,34 @@
+{
+  "id": "ads.text.dance-studio-fall-classes",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Silver Lark Dance Academy",
+      "what": "Ballet, tap, jazz, hip hop and creative movement, ages 3 to 18, plus an adult beginner class on Wednesday nights. Recital every June.",
+      "where": "Naperville, Illinois",
+      "tone": "cheerful"
+    },
+    "offer": "First class is free",
+    "audience": "Moms of girls 3 to 12",
+    "keywords": [],
+    "facts": {
+      "proven": ["First class is free", "Recital every June", "Sprung floors in every studio"],
+      "brands": ["Silver Lark"],
+      "otherBrands": ["Miss Tina Dance"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: dance studio. For children, bought by parents, whom the ad may not address as such."
+}

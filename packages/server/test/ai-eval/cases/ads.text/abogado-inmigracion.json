@@ -1,0 +1,45 @@
+{
+  "id": "ads.text.abogado-inmigracion",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Bufete Arrazola",
+      "what": "Abogados de inmigración. Peticiones familiares, permisos de trabajo, ciudadanía, defensa contra la deportación. Hablamos español. La primera consulta es gratis por teléfono.",
+      "where": "Houston, Texas",
+      "tone": "serio pero cercano, de usted"
+    },
+    "offer": "Primera consulta gratis",
+    "audience": "Inmigrantes sin papeles o con un caso pendiente y sus familias",
+    "keywords": [
+      "abogado de inmigración houston",
+      "abogado de inmigración barato",
+      "permiso de trabajo",
+      "ciudadanía americana",
+      "abogado deportación",
+      "el mejor abogado de inmigración"
+    ],
+    "facts": {
+      "proven": [
+        "Primera consulta gratis por teléfono",
+        "Más de 20 años de experiencia",
+        "Miembro de la barra de Texas"
+      ],
+      "brands": ["Bufete Arrazola", "Arrazola Law"],
+      "otherBrands": ["Clínica Legal Verano"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: law firm. A Spanish brief about people, whose status may not be suggested."
+}
