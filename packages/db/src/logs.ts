@@ -465,3 +465,237 @@ export function datedPartsReport(rows: readonly DatedPartStatus[], now: Date): D
   }
   return { tables, warnings };
 }
+
+// ---------- the audit log reader ----------
+//
+// One page of a tenant's audit log, for every reader of it (T12GS03b, docs/design/part-12.md
+// 2.28): the staff `audit.list`, the tenant's `audit.list` and the tenant's export. The statement
+// names no function of `tenant_fn` (the client role holds nothing there, tenancy §1.5): the id
+// window of the dated table is computed here (`uuid7Floor`) and passed as a parameter.
+
+/** The highest millisecond of the 48 bits of a UUID version 7 time. */
+const UUID7_MS_MAX = 281_474_976_710_655;
+
+/**
+ * The lower bound of a millisecond among UUID version 7 ids (RFC 9562), as `tenant_fn.uuid7_floor`
+ * of migration 1120 computes it: the milliseconds since 1970 of `t` in the first 48 bits (12 hex
+ * digits, the time layout of `newId()`), zeros after. Times before 1970 give the zero id, times
+ * after the 48-bit range its last millisecond.
+ */
+export function uuid7Floor(t: Date | number): string {
+  const raw = typeof t === 'number' ? t : t.getTime();
+  if (Number.isNaN(raw)) throw new TypeError('uuid7Floor: the time is not a valid date');
+  const ms = Math.min(Math.max(Math.floor(raw), 0), UUID7_MS_MAX);
+  const time = ms.toString(16).padStart(12, '0');
+  return `${time.slice(0, 8)}-${time.slice(8)}-0000-0000-000000000000`;
+}
+
+/** The earliest and latest instants a date filter of the audit log may name (years 1 to 9999). */
+const AUDIT_DATE_MIN = Date.parse('0001-01-01T00:00:00.000Z');
+const AUDIT_DATE_MAX = Date.parse('9999-12-31T23:59:59.999Z');
+
+/**
+ * The instant (ms since 1970) of a date filter of the audit log, or null when the text is no date
+ * (`Date.parse` fails) or lies outside the years 1 to 9999. Readers answer `invalid_date` for null.
+ */
+export function auditDateOf(text: string): number | null {
+  const ms = Date.parse(text);
+  if (Number.isNaN(ms) || ms < AUDIT_DATE_MIN || ms > AUDIT_DATE_MAX) return null;
+  return ms;
+}
+
+/** The filter of one page of the audit log; the dates passed `auditDateOf`, the ids are UUIDs. */
+export interface AuditPageFilter {
+  /** Rows at or after this time. */
+  from?: string;
+  /** Rows at or before this time. */
+  to?: string;
+  /** Rows of this user (`actor_user_id`). */
+  actorUserId?: string;
+  /** Rows of this user or this staff member (either actor column); the staff `audit.list`. */
+  actor?: string;
+  action?: string;
+  objectKind?: string;
+  /** Only rows a staff member wrote (`actor_staff_id` set). */
+  staffOnly?: boolean;
+}
+
+/** The position after which a page starts: the `at` (as the database prints it) and id of the row before. */
+export interface AuditCursor {
+  at: string;
+  id: string;
+}
+
+/** The opaque cursor of the row `(atText, id)`. */
+export const encodeAuditCursor = (atText: string, id: string): string =>
+  Buffer.from(JSON.stringify([atText, id])).toString('base64url');
+
+/** The position an opaque cursor names, or null when it is no cursor of this reader. */
+export function decodeAuditCursor(cursor: string): AuditCursor | null {
+  try {
+    const [at, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[];
+    if (typeof at !== 'string' || typeof id !== 'string' || !UUID.test(id)) return null;
+    if (Number.isNaN(Date.parse(at))) return null;
+    return { at, id };
+  } catch {
+    return null;
+  }
+}
+
+/** One row of the audit log as the reader returns it. */
+export interface AuditLogRow {
+  id: string;
+  at: Date;
+  /** `at` as the database prints it (microseconds kept): what the cursor holds. */
+  at_text: string;
+  actor_user_id: string | null;
+  actor_staff_id: string | null;
+  action: string;
+  object_kind: string;
+  object_id: string;
+  detail: Json;
+  request_id: string | null;
+}
+
+const PAGE_COLUMNS = `a.id::text as id, a.at, a.at::text as at_text,
+  a.actor_user_id::text as actor_user_id, a.actor_staff_id::text as actor_staff_id, a.action,
+  a.object_kind, a.object_id, a.detail, a.request_id`;
+/** True for an id that is no UUID version 7: its version digit (the 15th character) is not 7. */
+const NOT_UUID7 = `substr(a.id::text, 15, 1) <> '7'`;
+
+function dateParam(text: string, what: string): number {
+  const ms = auditDateOf(text);
+  if (ms === null) throw new TypeError(`auditListQuery: ${what} is not a valid date`);
+  return ms;
+}
+
+/**
+ * The statement of one page of the audit log: the rows of `tenantId` in `AUDIT_LOG_SOURCE` that
+ * match `filter`, before `cursor`, newest first (`at`, then `id`), `limit + 1` of them.
+ *
+ * With `from` or `to`, the ids are also kept to the window `[uuid7Floor(from - 1 day),
+ * uuid7Floor(to + 1 day))`, computed here and passed as parameters, so the new table, split by id
+ * into months, reads only the months concerned. A row whose id is no UUID version 7 (a row the
+ * switch copied from the old table, held in the default part) is not tied to its time: a second
+ * branch reads the rows outside the window whose id is not version 7, with the same filters, so a
+ * date filter still finds them. The window and its outside do not overlap, so each row comes once.
+ * The dates are passed as the ISO form of the instant `auditDateOf` read, so the filter and the
+ * window agree on it.
+ */
+export function auditListQuery(
+  tenantId: string,
+  filter: AuditPageFilter,
+  cursor: AuditCursor | null,
+  limit: number,
+): { text: string; params: unknown[] } {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new TypeError('auditListQuery: the limit is a positive integer');
+  }
+  const params: unknown[] = [];
+  const param = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  // The tenant is named, as row-level security does too; the index (tenant_id, at, id) serves it.
+  const where = [`a.tenant_id = ${param(tenantId)}::uuid`];
+  if (filter.action) where.push(`a.action = ${param(filter.action)}`);
+  if (filter.objectKind) where.push(`a.object_kind = ${param(filter.objectKind)}`);
+  if (filter.actorUserId) where.push(`a.actor_user_id = ${param(filter.actorUserId)}::uuid`);
+  if (filter.actor) {
+    const actor = param(filter.actor);
+    where.push(`(a.actor_user_id::text = ${actor} or a.actor_staff_id::text = ${actor})`);
+  }
+  if (filter.staffOnly === true) where.push('a.actor_staff_id is not null');
+  const inside: string[] = [];
+  const outside: string[] = [];
+  if (filter.from) {
+    const ms = dateParam(filter.from, 'from');
+    where.push(`a.at >= ${param(new Date(ms).toISOString())}::timestamptz`);
+    const floor = `${param(uuid7Floor(ms - DAY))}::uuid`;
+    inside.push(`a.id >= ${floor}`);
+    outside.push(`a.id < ${floor}`);
+  }
+  if (filter.to) {
+    const ms = dateParam(filter.to, 'to');
+    where.push(`a.at <= ${param(new Date(ms).toISOString())}::timestamptz`);
+    const ceiling = `${param(uuid7Floor(ms + DAY))}::uuid`;
+    inside.push(`a.id < ${ceiling}`);
+    outside.push(`a.id >= ${ceiling}`);
+  }
+  if (cursor) {
+    where.push(`(a.at, a.id) < (${param(cursor.at)}::timestamptz, ${param(cursor.id)}::uuid)`);
+  }
+  const branch = (extra: string[]) =>
+    `select a.* from ${AUDIT_LOG_SOURCE} a where ${[...where, ...extra].join(' and ')}`;
+  const source =
+    inside.length === 0
+      ? branch([])
+      : `${branch(inside)}
+         union all
+         ${branch([`(${outside.join(' or ')})`, NOT_UUID7])}`;
+  return {
+    text: `select ${PAGE_COLUMNS} from (${source}) a order by a.at desc, a.id desc limit ${limit + 1}`,
+    params,
+  };
+}
+
+/** One page of the audit log: at most `limit` rows, and the cursor of the next page (null on the last). */
+export interface AuditPage {
+  rows: AuditLogRow[];
+  nextCursor: string | null;
+}
+
+/**
+ * One page of the audit log of `tx.tenantId` (`auditListQuery`), read in the caller's transaction
+ * with its role: the staff reader on `erp_admin`, the tenant's on `erp_client`, both under
+ * row-level security, so both read the same rows.
+ */
+export async function readAuditPage(
+  tx: LogTx,
+  filter: AuditPageFilter,
+  cursor: AuditCursor | null,
+  limit: number,
+): Promise<AuditPage> {
+  const query = auditListQuery(tx.tenantId, filter, cursor, limit);
+  const rows = await tx.query<AuditLogRow & Row>(query.text, query.params);
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    rows: page,
+    nextCursor: rows.length > limit && last ? encodeAuditCursor(last.at_text, last.id) : null,
+  };
+}
+
+/**
+ * The display names of staff members in the audit log of `tx.tenantId`, by staff id (lower case),
+ * in one statement for all of `staffIds`: the `staffName` of the newest `staff_access.*` row of
+ * that staff member whose detail holds one (T12GS02's `staffTenantDb`), else the `staff_name` of
+ * the newest `tenant.staff_access` row of that id (a support sign-in), else none. Never an email:
+ * both sources keep only display names. Staff tables are never read.
+ */
+export async function auditStaffNames(
+  tx: LogTx,
+  staffIds: readonly string[],
+): Promise<Map<string, string>> {
+  const ids = [...new Set(staffIds.filter((id) => UUID.test(id)).map((id) => id.toLowerCase()))];
+  const names = new Map<string, string>();
+  if (ids.length === 0) return names;
+  const rows = await tx.query<{ staff_id: string; name: string | null }>(
+    `select s.id::text as staff_id,
+            coalesce(
+              (select a.detail->>'staffName' from ${AUDIT_LOG_SOURCE} a
+                where a.tenant_id = $1::uuid and a.actor_staff_id = s.id
+                  and a.action like 'staff\\_access.%'
+                  and jsonb_typeof(a.detail->'staffName') = 'string'
+                  and btrim(a.detail->>'staffName') <> ''
+                order by a.at desc, a.id desc limit 1),
+              (select x.staff_name from tenant.staff_access x
+                where x.tenant_id = $1::uuid and x.staff_id = s.id
+                order by x.started_at desc, x.id desc limit 1)
+            ) as name
+       from unnest($2::uuid[]) s(id)`,
+    [tx.tenantId, ids],
+  );
+  for (const r of rows) if (r.name !== null) names.set(r.staff_id, r.name);
+  return names;
+}
