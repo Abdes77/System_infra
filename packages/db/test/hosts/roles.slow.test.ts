@@ -463,6 +463,16 @@ describe('ensureDatabaseRoles', { timeout: 60_000 }, () => {
       given,
     );
     expect(absent).toMatchObject({ code: 'failed', role: s.mig.name, sqlstate: '3D000' });
+    // An optional role is left out for 42501 only: any other error of it fails the run.
+    const noGroup = await refusal(
+      ensureDatabaseRoles(superuser, {
+        database: s.database,
+        roles: [s.mig, s.cli, { ...s.bak, memberOf: [`${PREFIX}_no_group`] }],
+        password: from(given),
+      }),
+      given,
+    );
+    expect(noGroup).toMatchObject({ code: 'failed', role: s.bak.name, sqlstate: '42704' });
     // A connection that cannot be opened: no SQLSTATE of the driver's own codes, no address.
     const wrong = connectTo(urlOf(OWNER, 'WrongSecret1', s.database));
     const closed = await refusal(ensureDatabaseRoles(wrong, { ...s, password: from(given) }), {
