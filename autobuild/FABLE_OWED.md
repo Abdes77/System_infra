@@ -321,3 +321,4 @@ code).
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
 - TADK TADKS02: independent review of the spending rules in `CAPABILITIES` against the vendors' pages (was fable high, ran on opus high) — commits: 31f708d15, and the review commit (git log --grep '^TADKS02')
 - TADK TADKS09: independent review of the cost cases (was fable high, ran on opus high) — commits: 85c067fa1, and the review commit (git log --grep '^TADKS09')
+- TADK TADKS09B: independent review of the guard's and the watchdog's cases (was fable high, ran on opus high) — commits: 21db01ac7, and the review commit (git log --grep '^TADKS09B')

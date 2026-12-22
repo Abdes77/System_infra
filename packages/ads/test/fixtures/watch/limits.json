@@ -2704,5 +2704,83 @@
         "nextCheckMinutes": 15
       }
     ]
+  },
+  {
+    "name": "Funds in another currency",
+    "why": "The funds are in euros and the managed account in dollars: the two cannot be compared (Q41.114: the need is unknown), and as with a missing rate that counts as over: pause, funds. At noon Google's 3 hours of delay, the interval and 30 minutes touch today only: 2 x 1,000 - 900 = 1,100.",
+    "tags": ["funds"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 1000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 60000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 0
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-20",
+              "minor": 900
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "acc",
+        "verdict": "pause",
+        "cause": "funds",
+        "knownMinor": 900,
+        "couldComeMinor": 1100,
+        "nextCheckMinutes": 15
+      }
+    ]
   }
 ]

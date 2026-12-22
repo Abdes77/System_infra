@@ -5549,3 +5549,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADKS09B: watchdog: `blind` goes before `limit`, `total` and `funds` when both hold: Q41.123 gives it without a condition. The verdict is `pause` either way.
 - TADKS09B: watchdog: the day that begins exactly at `now` + interval + `effectMinutes` is touched; the stricter reading of "the local days touched by the time".
 - TADKS09B: watchdog: the test and the share of the funds are for managed accounts only, since nothing a connected account spends is paid from them; a tenant with connected accounts only and `funds` null is therefore not looked at every 15 minutes. With `figuresReadAt` null what could come starts from `now` less the delay, as written.
+- TADKS09B (review): watchdog: funds in another currency than a managed account count as over, so that account is paused with `funds`: the need is unknown (Q41.114) and the two amounts cannot be compared. Q41.123 says it for a missing rate only; the stricter reading.
+- TADKS09B (review): watchdog: an item with only a lifetime budget adds what is left of it to what could come also when it is paused, as it does in its worst case (TADKS09, Q41.111, 6); Q41.123 names no status. The higher reading.
+- TADKS09B (review): 14 fixed cases of the guard and 5 of the watchdog were added; none of the 244 before was changed.

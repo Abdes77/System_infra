@@ -3146,5 +3146,715 @@
         }
       }
     ]
+  },
+  {
+    "name": "A cut in the last minutes of a month, limit 30,879",
+    "why": "31 January, 23:50: the cut works on 1 February, so `since` is the 1st with 1,000 + 950 x 2,400 / 2,000 = 2,140 (Q41.112). February: min(2 x (1,000 + 27 x 950), 2 x 2,140 + 28 x 950) = 30,880, against 30,400 uncut: raising by next month's cost alone. January is the same with and without it: 29 x 900 = 26,100 read, the 30th and 31st 4,000: 30,100. To 10 February 4,000 + 10 x 2,000 = 24,000, less when cut; with 26,100 read 50,100.",
+    "tags": ["raise-budget-cost", "late-change", "limit-plus-one"],
+    "input": {
+      "now": "2027-01-31T23:50:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 30879,
+          "figuresReadAt": "2027-01-31T23:50:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-09",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-10",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-11",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-12",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-13",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-14",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-15",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-16",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-17",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-18",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-19",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-20",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-21",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-22",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-23",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-24",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-25",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-26",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-27",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-28",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-29",
+              "minor": 900
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2bf0430521eee5d543674b8237a846827a1771c86f9cf770095579b45dd07d9",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 950
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2bf0430521eee5d543674b8237a846827a1771c86f9cf770095579b45dd07d9",
+        "verdict": "refused",
+        "reasons": ["next_month_cap"],
+        "worstCase": {
+          "accountMinor": 30100,
+          "accountNextMinor": 30880,
+          "totalMinor": 30100,
+          "totalNextMinor": 30880,
+          "fundsNeededMinor": 50100
+        }
+      }
+    ]
+  },
+  {
+    "name": "A cut in the last minutes of a month, limit 30,880",
+    "why": "31 January, 23:50: the cut works on 1 February, so `since` is the 1st with 1,000 + 950 x 2,400 / 2,000 = 2,140 (Q41.112). February: min(2 x (1,000 + 27 x 950), 2 x 2,140 + 28 x 950) = 30,880, against 30,400 uncut: raising by next month's cost alone. January is the same with and without it: 29 x 900 = 26,100 read, the 30th and 31st 4,000: 30,100. To 10 February 4,000 + 10 x 2,000 = 24,000, less when cut; with 26,100 read 50,100.",
+    "tags": ["raise-budget-cost", "late-change", "limit-equal"],
+    "input": {
+      "now": "2027-01-31T23:50:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 30880,
+          "figuresReadAt": "2027-01-31T23:50:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-09",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-10",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-11",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-12",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-13",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-14",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-15",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-16",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-17",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-18",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-19",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-20",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-21",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-22",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-23",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-24",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-25",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-26",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-27",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-28",
+              "minor": 900
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-29",
+              "minor": 900
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2bf0430521eee5d543674b8237a846827a1771c86f9cf770095579b45dd07d9",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 950
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2bf0430521eee5d543674b8237a846827a1771c86f9cf770095579b45dd07d9",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30100,
+          "accountNextMinor": 30880,
+          "totalMinor": 30100,
+          "totalNextMinor": 30880,
+          "fundsNeededMinor": 50100
+        }
+      }
+    ]
   }
 ]

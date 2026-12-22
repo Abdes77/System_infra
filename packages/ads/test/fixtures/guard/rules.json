@@ -6232,5 +6232,484 @@
         }
       }
     ]
+  },
+  {
+    "name": "Edit rate: a start in flight is no budget edit",
+    "why": "Rule 4 counts budget changes only: a start in flight at Meta is none, so the raise 0 seconds after it is no edit_rate. Rule 6, Saturday 16 January: the start may work, so the campaign counts as running (Q41.113, A). To 1,200: the 16th 2,100, two weeks of 7.25 x 1,200 = 8,700, the 31st 2,100: 21,600; February 4 x 8,700 + 2,100 = 36,900; to 10 February 19,500 + 8,700 + 4 x 2,100 = 36,600.",
+    "tags": ["edit-rate", "in-flight", "raise-budget"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "5aa1805c8f89413f3dfa8d8edc7d1f627838eb679bed63d41c7c0f5c7d15ca0c",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "plan",
+            "planId": "p1",
+            "version": 1
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "changes": [
+        {
+          "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1200
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "d07e036755c4341e24e469fbe248b5265a37f2e7fed2a7b64cceecebfb53eafb",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 21600,
+          "accountNextMinor": 36900,
+          "totalMinor": 21600,
+          "totalNextMinor": 36900,
+          "fundsNeededMinor": 36600
+        }
+      }
+    ]
+  },
+  {
+    "name": "Edit rate: the same budget is not over the item's",
+    "why": "Rule 4 asks for a budget over the item's: 1,000 is not over 1,000, so the 10 edits do not matter. Paused it costs 0 before and after: not raising.",
+    "tags": ["edit-rate", "never-raising"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 0,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": [
+                "2027-01-16T11:00:00Z",
+                "2027-01-16T10:00:00Z",
+                "2027-01-16T09:00:00Z",
+                "2027-01-16T08:00:00Z",
+                "2027-01-16T07:00:00Z",
+                "2027-01-16T06:00:00Z",
+                "2027-01-16T05:00:00Z",
+                "2027-01-16T04:00:00Z",
+                "2027-01-16T03:00:00Z",
+                "2027-01-16T02:00:00Z"
+              ]
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "c00b8abf375f230f7298e688024c73d45a431f1985ff8ab11f4d673a7de8f159",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "c00b8abf375f230f7298e688024c73d45a431f1985ff8ab11f4d673a7de8f159",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Edit rate: a safety cut earlier in the list counts too",
+    "why": "Rule 1 allows the cut, and what is allowed counts for the rest of the list whatever its basis: an edit 0 seconds old, under the 30 of Meta. Paused: 0.",
+    "tags": ["edit-rate", "safety"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "37580df3cdcbc74d2092224a8a4266f5e46e67743ea538676cfc3397ccbbfa5a",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 900
+          },
+          "basis": {
+            "kind": "safety",
+            "cause": "limit",
+            "at": "2027-01-16T12:00:00Z"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        },
+        {
+          "key": "8b1c67f9954d0df5661f324822f7f441eafbf76e60947430279809bd75903474",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 1100
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "37580df3cdcbc74d2092224a8a4266f5e46e67743ea538676cfc3397ccbbfa5a",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      },
+      {
+        "key": "8b1c67f9954d0df5661f324822f7f441eafbf76e60947430279809bd75903474",
+        "verdict": "refused",
+        "reasons": ["edit_rate"],
+        "worstCase": {
+          "accountMinor": 0,
+          "accountNextMinor": 0,
+          "totalMinor": 0,
+          "totalNextMinor": 0,
+          "fundsNeededMinor": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Safety: a start under a stop",
+    "why": "Rule 1 goes before rule 2 for what it refuses too (\"no other rule is looked at\"): not_lowering, not stopped. Start on 16 January, end day 10 February: 16 x 2,000 = 32,000, at most 30.4 x 1,000 = 30,400; February the same; to the end day 30,400 + 10 x 2,000 = 50,400.",
+    "tags": ["safety", "stop", "raise-status"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": true,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "bf2034a59a9f0bdf6269ea329abeba7f31c268e76485dddb70bdc1e99f003b11",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "safety",
+            "cause": "limit",
+            "at": "2027-01-16T12:00:00Z"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "bf2034a59a9f0bdf6269ea329abeba7f31c268e76485dddb70bdc1e99f003b11",
+        "verdict": "refused",
+        "reasons": ["not_lowering"],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "A stop goes before an account that is not in the input",
+    "why": "Rule 2 before rule 3: a start under a stop of everything is stopped, though its account is not there. No account, so no figures.",
+    "tags": ["stop"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": true,
+      "total": {
+        "limitMinor": 200000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 1000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "bb0aee998e248760d47f6c441b09691878628cf5bfa90d40b1c1033ce4a970f3",
+          "accountId": "nobody",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "case",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "bb0aee998e248760d47f6c441b09691878628cf5bfa90d40b1c1033ce4a970f3",
+        "verdict": "refused",
+        "reasons": ["stopped"],
+        "worstCase": null
+      }
+    ]
   }
 ]
