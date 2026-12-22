@@ -1,5 +1,6 @@
-// The rows of `tenant.api_keys` (docs/design/part-09.md 2.10, 3.1, 4.2): reading them, and the three
-// writes, each one `commitChange`. Neither a key nor its hash is in an audit entry, an event or an
+// The rows of `tenant.api_keys` (docs/design/part-09.md 2.10, 3.1, 4.2): reading them, the three
+// writes, each one `commitChange`, and the move of `audited_until` inside the hourly summary's
+// writes. Neither a key nor its hash is in an audit entry, an event or an
 // error; `createApiKey` returns the key, the one time it exists outside the caller's hands.
 import { API_KEYS_LIST_MAX } from '@erp/api-contract';
 import { effectiveConfig, toSchemaView } from '@erp/config';
@@ -363,4 +364,37 @@ export async function revokeApiKey(db: TenantDb, actor: Actor, id: string): Prom
   } catch (error) {
     if (!(error instanceof AlreadyRevoked)) throw error;
   }
+}
+
+/** Every key of the tenant, whatever its status and without a limit, for the hourly summary. */
+export async function keysToAudit(db: TenantDb): Promise<{ id: string; auditedUntil: Date }[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string; audited_until: Date }>(
+      `select id::text as id, audited_until
+         from tenant.api_keys
+        where tenant_id = $1::uuid`,
+      [tx.tenantId],
+    ),
+  );
+  return rows.map((row) => ({ id: row.id, auditedUntil: row.audited_until }));
+}
+
+/**
+ * Moves the key's `audited_until` to the hour after `hour`, only while it is still at or before it;
+ * false when the hour was already done. The row lock makes a second transaction wait and then see
+ * the move. `version` stays: nothing a manager edits changes.
+ */
+export async function advanceAudited(
+  tx: TenantWriteTx,
+  keyId: string,
+  hour: Date,
+): Promise<boolean> {
+  const rows = await tx.query(
+    `update tenant.api_keys
+        set audited_until = $3::timestamptz + interval '1 hour'
+      where tenant_id = $1::uuid and id = $2::uuid and audited_until <= $3::timestamptz
+      returning 1`,
+    [tx.tenantId, keyId, hour.toISOString()],
+  );
+  return rows.length > 0;
 }
