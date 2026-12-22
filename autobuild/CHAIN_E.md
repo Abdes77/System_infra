@@ -102,6 +102,15 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   reads answers without opening a connection, so that it needs nothing unmerged and every
   outgoing call still passes the gate for outgoing calls when the server sends it (design
   section 14). This is what lets one session per platform start on the first day.
+- 22 December 2026, TADY, under difference 3: allowed. (1) One import and one line
+  `startFundsPort();` in `packages/server/src/app.ts` and in `packages/server-admin/src/app.ts`,
+  because jobs are not registered in the process that answers procedures; the call does nothing
+  and never throws while `advertising.funds` is off or a variable is missing. (2) One import, one
+  call and the `CONFLICT` answer in the tenant-deletion file, with all logic in a function of
+  `advertising/funds/`. Both files are also changed by unmerged work of chain B (TINB2, T20E):
+  the lines stand alone, at the end of what is there, and whoever merges second takes `main` in
+  and keeps both. Other tracks of part 41 that must register something at start-up follow the
+  same pattern and say so in their "ready" message.
 
 ## Where chain E is
 
