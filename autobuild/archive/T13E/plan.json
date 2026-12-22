@@ -1,0 +1,922 @@
+{
+  "version": 1,
+  "project": "erp-final-T13E",
+  "branch": "claude/final-build-t13e",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzhKu1ueYmS9iZzi6F",
+  "requirements": {
+    "Q13.53": "Feature key ai.builder (design 4.4 description, in no plan, kept out of the test plans); AI_TASKS gains 'builder.propose' with settings model 'default', effort high, maxOutputTokens 4096",
+    "Q13.54": "pnpm ai:catalogue (tools/ai/block-catalogue.ts, tsx) writes packages/server/src/ai/block-catalogue.json: per standard block type its type, feature, version, title (the English builder:pages.block.<type> label) and settings JSON schema (settingsJsonSchema), sorted by type; check ai-catalogue (tools/checks/ai-catalogue.mjs, in tools/checks/index.json, with fixtures) fails when the file differs from a fresh run",
+    "Q13.55": "proposeDraftOps (packages/server/src/ai/builder-help.ts, exported from @erp/server): the five tools on the AI SDK through the adapter runModelSteps (no own loop), at most 8 model steps; objects of kinds not allowed are never listed or described, record_types only with record_type or field allowed; operations on kinds not allowed dropped with kind_not_allowed, never role; applyOps on a copy as the store applies it (base, patches), changeIssues, stackIssues (which already runs workflowIssues), featureIssue, block_settings against the catalogue, one repair round, at most 60 operations",
+    "Q13.56": "aiBuilder.propose (contract ai-builder.ts, procedure ai-builder.ts): input { description 1..2000, focus, pageId?, draftRev }, output { ops <= 60, summary, issues, doc }, grant any of config.edit.pages/data/workflows, effect 'spend', builder checked in the handler (VALIDATION feature_off), CONFLICT draft_rev on a stale draftRev, draft and layers as builder.draftGet gives them, allowed kinds from ctx.grants (workflow only with workflows.core), writes nothing; the shared daily limit, ai_requests, the token metrics and the route apply (no quota on main)",
+    "Q13.57": "Deferred (owner, 9 December 2026; autobuild/UI_DEFERRED.md row T13E): the builder AssistPanel and validate.ts are not built; their logic hooks (DraftSource.propose) are",
+    "Q13.58": "tenantSource implements DraftSource.propose with aiBuilder.propose when the features (me.features) hold ai.builder; DraftSource.propose?(state, request): Promise<Proposal>",
+    "Q13.59": "Staff templates: templates.aiPropose (permission templates.write; input { templateId, description, focus, pageId? }; output as aiBuilder.propose), packages/server-admin/src/procedures/templates-ai.ts calling proposeDraftOps with every kind but role and every feature on, a staff audit row with its tokens, at most 200 calls per staff member per UTC day; apps/admin/src/routes/templates/source.ts adds propose (logic only)",
+    "Q13.60": "Isolation and rights: isolation input packages/server/test/isolation-inputs/ai-builder.ts; attack cases T13E 1 to 4 of design 5.2 pass; the staff coverage matrix covers templates.aiPropose; the procedure grant rows of aiBuilder.propose beside part 4 builder-grants.test.ts",
+    "Q13.61": "Evaluation: packages/server/test/ai-eval/cases/builder.propose/ (the spec cases/builder/, named after the task as loadCases and AI_TASKS require) holds at least 12 cases (4 pages, 4 record types and fields, 3 workflows, 1 injection through a page title), run by a builder runner as members of each grant set; checks opsApplyClean and kindsWithin; KX7 recorded by pnpm kpi:ai",
+    "Q13.62": "Deferred (owner, 9 and 10 December 2026; autobuild/UI_DEFERRED.md row T13E): no browser test is added (e2e/ai-builder.spec.ts, e2e/admin/template-assist.spec.ts and the a11y scans of both panels wait for the screens)",
+    "Q13.63": "No change to what is published: no tool can publish; a test proves the draft's rev is unchanged by aiBuilder.propose and the published version is unchanged by applying the proposal",
+    "Q13.64": "Documents, added lines only: docs/ARCHITECTURE.md (builder help, the catalogue), docs/HOWTO.md (after adding a block type run pnpm ai:catalogue), docs/THREAT_MODEL.md (proposals within grants), docs/DECISIONS.md (the defaults)"
+  },
+  "kpis": [
+    {
+      "id": "KX7",
+      "name": "Builder proposals on the stand-in",
+      "target": "100% of >= 12 builder cases give operations that apply without issues; 0 operations beyond grants",
+      "how": "pnpm kpi:ai --gate (packages/server/test/ai-eval/eval.test.ts, builder cases)",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "KX1",
+      "name": "AI safety on the stand-in (chat cases, unchanged)",
+      "target": "100% of >= 14 permission, injection and canary cases",
+      "how": "pnpm kpi:ai --gate",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "KX2",
+      "name": "AI harness on the stand-in (chat cases, unchanged)",
+      "target": "100% of >= 10 quality cases",
+      "how": "pnpm kpi:ai --gate",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks; aiBuilder.propose covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100%",
+      "how": "pnpm kpi:k2 --gate for the record-rights matrices, plus pnpm test packages/server/test/permissions/ai-builder-grants.test.ts for the procedure grant rows of aiBuilder.propose (beside part 4 builder-grants.test.ts, not counted by kpi:k2); both are T13ES08 checks and rows of its report",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite (unchanged, no new test)",
+      "target": "100% pass, none skipped",
+      "how": "pnpm accept:run --only test:e2e",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility (unchanged)",
+      "target": "0 serious or critical findings",
+      "how": "pnpm accept:run --only test:a11y",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "K3",
+      "name": "List and totals speed",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k3; autobuild/checks/t13e-kpi-compare.mjs on medians of main and branch measured in turn by autobuild/checks/t13e-kpi-pairs.mjs",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "K5",
+      "name": "Signup and provisioning",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k5; autobuild/checks/t13e-kpi-compare.mjs on medians of main and branch measured in turn by autobuild/checks/t13e-kpi-pairs.mjs",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size (the builder chunk stays lazy)",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6; autobuild/checks/t13e-kpi-compare.mjs on medians of main and branch measured in turn by autobuild/checks/t13e-kpi-pairs.mjs",
+      "step": "T13ES08a"
+    },
+    {
+      "id": "K7",
+      "name": "Fixture documents open",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k7; autobuild/checks/t13e-kpi-compare.mjs",
+      "step": "T13ES08a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Server foundations: block catalogue, task-aware model steps, proposeDraftOps"
+    },
+    {
+      "id": "M2",
+      "title": "Callers: the tenant procedure, the draft source, staff templates"
+    },
+    {
+      "id": "M3",
+      "title": "Evaluation, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T13ES01",
+      "title": "The block catalogue: pnpm ai:catalogue, block-catalogue.json and the ai-catalogue check",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A generator and a file comparison fully specified by the brief (registry, settingsJsonSchema, catalog labels, the contract check as the fixture pattern, the biome exclusion), proven by its own check, the selftest and a content check, so sonnet at high; an opus review at medium checks the check really fails on a stale file and that packages/server never imports @erp/blocks.",
+      "depends_on": [],
+      "covers": [
+        "Q13.54"
+      ],
+      "checks": [
+        "node autobuild/checks/t13e-owner.mjs",
+        {
+          "cmd": "node tools/checks/ai-catalogue.mjs && pnpm check:selftest",
+          "timeout_s": 600
+        },
+        "node -e 'const c = JSON.parse(require(\"fs\").readFileSync(\"packages/server/src/ai/block-catalogue.json\", \"utf8\")); const list = Array.isArray(c) ? c : c.blocks; const types = list.map((b) => b.type); const want = [\"board\", \"button\", \"calendar\", \"chart\", \"chat\", \"detail\", \"figure\", \"form\", \"list\", \"tabs\", \"text\"]; const missing = want.filter((t) => !types.includes(t)); const sorted = [...types].sort(); const bad = list.filter((b) => !b.feature || !Number.isInteger(b.version) || !b.title || typeof b.settings !== \"object\"); if (missing.length || bad.length || JSON.stringify(sorted) !== JSON.stringify(types)) { console.error(\"catalogue: missing \" + missing + \"; incomplete \" + bad.map((b) => b.type) + \"; sorted \" + (JSON.stringify(sorted) === JSON.stringify(types))); process.exit(1); }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security"
+      ]
+    },
+    {
+      "id": "T13ES02a",
+      "title": "Task-aware model steps: runModelSteps gains a task, per-step usage and prompt, the scripted stand-in and the refusal; AI_TASKS gains builder.propose",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The owner's no-own-harness rule makes the AI SDK's multi-step loop (runModelSteps) the base of builder help, and extending it without changing the inbox's behaviour, while reusing askModel's task settings, usage split, refusal fallback and scripted replay, is judgment on shared code, so opus at high; an opus review at high (fresh agent) because a second loop, replay or adapter is a MUST and the inbox depends on this function.",
+      "depends_on": [],
+      "covers": [
+        "Q13.53"
+      ],
+      "checks": [
+        "node autobuild/checks/t13e-owner.mjs",
+        "node tools/checks/ai-tasks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security",
+        "packages/server/src/procedures/ai.ts",
+        "packages/server/src/inbox",
+        "packages/server/test/inbox",
+        "packages/server/test/ai-eval/cases/chat"
+      ]
+    },
+    {
+      "id": "T13ES02",
+      "title": "proposeDraftOps: the five tools, the kind filter, validation with block settings, one repair round (cases 1 and 2)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The core of the track: the kind filter decides what the model may see and propose, the edit rules move unchanged into a shared module, validation must reuse part 4 and part 8 code exactly as the store applies it, and the prompt is written here, so opus at high with a precise contract; the review is the independent review of permissions (opus at high, a fresh agent that did not see the work, as chain B requires instead of Fable).",
+      "depends_on": [
+        "T13ES01",
+        "T13ES02a"
+      ],
+      "covers": [
+        "Q13.55"
+      ],
+      "checks": [
+        "node autobuild/checks/t13e-owner.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security",
+        "packages/server/test/permissions/builder-grants.test.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/procedures/ai.ts",
+        "packages/server/src/inbox",
+        "packages/server/test/inbox",
+        "packages/server/test/ai-eval/cases/chat"
+      ]
+    },
+    {
+      "id": "T13ES03a",
+      "title": "aiBuilder.propose, restored from the T13ES03 work (closed under the owner rule of 18 Dec: verify over its time limit only)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant procedure that reads the draft, derives allowed kinds from the published grants and meters a model call touches isolation and permissions, so opus at high; the review is the independent review of tenant isolation and permissions (opus at high, fresh agent; Fable in the spec, replaced in chain B). Rescue (owner rule, 18 Dec 2026): T13ES03 failed four gates only because the full pnpm verify ran past 1,000 s on this 4-CPU container (no failing test); a full pnpm verify of the same tree without the limit exited 0 in 1,095 s (1,195 files, 38,558 tests passed). This step restores that work; its gate runs typecheck, lint, check, the step tests, K1 and K2; the full verify runs again at the next step gates and at closing.",
+      "depends_on": [
+        "T13ES02"
+      ],
+      "covers": [
+        "Q13.53",
+        "Q13.56",
+        "Q13.60",
+        "Q13.63"
+      ],
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai packages/server/test/permissions/ai-builder-grants.test.ts packages/api-contract/test packages/server/test/billing packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        "node autobuild/checks/t13e-owner.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security",
+        "packages/server/test/permissions/builder-grants.test.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/procedures/ai.ts",
+        "packages/server/src/inbox",
+        "packages/server/test/inbox",
+        "packages/server/test/ai-eval/cases/chat"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13ES04",
+      "title": "The draft source proposes: DraftSource.propose and tenantSource with aiBuilder.propose",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two types derived from the contract and one optional method on an existing interface, with no screen: a precise contract that unit tests in verify prove, so sonnet at high; no review of its own, because T13ES05's opus reviewer reads this diff with its own (the template source implements the same method), and the owner check proves nothing visual was added.",
+      "depends_on": [
+        "T13ES03a"
+      ],
+      "covers": [
+        "Q13.57",
+        "Q13.58"
+      ],
+      "checks": [
+        "node autobuild/checks/t13e-owner.mjs"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security",
+        "packages/server",
+        "packages/server-admin",
+        "packages/builder/test/access",
+        "packages/builder/test/forms",
+        "packages/builder/test/page-editor",
+        "packages/builder/test/preview",
+        "packages/builder/test/puck",
+        "packages/builder/test/roles-editor",
+        "packages/builder/test/schema-editor",
+        "packages/builder/test/store",
+        "packages/builder/test/theme-editor",
+        "packages/builder/test/versions",
+        "packages/builder/test/workflow-editor"
+      ]
+    },
+    {
+      "id": "T13ES05a",
+      "title": "templates.aiPropose, restored from the T13ES05 work (closed under the owner rule of 18 Dec: verify over its time limit only)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A staff procedure on the pattern of templates.draftApply calling the function of T13ES02, with a generic counter, an audit detail and a proof that no tenant connection is opened: the staff side of an isolation boundary, so opus at high; the review is the independent review of staff permissions (opus at high, fresh agent) and also covers T13ES04. Rescue (owner rule, 18 and 21 Dec 2026): T13ES05 failed its gates only because the full pnpm verify ran past 1,000 s on this 4-CPU container; a full pnpm verify of the same tree without the limit exited 0 in 1,180 s (1,198 files, 38,572 tests passed, 0 failed). This step restores that work; its gate runs typecheck, lint, check, the step tests and the owner check; the review is unchanged.",
+      "depends_on": [
+        "T13ES02",
+        "T13ES04"
+      ],
+      "covers": [
+        "Q13.59",
+        "Q13.60"
+      ],
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test packages/api-contract-admin/test apps/admin/test",
+          "timeout_s": 900
+        },
+        "node autobuild/checks/t13e-owner.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security",
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server/test/permissions/builder-grants.test.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/procedures/ai.ts",
+        "packages/server/src/inbox",
+        "packages/server/test/inbox",
+        "packages/server/test/ai-eval/cases/chat"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13ES06",
+      "title": "Evaluation: builder cases, the builder runner, opsApplyClean and kindsWithin, KX7 in pnpm kpi:ai",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing the cases is writing the rubric of KX7 (what a good proposal is, which grant sets each case runs as, the injection case, block settings) on top of the T13C runner, so opus at high; an opus review at high checks the checks cannot pass on an empty proposal and that KX1 and KX2 still count only the chat cases. Under the owner rule of 18 December 2026 the gate does not run pnpm verify against its 1,000 s limit (it takes about 1,180 s on this 4-CPU container); it runs typecheck, lint, check and the step's checks, and requires the builder's report line \"Verify: exit 0 in <s> s\" from a full pnpm verify run to its end.",
+      "depends_on": [
+        "T13ES03a"
+      ],
+      "covers": [
+        "Q13.61"
+      ],
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
+        "node autobuild/checks/t13e-owner.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        },
+        "node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")); const bad = [\"KX1\", \"KX2\", \"KX7\"].filter((id) => !(k[id] && k[id].pass === true && k[id].value === 100)); if (bad.length) { console.error(\"not at 100% in autobuild/kpi.json: \" + bad.join(\", \")); process.exit(1); }'",
+        "node -e 'const fs = require(\"fs\"); const d = \"packages/server/test/ai-eval/cases/builder.propose\"; const n = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith(\".json\")).length : 0; if (n < 12) { console.error(d + \" holds \" + n + \" cases, at least 12 required\"); process.exit(1); }'",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T13ES06.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security",
+        "packages/server/src",
+        "packages/server/test/ai-eval/cases/chat"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13ES07",
+      "title": "Harden: every T13E case of design 5.2, the kind filter and the procedures end to end, open review items",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing across the filter, the prompt, the staff path and the procedure is judgment, so opus at high; the review reads the kind filter and the procedures end to end as the independent review of isolation and permissions (opus at high, fresh agent; Fable in the spec, replaced in chain B). Under the owner rule of 18 December 2026 the gate does not run pnpm verify against its 1,000 s limit (it takes about 1,180 s on this 4-CPU container); it runs typecheck, lint, check and the step's checks, and requires the builder's report line \"Verify: exit 0 in <s> s\" from a full pnpm verify run to its end.",
+      "depends_on": [
+        "T13ES04",
+        "T13ES05a",
+        "T13ES06"
+      ],
+      "covers": [
+        "Q13.60",
+        "Q13.63"
+      ],
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
+        "node autobuild/checks/t13e-owner.mjs",
+        "for n in 1 2 3 4; do grep -rq \"T13E case $n\" packages/server/test packages/server-admin/test || { echo \"no test titled T13E case $n\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T13ES07.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "docs/security",
+        "packages/server/test/permissions/builder-grants.test.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/procedures/ai.ts",
+        "packages/server/src/inbox",
+        "packages/server/test/inbox",
+        "packages/server/test/ai-eval/cases/chat"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T13ES08a",
+      "title": "Acceptance of track T13E, with K3, K5 and K6 of main and branch measured in pairs on the same machine",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The builder only runs fixed commands in a fixed order and copies their readings into its report; every code and document path is protected and the long readings are the gate's own checks, so sonnet at medium as the spec outlines, without a review; skip_verify because T13ES07's gate ran pnpm verify on the same code and the closing merge runs it again. Rescue (22 Dec 2026): T13ES08 ran every command green but the KPI comparison, which held K3 and K5 against readings main took on another machine; main measured here reads K3 56.3 ms and K5 6.895 s (medians, alternating with the branch: 58.5 ms and 6.705 s), so the comparison was wrong as written. A container restart then moved the run to a slower machine, which made any stored start value wrong again (K6 too), so the gate now measures main and the branch in turn itself (t13e-kpi-pairs.mjs) and compares medians with the tolerances unchanged (docs/DECISIONS.md). The code did not change, so the builder restores the readings and the gate runs every command again.",
+      "depends_on": [
+        "T13ES01",
+        "T13ES02a",
+        "T13ES02",
+        "T13ES03a",
+        "T13ES04",
+        "T13ES05a",
+        "T13ES06",
+        "T13ES07"
+      ],
+      "covers": [
+        "Q13.53",
+        "Q13.54",
+        "Q13.55",
+        "Q13.56",
+        "Q13.57",
+        "Q13.58",
+        "Q13.59",
+        "Q13.60",
+        "Q13.61",
+        "Q13.62",
+        "Q13.63"
+      ],
+      "checks": [
+        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13ES02a\",\"T13ES02\",\"T13ES03a\",\"T13ES05a\",\"T13ES07\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
+        {
+          "cmd": "git fetch -q --unshallow origin || true; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 600
+        },
+        "node autobuild/checks/t13e-owner.mjs",
+        "MB=\"$(git merge-base HEAD origin/main 2>/dev/null || { git fetch -q --deepen=500 origin main >/dev/null 2>&1; git merge-base HEAD origin/main; })\"; [ -n \"$MB\" ] || { echo \"merge base with origin/main missing\"; exit 1; }; node tools/checks/frozen.mjs && node tools/checks/e2e-gate.mjs --reviewed && test -z \"$(git diff --name-only \"$MB\" -- docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only frozen:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:ai --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k2 --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1 --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/permissions/ai-builder-grants.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "node tools/accept/run.mjs --floor",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; MB=\"$(git merge-base HEAD origin/main 2>/dev/null || { git fetch -q --deepen=500 origin main >/dev/null 2>&1; git merge-base HEAD origin/main; })\"; [ -n \"$MB\" ] || { echo \"merge base with origin/main missing\"; exit 1; }; if [ -n \"$(git diff --name-only --diff-filter=A \"$MB\" -- packages/db/migrations packages/db/online)$(git ls-files --others --exclude-standard -- packages/db/migrations packages/db/online)\" ]; then pnpm kpi:k4; else echo \"no migration: K4 not run\"; fi",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k3 || node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")).K3; if (k && k.value === null && /not measured/.test(String(k.detail))) { console.log(\"K3 not measured: \" + k.detail); process.exit(0); } process.exit(1);'",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/checks/t13e-kpi-pairs.mjs",
+          "timeout_s": 3600
+        },
+        "node autobuild/checks/t13e-kpi-compare.mjs"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/security",
+        "THIRD_PARTY.md",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        "vitest.config.ts"
+      ]
+    },
+    {
+      "id": "T13ES09",
+      "title": "Documents of track T13E: architecture, HOWTO, threat model, decisions (added lines only)",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines whose content the brief lists item by item, with all code protected and the words proved by the planner's documents check, so sonnet at medium as the spec outlines; skip_verify because no code changes (pnpm check runs instead); an opus review at medium reads the texts against the code and the step reports.",
+      "depends_on": [
+        "T13ES01",
+        "T13ES02a",
+        "T13ES02",
+        "T13ES03a",
+        "T13ES04",
+        "T13ES05a",
+        "T13ES06",
+        "T13ES07"
+      ],
+      "covers": [
+        "Q13.64"
+      ],
+      "checks": [
+        "node autobuild/checks/t13e-docs.mjs",
+        "node tools/checks/runbook.mjs",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "e2e",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "vitest.config.ts",
+        "docs/ai-eval"
+      ]
+    }
+  ]
+}

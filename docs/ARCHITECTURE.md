@@ -44,6 +44,7 @@ money         -> (none)
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
+ads-signals   -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -126,6 +127,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
+- `packages/ads-signals` imports nothing and has no dependency; no package may import it yet, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
+  purchasing it may import `@erp/script-sdk` types through the loop, and
+  `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1623,6 +1628,81 @@ result types stay inside their modules. No function changes its input; every obj
   (seed `0x17072026`) through `calculatePurchase` and `applyStatedTax`; `edge`, `surface` and
   `imports` have their own files (`imports.test.ts` keeps `src` free of workspace imports).
 
+## 6i. Advertising signals (track TADN)
+
+The sources are `docs/design/part-41.md` section 14.6 (the contract; it wins) and the track's spec
+`autobuild/SPEC.md` (Q41.201 to Q41.212). `packages/ads-signals` (`@erp/ads-signals`) is the pure
+arithmetic that turns dated advertising figures into answers such as "this wastes money" or "text B is
+better". No app and no package uses it yet; the policies (TADP) and the text tests (TADX) will. It has
+`"sideEffects": false`, one entry (`src/index.ts`), no `dependencies`, and `src` imports nothing but its
+own files. No table, procedure, job, feature key or screen. A **series** is the day points (spending,
+impressions, clicks, leads, customers, value) of one campaign, ad or keyword under one `id`. Money is in
+minor units; all figures of one call are in one currency; a day is `YYYY-MM-DD`.
+
+The files of `src`:
+
+- `index.ts`: exports by name the nine functions, `DEFAULTS` and the types, nothing else.
+- `types.ts`: the types of the contract.
+- `defaults.ts`: `DEFAULTS`, the frozen parameters of `pacing`, `waste`, `anomaly`, `fatigue`,
+  `compareRates` and `splitBudget`, by function name.
+- `check.ts`: the input checks, the limits and the allowed range of every parameter.
+- `number.ts`: `round6`, the order of texts, sums of whole numbers, the two-share z and the factor `LIFT`.
+- `day.ts`: day numbers and whether a day exists; the only file that may use `Date`.
+- `rates.ts`: `totals`, `rates`, `smoothedRate`.
+- `pacing.ts`: `pacing`.
+- `waste.ts`: `waste`.
+- `anomaly.ts`: `anomaly`.
+- `fatigue.ts`: `fatigue`.
+- `compare.ts`: `compareRates`.
+- `split.ts`: `splitBudget`.
+
+The functions (`p` is the whole set of parameters or absent):
+
+| Function | Question | Inputs | The rule that decides |
+| --- | --- | --- | --- |
+| `totals` | What did a series add up to? | series, `from`, `to` | the sum of every figure over the rows from `from` to `to`, both included; `days` counts the rows found, not the calendar days |
+| `rates` | Which shares and costs follow? | a `Totals` | click, lead and customer rate, cost per click, lead and customer, return on spend; `null` for a divisor of 0 or a quotient past the finite numbers |
+| `smoothedRate` | What rate to assume with few tries? | hits, tries, prior rate, weight | (hits + weight × prior rate) / (tries + weight); the prior rate when tries + weight is 0 |
+| `pacing` | Is the month's spending on course? | limit, spent, day, days of the month, daily budget; `p` | ratio = spent / (limit × day / days); `under` below `under`, `over` above `over`, else `on_course`; today is not one of the days left; a limit of 0 gives a ratio of spent + 1 and `over` only when something was spent |
+| `waste` | Does this spend money without enough leads? | spend, leads, target cost; `p` | λ = spend / (target cost × `tolerance`); probability = P(Poisson(λ) ≤ whole leads), summed from ratios of neighbouring terms without `Math.exp`; wasteful when spend ≥ `minSpendMinor` and probability < `alpha` |
+| `anomaly` | Does a day stand out from the days before it? | series, metric (`spend`, `clicks`, `leads`, `costPerClick`, `clickRate`), day; `p` | score = 0.6745 × (value − median) / MAD over the `window` days before; `high` at `threshold` or above, `low` at minus `threshold` or below; with a MAD of 0 the score is the threshold when the value is more than half the median away, else 0; `insufficient_data` without a value or below `minPoints` points |
+| `fatigue` | Has the click rate of an ad dropped for real? | series, today; `p` | the `recent` days before today against the `before` days before those; tired when both windows have `minImpressions`, the recent rate is at most (1 − `drop`) × the earlier one and z is at most −`z`; today is left out |
+| `compareRates` | Which of two shares is better, or is it too early to say? | two `{ tries, hits }`, days running; `p` | in this order: below `minTries`, `minHits` or `minDays`: `insufficient_data` (also after `maxDays`); z ≥ `z`: `b_better`; z ≤ −`z`: `a_better`; days < `maxDays`: `insufficient_data`; size of the difference (against the pooled share) below `sameWithin`: `no_difference`; else `inconclusive` |
+| `splitBudget` | How to share a budget among items? | items (daily, min, max, locked, clicks, leads, customers, spend), total; `p` | score = smoothed (leads + `customerWeight` × customers) per click × clicks per spend; wishes rank: total, locked items, min and max, `maxShift`, shares; no share below `floor` (or an even part, when that is less); an item there is no room for gets 0; when there is nothing to learn from, the present proportions stay and no floor applies; locked items above the total throw |
+
+Rules for every function (Q41.203):
+
+- Bad input throws `TypeError`: the function name, then the path of the first bad value, never the value
+  itself (`anomaly: series.days[3].clicks`). Inputs are never changed. Unknown members are ignored in
+  inputs and refused in `p`, whose members must be its own. Limits include 10^12 per figure
+  (`Number.MAX_SAFE_INTEGER` in a `Totals`), 4,000 rows and 1,000 items.
+- `round6` rounds to 6 decimals, halves away from zero, never `-0` (from 2^52 / 10^6 on it returns its
+  input). Every returned number that is not whole by nature has passed it, at the end of a calculation.
+  **Rounded values decide:** a calculated number is compared with a threshold after both sides are
+  rounded. `splitBudget` compares its shares unrounded.
+- Order: rows are sorted by `day` and items by `id` before anything is added up, by code units, never
+  with `localeCompare`; the result of `splitBudget` is sorted by `id`. A day is turned into a number with
+  `Date.UTC`; no time zone and no clock takes part.
+
+Same bytes on every machine (Q41.210): `src` may use `+ - * / %`, comparisons, `Math.abs`, `floor`,
+`ceil`, `min`, `max`, `sqrt`, `Number.isInteger`, `isSafeInteger`, `isFinite`, `MAX_SAFE_INTEGER`, and in
+`day.ts` `Date.UTC` and `new Date(n)`. `test/source.test.ts` refuses every other `Math` member, `**`, the clock, `Intl`, the locale
+methods, `toFixed`, `toPrecision`, `sort()` without a comparison, `process`, `globalThis`, `crypto` and
+module state that changes.
+
+The tests (`pnpm test packages/ads-signals`):
+
+- Fixed cases in `test/cases/`, run under happy-dom and under node.
+- `test/reference.ts` works the expected values out another way, without importing `src` (exact `bigint`
+  fractions, `simple-statistics` for median, MAD and the Poisson sum, the promises of a split), and checks
+  the cases and 1,000 generated inputs per function.
+- Generated inputs (`test/generate.ts`, seed 4106, 10,000 cases per function); `determinism.test.ts` repeats them in
+  five ways; 10,000 generated splits are held against the promises of Q41.209.
+- `test/golden.json` holds ten blocks of 1,000 cases with one SHA-256 per function; the answers are
+  compared under happy-dom, under node and in two child processes with another time zone and locale.
+- `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
+  the exported names.
+
 ## 7. Permissions
 
 Pinned by `docs/contracts/permissions.md`.
@@ -2176,6 +2256,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `access` (feature `access.explain`, grant `manageMembers`) | `explain` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`) |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
+| `aiBuilder` (feature `ai.builder`; grants: any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`; effect spend) | `propose` |
 | `people` | `list` (any member; `id` and `name` of the tenant's members only, never an email or a role; `query`, `ids` or the plain list, cached 30 s per tenant) |
 | `notifications` (feature `notifications.inbox`) | `list`, `markRead`, `archive`, `test`, `prefsGet`, `prefsSet` (the caller's own rows only; titles built for the reader under the reader's permissions; `list` newest first with an opaque cursor and `unread` up to 100; `prefsGet` gives the effective channels per kind, `locked`, the digest hour and time zone, `emailEnabled` and `push.enabled` with the VAPID public key; `prefsSet` refuses a locked kind with code `locked`) |
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
@@ -7008,6 +7089,90 @@ and KX2 (quality) on the stand-in; KX3 (live) needs a key. The check `ai-tasks`
 `packages/server/test/ai-eval/**`, `tools/ai-eval/run.mjs`, `tools/kpi/ai.mjs`,
 `tools/checks/ai-tasks.mjs`.
 
+## 27. Builder help (track T13E)
+
+A person describes a page, fields or a workflow and gets proposed draft operations (feature
+`ai.builder`, off unless granted). Nothing is written: a proposal changes a copy only, and the
+person applies it through `builder.draftApply` (staff: `templates.draftApply`), where every grant
+and kind check of the builder runs again. No tool applies or publishes.
+
+**Flow.**
+
+- Tenant: `aiBuilder.propose` (`packages/server/src/procedures/ai-builder.ts`; any of the three
+  edit grants; `effect: 'spend'`; the handler also needs `builder`) reads the draft and its layers
+  as `builder.draftGet` does (`draftWithLayers`), refuses a stale `draftRev` (`CONFLICT`
+  `draft_rev`), takes the kinds from the caller's grants and features (`allowedKindsOf`, never from
+  the input) and calls `proposeDraftOps`. Route: `routeOf`. The returned `doc` is materialized, as
+  `builder.draftGet` gives it.
+- Staff: `templates.aiPropose` (`packages/server-admin/src/procedures/templates-ai.ts`; permission
+  `templates.write`) calls the same `proposeDraftOps` on a template draft: every kind but `role`,
+  every feature on, key prefix empty, default route. It reads the platform's template tables only,
+  no tenant.
+- `proposeDraftOps` (`packages/server/src/ai/builder-help.ts`) runs the AI SDK tool loop through
+  the adapter's `runModelSteps` (task `builder.propose`: the default model, effort `high`, 4,096
+  output tokens; section 26) and returns `ops`, `summary`, `issues` and `doc`. A failure other than
+  an unreachable model is a `BuilderRunError`, which quotes no prompt.
+
+**Tools.** `focus` (`page`, `data`, `workflow`, `any`) narrows which tools are offered; a proposal
+may still touch any allowed kind.
+
+| Tool | Offered | Gives |
+| --- | --- | --- |
+| `describe_draft` | always | the objects of allowed kinds; one whole by id; the body of the page in focus |
+| `block_types` | kind `page` in focus | the block catalogue, types whose feature is on |
+| `record_types` | `record_type` or `field` in focus | the record types and fields |
+| `workflow_format` | `workflow` in focus | the schema of a workflow body and the step types whose feature is on |
+| `propose_ops` | always | takes the operations and answers with the issues |
+
+A list of draft objects or one body in an answer is at most 60,000 characters (`next`/`from` reads
+on; a larger body is `too_large`), and an answer holds at most 50 issues. `block_types` and
+`workflow_format` answer whole; their size follows the code, not the draft.
+
+**The kind filter.** `page` and `nav_item` need `config.edit.pages`, `record_type` and `field`
+`config.edit.data`, `workflow` `config.edit.workflows` and `workflows.core`; `theme` and `view`
+also need their own feature; `role` is never allowed. Other kinds are never listed or described,
+and asking for one answers as an unknown id does. An operation on a kind not allowed is dropped
+with `kind_not_allowed` (kinds resolved by `opKinds`, shared with the builder procedure in
+`config-edit-rules.ts`), and an `add` whose id did not come from a `new:<name>` placeholder with
+`invalid_id`.
+
+**Validation.** The kept operations go through `applyOps` on a copy; then come the `stackIssues` the
+draft did not already have (workflow rules included), `changeIssues`, `featureIssue` and the block
+settings of every touched page (`block_settings`). With issues the first proposal goes back to the
+model once for a repair; the next one is final and is returned with the issues it still has, so a
+caller must read `issues` before it offers to apply. A proposal `applyOps` refuses, or one of more
+than 60 operations (`too_many_ops`), returns no operations and the draft unchanged. A run has at
+most 8 steps.
+
+**Block catalogue.** The server may not import `@erp/blocks`, so `pnpm ai:catalogue`
+(`tools/ai/block-catalogue.ts`) writes `packages/server/src/ai/block-catalogue.json` (type,
+feature, version, title, settings schema, slots). The check `ai-catalogue`, part of `pnpm check`,
+fails when the file differs from a fresh run.
+
+**In the builder.** `DraftSource.propose` (`packages/builder/src/source.ts`) exists for a tenant
+when `me.features` holds `ai.builder`; the staff template source
+(`apps/admin/src/routes/templates/source.ts`) has it too. Neither applies anything. The panel that
+would call them is not built (`autobuild/UI_DEFERRED.md`), including the browser's own check of
+block settings with its registry.
+
+**Metering.** A tenant call counts against the daily limit `ai.ask` uses (`countDaily`,
+`limits.aiRequests`), adds one `ai_requests` and each step's tokens as `ai_tokens.builder.propose`.
+It also carries `meta.quota` `ai.tokens_month`, as `ai.ask` does: once the tenant's AI tokens of the
+month reached that quota, the request path answers `402 QUOTA_EXCEEDED` before the handler runs, so
+the model is not asked and no AI usage is counted. In `observe` the call goes on and
+`over.ai.tokens_month` is counted beside its usage.
+A staff call is not metered per tenant: at most 200 a day per staff member (`countDailyKey`), and a
+call that reached the model writes one staff audit row with its tokens and model, the description
+`[redacted]`.
+
+**Evaluation.** `packages/server/test/ai-eval/cases/builder.propose/` holds 12 cases, run on the
+stand-in by `eval.test.ts` and `pnpm ai:eval --task builder.propose`; `pnpm kpi:ai` measures them
+as KX7 (every proposal applies; no operation beyond the caller's grants). The live run needs a key
+(`docs/HUMAN_TODO.md`).
+
+**Known limit.** A workflow step cannot set a choice field to a fixed option (the formula
+language), so builder help cannot propose such a step either.
+
 ## Plans, trials and billing stages (track T06B)
 
 Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant may do in each billing stage data, adds trial offers and a card-less trial, lets the billing user change plan and seats, and moves the stage from a job to a computed function. Five platform migrations (`0640` to `0645`, all additive).
@@ -7138,6 +7303,7 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `QUOTA_SITES` of `packages/api-contract/src/quota.ts` lists them (`records.create`,
   `records.importStart`, `files.uploadStart`, `ai.ask`); the check `quota-sites`
   (`tools/checks/quota-sites.mjs`) fails when a listed procedure lacks its meta.
+  Track T13E added `aiBuilder.propose` to the list, under `ai.tokens_month` beside `ai.ask`.
 - **`limits.measure`.** The job `packages/server/src/jobs/limits-measure.ts` (queue `bulk`, feature
   `core`) runs every 900 s per tenant; for a tenant with a value for `records.count` or
   `storage.bytes` (its limits with the billing state applied, `tenantAllowance`, so a trial offer's

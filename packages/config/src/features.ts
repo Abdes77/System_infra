@@ -303,6 +303,11 @@ export const FEATURES = [
       'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
   },
   {
+    key: 'ai.builder',
+    description:
+      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',

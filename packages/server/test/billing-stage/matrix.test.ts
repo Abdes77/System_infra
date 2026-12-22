@@ -149,6 +149,7 @@ describe('the classification of the contract', () => {
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [
       'ai.ask',
+      'aiBuilder.propose',
       'billing.change',
       'billing.checkout',
       'knowledge.sources.add',

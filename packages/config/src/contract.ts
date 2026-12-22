@@ -676,6 +676,13 @@ export interface DraftTarget {
   patches?: boolean;
 }
 
+/**
+ * Part 13 (design 2.29, 4.4): what a request for proposed draft operations is about — pages,
+ * data (record types and fields), workflows, or anything the caller may change.
+ */
+export const BUILDER_FOCUSES = ['page', 'data', 'workflow', 'any'] as const;
+export type BuilderFocus = (typeof BUILDER_FOCUSES)[number];
+
 // ---------- versions (configuration.md §7) ----------
 
 export const VERSION_SOURCES = ['provision', 'publish', 'rollback', 'upgrade'] as const;

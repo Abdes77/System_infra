@@ -282,6 +282,11 @@ code).
 | T20E | T20EM3 | independent review of the third merge of main (T06C): the merged `docs/contracts/tenancy.md` and its record lines (done on Opus at high) | `autobuild/reports/T20EM3.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
+| T13E | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B, no Fable) | `autobuild/archive/T13E/PLAN_REVIEW.md` |
+| T13E | T13ES02 | independent review of `proposeDraftOps` and its kind filter (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES02'` |
+| T13E | T13ES03 | independent isolation and permissions review of `aiBuilder.propose` (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES03'` |
+| T13E | T13ES07 | independent review of the hardening pass, kind filter and procedure end to end (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES07'` |
+| T13E | merge of main (453109cf9) | independent review of the merge on the builder help path (permissions, monthly AI quota added to `aiBuilder.propose`), done on Opus at high; Fable second look owed | `autobuild/archive/T13E/reports/T13EmergeMain.review.md` |
 
 ## T05
 
@@ -354,3 +359,4 @@ code).
 | T12D | preview repair for main (handed to chain B) | independent permissions review of previews answering with the published configuration (configuration.md §8.3); done on Opus at high, Fable second look owed | `autobuild/handoff/preview-main/previewmain.review.md` |
 | T12D | second merge of main (22 December 2026) | independent review of the merge that puts main's preview repair in the place of T12DS06a's, with tag expansion and `export` fed in; done on Opus at high, Fable second look owed | `83ee01ae5` and the commit after it; `autobuild/reports/T12DmergeMain2.review.md` |
 | T12D | T12DS09 (review) | the last changes of `packages/server/src/procedures/members.ts` (roles after a removal, a refused removal) were written by the step's reviewer and are judged by name in the closing merge review, on Opus at high; Fable second look owed | the commit titled `T12DS09: review` |
+| T12D | third merge of main (22 December 2026) | independent review of the merge (builder help, moved edit rules) and, by name, of the last changes of `procedures/members.ts`; done on Opus at high, Fable second look owed | the merge commit; `autobuild/reports/T12DmergeMain3.review.md` |

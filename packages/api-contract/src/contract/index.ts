@@ -3,6 +3,7 @@
 // `pnpm check:contract` guards removals and renames against the exported contracts.
 import { access } from './access.ts';
 import { ai } from './ai.ts';
+import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
@@ -56,6 +57,7 @@ export const contract = {
   access,
   builder,
   ai,
+  aiBuilder,
   domains,
   people,
   notifications,

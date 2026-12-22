@@ -673,3 +673,44 @@ What it protects and what it does not:
   something they cannot see, and that a condition on a field they cannot see exists; never which.
 - An attached file belongs to the record it is attached to and follows that record's rights, no
   longer those of the record it was printed from.
+## Builder help proposes within the caller's grants (track T13E)
+
+`aiBuilder.propose` and `templates.aiPropose` send a person's description and parts of a draft to
+a model and return proposed draft operations (`docs/ARCHITECTURE.md` section 27). Actors: a member
+with some edit grants who wants to see or change more than those open; whoever can write text into
+a draft (a name, a label, a page text) that another person's run will read; a staff member.
+
+- **What the model sees and may propose.** Only objects of the kinds the caller's grants and the
+  tenant's features open, never `role`; the kinds come from the session, never from the input.
+  Another object is neither listed nor described, answers by id as an unknown one does, and an
+  issue at it reaches the model as `objects.hidden`. Its bare id can still appear inside the body
+  of an allowed object that refers to it (accepted: an id opens nothing). An operation on a kind not
+  allowed is dropped with `kind_not_allowed`; an `add` cannot take an id of the model's choosing
+  (`invalid_id`).
+- **Nothing is written.** `aiBuilder.propose` works on a copy; draft and published version are
+  unchanged. Applying goes through `builder.draftApply`, which runs every grant and kind check
+  again, so a forged or altered proposal gives no right the person does not hold. Publishing stays
+  a separate step with its own grant.
+- **What the person gets back.** The `doc` returned is the draft with the proposed operations
+  applied, and `issues` keep their full paths, ids of other kinds included. The same caller already
+  reads the whole draft and its layers through `builder.draftGet`, so neither opens further reading.
+- **Injection through draft text.** Draft text reaches the model in tool results only, never in the
+  system text, which says it is data. A model that follows it can still only propose operations of
+  the caller's allowed kinds, which the person reviews and applies. The summary and names in a
+  proposal are untrusted text and must be shown as plain text.
+- **The staff path reads no tenant data.** `templates.aiPropose` needs `templates.write` and reads
+  the platform's template tables only; no tenant connection is opened.
+- **Cost and records.** A tenant's calls count against its daily AI limit and are refused with
+  `QUOTA_EXCEEDED`, before the model is asked, once its AI tokens of the month reached the quota
+  `ai.tokens_month` (when limits are enforced); a staff member has at most 200 a day.
+  The staff audit row holds tokens and model, not the description. A failed run is reported by
+  kind, status and stack frames only, because a provider's error may quote the prompt.
+
+Residual: how a live model behaves is not measured yet. The evaluation runs on scripted answers of
+the stand-in, which prove the checks around the model, until the live run (`docs/HUMAN_TODO.md`).
+The review panel is not built yet; it must show every operation before "Apply", since a reviewed
+proposal is the control against injected text.
+
+Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test.ts`,
+`ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
+`packages/server-admin/test/templates/ai-propose.test.ts`.
