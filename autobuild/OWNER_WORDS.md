@@ -201,3 +201,10 @@ Questions put (each with the default being built): who keeps an old price when a
 4.Yes, use the mockups as reference for the design, and you can build the screens but make sure you ask me questions or explain from time to time how things will be so I can correct"
 
 My reading (mine): C15 answered: existing customers keep their price. C16 answered: TINT and TINT2 stay paused. C17: the planning conversation chooses the voice provider. C18: yes; screens may be built, with his mock-ups as the reference for the design, and he is asked or told from time to time how things will look so that he can correct. Unclear and asked: whether "you can build the screens" covers only the screens a part cannot be tried without, or every screen that was put off until the mock-ups (autobuild/UI_DEFERRED.md), and which mock-ups he means.
+
+## Message 24 (verbatim) — how far "you can build the screens" goes
+Question put: way A, screens only for the new parts; or way B, every screen postponed since 9 December is built now too, in the mock-up design (about 240 entries of autobuild/UI_DEFERRED.md).
+
+"B but first ask me questions from most important to least until I say that is enough questions then go for it"
+
+My reading (mine): way B. Before anything about screens is written into the plan, he is asked questions about the screens, the most important first, in rounds, until he says it is enough; then the plan is corrected and posted without further asking.
