@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T02:22:56Z",
   "runner": "01LiNex2ikmPCHiggKKTfgQa",
   "lean": true,
-  "current": {
-    "id": "T11FS14a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2b3479f76222a8102efe4ed7812af4a787b268b9",
-    "issued": true,
-    "issued_at": "2026-12-22T15:51:02Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "20cb8bd3fc97043a93d7a234225eee9bbb0382cf"
-  },
+  "current": null,
   "steps": {
     "T11FS01": {
       "status": "done",
@@ -149,9 +139,13 @@
       "review": "applied"
     },
     "T11FS14a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-22T23:11:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -183,6 +177,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS14.md) says:\nT11FS14 · `pnpm rehearse:archive`: archive and drop of one month for 1,000 tenants under load (KL5).\n\nThe rehearsal is built and works. It found a product defect: a staff read of the audit log that waits\nfor the drop makes the drop give up. So KL5 is met in some runs and missed in others (3 met, 2 missed\nof the 5 full runs with the final setup). The brief forbids fixing product code here.\n\n## Findings:\n\n**An audit read that arrives while the old month is counted makes the owner's drop roll back.**\n\n- Where: `packages/db/src/dated-parts.ts`, `dropArchivedPartOnce` (called through `finishArchiveRuns`,\n  `packages/db/src/archive-drop.ts`).\n- What: the drop locks the part (`access exclusive`), counts it, and only then asks for the lock of\n  the parent `tenant.audit_log_v2`, for at most 150 ms. `audit.list` locks in the other order: the\n  parent first (`access share`), then every part. A read that arrives during the count therefore\n  holds the parent and waits for the part, while the drop holds the part and waits for the parent.\n  The drop's 150 ms run out and it rolls back. After three such tries, a second apart, the run stays\n  `copied`: `database main: archive tenant_time.audit_log_v",
     "log": null,
     "at": "2026-12-22T14:39:16Z"
-  },
-  "reason": "owner order 22 Dec 2026 16:47 UTC, relayed by chain B: all chains pause until the owner resumes with one plan"
+  }
 }

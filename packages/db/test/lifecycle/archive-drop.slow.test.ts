@@ -13,7 +13,8 @@
 // the drop; while the drop waits for the parent it holds the part in `share` mode only, forced
 // again, and a write to the part waits; a parent freed before the third try is dropped from with
 // one count; a deletion that holds the parent and waits for the part goes first and is not ended
-// by a deadlock. Every case runs on the one scratch database of `../dated/scratch.ts`, in order.
+// by a deadlock; a row that such a writer adds is counted, so the drop refuses. Every case runs on
+// the one scratch database of `../dated/scratch.ts`, in order.
 import type postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -424,10 +425,10 @@ describe('the lock order of dropArchivedPartOn', () => {
     other = db.connect('migrator');
     dropPid = await pidOf(mig);
     otherPid = await pidOf(other);
-    // Months -20 (the deletion), -19 (the read), -18 (the write), -17 (the refused parent), A 3 and
-    // B 2 each.
-    await maintainDatedPartsOn(mig, { from: monthStart(-20) });
-    for (const k of [-20, -19, -18, -17]) {
+    // Months -21 (the added row), -20 (the deletion), -19 (the read), -18 (the write), -17 (the
+    // refused parent), A 3 and B 2 each.
+    await maintainDatedPartsOn(mig, { from: monthStart(-21) });
+    for (const k of [-21, -20, -19, -18, -17]) {
       await plantAudit(TENANT_A, inMonth(k), 3);
       await plantAudit(TENANT_B, inMonth(k), 2);
     }
@@ -593,6 +594,44 @@ describe('the lock order of dropArchivedPartOn', () => {
       expect(countings).toBe(2);
       expect(attached()).not.toContain(part);
       await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
+    },
+    LOCK_CASE_MS,
+  );
+
+  it(
+    'a row added through the parent by a writer that waited for the counted part is not lost: the drop lets it through, counts again and refuses',
+    async () => {
+      const part = monthName(-21);
+      let countings = 0;
+      let write: Promise<unknown> = Promise.resolve();
+      const e = await refusalOf(
+        dropArchivedPartOn(
+          migCounting(async () => {
+            if (++countings > 1) return;
+            write = other.begin(async (tx) => {
+              await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [TENANT_B]);
+              await tx.unsafe(
+                `insert into ${PARENT} (tenant_id, id, at, action, object_kind, object_id)
+                 select $1::uuid, ${idAt('$2::timestamptz')}, $2::timestamptz, 'test.late', 'test', 'x'`,
+                [TENANT_B, inMonth(-21).toISOString()],
+              );
+            });
+            await untilLock(otherPid, part, 'RowExclusiveLock (waits)');
+          }),
+          { part, expected },
+        ),
+      );
+      await write;
+      expect(e.code).toBe('unexpected_rows');
+      expect(e.detail).toBe(`${TENANT_B} expected 2, found 3`);
+      expect(countings).toBe(2);
+      await expectIntact(
+        part,
+        counts([
+          [TENANT_A, 3],
+          [TENANT_B, 3],
+        ]),
+      );
     },
     LOCK_CASE_MS,
   );
