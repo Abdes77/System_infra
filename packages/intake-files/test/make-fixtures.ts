@@ -8,12 +8,21 @@ import type { GroupName } from './cases/index.ts';
 import type { Maker } from './make/bytes.ts';
 import * as csv from './make/csv.ts';
 import * as json from './make/json.ts';
+import * as kind from './make/kind.ts';
 import * as vcard from './make/vcard.ts';
+import * as xlsx from './make/xlsx.ts';
+import * as zip from './make/zip.ts';
 
 const FIXED: Record<GroupName, Record<string, Maker>> = {
+  kind: kind.fixed,
   csv: csv.fixed,
+  xlsx: xlsx.fixed,
   vcard: vcard.fixed,
   json: json.fixed,
+  zip: zip.fixed,
+  // Hostile only.
+  limits: {},
+  heavy: {},
 };
 
 export const committedDir = fileURLToPath(new URL('./fixtures', import.meta.url));
