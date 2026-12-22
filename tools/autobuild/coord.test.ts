@@ -814,9 +814,24 @@ describe('two chains on one repository', () => {
       'finish the launch items first',
     );
     expect(coord(one, 'part', 'Loyalty', '--chain', 'a', '--order', '1').out).toMatch(/^part 42 /);
+    expect(
+      coord(two, 'lane', 'join', '5', '--chain', 'b', '--track', 'B1', '--deploy', 'nothing').code,
+    ).toBe(0);
+    const text = coord(one, 'board').out;
+    expect(text).toContain('1. pull request 5  B1  chain b');
+    expect(text).toContain('a  heard from 0.0 h ago; orders read 1 of 1');
+    expect(text).toContain('A1     claimed  no branch yet');
+    // The working trees were never touched, and the branch shares nothing with main.
+    expect(sh(one, 'status', '--porcelain')).toBe('');
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('8');
+    expect(() => sh(one, 'merge-base', 'origin/main', 'origin/claude/coord')).toThrow();
+  });
+
+  it('reads a later part from its own file, and reports what is left', () => {
+    const { one, two } = chains();
     // The owner's own conversation records an order and is not a chain.
     expect(coord(two, 'order', 'chain e builds advertising', '--chain', 'owner').out).toBe(
-      'order 2 recorded for every chain',
+      'order 1 recorded for every chain',
     );
     expect(coord(two, 'beat', '--chain', 'e').code).toBe(0);
     // E1 comes from the part's own file; the A1 in that file is a second A1 and is left out.
@@ -826,18 +841,10 @@ describe('two chains on one repository', () => {
     expect(report).toMatch(/41 {2}Advertising +1 +0 +1 +5 +0\.50/);
     expect(report).toMatch(/second +chain b and e +25 steps left, 2\.5 weeks of its usage/);
     expect(coord(one, 'measure').out).toContain('Steps finished per account and week of its limit');
-    expect(
-      coord(two, 'lane', 'join', '5', '--chain', 'b', '--track', 'B1', '--deploy', 'nothing').code,
-    ).toBe(0);
     const text = coord(one, 'board').out;
-    expect(text).toContain('1. pull request 5  B1  chain b');
-    expect(text).toContain('a  heard from 0.0 h ago; orders read 1 of 2');
+    expect(text).toContain('e  heard from 0.0 h ago; orders read 0 of 1');
     expect(text).toContain('second  chain b and e, weekly limit resets thu 21:00 UTC, next in ');
-    expect(text).toContain('A1     claimed  no branch yet');
-    // The working trees were never touched, and the branch shares nothing with main.
-    expect(sh(one, 'status', '--porcelain')).toBe('');
-    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('11');
-    expect(() => sh(one, 'merge-base', 'origin/main', 'origin/claude/coord')).toThrow();
+    expect(Object.keys(store(one).read().state.chains)).toEqual(['e']);
   });
 
   it('refuses the second of two writes made on the same state', () => {

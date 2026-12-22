@@ -897,18 +897,22 @@ export function store(root, { remote = 'origin', branch = 'claude/coord' } = {})
     if (!r.ok) throw new Error(`git ${args.join(' ')}: ${r.err}`);
     return r.out;
   };
+  // One fetch serves a command: the board's branch and every other branch, also in a clone that
+  // was made to follow only one.
+  let fresh = false;
+  const sync = () => {
+    const r = run(['fetch', '--quiet', '--prune', remote, `+refs/heads/*:refs/remotes/${remote}/*`]);
+    if (!r.ok) throw new Error(`cannot reach ${remote}: ${r.err}`);
+  };
   return {
     run,
     /** `{ parent, state }`, or `{ parent: null, state: null }` when the branch does not exist. */
     read() {
-      const listed = run(['ls-remote', '--exit-code', remote, `refs/heads/${branch}`]);
-      if (!listed.ok) {
-        if (listed.err) throw new Error(`cannot reach ${remote}: ${listed.err}`);
-        return { parent: null, state: null };
-      }
-      must(['fetch', '--quiet', remote, `+refs/heads/${branch}:${ref}`]);
-      const parent = must(['rev-parse', ref]);
-      return { parent, state: JSON.parse(must(['show', `${parent}:state.json`])) };
+      sync();
+      fresh = true;
+      const head = run(['rev-parse', '--verify', '--quiet', ref]);
+      if (!head.ok) return { parent: null, state: null };
+      return { parent: head.out, state: JSON.parse(must(['show', `${head.out}:state.json`])) };
     },
     /** One commit on top of `parent`, pushed without force. False when another chain pushed first. */
     write(parent, state, message) {
@@ -956,8 +960,8 @@ export function store(root, { remote = 'origin', branch = 'claude/coord' } = {})
     },
     /** What git says about the tracks: see `rows`. */
     view(state, now = new Date().toISOString()) {
-      // Every branch, also in a clone that was made to follow only one.
-      must(['fetch', '--quiet', '--prune', remote, `+refs/heads/*:refs/remotes/${remote}/*`]);
+      if (!fresh) sync();
+      fresh = false;
       const main = `${remote}/main`;
       const catalog = JSON.parse(must(['show', `${main}:autobuild/tracks.json`])).tracks;
       // Parts designed after 20 December 2026 keep their tracks in a file of their own, so two
