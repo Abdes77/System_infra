@@ -50,6 +50,23 @@ export {
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
 export {
+  METER_AFTER_CURSOR,
+  METER_CALL_MS,
+  METER_CURSOR,
+  METER_EVENT,
+  METER_EVERY_MS,
+  METER_LOOK_EVERY_MS,
+  METER_MIN_BUDGET_MS,
+  METER_REPORT_JOB,
+  METER_SLICE_MS,
+  type MeterReportMemory,
+  type MeterReportOptions,
+  type MeterReportResult,
+  meterReportJob,
+  meterReportMemory,
+  runMeterReport,
+} from './meter-job.ts';
+export {
   billingPlugin,
   PLAN_KEY,
   PLAN_LIST_TTL_MS,
