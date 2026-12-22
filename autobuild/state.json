@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01LiNex15go1CQAPNbHyPUEa",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADYS08",
+    "phase": "build",
+    "attempt": 1,
+    "base": "e3c25f0e0c612ddfdf4f8d1ce7f6a6dcc4486608",
+    "issued": true,
+    "issued_at": "2026-12-22T17:24:36Z"
+  },
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -88,7 +95,7 @@
     },
     "TADYS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADYS09a": {
       "status": "todo",
@@ -175,5 +182,6 @@
     "TADYS17"
   ],
   "watchdog": "trig_01EkqCKTdoYLQGXEfzZA89Pt",
-  "runner_started_at": "2026-12-22T00:47:01Z"
+  "runner_started_at": "2026-12-22T00:47:01Z",
+  "reason": "owner pause of 22 December 2026"
 }
