@@ -1,0 +1,98 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows ON_AD, LEAD_GENERATION and the Page; that the Page stands in page_id is in the table of goals on the campaign's page. The guide calls bid_amount required, the reference only with a cap or target, so none is sent. The members of the targeting stand on the page on basic targeting; 6 is English (US). The two interests are one group: either is enough.",
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring leads [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:US",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["en-US"],
+      "ageMin": 25,
+      "ageMax": 55,
+      "gender": "female",
+      "targets": [
+        {
+          "facet": "interest",
+          "id": "6003107902433",
+          "label": "Association football (Soccer)"
+        },
+        {
+          "facet": "interest",
+          "id": "6003139266461",
+          "label": "Movies"
+        }
+      ]
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000001"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000001"
+    },
+    "body": {
+      "name": "Spring leads [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "ON_AD",
+      "optimization_goal": "LEAD_GENERATION",
+      "promoted_object": {
+        "page_id": "3001"
+      },
+      "start_time": "2027-01-04T00:00:00-0500",
+      "end_time": "2027-01-31T23:59:59-0500",
+      "targeting": {
+        "geo_locations": {
+          "countries": ["US"]
+        },
+        "age_min": 25,
+        "age_max": 55,
+        "user_age_unknown": false,
+        "genders": [2],
+        "locales": [6],
+        "flexible_spec": [
+          {
+            "interests": [
+              {
+                "id": "6003107902433"
+              },
+              {
+                "id": "6003139266461"
+              }
+            ]
+          }
+        ],
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

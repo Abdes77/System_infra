@@ -28,7 +28,7 @@ export function normalizeHeader(text: string): string {
 const withoutSpaces = (normalized: string) => normalized.replaceAll(' ', '');
 
 /** The name a reader gives to a column without one. */
-const isPlaceholder = (name: string) => /^column_\d+$/.test(name);
+export const isPlaceholder = (name: string) => /^column_\d+$/.test(name);
 
 /** The entry of `key`, made on first use. */
 function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {

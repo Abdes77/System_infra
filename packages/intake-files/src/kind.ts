@@ -1,14 +1,18 @@
+import { detect } from './detect.ts';
+import { Budget, effectiveLimits } from './limits.ts';
+import { failure } from './read.ts';
 import type { ReadErrorCode } from './result.ts';
 import type { SourceBundle } from './table.ts';
 
-/**
- * The kind of a file from its bytes, or the error code that ends the read. The name is a hint
- * between text formats only. Internal: not exported by the package. No format is recognised
- * before TIMPRS03b, so every input is `unknown_format`.
- */
+/** The kind of a file alone, or the code that ends its read. Internal: the cases ask it. */
 export async function kindOf(
-  _bytes: Uint8Array,
-  _fileName?: string,
+  bytes: Uint8Array,
+  fileName?: string,
 ): Promise<SourceBundle['kind'] | ReadErrorCode> {
-  return 'unknown_format';
+  try {
+    const found = await detect(bytes, fileName, new Budget(effectiveLimits()));
+    return typeof found === 'string' ? found : found.kind;
+  } catch (error) {
+    return failure(error).code;
+  }
 }

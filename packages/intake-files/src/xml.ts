@@ -1,0 +1,194 @@
+/// <reference path="./saxen.d.ts" />
+// The XML parts of a workbook, read in pieces: no part is held whole, and nothing in it is expanded
+// or fetched. What a part can cost besides its bytes is bounded here: nesting, and tags so long
+// that their attributes would fill the memory.
+import { Parser } from 'saxen';
+import { EntryFault } from './archive.ts';
+
+/** Names come without their prefix (`x:row` is `row`); `parent` is empty for the root. */
+export interface XmlEvents {
+  /** `attribute` gives the decoded value of one of the tag; `:id` is an `id` of any prefix. */
+  open?(name: string, parent: string, attribute: (name: string) => string | undefined): void;
+  /** The decoded text of an element, in as many pieces as comments and CDATA cut it into. */
+  text?(text: string, name: string, parent: string): void;
+  close?(name: string, parent: string): void;
+}
+
+/** The parser gets at least so many characters at a time. */
+const PIECE = 65_536;
+/** Far longer than any tag of a workbook, and than any text: Excel allows 32,767 in a cell. */
+const LONGEST_TAG = 1_048_576;
+const LONGEST_TOKEN = 16_777_216;
+const DEEPEST = 1_000;
+const DOCTYPE = '<!DOCTYPE';
+
+const corrupt = () => new EntryFault('corrupt');
+
+const ENTITIES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }));
+
+/** `saxen` and `read-excel-file` cannot decode a character beyond U+FFFF (`&#128512;`). */
+function decoded(text: string): string {
+  if (!text.includes('&')) return text;
+  return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (whole, decimal, hex, name) => {
+    if (name) return ENTITIES.get(name) ?? whole;
+    const code = decimal ? Number(decimal) : Number.parseInt(hex, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD';
+  });
+}
+
+/** A text that comes in pieces, with the next one; no cell gives out more than what is kept. */
+export const joinedText = (text: string, next: string): string =>
+  text.length < LONGEST_TOKEN ? text + next : text;
+
+/** A workbook's parts are UTF-8 or UTF-16 by its standard, whatever the declaration says. */
+function encodingOf(first: Uint8Array): string {
+  const [a, b] = first;
+  if ((a === 0xff && b === 0xfe) || (a === 0x3c && b === 0)) return 'utf-16le';
+  if ((a === 0xfe && b === 0xff) || (a === 0 && b === 0x3c)) return 'utf-16be';
+  return 'utf-8';
+}
+
+async function* textOf(pieces: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+  let decoder: TextDecoder | undefined;
+  for await (const piece of pieces) {
+    decoder ??= new TextDecoder(encodingOf(piece));
+    // A stored part comes as one piece.
+    for (let at = 0; at < piece.length; at += PIECE)
+      yield decoder.decode(piece.subarray(at, at + PIECE), { stream: true });
+  }
+  if (decoder) yield decoder.decode();
+}
+
+/** Finds `<!DOCTYPE` in a text that comes in pieces, also across two of them. */
+function doctypeFinder(): (piece: string) => boolean {
+  let end = '';
+  return (piece) => {
+    const text = end + piece;
+    end = text.slice(1 - DOCTYPE.length);
+    return text.includes(DOCTYPE);
+  };
+}
+
+/** Whether a part that is not read declares a document type. */
+export async function hasDoctype(pieces: AsyncIterable<Uint8Array>): Promise<boolean> {
+  const found = doctypeFinder();
+  for await (const text of textOf(pieces)) if (found(text)) return true;
+  return false;
+}
+
+/** Whether `text`, from a `<` on, is a tag that does not end in it. */
+const isOpenTag = (text: string): boolean =>
+  !/^<[!?]/.test(text) && !text.replace(/"[^"]*(?:"|$)|'[^']*(?:'|$)/g, '').includes('>');
+
+/** A parser that gives `on` the events, and is told how far it has come. */
+function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pending(): number } {
+  const parser = new Parser();
+  /** The names of the open elements. */
+  const path: string[] = [];
+  /** The characters written since the parser last gave anything: it holds a token that long. */
+  let pending = 0;
+  let isHeard = false;
+  const hear = () => {
+    isHeard = true;
+    pending = 0;
+  };
+  const localName = (name: string) => name.slice(name.indexOf(':') + 1);
+
+  parser.on('openTag', (tag, getAttributes) => {
+    if (pending > LONGEST_TAG || path.length >= DEEPEST) throw corrupt();
+    hear();
+    const name = localName(tag);
+    on.open?.(name, path.at(-1) ?? '', (wanted) => {
+      const all = getAttributes();
+      const key = wanted.startsWith(':')
+        ? Object.keys(all).find((k) => k.endsWith(wanted))
+        : wanted;
+      const value = key === undefined ? undefined : all[key];
+      return value === undefined ? undefined : decoded(value);
+    });
+    path.push(name);
+  });
+  parser.on('closeTag', () => {
+    hear();
+    const name = path.pop() ?? '';
+    on.close?.(name, path.at(-1) ?? '');
+  });
+  const text = (value: string) => {
+    hear();
+    on.text?.(value, path.at(-1) ?? '', path.at(-2) ?? '');
+  };
+  // A parser of XML gives every line end as `\n`; one written as `&#13;` stays.
+  parser.on('text', (raw) => text(decoded(raw.includes('\r') ? raw.replace(/\r\n?/g, '\n') : raw)));
+  parser.on('cdata', text);
+  parser.on('comment', hear);
+  parser.on('question', hear);
+  parser.on('attention', () => {
+    throw corrupt();
+  });
+  // It would go on without an attribute it cannot read, such as the number of a row.
+  parser.on('warn', () => {
+    throw corrupt();
+  });
+
+  return {
+    write: (xml) => {
+      isHeard = false;
+      parser.write(xml);
+      pending = isHeard ? 0 : pending + xml.length;
+      if (pending > LONGEST_TOKEN) throw corrupt();
+    },
+    end: () => void parser.end(),
+    pending: () => pending,
+  };
+}
+
+/**
+ * Reads one part. `rest` is awaited after each piece, so that what the events left can be used up
+ * before more comes. Throws an `EntryFault` for a part that is no XML, holds `<!DOCTYPE` (looked for
+ * before the parser sees the piece), or has a tag, text or comment longer than any workbook has.
+ */
+export async function readXml(
+  pieces: AsyncIterable<Uint8Array>,
+  on: XmlEvents,
+  rest?: () => Promise<void>,
+): Promise<void> {
+  const parser = parserOf(on);
+  const isDoctype = doctypeFinder();
+  /**
+   * What is not yet given to the parser. It gets text up to a `<` only: it misreads a tag cut inside
+   * an attribute. A token it cannot end is read again with the next piece, so those grow with it.
+   */
+  let held: string[] = [];
+  let length = 0;
+  /** The part of `held` from its last `<` on. */
+  let token = 0;
+  let isChecked = false;
+  const write = async () => {
+    parser.write(held.join(''));
+    held = [];
+    length = 0;
+    await rest?.();
+  };
+  for await (const text of textOf(pieces)) {
+    if (isDoctype(text)) throw corrupt();
+    const tag = text.lastIndexOf('<');
+    if (tag >= 0) {
+      held.push(text.slice(0, tag));
+      length += tag;
+      token = 0;
+      isChecked = false;
+      if (length >= Math.max(parser.pending(), PIECE)) await write();
+    }
+    held.push(tag > 0 ? text.slice(tag) : text);
+    length += text.length - Math.max(tag, 0);
+    token += text.length - Math.max(tag, 0);
+    if (token > LONGEST_TOKEN) throw corrupt();
+    if (token > LONGEST_TAG && !isChecked) {
+      isChecked = true;
+      held = [held.join('')];
+      if (isOpenTag(held[0]?.slice(-token) ?? '')) throw corrupt();
+    }
+  }
+  await write();
+  parser.end();
+}

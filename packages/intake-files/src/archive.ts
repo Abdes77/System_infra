@@ -37,6 +37,11 @@ export interface Archive {
    * view of the archive: do not write to them.
    */
   unpack(entry: ArchiveEntry, upTo?: number): Promise<Uint8Array>;
+  /**
+   * The content of an entry in pieces of some kB, for one too large to be held whole. It is proven
+   * only when the last piece was given: what was made of the others before is void when it throws.
+   */
+  pieces(entry: ArchiveEntry): AsyncIterable<Uint8Array>;
 }
 
 /** An entry with what is needed to unpack it. */
@@ -103,8 +108,8 @@ function refuseOverlap(spans: [start: number, end: number][]): void {
   }
 }
 
-/** The content in pieces of some kB. Ending the loop over it early destroys the stream. */
-function piecesOf(entry: Listed): Iterable<Uint8Array> | AsyncIterable<Uint8Array> {
+/** What the bytes of an entry unpack to. Ending the loop over it early destroys the stream. */
+function contentOf(entry: Listed): Iterable<Uint8Array> | AsyncIterable<Uint8Array> {
   if (entry.packed && entry.method === 0) return [entry.packed];
   if (!entry.packed || entry.method !== 8) throw new EntryFault('corrupt');
   const inflate = createInflateRaw();
@@ -112,13 +117,13 @@ function piecesOf(entry: Listed): Iterable<Uint8Array> | AsyncIterable<Uint8Arra
   return inflate;
 }
 
-async function unpacked(entry: Listed, budget: Budget, upTo: number): Promise<Uint8Array> {
+/** The content held against the directory and the budget; a look ends with the piece it needs. */
+async function* piecesOf(entry: Listed, budget: Budget, upTo: number): AsyncGenerator<Uint8Array> {
   if (entry.encrypted) throw new EntryFault('encrypted');
-  const pieces: Uint8Array[] = [];
   let size = 0;
   let crc = 0;
   try {
-    for await (const piece of piecesOf(entry)) {
+    for await (const piece of contentOf(entry)) {
       size += piece.length;
       // A stored entry comes as one piece, a view: a look at it uses no more than it asked for.
       const used = entry.method === 0 && upTo < size ? upTo : size;
@@ -128,21 +133,25 @@ async function unpacked(entry: Listed, budget: Budget, upTo: number): Promise<Ui
         entry.taken += fresh;
       }
       if (size > entry.declared) throw new EntryFault('corrupt');
-      pieces.push(piece);
-      if (upTo < entry.declared && size >= upTo) break;
+      yield piece;
+      if (upTo < entry.declared && size >= upTo) return;
       crc = crc32(piece, crc);
     }
   } catch (error) {
     if (error instanceof ReadStop) throw error;
     throw new EntryFault('corrupt');
   }
-  if (upTo < entry.declared && size >= upTo) return joined(pieces, size).subarray(0, upTo);
   if (size !== entry.declared || crc !== entry.crc) throw new EntryFault('corrupt');
-  return joined(pieces, size);
 }
 
-const joined = (pieces: Uint8Array[], size: number): Uint8Array =>
-  pieces.length === 1 && pieces[0] ? pieces[0] : Buffer.concat(pieces, size);
+async function unpacked(entry: Listed, budget: Budget, upTo: number): Promise<Uint8Array> {
+  const pieces: Uint8Array[] = [];
+  for await (const piece of piecesOf(entry, budget, upTo)) pieces.push(piece);
+  return joined(pieces).subarray(0, upTo);
+}
+
+const joined = (pieces: Uint8Array[]): Uint8Array =>
+  pieces.length === 1 && pieces[0] ? pieces[0] : Buffer.concat(pieces);
 
 /**
  * Lists an archive. Nothing is unpacked yet, but the whole is refused with a `ReadStop` for too
@@ -181,5 +190,6 @@ export async function openArchive(bytes: Uint8Array, budget: Budget): Promise<Ar
   return {
     entries,
     unpack: (entry, upTo = Number.POSITIVE_INFINITY) => unpacked(entry as Listed, budget, upTo),
+    pieces: (entry) => piecesOf(entry as Listed, budget, Number.POSITIVE_INFINITY),
   };
 }

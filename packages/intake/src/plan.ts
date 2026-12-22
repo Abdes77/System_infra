@@ -17,7 +17,7 @@ import type {
 } from './types.ts';
 
 /** The largest size of each part of a plan; `bytes` is the whole plan as JSON in UTF-8. */
-const LIMITS = {
+export const LIMITS = {
   objects: 50,
   fields: 200,
   columns: 20,
@@ -29,7 +29,7 @@ const LIMITS = {
   bytes: 524_288,
 } as const;
 
-const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+export const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 // ---- the shape
 
@@ -253,7 +253,7 @@ const FILLS: Record<Transform['kind'], readonly FieldType[]> = {
   user: ['user'],
 };
 
-const THOUSANDS: ReadonlySet<string> = new Set([' ', '.', ',', "'"]);
+export const THOUSANDS: ReadonlySet<string> = new Set([' ', '.', ',', "'"]);
 
 const targetKey = ({ target }: PlanObject) =>
   'typeKey' in target ? target.typeKey : target.newType.key;

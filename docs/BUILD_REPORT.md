@@ -4373,3 +4373,120 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
+
+## Final build, track TADL
+
+`@erp/ads-wire-linkedin` was built: LinkedIn's Marketing API, version 202611, in the form of the shared ad
+wire contract (`wire.ts`, a byte copy of design sections 14.1 and 14.2): 23 operations, 5 manager
+operations, the reader of lead notifications and a note with page, day and state for each
+(`docs/ARCHITECTURE.md`, "LinkedIn ads wire"; how to move to a new version: `docs/HOWTO.md`). It builds
+requests and reads answers and sends nothing. Nothing changes for people using the app: no app or package
+imports it, and there is no table, procedure, job, feature key or screen. TADL2 binds it.
+
+Deploy: nothing
+
+| Step | What | State |
+| --- | --- | --- |
+| TADLS01 | Read the vendor's pages | done |
+| TADLS02 | Package, contract, constants | done |
+| TADLS03 | Fixture format, harness, accounts and structure | done |
+| TADLS03b | Fixtures of the two creates | done |
+| TADLS04 | Addresses, errors, `accountOf` | done |
+| TADLS05 | Accounts and pages | done |
+| TADLS06 | Structure and `findByMarker` | done |
+| TADLS07 | Targeting and `findTargets` | done |
+| TADLS07b | Bids, create campaign and create ad group | done |
+| TADLS08 | Ads and images | done |
+| TADLS09 | Status, budget, bid, end day | done |
+| TADLS10 | Figures | done |
+| TADLS11 | Lead forms, leads, notification | done |
+| TADLS12 | Results with hashing | done |
+| TADLS13 | Manager operations | done |
+| TADLS14 | Harden (eight defects found and repaired) | done |
+| TADLS15 | Licences, acceptance, documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADLS15, to its end) | exit 0 in 1619 s: 1521 test files, 57270 tests (57222 passed, 0 failed, 48 skipped, none of them in this package) |
+| `pnpm check:licences` | exit 0, 809 packages; no file was copied |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs tests results-generated.test.ts parse-never-throws.test.ts` | exit 0, 1638 tests of the package passed |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs kad14`, `limit`, `clean` | exit 0 each |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 75.2 ms, shell 319.71 kB gzip |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14 operations with a build, an answer and an error fixture, each naming page and date | 100 % (28 of 28) | 28 of 28 | met |
+| Plain personal data in a request | 0 cases | 0 of 2400 | met |
+| Exceptions of `parse` | 0 of 5,000 cases | 0 of 5000 | met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; now: 75.2 ms, 319.71 kB (target <= 150 ms, <= 350 kB; main reads 319.67 kB) | target met; the shell is 2.46 kB larger than at the start in reading, from `main` merged in meanwhile and not from the package: nothing imports it and the client build holds no trace of it |
+
+The gate's `verify` suite of `pnpm accept:run` is stopped at 1,000 s and a full run takes longer on this
+container, so the builder's full run stands in its place (`docs/DECISIONS.md`, `TADLS15`).
+
+Not verified: no call to LinkedIn was made, and no account or app exists. 11 operation notes and 36 of the
+151 fixtures are `confirmed: false`: shapes that no page of LinkedIn shows whole (`docs/HUMAN_TODO.md`,
+line 41-TADL-1). `pnpm test:e2e` and GitHub's checks were not run here; the track session runs them at
+closing. The second looks of TADLS04, 07, 07b, 08, 09, 11 and 12 ("Fable owed") are still to be made.
+
+## Final build, track TADF
+
+Track TADF added `packages/ads-wire-meta` (`@erp/ads-wire-meta`): pure functions that write the requests to
+Meta's Marketing API (v27.0) and read its answers and lead notifications, 27 operations of an ad account and
+4 of our own business. It opens no connection (`docs/ARCHITECTURE.md`, "Wire: Meta"). Nothing changes for
+people using the app: no app or package imports it, and there is no table, procedure, job, feature key or
+screen. TADF2, TADH and TADS will use it.
+
+Deploy: nothing
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADFS01a | Read Meta's pages: reading, errors, tables | done |
+| TADFS01b | Read Meta's pages: changing, manager, open points | done |
+| TADFS02 | Package and contract | done |
+| TADFS03a | Vendor tables and the run over fixtures | done |
+| TADFS03b | Fixtures: reading | done |
+| TADFS03c | Fixtures: campaign, ad set, ad, media | done |
+| TADFS03d | Fixtures: changes, lead forms, results, manager | done |
+| TADFS04a | Requests, JSON, errors, account | done |
+| TADFS04b | Money and time | done |
+| TADFS05 | Reading accounts, Pages, objects, figures | done |
+| TADFS06 | Targets, campaign, ad set, categories | done |
+| TADFS07 | Ad and media | done |
+| TADFS08 | Status, budget, end day, bid, cap | done |
+| TADFS10 | Lead forms, leads, hook | done |
+| TADFS11 | Results | done |
+| TADFS12 | Manager account; the entry complete | done |
+| TADFS13 | Harden | done |
+| TADFS15 | Acceptance | done |
+| TADFS16 | Documents | done |
+
+(The plan has no TADFS09 and no TADFS14.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADFS15) | second run exit 0 in 1735.4 s: 1,523 test files (1,497 passed, 26 skipped, 0 failed), 57,611 tests (57,563 passed, 48 skipped, 0 failed). The first run failed with 3 tests in 2 files outside the package, all 5 s timeouts; each passes alone (`autobuild/FINDINGS.md`, TADF-15-1 and TADF-15-2) |
+| `pnpm accept:run --only check:selftest --strict` | pass, 43.9 s, 203 fixtures of 37 checks |
+| `K6_STEP=TADFS15 pnpm kpi:k6` | navigation p95 98.9 ms, shell 319.71 kB gzip, target met |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD14, part of this track | all 31 operations complete (build, answer and error fixture, each passing) | not applicable (the package is new) | 31 of 31 (100 %) | met; it says the code fits the fixtures, not that Meta accepts the requests |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start | navigation p95 86 ms, shell 319.67 kB | navigation p95 98.9 ms, shell 319.71 kB | target met; both readings are a little higher, so "not worse" is not claimed; nothing imports the package, and the cause was not looked into |
+
+Licences: the package's one runtime dependency is `@noble/hashes` 2.4.0 (MIT), which `packages/records` and
+`packages/settings-registry` used already. Nothing was copied from outside the
+repository.
+
+Not verified: **Meta itself was never called.** There is no account, app or token and no request was sent.
+26 of the 31 operations have `confirmed: false` in `WIRE_NOTES` (a request, answer or error of their tests
+stands on no page of Meta; 108 of the 223 fixture files say so): listAccounts, getAccount, listObjects,
+getObject, findTargets, readFigures, createCampaign, createAdGroup, createAd, setStatus, setBudget, setEndDay,
+setBid, setAccountCap, uploadImage, uploadVideo, listLeadForms, createLeadForm, subscribeLeads, listLeads,
+getLead, createConversion, sendResults, createAccount, requestIdentity, identityState. Before money is spent the
+points of `docs/HUMAN_TODO.md`, TADF-1, have to be answered, first of all how the account's cap counts.
+
+Gaps in the contract (`src/wire.ts`): it has no text for the open question of a lead form, so the label is the
+constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
+result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
+first `setAccountCap` of an account needs.

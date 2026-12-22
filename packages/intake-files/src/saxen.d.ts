@@ -24,7 +24,10 @@ declare module 'saxen' {
       callback: (name: string, decodeEntities: DecodeEntities, selfClosing: boolean) => void,
     ): this;
     on(event: 'text', callback: (text: string, decodeEntities: DecodeEntities) => void): this;
-    on(event: 'cdata' | 'attention' | 'comment', callback: (text: string) => void): this;
+    on(
+      event: 'cdata' | 'attention' | 'comment' | 'question',
+      callback: (text: string) => void,
+    ): this;
     on(event: 'error' | 'warn', callback: (error: Error) => void): this;
     /**
      * Ends `parse` at the current token. After `write` it does not end the document: a later

@@ -7,6 +7,7 @@ import { parse as parseCsv } from 'csv-parse/sync';
 import { strToU8, zipSync } from 'fflate';
 import { fileTypeFromBuffer } from 'file-type';
 import iconv from 'iconv-lite';
+import { isDateFormat, TOKEN_DURATION, tokenize } from 'numfmt';
 import Papa from 'papaparse';
 import readWorkbook from 'read-excel-file/universal-single-thread';
 import { Parser } from 'saxen';
@@ -84,6 +85,22 @@ export const trials: Record<string, () => void | Promise<void>> = {
   },
   'iconv-lite': () => {
     assert.equal(iconv.decode(Buffer.from([0x4b, 0xf6, 0x6c, 0x6e, 0x80]), 'win1252'), 'Köln€');
+  },
+  numfmt: () => {
+    const isElapsed = (code: string) => tokenize(code).some(({ type }) => type === TOKEN_DURATION);
+    for (const code of ['yyyy\\-mm\\-dd', '[$-407]d\\. mmmm;@', 'h:mm AM/PM', '[h]:mm'])
+      assert.ok(isDateFormat(code));
+    for (const code of [
+      'General',
+      '0.00" days"',
+      '[Red]0.00',
+      '0\\h',
+      '#,##0 [$MDH-1]',
+      '0.0E+00',
+      '@',
+    ])
+      assert.ok(!isDateFormat(code));
+    assert.deepEqual(['[h]:mm', '[$-407]h:mm'].map(isElapsed), [true, false]);
   },
   papaparse: () => {
     const options = { delimitersToGuess: [',', ';', '\t', '|'], preview: 10 };

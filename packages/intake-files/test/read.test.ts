@@ -1,24 +1,35 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_READ_LIMITS, readSource } from '../src/index.ts';
-import { kindOf } from '../src/kind.ts';
 
 const text = (s: string) => new TextEncoder().encode(s);
-const inputs: [string, Uint8Array, string?][] = [
-  ['no bytes', new Uint8Array()],
-  ['binary bytes', Uint8Array.from({ length: 4096 }, (_, i) => (i * 167) % 256), 'x.bin'],
-  ['a CSV', text('a,b\n1,2\n'), 'clients.csv'],
-  ['a JSON file', text('[{"a":1}]'), 'clients.json'],
-  ['a vCard', text('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\nEND:VCARD\r\n'), 'a.vcf'],
-  ['the start of a zip', Uint8Array.of(0x50, 0x4b, 3, 4), 'a.xlsx'],
-];
 
-describe('readSource before the first reader', () => {
-  it.each(inputs)('answers unknown_format to %s', async (_name, bytes, fileName) => {
-    const answer = { ok: false, code: 'unknown_format' };
-    expect(await readSource({ bytes })).toEqual(answer);
-    expect(await readSource({ bytes, fileName, limits: { maxRows: 1 } })).toEqual(answer);
-    expect(await kindOf(bytes, fileName)).toBe('unknown_format');
+describe('readSource', () => {
+  it('reads a CSV file', async () => {
+    expect(await readSource({ bytes: text('a,b\n1,\n'), fileName: 'clients.csv' })).toEqual({
+      ok: true,
+      bundle: {
+        kind: 'csv',
+        tables: [{ name: 'clients', columns: ['a', 'b'], rows: [['1', null]] }],
+      },
+      notices: [{ table: 'clients', code: 'encoding_guessed', detail: 'utf-8' }],
+    });
+  });
+
+  it.each<[string, Uint8Array, string]>([
+    ['no bytes', new Uint8Array(), 'empty'],
+    [
+      'binary bytes',
+      Uint8Array.from({ length: 4096 }, (_, i) => (i * 167) % 256),
+      'unknown_format',
+    ],
+    ['the start of a zip', Uint8Array.of(0x50, 0x4b, 3, 4), 'corrupt'],
+    // Known, but without a reader before TIMPRS05.
+    ['a JSON file', text('[{"a":1}]'), 'unknown_format'],
+    ['a vCard', text('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\nEND:VCARD\r\n'), 'unknown_format'],
+  ])('refuses %s, whatever the name', async (_what, bytes, code) => {
+    for (const fileName of [undefined, 'a.csv', 'a.xlsx'])
+      expect(await readSource({ bytes, fileName })).toEqual({ ok: false, code });
   });
 });
 
