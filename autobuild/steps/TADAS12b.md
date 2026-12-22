@@ -1,12 +1,8 @@
 # TADAS12b · A fresh text on request
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39. It does not start before TADK, TADS, TADW are in `origin/main`
-  and `main` is merged in here, **and not before the corrected list of part 39 stands in autobuild/steps/TADA-budget.md**
-  (contract file, section 2). Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins
-  over this brief. Run `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget` before anything else: when it fails,
-  change nothing and report `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1426, Q41.1424. Print them in full: `node autobuild/steps/tada-checks.mjs req Q41.1426 Q41.1424`
-- Independent of (may be built beside; contract file, section 7): TADAS13.
+- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1426 Q41.1424`
+- Independent of (contract file, section 7): TADAS13.
 
 ## Outcome
 
@@ -14,7 +10,7 @@ A rule can ask for a new text for a tired ad; the old one runs until the platfor
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it); autobuild/steps/TADA-budget.md
+- autobuild/steps/TADA-contract.md
 - packages/server/src/advertising/planner/{causes,stages,texts,launch,again}.ts; packages/ads/src/diff.ts (a replaced ad);
   packages/server/src/advertising/sync/structure.ts (review state in the mirror)
 - autobuild/specs/TADP/SPEC.md, Q41.1319
@@ -28,8 +24,7 @@ A rule can ask for a new text for a tired ad; the old one runs until the platfor
 ## Do not change
 
 - packages/server/test/advertising/planner/cases/**. The text of the port when TADP brought it.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
@@ -40,20 +35,19 @@ A rule can ask for a new text for a tired ad; the old one runs until the platfor
 - The run: one `writeGroupTexts` with the old text in `earlier`; a version in which the same ad key holds the new text and all
   else is equal; launch; cause `swap` after 24 hours, which launches the same version again without the AI until no replaced ad
   runs, at most 14 times, then `plan_waiting`.
+- **Modes and newer versions.** `automatic`: as above. `approve`: the refreshed version waits for staff; `swap` begins when they
+  launched it, and launches exactly that version again (`onlyInModes: ['automatic', 'approve']`): nothing new is approved by it.
+  `suggest`: no `swap`. `launchPlan` takes the current version only: with a newer one waiting or saved by staff, `swap` waits
+  and looks again after 24 hours; the launch of the newer one finishes the exchange, because it holds the same new text.
 - Refused or not valid: the old ad stays, noted, no second try within the 14 days.
 
 ## Done when
 
 - `refresh.test.ts` on the simulated platform: new ad approved after 1 and after 3 days; never approved (14 swaps, alarm, the
-  old ad still runs); refused; asked twice; the ad's campaign gone meanwhile; at no moment no active ad in the group
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests
-  packages/server/test/advertising/planner/refresh.test.ts packages/server/test/advertising/refresh-port.test.ts
-  packages/server/test/advertising/planner/imports.test.ts`, `pnpm test packages/server/test/advertising`,
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget`, `node autobuild/steps/tada-checks.mjs scope`, and
-  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS12b` (the full `pnpm verify`; contract file, section
-  1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`,
-  `Size:`
+  old ad still runs); refused; asked twice; the ad's campaign gone meanwhile; each mode, and a newer version saved between the
+  two launches; at no moment no active ad in the group
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS12b` passes, last of all your `save TADAS12b` (contract file,
+  section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
@@ -62,4 +56,4 @@ A rule can ask for a new text for a tired ad; the old one runs until the platfor
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Can the group be without an active ad? Can a refresh change
-anything but one text? A reviewer does not run the full `pnpm verify`.
+anything but one text?

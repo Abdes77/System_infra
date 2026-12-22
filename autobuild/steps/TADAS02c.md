@@ -1,12 +1,7 @@
 # TADAS02c · Bad plans first
 
-- Mark: after TADK, TADS and TADW. It does not start before TADK, TADS, TADW are in `origin/main` and `main` is merged in here.
-  Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins over this brief. Run
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw` before anything else: when it fails, change nothing and report
-  `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1431, Q41.1417, Q41.1420. Print them in full:
-  `node autobuild/steps/tada-checks.mjs req Q41.1431 Q41.1417 Q41.1420`
-- Independent of (may be built beside; contract file, section 7): TADAS07a.
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1431 Q41.1417 Q41.1420`
 
 ## Outcome
 
@@ -15,7 +10,7 @@ the plan and its check.
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it)
+- autobuild/steps/TADA-contract.md
 - packages/ads/src/{model,plan}.ts; packages/ads-text/src/types.ts; packages/server/src/advertising/planner/ask.ts (`PlanIdeas`)
 - packages/server/test/advertising/planner/cases/load.ts; two businesses
 
@@ -27,8 +22,7 @@ the plan and its check.
 ## Do not change
 
 - packages/server/test/advertising/planner/cases/{businesses,holes,hostile}/**.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
@@ -45,13 +39,8 @@ the plan and its check.
 ## Done when
 
 - `bad.test.ts` passes; the report lists the entries per group and which step runs those left
-- the other commands of the gate pass:
-  `node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/bad.test.ts`,
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw`, `node autobuild/steps/tada-checks.mjs scope`, and
-  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS02c` (the full `pnpm verify`; contract file, section
-  1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`,
-  `Size:`
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS02c` passes, last of all your `save TADAS02c` (contract file,
+  section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
@@ -60,4 +49,4 @@ the plan and its check.
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. For each group: is the entry wrong for the reason it names, and
-only for that? A reviewer does not run the full `pnpm verify`.
+only for that?

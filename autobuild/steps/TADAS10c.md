@@ -1,12 +1,7 @@
 # TADAS10c · What starts a run
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39. It does not start before TADK, TADS, TADW are in `origin/main`
-  and `main` is merged in here, **and not before the corrected list of part 39 stands in autobuild/steps/TADA-budget.md**
-  (contract file, section 2). Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins
-  over this brief. Run `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget` before anything else: when it fails,
-  change nothing and report `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1424, Q41.1401, Q41.1428. Print them in full:
-  `node autobuild/steps/tada-checks.mjs req Q41.1424 Q41.1401 Q41.1428`
+- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1424 Q41.1401 Q41.1428 Q41.1429`
 
 ## Outcome
 
@@ -15,10 +10,10 @@ that comes meanwhile is lost or put off.
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it)
-- autobuild/steps/TADA-budget.md (its words on Q41.1424); packages/server/src/advertising/planner/state.ts;
-  packages/db/src/contract.ts: `ads_due_*` and their comments
-- packages/server/src/advertising/jobs.ts, core/state.ts, limits/budget.ts, accounts/life.ts
+- autobuild/steps/TADA-contract.md
+- autobuild/steps/TADA-budget.md (its words on Q41.1424); packages/server/src/advertising/planner/state.ts,
+  packages/server/src/advertising/planner/runs.ts; packages/db/src/contract.ts: `ads_due_*` and their comments
+- packages/server/src/advertising/jobs.ts, core/state.ts, limits/budget.ts, accounts/life.ts; TADAS01's answers under "Waking"
 - docs/HOWTO.md: "Add a job", "React to an event"; packages/server/test/isolation-jobs/README.md
 
 ## Owns
@@ -30,44 +25,48 @@ that comes meanwhile is lost or put off.
 ## Do not change
 
 - What TADS's lines around the two edits do.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
-- The causes are those of Q41.1424 **and** what TADA-budget.md adds, one table in `causes.ts`.
-- `addCause(tx, { cause, key?, at?, now })` writes `pending` (equal ones once, at most 50; the fifty-first is not written but
-  still wakes) and sees that `plan` becomes due. TADS's due table stands in the platform database, so the put cannot be part of
-  the tenant's transaction: it is made by an event of the same commit, whose small job `advertising.plan-wake` calls
-  `ads_due_put`. A crash between the two is repaired by the event's own retries.
-- The job `advertising.plan-wake` also takes `advertising.started` (cause `start`) and TADM's `advertising.account.changed`. Its
-  feature is the one of TADS's jobs, **not** `advertising.planner`: a tenant that starts while the planner is off keeps its
-  cause and is planned when the key comes on (the spec does not say it; one DECISIONS line).
-- `takeCause(db)` gives the first of `pending` that is due, `doneCause(tx, …)` removes it when its run ends;
-  `nextDue(state, now)`: now while another waits, a cause with a later `at` at its time, else the monthly one.
-- `monthlyAt(tenantId, month)`: the 2nd to the 6th and an hour, both from a hash of the tenant's id.
-- The two lines in TADS stand inside the change that puts the budget in force and the one that changes an account's status.
+- **The causes** are those of Q41.1424, what TADA-budget.md adds, and three the spec leaves out (DECISIONS lines), because a
+  wrong place or a service that is gone would else run on until the monthly run: `brief` (staff saved values or media, in that
+  transaction), `facts` (the event `knowledge.item.changed`, which exists, due 60 minutes after the first change, so that a
+  whole crawl makes one run), `mode` (tenant or account, by the event TADAS01 names). One table in `causes.ts`.
+- **An entry has a mark.** `addCause(tx, { cause, key?, at?, takeOver?, now })`: an equal cause (same `cause` and `key`) gets a
+  **new mark** and the earlier `at`; `doneCause` removes only the mark its run took. So the same cause that comes again while
+  its own run is open stays and is run again.
+- `refresh` has at most 30 entries; above that `addCause` answers false and `refreshAd` says `open_already`. `swap` is one
+  entry, for the running version. The others are few by their kind; none of them is ever refused.
+- **Waking.** The due table stands in the platform database, so the put cannot be in the tenant's transaction: an event of the
+  same commit starts the small job `advertising.plan-wake`, which calls `ads_due_put`. That job also takes `advertising.started`
+  (cause `start`), `knowledge.item.changed`, the mode's event and TADM's `advertising.account.changed`. Its feature is that of
+  TADS's jobs, **not** `advertising.planner`: a tenant that starts while the planner is off keeps its cause.
+- **A daily look repairs what an event lost** (tried ten times and given up): `nextDue(state, openRun, now)` is never later than
+  24 hours while the tenant's state is `starting` or `on`. A look with nothing pending costs no AI request and no version. The
+  cause `monthly` is made by the look on or after `monthlyAt(tenantId, month)` when `month_done` is another month: the 2nd to
+  the 6th and an hour, both from a hash of the tenant's id.
+- `nextDue` with a run open: the end of its lease, or `wait_until` when it waits, or 24 hours for a wait without an end; "now"
+  only when a pending cause ends that wait (`endsWait(cause, waitingFor)`: `budget` ends `budget`). With no run open: now while
+  an entry is due, else its `at`, else the monthly time, all within the 24 hours.
+- `takeCause(state, now)`: the first entry that is due, `staff` before the others.
 
 ## Done when
 
-- `causes.test.ts`: each cause from its source to a due row; one that comes while a run is open; equal ones; a stop between
-  commit and wake; key off and on again; a later `at`
+- `causes.test.ts`: each cause from its source to a due row; **the same cause again while its own run is open**; 31 refreshes
+  and a `budget`; a stop between commit and wake; a wake that is given up, found by the next day's look; key off and on again; a
+  crawl of 200 facts makes one run; a later `at`
+- `nextDue` as a table: every state of a run against every kind of entry; no answer is "now" while nothing can be done
 - 5,000 tenants spread over the 5 days, no hour above 1.5 times the average
-- the isolation case of the job; `T` passes, the tests of TADS unchanged
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests
-  packages/server/test/advertising/planner/causes.test.ts packages/server/test/advertising/planner/imports.test.ts
-  packages/server/test/isolation/jobs.test.ts`, `pnpm test packages/server/test/advertising`,
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget`, `node autobuild/steps/tada-checks.mjs scope`, and
-  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS10c` (the full `pnpm verify`; contract file, section
-  1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`,
-  `Size:`
+- the isolation case of the job; the tests of TADS unchanged
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS10c` passes, last of all your `save TADAS10c` (contract file,
+  section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
-- The run (TADAS10d). Refresh and swap (TADAS12b).
+- The run (TADAS10d). Refresh and swap (TADAS12b). The procedures of staff (TADAS13).
 
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Take every pair "cause arrives" and "run ends": which order loses
-it? A reviewer does not run the full `pnpm verify`.
+it? Take every wait: what wakes it, and what wakes it for nothing?

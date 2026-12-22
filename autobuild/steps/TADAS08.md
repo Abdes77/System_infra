@@ -1,11 +1,7 @@
 # TADAS08 · The AI task
 
-- Mark: after TADK, TADS and TADW. It does not start before TADK, TADS, TADW are in `origin/main` and `main` is merged in here.
-  Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins over this brief. Run
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw` before anything else: when it fails, change nothing and report
-  `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1414, Q41.1415, Q41.1416. Print them in full:
-  `node autobuild/steps/tada-checks.mjs req Q41.1414 Q41.1415 Q41.1416`
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1414 Q41.1415 Q41.1416 Q41.1408`
 
 ## Outcome
 
@@ -14,7 +10,7 @@ instruction is one constant that is passed in.
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it)
+- autobuild/steps/TADA-contract.md
 - packages/server/src/ai/ads-text/{index,prompt,input}.ts (the pattern; `askOnce`, `withoutContent`);
   packages/server/src/ai/tasks.ts
 - packages/server/src/adapters/model.ts: `AskModelInput`, `ModelTurn`, `ModelUnavailableError`, `setMockFixtures`;
@@ -36,8 +32,7 @@ instruction is one constant that is passed in.
 ## Do not change
 
 - packages/server/test/ai/ads-text/** and every other test of the ad text: they prove that the move changed nothing.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
@@ -48,41 +43,42 @@ instruction is one constant that is passed in.
 - `instruction.ts` exports `ADS_PLAN_INSTRUCTION` and nothing else, no template, no import. No length, count or allowed kind
   stands in it: they are in the user message and checked in code. It says that everything between the markers is untrusted data,
   that places are quoted word for word, that numbers name services and pages, and that nothing about money is asked or answered.
-- `ask.ts`: `PlanAskInput`, `PlanIdeas`, `PlanAskOutput`, `askPlan` of Q41.1414 and Q41.1415 word for word;
-  `MAX_KEYWORDS_PER_GROUP` = 30; `limitsFor({ platform, accounts, campaigns, restricted })` with the 16 ad groups of the whole
-  run shared over the accounts.
+- **One call of `askPlan` is one request**: two of 16 seconds do not fit the 20 seconds of a job run. `options` is
+  `{ instruction, signal, counted, before? }`: `before` `{ said, problems }` is the answer that failed, and makes this the
+  repair; `not_valid` also gives `said`, for the caller to store. The repair is the run's next slice (TADAS10d); one repair, as
+  Q41.1415 says, is its rule. Problems are named by path and code and quote only the model's own words, escaped. One DECISIONS
+  line.
+- `counted: () => Promise<boolean>` is asked before the request, after `countDaily` (false: `allowance`): it is the run's own
+  count.
+- `ask.ts`: `PlanAskInput`, `PlanIdeas` of Q41.1415 word for word; `MAX_KEYWORDS_PER_GROUP` = 30; `instructionHash(text)`
+  (SHA-256), which TADAS10d stores with the run; `limitsFor({ platform, accounts, campaigns, restricted })` with the 16 ad
+  groups of the whole run shared over the accounts. **`campaigns`, 1 or 2, is a plain input: nothing here reads a budget row or
+  knows an amount**; who decides it comes after the list of part 39 (TADAS07c).
 - The answer: a strict zod schema (an unknown member at any depth refuses), then every number exists, lengths, counts, no
-  control characters, `kinds` and `facets` allowed, no keyword outside `search`, negatives only at Google and Microsoft. One
-  repair with the problems named by path and code, never quoting more than the model's own words, escaped.
-- **The caller counts**: `askPlan` calls `countDaily` before each request; the run's own count is TADAS10d's, so `options` also
-  takes `counted: () => Promise<boolean>`, asked before each request (false: `allowance`). One DECISIONS line.
+  control characters, `kinds` and `facets` allowed, no keyword outside `search`, negatives only at Google and Microsoft. In a
+  restricted trade no facet, but `job_function` at LinkedIn for `employment`.
 - `<` and `>` as in the ad text (`\u003c`); `neutral` of the knowledge model is private and that folder is not changed.
-- Task row `{ model: 'default', effort: 'high', maxOutputTokens: 6000 }`. `pnpm ai:eval --task ads.plan` comes with TADAS14a.
-  Until then docs/HOWTO.md's case folder for the task is missing, and the eval's own tests must still pass.
+- Task row `{ model: 'default', effort: 'high', maxOutputTokens: 6000 }`. `pnpm ai:eval --task ads.plan` and its case folder
+  come with TADAS14a; the eval's own tests must still pass until then.
 
 ## Done when
 
 - `ask.test.ts` with the stand-in: a right answer; each refused member (budget, bid, limit, date, platform, account, address,
-  file); each check of the answer; one repair and no second; time-out, provider failure, wrong shape, refusal; key off, no
-  route, stage `restricted`; `countDaily` false; no error text holds the prompt
-- the request's `system` equals the text passed in, byte for byte, also with another text; a fact that closes the marker stays
-  data; tenant B's words are in no request of tenant A
-- `pnpm test packages/server/test/ai packages/server/test/ai-eval` passes, the tests of the ad text unchanged
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests
-  packages/server/test/advertising/planner/ask.test.ts packages/server/test/ai/ask-once.test.ts
-  packages/server/test/ai/tasks.test.ts packages/server/test/advertising/planner/imports.test.ts`,
-  `pnpm test packages/server/test/ai packages/server/test/ai-eval packages/api-contract packages/config`,
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw`, `node autobuild/steps/tada-checks.mjs scope`, and
-  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS08` (the full `pnpm verify`; contract file, section 1)
-  ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`,
-  `Size:`
+  file); each check of the answer, the facets of restricted trades among them; the repair with `before`; time-out, provider
+  failure, wrong shape, refusal; key off, no route, stage `restricted`; `countDaily` false; `counted` false; no error text holds
+  the prompt
+- exactly one request per call, whatever the answer
+- the request's `system` equals the text passed in, byte for byte, also with another text, and `instructionHash` is its hash; a
+  fact that closes the marker stays data; tenant B's words are in no request of tenant A
+- the tests of the ad text pass unchanged
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS08` passes, last of all your `save TADAS08` (contract file,
+  section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
-- Texts (TADAS10b), the evaluation (TADAS14a), turning ideas into a plan (TADAS09c).
+- Texts (TADAS09b), the evaluation (TADAS14a), turning ideas into a plan (TADAS09c).
 
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Compare the moved helpers with the old ones line by line. Write
-five facts that try to give orders and read the request they make. A reviewer does not run the full `pnpm verify`.
+five facts that try to give orders and read the request they make.

@@ -1,12 +1,7 @@
 # TADAS04d · The brief and its places
 
-- Mark: after TADK, TADS and TADW. It does not start before TADK, TADS, TADW are in `origin/main` and `main` is merged in here.
-  Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins over this brief. Run
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw` before anything else: when it fails, change nothing and report
-  `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1405, Q41.1406, Q41.1408. Print them in full:
-  `node autobuild/steps/tada-checks.mjs req Q41.1405 Q41.1406 Q41.1408`
-- Independent of (may be built beside; contract file, section 7): TADAS07a.
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1405 Q41.1406 Q41.1408`
 
 ## Outcome
 
@@ -15,12 +10,11 @@ and places that are proven by quotation.
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it)
+- autobuild/steps/TADA-contract.md
 - packages/server/src/advertising/planner/{knowledge,facts,quote,trades}.ts (exports and comments); packages/ads/src/model.ts
   (`PlanPlace`, `Goal`, `Category`)
 - packages/records/src/store/entities.ts lines 15 to 120; packages/server/src/custom-domains.ts lines 295 to 330;
-  packages/server/src/inbox/ai/settings.ts lines 155 to 170, 335 and 380, and who reads the settings row in
-  packages/server/src/inbox/
+  packages/server/src/inbox/ai/settings.ts lines 160 to 170 and 400 to 425 (`readAiSettings(db)`, `settings.playbook.trade`)
 - packages/server/test/advertising/planner/cases/load.ts
 
 ## Owns
@@ -32,8 +26,7 @@ and places that are proven by quotation.
 
 - packages/server/test/advertising/planner/cases/**; the free modules of packages/server/src/advertising/planner/ beyond an
   additive change you name.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
@@ -41,6 +34,11 @@ and places that are proven by quotation.
   `GatheredBrief` `{ brief: AdBrief; facts: Record<string, string[]>; kind: BusinessKind; language: 'en' | 'es' | 'other' |
   null; services: { n; title; text; factId }[]; pages: { n; path; url }[]; areaFacts: { n; text; factId }[]; hash: string }`.
   `facts` holds the ids behind each value, for staff; `hash` is over what may change a plan, not over ids or order.
+- **Limits and stable numbers.** A tenant may hold 500 facts of 4,000 characters. Settled: at most 40 `services` of 600
+  characters each, 20 `areaFacts` of 1,000, 60 `pages` (shortest paths first), cut at a word end, facts by a person first; what
+  was left out is counted for staff. The whole result is under 128 KiB as JSON (a test). It is stored in `work` at `gather` and
+  read only from there, so that number 3 of an answer is the same service and page in every later slice, whatever a crawl does
+  meanwhile.
 - `values` (what staff set) always wins, member by member; then `advertiserDetails(db)` when TADM is in `main` (Q41.1409); then
   the table of Q41.1405.
 - Language unclear (null): `en` when the default entity's country is US, GB, IE, CA, AU or NZ. `other` stays not supported, also
@@ -49,8 +47,8 @@ and places that are proven by quotation.
 - Name and address: the default entity, else `platform.tenants.name` through the way the server already reads it; `domains` are
   TADS's matter.
 - `places.ts`, pure: `placesFrom({ address, country, areaFacts, areas, restricted })`: areas are what the AI answered (Q41.1415,
-  member `areas`); each passes only by `quoteHolds`; rules of Q41.1406 for a city without region, a restricted trade, a bare
-  country, at most 100, equal ones once. No answer yet: the address alone.
+  member `areas`); each passes only by `quoteHolds` against the **whole** fact, not the cut text; rules of Q41.1406 for a city
+  without region, a restricted trade, a bare country, at most 100, equal ones once. No answer yet: the address alone.
 - A compile-time test proves that `RestrictedTrade` fits `Category` and that the rest of the kernel's types are imported, not
   written again.
 - Nothing is read from records; no name, address or message of a person enters (a test plants all three in the CRM and in
@@ -58,16 +56,12 @@ and places that are proven by quotation.
 
 ## Done when
 
-- `brief.test.ts`: every business and hole gives the expected values with their sources; staff's value wins and a null gives it
-  back; the same facts in another order give the same `hash`; no request to a model is made
+- `brief.test.ts`: every business and hole gives `expected` (language, what, goal, place, customers, offer, brands, restricted)
+  and each value its source; 500 facts of 4,000 characters stay under 128 KiB and end in under 1 s; staff's value wins and a
+  null gives it back; the same facts in another order give the same `hash`; no request to a model is made
 - `places.test.ts`: the `quotes` cases as areas; restricted and bare country; 101 places
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests
-  packages/server/test/advertising/planner/brief.test.ts packages/server/test/advertising/planner/places.test.ts
-  packages/server/test/advertising/planner/imports.test.ts`, `node autobuild/steps/tada-checks.mjs needs tadk tads tadw`,
-  `node autobuild/steps/tada-checks.mjs scope`, and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS04d` (the full `pnpm verify`; contract file, section
-  1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`,
-  `Size:`
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS04d` passes, last of all your `save TADAS04d` (contract file,
+  section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
@@ -76,4 +70,4 @@ and places that are proven by quotation.
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Try to get a place into the brief that no fact names, and a
-private word into any member. A reviewer does not run the full `pnpm verify`.
+private word into any member.

@@ -1,11 +1,7 @@
 # TADAS15b · Size and normal pages, KAD7b and KAD7c
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39. It does not start before TADK, TADS, TADW are in `origin/main`
-  and `main` is merged in here, **and not before the corrected list of part 39 stands in autobuild/steps/TADA-budget.md**
-  (contract file, section 2). Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins
-  over this brief. Run `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget` before anything else: when it fails,
-  change nothing and report `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1429, Q41.1424. Print them in full: `node autobuild/steps/tada-checks.mjs req Q41.1429 Q41.1424`
+- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1429 Q41.1424`
 
 ## Outcome
 
@@ -13,7 +9,7 @@ Five thousand tenants are planned in the five days with one worker, and nobody w
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it); autobuild/steps/TADA-budget.md
+- autobuild/steps/TADA-contract.md
 - tools/kpi/ads-planner.mjs; tools/kpi/ads-server.mjs, its parts KAD11 and KAD12 (size, others not slowed); tools/kpi/limits.mjs
   (KL1)
 
@@ -25,8 +21,7 @@ Five thousand tenants are planned in the five days with one worker, and nobody w
 ## Do not change
 
 - packages/server/test/advertising/planner/cases/**.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
@@ -40,15 +35,10 @@ Five thousand tenants are planned in the five days with one worker, and nobody w
 
 ## Done when
 
-- `node tools/kpi/ads-planner.mjs --only KAD7b --gate` and `--only KAD7c --gate` pass; the readings with their spread stand in
-  the report
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests tools/kpi/test/ads-planner.test.ts`,
-  `node autobuild/steps/tada-checks.mjs proof KAD7b`, `node autobuild/steps/tada-checks.mjs proof KAD7c`,
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget`, `node autobuild/steps/tada-checks.mjs scope`, and
-  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS15b` (the full `pnpm verify`; contract file, section
-  1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `KAD7b:`,
-  `KAD7c:`, `Size:`
+- `node autobuild/steps/tada-checks.mjs proof KAD7b` and `node autobuild/steps/tada-checks.mjs proof KAD7c` pass; the readings
+  with their spread stand in the report
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS15b` passes, last of all your `save TADAS15b` (contract file,
+  section 1); the report has `Rule 14:`, `KAD7b:`, `KAD7c:`, `Size:` and the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
@@ -57,4 +47,3 @@ Five thousand tenants are planned in the five days with one worker, and nobody w
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Is the clock honest: what would the same load take in real time?
-A reviewer does not run the full `pnpm verify`.

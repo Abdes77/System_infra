@@ -1,11 +1,7 @@
 # TADAS17 · Review of the whole
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39. It does not start before TADK, TADS, TADW are in `origin/main`
-  and `main` is merged in here, **and not before the corrected list of part 39 stands in autobuild/steps/TADA-budget.md**
-  (contract file, section 2). Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins
-  over this brief. Run `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget` before anything else: when it fails,
-  change nothing and report `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1412, Q41.1413. Print them in full: `node autobuild/steps/tada-checks.mjs req Q41.1412 Q41.1413`
+- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1412 Q41.1413`
 
 ## Outcome
 
@@ -14,7 +10,7 @@ finding is fixed at its cause.
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it); autobuild/steps/TADA-budget.md
+- autobuild/steps/TADA-contract.md, autobuild/steps/TADA-budget.md
 - `git diff --stat origin/main...HEAD -- packages tools`, then the diff of packages/server/src/advertising/planner/ and of the
   edited files of TADS
 - docs/ARCHITECTURE.md, our section; the lines `Deviations:`, `Found:` and `Changed after the full run:` of all reports (one
@@ -27,8 +23,7 @@ finding is fixed at its cause.
 ## Do not change
 
 - packages/server/test/advertising/planner/cases/**, to make a finding go away.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
@@ -41,14 +36,9 @@ finding is fixed at its cause.
 ## Done when
 
 - the report has `Paths:`, `Findings:`, `Not fixed:`
-- `T`, KAD8 and KAD8a pass on the final code
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner`,
-  `pnpm test packages/server/test/advertising`, `node autobuild/steps/tada-checks.mjs proof KAD8`,
-  `node autobuild/steps/tada-checks.mjs proof KAD8a`, `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget`,
-  `node autobuild/steps/tada-checks.mjs scope`, and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS17` (the full `pnpm verify`; contract file, section 1)
-  ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Paths:`, `Findings:`,
-  `Not fixed:`
+- `T`, `proof KAD8` and `proof KAD8a` pass on the final code
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS17` passes, last of all your `save TADAS17` (contract file,
+  section 1); the report has `Paths:`, `Findings:`, `Not fixed:` and the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
@@ -56,6 +46,17 @@ finding is fixed at its cause.
 
 ## Review
 
-By an agent that did not see the work, on Fable at high effort (required: the owner's rule of 22 December 2026; contract file,
-section 1, says what happens at 70 % of the week's usage). Money, isolation, permissions, the whole diff. Follow the table
-`Paths:` yourself in the code; do not trust it. A reviewer does not run the full `pnpm verify`.
+By an agent that did not see the work, on Fable at high effort. Money, isolation and permissions as one piece, **in these files
+only**: migrations 4140 and 4141 with the definer function; `pace.ts`, `refresh-port.ts`;
+packages/server/src/advertising/planner/{limits,budgets,check,launch,again,refresh,stages,run,runs,state,causes}.ts; the edits
+in `advertising/plans/`, `limits/budget.ts`, `accounts/`; the staff contract and handlers. Not the cases, recordings, tools and
+documents. Follow the table `Paths:` yourself in the code; do not trust it. Money lines no Fable review has seen: `replace` and
+`endPlan` of TADAS12a, the swap launches of TADAS12b.
+
+Fable is required here (the owner's rule of 22 December 2026). While the account's Fable usage of the week is 70 % or more the
+orchestrator gives this review to Opus and says so; then the reviewer, not the builder, adds this line at the end of
+autobuild/FABLE_OWED.md:
+
+```
+| TADA | TADAS17 | second look at the money, isolation and permission files of the track as one piece (independent review done on Opus at high) | `git log --oneline --grep '^TADAS17'` |
+```

@@ -1,17 +1,25 @@
 // The plan's checks of track TADA. Owned by the plan: agents run it, never edit it. From the repository root:
 //   node autobuild/steps/tada-checks.mjs <command> [arguments]
 // req <id>...           prints these requirements from autobuild/SPEC.md (reading aid); `req kpis` prints the KPI table
+// gate <step>           prints the commands of that step's gate from autobuild/plan.json (reading aid)
+// names                 (TADAS01) every name and path the waiting briefs use, and whether the code has it: found, MISSING (another track's
+//                       spec names it), or `ours?` (a waiting step of this track makes it)
 // free                  (free steps) nothing the track changed uses @erp/ads*, another folder of advertising/, a feature key
-//                       advertising.*, a type of the kernel written anew, or a budget
+//                       advertising.*, a type of the kernel written anew, or a budget. The strings of imports.test.ts, which
+//                       plants such imports, are not read as imports
 // needs <what>...       tadk | tads | tadw: merged in origin/main and in this checkout; budget: the corrected list of part 39
 //                       stands in autobuild/steps/TADA-budget.md
 // scope                 only files the track may touch were changed since the plan commit
 // tests <path>...       these test files or folders exist, ran and passed; nothing skipped in them
+// covered <step> <path>...  the builder's full run (save) was made on exactly this code, so it holds these tests; else (a review
+//                       changed code) they run now
+// only <prefix>...      the uncommitted changes lie below these paths (reports, FINDINGS and DECISIONS aside)
 // report <step> <l>...  the step report has a line that starts with each given text, with an answer behind it or below it
 // save <step>           (builder) runs the full `pnpm verify` to its end; writes autobuild/reports/<step>.verify.json
 // verified <step>       that record says exit 0 and is of the code as it is now (or as the reviewer left it)
 // proof <name> [<step>] a measurement of tools/kpi/ads-planner.mjs: a recorded run on exactly this code counts, with <step>
 //                       only one made in that step; else it runs now and is recorded
+// readings              every KPI of the plan passed, and docs/BUILD_REPORT.md has a row with the reading the tool wrote
 // docs                  the documents of TADAS18a have their headings and lines
 // clean                 no file outside autobuild/archive was deleted since origin/main
 import { spawnSync } from 'node:child_process';
@@ -44,6 +52,11 @@ const isFile = (f) => existsSync(f) && statSync(f).isFile();
 const walk = (dir) => (existsSync(dir)
   ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))
   : []);
+/** The paths a text with one or more {a,b} stands for. */
+const expand = (t) => {
+  const m = /^(.*?)\{([^{}]*)\}(.*)$/.exec(t);
+  return m ? m[2].split(',').flatMap((x) => expand(`${m[1]}${x}${m[3]}`)) : [t];
+};
 const stateNow = () => (existsSync('autobuild/state.json') ? json('autobuild/state.json')?.current ?? null : null);
 
 /** The commit `ab.mjs init` made for this plan; before it, the commit the track was started on. */
@@ -116,9 +129,12 @@ const commands = {
     for (const f of mine) {
       const code = withoutComments(read(f));
       if (/\.(ts|tsx|mjs|cjs)$/.test(f)) {
-        need(!/['"]@erp\/ads[a-z-]*(\/[a-z-]+)?['"]/.test(code), `${f} uses a package @erp/ads*: a free step may not`);
+        // That test proves itself with planted import lines; what it imports itself stands at the start of a line.
+        const planted = f === `${TESTS}/imports.test.ts`;
+        const imports = planted ? code.split('\n').filter((l) => /^(import|export|\} from) ?/.test(l)).join('\n') : code;
+        need(!/['"]@erp\/ads[a-z-]*(\/[a-z-]+)?['"]/.test(imports), `${f} uses a package @erp/ads*: a free step may not`);
         if (/\/advertising\/planner\//.test(f)) {
-          for (const m of code.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+          for (const m of imports.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
             const to = join(dirname(f), m[1]);
             need(!/\/advertising\//.test(to) || /\/advertising\/planner\//.test(to), `${f} imports ${m[1]}: another folder of advertising/ is not in main`);
           }
@@ -178,10 +194,15 @@ const commands = {
   },
 
   report(step, ...starts) {
-    const t = read(`autobuild/reports/${step}.md`).split('\n').map((l) => l.replace(/^[\s>*_`#-]+/, ''));
+    const raw = read(`autobuild/reports/${step}.md`).split('\n');
+    const t = raw.map((l) => l.replace(/^[\s>*_`#-]+/, ''));
+    const labels = [...starts, 'STATUS:', 'Verify:', 'Size:', 'Rule 14:', 'Deviations:', 'Provides:', 'Skipped:', 'Changed after'];
     for (const s of starts) {
       const at = t.findIndex((l) => l.startsWith(s));
-      const answer = at < 0 ? '' : `${t[at].slice(s.length)} ${t.slice(at + 1).find((l) => l.trim() !== '') ?? ''}`;
+      // The answer stands behind the label or on the next line that says something; another label or a heading is no answer.
+      const next = t.findIndex((l, i) => i > at && l.trim() !== '');
+      const below = next < 0 || labels.some((l) => t[next].startsWith(l)) || /^\s*#/.test(raw[next]) ? '' : t[next];
+      const answer = at < 0 ? '' : `${t[at].slice(s.length)} ${below}`;
       need(at >= 0 && answer.replace(/[*_`\s]/g, '') !== '', `autobuild/reports/${step}.md has no line "${s} ..." with an answer (write "none")`);
     }
   },
@@ -229,6 +250,67 @@ const commands = {
     console.log(`changed by the review after the full run (the next step's full run covers it): ${changed.join(', ')}`);
   },
 
+  covered(step, ...paths) {
+    need(paths.length > 0, 'covered <step> <path>...');
+    const f = `autobuild/reports/${step}.verify.json`;
+    const x = existsSync(f) ? json(f) : null;
+    if (x?.step === step && x.exit === 0 && x.failedTests === 0 && x.files > 1000 && hashOf(x.code) === x.hash && hashOf(codeFiles()) === x.hash) {
+      console.log(`covered by the full run of ${step} (${x.files} test files) on exactly this code: ${paths.join(' ')}`);
+      return;
+    }
+    console.log('no full run on exactly this code: the tests run now');
+    commands.tests(...paths);
+  },
+
+  only(...prefixes) {
+    need(prefixes.length > 0, 'only <prefix>...');
+    for (const l of lines(git('status', '--porcelain', '--untracked-files=all', '--no-renames'))) {
+      const f = l.slice(3).replace(/^"|"$/g, '');
+      if (/^autobuild\/(reports|failed)\/|^autobuild\/(state\.json|FINDINGS\.md)$|^docs\/DECISIONS\.md$/.test(f)) continue;
+      need(prefixes.some((p) => f.startsWith(p)), `${f} was changed; this step changes only ${prefixes.join(', ')}`);
+    }
+  },
+
+  gate(step) {
+    const s = json('autobuild/plan.json')?.steps?.find((x) => x.id === step);
+    if (!s) { bad.push(`no step ${step}`); return; }
+    for (const c of s.checks) console.log(typeof c === 'string' ? c : c.cmd);
+  },
+
+  names() {
+    const used = new Map();
+    for (const f of readdirSync('autobuild/steps').filter((x) => /^TADAS.*\.md$/.test(x)).sort()) {
+      const t = read(`autobuild/steps/${f}`);
+      if (!/^- Mark: after/m.test(t)) continue;
+      const own = t.split('## Owns')[1]?.split('\n## ')[0] ?? '';
+      const words = [...t.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]).concat([...t.matchAll(/(?<![\w/])(?:packages|tools|docs)\/[\w./{},*-]+[\w}]/g)].map((m) => m[0]));
+      for (const w of words) {
+        const path = /^(packages|tools|docs)\/[^\s*]+$/.test(w);
+        const id = path ? w : /^([A-Za-z_][A-Za-z0-9_]{3,})(\(.*)?$/.exec(w)?.[1];
+        // Names only: camelCase, snake_case, CONSTANTS and types; plain words are prose.
+        if (path && /advertising\/(planner|pace|refresh-port)/.test(id)) continue;
+        if (!id || (!path && !/[a-z][A-Z]|_|^[A-Z]{4}/.test(id)) || own.includes(id)) continue;
+        for (const one of path ? expand(id) : [id]) used.set(one, new Set([...(used.get(one) ?? []), f.slice(0, -3)]));
+      }
+    }
+    const out = [];
+    for (const [w, where] of [...used].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      let at = '';
+      if (w.includes('/')) at = existsSync(w) ? w : '';
+      else {
+        const r = spawnSync('git', ['grep', '-nw', '-m1', '-e', w, '--', 'packages/*/src/**', 'packages/db/migrations/**', 'packages/server/test/**', 'tools/**'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+        const hits = lines(r.stdout);
+        at = (hits.find((h) => /export|create (table|function)/.test(h)) ?? hits[0] ?? '').slice(0, 150);
+      }
+      // A name no other track's spec and no design names is most likely one a step of ours makes.
+      const theirs = w.includes('/') || spawnSync('git', ['grep', '-qw', '-e', w, '--', ...['TADK', 'TADS', 'TADW', 'TADH', 'TADM'].map((t) => `autobuild/specs/${t}/**`), 'docs/design/part-41.md']).status === 0;
+      out.push(`${at ? 'found  ' : theirs ? 'MISSING' : 'ours?  '} ${w}  [${[...where].join(' ')}]${at && at !== w ? `  ${at}` : ''}`);
+    }
+    const rank = (l) => ['MISSING', 'found', 'ours?'].findIndex((k) => l.startsWith(k));
+    console.log(out.sort((a, b) => rank(a) - rank(b)).join('\n'));
+    console.log(`${out.length} names, ${out.filter((l) => rank(l) === 0).length} missing, ${out.filter((l) => rank(l) === 2).length} probably made by a waiting step`);
+  },
+
   proof(name, step) {
     const tool = 'node tools/kpi/ads-planner.mjs --only';
     const runs = Object.fromEntries(['KAD7', 'KAD8', 'KAD8a', 'KAD7a', 'KAD7b', 'KAD7c', 'KAD7d'].map((k) => [k, `${tool} ${k} --gate`]));
@@ -250,6 +332,20 @@ const commands = {
     if (bad.length) return;
     mkdirSync('autobuild/reports/proof', { recursive: true });
     writeFileSync(file, `${JSON.stringify({ name, step: step ?? stateNow()?.id ?? null, at: new Date(at).toISOString(), exit: 0, seconds, hash }, null, 1)}\n`);
+  },
+
+  readings() {
+    const kpi = json('autobuild/kpi.json') ?? {};
+    const report = lines(read('docs/BUILD_REPORT.md').split('## Final build, track TADA')[1]?.split('\n## ')[0] ?? '');
+    for (const { id } of json('autobuild/plan.json')?.kpis ?? []) {
+      const entry = kpi[id];
+      if (entry?.pass !== true || entry.value === null || entry.value === undefined) { bad.push(`${id}: autobuild/kpi.json has no reading that passed`); continue; }
+      const value = JSON.stringify(entry.value);
+      const cells = report.find((l) => l.startsWith(`| ${id} |`))?.split('|').map((c) => c.trim()) ?? [];
+      const reading = cells[3] ?? '';
+      need(reading.startsWith(value) && !/^[\w.]/.test(reading.slice(value.length)) && cells[4] === 'pass',
+        `docs/BUILD_REPORT.md, our section: want the row "| ${id} | <target> | ${value}; <words> | pass |"`);
+    }
   },
 
   docs() {
@@ -281,4 +377,4 @@ if (bad.length) {
   console.error(`tada-checks ${name}: FAILED\n- ${bad.join('\n- ')}`);
   process.exit(1);
 }
-if (name !== 'req') console.log(`tada-checks ${name}: ok`);
+if (!['req', 'gate', 'names'].includes(name)) console.log(`tada-checks ${name}: ok`);

@@ -27,9 +27,12 @@ A full `pnpm verify` takes 1,150 to 1,900 s here, longer than a gate may. So the
 **A reviewer never runs the full `pnpm verify`**: it runs the step's own checks and the three `--only` phases. When it changed code,
 its report has the line `Changed after the full run:` naming every changed file by full path; the next step's full run covers it.
 
-A review the plan gives to Fable is run on Opus while the account's Fable usage of the week is 70 % or more; then the reviewer adds
-`| TADA | <step id> | second look at <what> (review done on Opus at high) | git log --oneline --grep '^<step id>' |` at the end of
-`autobuild/FABLE_OWED.md`. The orchestrator says which case it is. No build attempt ever runs on Fable.
+**What a "Done when" list leaves out** and every step owes: the commands of its gate (`node autobuild/steps/tada-checks.mjs gate <step id>`
+prints them) pass, and the report has the lines its `report` command names. `covered` looks at your full run first and runs the tests only when
+code changed since, so run the step's own tests while you work and leave the wide suites to `save`.
+
+**Long measurements** (`proof <name>`) run the same way as `save`, in the background (`nohup … > .tmp/proof.log 2>&1 &`), waited for in calls of under
+ten minutes, one at a time, and **only** through `proof`: a direct run of `tools/kpi/ads-planner.mjs` is not recorded, and the gate would run it again.
 
 ## 2. Free steps and waiting steps
 
@@ -38,7 +41,8 @@ A review the plan gives to Fable is run on Opus while the account's Fable usage 
   guesses a type or function of a missing track: a piece that needs one is not in the step. The gate runs `free` over all the track
   changed. Values the kernel will type later are plain `string` or a union derived from our own data file.
 - **A waiting step** (`[after …]`) starts when the named tracks are in `origin/main` and `main` is merged in here; the gate runs
-  `needs`. TADAS01 compares every name of the waiting briefs with the merged code and writes differences to `docs/DECISIONS.md`,
+  `needs`. Run the `needs` command of your gate before anything else: when it fails, change nothing and report `STATUS: BLOCKED` with its answer.
+  TADAS01 compares every name of the waiting briefs with the merged code and writes differences to `docs/DECISIONS.md`,
   "TADA: names that differ from the specs". **Read those lines first; the merged code wins over a brief.**
 - **The budget list of part 39.** Lead finding takes a share of the budget, and Q41.1409, Q41.1410 and Q41.1424 will use the budget
   less that share. Until the chain session has sent the corrected list no step that reads the budget is built. The track session
@@ -78,28 +82,20 @@ A review the plan gives to Fable is run on Opus while the account's Fable usage 
   file. **Until the track is merged a mistake in our own 4140 to 4142 is corrected in the file itself**; then the local databases are
   rebuilt: drop every database listed in `tools/db/lib.mjs` under `databases`, `pnpm db:setup`, both `db:migrate` commands, then `pnpm
   test tools/seed/platform.test.ts` once before any other test.
+- **`pnpm db:migrate` always writes to `erp_dev` and `erp_test`**, whatever checkout or `.env` it runs from. Never try a draft migration from a second checkout or
+  a copy. A trial by hand in `psql` runs on `erp_test` inside a transaction that is rolled back.
 - Tests run beside others on one database: count only your own rows (`docs/HOWTO.md`, "Write a test that runs beside the whole
   suite"). A file that changes platform rows others read (`platform.ads_planner`) does it in a rolled-back transaction or in a scratch
   database (`createFromScratchTemplate` of `@erp/db/testing`; pattern `packages/db/test/dated/scratch.ts`).
 - Test tenants: `knowledgeTenant` of `packages/server/test/knowledge/support.ts`, `createTestTenant`, `purgeTenant`, `withConn` of
   `@erp/db/testing`. All names, sites and people in test data are invented; sites end in `.example`.
 
-## 5. Names in `main`, checked for the free steps on 22 December 2026
+## 5. Lock order, slices
 
-| Name | Where |
-| --- | --- |
-| `listItems(db, { category? })` → `{ id, origin, category, title, content, editedBy, … }`, active facts in display order; `createItem`, `archiveItem` | `packages/server/src/knowledge/items.ts` |
-| `listSources(db)` → `{ id, url, host, … }`, oldest first; a tenant has one source | `packages/server/src/knowledge/sources.ts` |
-| `tenant.knowledge_crawl_pages` (`source_id`, `url`, `state`) | migration `3702` |
-| `comparable`, `cleanLine`, `cleanText`, `looksLikeInstruction`, `KNOWLEDGE_CATEGORIES` | `@erp/knowledge` |
-| `runtimeReader().get(tenantId)` → `{ features, … }`, cached 30 s per tenant | `packages/server/src/middleware/tenant-state.ts` |
-| `listEntities(db)`, `defaultEntity(db)` → `{ name, legalName, country, address: { line1, postalCode, city, region } }` | `@erp/records/entities` |
-| `tenant.file_objects` (`status`, `content_type`, `size`, `deleted_at`); `objectStore()?.readRange({ tenantId, fileId, from, to })` | `packages/server/src/adapters/object-store.ts` |
-| `imageDimensionsFromData(bytes)` → `{ width, height, type }` or undefined | `image-dimensions` (in `packages/server`) |
-| `commitChange(db, change)`, `Actor` `{ userId, staffId, requestId }`; `newId()` | `@erp/db`, `@erp/db/id` |
-
-`neutral` of `packages/server/src/knowledge/model.ts` is private to that file; `playbook.trade` stands in the inbox AI settings
-(`packages/server/src/inbox/ai/settings.ts`).
+- Locks in this order, whoever takes them: the run's row (`ads_briefs`); then TADS's order (`ads_settings`, `ads_months`, `ads_funding`, `ads_limits`, accounts,
+  changes, objects); **`ads_planner_state` last**, because `addCause` writes it inside TADS's transactions. Nobody takes a lock of TADS or a run's row while
+  holding the state row.
+- A run of a job has 20 seconds (`RUN_LIMIT_MS`). One slice makes at most one counted AI request.
 
 ## 6. The report
 

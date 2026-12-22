@@ -1,12 +1,7 @@
 # TADAS18a · Documents
 
-- Mark: after TADK, TADS, TADW and the budget list of part 39. It does not start before TADK, TADS, TADW are in `origin/main`
-  and `main` is merged in here, **and not before the corrected list of part 39 stands in autobuild/steps/TADA-budget.md**
-  (contract file, section 2). Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins
-  over this brief. Run `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget` before anything else: when it fails,
-  change nothing and report `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1404, Q41.1414, Q41.1428. Print them in full:
-  `node autobuild/steps/tada-checks.mjs req Q41.1404 Q41.1414 Q41.1428`
+- Mark: after TADK, TADS, TADW and the budget list of part 39 (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1404 Q41.1414 Q41.1428`
 
 ## Outcome
 
@@ -15,7 +10,7 @@ how to switch it off.
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it); autobuild/steps/TADA-budget.md
+- autobuild/steps/TADA-contract.md
 - docs/ARCHITECTURE.md, our section; the reports' lines `Provides:`, `Deviations:`, `Screens:`, `Not fixed:` (one `grep`);
   autobuild/SPEC.md: "What changes for people", "Screens for later"
 - the last sections of docs/HOWTO.md, docs/RUNBOOK.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md (form)
@@ -27,8 +22,7 @@ how to switch it off.
 ## Do not change
 
 - What other tracks wrote; code.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
@@ -49,12 +43,8 @@ how to switch it off.
 
 - `node autobuild/steps/tada-checks.mjs docs` passes
 - every command and path named in the new text exists (the report lists them)
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs docs`,
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget`, `node autobuild/steps/tada-checks.mjs scope`, and
-  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS18a` (the full `pnpm verify`; contract file, section
-  1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Commands checked:`,
-  `Not verified:`
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS18a` passes; no full `pnpm verify` in this step; the report
+  has `Commands checked:`, `Not verified:`
 
 ## Out of scope
 
@@ -63,4 +53,4 @@ how to switch it off.
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Take ten statements and check them in the code; run the commands
-that spend and change nothing. A reviewer does not run the full `pnpm verify`.
+that spend and change nothing.

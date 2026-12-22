@@ -15,7 +15,10 @@
     "Fable is in models for reviews only. The retry ladder names fable for a build at attempt 3 of an opus step and at attempt 4 of any step, and fable or opus as the third reviewer: the orchestrator runs every such BUILD attempt on opus at high instead and says so in its message to the builder; no build runs on Fable.",
     "A Fable review while the account's Fable usage of the week is 70 % or more is run on opus at high, with a line in autobuild/FABLE_OWED.md, and done again on Fable after the reset.",
     "Milestone M1 is free: after TADAS00 the run pauses until origin/main holds TADK, TADS and TADW and is merged in here. Then TADAS01, and a replan from its \"Plan changes needed:\".",
-    "No step whose title names the budget list of part 39 is issued before the chain session's corrected list stands in autobuild/steps/TADA-budget.md (written by the track session, word for word, with a line \"Source:\") and the briefs were corrected from it (replan). The gate needs budget fails without the file, but only after a build: pause before TADAS02b.",
+    "No step whose title names the budget list of part 39 is issued before the chain session's corrected list stands in autobuild/steps/TADA-budget.md (written by the track session, word for word, with a line \"Source:\") and the briefs were corrected from it (replan). The gate needs budget fails without the file, but only after a build: pause before TADAS02b. TADAS02b, TADAS06, TADAS07b, TADAS07c and TADAS10c are the steps the list changes most.",
+    "Before the pause after TADAS00: when its review changed code, run \"node autobuild/steps/tada-checks.mjs save TADAS00\" once more with nothing else running and put its line into the report; no later step covers that code.",
+    "Whoever merges origin/main joins the shared lists (contract file, section 4; docs/HOWTO.md, \"After merging main\"), on opus, with pnpm test packages/db; TADAS01 on sonnet joins nothing.",
+    "TADAS14b and TADAS18b have no review on purpose: commands prove them; the reviewer of TADAS14c samples the answers of TADAS14b.",
     "Gates follow autobuild/CHAIN_C.md difference 8: skip_verify is true everywhere, the builder proves one full pnpm verify (tada-checks save, verified)."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1YydAn6SX3Rz9NQZc",
@@ -161,7 +164,7 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "What a fact proves and which trade is restricted is judgment that decides what an ad may claim; written first by opus and frozen, it lets cheaper builders write the readers, and a second opus agent checks each expected answer.",
+      "why": "What a fact proves and which trade is restricted is judgment that decides what an ad may claim; written first by opus and frozen, it judges the readers, and a second opus agent checks each expected answer.",
       "depends_on": [],
       "covers": [
         "Q41.1405",
@@ -220,12 +223,13 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "The hostile and incomplete cases are what the readers will be trusted against; inventing them is adversarial judgment, frozen for cheaper builders and checked by a second opus.",
+      "why": "The hostile and incomplete cases are what the readers will be trusted against; inventing them is adversarial judgment, frozen for the builders and checked by a second opus.",
       "depends_on": [
         "TADAS02a"
       ],
       "covers": [
         "Q41.1405",
+        "Q41.1406",
         "Q41.1407",
         "Q41.1408",
         "Q41.1431"
@@ -301,7 +305,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pnpm test packages/db",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS03a packages/db/test",
           "timeout_s": 1800
         },
         {
@@ -345,15 +349,16 @@
     },
     {
       "id": "TADAS04a",
-      "title": "[free] Reading the knowledge base",
+      "title": "[free] Reading the knowledge base, and the size of a picture",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One function with its signature given, inside one package, with the tests named; opus reviews because every later request to the AI rests on what it lets through.",
+      "why": "Two small readers of tenant rows with their signatures given, inside one package, with the tests named; opus reviews because every later request to the AI rests on what they let through.",
       "depends_on": [],
       "covers": [
-        "Q41.1404"
+        "Q41.1404",
+        "Q41.1422"
       ],
       "checks": [
         {
@@ -361,7 +366,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/knowledge.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/knowledge.test.ts packages/server/test/advertising/planner/pictures.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 600
         },
         {
@@ -401,12 +406,12 @@
     },
     {
       "id": "TADAS04b",
-      "title": "[free] What the facts say",
+      "title": "[free] Proven phrases, the offer and quotations",
       "milestone": "M1",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Pure functions in one folder against frozen cases and written rules; opus reviews because a phrase wrongly taken as proven ends up in an advertisement.",
+      "model": "opus",
+      "effort": "high",
+      "why": "These functions decide what an advertisement may claim and where it may run; the language rules leave edge cases that need judgment, so opus builds and another opus attacks them.",
       "depends_on": [
         "TADAS02d",
         "TADAS04a"
@@ -421,7 +426,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/facts.test.ts packages/server/test/advertising/planner/quote.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/proven.test.ts packages/server/test/advertising/planner/quote.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 600
         },
         {
@@ -463,17 +468,17 @@
     },
     {
       "id": "TADAS04c",
-      "title": "[free] Kind of business and restricted trades",
+      "title": "[free] Language, services, customers, brands and trades",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A word list and one pure function against frozen cases; opus reviews because a restricted trade that is missed breaks the platforms' rules on discrimination.",
+      "why": "Pure functions and word lists in one folder against frozen cases and written rules; opus reviews because a restricted trade that is missed breaks the platforms' rules on discrimination.",
       "depends_on": [
-        "TADAS02d",
-        "TADAS04a"
+        "TADAS04b"
       ],
       "covers": [
+        "Q41.1405",
         "Q41.1408"
       ],
       "checks": [
@@ -482,7 +487,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/trades.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/facts.test.ts packages/server/test/advertising/planner/trades.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 600
         },
         {
@@ -523,73 +528,18 @@
       ]
     },
     {
-      "id": "TADAS09a",
-      "title": "[free] Size of a picture",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Three small functions over the file store in one package with an installed parser; opus reviews the tenant check and the reading limits.",
-      "depends_on": [],
-      "covers": [
-        "Q41.1422"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs free",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/pictures.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs scope",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS09a 'Rule 14:' 'Provides:' 'Size:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS09a",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps",
-        "autobuild/specs"
-      ]
-    },
-    {
       "id": "TADAS10a",
-      "title": "[free] A run's row",
+      "title": "[free] The two stores: a run, and what outlives it",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Leases, two workers and kills on the database: a mistake here pays for the same AI request twice or writes over a newer result.",
+      "why": "Leases, waits, versions, two workers and kills on the database: a mistake here pays for the same AI request twice, writes over a newer result or loses what a run learned.",
       "depends_on": [
         "TADAS03a"
       ],
       "covers": [
+        "Q41.1401",
         "Q41.1423",
         "Q41.1430"
       ],
@@ -599,7 +549,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/runs.test.ts packages/server/test/advertising/planner/runs-two.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/runs.test.ts packages/server/test/advertising/planner/runs-two.test.ts packages/server/test/advertising/planner/state.test.ts",
           "timeout_s": 600
         },
         {
@@ -646,11 +596,12 @@
       "effort": "high",
       "why": "The run stops here, perhaps for days: the pieces must fit, isolation must have run on all of them, and the waiting briefs must match what was built.",
       "depends_on": [
+        "TADAS02a",
         "TADAS02d",
         "TADAS03a",
+        "TADAS04a",
         "TADAS04b",
         "TADAS04c",
-        "TADAS09a",
         "TADAS10a"
       ],
       "covers": [
@@ -664,11 +615,11 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/free-half.test.ts packages/server/test/advertising/planner",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner",
           "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/db",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS00 packages/db/test",
           "timeout_s": 1800
         },
         {
@@ -721,7 +672,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Reading and comparing names against a list, which the owner's rule gives to sonnet; opus reviews because every waiting brief is corrected from it.",
+      "why": "Reading and comparing names against a list a command prints, which the owner's rule gives to sonnet; opus reviews because every waiting brief is corrected from it.",
       "depends_on": [
         "TADAS00"
       ],
@@ -738,7 +689,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm test packages/db packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS01 packages/db/test packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -746,7 +697,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS01 'Names:' 'Differs:' 'Missing:' 'Plan changes needed:' 'In main:'",
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS01 'Answers:' 'Differs:' 'Missing:' 'Plan changes needed:' 'In main:'",
           "timeout_s": 120
         },
         {
@@ -839,17 +790,18 @@
     },
     {
       "id": "TADAS05",
-      "title": "[after TADK, TADS and TADW] What is missing, and the values of staff",
+      "title": "[after TADK, TADS and TADW] What is missing, and the values staff may set",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A table of codes and one versioned row, in one package with the tests named; opus reviews because this is what keeps a plan from starting on a guess.",
+      "why": "A table of codes and a strict shape over a finished store, in one package with the tests named; opus reviews because this is what keeps a plan from starting on a guess.",
       "depends_on": [
         "TADAS04d"
       ],
       "covers": [
         "Q41.1407",
+        "Q41.1422",
         "Q41.1427"
       ],
       "checks": [
@@ -858,7 +810,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/needs.test.ts packages/server/test/advertising/planner/state.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/needs.test.ts packages/server/test/advertising/planner/values.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 600
         },
         {
@@ -923,7 +875,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/ai packages/server/test/ai-eval packages/api-contract packages/config",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS08 packages/server/test/ai packages/server/test/ai-eval packages/api-contract/test packages/config/test",
           "timeout_s": 1800
         },
         {
@@ -960,64 +912,6 @@
         "autobuild/steps",
         "autobuild/specs",
         "packages/server/test/ai/ads-text"
-      ]
-    },
-    {
-      "id": "TADAS07a",
-      "title": "[after TADK, TADS and TADW] Pace",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A pure file whose text and cases both specs give word for word, in one folder; Fable reviews because these functions limit money.",
-      "depends_on": [
-        "TADAS01"
-      ],
-      "covers": [
-        "Q41.1411"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tads tadw",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/pace.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs scope",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS07a 'Rule 14:' 'Provides:' 'Size:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS07a",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "fable",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps",
-        "autobuild/specs"
       ]
     },
     {
@@ -1083,17 +977,19 @@
     },
     {
       "id": "TADAS09b",
-      "title": "[after TADK, TADS and TADW] Photos, videos and lead forms",
+      "title": "[after TADK, TADS and TADW] Media, lead forms and texts",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Two small sets of rules on finished helpers in one folder; opus reviews because a wrong file would show a customer's picture to the public.",
+      "why": "Three small finished parts a plan is made of, each a table of rules on finished helpers in one folder; opus reviews because a wrong file would show a customer's picture and an unchecked line would be published.",
       "depends_on": [
-        "TADAS05"
+        "TADAS05",
+        "TADAS08"
       ],
       "covers": [
         "Q41.1418",
+        "Q41.1419",
         "Q41.1422"
       ],
       "checks": [
@@ -1102,8 +998,8 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/media.test.ts packages/server/test/advertising/planner/forms.test.ts packages/server/test/advertising/planner/imports.test.ts",
-          "timeout_s": 600
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/media.test.ts packages/server/test/advertising/planner/forms.test.ts packages/server/test/advertising/planner/texts.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tada-checks.mjs scope",
@@ -1202,64 +1098,6 @@
       ]
     },
     {
-      "id": "TADAS10b",
-      "title": "[after TADK, TADS and TADW] Texts",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One call of a finished function per ad group with a table of outcomes; opus reviews that no unchecked line gets through.",
-      "depends_on": [
-        "TADAS08"
-      ],
-      "covers": [
-        "Q41.1419"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tads tadw",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/texts.test.ts packages/server/test/advertising/planner/imports.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs scope",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS10b 'Rule 14:' 'Provides:' 'Size:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS10b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps",
-        "autobuild/specs"
-      ]
-    },
-    {
       "id": "TADAS02b",
       "title": "[after TADK, TADS, TADW and the budget list of part 39] Cases of platforms, split and budgets",
       "milestone": "M2",
@@ -1268,8 +1106,7 @@
       "effort": "high",
       "why": "Forty cases of money worked out by hand before the code; the arithmetic is the specification of three steps, so opus writes it and another opus works it out again.",
       "depends_on": [
-        "TADAS01",
-        "TADAS07a"
+        "TADAS01"
       ],
       "covers": [
         "Q41.1409",
@@ -1383,18 +1220,18 @@
     },
     {
       "id": "TADAS07b",
-      "title": "[after TADK, TADS, TADW and the budget list of part 39] Limits",
+      "title": "[after TADK, TADS, TADW and the budget list of part 39] Pace and limits",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Splits the tenant's money over its accounts from rows that change under it; Fable reviews because it limits money.",
+      "why": "Splits the tenant's money over its accounts from rows that change under it, by rules of pace two tracks share; Fable reviews because it limits money.",
       "depends_on": [
-        "TADAS06",
-        "TADAS07a"
+        "TADAS06"
       ],
       "covers": [
-        "Q41.1410"
+        "Q41.1410",
+        "Q41.1411"
       ],
       "checks": [
         {
@@ -1402,7 +1239,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/limits.test.ts packages/server/test/advertising/planner/limits-rows.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/pace.test.ts packages/server/test/advertising/planner/limits.test.ts packages/server/test/advertising/planner/limits-rows.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 900
         },
         {
@@ -1511,7 +1348,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Wake-ups across transactions, a due table and two edits in another track's files; an order that loses one leaves a tenant without a plan for a month.",
+      "why": "Wake-ups across transactions, a due table and two edits in another track's files; an order that loses one leaves a tenant without a plan or a wrong place running.",
       "depends_on": [
         "TADAS05",
         "TADAS07c"
@@ -1529,7 +1366,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS10c packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -1577,7 +1414,6 @@
       "why": "A state machine over a queue and leases that joins nine modules; lost or doubled work here costs AI requests or a missed plan.",
       "depends_on": [
         "TADAS09c",
-        "TADAS10b",
         "TADAS10c"
       ],
       "covers": [
@@ -1594,7 +1430,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/jobs packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS10d packages/jobs/test packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -1657,7 +1493,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS11a packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -1703,7 +1539,7 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "The step that starts spending: an option in TADS's launch, the modes, and the whole way run end to end; Fable reviews because it launches spending.",
+      "why": "The step that starts spending: two options in TADS's launch, the modes, and the whole way run end to end; Fable reviews because it launches spending.",
       "depends_on": [
         "TADAS11a"
       ],
@@ -1722,7 +1558,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS11b packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -1794,7 +1630,7 @@
           "timeout_s": 3600
         },
         {
-          "cmd": "pnpm test packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS12a packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -1857,7 +1693,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS12b packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -1921,7 +1757,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server-admin packages/api-contract-admin",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS13 packages/server-admin/test packages/api-contract-admin/test",
           "timeout_s": 1800
         },
         {
@@ -1992,7 +1828,7 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm test packages/server/test/ai-eval",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS14a packages/server/test/ai-eval",
           "timeout_s": 1800
         },
         {
@@ -2041,7 +1877,7 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Recorded answers must be what a strong model would plausibly say, flaws included; a weaker writer would record a weaker product.",
+      "why": "Plays the model of the task, whose setting is the default model at effort high, so opus at high; no review, because a reviewer would edit answers by hand, and the check of completeness and shape proves the files; TADAS14c's reviewer samples them.",
       "depends_on": [
         "TADAS14a"
       ],
@@ -2054,24 +1890,20 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/ai-eval/ads-plan.test.ts",
-          "timeout_s": 1200
+          "cmd": "pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/ads-plan/recording.ts check --from 6 --to 15",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs only packages/server/test/ai-eval/ads-plan/recorded/",
+          "timeout_s": 60
         },
         {
           "cmd": "node autobuild/steps/tada-checks.mjs scope",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS14b 'Repairs:' 'Not reached:'",
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS14b 'Files opened:' 'Repairs:' 'Not reached:'",
           "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS14b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
         },
         {
           "cmd": "node tools/verify.mjs --only lint",
@@ -2082,10 +1914,7 @@
           "timeout_s": 900
         }
       ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
+      "review": null,
       "skip_verify": true,
       "protect": [
         "autobuild/steps",
@@ -2111,6 +1940,10 @@
         {
           "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tads tadw budget",
           "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/ads-plan/recording.ts check --from 1 --to 25",
+          "timeout_s": 300
         },
         {
           "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/ai-eval/ads-plan.test.ts tools/kpi/test/ads-planner.test.ts",
@@ -2392,7 +2225,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/server/test/isolation packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS16 packages/server/test/isolation packages/server/test/advertising",
           "timeout_s": 2400
         },
         {
@@ -2467,7 +2300,7 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm test packages/server/test/advertising",
+          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS17 packages/server/test/advertising",
           "timeout_s": 1800
         },
         {
@@ -2520,7 +2353,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writes from the reports what was built; a command checks the headings and opus reads the statements against the code.",
+      "why": "Writes from the reports what was built; a command checks the headings and opus reads the statements against the code. No full run: a document changes no code.",
       "depends_on": [
         "TADAS17"
       ],
@@ -2539,20 +2372,16 @@
           "timeout_s": 120
         },
         {
+          "cmd": "node autobuild/steps/tada-checks.mjs only docs/ autobuild/UI_DEFERRED.md",
+          "timeout_s": 60
+        },
+        {
           "cmd": "node autobuild/steps/tada-checks.mjs scope",
           "timeout_s": 120
         },
         {
           "cmd": "node autobuild/steps/tada-checks.mjs report TADAS18a 'Commands checked:' 'Not verified:'",
           "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS18a",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
         },
         {
           "cmd": "node tools/verify.mjs --only lint",
@@ -2580,7 +2409,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Commands with a pass or fail and a report of their readings; a failure is reported, not repaired; opus reads the readings.",
+      "why": "Commands with a pass or fail and a report of their readings; a failure is reported, not repaired; no review, because a command compares every reading in the documents with what the tool wrote.",
       "depends_on": [
         "TADAS18a"
       ],
@@ -2603,35 +2432,35 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7 TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7",
           "timeout_s": 7200
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD8 TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD8",
           "timeout_s": 7200
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD8-planted TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD8-planted",
           "timeout_s": 7200
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD8a TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD8a",
           "timeout_s": 7200
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7a TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7a",
           "timeout_s": 7200
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7b TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7b",
           "timeout_s": 7200
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7c TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7c",
           "timeout_s": 7200
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7d TADAS18b",
+          "cmd": "node autobuild/steps/tada-checks.mjs proof KAD7d",
           "timeout_s": 7200
         },
         {
@@ -2655,8 +2484,16 @@
           "timeout_s": 2400
         },
         {
+          "cmd": "node autobuild/steps/tada-checks.mjs readings",
+          "timeout_s": 60
+        },
+        {
           "cmd": "node autobuild/steps/tada-checks.mjs docs",
           "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs only docs/ autobuild/kpi.json",
+          "timeout_s": 60
         },
         {
           "cmd": "node autobuild/steps/tada-checks.mjs clean",
@@ -2691,10 +2528,7 @@
           "timeout_s": 900
         }
       ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
+      "review": null,
       "skip_verify": true,
       "protect": [
         "autobuild/steps",

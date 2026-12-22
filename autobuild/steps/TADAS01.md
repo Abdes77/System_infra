@@ -1,10 +1,7 @@
 # TADAS01 · Check what was merged
 
-- Mark: after TADK, TADS and TADW. It does not start before TADK, TADS, TADW are in `origin/main` and `main` is merged in here.
-  Read "TADA: names that differ from the specs" in docs/DECISIONS.md first; the merged code wins over this brief. Run
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw` before anything else: when it fails, change nothing and report
-  `STATUS: BLOCKED` with its answer.
-- Requirements: Q41.1403, Q41.1409. Print them in full: `node autobuild/steps/tada-checks.mjs req Q41.1403 Q41.1409`
+- Mark: after TADK, TADS and TADW (contract file, section 2: `needs` first).
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1403 Q41.1409`
 
 ## Outcome
 
@@ -13,41 +10,41 @@ and TADI are in `main`, and that the two closed lists already hold what the plan
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it)
-- autobuild/SPEC.md: "Where the track starts", "Beside this track", "Points of NOTES.md section 8";
-  autobuild/specs/part-41/NOTES.md section 8, what was added after 22 December 2026
-- "Interfaces and what is settled" and "Read" of every waiting brief (`ls autobuild/steps/TADAS*.md`; those marked `after`)
-- exports and comments of packages/ads/src/index.ts, packages/ads-text/src/index.ts, packages/server/src/advertising/index.ts
-  and the files the briefs name; packages/server/src/ai/ads-text/index.ts
-- docs/ARCHITECTURE.md, the sections of TADK, TADS, TADW; `grep -n "names that differ" docs/DECISIONS.md`
+- autobuild/steps/TADA-contract.md
+- the output of `node autobuild/steps/tada-checks.mjs names`: every name and path of the waiting briefs, with the place in the
+  code, `MISSING`, or `ours?` (made by a waiting step; but `ads_due_begin`, `ads_due_done` and `adsTextHooks` are others'); open
+  a brief only where a name is missing or its line looks different
+- the code the questions below point at; `grep -n "names that differ" docs/DECISIONS.md`; autobuild/specs/part-41/NOTES.md
+  section 8, what was added after 22 December 2026
 
 ## Owns
 
 - docs/DECISIONS.md: "TADA: names that differ from the specs" (one line per difference)
 - packages/db/test/ads-planner-lists.test.ts
-- a shared list the merge broke, only to join both sides (packages/db/src/{tenant-tables,contract,platform-api}.ts, the counts
-  in packages/db/test/tenant-tables.test.ts, test/client-role.extras.json,
-  packages/server/test/isolation-inputs/platform-api.ts)
 
 ## Do not change
 
-- Any brief or the plan: name the change under `Plan changes needed:`; the orchestrator replans.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- Any brief or the plan: name the change under `Plan changes needed:`; the orchestrator replans. Shared lists the merge of
+  `main` broke were joined by whoever merged; a fault there is named, not repaired.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
-- A small script in `.tmp/` (deleted after use) imports each module and prints which names of the briefs it lacks, with the
-  signature of those that are there. Its output stands in the report.
-- **To answer, each with file and line:** does `launchPlan` take an object, and does the difference mark `set_budget` changes so
-  that `keepBudgets` can leave them out; does `savePlan` pass over `dates` of a campaign that goes on (Q41.1420); the exact
-  shape of `previewPlan`'s answer, of `registerNeeds`, `adsAlarm`, `setAccountLimits`, `mirrorOf`; the rule "put wakes, begin
-  takes, done moves later" of `ads_due`; how a schedule names its due tenants; which event tells that the budget came into force
-  and that an account changed; the module of `adsNow`; how `packages/server/test/advertising/sim/` starts a world; which staff
-  router and permission names stand; `askOnce` and `withoutContent` of the ad text (they use module variables of that file:
-  TADAS08); the default of `countDaily`.
+- **Money and launch**, each answered with file and line: the parameters of `launchPlan` and whether its difference marks
+  `set_budget` changes; does it check a mode in its own transaction; `savePlan` and `dates` of a campaign that goes on
+  (Q41.1420); **does `previewPlan` take an `AdPlan` that is not saved**, and what it answers; `setAccountLimits`; `endPlan`; how
+  one reads who saved the last version (`source`).
+- **Waking**: the rule "put wakes, begin takes, done moves later" of `ads_due`; how a schedule names its due tenants; the topics
+  emitted when the budget comes into force, when an account's status changes and **when a mode changes** (tenant and account);
+  the feature key of TADS's own jobs.
+- **Places the briefs left open**, by path: the catalog of TADS's texts and how a text is read in a language (TADAS09b); the
+  staff tests a new procedure needs a row in (TADAS13: matrix, coverage, gate, contract, isolation inputs), with one row of TADS
+  as the example; the staff router and permission names; `run_role_id`.
+- **Others**: `registerNeeds`, `adsAlarm`, `mirrorOf`; the module of `adsNow`; how packages/server/test/advertising/sim/ starts
+  a world; `askOnce` and `withoutContent` of the ad text (they use module variables of that file: TADAS08); the default of
+  `countDaily`.
 - Is `packages/server/src/advertising/{pace,refresh-port}.ts` in `main` (TADP), `advertising/managed/` (TADM),
-  `advertising/leads/` (TADI)? Then say which steps change: TADAS07a and TADAS12b run their tests against the file that is
+  `advertising/leads/` (TADI)? Then say which steps change: TADAS07b and TADAS12b run their tests against the file that is
   there; TADAS06 connects the three of Q41.1409.
 - **Q41.1403.** TADS's plan already puts all nine kinds of `ads_due` and the five alarm codes into its own migrations
   (`ADS_DUE_KINDS`, `ADS_ALARM_CODES` of packages/db/src/ads-lists.ts). `ads-planner-lists.test.ts` reads both checks from the
@@ -59,18 +56,12 @@ and TADI are in `main`, and that the two closed lists already hold what the plan
 
 ## Done when
 
-- the report has `Names:`, `Differs:`, `Missing:`, `Plan changes needed:` (brief, old words, new words), `In main:`
+- the report has `Answers:` (every question above), `Differs:`, `Missing:`, `Plan changes needed:` (brief, old words, new
+  words), `In main:`
 - docs/DECISIONS.md has a line per difference
-- `node autobuild/steps/tada-checks.mjs tests packages/db/test/ads-planner-lists.test.ts packages/db/test/tenant-tables.test.ts`
-  passes
-- `pnpm test packages/db packages/server/test/advertising` passes
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests packages/db/test/ads-planner-lists.test.ts
-  packages/db/test/tenant-tables.test.ts`, `pnpm test packages/db packages/server/test/advertising`,
-  `node autobuild/steps/tada-checks.mjs needs tadk tads tadw`, `node autobuild/steps/tada-checks.mjs scope`, and
-  `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS01` (the full `pnpm verify`; contract file, section 1)
-  ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Names:`, `Differs:`,
-  `Missing:`, `Plan changes needed:`, `In main:`
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS01` passes, last of all your `save TADAS01` (contract file,
+  section 1); the report has `Answers:`, `Differs:`, `Missing:`, `Plan changes needed:`, `In main:` and the line
+  `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
@@ -79,4 +70,4 @@ and TADI are in `main`, and that the two closed lists already hold what the plan
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Check ten names yourself, among them every one marked "differs",
-and each answer that money rests on (`launchPlan`, `setAccountLimits`, `dates`). A reviewer does not run the full `pnpm verify`.
+and every answer under "Money and launch".

@@ -1,10 +1,8 @@
 # TADAS00 · The free half together
 
-- Mark: free. It uses nothing of TADK, TADS, TADW, TADH or TADP, copies and guesses nothing of them, and reads no budget. Why
-  `pnpm verify` is green without them: It joins what the free steps already proved.
-- Requirements: Q41.1401, Q41.1404, Q41.1432. Print them in full:
-  `node autobuild/steps/tada-checks.mjs req Q41.1401 Q41.1404 Q41.1432`
-- Independent of (may be built beside; contract file, section 7): none.
+- Mark: free. Why `pnpm verify` is green without the missing tracks: It joins what the free steps already proved.
+- Requirements: `node autobuild/steps/tada-checks.mjs req Q41.1401 Q41.1404 Q41.1432`
+- Independent of (contract file, section 7): none.
 
 ## Outcome
 
@@ -13,46 +11,42 @@ isolation, and is written down, so that another session can go on from the docum
 
 ## Read
 
-- autobuild/steps/TADA-contract.md (all of it)
+- autobuild/steps/TADA-contract.md, autobuild/steps/TADA-names-free.md
 - the reports by one command: `grep -nE -A8 "^[-*\` ]*(STATUS|Provides|Deviations|Changed after):" autobuild/reports/TADAS*.md`
 - the head comments of packages/server/src/advertising/planner/*.ts; docs/ARCHITECTURE.md: the last sections, for the form
-- "Interfaces and what is settled" of autobuild/steps/TADAS{04d,05,08,09b,10d}.md
+- "Interfaces and what is settled" of autobuild/steps/TADAS{04d,05,08,09b,10c,10d}.md
 
 ## Owns
 
 - packages/server/test/advertising/planner/free-half.test.ts; files of the free steps, to mend a seam at its cause
-- docs/ARCHITECTURE.md: a new last section `## Advertising: the planner (track TADA)`: tables, who writes them, the life of a
-  run, how facts are read, what waits
+- docs/ARCHITECTURE.md: a new last section `## Advertising: the planner (track TADA)`: tables, who writes them, the lock order,
+  the life of a run, how facts are read, what waits
 
 ## Do not change
 
 - packages/server/test/advertising/planner/cases/**; briefs and plan: name what no longer fits under `Plan changes needed:`.
-- What section 3 of the contract file lists under "Never edited"; every file of another track; autobuild/ but for your report
-  and FINDINGS.md.
+- The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
 - `free-half.test.ts`: for each of the 25 businesses a tenant with its facts, source, pages and entity in the database;
   `readBusiness` gives the case's facts back; the readers give the expected answers from the database as from the file; a run is
-  opened, taken and carried through three stages with those answers in `work`, and ended. Two tenants with the same trade at
-  once: neither's text appears in the other's.
+  opened, taken and carried through three stages with those answers in `work`, and ended together with a change of the state
+  row. Two tenants with the same trade at once: neither's text appears in the other's.
 - Split the 25 over several tests, so that each ends in under 5 s.
 - Two functions that do the same become one.
+- **After this step the run pauses, and no later step's full run covers what a reviewer changes here.** When the review changed
+  code, the orchestrator runs `save TADAS00` once more before the pause and puts its line into the report.
 
 ## Done when
 
-- `T` and `pnpm test packages/db` pass
+- `free-half.test.ts` passes, and every other test of the folder
 - `pnpm kpi:k1 --gate` passes
-- `node autobuild/steps/tada-checks.mjs clean` passes
 - the report has `Plan changes needed:` (brief by brief, or none) and `Merge notes:` (each shared list we added to, and how to
   join it with TADS, TADH and TADW)
-- the other commands of the gate pass: `node autobuild/steps/tada-checks.mjs tests
-  packages/server/test/advertising/planner/free-half.test.ts packages/server/test/advertising/planner`, `pnpm test packages/db`,
-  `pnpm kpi:k1 --gate`, `node autobuild/steps/tada-checks.mjs clean`, `node autobuild/steps/tada-checks.mjs free`,
-  `node autobuild/steps/tada-checks.mjs scope`, and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-- last, **builder only**: `node autobuild/steps/tada-checks.mjs save TADAS00` (the full `pnpm verify`; contract file, section 1)
-  ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`,
-  `Plan changes needed:`, `Merge notes:`
+- every command of `node autobuild/steps/tada-checks.mjs gate TADAS00` passes, last of all your `save TADAS00` (contract file,
+  section 1); the report has `Rule 14:`, `Provides:`, `Plan changes needed:`, `Merge notes:` and the line
+  `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
@@ -61,4 +55,4 @@ isolation, and is written down, so that another session can go on from the docum
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Read the free half as one piece for tenant isolation, and compare
-three waiting briefs with what was built. A reviewer does not run the full `pnpm verify`.
+three waiting briefs with what was built.
