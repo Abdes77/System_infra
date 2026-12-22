@@ -142,6 +142,8 @@ const allowedMajor = {
   '@noble/hashes': '2',
   // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
   'csv-parse': '7',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
 };
 
 const errors = [];

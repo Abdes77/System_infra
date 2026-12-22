@@ -1,0 +1,105 @@
+{
+  "id": "builder.workflow-deal-check",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "all",
+  "input": {
+    "description": "Give deals a button Check chance: above 80 percent it tells the owner to close the deal, otherwise it adds 10 to the probability.",
+    "focus": "any"
+  },
+  "expect": {
+    "opsMin": 1,
+    "kindsAny": ["workflow"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "record_types",
+          "input": {}
+        },
+        {
+          "name": "workflow_format",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:check_chance",
+                  "kind": "workflow",
+                  "key": "x_check_chance",
+                  "body": {
+                    "name": {
+                      "en": "Check chance"
+                    },
+                    "enabled": true,
+                    "trigger": {
+                      "kind": "button",
+                      "typeId": "{{type.deal}}"
+                    },
+                    "runAs": {
+                      "kind": "trigger"
+                    },
+                    "start": "new:is_high",
+                    "steps": [
+                      {
+                        "id": "new:is_high",
+                        "type": "condition",
+                        "when": {
+                          "formula": "probability > 80"
+                        },
+                        "then": "new:close_it",
+                        "else": "new:raise_it"
+                      },
+                      {
+                        "id": "new:close_it",
+                        "type": "notify",
+                        "to": {
+                          "userFields": [
+                            {
+                              "formula": "owner"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "en": "Time to close {record}"
+                        },
+                        "record": "trigger"
+                      },
+                      {
+                        "id": "new:raise_it",
+                        "type": "updateRecord",
+                        "target": {
+                          "kind": "trigger"
+                        },
+                        "values": {
+                          "{{field.deal.probability}}": {
+                            "formula": "probability + 10"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "summary": "Adds the button Check chance on deals with the two outcomes you described."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "A button with a condition and a step in each branch."
+}
