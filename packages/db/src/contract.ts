@@ -449,6 +449,33 @@ export interface PlatformApi {
   /** Every custom domain of the tenant with its clocks; oldest first. */
   domain_list(tenantId: string): Promise<ListedDomain[]>;
   /**
+   * The tenant of an active portal name (`platform.portal_domains`, docs/design/part-20.md 3.3),
+   * as `resolve_host` answers a workspace name; a closed tenant with `status` `closed`. A pending
+   * or unknown name: null.
+   */
+  portal_domain_resolve(hostname: string): Promise<TenantRef | null>;
+  /**
+   * Adds a pending portal name to the tenant and returns the tenant's portal names, oldest first;
+   * a null hostname only lists them. `TENANT_NOT_FOUND`, `INVALID_HOSTNAME`, `HOSTNAME_TAKEN`
+   * (a portal or a workspace name of any tenant), `RESERVED_HOSTNAME` (at or under the parent
+   * domain of any tenant's subdomain address), `TOO_MANY_DOMAINS` (5).
+   */
+  portal_domain_request(tenantId: string, hostname: string | null): Promise<ListedDomain[]>;
+  /**
+   * Activates the tenant's pending portal name (the caller has verified its DNS record) and
+   * returns the tenant's portal names. `DOMAIN_NOT_FOUND` when the tenant has no such name.
+   */
+  portal_domain_activate(tenantId: string, hostname: string): Promise<ListedDomain[]>;
+  /** As `domain_check_record`, for the tenant's portal name. `DOMAIN_NOT_FOUND`. */
+  portal_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /**
+   * Deletes the tenant's portal name. `DOMAIN_NOT_FOUND` when the tenant has no such name. The
+   * caller deletes the portal sessions of that host (tenant rows).
+   */
+  portal_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /** As `domain_due`, for the tenant's portal names. */
+  portal_domain_due(tenantId: string): Promise<DueDomain[]>;
+  /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
    * (docs/design/part-14.md 3.1): nothing is written.

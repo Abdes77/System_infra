@@ -1281,7 +1281,6 @@
         "packages/runtime",
         "packages/blocks",
         "packages/egress",
-        "packages/records/src",
         "packages/permissions/src",
         "packages/jobs",
         "packages/workflow"

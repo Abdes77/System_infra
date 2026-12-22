@@ -208,6 +208,10 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TDSN | TDSNS10 | Independent review, section 12 (design selection: settings, permission design.manage, feature key design.packs, the tenant table, the definer function and the public pack routes) done on Opus at high; Fable second look owed | `9cc76a7b` |
 | TDSN | TDSNS10 (review) | Review of the TDSNS10 repairs (done on Opus at high) | `650cc980` |
 | TDSN | plan (completeness critic) | completeness and architecture critic of the plan (run on Opus) | `autobuild/PLAN_REVIEW.md` |
+| T11E | plan (completeness critic) | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T11E/PLAN_REVIEW.md` |
+| T11E | T11ES04 | independent review (section 12, permissions) of the fourteen rollouts/changeSets procedures and their K2 rows, done on Opus at high; Fable second look owed | `git log --oneline --grep '^T11ES04'`: 18864614, 2a298d89 |
+| T11E | T11ES05 | independent review (section 12, tenant isolation) of the rollout and change-set isolation cases, done on Opus at high; Fable second look owed | `git log --oneline --grep '^T11ES05'`: fe64bb05, 8da97b37 |
+| T11E | closing (test repair) | independent review (section 12, sign-in: a sign-in test, test code only) of the clock-race repair in `packages/server/test/auth/signin-social.test.ts`, done on Opus at high; Fable second look owed | `git log --oneline --grep '^T11E: signin-social'`; `autobuild/archive/T11E/reports/T11Esigninsocial.review.md` |
 | TKNW | TKNWS03 | independent review of the knowledge tables 3700–3702 (tenant isolation) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS03.review.md |
 | TKNW | TKNWS05 | independent review of the crawl's use of the gate (site policy, redirects, robots, private addresses) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS05.review.md |
 | TKNW | TKNWS09 | independent review of the knowledge procedures (grants, effects, isolation inputs, crawl cap) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS09.review.md |
@@ -268,8 +272,21 @@ code).
 | T21A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` (archived to `autobuild/archive/T21A/`) |
 | T11A | merge of main (T06A) | independent review of the merged write path and tenancy contract (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT06A.review.md` |
 | T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
+| T20E | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T20E/PLAN_REVIEW.md` |
+| T20E | T20ES01 | independent review of migration 2002, the six portal-domain functions, `domain_request` and the two frozen files (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES02 | independent review of the custom-host resolution, the host-bound portal session read and tenancy §6.4 (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES03a | independent review of `portalDomains.*`, the hosting project split and session removal on remove and activation (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES03b | independent review of the job's portal path, expiry and 48-hour deactivation with session removal (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES04 | independent security review of the track, migration 2003 (`provision_tenant` with the hostname lock) and tenancy §3 (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20EM1 | independent review of the merge of main: migration 2004 and the merged frozen files (done on Opus at high) | `autobuild/reports/T20EM1.review.md` |
+| T20E | T20EM3 | independent review of the third merge of main (T06C): the merged `docs/contracts/tenancy.md` and its record lines (done on Opus at high) | `autobuild/reports/T20EM3.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
+| T13E | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B, no Fable) | `autobuild/archive/T13E/PLAN_REVIEW.md` |
+| T13E | T13ES02 | independent review of `proposeDraftOps` and its kind filter (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES02'` |
+| T13E | T13ES03 | independent isolation and permissions review of `aiBuilder.propose` (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES03'` |
+| T13E | T13ES07 | independent review of the hardening pass, kind filter and procedure end to end (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES07'` |
+| T13E | merge of main (453109cf9) | independent review of the merge on the builder help path (permissions, monthly AI quota added to `aiBuilder.propose`), done on Opus at high; Fable second look owed | `autobuild/archive/T13E/reports/T13EmergeMain.review.md` |
 
 ## T05
 
@@ -307,6 +324,19 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+- T13F plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — no commits (plan); `autobuild/archive/T13F/FABLE_OWED.md`
+- T13F T13FS02b: second look at the AI step's runner (rendering as the principal, model input, injection frame; independent review done on opus high) — commits: 59ac122cd, 47dad7dc1, 5614e5096, 30515c96d
+| T14E | T14ES01 | independent review of the three tenant tables and the revoked DELETE (tenant isolation, frozen clause; done on Opus at high) | `git log --oneline --grep '^T14ES01'`: 22a1163ce, 84069bec5 |
+| T14E | T14ES02 | independent review of the race-safe create around commitChange (design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES02'`: 8086baf53, c9334c689 |
+| T14E | T14ES03 | independent review of the per-tenant default-entity online step run as the migrator (design 5 item 7; done on Opus at high) | `git log --oneline --grep '^T14ES03'`: 719f8a30c, 7e3e97fdb |
+| T14E | T14ES04 | independent review of the entity write actions (design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES04'`: fc8b4b2a2, 983c5944d |
+| T14E | T14ES05 | independent review of the `money.entities.*` procedures (permissions, design 5 item 6; done on Opus at high) | `git log --oneline --grep '^T14ES05'`: 6c23a5b92, d7a18c93f |
+| T14E | T14ES06 | independent review of `money.currencies.*` and `money.rates.*` (isolation, design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES06'`: 1fed96384, 1e007991b |
+| T14E | T14ES07a | independent review of the rate source `rateSourceFor(tenantId)` (tenant isolation of rate reads; done on Opus at high) | `git log --oneline --grep '^T14ES07a'`: 47d3dc79d, 010f00b91 |
+| T14E | T14ES08 | independent review of the procedure `money.rates.table` (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14ES08'`: 06b6d5999, c9db08c8b |
+| T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
+| T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
+| T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
 
 ## T09F
 

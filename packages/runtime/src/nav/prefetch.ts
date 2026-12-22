@@ -47,6 +47,7 @@ function prefetchNeed(
   client: QueryClient,
   tenantId: string,
   need: DataNeed,
+  features: readonly string[],
 ): Promise<void> | undefined {
   let options: { queryKey: QueryKey };
   if (need.kind === 'list') {
@@ -59,7 +60,7 @@ function prefetchNeed(
     options = recordOptions(rt.api, tenantId, need.typeId, need.id);
   } else {
     const { source: _s, kind: _k, ...query } = need;
-    options = totalsOptions(rt.api, tenantId, query);
+    options = totalsOptions(rt.api, tenantId, query, features);
   }
   const had = client.getQueryData(options.queryKey) !== undefined;
   const staleTime = PREFETCH_STALE_MS;
@@ -106,7 +107,7 @@ function startPage(
       try {
         const settings = migrateNode(def, node).settings;
         for (const need of def.data?.(settings, scope) ?? []) {
-          const read = prefetchNeed(rt, client, me.tenant.id, need);
+          const read = prefetchNeed(rt, client, me.tenant.id, need, me.features);
           if (read) work.push(read);
         }
       } catch {

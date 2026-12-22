@@ -63,13 +63,69 @@ export interface TotalsGroupState {
   /** One per measure, in the order of the query; money per currency. */
   values: (number | null | MeasureMoney[])[];
 }
+/** One rate a converted total used: from the currency to the target of `convert`. */
+export interface TotalsConversionRate {
+  rate: string;
+  day: string;
+  source: 'manual' | 'ecb';
+  stale: boolean;
+}
+/** How a total with `convert` was converted (the `conversion` of `records.totals`). */
+export interface TotalsConversion {
+  /** The target currency. */
+  currency: string;
+  day: string;
+  rateType: string;
+  /** The rate of each converted currency other than the target. */
+  rates: Record<string, TotalsConversionRate>;
+  /** Currencies without a rate: their amounts stay in the answer unconverted. */
+  missing: string[];
+}
 export interface TotalsState {
   status: LoadStatus;
   groups: TotalsGroupState[];
   truncated: boolean;
+  /** Present when the query had `convert` and the server sent how it converted. */
+  conversion?: TotalsConversion;
   /** Set when an ungrouped count stopped at the server's cap: the real number is larger. */
   capped?: true;
   error: BlockDataError | null;
+}
+
+/** One entity of the money context: names and the base currency, never a tax number. */
+export interface MoneyContextEntity {
+  id: string;
+  code: string;
+  name: string;
+  baseCurrency: string;
+  timeZone: string;
+  fiscalYearStartMonth: number;
+  isDefault: boolean;
+  archived: boolean;
+}
+/**
+ * What `money.context` answers (docs/design/part-14.md 4.3), declared here because blocks import
+ * no API contract; the runtime assigns the API's answer to it.
+ */
+export interface MoneyContext {
+  entities: MoneyContextEntity[];
+  defaultEntityId: string | null;
+  /** The default entity's base currency, or `USD` without one. */
+  baseCurrency: string;
+  /** The currencies a money value may be entered in. */
+  currencies: string[];
+}
+/** The day's rates against `base`: 1 unit of the currency is `rate` units of `base`. */
+export interface MoneyRates {
+  base: string;
+  day: string;
+  rates: Record<string, { rate: string; stale: boolean }>;
+}
+export interface MoneyState {
+  status: 'loading' | 'ready' | 'error';
+  context: MoneyContext | null;
+  /** Only with `useMoney({ rates: true })` and the feature `money.currencies`. */
+  rates: MoneyRates | null;
 }
 export interface LabelsState {
   status: LoadStatus;
@@ -447,6 +503,11 @@ export interface BlockRuntime {
   csv?: CsvTransfer;
   /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
   useAsk?(): AskRunner;
+  /**
+   * The tenant's money context and, on request, the day's rates; absent when the runtime's client
+   * cannot call `money.context`.
+   */
+  useMoney?(opts?: { rates?: boolean }): MoneyState;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
   /** Comments and activity of a record; absent without the feature `records.comments`. */
@@ -539,6 +600,20 @@ export function useCsv(): CsvTransfer | null {
 export function useAsk(): AskRunner | null {
   const runtime = useBlockRuntime('useAsk');
   return runtime.useAsk ? runtime.useAsk() : null;
+}
+const NO_MONEY: MoneyState = Object.freeze({
+  status: 'ready',
+  context: null,
+  rates: null,
+}) as MoneyState;
+/**
+ * The money context (entities, base currency, usable currencies) and, with `rates: true`, the
+ * day's rates. Without the runtime's `useMoney`: ready, with no context and no rates. Nothing is
+ * asked of the server until a block calls it.
+ */
+export function useMoney(opts?: { rates?: boolean }): MoneyState {
+  const runtime = useBlockRuntime('useMoney');
+  return runtime.useMoney ? runtime.useMoney(opts) : NO_MONEY;
 }
 /** Print templates and files; `null` when the runtime offers no printing. */
 export function usePrint(): BlockRuntime['print'] | null {

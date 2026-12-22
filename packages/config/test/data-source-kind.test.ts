@@ -26,8 +26,10 @@ import {
   previewDoc,
   referencedIds,
   resolveConfig,
+  rolesOf,
   stackIssues,
 } from '../src/index.ts';
+import { resolvePreview } from '../src/resolve.ts';
 import { fixture } from './contract/helpers.ts';
 
 const id = (n: number): string => `0190f1f0-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -506,6 +508,68 @@ describe('the data sources of one user (§5.12)', () => {
       'x_added',
       'x_orders',
     ]);
+  });
+
+  it("F1-11 a preview gives the draft's only to a published holder of both grants (§8.3)", () => {
+    const WORKFLOWS = 'config.edit.workflows';
+    const PUBLISH = 'config.publish';
+    const granted = (objectId: string, key: string, ...grants: string[]): ConfigObject => ({
+      id: objectId,
+      kind: 'role',
+      key,
+      rev: 1,
+      body: {
+        name: { en: key },
+        grants: Object.fromEntries(grants.map((g) => [g, true])),
+        rules: {},
+      },
+    });
+    const [ONE, TWO, WIDE] = [id(31), id(32), id(33)];
+    const published = docOf(
+      granted(ONE, 'x_one', WORKFLOWS),
+      granted(TWO, 'x_two', PUBLISH),
+      source(csvBody, id(302), 'x_removed'),
+      source(csv({ roles: [ROLE_A] }), id(304), 'x_widened'),
+      source(jsonBody),
+    );
+    // The draft gives both grants to a published role and to a role only it has.
+    const draft = docOf(
+      granted(ONE, 'x_one', WORKFLOWS, PUBLISH),
+      granted(TWO, 'x_two', PUBLISH, WORKFLOWS),
+      granted(WIDE, 'x_wide', WORKFLOWS, PUBLISH),
+      source(csvBody, id(303), 'x_added'),
+      source(csvBody, id(304), 'x_widened'),
+      source(csv({ roles: [WIDE] }), id(305), 'x_wide_only'),
+      source(json({ params: [...jsonBody.params, { name: 'draft_param', type: 'text' }] })),
+    );
+    const inputOfDoc = (doc: ConfigDoc) => ({ layers: [layer()], doc, features: [FEATURE] });
+    const effective = effectiveConfig(inputOfDoc(published));
+    const seen = (assigned: string[], viewed?: string[]) => {
+      const { config, drawn } = resolvePreview(inputOfDoc(draft), viewed ?? assigned, USER, {
+        effective,
+        held: rolesOf(effective, assigned),
+        ...(viewed === undefined ? {} : { viewed: rolesOf(effective, viewed) }),
+      });
+      expect(drawn.dataSources).toEqual(config.dataSources);
+      return config.dataSources;
+    };
+    const live = (roles: string[]) => resolveConfig(inputOfDoc(published), roles, USER).dataSources;
+    const keys = (roles: string[], viewed?: string[]) => seen(roles, viewed)?.map((s) => s.key);
+
+    for (const roles of [[], [ONE], [TWO], [WIDE], [ONE, WIDE], [TWO, ROLE_A], [WIDE, ROLE_A]]) {
+      expect(seen(roles), roles.join()).toEqual(live(roles));
+    }
+    expect(live([ROLE_A])?.map((s) => s.key)).toEqual(['x_orders', 'x_removed', 'x_widened']);
+    // Both published grants: the draft's, but never by a role only the draft has.
+    expect(keys([ONE, TWO, WIDE])).toEqual(['x_added', 'x_widened']);
+    expect(keys([ONE, TWO, ROLE_A])).toEqual(['x_added', 'x_orders', 'x_widened']);
+    expect(seen([ONE, TWO, ROLE_A])?.[1]?.params.at(-1)?.name).toBe('draft_param');
+    // As roles: what both the previewer and these roles, as published, are given.
+    expect(seen([ONE, ROLE_A], [ROLE_B])).toEqual(live([]));
+    expect(seen([ONE], [ROLE_A])).toEqual(live([]));
+    expect(seen([ONE, ROLE_A], [ROLE_A])).toEqual(live([ROLE_A]));
+    expect(keys([ONE, TWO, ROLE_A], [ROLE_B])).toEqual(['x_added', 'x_widened']);
+    expect(keys([ONE, TWO], [ROLE_A, WIDE])).toEqual(['x_added', 'x_widened']);
   });
 });
 

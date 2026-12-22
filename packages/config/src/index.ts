@@ -49,7 +49,7 @@ export {
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
-export { dataSourceKept, resolveConfig } from './resolve.ts';
+export { dataSourceKept, previewsDraftSources, resolveConfig } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 export {
   checkerFor,

@@ -1,7 +1,13 @@
 // The workspace of the tests of `dataSources.rows` (T09FS03): a CRM workspace of the file's own with
 // the features on, data sources published in it, connections to the outside system of `support.ts`,
 // and an app whose usage writes are kept here.
-import type { ConfigObject, DataSourceBody, DraftOp, JsonObject } from '@erp/config';
+import type {
+  ConfigObject,
+  DataSourceBody,
+  DraftOp,
+  JsonObject,
+  ResolvedDataSource,
+} from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -76,6 +82,8 @@ export interface App {
     params?: unknown,
     headers?: Record<string, string>,
   ): Promise<RowsReply>;
+  /** The data sources `config.resolved` gives. */
+  given(who: Member, headers?: Record<string, string>): Promise<ResolvedDataSource[]>;
 }
 
 export interface SourceWorkspace {
@@ -145,6 +153,25 @@ export async function sourceWorkspace(
             text,
             headers: [...res.headers].map(([n, v]) => `${n}: ${v}`).join('\n'),
           };
+        },
+        async given(who, headers = {}) {
+          const res = await app.fetch(
+            new Request(`https://${ws.host}/api/rpc/config/resolved`, {
+              method: 'POST',
+              headers: {
+                origin: `https://${ws.host}`,
+                cookie: who.session.cookie,
+                'content-type': 'application/json',
+                ...headers,
+              },
+              body: '{}',
+            }),
+          );
+          if (res.status !== 200) throw new Error(`config.resolved: ${res.status}`);
+          const answer = (await res.json()) as {
+            json: { config: { dataSources?: ResolvedDataSource[] } };
+          };
+          return answer.json.config.dataSources ?? [];
         },
       };
     },

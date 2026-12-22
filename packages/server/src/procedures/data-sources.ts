@@ -12,6 +12,7 @@ import {
   dataSourceKept,
   type EffectiveConfig,
   effectiveConfig,
+  previewsDraftSources,
   type ResolvedConfig,
 } from '@erp/config';
 import { loadAccess, loadConfigInput } from '@erp/config/server';
@@ -56,31 +57,33 @@ function bodyFor(
 
 /**
  * The data source `id` as this request may read it, or null. The resolved configuration must give
- * it; in a preview that may be a draft's, so it is never the only judge. The draft's body goes only
- * to a holder of `config.edit.workflows` and `config.publish` (published grants), who may write
- * that body and make it live anyway. Every other request gets the published body, judged with the
- * member's own published access: a draft, or a role of a draft, gives nobody rows they do not have.
+ * it: in a preview that is the published one judged with the member's published roles (and those
+ * the preview is drawn as), or the draft's for a holder of `config.edit.workflows` and
+ * `config.publish` (`previewsDraftSources`, configuration.md §8.3). It is never the only judge: the
+ * body the rows are asked with, the draft's or the published one, is judged again here with the
+ * roles the member holds in the published version. So a draft, or a role of a draft, gives nobody
+ * rows they do not have, and `heldRoleIds` of a preview, which are of its draft, are never used.
  */
 async function sourceOf(t: TenantContext, id: string): Promise<Source | null> {
   if (!gives(t.config, id)) return null;
   const tenantId = t.tenant.id;
   const preview = previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants);
-  if (preview && t.grants['config.edit.workflows'] && t.grants['config.publish']) {
-    const draft = effectiveConfig(await loadConfigInput(tenantId, { preview }));
-    const body = bodyFor(draft, id, t.config.heldRoleIds, t.features);
-    return body && { body, version: null };
-  }
   let own = t.config;
   if (preview) {
     // The roles are read now, as the published store of `workflows.ts` reads them.
     const roles = { get: getUserRoleIds, clear: () => {} };
     const access = { tenantId, user: { id: t.user.id }, features: t.features, roles };
     own = (await loadAccess(access)).config;
+    if (previewsDraftSources(own.grants)) {
+      const draft = effectiveConfig(await loadConfigInput(tenantId, { preview }));
+      const body = bodyFor(draft, id, own.heldRoleIds, t.features);
+      return body && { body, version: null };
+    }
   }
   const published = await publishedConfig(tenantId);
   if (!published) return null;
-  // The rule `resolveConfig` gives data sources by, asked of the live body: for a preview it is the
-  // first look at the member's own access, else the second (a publish may have come since).
+  // The rule `resolveConfig` gives data sources by, asked of the live body (a publish may have
+  // come since the configuration of this request was read).
   const body = bodyFor(published.effective, id, own.heldRoleIds, t.features);
   return body && { body, version: preview ? null : published.version };
 }

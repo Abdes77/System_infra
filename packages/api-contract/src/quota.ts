@@ -12,7 +12,7 @@ export const QUOTA_SITES = {
   /** Stored file bytes. */
   'storage.bytes': ['files.uploadStart'],
   /** AI tokens of the calendar month (UTC). */
-  'ai.tokens_month': ['ai.ask'],
+  'ai.tokens_month': ['ai.ask', 'aiBuilder.propose'],
   /** Calls of data sources to outside systems of the calendar month (UTC). */
   'datasources.calls_month': ['dataSources.rows'],
 } as const satisfies Record<string, readonly string[]>;
