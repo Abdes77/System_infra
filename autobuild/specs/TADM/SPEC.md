@@ -58,7 +58,7 @@ TADMS01 imports each name with a small script (deleted after use) and prints wha
 | `@erp/ads` [TADK branch] | `CAPABILITIES` (`managed`, `minDailyUsdCents`), `objectMarker`, `worstCase`, types `GuardInput`, `AdsPlatform` |
 | `packages/config/src/features.ts` [TADH branch] | `advertising.core`, `.managed`, `.google`, `.meta`, `.microsoft`, `.tiktok`, `.linkedin`. **This track adds no feature key** |
 | `packages/api-contract-admin/src/roles.ts` | `advertising.read`, `.money` [TADH branch], `.manage` [TADS spec]. **This track adds no permission** |
-| `advertising/planner/` (TADA) and `advertising/policies/` (TADP) | Nothing is needed. Both specs were written on the same day as this one (branch `claude/friendly-knuth-ssi1kl`); either may be merged before or after |
+| `advertising/planner/` (TADA) and `advertising/policies/` (TADP) | Nothing is needed to build this track; who connects `registerWantedPlatforms` is said in Q41.1217. Both specs were written on the same day as this one (branch `claude/friendly-knuth-ssi1kl`); either may be merged before or after |
 
 **A name is missing or differs:** the merged code is the truth. The step looks for the export that
 does the same thing, uses its name everywhere and records it in `docs/DECISIONS.md` ("TADM: names
@@ -243,11 +243,11 @@ factories. Text has length checks, `jsonb` at most 16 KiB.
 - `tenant.ads_account_requests` (`tenant_id, platform`): the columns of design 7 (`account_id`,
   `marker`, `state`, `attempt`, `sent_at`, `missing_reads`, `advertiser jsonb` = what was sent,
   `error jsonb`), and `round smallint`, `reason`, `wanted_by` (`choice`, `asked`), `external_id`,
-  `parent_external_id`, `made_how` (`api`, `hand`), `hold` boolean, `identity_id`,
-  `identity_state` (`none`, `asked`, `granted`), `identity_proof` (`signed_in`, `staff`),
-  `billing_ready_at`, `extra_ready_at`, `first_read_at`, `next_at`, `made_at`, `opened_at`,
-  `leave_at`; and the last look at the money: `balance_minor`, `balance_read_at`,
-  `max_back_minor`, `out_minor`, `base_month`, `base_minor` (Q41.1240).
+  `parent_external_id`, `made_how` (`api`, `hand`), `hold` boolean, `identity_id`, `identity_state`
+  (`none`, `asked`, `granted`), `identity_proof` (`signed_in`, `staff`), `billing_ready_at`,
+  `extra_ready_at`, `first_read_at`, `next_at`, `made_at`, `opened_at`, `leave_at`,
+  `passed_over_at`, `barred_at`; and the last look at the money: `balance_minor`,
+  `balance_read_at`, `max_back_minor`, `out_minor`, `base_month`, `base_minor` (Q41.1240).
 - `tenant.ads_deposits` (`tenant_id, id`): `account_id`, `delta_minor` (never 0; below 0 is back),
   `moved_minor` (TikTok's own amount, tax included; null until found in the list), `currency`,
   `cause` (`top_up`, `lower`, `idle`, `stopped`, `leaving`, `staff`, `outside`, `loss`), `state`
@@ -338,8 +338,8 @@ export interface ManagedExtras {
   targetOf?(request: WireRequest): string | null;
   listTransfers?: WireOperation<
     Page & { accountId: string; from: string; to: string },
-    /** `deltaMinor` without tax, `outOfCenterMinor` with it: what left or came back to our
-    center. */ Paged<{
+    /** `deltaMinor` without tax, `outOfCenterMinor` with it. */
+    Paged<{
       id: string; accountId: string; deltaMinor: number; outOfCenterMinor: number; at: string;
     }>>;
   /** Smallest amount in, largest back; null: the platform does not say. */
@@ -417,21 +417,34 @@ by budget, `platforms.setOrder`). **This track does not decide it a second time.
 1. `canOpen(db, platform)`: `CAPABILITIES[p].managed.possible`; the tenant's keys
    `advertising.managed` and `advertising.<p>`; `opening.all` and `opening.<p>`;
    `platformAvailable(p)`; a manager whose state is ready; no connected account of the tenant on
-   `p`; at TikTok the budget's currency is `centerCurrency`; not `refused`; and
+   `p`; at TikTok the budget's currency is `centerCurrency`; not `barred_at`; and
    `createAccount.build` with the customer's data does not refuse (a `TypeError`, or
    `not_supported`), tested without sending once the data is complete. What a reason or a task of
    ours can still bring (the trade's number, `ourAddress`, the identity) is filled with a valid
    sample for this test: only country, currency, zone and texts are judged. So TikTok falls out for
    France, Brazil, Mexico, China and Hong Kong before a slot is taken.
-2. `accountStates(db)` → per platform `{ platform, accountId | null, state: 'ready' | 'preparing' |
-   'not_possible' }`: the shape TADA's `choosePlatforms` takes. `ready` is an open account.
+2. `accountStates(db)` → per platform `{ id, platform, state: 'ready' | 'preparing' |
+   'not_possible' }`, `id` the request's `account_id` (empty text without a request): the shape
+   TADA's `choosePlatforms` takes. `ready`: an open account. `not_possible`: `canOpen` says no, or
+   the request is **passed over**. Else `preparing` when a request exists that is not `left`; a
+   platform that `canOpen` and has no such request is left out of the answer. A request is passed
+   over (`passed_over_at`) when it has waited 24 hours for `slot`, `quota`, `manager`, `by_hand` or
+   a staff task, or 7 days for a task of the tenant. It stays open, and passed over, while another
+   request of the tenant is `sending`, `unknown`, `made` or `open`; when none is, it counts as
+   possible again. So a platform that waits never keeps a paying tenant from the others.
 3. `registerWantedPlatforms(provider: (db) => Promise<readonly AdsPlatform[] | null>)`: TADA's
-   `wanted`, the platforms it would use if they had an account, in its order.
+   `use` and `wanted` together, in its order: its `choosePlatforms` with the inputs of the tenant's
+   last planner run and today's `accountStates`; null before the first run. **Whichever of TADM and
+   TADA is merged second connects it**, with one test through both. TADMS01 checks whether
+   `advertising/planner/` is in `main`: if it is, TADMS13 writes the connection; if not,
+   `docs/DECISIONS.md` gets the line for TADA.
 4. `accountsToOpen(db)`, deterministic: `only` set: that platform, or nothing with the need
-   `platform_not_possible`. Else the provider's list, those that `canOpen`. **Without a provider, or
-   when it answers null for 24 hours:** the first of `google`, `microsoft` that `canOpen`: they need
-   nothing from the tenant, and search is what plans use today (TADA's decision 12). Everything else
-   comes by `wantAccount(db, actor, platform, source)` (staff, TADA, TADP).
+   `platform_not_possible`. Else the provider's list, those that `canOpen`. **Without a provider,
+   or when it answers null for 24 hours:** nothing when a request is `sending`, `unknown`, `made`
+   or `open`; else the first of `google`, `microsoft` that `canOpen` and is not passed over; when
+   both are passed over, both, and the first that becomes `ready` is made. These two need nothing
+   from the tenant, and search is what plans use today (TADA's decision 12). Everything else comes
+   by `wantAccount(db, actor, platform, source)` (staff, TADA, TADP).
 5. Requests in `sending`, `unknown`, `made` and `open` are places already filled. A request that
    waits stays open, also when the list no longer has its platform. When it becomes `ready` and its
    platform is not in the list any more, and nobody asked for it with `wantAccount`, it ends
@@ -488,6 +501,12 @@ is not in the table.
 A reason that a person can end has its task; the task ends when the reason does. `unknown` is never
 cancelled except by `force`. There, staff's `again` on `account_unclear` reads the list at once and
 never creates, and `give_up` is answered with `use_force`.
+
+`barred_at` is set when a request becomes `refused`, by `give_up`, and by `accounts.close`, with or
+without `force`. It stays through `leaving` and `left`, and only `wantAccount` clears it. A leaving
+that the job began after `leaveAfterDays`, and a request that ended by Q41.1217 point 5, do not set
+it. The last row of the table applies by itself only while `barred_at` is null: so an account that
+staff closed is not opened again by the machine, which would use up a place for good.
 
 **Q41.1221 What starts it.** Job `advertising.accounts` (feature `advertising.managed`, queue
 `automation`): on `advertising.started`, `advertising.funds.received`, `advertising.stopped`, a
@@ -667,8 +686,8 @@ possible; money that lies there unused is neither. So this track adds a port to 
 `limits/guard-input.ts`:
 
 ```ts
-/** Per TikTok account of the tenant: what was put in. Called inside the transaction of the
-input. */ export function registerHeldFunds(
+/** Per TikTok account: what was put in. Called inside the transaction of the input. */
+export function registerHeldFunds(
   provider: (tx: TenantWriteTx) => Promise<{ accountId: string; putInMinor: number }[]>,
 ): void;
 ```
@@ -678,9 +697,9 @@ The builder, which has the guard's figures, computes per account `held` = `putIn
 `funds.receivedMinor` by the `held` of the accounts that count:
 - **Judging a change** (claim, preview, `largestBudget`): every account but those the judged changes
   belong to. The account that holds the money may use it.
-- **`fundedUntil`**: the accounts without an active campaign. A campaign that is extended uses its
-  own account's money first. The claim of each `set_end_day` is judged by the rule above all the
-  same.
+- **`fundedUntil`**: the accounts without an active campaign; campaigns the caller adds as active
+  count as active. A campaign that is extended uses its own account's money first. The claim of
+  each `set_end_day` is judged by the rule above all the same.
 - **`watchSpend`**: an account counts only when another managed account has an active campaign.
 
 Without a provider nothing changes, and TADS's KAD2 must stay green. The provider is registered at
