@@ -1,0 +1,219 @@
+// The ceiling of a tenant's portal users (T20CS02, spec Q20.36 and Q20.38, design part 20, 2.18):
+// `portalUsers.invite` past `portal.users` is refused in `enforce` with `QUOTA_EXCEEDED` and leaves
+// nothing behind, and goes through counted as `over.portal.users` in `observe`. Disabled users
+// count; a removal and a raised override make room; concurrent invitations cannot pass the ceiling.
+// `limits.status` lists both ceilings of the portal. Each case has tenants of its own.
+import type { ConfigObject } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
+import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { purgeTenant, withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { ceilingRefusal } from '../../src/limits/quota.ts';
+import { seedPortalUser, seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import type { UsageItem } from '../../src/usage.ts';
+import { unique } from '../request-path/support.ts';
+import { setLimits } from './limits-support.ts';
+
+const tenants: string[] = [];
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+afterAll(async () => {
+  for (const id of tenants.splice(0)) await purgeTenant(id);
+});
+
+const address = (label = 'q') => `${unique(label)}@example.test`;
+
+/** A role of the tenant itself that may manage members. */
+const MANAGER: ConfigObject = {
+  id: '0190f300-0000-7000-8000-000000002022',
+  kind: 'role',
+  key: 'x_ceiling_manager',
+  rev: 1,
+  body: { name: { en: 'Manager' }, grants: { manageMembers: true }, rules: {} },
+};
+const seedActor = { userId: null, staffId: null, requestId: 'portal-quota-seed' };
+
+/**
+ * A tenant with a portal, `users` invited portal users written directly and these limits, its owner
+ * signed in. Every app made after it reads the limits.
+ */
+async function workspace(limits: Record<string, number>, users = 1) {
+  const owner = address('owner');
+  const tenant = await seedTenant({ subdomain: unique('pq'), plan: 'standard', users: [owner] });
+  tenants.push(tenant.tenantId);
+  const db = getTenantDb(tenant.tenantId);
+  await commitVersion(db, seedActor, {
+    source: 'provision',
+    expectedVersion: null,
+    pins: [],
+    doc: { schemaVersion: 1, objects: [MANAGER] },
+  });
+  await setUserRoles(db, seedActor, tenant.users[owner] as string, [MANAGER.id]);
+  const seeded: { id: string; email: string }[] = [];
+  for (let i = 0; i < users; i += 1) {
+    const email = address('seed');
+    const { portalUserId } = await seedPortalUser({ tenantId: tenant.tenantId, email });
+    seeded.push({ id: portalUserId, email });
+  }
+  await setLimits(tenant.tenantId, { 'email.external': 1000, ...limits });
+  const session = await signInAs(owner, tenant.host);
+  const written: UsageItem[] = [];
+  /** A client of a new app (it reads the limits afresh) that keeps the usage it writes. */
+  const client = () =>
+    testApp({
+      usage: async (batch) => {
+        written.push(...batch);
+      },
+    }).as(session, tenant.host);
+  return { tenantId: tenant.tenantId, seeded, written, client, api: client() };
+}
+
+type Client = ReturnType<Awaited<ReturnType<typeof workspace>>['client']>;
+const invite = (api: Client, email = address()) =>
+  api.call('portalUsers.invite', { email, name: 'Portal person' });
+
+/** A tenant's portal users, its audit rows and events, and those of the invitations alone. */
+interface Written {
+  users: number;
+  audit: number;
+  outbox: number;
+  invites: number;
+  invited: number;
+}
+
+/** What a tenant holds, counted as the table owner. */
+async function written(tenantId: string) {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const [row] = await c.query<Written>(
+        `select
+           (select count(*)::int from tenant.portal_users where tenant_id = $1::uuid) as users,
+           (select count(*)::int from ${AUDIT_LOG_SOURCE} a where a.tenant_id = $1::uuid) as audit,
+           (select count(*)::int from ${OUTBOX_SOURCE} o where o.tenant_id = $1::uuid) as outbox,
+           (select count(*)::int from ${AUDIT_LOG_SOURCE} a
+             where a.tenant_id = $1::uuid and a.action = 'portal.user.invite') as invites,
+           (select count(*)::int from ${OUTBOX_SOURCE} o
+             where o.tenant_id = $1::uuid and o.topic = 'portal.user.invited') as invited`,
+        [tenantId],
+      );
+      await c.query('commit');
+      return row as Written;
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+}
+
+const refusal = (used: number, limit: number) => ({
+  code: 'QUOTA_EXCEEDED',
+  status: 402,
+  data: { key: 'portal.users', used, limit },
+});
+const overs = (items: UsageItem[]) => items.filter((i) => i.metric === 'over.portal.users');
+
+describe('the ceiling of portal users, enforced', () => {
+  it('refuses the invitation at the ceiling with { key, used, limit } and writes nothing', async () => {
+    const w = await workspace({ 'portal.users': 2, 'limits.enforce': 1 });
+    const under = address();
+    const since = Date.now();
+    expect((await invite(w.api, under)).status).toBe(200);
+    // The control: under the ceiling an invitation is sent, and nothing is counted as over.
+    expect(await readFakeInboxSince(under, since)).toHaveLength(1);
+    const before = await written(w.tenantId);
+    expect(before.users).toBe(2);
+
+    const refused = address();
+    const res = await invite(w.api, refused);
+    expect(res.status, JSON.stringify(res.data)).toBe(402);
+    expect(res.data).toMatchObject({ defined: true, ...refusal(2, 2) });
+    expect((res.data as { data: unknown }).data).toStrictEqual(refusal(2, 2).data);
+    expect(await written(w.tenantId)).toEqual(before);
+    expect(await readFakeInboxSince(refused, since)).toEqual([]);
+    expect(overs(w.written)).toEqual([]);
+  });
+
+  it('counts a disabled portal user; a removal makes room', async () => {
+    const w = await workspace({ 'portal.users': 2, 'limits.enforce': 1 }, 2);
+    const id = w.seeded[0]?.id;
+    expect((await w.api.call('portalUsers.disable', { id })).status).toBe(200);
+    const res = await invite(w.api);
+    expect(res.data).toMatchObject(refusal(2, 2));
+    expect((await w.api.call('portalUsers.remove', { id })).status).toBe(200);
+    expect((await invite(w.api)).status).toBe(200);
+    expect((await written(w.tenantId)).users).toBe(2);
+  });
+
+  it('a raised override lets the invitation through', async () => {
+    const w = await workspace({ 'portal.users': 2, 'limits.enforce': 1 }, 2);
+    expect((await invite(w.api)).status).toBe(402);
+    await setLimits(w.tenantId, { 'portal.users': 3 });
+    const raised = w.client();
+    expect((await invite(raised)).status).toBe(200);
+    expect((await invite(raised)).data).toMatchObject(refusal(3, 3));
+  });
+
+  it('three invitations at once with one place left: one is made, two are refused', async () => {
+    const w = await workspace({ 'portal.users': 2, 'limits.enforce': 1 });
+    const answers = await Promise.all([invite(w.api), invite(w.api), invite(w.api)]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 402, 402]);
+    for (const a of answers.filter((x) => x.status === 402)) {
+      expect(a.data).toMatchObject(refusal(2, 2));
+    }
+    // Only the one that was made left an audit row and an event.
+    expect(await written(w.tenantId)).toMatchObject({ users: 2, invites: 1, invited: 1 });
+  });
+
+  it('an address already taken still answers VALIDATION at the ceiling', async () => {
+    const w = await workspace({ 'portal.users': 1, 'limits.enforce': 1 });
+    const res = await invite(w.api, w.seeded[0]?.email);
+    expect(res.status, JSON.stringify(res.data)).toBe(422);
+    expect(res.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'email', code: 'taken' }] },
+    });
+  });
+});
+
+describe('the ceiling of portal users, observed', () => {
+  it("lets the invitation through and counts over.portal.users once in the request's usage", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const w = await workspace({ 'portal.users': 2, 'limits.enforce': 0 });
+    expect((await invite(w.api)).status).toBe(200);
+    expect(overs(w.written)).toEqual([]);
+    expect((await invite(w.api)).status).toBe(200);
+    expect((await written(w.tenantId)).users).toBe(3);
+    expect(overs(w.written)).toEqual([expect.objectContaining({ tenantId: w.tenantId, value: 1 })]);
+  });
+});
+
+describe('limits.status and the ceilings of the portal', () => {
+  it('lists portal.users with the count and portal.links as not measured, each with its limit', async () => {
+    const w = await workspace({ 'portal.users': 3, 'portal.links': 7 }, 2);
+    const res = await w.api.call('limits.status');
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { items } = res.data as { items: { key: string }[] };
+    expect(items.slice(-2)).toEqual([
+      { key: 'portal.users', used: 2, limit: 3, period: 'now' },
+      { key: 'portal.links', used: null, limit: 7, period: 'now' },
+    ]);
+  });
+});
+
+describe('the ceiling of public links (for portalLinks.create)', () => {
+  it('is 1,000 by default: under it null, at it the refusal when enforced', async () => {
+    const ctx = { tenantId: newId(), limits: { 'limits.enforce': 1 } };
+    await expect(ceilingRefusal(ctx, 'portal.links', 999)).resolves.toBeNull();
+    await expect(ceilingRefusal(ctx, 'portal.links', 1000)).resolves.toEqual({
+      key: 'portal.links',
+      used: 1000,
+      limit: 1000,
+    });
+  });
+});

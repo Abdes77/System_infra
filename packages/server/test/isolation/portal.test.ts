@@ -8,15 +8,18 @@
 // ends at the next request, a portal user is never a member, a portal host that is off, closed,
 // unknown or has two labels answers 404 on every route, the preview name counts for nothing in
 // production, the start answers alike for a known, an unknown and a disabled address (the one case
-// on the real clock), B's rows of the four portal tables never reach A, and the request buckets
-// never cross (T20C: A's portal traffic never draws on B's, a portal user's or a link's bucket is
-// never a member's or a key's). Nothing of B may come
+// on the real clock), B's rows of the four portal tables never reach A, the request buckets never
+// cross (T20C: A's portal traffic never draws on B's, a portal user's or a link's bucket is never a
+// member's or a key's), and A at its ceiling of portal users changes nothing for B. Nothing of B may come
 // back and nothing of B may change. Tenants of the world and of this file only; the fake inbox
 // only through `readFakeInboxSince`.
 import './faults.ts';
-import type { DbTarget } from '@erp/db';
+import type { ConfigObject } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
+import { type DbTarget, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { AUTH_ALLOWED, AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
@@ -1082,5 +1085,103 @@ describe('the request buckets never cross tenants or kinds (T20C)', () => {
     const memberRefused = await ownMember.member(a);
     expect(memberRefused.status).toBe(429);
     expect(scopeOf(memberRefused)).toBe('user');
+  });
+});
+
+describe('the ceiling of portal users never crosses tenants (T20C)', () => {
+  const made: string[] = [];
+  /** A role of a tenant itself that may manage members. */
+  const CEILING_MANAGER: ConfigObject = {
+    id: '0190f300-0000-7000-8000-000000002023',
+    kind: 'role',
+    key: 'x_ceiling_manager',
+    rev: 1,
+    body: { name: { en: 'Manager' }, grants: { manageMembers: true }, rules: {} },
+  };
+  afterAll(async () => {
+    for (const id of made) await purgeTenant(id);
+  });
+
+  /** A workspace that enforces its limits, with `users` portal users and its owner signed in. */
+  async function workspace(name: string, users: number, limits: Record<string, number>) {
+    const tag = newId().slice(-10);
+    const ownerEmail = `ceiling.${name}.${tag}@example.test`;
+    const tenant = await seedTenant({
+      subdomain: `ceil${name}${tag}`,
+      plan: 'standard',
+      users: [ownerEmail],
+    });
+    made.push(tenant.tenantId);
+    const db = getTenantDb(tenant.tenantId);
+    const actor = { userId: null, staffId: null, requestId: 'portal-ceiling-seed' };
+    await commitVersion(db, actor, {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [],
+      doc: { schemaVersion: 1, objects: [CEILING_MANAGER] },
+    });
+    await setUserRoles(db, actor, tenant.users[ownerEmail] as string, [CEILING_MANAGER.id]);
+    const portalUsers: string[] = [];
+    for (let i = 0; i < users; i += 1) {
+      const email = `ceiling.${name}${i}.${tag}@example.test`;
+      const { portalUserId } = await seedPortalUser({ tenantId: tenant.tenantId, email });
+      portalUsers.push(portalUserId, email);
+    }
+    await platformSql(
+      `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
+       on conflict (tenant_id) do update
+         set limits = platform.tenant_overrides.limits || $2::jsonb`,
+      [tenant.tenantId, JSON.stringify({ 'limits.enforce': 1, 'email.external': 100, ...limits })],
+    );
+    const owner = await signInAs(ownerEmail, tenant.host);
+    const who = { host: tenant.host, cookie: owner.cookie };
+    /** What must never appear in another tenant's answer. */
+    const secrets = [tenant.tenantId, tenant.subdomain, owner.userId, ownerEmail, ...portalUsers];
+    return { tag, who, secrets };
+  }
+
+  it('T20C attack 3: a tenant at its ceiling of portal users changes nothing for another', async () => {
+    const a = await workspace('a', 2, { 'portal.users': 2 });
+    const b = await workspace('b', 7, {});
+    const api = testApp();
+    const invite = (s: typeof a) =>
+      callAs(api, s.who, 'portalUsers.invite', {
+        email: `ceiling.new.${newId().slice(-12)}@example.test`,
+        name: 'Ceiling',
+      });
+    const itemsOf = async (s: typeof a) => {
+      const res = await callAs(api, s.who, 'limits.status');
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const { items } = res.data as { items: { key: string }[] };
+      return {
+        text: JSON.stringify(res.data),
+        users: items.find((i) => i.key === 'portal.users'),
+      };
+    };
+
+    const refused = await invite(a);
+    expect(refused.status, JSON.stringify(refused.data)).toBe(402);
+    // A's own numbers and nothing else: not B's 7, nor the 9 of both.
+    expect((refused.data as { data: unknown }).data).toStrictEqual({
+      key: 'portal.users',
+      used: 2,
+      limit: 2,
+    });
+    for (const secret of b.secrets) expect(JSON.stringify(refused.data)).not.toContain(secret);
+
+    // B has more portal users than A's ceiling and invites, under its own.
+    expect((await invite(b)).status).toBe(200);
+    const ofA = await itemsOf(a);
+    expect(ofA.users).toEqual({ key: 'portal.users', used: 2, limit: 2, period: 'now' });
+    for (const secret of b.secrets) expect(ofA.text).not.toContain(secret);
+    // The control: B's own status shows B's count and B's ceiling.
+    expect((await itemsOf(b)).users).toEqual({
+      key: 'portal.users',
+      used: 8,
+      limit: 1000,
+      period: 'now',
+    });
+    // A is still at its ceiling.
+    expect((await invite(a)).status).toBe(402);
   });
 });

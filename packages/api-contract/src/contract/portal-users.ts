@@ -77,7 +77,10 @@ export const portalUsers = {
   /**
    * Creates an `invited` portal user and sends the invitation. The address is trimmed and lower
    * cased. `VALIDATION`: `email` `invalid_email` or `taken`, `name` `required` or `too_long`,
-   * `record` `unknown_record` (the caller cannot read it).
+   * `record` `unknown_record` (the caller cannot read it). `QUOTA_EXCEEDED` (402)
+   * `{ key: 'portal.users', used, limit }`, after those checks, when limits are enforced and the
+   * tenant holds as many portal users, whatever their status, as its ceiling: nothing is made or
+   * sent.
    */
   invite: procedure({ ...manage, effect: 'change' })
     .input(

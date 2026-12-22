@@ -98,6 +98,8 @@ describe('limits.status', () => {
       ['records.count', 'now'],
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
+      ['portal.users', 'now'],
+      ['portal.links', 'now'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
     expect(itemOf(status, 'rate.user')?.limit).toBe(50);
