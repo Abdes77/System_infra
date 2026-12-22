@@ -28,7 +28,9 @@ export type {
   SubmitAnswer,
 } from './runtime.ts';
 export {
+  type CheckedSets,
   createWorkingSets,
+  type OfflineGrantAnswer,
   type WorkingSet,
   type WorkingSetApi,
   type WorkingSetManifest,

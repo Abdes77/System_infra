@@ -11,9 +11,27 @@
 // applied during a download lands on what the download stored; writes run one at a time, because
 // each takes its room under the cap from what the others left. `wipe` waits for neither: what was
 // called before it writes nothing afterwards. Nothing here logs.
+//
+// `createWorksetFreshness` keeps the sets correct while online and is the one path that renews the
+// window (2.5, 2.6, 2.8; Q21.43); `workset-schedule.ts` says when it runs.
+//
+// The re-check. `recheckAll` sends every stored id with its version to `offline.check`, in slices,
+// one call at a time, and at least one call. What the server does not give back leaves the store,
+// what it gives back changed replaces the row, and a set whose type changed (its digest or its
+// off-device fields) is deleted before it is downloaded again: its rows may hold what the user no
+// longer sees (permissions §5.3). Only after all of it is stored does an `active` answer renew the
+// window. Any other grant ends the freshness here and goes to the wipe rules (`onGrant`).
+//
+// The feed. `onFeedAnswer` checks the ids an answer lists, and downloads again what it cannot list.
+//
+// Checks run one after another, and so do downloads. A check is asked while a download runs, so a
+// revocation is heard then too; only what it stores waits for a download of the same type.
 import type { TenantContract } from '@erp/api-contract';
-import type { RecordRow } from '@erp/records/model';
+import type { Scope } from '@erp/records/expr';
+import type { RecordRow, RecordTypeDef } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
+import { OfflineError } from '../data/errors.ts';
+import { answerNamesSubject, type FeedAnswer } from '../data/feed.ts';
 import { seal, toBase64url, unseal } from '../device/crypto.ts';
 import {
   OFFLINE_ROWS_CAP_BYTES,
@@ -29,6 +47,9 @@ import {
 import { req, transact, walk } from '../device/idb.ts';
 import { stripRow } from '../device/persist.ts';
 import { deviceDatabase } from '../device/store.ts';
+import { filterHolds } from '../offline/local.ts';
+import type { QueueProfile } from '../offline/queue.ts';
+import { loadGrant, type OfflineCheckAnswer, saveStamp } from './grant.ts';
 
 type Client = ContractRouterClient<TenantContract>;
 
@@ -122,6 +143,13 @@ export interface WorkingSets {
   ): Promise<boolean>;
   /** Notes in the type's manifest that its rows were checked at `at` (UTC ISO). */
   stampChecked(typeId: string, at: string): Promise<void>;
+  /**
+   * Deletes the type's set; with `unless`, only a set that is not of its digest and off-device
+   * fields. True when it deleted one.
+   */
+  remove(typeId: string, unless?: WorkingSetType): Promise<boolean>;
+  /** What was called before writes nothing afterwards; resolves once the last write has ended. */
+  cancel(): Promise<void>;
   /** Deletes every working set of this profile. */
   wipe(): Promise<void>;
 }
@@ -214,8 +242,16 @@ async function ruleDigestOf(set: WorkingSet): Promise<string> {
 export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
   const { api, profile, deviceKey, now, capBytes = OFFLINE_ROWS_CAP_BYTES } = options;
   if (profile === '') throw new TypeError('createWorkingSets: the profile name is empty.');
-  /** Grows with every `wipe`; work of an earlier one writes nothing. */
+  /** Grows with every `wipe` and `cancel`; work of an earlier one writes nothing. */
   let wipes = 0;
+  /** The writes under way. */
+  const writing = new Set<Promise<unknown>>();
+  function written<T>(write: Promise<T>): Promise<T> {
+    writing.add(write);
+    const over = () => void writing.delete(write);
+    write.then(over, over);
+    return write;
+  }
   const tails = new Map<string, Promise<void>>();
 
   /** Runs `work` after everything called before it under the same key. */
@@ -285,7 +321,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
     expected?: Sealed,
   ): Promise<boolean> {
     const db = await deviceDatabase();
-    return transact(db, [WORKSETS_STORE, ROWS_STORE], 'readwrite', async (tx) => {
+    const write = transact(db, [WORKSETS_STORE, ROWS_STORE], 'readwrite', async (tx) => {
       if (wipes !== since) return false;
       const sets = tx.objectStore(WORKSETS_STORE);
       if (expected) {
@@ -306,12 +342,13 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
       await req(sets.put(row));
       return true;
     });
+    return written(write);
   }
 
   /** Deletes a type's set; true when there was one. */
   async function removeSet(typeId: string, since: number): Promise<boolean> {
     const db = await deviceDatabase();
-    return transact(db, [WORKSETS_STORE, ROWS_STORE], 'readwrite', async (tx) => {
+    const write = transact(db, [WORKSETS_STORE, ROWS_STORE], 'readwrite', async (tx) => {
       if (wipes !== since) return false;
       const sets = tx.objectStore(WORKSETS_STORE);
       const held = await req(sets.count([profile, typeId]));
@@ -319,6 +356,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
       await req(tx.objectStore(ROWS_STORE).delete(ofType(typeId)));
       return held > 0;
     });
+    return written(write);
   }
 
   /** The sealed bytes of the profile's rows in both stores, those of type `except` left out. */
@@ -681,6 +719,20 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
       }));
     },
 
+    remove(typeId, unless) {
+      const since = wipes;
+      return typeTurn(typeId, async () => {
+        const held = unless ? await manifestOf(typeId) : null;
+        if (unless && held && sameType(held, unless)) return false;
+        return removeSet(typeId, since);
+      });
+    },
+
+    async cancel() {
+      wipes++;
+      await Promise.allSettled([...writing]);
+    },
+
     async wipe() {
       wipes++;
       const db = await deviceDatabase();
@@ -688,6 +740,479 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
         await req(tx.objectStore(WORKSETS_STORE).delete(ofProfile()));
         await req(tx.objectStore(ROWS_STORE).delete(ofProfile()));
       });
+    },
+  };
+}
+
+// ---------- freshness ----------
+
+/** The feed downloads a type again at most once in this long. */
+export const WORKSET_RESYNC_MIN_MS = 5 * 60_000;
+/** Without the change feed everything stored is re-checked this often. */
+export const WORKSET_RECHECK_MS = 30 * 60_000;
+/** Every set is downloaded again this often. */
+export const WORKSET_DOWNLOAD_MS = 24 * 3_600_000;
+
+/** The most items and record types one `offline.check` takes. */
+const CHECK_ITEMS = 500;
+const CHECK_TYPES = 20;
+/** How long one check may take; a slice is a long answer on a weak connection. */
+const CHECK_TIMEOUT_MS = 60_000;
+/** The feed subject that says a device of this user was revoked. */
+const DEVICE_SUBJECT = 'offline.device';
+
+type CheckInput = Parameters<ContractRouterClient<TenantContract>['offline']['check']>[0];
+type CheckItem = CheckInput['items'][number];
+
+/** The grant as `offline.check` answers it. */
+export type OfflineGrantAnswer = OfflineCheckAnswer['grant'];
+
+/** What a re-check came to: the server's grant (null: the device has none) and the types. */
+export interface CheckedSets {
+  grant: OfflineGrantAnswer | null;
+  types: readonly WorkingSetType[];
+}
+
+export interface WorksetFreshnessOptions {
+  /** `offline.check`, given up after `ms`; without it nothing is ever asked. */
+  check: ((input: CheckInput, ms: number) => Promise<OfflineCheckAnswer>) | undefined;
+  profile: QueueProfile;
+  sets: WorkingSets | undefined;
+  policy: (() => Promise<WorkingSetPolicy>) | undefined;
+  /** Epoch milliseconds. */
+  now: () => number;
+  scope: () => Scope;
+  /** The configuration's record type, by which a set's filter reads a row. */
+  typeOf: (typeId: string) => RecordTypeDef | null;
+  /** This page knows that the session is another tenant's or user's than the profile's. */
+  somebodyElse: () => boolean;
+  /** The window was renewed. */
+  onRenewed: () => Promise<void>;
+  /** The server answered a grant that is not `active`. */
+  onGrant: (grant: OfflineGrantAnswer) => void;
+}
+
+export interface WorksetFreshness {
+  /**
+   * Re-checks every stored row and renews the window on an `active` answer; a set whose type
+   * changed is downloaded again. Rejects, and renews nothing, when a check or a write fails.
+   */
+  recheckAll(): Promise<CheckedSets>;
+  /** Brings the sets up to date with an answer of the tenant's change feed; never rejects. */
+  onFeedAnswer(answer: FeedAnswer): Promise<void>;
+  /** Re-checks and downloads at once, also after a grant that was not `active`. */
+  syncNow(): Promise<WorkingSetSync>;
+  /** `recheckAll`, then what the policy asks for and what is due again; a failure is owed. */
+  update(): Promise<WorkingSetSync>;
+  /** From now on every set is due for a download. */
+  wantAll(): void;
+  /** Notes that a re-check and a download are due that could not run, or failed. */
+  owe(): void;
+  owed(): boolean;
+  /** Nothing runs by itself: it stopped, or the server answered a grant that is not `active`. */
+  resting(): boolean;
+  /** Ends all of it; resolves once nothing more is written. */
+  stop(): Promise<void>;
+}
+
+const noop = (): void => {};
+
+/** Runs what it is given one after another. */
+function turns(): <T>(work: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (work) => {
+    const run = last.then(work);
+    last = run.then(noop, noop);
+    return run;
+  };
+}
+
+/** `items` in the slices one check takes; one empty slice for none. */
+function slicesOf(items: readonly CheckItem[]): CheckItem[][] {
+  let slice: CheckItem[] = [];
+  let types = new Set<string>();
+  const slices = [slice];
+  for (const item of items) {
+    const full = slice.length >= CHECK_ITEMS;
+    if (full || (!types.has(item.typeId) && types.size >= CHECK_TYPES)) {
+      slice = [];
+      types = new Set();
+      slices.push(slice);
+    }
+    slice.push(item);
+    types.add(item.typeId);
+  }
+  return slices;
+}
+
+export function createWorksetFreshness(options: WorksetFreshnessOptions): WorksetFreshness {
+  const { sets, now, profile } = options;
+  const name = `${profile.tenantId}:${profile.userId}`;
+  const none = (): WorkingSetSync => ({ downloaded: [], deleted: [], failed: [] });
+
+  let stopped = false;
+  /** The server answered a grant that is not `active`: nothing runs by itself any more. */
+  let refused = false;
+  /** A re-check and a download are due that could not run, or failed. */
+  let owed = false;
+  /** When a download of every set, and of one type, was last wanted. */
+  let allWantedAt = Number.NEGATIVE_INFINITY;
+  const wantedAt = new Map<string, number>();
+  /** When a download of the type last began here. */
+  const beganAt = new Map<string, number>();
+  /** The types a download may be storing for the first time; the feed's changes follow it. */
+  let arriving: readonly string[] = [];
+  /** The policy as last read. */
+  let policy: WorkingSetPolicy | null = null;
+
+  const checks = turns();
+  const downloads = turns();
+  /** The write of the stamp under way. */
+  let stamping: Promise<unknown> = Promise.resolve();
+  /** Downloads the feed wants before their five minutes are over, by type id. */
+  const postponed = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Throws once this must neither ask nor write: it stopped, or somebody else is signed in. */
+  function alive(): void {
+    if (stopped || options.somebodyElse()) throw new OfflineError();
+  }
+
+  const wantedSince = (typeId: string): number =>
+    Math.max(allWantedAt, wantedAt.get(typeId) ?? Number.NEGATIVE_INFINITY);
+
+  async function readPolicy(): Promise<WorkingSetPolicy | null> {
+    alive();
+    policy = (await options.policy?.()) ?? null;
+    return policy;
+  }
+
+  const setOf = (from: WorkingSetPolicy | null, typeId: string): WorkingSet | undefined =>
+    from?.eligible ? from.workingSets.find((set) => set.typeId === typeId) : undefined;
+
+  function clearPostponed(): void {
+    for (const timer of postponed.values()) clearTimeout(timer);
+    postponed.clear();
+  }
+
+  // ---------- the check ----------
+
+  /** An id the server answered neither as the same nor with its row is gone for this user. */
+  async function apply(
+    answer: OfflineCheckAnswer,
+    asked: readonly CheckItem[],
+    stale: Set<string>,
+  ): Promise<void> {
+    if (!sets) return;
+    for (const typeId of new Set(asked.map((item) => item.typeId))) {
+      const type = answer.types.find((t) => t.typeId === typeId);
+      // A type the user no longer reads is deleted whole, below.
+      if (!type) continue;
+      const versions = new Map(
+        asked.filter((item) => item.typeId === typeId).map((item) => [item.id, item.version]),
+      );
+      const gone = new Set(versions.keys());
+      for (const same of answer.same) {
+        if (same.typeId === typeId) for (const id of same.ids) gone.delete(id);
+      }
+      const changed: RecordRow[] = [];
+      for (const row of answer.changed as RecordRow[]) {
+        const version = row.typeId === typeId ? versions.get(row.id) : undefined;
+        if (version === undefined) continue;
+        gone.delete(row.id);
+        if (version > 0 || belongs(row)) changed.push(row);
+      }
+      if (changed.length === 0 && gone.size === 0) continue;
+      alive();
+      if (await sets.replaceRows(typeId, changed, [...gone], type)) continue;
+      // Not applied: what the set still holds is not what the server answered.
+      alive();
+      if (await sets.remove(typeId)) stale.add(typeId);
+    }
+  }
+
+  /** Whether a row the device did not have belongs to its type's set. */
+  function belongs(row: RecordRow): boolean {
+    const set = setOf(policy, row.typeId);
+    if (!set) return false;
+    if (set.filter === null) return true;
+    const type = options.typeOf(row.typeId);
+    return type !== null && filterHolds(set.filter, row, options.scope(), type);
+  }
+
+  /**
+   * Checks `items` and stores what the server answered; then deletes the sets of `typeIds` whose
+   * type changed. Answers the last answer (null without a grant on this device) and the types that
+   * need a download. Rejects when a check or a write fails.
+   */
+  async function check(
+    items: readonly CheckItem[],
+    typeIds: readonly string[],
+  ): Promise<{ answer: OfflineCheckAnswer | null; stale: Set<string> }> {
+    const stale = new Set<string>();
+    const ask = options.check;
+    const grant = ask ? await loadGrant(name) : null;
+    if (!ask || !grant) return { answer: null, stale };
+    let answer: OfflineCheckAnswer | null = null;
+    for (const slice of slicesOf(items)) {
+      alive();
+      answer = await ask({ deviceId: grant.deviceId, items: slice }, CHECK_TIMEOUT_MS);
+      alive();
+      if (answer.grant.state !== 'active') {
+        refuse(answer.grant);
+        return { answer, stale };
+      }
+      await apply(answer, slice, stale);
+    }
+    for (const typeId of typeIds) {
+      const type = answer?.types.find((t) => t.typeId === typeId);
+      alive();
+      if ((await sets?.remove(typeId, type)) && type) stale.add(typeId);
+    }
+    return { answer, stale };
+  }
+
+  /** The end of offline use as the server sees it: what is stored is for the wipe rules. */
+  function refuse(grant: OfflineGrantAnswer): void {
+    refused = true;
+    owed = false;
+    clearPostponed();
+    void sets?.cancel();
+    options.onGrant(grant);
+  }
+
+  /** Every stored row with its version; a set that does not open has none. */
+  async function storedItems(typeIds: readonly string[]): Promise<CheckItem[]> {
+    const items: CheckItem[] = [];
+    for (const typeId of typeIds) {
+      const manifest = await sets?.manifest(typeId);
+      for (const { id, version } of manifest?.ids ?? []) items.push({ typeId, id, version });
+    }
+    return items;
+  }
+
+  /** A re-check asked for that has not begun: whoever asks now gets the same one. */
+  let waiting: Promise<CheckedSets> | null = null;
+
+  function recheckAll(): Promise<CheckedSets> {
+    if (waiting) return waiting;
+    const checked = checks(async () => {
+      waiting = null;
+      alive();
+      const typeIds = (await sets?.typeIds()) ?? [];
+      const { answer, stale } = await check(await storedItems(typeIds), typeIds);
+      if (answer?.grant.state !== 'active') return { answer, stale };
+      for (const typeId of typeIds) {
+        alive();
+        if (!stale.has(typeId)) await sets?.stampChecked(typeId, answer.checkedAt);
+      }
+      alive();
+      const saved = saveStamp(name, answer, now());
+      stamping = saved;
+      // Another tab ended offline use meanwhile: nothing may be downloaded after its wipe.
+      if (!(await saved)) throw new Error('The grant of this device went while it was checked.');
+      refused = false;
+      await options.onRenewed();
+      return { answer, stale };
+    });
+    waiting = checked.then(async ({ answer, stale }) => {
+      const types = answer?.types ?? [];
+      await replace(stale, types);
+      return { grant: answer?.grant ?? null, types };
+    });
+    return waiting;
+  }
+
+  // ---------- the download ----------
+
+  /** Downloads one set; a failure is owed. */
+  async function download(set: WorkingSet, type: WorkingSetType): Promise<boolean> {
+    if (stopped || refused || options.somebodyElse()) return false;
+    beganAt.set(set.typeId, now());
+    try {
+      await sets?.syncType(set, type);
+      return true;
+    } catch {
+      owed = true;
+      return false;
+    }
+  }
+
+  /** Downloads the sets a check deleted because their type changed. */
+  async function replace(stale: Set<string>, types: readonly WorkingSetType[]): Promise<void> {
+    if (stale.size === 0 || refused) return;
+    await downloads(async () => {
+      const from = await readPolicy();
+      for (const type of types) {
+        const set = stale.has(type.typeId) ? setOf(from, type.typeId) : undefined;
+        if (set) await download(set, type);
+      }
+    }).catch(() => {
+      owed = true;
+    });
+  }
+
+  /** What the policy asks for: new and changed sets, then those that are due again. */
+  async function downloadDue(types: readonly WorkingSetType[]): Promise<WorkingSetSync> {
+    const from = await readPolicy();
+    if (!sets || !from?.eligible || refused) return none();
+    alive();
+    arriving = from.workingSets.map((set) => set.typeId);
+    const done = await sets.syncAll(from, types).finally(() => {
+      arriving = [];
+    });
+    for (const type of types) {
+      const { typeId } = type;
+      const set = setOf(from, typeId);
+      if (!set || done.downloaded.includes(typeId) || done.failed.includes(typeId)) continue;
+      const manifest = await sets.manifest(typeId);
+      if (!manifest) continue;
+      const last = Date.parse(manifest.downloadedAt);
+      if (last >= wantedSince(typeId) && now() - last < WORKSET_DOWNLOAD_MS) continue;
+      done[(await download(set, type)) ? 'downloaded' : 'failed'].push(typeId);
+    }
+    if (done.failed.length > 0) owed = true;
+    return done;
+  }
+
+  async function update(): Promise<WorkingSetSync> {
+    owed = false;
+    try {
+      const { grant, types } = await recheckAll();
+      if (grant?.state !== 'active') return none();
+      return await downloads(() => downloadDue(types));
+    } catch (error) {
+      owed = !refused;
+      throw error;
+    }
+  }
+
+  // ---------- the feed ----------
+
+  /**
+   * Downloads a type the feed could not list row by row, unless a download began after that was
+   * heard; within five minutes of the last one it waits for that mark.
+   */
+  async function resync(typeId: string, type: WorkingSetType): Promise<void> {
+    await downloads(async () => {
+      if (stopped || refused || postponed.has(typeId)) return;
+      const manifest = await sets?.manifest(typeId);
+      if (!manifest) return;
+      const stored = Date.parse(manifest.downloadedAt);
+      if (stored > wantedSince(typeId)) return;
+      const age = now() - Math.max(stored, beganAt.get(typeId) ?? stored);
+      if (age >= 0 && age < WORKSET_RESYNC_MIN_MS) {
+        if (stopped || refused) return;
+        const timer = setTimeout(() => {
+          postponed.delete(typeId);
+          // What the type was five minutes ago does not say which values may be stored now.
+          void checkNamed(new Map(), [typeId])
+            .then((types) => resyncAll(types, new Set([typeId])))
+            .catch(() => missed([typeId], now()));
+        }, WORKSET_RESYNC_MIN_MS - age);
+        postponed.set(typeId, timer);
+        return;
+      }
+      const set = setOf(policy ?? (await readPolicy()), typeId);
+      if (set) await download(set, type);
+    });
+  }
+
+  async function resyncAll(
+    types: readonly WorkingSetType[],
+    typeIds: ReadonlySet<string>,
+  ): Promise<void> {
+    for (const type of types) if (typeIds.has(type.typeId)) await resync(type.typeId, type);
+  }
+
+  /** The feed does not say it again: the next download brings what these types missed. */
+  function missed(typeIds: readonly string[], heardAt: number): void {
+    for (const typeId of typeIds) wantedAt.set(typeId, heardAt);
+    if (!refused) owed = true;
+  }
+
+  async function onFeedAnswer(answer: FeedAnswer): Promise<void> {
+    if (!options.check || stopped || refused) return;
+    const everything = answer.all || answer.reset;
+    const named = new Map<string, Set<string>>();
+    const again = new Set<string>();
+    for (const { typeId, ids, partial } of answer.types) {
+      named.set(typeId, new Set([...(named.get(typeId) ?? []), ...ids]));
+      if (partial) again.add(typeId);
+    }
+    const heardAt = now();
+    let known: string[] = [];
+    try {
+      let all: Promise<CheckedSets> | null = null;
+      if (answerNamesSubject(answer, DEVICE_SUBJECT)) {
+        all = recheckAll();
+        // Handled where it is awaited below.
+        all.catch(noop);
+      }
+      const stored = (await sets?.typeIds()) ?? [];
+      const kept = [...new Set([...stored, ...arriving])];
+      known = kept.filter((typeId) => everything || named.has(typeId));
+      if (everything) for (const typeId of known) again.add(typeId);
+      for (const typeId of known) if (again.has(typeId)) wantedAt.set(typeId, heardAt);
+      let types = (await all)?.types ?? [];
+      if (known.length === 0 || refused) return;
+      if (!everything) types = await checkNamed(named, known);
+      await resyncAll(types, new Set(known.filter((typeId) => again.has(typeId))));
+    } catch {
+      missed(known, heardAt);
+    }
+  }
+
+  /** Checks the ids the feed names of the stored types: known ones by version, others as new. */
+  async function checkNamed(
+    named: ReadonlyMap<string, ReadonlySet<string>>,
+    typeIds: readonly string[],
+  ): Promise<readonly WorkingSetType[]> {
+    const { answer, stale } = await checks(async () => {
+      if (refused) return { answer: null, stale: new Set<string>() };
+      if (!policy) await readPolicy();
+      const versions = new Map<string, number>();
+      for (const { typeId, id, version } of await storedItems(typeIds)) {
+        versions.set(`${typeId} ${id}`, version);
+      }
+      const items = typeIds.flatMap((typeId) =>
+        [...(named.get(typeId) ?? [])].map((id) => ({
+          typeId,
+          id,
+          version: versions.get(`${typeId} ${id}`) ?? 0,
+        })),
+      );
+      return check(items, typeIds);
+    });
+    const types = answer?.types ?? [];
+    await replace(stale, types);
+    return types;
+  }
+
+  return {
+    recheckAll,
+    onFeedAnswer,
+    update,
+
+    syncNow() {
+      refused = false;
+      return update();
+    },
+
+    wantAll() {
+      allWantedAt = now();
+    },
+
+    owe() {
+      owed = true;
+    },
+
+    owed: () => owed,
+    resting: () => stopped || refused,
+
+    async stop() {
+      stopped = true;
+      clearPostponed();
+      await Promise.allSettled([stamping, sets?.cancel()]);
     },
   };
 }

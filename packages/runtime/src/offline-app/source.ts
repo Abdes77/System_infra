@@ -2,12 +2,13 @@
 // 2.5, 2.13, 4.3; T21CS06a): the `OfflineReadSource` of one profile, over its own grant and its
 // own device copy, never another's. It is open only while the grant's window is
 // (`windowOpen`), and tells the caller when that changes, the end of the window by time included.
-// Working sets come with T21CS08a: until then the device keeps none of any type.
+// A list may be answered from the profile's working sets, when the binding was given them.
 import type { ResolvedRecordType } from '@erp/config';
 import { type DeviceStore, openDeviceStore } from '../device/store.ts';
 import type { QueueProfile } from '../offline/queue.ts';
 import { loadGrant, type OfflineGrant, unwrapDeviceKey, windowOpen } from './grant.ts';
 import type { OfflineReadSource } from './runtime.ts';
+import type { WorkingSets } from './workset.ts';
 
 /** The longest delay `setTimeout` takes. */
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
@@ -18,6 +19,8 @@ export interface ReadSourceOptions {
   now: () => number;
   /** The record types of the user's configuration, as it is now. */
   recordTypes: () => readonly ResolvedRecordType[];
+  /** The profile's working sets; without them the device keeps none of any type. */
+  workingSets?: Pick<WorkingSets, 'rows'> | undefined;
   /** `source.open()` answers something else than before. */
   onChange: () => void;
 }
@@ -32,7 +35,7 @@ export interface ProfileSource {
 }
 
 export async function createReadSource(options: ReadSourceOptions): Promise<ProfileSource> {
-  const { profile, now, recordTypes, onChange } = options;
+  const { profile, now, recordTypes, workingSets, onChange } = options;
   const name = `${profile.tenantId}:${profile.userId}`;
   let grant: OfflineGrant | null = null;
   let told = false;
@@ -93,7 +96,7 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
         if (!entry || entry.permissionsVersion !== held.stamp.permissionsVersion) return undefined;
         return entry.configVersion === held.stamp.configVersion ? entry.value : undefined;
       },
-      workingSet: async () => null,
+      workingSet: async (typeId) => (open() && (await workingSets?.rows(typeId))) || null,
       labelFieldId: (typeId) => typeOf(typeId)?.labelFieldId ?? null,
       type: typeOf,
       scope: () => ({ user: { id: profile.userId }, now: new Date(now()).toISOString() }),

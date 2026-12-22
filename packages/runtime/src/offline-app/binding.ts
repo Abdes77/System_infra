@@ -16,6 +16,10 @@
 // the sending. Every command goes through `records.create`, `records.update` or `records.remove`
 // under the session's own rights.
 //
+// Fresh (2.8). Each tab keeps the profile's working sets fresh (`createWorksetFreshness`): on the
+// timers of `workset-schedule.ts`, and with each answer of the tenant's change feed (`onFeed`; no
+// poller here).
+//
 // Nothing here logs; the offline key goes to `idbQueueStorage` and nowhere else.
 import type { TenantContract } from '@erp/api-contract';
 import type { ResolvedRecordType } from '@erp/config';
@@ -25,7 +29,7 @@ import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
 import { markFresh } from '../data/cache.ts';
 import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
-import { type FeedChannel, type FeedLocks, pageChannel, pageLocks } from '../data/feed.ts';
+import { type FeedChannel, type FeedLocks, onFeed, pageChannel, pageLocks } from '../data/feed.ts';
 import { ME_KEY, typeKey } from '../data/keys.ts';
 import { dropRow, replaceRow } from '../data/optimistic.ts';
 import { retryDelay } from '../offline/backoff.ts';
@@ -46,6 +50,15 @@ import {
 import { idbQueueStorage, isRow } from './idb-queue.ts';
 import type { OfflineRuntime, SubmitAnswer } from './runtime.ts';
 import { createReadSource } from './source.ts';
+import {
+  type CheckedSets,
+  createWorksetFreshness,
+  type OfflineGrantAnswer,
+  type WorkingSetPolicy,
+  type WorkingSetSync,
+  type WorkingSets,
+} from './workset.ts';
+import { createWorksetSchedule } from './workset-schedule.ts';
 
 /** A request the holder has not answered for this long is asked again. */
 const ASK_AGAIN_MS = REPLAY_TIMEOUT_MS + 5_000;
@@ -58,6 +71,8 @@ type Client = ContractRouterClient<TenantContract>;
 export interface OfflineApi {
   records: Pick<Client['records'], 'create' | 'update' | 'remove' | 'get'>;
   me: Pick<Client['me'], 'get'>;
+  /** Without it nothing renews the window and no working set is kept fresh. */
+  offline?: Pick<Client['offline'], 'check'>;
 }
 
 export interface StartOfflineOptions {
@@ -71,6 +86,12 @@ export interface StartOfflineOptions {
   offlineKey: CryptoKey;
   /** The record types of the user's configuration, for the lists shown without a connection. */
   recordTypes?: () => readonly ResolvedRecordType[];
+  /** The profile's working sets (`createWorkingSets`); without them only the window is renewed. */
+  workingSets?: WorkingSets;
+  /** Asks `offline.policy`: which working sets the device keeps. Without it none is downloaded. */
+  policy?: () => Promise<WorkingSetPolicy>;
+  /** Hears every grant the server answers that is not `active`: the wipe rules (2.16) follow. */
+  onGrant?: (grant: OfflineGrantAnswer) => void;
   /** Default: the browser's (`pageLocks`, `pageChannel`); without both the tab is alone. */
   locks?: FeedLocks;
   channel?: FeedChannel;
@@ -88,6 +109,10 @@ export type OfflineBinding = OfflineRuntime & {
    * binding's own replayer marks and settles items.
    */
   queue: OfflineQueue;
+  /** Re-checks everything the device keeps; an `active` answer renews the window (2.6, 2.8). */
+  recheckAll(): Promise<CheckedSets>;
+  /** After an enrolment, and "Update now": re-checks and downloads at once, on any connection. */
+  syncNow(): Promise<WorkingSetSync>;
   /** Ends offline use in this tab; resolves once it writes nothing more and the lock is free. */
   stop(): Promise<void>;
 };
@@ -116,6 +141,9 @@ interface Asked {
   resolve: (answer: SubmitAnswer) => void;
   reject: (error: unknown) => void;
 }
+
+/** The feature of a tenant whose changes the runtime's feed tells (docs/design/part-06.md). */
+const FEED_FEATURE = 'changes.feed';
 
 const noop = (): void => {};
 
@@ -254,6 +282,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     profile,
     now,
     recordTypes: options.recordTypes ?? (() => []),
+    workingSets: options.workingSets,
     onChange: tell,
   });
 
@@ -335,8 +364,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     tellLink();
   }
 
-  /** Asks `me.get`, at most `REPLAY_TIMEOUT_MS`. */
-  async function askMe() {
+  /** What `call` answers; after `ms` its signal is aborted and this rejects. */
+  async function within<T>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const abort = new AbortController();
     let cancel = noop;
     const late = new Promise<never>((_resolve, reject) => {
@@ -344,14 +373,16 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
         const error = new DOMException('timeout', 'TimeoutError');
         reject(error);
         abort.abort(error);
-      }, REPLAY_TIMEOUT_MS);
+      }, ms);
     });
     try {
-      return await Promise.race([api.me.get(undefined, { signal: abort.signal }), late]);
+      return await Promise.race([call(abort.signal), late]);
     } finally {
       cancel();
     }
   }
+
+  const askMe = () => within(REPLAY_TIMEOUT_MS, (signal) => api.me.get(undefined, { signal }));
 
   /** Asks the server who the session is; the replay runs only once it is the queue's profile. */
   async function confirm(): Promise<void> {
@@ -827,6 +858,39 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     void device.reread();
   });
 
+  // ---------- the working sets ----------
+
+  const { offline } = api;
+  const fresh = createWorksetFreshness({
+    check: offline && ((input, ms) => within(ms, (signal) => offline.check(input, { signal }))),
+    profile,
+    sets: options.workingSets,
+    policy: options.policy,
+    now,
+    scope: device.source.scope,
+    typeOf: device.source.type,
+    somebodyElse: seesSomebodyElse,
+    onRenewed: device.reread,
+    onGrant: (grant) => safely(() => options.onGrant?.(grant)),
+  });
+  const schedule = createWorksetSchedule({
+    fresh,
+    connection,
+    hasFeed() {
+      const me = options.client()?.getQueryData<{ features?: unknown }>(ME_KEY);
+      return Array.isArray(me?.features) && me.features.includes(FEED_FEATURE);
+    },
+  });
+  let unhear = noop;
+
+  function keepFresh(): void {
+    if (!offline) return;
+    unhear = onFeed((answer, tenantId) => {
+      if (tenantId === profile.tenantId) void fresh.onFeedAnswer(answer);
+    });
+    schedule.start();
+  }
+
   // ---------- the end ----------
 
   let ending: Promise<void> | null = null;
@@ -838,6 +902,9 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     replayer.stop();
     abortSend();
     unfollow();
+    unhear();
+    schedule.stop();
+    const freshEnded = fresh.stop();
     device.stop();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
@@ -848,7 +915,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     }
     asked.clear();
     waitingForLock.abort();
-    ending = writing.then(() => {
+    ending = Promise.all([writing, freshEnded]).then(() => {
       giveLock();
       safely(() => channel?.close());
     });
@@ -863,6 +930,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   // What another tab wrote before this one listened: no message tells it.
   followed = [];
   await queue.reload().catch(noop);
+  if (!stopped) keepFresh();
 
   return {
     connection,
@@ -894,6 +962,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       markSending: byReplayer,
       settle: byReplayer,
     },
+    recheckAll: fresh.recheckAll,
+    syncNow: fresh.syncNow,
     stop,
   };
 }
