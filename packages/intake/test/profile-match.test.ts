@@ -85,6 +85,23 @@ describe('matchProfile', () => {
     });
   });
 
+  it('match: two headers of one group count once and do not stand in for a missing group', () => {
+    // Two names for the last name, no first name.
+    const columns = ['Person ID', 'Last name', 'Surname'];
+    expect(matchProfile([{ name: 'people', columns }], both())).toBeNull();
+    // Nor do they make a table the one with more groups: two each, so it stays undecided.
+    const profile = profileOf(
+      'twins',
+      leftOut('one', [['number']], [['colour', 'shade']]),
+      leftOut('other', [['number']], [['size']]),
+    );
+    const table = (name: string, ...more: string[]) => ({ name, columns: ['Number', ...more] });
+    expect(matchProfile([table('a', 'Colour', 'Shade', 'Size')], [profile])).toBeNull();
+    // Each table of the upload is counted afresh.
+    const tables = [table('a', 'Colour', 'Shade'), table('b', 'Colour', 'Shade')];
+    expect(matchProfile(tables, [profile])?.tables).toEqual(pairs(['a', 'b'], ['one', 'one']));
+  });
+
   it('match: extra columns, placeholders among them, change nothing', () => {
     const tables = ledger().map(({ name, columns }) => ({
       name,
