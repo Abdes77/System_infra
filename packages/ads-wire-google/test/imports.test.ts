@@ -25,6 +25,9 @@ const FORBIDDEN = new Set([
   'RTCPeerConnection',
   'BroadcastChannel',
   'Worker',
+  'SharedWorker',
+  'importScripts',
+  'document',
   'navigator',
   // the clock and timers
   'performance',
@@ -32,6 +35,11 @@ const FORBIDDEN = new Set([
   'setTimeout',
   'setInterval',
   'setImmediate',
+  'requestAnimationFrame',
+  'requestIdleCallback',
+  // exported by `@noble/hashes/utils.js`: a timer, and a loop that reads the clock
+  'nextTick',
+  'asyncLoop',
   'AbortSignal',
   // random values (`randomBytes` is exported by `@noble/hashes/utils.js`)
   'crypto',
@@ -47,6 +55,9 @@ const FORBIDDEN = new Set([
   'global',
   'eval',
   'Function',
+  'Reflect',
+  'Deno',
+  'Bun',
 ]);
 
 /** Members that may not be reached on anything, by dot or by text in brackets. */
@@ -89,6 +100,8 @@ function isSafeUse(name: 'Date' | 'Math', node: Node, parent: Node): boolean {
 function specifierViolation(file: string, spec: string): string | null {
   if (LIBRARIES.includes(spec)) return null;
   if (!spec.startsWith('./') && !spec.startsWith('../')) return `imports ${spec}`;
+  // A loader decodes `%2e%2e` and reads a query or a backslash in its own way.
+  if (/[%?#\\]/.test(spec)) return `imports ${spec}, which is not a plain path`;
   const joined = posix.normalize(posix.join(posix.dirname(file), spec));
   return joined.startsWith('src/') ? null : `imports ${spec}, which leaves src`;
 }
@@ -140,6 +153,13 @@ export function sourceViolations(file: string, source: string): string[] {
       case 'ImportSpecifier':
         if (FORBIDDEN.has(nameOf(node.imported) ?? '')) refuse('imports a forbidden name');
         break;
+      case 'ExportSpecifier':
+        if (FORBIDDEN.has(nameOf(node.local) ?? '')) refuse('exports a forbidden name');
+        break;
+      case 'NewExpression':
+        // `new Image().src = url` loads the address.
+        if (/^(Image|Audio)$/.test(nameOf(node.callee) ?? '')) refuse('loads a medium');
+        break;
       case 'MemberExpression': {
         const member = nameOf(node.property);
         const byText = node.computed === true && (node.property as Node).type !== 'Identifier';
@@ -150,8 +170,8 @@ export function sourceViolations(file: string, source: string): string[] {
         break;
       }
       case 'Property':
-        if (parent.type === 'ObjectPattern' && nameOf(node.key) === 'constructor') {
-          refuse('reaches .constructor');
+        if (parent.type === 'ObjectPattern' && FORBIDDEN_MEMBERS.has(nameOf(node.key) ?? '')) {
+          refuse(`reaches .${nameOf(node.key)}`);
         }
         break;
       case 'CallExpression': {
@@ -283,6 +303,11 @@ describe('the import rule', () => {
     'const here = import.meta.url;',
     "import { 'randomBytes' as r } from '@noble/hashes/utils.js';",
     "export * as u from '@noble/hashes/utils.js';",
+    "export { 'randomBytes' as r } from '@noble/hashes/utils.js';",
+    "import { asyncLoop } from '@noble/hashes/utils.js';",
+    "import { nextTick } from '@noble/hashes/utils.js';",
+    "import x from './%2e%2e/test/x.ts';",
+    "import x from './a.ts?raw';",
     'const = ;',
   ])('refuses %s', (source) => {
     expect(check(source)).not.toEqual([]);
@@ -361,6 +386,17 @@ describe('the purity rule', () => {
     "const a = [].filter['constructor'];",
     'const a = host[`fetch`];',
     'const { constructor: make } = [].filter;',
+    "const { 'fetch': send } = host;",
+    "const { ['fetch']: send } = host;",
+    "Reflect.get(host, 'fetch');",
+    'new SharedWorker(url);',
+    'importScripts(url);',
+    "document.createElement('img');",
+    'new Image().src = url;',
+    'requestAnimationFrame(run);',
+    'requestIdleCallback(run);',
+    'Deno.connect(options);',
+    'Bun.connect(options);',
     'const a = Date!.now();',
     'const a = new (Date as never)();',
   ])('refuses %s', (source) => {
