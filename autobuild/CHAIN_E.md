@@ -198,6 +198,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   merging `main`. Every track was told to merge `main`.
 - 22 December 2026, 14:06 UTC: joined the board (`autobuild/COORDINATION.md`, in force by the
   owner's order of that day, read in `docs/DECISIONS.md` on `main` after pull request 113).
+- 22 December 2026, 14:36 UTC: two places of chain E were idle and nothing of part 41 could
+  start (TADS waits for TADK and TADH). `next --chain e` offered T06D (AI use beyond the
+  allowance, billed through a meter) and T20C (portal fair use): tracks whose home is chain B,
+  which had 10 of 10 places busy. Chain E claimed both and started them from `main`
+  (`autobuild/COORDINATION.md` section 2, "Full speed"): T06D in
+  `session_01LiNex1d3hdsTT4DvCsjuhS`, T20C in `session_01LiNewzp8RAcHGdYQYFm5qS`. They report
+  "ready" to chain E's chain session, which opens and lands their pull requests through the
+  lane. Chains B and E share one account, so this adds no usage that account would not spend.
 
 ## Where chain E is
 
@@ -222,3 +230,5 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
 
 The plan, the design and the specs were pull request 104, merged into `main` on 22 December 2026 at 02:10 UTC (`d696835a`) with `verify` and `e2e` green on its head. The chain session's branch was started again from `main`; what it adds since goes into its next pull request.
+| T06D | AI use beyond the allowance, billed through a meter (part 6; home chain B) | T06B, T06C (in `main`) | running since 22 December 2026, 14:36 UTC, `session_01LiNex1d3hdsTT4DvCsjuhS`, branch `claude/final-build-t06d`; claimed on the board by chain E |
+| T20C | Portal fair use (part 20; home chain B) | T20A, T06C (in `main`) | running since 22 December 2026, 14:36 UTC, `session_01LiNewzp8RAcHGdYQYFm5qS`, branch `claude/final-build-t20c`; claimed on the board by chain E |
