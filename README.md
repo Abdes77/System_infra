@@ -36,7 +36,7 @@ Empty.
 
 ## Chains
 
-- b: last heard from 2026-12-22T14:07Z, orders read 0 of 3; 10 places
+- b: last heard from 2026-12-22T14:07Z, orders read 3 of 3; 10 places
 - e: last heard from 2026-12-22T14:07Z, orders read 3 of 3; 10 places
 
 ## Part numbers given out
