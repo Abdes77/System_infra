@@ -1,0 +1,257 @@
+[
+  {
+    "id": "google.search.headlines",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "search",
+    "field": "headlines",
+    "min": 3,
+    "max": 15,
+    "chars": 30,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/7684791",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.search.descriptions",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "search",
+    "field": "descriptions",
+    "min": 2,
+    "max": 4,
+    "chars": 90,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/7684791",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.search.paths",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "search",
+    "field": "paths",
+    "min": 0,
+    "max": 2,
+    "chars": 15,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/1704389",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.search.business_name",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "search",
+    "field": "businessName",
+    "min": 1,
+    "max": 1,
+    "chars": 25,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/17092074",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.performance_max.headlines",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "performance_max",
+    "field": "headlines",
+    "min": 3,
+    "max": 15,
+    "chars": 30,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://developers.google.com/google-ads/api/performance-max/asset-requirements",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.performance_max.headlines.short",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "performance_max",
+    "field": "headlines",
+    "min": 1,
+    "max": 15,
+    "chars": 15,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/17091269",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.performance_max.long_headlines",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "performance_max",
+    "field": "longHeadlines",
+    "min": 1,
+    "max": 5,
+    "chars": 90,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://developers.google.com/google-ads/api/performance-max/asset-requirements",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.performance_max.descriptions",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "performance_max",
+    "field": "descriptions",
+    "min": 2,
+    "max": 5,
+    "chars": 90,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://developers.google.com/google-ads/api/performance-max/asset-requirements",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.performance_max.descriptions.short",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "performance_max",
+    "field": "descriptions",
+    "min": 1,
+    "max": 5,
+    "chars": 60,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://developers.google.com/google-ads/api/performance-max/common-errors",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.performance_max.paths",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "performance_max",
+    "field": "paths",
+    "min": 0,
+    "max": 2,
+    "chars": 15,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/17091269",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.performance_max.business_name",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "performance_max",
+    "field": "businessName",
+    "min": 1,
+    "max": 1,
+    "chars": 25,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://developers.google.com/google-ads/api/performance-max/asset-requirements",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.demand_gen.headlines",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "field": "headlines",
+    "min": 1,
+    "max": 5,
+    "chars": 40,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/17091672",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.demand_gen.headlines.short",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "field": "headlines",
+    "min": 1,
+    "max": 5,
+    "chars": 30,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/17091672",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.demand_gen.descriptions",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "field": "descriptions",
+    "min": 1,
+    "max": 5,
+    "chars": 90,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/17091672",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "google.demand_gen.business_name",
+    "kind": "length",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "field": "businessName",
+    "min": 1,
+    "max": 1,
+    "chars": 25,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://support.google.com/google-ads/answer/17091672",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  }
+]
