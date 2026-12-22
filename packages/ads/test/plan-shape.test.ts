@@ -343,6 +343,15 @@ describe('several problems', () => {
     ]);
   });
 
+  it('unknown members come by name, numbers too', () => {
+    expect(shapePaths({ ...aPlan(), b: 1, 9: 1, 10: 1, '-': 1 })).toEqual([
+      '/-',
+      '/10',
+      '/9',
+      '/b',
+    ]);
+  });
+
   it('at one path they come in the order of PlanProblemCode', () => {
     const problem = (code: PlanProblemCode, path: string) =>
       ({ code, path, severity: 'error', params: {} }) as const;
@@ -403,6 +412,14 @@ describe('hostile values', () => {
     ['a getter that throws', throwing],
     ['a Proxy that throws on get', new Proxy(aPlan(), { get: refuse })],
     ['a Proxy that throws on ownKeys', new Proxy(aPlan(), { ownKeys: refuse })],
+    [
+      'a getter that throws a revoked Proxy',
+      {
+        get a() {
+          throw revoked.proxy;
+        },
+      },
+    ],
     ['a revoked Proxy', revoked.proxy],
     ['a revoked Proxy inside', withValue(C, revoked.proxy)],
     ['a deeply nested value', deep],
@@ -498,6 +515,14 @@ describe('size', () => {
     expect(plan).toBeNull();
     // The list itself and each entry.
     expect(problems).toHaveLength(50_001);
+  });
+
+  it('answers for more problems than a call takes arguments', () => {
+    const words = withValue(`${C}/negativeKeywords`, new Array(129_000).fill(1));
+    expect(check(words).problems).toHaveLength(129_001);
+    // Each has 15 members missing.
+    const ads = withValue(`${G}/ads`, new Array(20_000).fill({}));
+    expect(check(ads).problems).toHaveLength(300_000);
   });
 });
 

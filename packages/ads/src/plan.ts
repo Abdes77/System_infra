@@ -69,8 +69,7 @@ export interface PlanContext {
 
 const MAX_AMOUNT = 100_000_000_000;
 
-// Not `z.int()`: after a problem of it Zod skips the length of every list around it (`list`).
-const whole = z.number().refine((n) => Number.isSafeInteger(n));
+const whole = z.int();
 const amount = whole.min(0).max(MAX_AMOUNT);
 const key = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 /** YYYY-MM-DD, only days that exist. */
@@ -86,14 +85,15 @@ const language = z.string().refine((tag) => {
   }
 });
 
-/**
- * A list of `min` to `max` entries. Not `.max()`: with it Zod does not look into a list that is too
- * long, and all problems are to come back. `when`: also after a problem in an entry.
- */
-const list = <T extends z.ZodType>(item: T, min: number, max: number) =>
-  z.array(item).refine((entries) => entries.length >= min && entries.length <= max, {
-    when: ({ value }) => Array.isArray(value),
-  });
+/** The lengths of the lists that have limits, for `shapePaths`. */
+const LIMITS = new Map<unknown, { min: number; max: number }>();
+
+/** A list of `min` to `max` entries. */
+const list = <T extends z.ZodType>(item: T, min: number, max: number) => {
+  const schema = z.array(item).min(min).max(max);
+  LIMITS.set(schema, { min, max });
+  return schema;
+};
 
 const media = z.array(
   z.strictObject({ fileId: text, ratio: z.enum(['1:1', '1.91:1', '4:5', '9:16', '16:9']) }),
@@ -192,7 +192,7 @@ const leadForm = z.strictObject({
   fields: z.array(z.enum(['full_name', 'email', 'phone', 'postal_code', 'city', 'message'])),
 });
 
-/** The members stand in the order of design 14.4: `inPlanOrder` sorts by it. */
+/** The members stand in the order of design 14.4: `shapePaths` and `inPlanOrder` go by it. */
 const planSchema = z.strictObject({
   version: z.literal(1),
   goal: z.enum(['leads', 'calls', 'sales', 'visits']),
@@ -291,11 +291,12 @@ const MAX_BYTES = 262_144;
 /** A plan is 8 levels deep. A limit of our own, so that the answer does not hang on the stack. */
 const MAX_DEPTH = 100;
 
-class TooLarge extends Error {}
+/** Known by identity: `instanceof` asks the value thrown, and a revoked `Proxy` throws again. */
+const TOO_LARGE = new Error('too large');
 
 /**
  * A plain copy of `value`; every member is read once, so a getter or a `Proxy` cannot answer
- * differently later. As in JSON, a member that is `undefined` is left out. `TooLarge` as soon as the
+ * differently later. As in JSON, a member that is `undefined` is left out. `TOO_LARGE` as soon as the
  * canonical JSON must be over the limit: a list of a billion holes or an object that repeats itself
  * a billion times is never walked to its end. Throws for a cycle, for what JSON does not have, and
  * whatever the value itself throws.
@@ -306,7 +307,7 @@ function plainCopy(value: unknown): unknown {
   // Counts never more than the canonical JSON has: no commas, one byte per UTF-16 unit.
   const count = (n: number) => {
     bytes += n;
-    if (bytes > MAX_BYTES) throw new TooLarge();
+    if (bytes > MAX_BYTES) throw TOO_LARGE;
   };
   const copy = (v: unknown): unknown => {
     if (typeof v === 'string') count(v.length + 2);
@@ -348,6 +349,41 @@ const problem = (code: PlanProblemCode, path: string): PlanProblem => ({
   params: {},
 });
 
+/**
+ * The paths where parsed JSON does not have the shape, in the order of the plan, each once. Not from
+ * Zod's own issues: Zod hands the issues of a member on as the arguments of one call, which throws a
+ * `RangeError` from about 120,000 of them, and it does not look into a list that is too long.
+ */
+function shapePaths(schema: unknown, value: unknown, path = '', paths: string[] = []): string[] {
+  if (schema instanceof z.ZodArray) {
+    if (!Array.isArray(value)) {
+      paths.push(path);
+      return paths;
+    }
+    const limits = LIMITS.get(schema);
+    if (limits && (value.length < limits.min || value.length > limits.max)) paths.push(path);
+    for (const [i, entry] of value.entries()) {
+      shapePaths(schema.element, entry, path + pointer([i]), paths);
+    }
+  } else if (schema instanceof z.ZodObject) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      paths.push(path);
+      return paths;
+    }
+    const members = value as Record<string, unknown>;
+    for (const [name, member] of Object.entries(schema.shape)) {
+      const at = path + pointer([name]);
+      if (Object.hasOwn(members, name)) shapePaths(member, members[name], at, paths);
+      else paths.push(at);
+    }
+    const unknown = Object.keys(members).filter((name) => !Object.hasOwn(schema.shape, name));
+    for (const name of unknown.sort()) paths.push(path + pointer([name]));
+  } else if (!(schema as z.ZodType).safeParse(value).success) {
+    paths.push(path);
+  }
+  return paths;
+}
+
 /** The plan as plain data of our own, or why it is none. */
 function readPlan(value: unknown): { plan: AdPlan } | { plan: null; problems: PlanProblem[] } {
   let json: string;
@@ -356,24 +392,19 @@ function readPlan(value: unknown): { plan: AdPlan } | { plan: null; problems: Pl
   } catch (error) {
     return {
       plan: null,
-      problems: [problem(error instanceof TooLarge ? 'too_large' : 'shape', '')],
+      problems: [problem(error === TOO_LARGE ? 'too_large' : 'shape', '')],
     };
   }
   if (utf8ToBytes(json).length > MAX_BYTES) {
     return { plan: null, problems: [problem('too_large', '')] };
   }
-  const read = planSchema.safeParse(JSON.parse(json));
-  if (read.success) return { plan: read.data };
-  // One problem per path: an amount of -1.5 is wrong twice.
-  const paths = new Set<string>();
-  for (const issue of read.error.issues) {
-    if (issue.code === 'unrecognized_keys') {
-      for (const name of issue.keys) paths.add(pointer([...issue.path, name]));
-    } else {
-      paths.add(pointer(issue.path));
-    }
-  }
-  return { plan: null, problems: inPlanOrder([...paths].map((path) => problem('shape', path))) };
+  const data: unknown = JSON.parse(json);
+  const paths = shapePaths(planSchema, data);
+  if (paths.length > 0)
+    return { plan: null, problems: paths.map((path) => problem('shape', path)) };
+  const read = planSchema.safeParse(data);
+  // Never false: `shapePaths` asks the same schema.
+  return read.success ? { plan: read.data } : { plan: null, problems: [problem('shape', '')] };
 }
 
 /** Never throws. A plan with an 'error' is never applied. */
