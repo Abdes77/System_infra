@@ -18,6 +18,7 @@ Nothing claimed.
 
 ## Chains
 
+- b: last heard from 2026-12-22T14:06Z, orders read 0 of 3; 10 places
 - e: last heard from 2026-12-22T14:06Z, orders read 0 of 3; 10 places
 
 ## Part numbers given out
