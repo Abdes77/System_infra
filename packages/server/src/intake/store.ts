@@ -1,0 +1,897 @@
+// The projects and runs of the intake (docs/design/part-40-core.md sections 3, 4.2 and 4.3;
+// autobuild/SPEC.md Q40.103): the only file that reads or writes their rows for the procedures.
+//
+// Whose a project is, is known here and nowhere else (C17): `ownProject` answers the project of the
+// person who made it, and the same `NotFoundError` for an id that stands nowhere, a malformed one
+// and somebody else's, the owner of the workspace and administrators included. The owner is part
+// of the query, so nothing of another person's project is read, locked or waited for. Every
+// procedure asks it before it reads anything else, and inside the write transaction again, with
+// the row locked (`ownProjectForUpdate`). A run is read through its project (`ownRun`).
+//
+// Order of locks, for every writer of the intake, the jobs too: the project's row first (`touch`
+// and `ownProjectForUpdate` take it), then the run's. The other way round two of them can wait
+// for each other.
+//
+// Audit entries and events hold ids and codes only: never the name of a project, an option or a
+// value of the source.
+import { type IntakeLimits, intakeLimitsOf } from '@erp/config';
+import {
+  type Actor,
+  commitChange,
+  type JsonObject,
+  type OutboxEvent,
+  type Row,
+  type SqlRunner,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { jobEvent } from '@erp/jobs';
+import { isCurrency, isTimeZone } from '@erp/money';
+import { NotFoundError } from '@erp/records';
+
+// ---------- shapes (section 4.2) ----------
+
+/** What an imported record may set off (C7). */
+export type NoiseKind = 'workflows' | 'notifications' | 'webhooks' | 'integrations' | 'ai';
+
+export interface ProjectOptions {
+  /** Two capital letters; for phone numbers without a country. */
+  defaultCountry?: string;
+  /** ISO 4217. */
+  defaultCurrency?: string;
+  /** IANA; without one the workspace's, else `UTC`. */
+  zone?: string;
+  setsOff: NoiseKind[];
+  onChangedHere: 'skip' | 'overwrite';
+}
+/** The options a call names; the others keep their value. */
+export type OptionsInput = { [K in keyof ProjectOptions]?: ProjectOptions[K] | undefined };
+
+/**
+ * What a connected source reads (TIMPVW; this track only types it). `account` is the vendor
+ * account behind the connection, written once, before the first page.
+ */
+export type SourceConfig = {
+  source: string;
+  params: JsonObject;
+  objects: string[];
+  account: { id: string; label: string } | null;
+};
+
+export type ProjectState = 'open' | 'closed' | 'removing';
+export interface IntakeProject {
+  id: string;
+  name: string;
+  /** Who made it; every run acts as this person. */
+  ownerUserId: string;
+  sourceKind: 'files' | 'connector';
+  connectionId: string | null;
+  /** Null for a project of files. */
+  sourceConfig: SourceConfig | null;
+  state: ProjectState;
+  options: ProjectOptions;
+  planVersion: number;
+  previewRunId: string | null;
+  createdAt: Date;
+  touchedAt: Date;
+}
+
+export type RunKind =
+  | 'collect'
+  | 'preview'
+  | 'load'
+  | 'changes'
+  | 'undo'
+  | 'extract'
+  | 'people'
+  | 'files';
+export type RunState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled';
+
+type ObjectCounts = {
+  rows: number;
+  create: number;
+  update: number;
+  unchanged: number;
+  skip: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  /** The code of a skip, and its rows. */
+  reasons: Record<string, number>;
+  /** The code of a dropped value, and its values. */
+  issues: Record<string, number>;
+  identicalRows: number;
+};
+export type RunCounts = {
+  /** By the key of the table. */
+  objects: Record<string, ObjectCounts>;
+  totals: {
+    object: string;
+    fieldKey: string;
+    currency: string;
+    source: number;
+    written: number | null;
+  }[];
+  noHome: {
+    objects: { object: string; rows: number; reason: 'not_in_plan' | 'needs_new' }[];
+    columns: {
+      object: string;
+      column: string;
+      filled: number;
+      reason: 'not_in_plan' | 'needs_new';
+    }[];
+    options: { object: string; column: string; distinct: number; count: number }[];
+  };
+  undo?: { removed: number; restored: number; kept: Record<string, number> };
+};
+
+export interface IntakeRun {
+  id: string;
+  projectId: string;
+  kind: RunKind;
+  state: RunState;
+  phase: string;
+  cancelRequested: boolean;
+  counts: RunCounts;
+  /** The whole numbers `done` and `total` of the cursor, null when it holds none. */
+  cursorDone: number | null;
+  cursorTotal: number | null;
+  errorCode: string | null;
+  undoneByRunId: string | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+}
+
+/** A run as the procedures answer it. */
+export interface RunView {
+  id: string;
+  kind: RunKind;
+  state: RunState;
+  phase: string;
+  done: number;
+  total: number;
+  counts: RunCounts;
+  errorCode: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  undoneByRunId: string | null;
+}
+
+/** A state that does not allow the call: `CONFLICT` with `reason`. */
+export class IntakeConflictError extends Error {
+  constructor(readonly reason: string) {
+    super(`intake conflict: ${reason}`);
+    this.name = 'IntakeConflictError';
+  }
+}
+
+/**
+ * The job of each kind of run, by which a cancel and the sweep queue a run's own topic. A track
+ * that builds the job of a kind adds its line; a run of a kind without one is ended at once.
+ */
+export const RUN_JOBS: Partial<Record<RunKind, string>> = { collect: 'intake.collect' };
+/** The job that clears a removed project away. */
+const SWEEP_JOB = 'intake.sweep';
+
+/** The runs `getProject` answers, the newest. */
+const RUNS_SHOWN = 50;
+/** The most bytes of `cursor` and of `progress`, as the checks of the table measure them. */
+export const RUN_STATE_MAX_BYTES = 1_048_576;
+
+// ---------- rows ----------
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const PROJECT_COLUMNS = `id::text as id, name, owner_user_id::text as owner_user_id, source_kind,
+  connection_id::text as connection_id, source_config, state, options, plan_version,
+  preview_run_id::text as preview_run_id, created_at, touched_at`;
+
+/** Of the cursor only its two numbers: it may be a megabyte, and no procedure answers it. */
+const cursorNumber = (key: 'done' | 'total') =>
+  `case when jsonb_typeof(cursor->'${key}') = 'number' then (cursor->>'${key}')::float8 end`;
+const RUN_COLUMNS = `id::text as id, project_id::text as project_id, kind, state, phase,
+  cancel_requested, counts, ${cursorNumber('done')} as cursor_done,
+  ${cursorNumber('total')} as cursor_total, error_code, undone_by_run_id::text as undone_by_run_id,
+  created_at, started_at, finished_at`;
+
+type Time = Date | string;
+interface ProjectRow extends Row {
+  id: string;
+  name: string;
+  owner_user_id: string;
+  source_kind: IntakeProject['sourceKind'];
+  connection_id: string | null;
+  source_config: SourceConfig | Record<string, never>;
+  state: ProjectState;
+  options: Partial<ProjectOptions>;
+  plan_version: number;
+  preview_run_id: string | null;
+  created_at: Time;
+  touched_at: Time;
+}
+interface RunRow extends Row {
+  id: string;
+  project_id: string;
+  kind: RunKind;
+  state: RunState;
+  phase: string;
+  cancel_requested: boolean;
+  counts: { objects?: Record<string, Partial<ObjectCounts>> } & Partial<Omit<RunCounts, 'objects'>>;
+  cursor_done: number | null;
+  cursor_total: number | null;
+  error_code: string | null;
+  undone_by_run_id: string | null;
+  created_at: Time;
+  started_at: Time | null;
+  finished_at: Time | null;
+}
+
+const dateOf = (at: Time | null): Date | null => (at === null ? null : new Date(at));
+
+/** The options with their defaults; `zone` stays away, its default is the workspace's. */
+const withDefaults = (options: Partial<ProjectOptions>): ProjectOptions => ({
+  setsOff: [],
+  onChangedHere: 'skip',
+  ...options,
+});
+
+const projectOf = (row: ProjectRow): IntakeProject => ({
+  id: row.id,
+  name: row.name,
+  ownerUserId: row.owner_user_id,
+  sourceKind: row.source_kind,
+  connectionId: row.connection_id,
+  sourceConfig: 'source' in row.source_config ? (row.source_config as SourceConfig) : null,
+  state: row.state,
+  options: withDefaults(row.options),
+  planVersion: row.plan_version,
+  previewRunId: row.preview_run_id,
+  createdAt: new Date(row.created_at),
+  touchedAt: new Date(row.touched_at),
+});
+
+const NO_COUNTS: ObjectCounts = {
+  rows: 0,
+  create: 0,
+  update: 0,
+  unchanged: 0,
+  skip: 0,
+  created: 0,
+  updated: 0,
+  skipped: 0,
+  reasons: {},
+  issues: {},
+  identicalRows: 0,
+};
+
+/** The counts of a run whole: a run stores only the numbers it has come to. */
+function countsOf(stored: RunRow['counts']): RunCounts {
+  return {
+    // `fromEntries`: a table may have any name, `__proto__` too.
+    objects: Object.fromEntries(
+      Object.entries(stored.objects ?? {}).map(([key, counts]) => [
+        key,
+        { ...NO_COUNTS, ...counts },
+      ]),
+    ),
+    totals: stored.totals ?? [],
+    noHome: { objects: [], columns: [], options: [], ...stored.noHome },
+    ...(stored.undo ? { undo: stored.undo } : {}),
+  };
+}
+
+const runOf = (row: RunRow): IntakeRun => ({
+  id: row.id,
+  projectId: row.project_id,
+  kind: row.kind,
+  state: row.state,
+  phase: row.phase,
+  cancelRequested: row.cancel_requested,
+  counts: countsOf(row.counts),
+  cursorDone: row.cursor_done,
+  cursorTotal: row.cursor_total,
+  errorCode: row.error_code,
+  undoneByRunId: row.undone_by_run_id,
+  createdAt: new Date(row.created_at),
+  startedAt: dateOf(row.started_at),
+  finishedAt: dateOf(row.finished_at),
+});
+
+const ACTIVE_STATES = `('queued', 'running', 'paused')`;
+const isActive = (state: RunState): boolean =>
+  state === 'queued' || state === 'running' || state === 'paused';
+
+/** A whole number of 0 or more, else null. */
+const whole = (n: number | null): number | null =>
+  n !== null && Number.isSafeInteger(n) && n >= 0 ? n : null;
+
+/**
+ * A run as the procedures answer it, without its cursor or progress. `total` is the cursor's
+ * number of that name, else the rows the counts name; `done` the cursor's, else all of them once
+ * the run is done and none before.
+ */
+export function runView(run: IntakeRun): RunView {
+  const rows = Object.values(run.counts.objects).reduce((sum, o) => sum + o.rows, 0);
+  const total = whole(run.cursorTotal) ?? rows;
+  const done = whole(run.cursorDone) ?? (run.state === 'done' ? total : 0);
+  return {
+    id: run.id,
+    kind: run.kind,
+    state: run.state,
+    phase: run.phase,
+    done,
+    total: Math.max(total, done),
+    counts: run.counts,
+    errorCode: run.errorCode,
+    createdAt: run.createdAt.toISOString(),
+    startedAt: run.startedAt?.toISOString() ?? null,
+    finishedAt: run.finishedAt?.toISOString() ?? null,
+    undoneByRunId: run.undoneByRunId,
+  };
+}
+
+// ---------- whose it is ----------
+
+/** An id as it is stored; anything that is no UUID stands nowhere. */
+function idOf(id: string): string {
+  if (!UUID.test(id)) throw new NotFoundError();
+  return id.toLowerCase();
+}
+
+async function projectOfOwner(
+  tx: SqlRunner & { tenantId: string },
+  userId: string,
+  projectId: string,
+  lock: '' | 'for update',
+): Promise<IntakeProject> {
+  const [row] = await tx.query<ProjectRow>(
+    `select ${PROJECT_COLUMNS} from tenant.intake_projects
+      where tenant_id = $1::uuid and id = $2::uuid and owner_user_id = $3::uuid ${lock}`,
+    [tx.tenantId, idOf(projectId), userId],
+  );
+  if (!row) throw new NotFoundError();
+  return projectOf(row);
+}
+
+/** The project `userId` made; `NotFoundError` for every other id alike. */
+export function ownProject(
+  db: TenantDb,
+  userId: string,
+  projectId: string,
+): Promise<IntakeProject> {
+  return db.read((tx) => projectOfOwner(tx, userId, projectId, ''));
+}
+
+/** `ownProject` inside a write transaction, with the project's row locked until it ends. */
+export function ownProjectForUpdate(
+  tx: TenantWriteTx,
+  userId: string,
+  projectId: string,
+): Promise<IntakeProject> {
+  return projectOfOwner(tx, userId, projectId, 'for update');
+}
+
+async function runOfProject(
+  tx: SqlRunner & { tenantId: string },
+  projectId: string,
+  runId: string,
+  lock: '' | 'for update',
+): Promise<IntakeRun> {
+  const [row] = await tx.query<RunRow>(
+    `select ${RUN_COLUMNS} from tenant.intake_runs
+      where tenant_id = $1::uuid and id = $2::uuid and project_id = $3::uuid ${lock}`,
+    [tx.tenantId, idOf(runId), projectId],
+  );
+  if (!row) throw new NotFoundError();
+  return runOf(row);
+}
+
+/** A run of a project `userId` made; a run of any other project is as unknown as none. */
+export async function ownRun(
+  db: TenantDb,
+  userId: string,
+  projectId: string,
+  runId: string,
+): Promise<IntakeRun> {
+  const project = await ownProject(db, userId, projectId);
+  return db.read((tx) => runOfProject(tx, project.id, runId, ''));
+}
+
+// ---------- changes inside a transaction ----------
+
+/** Moves `touched_at`, from which the 30 days of the raw data count (C20); locks the project. */
+export async function touch(tx: TenantWriteTx, projectId: string): Promise<void> {
+  const rows = await tx.query(
+    `update tenant.intake_projects set touched_at = now()
+      where tenant_id = $1::uuid and id = $2::uuid returning 1`,
+    [tx.tenantId, projectId],
+  );
+  if (rows.length === 0) throw new NotFoundError();
+}
+
+/** The run of the project that is queued, running or paused; at most one is. */
+export async function activeRunOf(
+  tx: TenantReadTx | TenantWriteTx,
+  projectId: string,
+): Promise<IntakeRun | null> {
+  const [row] = await tx.query<RunRow>(
+    `select ${RUN_COLUMNS} from tenant.intake_runs
+      where tenant_id = $1::uuid and project_id = $2::uuid and state in ${ACTIVE_STATES}`,
+    [tx.tenantId, projectId],
+  );
+  return row ? runOf(row) : null;
+}
+
+async function refuseActiveRun(tx: TenantWriteTx, projectId: string): Promise<void> {
+  if (await activeRunOf(tx, projectId)) throw new IntakeConflictError('run_active');
+}
+
+export interface NewRun {
+  projectId: string;
+  kind: RunKind;
+  /** A load keeps the plan it writes with. */
+  plan?: { plan: JsonObject; version: number };
+  /** A copy of the project's, so that a later change does not reach records on their way (C7). */
+  setsOff?: readonly NoiseKind[];
+  leaveOut?: boolean;
+  undoesRunId?: string;
+}
+
+/**
+ * Makes a run in state `queued` and answers its id; `run_active` while another one of the project
+ * is queued, running or paused. The caller queues its job and writes `runChanged`.
+ */
+export async function startIntakeRun(tx: TenantWriteTx, run: NewRun): Promise<string> {
+  await touch(tx, run.projectId); // locks the project: of two starts at once the second sees the first
+  await refuseActiveRun(tx, run.projectId);
+  const id = newId();
+  await tx.query(
+    `insert into tenant.intake_runs
+       (tenant_id, id, project_id, kind, plan, plan_version, sets_off, leave_out, undoes_run_id)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6::int, $7::text[], $8, $9::uuid)`,
+    [
+      tx.tenantId,
+      id,
+      run.projectId,
+      run.kind,
+      run.plan ? JSON.stringify(run.plan.plan) : null,
+      run.plan?.version ?? null,
+      [...(run.setsOff ?? [])],
+      run.leaveOut ?? false,
+      run.undoesRunId ?? null,
+    ],
+  );
+  return id;
+}
+
+// What may stand in `cursor`, `progress` and `counts` of a run: a JSON object of ids, numbers,
+// codes, a vendor's cursors and marks, and names of tables and columns; never a value of a row or
+// a text of a document. No procedure answers `cursor` or `progress`; of the cursor `RunView` takes
+// the whole numbers `done` and `total`, when a job keeps them there.
+
+/**
+ * Writes one of the two states of an active run and moves `progress_at` and `touched_at`. A value
+ * over `RUN_STATE_MAX_BYTES` is refused, measured as the table's check does: the text of a `jsonb`
+ * has other spaces and numbers than `JSON.stringify` gives.
+ */
+async function saveState(
+  tx: TenantWriteTx,
+  column: 'cursor' | 'progress',
+  run: { projectId: string; runId: string },
+  value: JsonObject,
+): Promise<void> {
+  await touch(tx, run.projectId);
+  const [saved] = await tx.query<{ bytes: number; written: number }>(
+    `with given as (select $4::jsonb as value),
+          measured as (select octet_length(value::text) as bytes from given),
+          written as (
+            update tenant.intake_runs r set ${column} = given.value, progress_at = now()
+              from given, measured
+             where r.tenant_id = $1::uuid and r.id = $2::uuid and r.project_id = $3::uuid
+               and r.state in ${ACTIVE_STATES} and measured.bytes <= $5::int
+            returning 1)
+     select bytes, (select count(*)::int from written) as written from measured`,
+    [tx.tenantId, run.runId, run.projectId, JSON.stringify(value), RUN_STATE_MAX_BYTES],
+  );
+  if (!saved || saved.bytes > RUN_STATE_MAX_BYTES) {
+    throw new ValidationError([{ path: column, code: 'too_large' }]);
+  }
+  // The caller's rows of the same transaction go too: nothing is written for a run that is over.
+  if (saved.written === 0) throw new IntakeConflictError('run_ended');
+}
+
+/** Saves how far the reading of a source has come. */
+export const saveProgress = (
+  tx: TenantWriteTx,
+  run: { projectId: string; runId: string; progress: JsonObject },
+): Promise<void> => saveState(tx, 'progress', run, run.progress);
+
+/** Saves where a run of the core goes on. */
+export const saveCursor = (
+  tx: TenantWriteTx,
+  run: { projectId: string; runId: string; cursor: JsonObject },
+): Promise<void> => saveState(tx, 'cursor', run, run.cursor);
+
+// ---------- events ----------
+
+export const projectChanged = (projectId: string): OutboxEvent => ({
+  topic: 'intake.project.changed',
+  payload: { projectId },
+});
+export const runChanged = (projectId: string, runId: string, state: RunState): OutboxEvent => ({
+  topic: 'intake.run.changed',
+  payload: { projectId, runId, state },
+});
+
+// ---------- what a person gives ----------
+
+const NAME_MAX = 100;
+
+/** The name without white space around it: 1 to 100 characters, none a control character. */
+function nameOf(name: string): string {
+  const clean = name.trim();
+  // Code points, as the check of the table counts.
+  const length = [...clean].length;
+  if (length < 1 || length > NAME_MAX || /\p{Cc}/u.test(clean)) {
+    throw new ValidationError([{ path: 'name', code: 'invalid_name' }]);
+  }
+  return clean;
+}
+
+/** `given` merged into `present`; a member that is absent or undefined keeps its value. */
+function mergedOptions(present: ProjectOptions, given: OptionsInput): ProjectOptions {
+  const issues: { path: string; code: string }[] = [];
+  const check = (key: keyof ProjectOptions, ok: boolean, code = 'invalid') => {
+    if (!ok) issues.push({ path: `options.${key}`, code });
+  };
+  const { defaultCountry, defaultCurrency, zone, setsOff } = given;
+  if (defaultCountry !== undefined) check('defaultCountry', /^[A-Z]{2}$/.test(defaultCountry));
+  if (defaultCurrency !== undefined) check('defaultCurrency', isCurrency(defaultCurrency));
+  if (zone !== undefined) check('zone', isTimeZone(zone));
+  if (setsOff !== undefined) {
+    check('setsOff', new Set(setsOff).size === setsOff.length, 'repeated');
+  }
+  if (issues.length > 0) throw new ValidationError(issues);
+  const named = Object.entries(given).filter(([, value]) => value !== undefined);
+  return { ...present, ...(Object.fromEntries(named) as Partial<ProjectOptions>) };
+}
+
+/** Whether a preview made with `before` says nothing about `after`: any option but `setsOff`. */
+const previewIsStale = (before: ProjectOptions, after: ProjectOptions): boolean =>
+  (['defaultCountry', 'defaultCurrency', 'zone', 'onChangedHere'] as const).some(
+    (key) => before[key] !== after[key],
+  );
+
+// ---------- what the procedures do ----------
+
+/** The parts of a `commitChange` that are the same for every write here. */
+const change = (actor: Actor, action: string, kind: 'project' | 'run', id: string) => ({
+  actor,
+  action: `intake.${action}`,
+  object: { kind: `intake_${kind}`, id },
+  validate: async () => {},
+});
+
+/** Makes a project of `userId` and answers its id; refused at the workspace's open projects. */
+export async function createProject(
+  db: TenantDb,
+  actor: Actor,
+  input: {
+    userId: string;
+    name: string;
+    options?: OptionsInput | undefined;
+    /** The workspace's resolved limits. */
+    limits: Readonly<Record<string, number>>;
+  },
+): Promise<string> {
+  const name = nameOf(input.name);
+  const options = mergedOptions(withDefaults({}), input.options ?? {});
+  const limits: IntakeLimits = intakeLimitsOf(input.limits);
+  const id = newId();
+  return commitChange(db, {
+    ...change(actor, 'project.create', 'project', id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      // One create of a workspace at a time, so that two at once cannot both be the last allowed.
+      await tx.query(
+        `select pg_advisory_xact_lock(hashtextextended('tenant.intake_projects:' || $1, 0))`,
+        [tx.tenantId],
+      );
+      const [open] = await tx.query<{ n: number }>(
+        `select count(*)::int as n from tenant.intake_projects
+          where tenant_id = $1::uuid and state = 'open'`,
+        [tx.tenantId],
+      );
+      if ((open?.n ?? 0) >= limits.projects) {
+        throw new ValidationError([{ path: 'projects', code: 'too_many_projects' }]);
+      }
+      await tx.query(
+        `insert into tenant.intake_projects
+           (tenant_id, id, name, owner_user_id, source_kind, options)
+         values ($1::uuid, $2::uuid, $3, $4::uuid, 'files', $5::jsonb)`,
+        [tx.tenantId, id, name, input.userId, JSON.stringify(options)],
+      );
+      return id;
+    },
+    audit: () => ({ projectId: id }),
+    events: () => [projectChanged(id)],
+  });
+}
+
+/** Renames a project, sets options or closes it. */
+export async function updateProject(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  projectId: string,
+  given: { name?: string | undefined; options?: OptionsInput | undefined; close: boolean },
+): Promise<void> {
+  const seen = await ownProject(db, userId, projectId);
+  const name = given.name === undefined ? undefined : nameOf(given.name);
+  const parts = [
+    ...(name === undefined ? [] : ['name']),
+    ...(given.options === undefined ? [] : ['options']),
+    ...(given.close ? ['state'] : []),
+  ];
+  if (parts.length === 0) return;
+  await commitChange(db, {
+    ...change(actor, 'project.update', 'project', seen.id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      const project = await ownProjectForUpdate(tx, userId, seen.id);
+      const options = mergedOptions(project.options, given.options ?? {});
+      // A closed project may still be renamed; one on its way out is not brought back.
+      if (project.state === 'removing') throw new IntakeConflictError('project_removing');
+      if (given.options !== undefined || given.close) await refuseActiveRun(tx, project.id);
+      await tx.query(
+        `update tenant.intake_projects
+            set name = $3, options = $4::jsonb, state = $5, touched_at = now(),
+                preview_run_id = case when $6 then null else preview_run_id end
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [
+          tx.tenantId,
+          project.id,
+          name ?? project.name,
+          JSON.stringify(options),
+          given.close ? 'closed' : project.state,
+          previewIsStale(project.options, options),
+        ],
+      );
+    },
+    audit: () => ({ projectId: seen.id, changed: parts }),
+    events: () => [projectChanged(seen.id)],
+  });
+}
+
+/** Sets a project to `removing` and queues the sweep that clears it away. */
+export async function removeProject(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  projectId: string,
+): Promise<void> {
+  const seen = await ownProject(db, userId, projectId);
+  if (seen.state === 'removing') return;
+  await commitChange(db, {
+    ...change(actor, 'project.remove', 'project', seen.id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      const project = await ownProjectForUpdate(tx, userId, seen.id);
+      await refuseActiveRun(tx, project.id);
+      await tx.query(
+        `update tenant.intake_projects set state = 'removing', touched_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, project.id],
+      );
+    },
+    audit: () => ({ projectId: seen.id }),
+    events: () => [projectChanged(seen.id), jobEvent(SWEEP_JOB, { projectId: seen.id })],
+  });
+}
+
+/**
+ * Stops a run. A queued or running one is asked to end, and its own topic is queued again, so
+ * that one whose event was lost ends too; a paused one, or one no job works on, ends here. A run
+ * that is over stays as it is.
+ */
+export async function cancelRun(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  projectId: string,
+  runId: string,
+): Promise<IntakeRun> {
+  const seen = await ownRun(db, userId, projectId, runId);
+  if (!isActive(seen.state)) return seen;
+  const job = RUN_JOBS[seen.kind];
+  return commitChange(db, {
+    ...change(actor, 'run.cancel', 'run', seen.id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      const project = await ownProjectForUpdate(tx, userId, seen.projectId);
+      const run = await runOfProject(tx, project.id, seen.id, 'for update');
+      // It ended since it was read: the entry and the event tell the state it ended in.
+      if (!isActive(run.state)) return run;
+      await touch(tx, project.id);
+      const ends = run.state === 'paused' || job === undefined;
+      const [row] = await tx.query<RunRow>(
+        `update tenant.intake_runs
+            set cancel_requested = true, state = case when $3 then 'cancelled' else state end,
+                finished_at = case when $3 then now() end
+          where tenant_id = $1::uuid and id = $2::uuid
+          returning ${RUN_COLUMNS}`,
+        [tx.tenantId, run.id, ends],
+      );
+      return runOf(row as RunRow);
+    },
+    audit: (run) => ({ projectId: run.projectId, runId: run.id, state: run.state }),
+    events: (run) => [
+      runChanged(run.projectId, run.id, run.state),
+      ...(isActive(run.state) && job !== undefined ? [jobEvent(job, { runId: run.id })] : []),
+    ],
+  });
+}
+
+// ---------- what the procedures read ----------
+
+export interface IntakeSource {
+  id: string;
+  name: string;
+  size: number;
+  state: 'uploading' | 'uploaded' | 'staged' | 'failed';
+  errorCode: string | null;
+  /** `ReadNotice[]` of the reader. */
+  notices: { table?: string; code: string; count?: number; detail?: string }[];
+  createdAt: Date;
+}
+export interface IntakeObject {
+  key: string;
+  name: string;
+  columns: string[];
+  rows: number;
+  state: 'staging' | 'ready' | 'stale';
+}
+
+/** A project with its sources, tables and newest runs. */
+export async function getProject(db: TenantDb, userId: string, projectId: string) {
+  return db.read(async (tx) => {
+    const project = await projectOfOwner(tx, userId, projectId, '');
+    const mine = 'where tenant_id = $1::uuid and project_id = $2::uuid';
+    const params = [tx.tenantId, project.id];
+    const sources = await tx.query<
+      Row &
+        Omit<IntakeSource, 'createdAt' | 'errorCode'> & { error_code: string | null } & {
+          created_at: Time;
+        }
+    >(
+      `select id::text as id, name, size::float8 as size, state, error_code, notices, created_at
+         from tenant.intake_sources ${mine} order by created_at, id`,
+      params,
+    );
+    const objects = await tx.query<Row & IntakeObject>(
+      `select object_key as key, name, columns, rows, state
+         from tenant.intake_objects ${mine} order by object_no`,
+      params,
+    );
+    const runs = await tx.query<RunRow>(
+      `select ${RUN_COLUMNS} from tenant.intake_runs ${mine}
+        order by created_at desc, id desc limit ${RUNS_SHOWN}`,
+      params,
+    );
+    return {
+      project,
+      sources: sources.map(
+        ({ error_code, created_at, ...source }): IntakeSource => ({
+          ...source,
+          errorCode: error_code,
+          createdAt: new Date(created_at),
+        }),
+      ),
+      objects: objects as IntakeObject[],
+      runs: runs.map(runOf),
+    };
+  });
+}
+
+/** A run in the list of projects. */
+export interface RunBrief {
+  id: string;
+  kind: RunKind;
+  state: RunState;
+  errorCode: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+export interface ProjectListed {
+  id: string;
+  name: string;
+  state: ProjectState;
+  createdAt: Date;
+  touchedAt: Date;
+  activeRun: RunBrief | null;
+  lastRun: RunBrief | null;
+}
+
+const BRIEF_COLUMNS = 'id, kind, state, error_code, created_at, finished_at';
+/** `r` as a JSON object in the form of `RunBrief`, its times still the database's. */
+const briefJson = (r: string) => `case when ${r}.id is not null then jsonb_build_object(
+    'id', ${r}.id, 'kind', ${r}.kind, 'state', ${r}.state, 'errorCode', ${r}.error_code,
+    'createdAt', ${r}.created_at, 'finishedAt', ${r}.finished_at) end`;
+
+const briefOf = (run: RunBrief | null): RunBrief | null =>
+  run && {
+    ...run,
+    createdAt: new Date(run.createdAt).toISOString(),
+    finishedAt: run.finishedAt === null ? null : new Date(run.finishedAt).toISOString(),
+  };
+
+/** Where a page ended: `touched_at` in whole microseconds, as the database keeps it, and the id. */
+const POSITION = /^(\d{1,16})\.([0-9a-f-]{36})$/;
+
+function positionOf(cursor: string): { at: string; id: string } {
+  const [, at, id] = POSITION.exec(Buffer.from(cursor, 'base64url').toString('latin1')) ?? [];
+  if (at === undefined || id === undefined || !UUID.test(id)) {
+    throw new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
+  }
+  return { at, id };
+}
+
+/** The projects `userId` made, the last touched first, without those being removed. */
+export async function listProjects(
+  db: TenantDb,
+  userId: string,
+  page: { cursor?: string | undefined; limit: number },
+): Promise<{ projects: ProjectListed[]; nextCursor: string | null }> {
+  const after = page.cursor === undefined ? null : positionOf(page.cursor);
+  const run = (which: string) => `lateral (
+    select ${BRIEF_COLUMNS} from tenant.intake_runs r
+     where r.tenant_id = p.tenant_id and r.project_id = p.id and r.state ${which} ${ACTIVE_STATES}
+     order by r.created_at desc, r.id desc limit 1)`;
+  const rows = await db.read((tx) =>
+    tx.query<{
+      id: string;
+      name: string;
+      state: ProjectState;
+      created_at: Time;
+      touched_at: Time;
+      touched_us: string;
+      active_run: RunBrief | null;
+      last_run: RunBrief | null;
+    }>(
+      `select p.id::text as id, p.name, p.state, p.created_at, p.touched_at,
+              (extract(epoch from p.touched_at) * 1000000)::bigint::text as touched_us,
+              ${briefJson('active')} as active_run, ${briefJson('ended')} as last_run
+         from tenant.intake_projects p
+         left join ${run('in')} active on true
+         left join ${run('not in')} ended on true
+        where p.tenant_id = $1::uuid and p.owner_user_id = $2::uuid and p.state <> 'removing'
+          and ($3::bigint is null or (p.touched_at, p.id) <
+               (timestamptz 'epoch' + $3::bigint * interval '1 microsecond', $4::uuid))
+        order by p.touched_at desc, p.id desc
+        limit $5::int`,
+      [tx.tenantId, userId, after?.at ?? null, after?.id ?? null, page.limit + 1],
+    ),
+  );
+  const shown = rows.slice(0, page.limit);
+  const last = shown.at(-1);
+  return {
+    projects: shown.map((row) => ({
+      id: row.id,
+      name: row.name,
+      state: row.state,
+      createdAt: new Date(row.created_at),
+      touchedAt: new Date(row.touched_at),
+      activeRun: briefOf(row.active_run),
+      lastRun: briefOf(row.last_run),
+    })),
+    nextCursor:
+      rows.length > shown.length && last
+        ? Buffer.from(`${last.touched_us}.${last.id}`, 'latin1').toString('base64url')
+        : null,
+  };
+}

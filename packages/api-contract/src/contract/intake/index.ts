@@ -1,0 +1,7 @@
+// `intake`: moving a customer's data in (docs/design/part-40-core.md section 4.3; autobuild/SPEC.md
+// Q40.103). Feature `intake.core`, any member, no grant: a project is seen by the person who made
+// it and by nobody else (C17), so every id that is not of a project of the caller is `NOT_FOUND`,
+// whoever asks. A procedure that changes something answers `FORBIDDEN` from a preview.
+import { projects, runs } from './projects.ts';
+
+export const intake = { projects, runs };
