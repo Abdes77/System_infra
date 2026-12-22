@@ -247,6 +247,13 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   at 19:36 UTC); what only the owner can do or answer goes on the board as
   `order "NEEDS THE OWNER: ..." --chain e --scope owner`, rarely, and is never asked in a
   conversation. Order 11 concerns the first account only.
+- 22 December 2026, 20:21 UTC: TADK reported a money fault found by the review of its
+  watchdog step and its repair (TADKS13A): the tenant's total is summed by calendar month, and
+  a raise is refused while the tenant's accounts stand in two months. It also plans to count
+  the month after as 31 days for a campaign without an end day. The chain session agrees with
+  both: each is stricter than the design, changes no contract, and a refusal costs only a
+  wait. Its plan now has 25 steps (TADKS13A, TADKS13B added). Noted for TADS and TADP in
+  `autobuild/specs/part-41/NOTES.md` section 8.
 
 ## Where chain E is
 
