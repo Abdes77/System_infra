@@ -156,20 +156,26 @@ const CODE_ERRORS = [
 ] as const;
 
 /**
+ * Codes Node itself gives, but for those of a connection that broke: a TLS alert while the driver
+ * connects is a plain `Error` with a code like `ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR`.
+ */
+const NODE_CODE = /^ERR_(?!(?:SSL|TLS|SOCKET|STREAM)_)/;
+
+/**
  * Whether an error out of `callConnector` is a fault of our own database or its connection, and not
  * of the connector's code that builds a request or reads an answer. The two are told apart by the
  * error, since both leave `callConnector` the same way: the database driver, the sockets under it
  * and `@erp/db` put a text `code` on every error they throw (a SQLSTATE, `CONNECT_TIMEOUT`,
- * `ECONNRESET`, `TRANSACTION_TIMEOUT`). Code that fails on an answer throws one of JavaScript's own
- * errors (Node gives some of them an `ERR_` code) or one without a code; `ConnectorInputError` has
- * a code but belongs to the connectors. In doubt the answer is judged bad: a read never goes on for
- * a day over an answer nobody can read.
+ * `ECONNRESET`, `ERR_SSL_*`, `TRANSACTION_TIMEOUT`). Code that fails on an answer throws one of
+ * JavaScript's own errors (Node gives some of them an `ERR_` code) or one without a code;
+ * `ConnectorInputError` has a code but belongs to the connectors. In doubt the answer is judged
+ * bad: a read never goes on for a day over an answer nobody can read.
  */
 function isOurFault(error: unknown): boolean {
   if (!(error instanceof Error) || error instanceof ConnectorInputError) return false;
   if (CODE_ERRORS.some((type) => error instanceof type)) return false;
   const { code } = error as { code?: unknown };
-  return typeof code === 'string' && !code.startsWith('ERR_');
+  return typeof code === 'string' && !NODE_CODE.test(code);
 }
 
 // ---------- the codes ----------
@@ -820,7 +826,9 @@ export async function readSlice(
     if (!outcome.ok) {
       const { code } = outcome;
       if (code !== 'too_large') {
-        return refusedWith(read, code, now, timedOut && code === 'unavailable', paceMs);
+        // The size that was asked for is the one that was too slow.
+        const from = { ...read, size };
+        return refusedWith(from, code, now, timedOut && code === 'unavailable', paceMs);
       }
       if (size <= 1) return stoppedWith(read, code);
       read = { ...read, size: half(size), notBefore: notBefore(paceMs) };

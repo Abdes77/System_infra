@@ -416,6 +416,12 @@ describe('ctx.call', () => {
       },
     ],
     [
+      'an error with a code of Node',
+      () => {
+        throw Object.assign(new Error('no'), { code: 'ERR_INVALID_STATE' });
+      },
+    ],
+    [
       'an error with a text of the vendor',
       () => {
         throw Object.assign(new Error('Quay 3'), { name: 'Quay 3', constructor: { name: 'Quay' } });
@@ -458,6 +464,8 @@ describe('ctx.call', () => {
       new TransactionTimeoutError(5_000),
       Object.assign(new Error('write CONNECTION_CLOSED'), { code: 'CONNECTION_CLOSED' }),
       Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' }),
+      // What the driver throws when a TLS alert ends its handshake.
+      Object.assign(new Error('ssl3_read_bytes'), { code: 'ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR' }),
     ];
     for (const fault of faults) {
       calling.mockRejectedValueOnce(fault);
@@ -964,6 +972,14 @@ describe('readSlice', () => {
       [4, 5, 1],
     ]);
     expect(await run(open, state)).toMatchObject({ state: 'done', read: { size: 4 } });
+  });
+
+  it('two timeouts halve the size that was asked for, not a larger saved one', async () => {
+    const open = await scripted(() => 'timeout');
+    const refusals = { tries: 1, firstRefusedAt: at(-60_000), timeouts: 1 };
+    const answer = await run(open, { ...start, size: 500, refusals });
+    expect(asked.map((q) => q.size)).toEqual([8]);
+    expect(answer).toMatchObject({ state: 'again', read: { size: 4 } });
   });
 
   it('a timeout the source calls something else does not count as one', async () => {
