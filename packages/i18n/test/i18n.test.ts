@@ -36,6 +36,7 @@ describe('catalogs', () => {
       'print',
       'reports',
       'knowledge',
+      'limits',
       'offlineQueue',
       'offline',
     ]);

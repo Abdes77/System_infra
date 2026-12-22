@@ -20,6 +20,9 @@ export const ERROR_CODES = [
   'SIGNIN_REQUIRED',
   'AI_DECLINED',
   'AI_UNAVAILABLE',
+  'RATE_LIMITED',
+  'TENANT_BUSY',
+  'QUOTA_EXCEEDED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -78,6 +81,20 @@ export const aiDeclinedDataSchema = z.object({ model: z.string() });
  */
 export const aiUnavailableDataSchema = z.object({ reason: z.enum(['route', 'provider']) });
 
+/** `RATE_LIMITED`: the request rate of a `scope` is used up; the next try may come after the wait. */
+export const rateLimitedDataSchema = z.object({
+  scope: z.enum(['tenant', 'user', 'key', 'portal']),
+  retryAfterSeconds: z.number(),
+});
+/** `TENANT_BUSY`: the tenant's transactions at once are all taken and the wait ran out. */
+export const tenantBusyDataSchema = z.object({ retryAfterSeconds: z.number() });
+/** `QUOTA_EXCEEDED`: the quota `key` is used up (`used` of `limit`). */
+export const quotaExceededDataSchema = z.object({
+  key: z.string(),
+  used: z.number(),
+  limit: z.number(),
+});
+
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
   FORBIDDEN: { status: 403, message: 'Not allowed', data: forbiddenDataSchema },
@@ -97,6 +114,9 @@ export const ERRORS = {
     message: 'The assistant is not available',
     data: aiUnavailableDataSchema,
   },
+  RATE_LIMITED: { status: 429, message: 'Too many requests', data: rateLimitedDataSchema },
+  TENANT_BUSY: { status: 429, message: 'The workspace is busy', data: tenantBusyDataSchema },
+  QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -113,3 +133,6 @@ export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
 export type SigninRequiredData = z.infer<typeof signinRequiredDataSchema>;
 export type AiDeclinedData = z.infer<typeof aiDeclinedDataSchema>;
 export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;
+export type RateLimitedData = z.infer<typeof rateLimitedDataSchema>;
+export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
+export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;

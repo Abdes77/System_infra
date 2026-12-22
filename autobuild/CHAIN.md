@@ -1,5 +1,11 @@
 # The build chain: from the MVP to the final version
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 This file is the procedure of the unattended build of everything left in
 `docs/plan/ROADMAP.md`. The work is cut into **tracks** (`autobuild/tracks.json`): a part of
 `docs/plan/BUILD_ORDER.md`, or one work group of a part where splitting it lets more work run
@@ -474,3 +480,29 @@ TS9B, TS9C, TS10A, TS10S and TS10B, started as needs are met and places free (`m
 Accounting (parts 14–18), the chain B tracks and TCH stay out. Tracks that need a chain B track
 (T06A, T11A, T11F) wait until main has it. Order among the startable scaling tracks: TS7D, TS9M,
 TS6A, TS7A, TS9A, TS10A.
+
+## Room in the acceptance time budget (merge session, 17 December 2026)
+
+No acceptance suite is ever dropped, and the caps (core 12,600 s, extras 16,200 s) are never
+raised. A track that needs room for a new suite lowers the timeouts of suites that run far under
+theirs: run each such suite, keep every new timeout at least 1.5 times its measured wall time, put
+the measurements in the step report and a DECISIONS line, and never change `minPassed`.
+
+## Keep going (owner, 18 December 2026)
+
+Tracks do not pause, and the chain session does not move them to new containers, for small
+things. Flaky tests outside the track, timings near a limit and minor review notes go to
+autobuild/FINDINGS.md and the step report, and the track goes on; a gate that timed out is simply
+run again. Limits are unchanged.
+
+## Finding ids (chain, 18 December 2026)
+
+A track takes finding ids at its last merge of main: the next free id after what main then has,
+with a DECISIONS line if it renumbers. Ids are never reserved across tracks.
+
+## Merge lock (merge session, 18 December 2026)
+
+When a track has re-merged main for 2 or more rounds without landing, the chain session tells the
+owner's conversation, which sets a merge lock for chain B (file MERGE_LOCK on its branch, with a
+holder and an expiry) and merges that track as soon as its request arrives. Meanwhile the chain
+session sends no other merge request.

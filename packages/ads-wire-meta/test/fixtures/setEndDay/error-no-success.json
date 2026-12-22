@@ -1,0 +1,26 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: success is what we count on. A 200 alone proves nothing, so the outcome is open. Code and text are ours.",
+  "input": {
+    "campaignId": "4001",
+    "adGroupIds": ["5001"],
+    "endDay": "2027-01-31"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {}
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: success is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

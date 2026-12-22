@@ -276,7 +276,12 @@ describe('the cron route of the admin API', () => {
       ).then((rows) => rows.map((r) => r.id));
     const drainsBefore = await drainRows();
     const reader = vi.fn(async () => owner);
-    const app = createAdminApp({ getStaffSession: reader, cronDrainSeams, fleetTick: false });
+    const app = createAdminApp({
+      getStaffSession: reader,
+      cronDrainSeams,
+      fleetTick: false,
+      rolloutTick: false,
+    });
     const refused = async (request: Request) => {
       const res = await app.fetch(request);
       expect(res.status, `${request.method} ${[...request.headers.keys()].join(',')}`).toBe(401);
@@ -300,7 +305,7 @@ describe('the cron route of the admin API', () => {
     // The staff session the app would see is never asked for, refused or not.
     expect(reader).not.toHaveBeenCalled();
     // A test app that hands every request an owner session: the route does not take it either.
-    const withSession = adminTestApp({ session: owner, cronDrainSeams });
+    const withSession = adminTestApp({ session: owner, cronDrainSeams, rolloutTick: false });
     expect((await withSession.fetch(cron({ cookie }))).status).toBe(401);
     // Control: with the secret the route answers and drains; still no session is read.
     vi.stubEnv('CRON_SECRET', SECRET);
@@ -310,6 +315,7 @@ describe('the cron route of the admin API', () => {
       expect(await opened.json()).toEqual({
         drain: { ran: true, jobs: 0, failed: 0 },
         fleet: null,
+        rollouts: null,
       });
       expect(reader).not.toHaveBeenCalled();
     } finally {

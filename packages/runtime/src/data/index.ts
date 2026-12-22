@@ -19,6 +19,7 @@ export {
   useFeedSubject,
 } from './feed.ts';
 export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
+export { invalidateMoney, MONEY_MUTATION, watchMoneyChanges } from './money.ts';
 export { browserTimeZone, PRINT_POLL_MS, PRINT_WAIT_MS, type PrintApi } from './print.ts';
 export {
   type RecordChanges,

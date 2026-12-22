@@ -29,7 +29,14 @@ import {
   wasRefused,
 } from './cache.ts';
 import { endedWithoutAnswer, OfflineError } from './errors.ts';
-import { labelsKey, listKey, recordKey, totalsKey } from './keys.ts';
+import {
+  labelsKey,
+  listKey,
+  moneyContextKey,
+  moneyRatesKey,
+  recordKey,
+  totalsKey,
+} from './keys.ts';
 import type { ListData, ListPage } from './optimistic.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
@@ -241,9 +248,11 @@ export const labelsOptions = (
 export const totalsOptions = (
   api: RuntimeApi,
   tenantId: string,
-  query: TotalsQuery,
+  asked: TotalsQuery,
+  features?: readonly string[],
   offline?: OfflineRuntime,
 ) => {
+  const query = withConvertRule(asked, features);
   type Totals = Awaited<ReturnType<RuntimeApi['records']['totals']>>;
   const key = totalsKey(tenantId, query);
   return queryOptions({
@@ -260,6 +269,7 @@ export const totalsOptions = (
             ...(query.groupBy ? { groupBy: query.groupBy } : {}),
             ...(query.thenBy ? { thenBy: query.thenBy } : {}),
             measures: query.measures,
+            ...(query.convert ? { convert: query.convert } : {}),
             ...(context?.client && isFresh(context.client, tenantId, query.typeId)
               ? { fresh: true }
               : {}),
@@ -268,3 +278,44 @@ export const totalsOptions = (
       }),
   });
 };
+
+/** The feature that lets a total be converted to one currency (design part 14, 4.4). */
+export const CURRENCIES_FEATURE = 'money.currencies';
+
+/**
+ * The query that is sent: `convert` stays only for a tenant with the feature `money.currencies`;
+ * `features` left out means the caller knows no features and `convert` is dropped as well.
+ */
+export function withConvertRule(query: TotalsQuery, features?: readonly string[]): TotalsQuery {
+  if (!query.convert || features?.includes(CURRENCIES_FEATURE)) return query;
+  const { convert: _dropped, ...rest } = query;
+  return rest;
+}
+
+/** Fresh for five minutes; changes of `money.*` made in this browser invalidate it. */
+export const MONEY_CONTEXT_STALE_MS = 5 * 60_000;
+/** Fresh for one hour (reference rates change once a working day). */
+export const MONEY_RATES_STALE_MS = 60 * 60_000;
+
+export const moneyContextOptions = (api: RuntimeApi, tenantId: string) =>
+  queryOptions({
+    queryKey: moneyContextKey(tenantId),
+    staleTime: MONEY_CONTEXT_STALE_MS,
+    // The reads of money change rarely and by own writes; no polling.
+    refetchInterval: false,
+    queryFn: async () => {
+      if (!api.money) throw new Error('The client has no money.context');
+      return api.money.context();
+    },
+  });
+
+export const moneyRatesOptions = (api: RuntimeApi, tenantId: string) =>
+  queryOptions({
+    queryKey: moneyRatesKey(tenantId),
+    staleTime: MONEY_RATES_STALE_MS,
+    refetchInterval: false,
+    queryFn: async () => {
+      if (!api.money?.rates) throw new Error('The client has no money.rates.table');
+      return api.money.rates.table();
+    },
+  });

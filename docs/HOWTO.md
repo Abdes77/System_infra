@@ -8,6 +8,13 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+## After adding or changing a block type
+
+Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`, else `pnpm check`
+fails (`ai-catalogue`). This is also needed after a change to a block's settings schema, version,
+feature or slots, or to its `builder.pages.block.<type>` label: builder help tells the model and
+checks settings from that file.
+
 ## How to add a print block
 
 A print block has two halves.
@@ -296,6 +303,10 @@ what the random edits of `test/editor/tree-random.test.ts` insert, so the edit m
 it as well. The lanes of a branching type follow from its outcomes in `src/next.ts` (`outcomesOf`):
 a new outcome name changes `StepOutcome`, and with it `WorkflowTreeLaneMember` of
 `src/editor/tree.ts`, besides the files named above.
+
+### Example: the AI step
+
+The `ai` step (track T13F) shows each part of a step type: the `Step` member `ai` in `packages/workflow/src/types.ts`; `packages/workflow/src/steps/ai.ts` with `defineStepType` (branches from `nextOf`, one template, `declares` `<saveAs>.answer`, feature `workflows.ai`); its import line and entry in `src/steps/index.ts`; the starter in `src/editor/starters.ts` (it takes `instruction` and `saveAs`); the corpus files `packages/workflow/test/corpus/step-ai.*.json`; the runner `defineStepRunner('ai', …)` in `packages/server/src/workflows/steps/ai.ts`, listed in `steps/index.ts` there; the new run codes (`ai_declined`, `ai_invalid_output`, `ai_unavailable_route`, `ai_daily_limit`, `ai_request_refused`) in `packages/server/src/workflows/codes.ts` with their catalog texts; `'ai'` in `WRITING_STEP_TYPES` because a model call spends; and the feature key `workflows.ai` (off, in no plan). The model call itself is `askAiStep` in `packages/server/src/workflows/ai-step.ts`, which the runner and the evaluation share.
 
 ## Call a workflow from outside
 
@@ -1395,12 +1406,14 @@ member procedure). Do all of this in one change:
 3. Add a case folder `packages/server/test/ai-eval/cases/<task>/` with permission, injection,
    canary and quality cases (see `cases/chat/`).
 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+   A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
 
 ## Run the AI evaluation
 
 - On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
+- A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -1422,6 +1435,69 @@ A notice is a reminder mail the sweep claims once per tenant and key (track T06B
 3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
 4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
 
+## Add a fair-use limit key
+
+A limit that slows or refuses one tenant's use of shared capacity, in the two modes of track T06C
+(`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)"). For a limit on what a tenant configures,
+see "Add a limit key" above.
+
+1. Add the member to `FAIR_USE` in `packages/config/src/fair-use.ts` (`{ key, default }`; the key
+   matches the `overrides.setLimit` pattern, e.g. `rate.webhook`) and to `FairUse`, and read it in
+   `fairUseOf` with `orDefault` (a positive whole number, else the default). A quota key has
+   `default: null` (see "Add a quota").
+2. Read the value only through `fairUseOf(ctx.limits)` (or the limits of `tenant_runtime` in a job).
+3. Where the limit would act, ask `limitsMode(limits)` (`packages/server/src/limits/mode.ts`).
+   In `enforce` refuse (`RATE_LIMITED`, `TENANT_BUSY` or `QUOTA_EXCEEDED`, each with its data). In
+   `observe` refuse nothing: call `over({ usage, tenantId }, key)` inside a request, so the metric
+   `over.<key>` goes with the request's own usage write, or `await over({ tenantId }, key)` outside
+   one. Never write a usage row of your own.
+4. Test the default, an override, `enforce` and `observe` (the metric counted, nothing refused),
+   beside `packages/server/test/limits/mode.test.ts`. `limits.report` and `usage.daily` show the
+   new `over.<key>` without a change.
+
+## Add a quota
+
+A ceiling on a stored amount, checked before a procedure grows it.
+
+1. Make sure the amount is a metric of `platform.usage_daily` that is kept up to date (a usage
+   counter of the request, or a measure written by a job such as `limits.measure`).
+2. Call `defineQuota({ key, metric, period })` in your part's own file (`period` `now` for the
+   newest day's value, `month` for the UTC month's sum). The same definition twice is a no-op; a
+   different one for a known key throws.
+3. Give it a default: the plan's limits (staff set them; `overrides.setLimit` per tenant), or a
+   `FAIR_USE` entry with a `default` only when every tenant must have the quota. A quota without a
+   value is no quota.
+4. In the contract, give each procedure that grows the amount `meta.quota: '<key>'`, and add the key
+   with those procedures to `QUOTA_SITES` in `packages/api-contract/src/quota.ts`. The request path
+   then refuses them with `402 QUOTA_EXCEEDED` (or counts `over.<key>` in `observe`), and the check
+   `quota-sites` fails if a listed procedure lacks the meta.
+5. Where one call grows the amount by more than one (an import), call
+   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
+6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+   then `pnpm check`.
+
+## Do bulk work in slices
+
+Work over many rows runs as a job on the `bulk` queue, one slice a run (the job `records.import`,
+`packages/server/src/jobs/records-import.ts`, is the example; "Add a job" has the general rules).
+
+1. Name the queue `bulk` in `defineJob`. Use `BULK_BATCH_ROWS` (1000) and `SLICE_MS` (4000) of
+   `packages/server/src/limits/bulk.ts`: do at most that many items, for at most that long (always
+   at least one), stop early when `ctx.signal.aborted`, then return
+   `{ again: { afterSeconds: 0 } }` until the work is done.
+2. Keep the cursor (the next item) in a tenant row of your own, not in the event.
+3. Write progress and every status change of unfinished work with `commitChange(ctx.db, change)`.
+   Only the final write (done, or a terminal failure) uses `ctx.commit`: it marks the event done,
+   so a continuation queued with `again` after it would be skipped.
+4. Write each item once: before the job starts (in the procedure that queues it), store one
+   `newId()` `commandId` per item; write the item through the record store with that
+   `commandId`; at the start of each slice read which of the slice's ids are already in
+   `tenant.command_log` and skip those as written. A crash between an item's commit and the
+   progress commit then writes nothing twice.
+5. Guard the progress write: write only while the work is still active and the cursor is still
+   where the slice began, so a cancel or a second run is never overwritten.
+6. Test with `runJobsUntilIdle` and small `batchRows`/`sliceMs` options, and cut a run off between an
+   item and the progress (as `packages/server/test/limits/import-job.test.ts` does).
 ## Add a country pack
 
 A country pack is the data one country's accounting and invoicing need: chart of accounts, tax codes with
@@ -1453,3 +1529,61 @@ none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixt
 `@erp/country-packs/testing` (countries `XA`, EU-style, and `XU`, US-style). `XA` and `XU` are not EU
 countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
 goods) needs the real `se` pack (T14S) or a test registry of its own.
+
+Worked example: `packages/country-packs/packs/se/` (the Sweden pack over the `eu` layer) and `packages/country-packs/test/packs/se.test.ts`.
+
+## Read an exchange rate or a legal entity
+
+Track T14E (design `docs/design/part-14.md` section 10).
+
+- **A rate for a day.** `rateSourceFor(tenantId).rateOn({ from, to, day, rateType? })` from `@erp/server` (`packages/server/src/money/rates.ts`). It answers `{ rate, day, source, stale }` or `null`. `null` means there is no rate: ask the user for one; never invent a rate or fall back to 1. A rate is a string; convert with `convertAmount` of `@erp/money`, never with a JS number. The answer may be read outside the posting transaction; the document stores the rate it used. A caller that already holds a tenant handle passes `{ db }` as `deps`; the handle must belong to the same tenant.
+- **Totals in one currency.** `records.totals` with `convert`, or `convertEntries` of `@erp/money` over a store result taken with `moneyCounts: true`. For dashboards and mixed views, not for a ledger figure.
+- **A legal entity.** Import from `@erp/records/entities`: `listEntities`, `getEntity`, `defaultEntity`, `entitiesIn` (many ids in one transaction), `ensureDefaultEntity` and `lockEntityCurrency`. A workspace may have no default entity for a while; handle `null`.
+- **In a posting transaction** call `lockEntityCurrency(tx, entityId)` for the entity's first posting; from then on its base currency cannot change. Entities are never deleted; do not set an archived entity on a new record.
+- **Digits.** `currencyDigits(code)` of `@erp/money`; nothing else decides them.
+
+## Change a formula or a default of the advertising signals
+
+The package is `packages/ads-signals` (what it does: `docs/ARCHITECTURE.md` section 6i). The names and
+meanings of its contract are design `part-41.md` section 14.6. Work in this order:
+
+1. Write the case first, in `packages/ads-signals/test/cases/<function>.ts`, with the calculation that
+   gives the expected value. See it fail.
+2. Change `src`. The parameters are in `src/defaults.ts`, their allowed ranges in `src/check.ts`.
+3. If the formula changed, change `test/reference.ts` too. It works the value out its own way and never
+   imports `src`. If a default changed, change it there as well: the reference holds its own copy of the
+   defaults. So do the `DEFAULTS` table in `test/basics-run.ts`, the function's `test/*-run.ts` and the `P`
+   of its case file. Fixed cases that rest on the old default get a new expected value, each with its
+   calculation.
+4. Write the golden file again, in the same commit:
+   `node --experimental-strip-types packages/ads-signals/test/golden-run.ts --write`. A changed default
+   does not always change it: the generated inputs do not catch every small step at a threshold, the
+   fixed cases are there for that.
+5. Add a line to `docs/DECISIONS.md`: what changed and why, and which answers changed.
+6. Run `pnpm test packages/ads-signals`, then `pnpm verify`.
+
+A changed default will reach every policy of TADP that does not set that parameter itself.
+
+## Move the Meta wire to a new API version
+
+The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "Wire: Meta"). It is on
+`v27.0`. `src/wire.ts` does not change.
+
+1. **Changelog.** Read Meta's changelog for every version from ours to the new one
+   (`https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version<n>.0`)
+   and note what touches one of the 31 operations, the lead notification or a table. Update
+   `docs/research/advertising-wire-meta.md`.
+2. **Constant.** `API_VERSION` in `src/constants.ts`, and `API_VERSION_SUNSET` when Meta names an end day.
+3. **Tables.** `src/vendor/{currencies,locales,timezones}.json` (each names its page and day), the switches for
+   Meta's own changes in `src/ad.ts` (a new one that is missing can change what people see; a removed one can
+   make every ad fail), and the error codes in `src/errors.ts`.
+4. **Fixtures.** Change the version in the URL of the `build` fixtures, and for every shape that changed write the
+   fixture from the new page first, with the new `page`, `read` day and `confirmed`; see it fail, then change the
+   code. No fixture is deleted. Tests that name `v27.0` themselves change with it.
+5. **Conformance run.**
+   `pnpm exec vitest run packages/ads-wire-meta/test/conformance.test.ts --reporter=default` must print
+   `KAD14 meta: 31 of 31 operations complete (100 %)`; then `pnpm test packages/ads-wire-meta` and `pnpm verify`.
+6. **Notes.** `src/notes.ts`: page, day, `confirmed` and the text of each operation that changed. Add a line to
+   `docs/DECISIONS.md`.
+7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
+   serves customers; see `docs/HUMAN_TODO.md`, TADF-1.

@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows end_time on an ad set in this form. The end is the last second of the day in the zone of the account; New York is 5 hours behind in January.",
+  "input": {
+    "campaignId": "4001",
+    "adGroupIds": ["5001"],
+    "endDay": "2027-01-31"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/5001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "end_time": "2027-01-31T23:59:59-0500"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

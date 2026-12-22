@@ -1,0 +1,82 @@
+{
+  "id": "builder.page-text-handbook",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "pages",
+  "input": {
+    "description": "Add a page called Team handbook that says how we answer customers: within one day, politely and in their language. Put it in the menu.",
+    "focus": "page"
+  },
+  "expect": {
+    "opsMin": 2,
+    "kindsAny": ["page"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "block_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:team_handbook",
+                  "kind": "page",
+                  "key": "x_team_handbook",
+                  "body": {
+                    "title": {
+                      "en": "Team handbook"
+                    },
+                    "params": [],
+                    "vars": [],
+                    "root": {
+                      "id": "new:handbook_text",
+                      "type": "text",
+                      "v": 1,
+                      "settings": {
+                        "text": {
+                          "en": "## How we answer customers\n\n- Within one day\n- Politely\n- In their language"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:nav_team_handbook",
+                  "kind": "nav_item",
+                  "key": "x_nav_team_handbook",
+                  "body": {
+                    "label": {
+                      "en": "Team handbook"
+                    },
+                    "order": 90,
+                    "icon": "book-open",
+                    "pageId": "new:team_handbook"
+                  }
+                }
+              }
+            ],
+            "summary": "Adds the page Team handbook with your three rules and a menu item for it."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "A text page and its menu item; it names no record type, so a pages-only member can ask for it."
+}
