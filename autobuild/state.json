@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:11:23Z",
   "runner": "01LiNewyb5KSy22DdJd25ANu",
   "lean": true,
-  "current": {
-    "id": "TADFS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a1fa4253ee18ac695f5fd00891ab1ee4583ad2cb",
-    "issued": false,
-    "issued_at": "2026-12-22T06:48:20Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADFS01a": {
       "status": "done",
@@ -96,8 +87,12 @@
       "review": "applied"
     },
     "TADFS06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:26:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADFS07": {
       "status": "todo",
