@@ -119,14 +119,13 @@ function coveredBy(
   pictures: readonly Picture[],
   pixels: ReadonlyMap<Picture, Pixels | null>,
 ): boolean {
-  const seen = points(glyph);
-  return pictures.some(
-    (picture) =>
-      picture.order > glyph.order &&
-      seen.every(([x, y]) => {
-        const point = inPicture(picture, x, y);
-        return point !== null && (picture.kind === 'flat' || solidAt(pixels.get(picture), point));
-      }),
+  // A letter can lie under two tiles of one scan.
+  return points(glyph).every(([x, y]) =>
+    pictures.some((picture) => {
+      if (picture.order < glyph.order) return false;
+      const point = inPicture(picture, x, y);
+      return point !== null && (picture.kind === 'flat' || solidAt(pixels.get(picture), point));
+    }),
   );
 }
 
@@ -243,15 +242,18 @@ export async function hiddenGlyphs(
   const solid = pictures.filter(
     ({ layer, plain, alpha, kind }) => layer && plain && alpha >= SOLID && kind !== 'stencil',
   );
+  const whole = solid.filter(({ cut }) => !cut);
   const white: Glyph[] = [];
   const unsure: Glyph[] = [];
   for (const glyph of glyphs) {
     if (!glyph.text.trim()) continue;
-    const form = plainForm(glyph) ?? (coveredBy(glyph, solid, pixels) ? 'covered' : null);
+    const form = plainForm(glyph) ?? (coveredBy(glyph, whole, pixels) ? 'covered' : null);
     if (form) hidden.set(glyph, form);
     else {
       if (nearWhite(glyph)) white.push(glyph);
-      if (glyph.unsure) unsure.push(glyph);
+      // A picture cut to a shape may leave the glyph bare.
+      const cut = solid.length > whole.length && coveredBy(glyph, solid, pixels);
+      if (glyph.unsure || cut) unsure.push(glyph);
     }
   }
   if (white.length + unsure.length === 0) return hidden;

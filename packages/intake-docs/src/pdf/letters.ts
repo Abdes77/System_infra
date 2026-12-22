@@ -5,6 +5,10 @@ const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 export const isRightToLeft = (text: string): boolean => RIGHT_TO_LEFT.test(text);
 const LETTER = /\p{L}/u;
 const DIGIT = /\p{Nd}/u;
+/** Digits that a sign beside them can go with, and such signs: `15%`, `$12`. */
+const PLAIN_DIGIT = /[0-9\u06f0-\u06f9]/;
+const SIGN = /^[\p{Sc}#%\u2030\u00b0]$/u;
+const ARABIC = /[\u0600-\u07bf\u0860-\u08ff]/;
 /** Drawn the other way round in a text from right to left. */
 const MIRRORED: Readonly<Record<string, string>> = Object.fromEntries(
   ['()', '[]', '{}', '<>', '«»', '‹›'].flatMap(([a, b]) => [
@@ -38,6 +42,24 @@ type Side = 'right' | 'left' | 'digit' | null;
 function sideOf(text: string): Side {
   if (LETTER.test(text)) return isRightToLeft(text) ? 'right' : 'left';
   return DIGIT.test(text) ? 'digit' : null;
+}
+
+/** The sides of parts that stand from left to right, signs that go with a number counted as digits.
+ * After an Arabic letter a browser sets the sign of a number on its other side; after a letter of
+ * another script, and at the beginning of the text, it leaves the sign where it is written. */
+function sidesOf(parts: readonly string[]): Side[] {
+  const sides = parts.map(sideOf);
+  const strong = (from: number, step: 1 | -1) => {
+    let i = from + step;
+    while (sides[i] === 'digit' || sides[i] === null) i += step;
+    return i;
+  };
+  const goes = parts.map((part, i) => {
+    if (!SIGN.test(part)) return false;
+    if (![parts[i - 1], parts[i + 1]].some((one) => PLAIN_DIGIT.test(one ?? ''))) return false;
+    return sides[strong(i, -1)] === 'left' || !ARABIC.test(parts[strong(i, 1)] ?? '');
+  });
+  return sides.map((side, i) => (goes[i] ? 'digit' : side));
 }
 
 /** Whether the brackets in `before` each have their other half, there or before the next letter
@@ -95,7 +117,7 @@ function turned(parts: readonly string[], sides: readonly Side[]): string[] {
  * its own letters in the order written. The direction is the one most of its letters have.
  */
 export function written(parts: readonly string[]): { text: string; dir: 'ltr' | 'rtl' } {
-  const sides = parts.map(sideOf);
+  const sides = sidesOf(parts);
   const count = (side: Side) => sides.filter((one) => one === side).length;
   const right = count('right');
   if (right === 0) return { text: parts.join(''), dir: 'ltr' };

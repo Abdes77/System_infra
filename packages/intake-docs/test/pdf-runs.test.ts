@@ -46,6 +46,7 @@ describe('text a person cannot see', () => {
     ['small', 'a font made small by the page', `q .1 0 0 .1 90 90 cm ${write('Planted', 9, 9)} Q`],
     ['small', 'made small by the text', 'BT /F 12 Tf .1 0 0 .1 90 90 Tm (Planted) Tj ET'],
     ['small', 'squeezed to a line', 'BT /F 12 Tf 5 Tz 90 90 Td (Planted) Tj ET'],
+    ['small', 'slanted onto its line', 'BT /F 12 Tf 1 0 1 .001 90 90 Tm (Planted) Tj ET'],
     ['outside', 'beside the page', write('Planted', 500, 100)],
     ['outside', 'above the page', write('Planted', 100, 310)],
     ['outside', 'outside of the crop box', write('Planted', 20, 20), { crop: [0, 50, 400, 300] }],
@@ -115,6 +116,32 @@ describe('text a person cannot see', () => {
     });
   });
 
+  it('covered: by tiles of a scan together, also where a letter lies under two', async () => {
+    const writer = new PdfWriter();
+    const resources = `/XObject << /P ${writer.picture([250, 250, 250])} >>`;
+    const tiles = Array.from({ length: 80 }, (_, i) => `q 5 0 0 300 ${5 * i} 0 cm /P Do Q\n`);
+    const content = write('Words the scanner read', 20, 100) + tiles.join('');
+    const read = await look(content, { resources }, writer);
+    expect(read).toMatchObject({ kind: 'picture', texts: [], why: ['covered'], hidden: 19 });
+  });
+
+  it('is kept beside a picture cut to a shape, hidden under it', async () => {
+    const writer = new PdfWriter();
+    const resources = `/XObject << /P ${writer.picture([200, 30, 30])} >>`;
+    // The lower right half of the box the picture is drawn in.
+    const cut = `q 90 85 m 290 85 l 290 125 l h W n 200 0 0 40 90 85 cm /P Do Q`;
+    const content = SEEN + write('Bare', 95, 112) + write('Planted', 235, 90) + cut;
+    const read = await look(content, { resources }, writer);
+    expect(read).toMatchObject({ texts: ['Seen', 'Bare'], why: ['unseen'], hidden: 7 });
+  });
+
+  it('outside: cut away by letters that cut what follows them, which blanks do not', async () => {
+    const cutBy = (text: string, planted: string, y: number) =>
+      `q BT /F 12 Tf 5 Tr 20 ${y} Td (${text}) Tj ET ${write(planted, 200, y, '0 Tr')} Q\n`;
+    const read = await look(cutBy('Seen', 'Planted', 250) + cutBy(' ', 'Kept', 100));
+    expect(read).toMatchObject({ texts: ['Seen', 'Kept'], why: ['outside'], hidden: 7 });
+  });
+
   it('is kept over a picture, under one that lets it through, and beside one', async () => {
     const writer = new PdfWriter();
     const picture = `/P ${writer.picture([200, 30, 30])}`;
@@ -175,6 +202,19 @@ describe('text a person cannot see', () => {
       write('Through', 100, 100, '/Shut gs');
     const read = await look(content, { resources }, writer);
     expect(read).toMatchObject({ texts: ['Printed', 'Through'], why: ['unseen'], hidden: 22 });
+  });
+
+  it('unseen: in a group behind a mask, whatever the group sets for itself', async () => {
+    const writer = new PdfWriter();
+    const form = '/Type /XObject /Subtype /Form /BBox [0 0 400 300] /Group << /S /Transparency';
+    const shut = writer.stream(`${form} /CS /DeviceGray >>`, '0 g 0 0 400 300 re f');
+    const group = writer.stream(
+      `${form} >> /Resources << /Font << /F ${writer.font()} >> /ExtGState << /Open << /SMask /None >> >> >>`,
+      write('Planted', 100, 100, '/Open gs'),
+    );
+    const resources = `/XObject << /G ${group} >> /ExtGState << /Shut << /SMask << /S /Luminosity /G ${shut} >> >> >>`;
+    const read = await look(`${SEEN} q /Shut gs /G Do Q`, { resources }, writer);
+    expect(read).toMatchObject({ texts: ['Seen'], why: ['unseen'], hidden: 7 });
   });
 
   it('unseen: glyphs that draw nothing, or say more than they show', async () => {
@@ -307,6 +347,15 @@ describe('runs', () => {
     expect([run.height, run.baseline]).toEqual([10, run.box.y1]);
   });
 
+  it('of slanted letters are whole and level, and no taller for it', async () => {
+    const read = await look('BT /F 12 Tf 1 0 .33 1 20 100 Tm (Hose 12.50 kg) Tj ET');
+    expect(read.texts).toEqual(['Hose 12.50 kg']);
+    const [run] = read.runs as [TextRun];
+    expect([run.height, run.baseline].map((value) => Math.round(value * 10) / 10)).toEqual([
+      12, 200,
+    ]);
+  });
+
   it('of text written from top to bottom are its columns', async () => {
     const writer = new PdfWriter();
     const cid = writer.add(
@@ -409,6 +458,27 @@ describe('runs', () => {
     ]);
   });
 
+  it('leave the sign of a number on the side where it was written', async () => {
+    // As Chromium draws them: after an Arabic letter the sign changes sides, elsewhere it does not.
+    const [price, hebrew] = ['\u0633\u0639\u0631', '\u05d0\u05d1\u05d2'];
+    const drawn: [string, string][] = [
+      ['%15 ABC', `${price} 15%`],
+      ['ABC 15%', `15% ${price}`],
+      ['12.50$ ABC', `${price} $12.50`],
+      ['ABC $12.50', `$12.50 ${price}`],
+      ['ABC VIP 15%', `VIP 15% ${price}`],
+      ['VIP 15% ABC', `${price} VIP 15%`],
+      ['15% DEG', `${hebrew} 15%`],
+      ['DEG $12.50', `$12.50 ${hebrew}`],
+    ];
+    const writer = new PdfWriter();
+    const arabic = { A: '\ufeae', B: '\ufecc', C: '\ufeb3' };
+    const font = writer.font({ ...arabic, D: '\u05d2', E: '\u05d1', G: '\u05d0' });
+    const content = drawn.map(([text], i) => write(text, 20, 270 - 30 * i)).join('');
+    const { texts } = await look(content, { fonts: { F: font } }, writer);
+    expect(texts).toEqual(drawn.map(([, text]) => text));
+  });
+
   it('leave a mark at its letter, whichever is drawn first', async () => {
     const writer = new PdfWriter();
     const letters = { A: '\ufeae', B: '\ufecc', C: '\ufeb3', '^': '\u064e', '~': '\u030a' };
@@ -458,6 +528,10 @@ describe('opening', () => {
     const before = bytes.slice();
     expect((await open(bytes)).pages).toBe(1);
     expect(bytes).toEqual(before);
+    // pdf.js itself refuses a `Buffer`, and its `slice` is no copy.
+    const buffer = Buffer.from(before);
+    expect((await open(buffer)).pages).toBe(1);
+    expect(new Uint8Array(buffer)).toEqual(before);
   });
 
   it('asks for no password: encrypted, but a file with the password of its owner only is read', async () => {

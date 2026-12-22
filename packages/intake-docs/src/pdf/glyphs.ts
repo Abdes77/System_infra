@@ -78,6 +78,26 @@ function boxThrough(m: Matrix, box: unknown): Box | null {
   return Object.values(out).every(Number.isFinite) ? out : null;
 }
 
+/** Whether a path of pdf.js (0: to a point, 1: a line to one, 4: closed) is one upright box of the
+ * page. */
+function isBox(m: Matrix, path: unknown): boolean {
+  if (!((m[1] === 0 && m[2] === 0) || (m[0] === 0 && m[3] === 0))) return false;
+  const from = path as ArrayLike<number> | null | undefined;
+  const corners: [number, number][] = [];
+  for (let i = 0; i < (from?.length ?? 0); ) {
+    const step = from?.[i];
+    if (step === 4 && i + 1 === from?.length) break;
+    if (step !== (i === 0 ? 0 : 1)) return false;
+    corners.push([Number(from?.[i + 1]), Number(from?.[i + 2])]);
+    i += 3;
+  }
+  const [a, b, c, d, again] = corners;
+  if (!a || !b || !c || !d || corners.length > 5) return false;
+  if (again && (again[0] !== a[0] || again[1] !== a[1])) return false;
+  const [across, down] = [b[1] === a[1] && b[0] === c[0], b[0] === a[0] && b[1] === c[1]];
+  return (across && d[0] === a[0] && d[1] === c[1]) || (down && d[1] === a[1] && d[0] === c[0]);
+}
+
 const meet = (a: Box, b: Box | null): Box =>
   b
     ? {
@@ -135,6 +155,8 @@ export interface Picture {
   /** From the unit square, whose top is at 1, to the page. */
   matrix: Matrix;
   clip: Box;
+  /** Cut by a shape that is no box: `clip` is the box around it, and a part of that is bare. */
+  cut: boolean;
   layer: boolean;
   alpha: number;
   /** Painted as it is, without a mask or a blend mode. */
@@ -173,11 +195,14 @@ interface State {
   strokeAlpha: number;
   /** Of the groups around, together. */
   groupAlpha: number;
+  /** A group around is painted with a blend mode or through a mask, whatever is set inside of it. */
+  groupUnsure: boolean;
   blended: boolean;
   filtered: boolean;
   masked: boolean;
   inMask: boolean;
   clip: Box;
+  cut: boolean;
   mode: number;
   charSpacing: number;
   wordSpacing: number;
@@ -234,11 +259,13 @@ export function walk(
     fillAlpha: 1,
     strokeAlpha: 1,
     groupAlpha: 1,
+    groupUnsure: false,
     blended: false,
     filtered: false,
     masked: false,
     inMask: false,
     clip: page,
+    cut: false,
     mode: 0,
     charSpacing: 0,
     wordSpacing: 0,
@@ -259,6 +286,8 @@ export function walk(
   };
   const layers: boolean[] = [];
   let clips = false;
+  /** Around the glyphs that cut what is painted after their text ends (rendering modes 4 to 7). */
+  let cutting: Box | null = null;
   let shows = 0;
 
   const line = (matrix: Matrix) => {
@@ -285,9 +314,10 @@ export function walk(
     out.pictures.push({
       matrix: s.ctm,
       clip: s.clip,
+      cut: s.cut,
       layer: !layers.includes(false),
       alpha: s.fillAlpha * s.groupAlpha,
-      plain: !s.blended && !s.masked,
+      plain: !s.blended && !s.masked && !s.groupUnsure,
       kind,
       data,
       order,
@@ -304,8 +334,11 @@ export function walk(
     const type3 = font?.isType3Font ? type3Of(font, OPS) : null;
     const unit = Math.abs(number(font?.fontMatrix?.[0], 0.001)) || 0.001;
     const m = multiply(s.ctm, s.text);
-    const across = Math.hypot(m[2], m[3]);
-    const along = Math.hypot(m[0], m[1]) * Math.abs(scale);
+    const area = Math.abs(m[0] * m[3] - m[1] * m[2]);
+    const [level, upright] = [Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])];
+    // Slanted letters are no taller for it, and letters slanted onto their line are flat.
+    const across = vertical ? upright : area / (level || 1);
+    const along = (vertical ? area / (upright || 1) : level) * Math.abs(scale);
     // Of a Type 3 font the size may say nothing: its glyphs are drawn in units of any length.
     const tall = Math.abs(size) * (type3?.tall ?? 1);
     const em = type3 && Math.abs(size) * across < SMALL ? tall : Math.abs(size);
@@ -313,7 +346,12 @@ export function walk(
     // Upright letters are told by which way is up, so that a negative size does no harm.
     const flip = size < 0 ? -1 : 1;
     const up = [m[2] * flip, m[3] * flip] as const;
-    const angle = vertical ? Math.atan2(-up[1], -up[0]) : Math.atan2(up[0], -up[1]);
+    // The line gives the angle, not the letters, which a slanted font leans over; of a line that is
+    // mirrored the way up says where it begins.
+    const mirrored = up[0] * m[1] - up[1] * m[0] < 0 ? -1 : 1;
+    const angle = vertical
+      ? Math.atan2(-up[1], -up[0])
+      : Math.atan2(m[1] * mirrored, m[0] * mirrored);
     const fills = type3 !== null || s.mode % 4 === 0 || s.mode % 4 === 2;
     const strokes = type3 === null && (s.mode % 4 === 1 || s.mode % 4 === 2);
     const paints = [
@@ -351,6 +389,7 @@ export function walk(
           s.blended ||
           s.filtered ||
           s.masked ||
+          s.groupUnsure ||
           tiny ||
           (type3 !== null && (!proc?.painted || proc.colored)),
         order,
@@ -374,6 +413,15 @@ export function walk(
       const [x1, y1] = at(s.ctm, to[4], to[5]);
       if ([x0, y0, x1, y1, own.size].every(Number.isFinite)) {
         out.glyphs.push({ ...own, x0, y0, x1, y1 });
+        // Blanks alone cut nothing (PDF 32000-1, 9.3.6).
+        if (s.mode >= 4 && text.trim()) {
+          cutting = {
+            x0: Math.min(cutting?.x0 ?? x0, x0 - own.size, x1 - own.size),
+            y0: Math.min(cutting?.y0 ?? y0, y0 - own.size, y1 - own.size),
+            x1: Math.max(cutting?.x1 ?? x1, x0 + own.size, x1 + own.size),
+            y1: Math.max(cutting?.y1 ?? y1, y0 + own.size, y1 + own.size),
+          };
+        }
       }
     }
     shows++;
@@ -405,6 +453,10 @@ export function walk(
         const matrix = multiply(s.ctm, matrixOf(group?.matrix) ?? IDENTITY);
         s.clip = meet(s.clip, boxThrough(matrix, group?.bbox));
         s.groupAlpha *= s.fillAlpha;
+        s.groupUnsure ||= s.blended || s.filtered || s.masked;
+        s.blended = false;
+        s.filtered = false;
+        s.masked = false;
         s.fillAlpha = 1;
         s.strokeAlpha = 1;
         if (group?.smask) s.inMask = true;
@@ -478,6 +530,14 @@ export function walk(
         break;
       case OPS.beginText:
         line(IDENTITY);
+        cutting = null;
+        break;
+      case OPS.endText:
+        if (cutting) {
+          s.clip = meet(s.clip, cutting);
+          s.cut = true;
+        }
+        cutting = null;
         break;
       case OPS.setTextMatrix:
         line(matrixOf(a[0]) ?? matrixOf(a) ?? s.line);
@@ -507,7 +567,10 @@ export function walk(
         // How it is painted, the path, and the box around it.
         const box = boxThrough(s.ctm, a[2]);
         if (a[0] !== OPS.endPath) inked(box);
-        if (clips) s.clip = meet(s.clip, box);
+        if (clips) {
+          s.clip = meet(s.clip, box);
+          s.cut ||= !isBox(s.ctm, (a[1] as unknown[] | undefined)?.[0]);
+        }
         clips = false;
         break;
       }

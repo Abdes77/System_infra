@@ -20,7 +20,7 @@ async function load(bytes: Uint8Array, maxPixels: number, stopAtErrors = false) 
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   // `isEvalSupported` is gone in this version of pdf.js: it makes no code from a file any more.
   return getDocument({
-    data: bytes.slice(), // pdf.js takes the bytes over
+    data: new Uint8Array(bytes), // a copy: pdf.js takes the bytes over, and wants no `Buffer`
     ...PDF_ASSETS,
     useWorkerFetch: false,
     useSystemFonts: false,
