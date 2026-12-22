@@ -1,0 +1,107 @@
+// Reads the JSON of an answer. What is missing or has another form throws `Unreadable`, which names
+// the member and never its value; `operation` (operation.ts) turns that into an error of class
+// `unknown`. Only own members count, so `toString` or `__proto__` never answer for Google. `null`
+// is the same as absent, as the JSON form of protocol buffers says.
+import { digits } from './ids.ts';
+
+export type JsonObject = Record<string, unknown>;
+
+export class Unreadable extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'Unreadable';
+  }
+}
+
+const NUMERIC = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+
+export function isObject(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The object the bytes hold as JSON in UTF-8, or null for anything else. */
+export function parseJson(bytes: Uint8Array): JsonObject | null {
+  try {
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    return isObject(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The own member of an object; undefined when it is absent, null, or `o` is no object. */
+export function member(o: unknown, key: string): unknown {
+  return isObject(o) && Object.hasOwn(o, key) ? (o[key] ?? undefined) : undefined;
+}
+
+export function optObject(o: JsonObject, key: string): JsonObject | null {
+  const value = member(o, key);
+  if (value === undefined) return null;
+  if (!isObject(value)) throw new Unreadable(`${key} is not an object`);
+  return value;
+}
+
+export function objectAt(o: JsonObject, key: string): JsonObject {
+  const value = optObject(o, key);
+  if (value === null) throw new Unreadable(`${key} is missing`);
+  return value;
+}
+
+/** Google leaves an empty list out, so an absent one is `[]`. */
+export function listAt(o: JsonObject, key: string): unknown[] {
+  const value = member(o, key);
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Unreadable(`${key} is not a list`);
+  return value;
+}
+
+export function optText(o: JsonObject, key: string): string | null {
+  const value = member(o, key);
+  if (value === undefined) return null;
+  if (typeof value !== 'string') throw new Unreadable(`${key} is not a text`);
+  return value;
+}
+
+export function textAt(o: JsonObject, key: string): string {
+  const value = optText(o, key);
+  if (value === null) throw new Unreadable(`${key} is missing`);
+  return value;
+}
+
+/** An id: Google writes its 64-bit numbers as text. */
+export function digitsAt(o: JsonObject, key: string): string {
+  const value = textAt(o, key);
+  try {
+    return digits(value, key);
+  } catch {
+    throw new Unreadable(`${key} is not an id`);
+  }
+}
+
+function optNumber(o: JsonObject, key: string): number | null {
+  const value = member(o, key);
+  if (value === undefined) return null;
+  const number = typeof value === 'string' && NUMERIC.test(value) ? Number(value) : value;
+  if (typeof number !== 'number' || !Number.isFinite(number)) {
+    throw new Unreadable(`${key} is not a number`);
+  }
+  return number;
+}
+
+/** A number, or the text of one. */
+export function numberAt(o: JsonObject, key: string): number {
+  const value = optNumber(o, key);
+  if (value === null) throw new Unreadable(`${key} is missing`);
+  return value;
+}
+
+/** As `numberAt`, but absent is 0. Never for a cost: a missing cost must not read as "free". */
+export function numberOr0(o: JsonObject, key: string): number {
+  return optNumber(o, key) ?? 0;
+}
+
+export function flagAt(o: JsonObject, key: string): boolean {
+  const value = member(o, key) ?? false;
+  if (typeof value !== 'boolean') throw new Unreadable(`${key} is not true or false`);
+  return value;
+}
