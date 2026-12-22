@@ -4,9 +4,10 @@
 // discard, and `me.get` shows the published grants. A grant only the draft holds is not held in
 // a preview the server honours, and a draft that takes a grant away does not take it from the
 // published configuration either.
+import { newId } from '@erp/db/id';
 import type { Grants } from '@erp/permissions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type GrantWorkspace, grantWorkspace, type View } from './support.ts';
+import { type GrantWorkspace, grantWorkspace, pageIdsOf, pageOp, type View } from './support.ts';
 
 const PREVIEW = { 'x-config-preview': '1' };
 
@@ -80,10 +81,16 @@ describe('a grant written into the draft', () => {
   it('does not give a grant only the draft holds, in a preview the server honours', async () => {
     await g.discard();
     // The mover holds `customize` and not `manageMembers`: the preview header is honoured, so the
-    // request is answered from the draft, in which their own role gives `manageMembers`.
+    // request is drawn from the draft, in which their own role gives `manageMembers`.
     await g.hold('customize');
     const roleId = g.roleOf.customize;
-    await setOwnGrants(roleId, { customize: true, manageMembers: true });
+    const view = await setOwnGrants(roleId, { customize: true, manageMembers: true });
+    const pageId = newId();
+    const added = await g.call(mover(), 'builder.draftApply', {
+      expectedRev: view.rev,
+      ops: [pageOp(pageId, 'x_grants_page')],
+    });
+    expect(added.status, JSON.stringify(added.data)).toBe(200);
     for (const headers of [PREVIEW, {}]) {
       expect((await g.call(mover(), 'members.list', undefined, headers)).status).toBe(403);
       const me = await g.call(mover(), 'me.get', undefined, headers);
@@ -92,13 +99,15 @@ describe('a grant written into the draft', () => {
       expect(grants.manageMembers).toBe(false);
       expect(grants.customize).toBe(true);
     }
-    // The preview was honoured: the resolved configuration of that request is the draft's.
+    // The preview was honoured: the pages of that request are the draft's, its grants are not.
+    expect(await pageIdsOf(g, mover(), PREVIEW)).toContain(pageId);
+    expect(await pageIdsOf(g, mover())).not.toContain(pageId);
     const resolved = await g.call(mover(), 'config.resolved', undefined, PREVIEW);
     expect(resolved.status).toBe(200);
     expect(
       (resolved.data as { config: { grants: Grants } }).config.grants.manageMembers,
-      'the request was answered from the draft',
-    ).toBe(true);
+      'the grants of a preview are the published ones',
+    ).toBe(false);
     await g.discard();
   }, 60_000);
 

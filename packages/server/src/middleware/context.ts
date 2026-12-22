@@ -72,6 +72,8 @@ export interface RequestContext {
   runtime: TenantState | null;
   /** What the signed-in member sees (configuration.md §5); null outside a tenant procedure. */
   config: ResolvedConfig | null;
+  /** A preview only: what `config.resolved` answers (configuration.md §8.3); for nothing else. */
+  drawn?: ResolvedConfig | undefined;
   /** Every record type and field, as the record store takes them. */
   schema: SchemaView | null;
   /** What the member may do, by record type. */
