@@ -4,7 +4,17 @@
   "started_at": "2026-12-22T01:04:33Z",
   "runner": "01LiNex2PAoAGgfwGQ73Rj2f",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T09FS06",
+    "phase": "review",
+    "attempt": 2,
+    "base": "12976845a238f9fcbd7ad9b0bae641e2d892d4b7",
+    "issued": false,
+    "issued_at": "2026-12-22T07:53:41Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T09FS01": {
       "status": "done",
@@ -51,7 +61,9 @@
     },
     "T09FS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "T09FS07a": {
       "status": "todo",
@@ -93,5 +105,13 @@
     "T09FS11"
   ],
   "watchdog": "trig_01GPDsmNRBdiLVxBx7rFpGBH",
-  "runner_started_at": "2026-12-22T01:04:36Z"
+  "runner_started_at": "2026-12-22T01:04:36Z",
+  "last_failure": {
+    "id": "T09FS06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09FS06.md) says:\nThe step is built, tested and passes a full `pnpm verify`. One \"Done when\" item cannot hold: the frozen\n`packages/server/test/limits/import-job.slow.test.ts` fails, and it fails the same way with the code of HEAD.\n\n## What blocks\n\n`ERP_SLOW_TESTS=1 pnpm test packages/server/test/limits/import-job.slow.test.ts`: 2 passed, 1 failed.\n\n```\n× 1,200 rows with the real slice: more than one run, every row once, counted once\nError: runJobsUntilIdle: still busy after 2000 passes\n```\n\n- Cause: line 131, `runJobsUntilIdle({ tenantIds: [ws.tenantId], maxPasses: 2000 })`. The harness runs about one job\n  a pass. Each created deal now also queues `workflows.trigger` (T08E) and `formula.recompute` (T07D), both of\n  feature `core`. Counted in a scratch copy of the test (removed): 1,200 + 1,200 of these, 3 runs of\n  `records.import` and 15 others, so about 2,400 runs against a bound of 2,000.\n- Not caused by this step: with `csv.ts`, `csv-import.ts` and `records-import.ts` of HEAD put back for one run, the\n  same case fails with the same error (then my files were restored).\n- With the bound raised to 20,000 in the scratch copy and nothing else changed, all 3 cases pass on this step's code.\n- Fix nee",
+    "log": null,
+    "at": "2026-12-22T07:53:23Z"
+  }
 }
