@@ -629,3 +629,45 @@ cases are `part 14 case 3` to `part 14 case 9` of the isolation suite (`pnpm kpi
 | TE-3 (T14E) | **manual rates**: an admin of a tenant enters a wrong rate (by mistake or on purpose), or one tenant's rate changes another tenant's amounts; a member without `customize` changes or lists them | `money.rates.set`, `list` and `remove` need the feature `money.currencies` and the grant `customize`; every write is one `commitChange` (audit row with the old and new rate and note, event `money.rate.set` or `money.rate.removed`) on the caller's own tenant; a key of another tenant is the same `NOT_FOUND` as an unknown key; a rate is a decimal string (`isRate`, at most 12 + 12 digits, never 0, never a JavaScript number), a day from 1990 to 2100 | admitted: any admin of a tenant can enter a wrong rate; it affects only that tenant (a member's `money.rates.table` and converted totals of that tenant), and a converted total shows for each currency the rate's `source` (`manual` or `ecb`) and `day` in `conversion.rates`, so the wrong rate is visible and its audit row names who set it | `packages/server/test/isolation/part-14.test.ts` (case 6: B's rate of 99 is never shown or used in A's `money.rates.list`, `money.rates.table` and converted `records.totals`; case 8: `money.rates.remove` with B's key is `NOT_FOUND`), `packages/server/test/money/manual-rates.test.ts`, `packages/server/test/money/convert-totals.test.ts`, `packages/permissions/test/matrix/part-14.test.ts` (K2 case 1) |
 | TE-4 (T14E) | `tenant.legal_entities` **without `DELETE`**: an entity that records, numbers or documents name is deleted, through the API or as `erp_client`/`erp_admin` | the migration grants `SELECT, INSERT, UPDATE` only to `erp_client` and `erp_admin` (`docs/contracts/tenancy.md` §1.4); no procedure deletes an entity: one is archived (`money.entities.setArchived`), never the default one; only `tenant_fn.purge_tenant` (security definer, owned by the migrator) removes the rows with the whole tenant | closed; admitted: an admin can archive and restore entities (audited), and `erp_client` can still insert and update the own tenant's entities directly, as for any table of the own tenant | `packages/db/test/tenant/money-tables.test.ts` (`delete` is 42501 for `client` and `admin`, the row stays), `packages/server/test/isolation/part-14.test.ts` (case 3; case 4: `update`, `setArchived` and `setDefault` with B's id are `NOT_FOUND`, B's row unchanged) |
 | TE-5 (T14E) | a careless or hostile caller of the twelve procedures: malformed ids, impossible days, rates and cursors, text PostgreSQL cannot store, extra members, oversized lists, `moneyCounts` sent by a client | every input is a strict object (an extra member is 400); a malformed, unknown or upper-case unknown id is the same `NOT_FOUND`, and a known id given in upper case is written to the audit row, the command log and the events in its stored lower-case form (repaired in the T14ES12 review: before, the audit search by object id missed such a change); the cursor of `money.rates.list` holds a position only and is decoded, re-validated and re-encoded exactly; days, rates and codes reach SQL as parameters only; a NUL or half a surrogate pair is `invalid_value`; a currency list over 50 is refused with one issue `too_many` (repaired at T14ES12: before, one issue per member); `moneyCounts` is set by the server only (`convert` is strict, the totals schema has no such member) | closed: none of these is a server error, none writes | `packages/server/test/money/careless-caller.test.ts`, `packages/server/test/money/hardening.test.ts`, `packages/server/test/money/entity-id-case.test.ts`, `packages/server/test/money/entities.test.ts`, `packages/permissions/test/matrix/part-14.test.ts` (K2 case 2: a client's `moneyCounts` never reaches the store) |
+
+## Builder help proposes within the caller's grants (track T13E)
+
+`aiBuilder.propose` and `templates.aiPropose` send a person's description and parts of a draft to
+a model and return proposed draft operations (`docs/ARCHITECTURE.md` section 27). Actors: a member
+with some edit grants who wants to see or change more than those open; whoever can write text into
+a draft (a name, a label, a page text) that another person's run will read; a staff member.
+
+- **What the model sees and may propose.** Only objects of the kinds the caller's grants and the
+  tenant's features open, never `role`; the kinds come from the session, never from the input.
+  Another object is neither listed nor described, answers by id as an unknown one does, and an
+  issue at it reaches the model as `objects.hidden`. Its bare id can still appear inside the body
+  of an allowed object that refers to it (accepted: an id opens nothing). An operation on a kind not
+  allowed is dropped with `kind_not_allowed`; an `add` cannot take an id of the model's choosing
+  (`invalid_id`).
+- **Nothing is written.** `aiBuilder.propose` works on a copy; draft and published version are
+  unchanged. Applying goes through `builder.draftApply`, which runs every grant and kind check
+  again, so a forged or altered proposal gives no right the person does not hold. Publishing stays
+  a separate step with its own grant.
+- **What the person gets back.** The `doc` returned is the draft with the proposed operations
+  applied, and `issues` keep their full paths, ids of other kinds included. The same caller already
+  reads the whole draft and its layers through `builder.draftGet`, so neither opens further reading.
+- **Injection through draft text.** Draft text reaches the model in tool results only, never in the
+  system text, which says it is data. A model that follows it can still only propose operations of
+  the caller's allowed kinds, which the person reviews and applies. The summary and names in a
+  proposal are untrusted text and must be shown as plain text.
+- **The staff path reads no tenant data.** `templates.aiPropose` needs `templates.write` and reads
+  the platform's template tables only; no tenant connection is opened.
+- **Cost and records.** A tenant's calls count against its daily AI limit and are refused with
+  `QUOTA_EXCEEDED`, before the model is asked, once its AI tokens of the month reached the quota
+  `ai.tokens_month` (when limits are enforced); a staff member has at most 200 a day.
+  The staff audit row holds tokens and model, not the description. A failed run is reported by
+  kind, status and stack frames only, because a provider's error may quote the prompt.
+
+Residual: how a live model behaves is not measured yet. The evaluation runs on scripted answers of
+the stand-in, which prove the checks around the model, until the live run (`docs/HUMAN_TODO.md`).
+The review panel is not built yet; it must show every operation before "Apply", since a reviewed
+proposal is the control against injected text.
+
+Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test.ts`,
+`ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
+`packages/server-admin/test/templates/ai-propose.test.ts`.
