@@ -114,3 +114,10 @@ else held the Page. The Fable review of TADIS10c reads `4152` again.
 By an agent that did not see the work. **This wins over your prompt and over rule 4 for reviewers: do not run `pnpm verify`.**
 Run this step's commands and the three phases of `tools/verify.mjs`. When you changed code, your report names every changed file
 under `Changed after the full run:`; the next step's full run covers them.
+
+## What TADS answered (chain session, 22 December 2026, 23:16 UTC)
+
+TADS builds these itself; check each in the merged code and build only what is missing: `ads_due_tenants` up to 1,000
+(its step TADSS05a, migration `4115`); the alarm code `scope_lost` with all other alarm codes (TADSS05d, `4118`, not
+`4115`); `p_lost` on `ads_route_remove`, with a new hold afterwards also for the same tenant (TADSS05c, `4119`);
+`tidyRoutes` never claims back the Page of a managed account or a route of an account in `lost_access` (TADSS11a).

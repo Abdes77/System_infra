@@ -3,9 +3,177 @@
   "status": "running",
   "started_at": "2026-12-22T23:14:30Z",
   "runner": "01LiNex2DGV1Q5UW4soUSqpk",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TADIS02a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "31944296dcac4657ec734cca14739f139f2fbf4f",
+    "issued": true,
+    "issued_at": "2026-12-22T23:14:37Z"
+  },
+  "steps": {
+    "TADIS02a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TADIS02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS00": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS01": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS02c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS05c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS09c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS15a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS10c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS11c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS13a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS14a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS15b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS17a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS17b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS10d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS14b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS20": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADIS19": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TADIS02a",
     "TADIS02b",
