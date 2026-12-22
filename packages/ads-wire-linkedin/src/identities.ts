@@ -1,20 +1,13 @@
 // Q41.1011: the Pages in whose name the signed-in person may advertise.
 import { parsing, unreadable } from './errors.ts';
 import { idOf, organizationIdOf } from './ids.ts';
-import { elementsOf, isObject, nextStart, readJson } from './json.ts';
+import { elementsOf, isObject, nextStart, readJson, startOf } from './json.ts';
 import { restRequest } from './request.ts';
 import { value } from './restli.ts';
 import type { Page, Paged, WireIdentity, WireOperation } from './wire.ts';
 
 const COUNT = 100;
 const MAY_ADVERTISE = ['ADMINISTRATOR', 'DIRECT_SPONSORED_CONTENT_POSTER'];
-
-function startOf(cursor: string | null): number {
-  if (cursor === null) return 0;
-  const start = /^[0-9]+$/.test(cursor) ? Number(cursor) : Number.NaN;
-  if (!Number.isSafeInteger(start)) throw new TypeError('The cursor of the Pages is not a number');
-  return start;
-}
 
 export const listIdentities: WireOperation<Page, Paged<WireIdentity>> = {
   effect: 'read',

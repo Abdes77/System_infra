@@ -9,6 +9,8 @@ import { createAdGroup, createCampaign } from './create.ts';
 import { readFigures } from './figures.ts';
 import { listIdentities } from './identities.ts';
 import { startImageUpload, uploadImage } from './images.ts';
+import { leadHook } from './lead-hook.ts';
+import { createLeadForm, listLeadForms, listLeads } from './leads.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
 import { findTargets } from './targeting.ts';
 import type { AdsWire } from './wire.ts';
@@ -33,8 +35,11 @@ export const wire: AdsWire = {
     setBid,
     startImageUpload,
     uploadImage,
+    listLeadForms,
+    createLeadForm,
+    listLeads,
   },
   manager: null,
-  leadHook: null,
+  leadHook,
   accountOf,
 };

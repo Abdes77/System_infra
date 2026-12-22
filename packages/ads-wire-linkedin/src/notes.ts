@@ -19,6 +19,8 @@ const TARGETING = `${DOC}integrations/ads/advertising-targeting/ads-targeting${V
 const REPORTING = `${DOC}integrations/ads-reporting/ads-reporting${VIEW}`;
 const IMAGES = `${DOC}community-management/shares/images-api${VIEW}`;
 const UPLOADS = `${DOC}community-management/shares/vector-asset-api${VIEW}`;
+const LEADS = `${DOC}lead-sync/leadsync${VIEW}`;
+const WEBHOOKS = `https://learn.microsoft.com/en-us/linkedin/shared/api-guide/webhook-validation${VIEW}`;
 const PAGE_ROLES = `${DOC}community-management/organizations/organization-access-control-by-role${VIEW}`;
 
 export const WIRE_NOTES: Record<string, WireNote> = {
@@ -123,5 +125,29 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     read: '2026-12-22',
     confirmed: false,
     note: 'Not confirmed: no page shows Content-Type for an image, and none promises that the path of the address holds the id of the image, so use the id that startImageUpload gave. The token goes to uploadUrl: only an address under https://www.linkedin.com/dms-uploads/ is accepted, and the call must not follow a redirect. url is not used. Errors are read by their status alone. After the answer LinkedIn can still be processing the image.',
+  },
+  listLeadForms: {
+    page: LEADS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'The forms of the account in every state, 100 a page; active is the state PUBLISHED alone. LinkedIn may still be reviewing an active form, or have rejected it. A 401 that says the member is not authorized is class permission.',
+  },
+  createLeadForm: {
+    page: LEADS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: the state PUBLISHED on creation; the page shows DRAFT, and forbids neither. A refusal is a 4xx that creates nothing. Publishing a draft afterwards would be a gap in the contract: no operation does it. LinkedIn requires a text for after the form, so a fixed English one is sent, with a button to thankYouUrl. The form is English, which campaigns of every language may use. The questions carry our own names, by which listLeads reads them back.',
+  },
+  listLeads: {
+    page: LEADS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: start and count, which the page does not list as parameters, and the form of submittedAtTimeRange, which it shows only for another endpoint. Nor does it name the order of the leads or say whether the end of the range counts: read again from a little before the last time, and know a lead by its id. formId is filtered here, so a page may be empty and still have a nextCursor. A question of a form made elsewhere comes as question_<id>, and a choice as the ids of its options. When one lead cannot be read, or belongs to another account, the whole answer is class unknown and none is given. In an error whatever looks like an e-mail address or a phone number is masked. Needs the permission r_marketing_leadgen_automation, and a role of the member on the page too.',
+  },
+  leadHook: {
+    page: WEBHOOKS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'One lead a notification, for an account. The same one can come twice: know it by the lead and occurredAt. A lead that was deleted gives an entry without lead ids. The body is not the lead: read it with listLeads. For whoever builds the answer to the challenge of LinkedIn: it is signed with the same secret, over challengeCode alone, so answer only a code that is a UUID. A code that starts with hmacsha256= would give a stranger the signature of any body.',
   },
 };

@@ -25,12 +25,18 @@ function theImage({ images, videos }: CreateAdInput): string {
   return urn('image', images[0].platformId);
 }
 
-/** The address as it came: its marker is how a visit is traced back to the ad. */
-function landingPage(address: string): string {
+/** An address of the customer's website, as it came. `what` names it in the exception. */
+export function webAddress(address: string, what: string): string {
   // `URL` repairs white space, backslashes and a third slash, and what is sent is the text.
   if (!/^https?:\/\/(?!\/)[^\s\p{Cc}\\]+$/iu.test(address) || !URL.canParse(address)) {
-    throw new TypeError('The landing page is not an http or https address');
+    throw new TypeError(`${what} is not an http or https address`);
   }
+  return address;
+}
+
+/** The address as it came: its marker is how a visit is traced back to the ad. */
+function landingPage(address: string): string {
+  webAddress(address, 'The landing page');
   if (address.length > MAX_LANDING_PAGE) {
     throw new TypeError(`The landing page is over ${MAX_LANDING_PAGE} characters`);
   }

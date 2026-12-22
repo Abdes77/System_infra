@@ -10,6 +10,8 @@ export const MAX_ADDRESS = 8_000;
 export const MAX_QUERY = 4_000;
 /** The most the gate sends without `maxRequestBytes`. */
 export const MAX_BODY = 262_144;
+/** The largest answer the gate takes, for a request that asks for it. */
+export const MAX_RESPONSE = 8_388_608;
 /** The credential by its name. The gate puts the token in its place. */
 export const BEARER = 'Bearer {{secret:oauthAccessToken}}';
 

@@ -1,4 +1,4 @@
-// Days as 'YYYY-MM-DD' in UTC. The clock is never read.
+// Days as 'YYYY-MM-DD' and instants as ISO text, both in UTC. The clock is never read.
 
 const DAY_MS = 86_400_000;
 
@@ -24,4 +24,16 @@ export function dayStart(day: string): number {
 export function addDays(day: string, n: number): string {
   if (!Number.isSafeInteger(n)) throw new TypeError('Not a whole number of days');
   return dayOf(dayStart(day) + n * DAY_MS);
+}
+
+/** Epoch milliseconds of an instant as `2026-12-21T10:00:00.000Z`. */
+export function instantOf(text: string): number {
+  // Without the Z the instant would depend on the zone of the server.
+  const ms = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/.test(text)
+    ? Date.parse(text)
+    : Number.NaN;
+  if (Number.isNaN(ms) || dayOf(ms) !== text.split('T')[0]) {
+    throw new TypeError('Not an instant as ISO text in UTC');
+  }
+  return ms;
 }

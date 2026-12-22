@@ -6,13 +6,12 @@ import { addDays, dayStart } from './days.ts';
 import { parsing, unreadable } from './errors.ts';
 import { idOf, type UrnKind, urn } from './ids.ts';
 import { elementsOf, isObject, readJson } from './json.ts';
-import { restRequest } from './request.ts';
+import { MAX_RESPONSE, restRequest } from './request.ts';
 import { fields, list, record, value, type Written } from './restli.ts';
 import type { FiguresInput, Paged, WireContext, WireFigure, WireOperation } from './wire.ts';
 
 /** LinkedIn gives no more rows than this, has no pages, and does not say that rows are missing. */
 const MOST_ROWS = 15_000;
-const MAX_RESPONSE = 8_388_608;
 
 interface Level {
   pivot: string;

@@ -17,6 +17,7 @@ const FORMS = {
   person: /^[A-Za-z0-9_-]{1,64}$/,
   /** A lead form, as a creative names it. Every other place names it `leadGenForm`. */
   adForm: DIGITS,
+  leadGenForm: DIGITS,
   /** A lead. */
   leadGenFormResponse: /^[A-Za-z0-9-]{1,100}$/,
   /** A conversion rule, the one kind with the prefix `urn:lla:`. */
@@ -67,6 +68,15 @@ export function idOf(text: unknown, kind: UrnKind): string | null {
 export function idOrUrn(text: unknown, kind: UrnKind): string | null {
   const plain = decoded(text);
   return plain !== null && FORMS[kind].test(plain) ? plain : idOf(text, kind);
+}
+
+/** The bare id of the form in `urn:li:versionedLeadGenForm:(urn:li:leadGenForm:<id>,<version>)`. */
+export function versionedFormIdOf(text: unknown): string | null {
+  // LinkedIn's notifications have a blank after the comma.
+  const inner = /^urn:li:versionedLeadGenForm:\(([^(),]+), ?[0-9]+\)$/.exec(
+    decoded(text) ?? '',
+  )?.[1];
+  return idOf(inner, 'leadGenForm');
 }
 
 /** The bare id of an organization, from its URN or from the older form of it (Q41.1006). */

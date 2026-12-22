@@ -59,3 +59,11 @@ export function nextStart(answer: unknown, start: number, asked: number): string
   const next = start + rows;
   return rows >= full || linked || (typeof total === 'number' && next < total) ? `${next}` : null;
 }
+
+/** The cursor of the old paging as the `start` to ask for. */
+export function startOf(cursor: string | null): number {
+  if (cursor === null) return 0;
+  const start = /^[0-9]+$/.test(cursor) ? Number(cursor) : Number.NaN;
+  if (!Number.isSafeInteger(start)) throw new TypeError('The cursor is not a number');
+  return start;
+}
