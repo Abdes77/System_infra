@@ -34,6 +34,8 @@ import {
 const moments = vi.hoisted(() => ({
   at: null as string | null,
   act: null as null | (() => Promise<void>),
+  /** Done when the outside call ended with an exception, before the firing sees it. */
+  threw: null as null | (() => Promise<void>),
   async reach(moment: string): Promise<void> {
     if (this.at !== moment) return;
     this.at = null;
@@ -44,7 +46,10 @@ vi.mock('../../src/datasources/index.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/datasources/index.ts')>();
   const connectorRows: typeof real.connectorRows = async (...args) => {
     await moments.reach('after it was judged, before the call');
-    const found = await real.connectorRows(...args);
+    const found = await real.connectorRows(...args).catch(async (error: unknown) => {
+      await moments.threw?.();
+      throw error;
+    });
     await moments.reach('after the answer');
     return found;
   };
@@ -74,6 +79,7 @@ beforeEach(() => x.reset());
 afterEach(() => {
   moments.at = null;
   moments.act = null;
+  moments.threw = null;
   setTenantWorkWaitMs(null);
 });
 afterAll(() => x?.close(), 60_000);
@@ -404,6 +410,46 @@ describe('A9 the tenant at its database cap', () => {
     await x.work();
     expect(await x.things(code)).toHaveLength(2);
     expect(TENANT_WORK_DEFAULT).toBeGreaterThan(1);
+  });
+
+  it('A9 busy on the last attempt and free again at the commit: run again, not written off as failed', async () => {
+    const code = fresh();
+    const s = await x.schedule(replyOf(rowsOf(code, 2)));
+    const { outboxId, nextAt } = await x.row(s.id);
+    at(nextAt?.toISOString() as string);
+    await x.setLimits({ 'db.concurrent': 1, 'limits.enforce': 1 });
+    setTenantWorkWaitMs(100);
+    let place: Awaited<ReturnType<typeof holdPlace>> | null = null;
+    moments.at = 'after it was judged, before the call';
+    moments.act = async () => {
+      place = await holdPlace();
+    };
+    // The commit of the firing would find the place free: only the error itself keeps it from one.
+    let threw = 0;
+    moments.threw = async () => {
+      threw += 1;
+      await place?.release();
+      place = null;
+    };
+    try {
+      expect(await x.run(outboxId as string, { last: true })).toBe('again');
+    } finally {
+      await (place as Awaited<ReturnType<typeof holdPlace>> | null)?.release();
+      setTenantWorkWaitMs(null);
+      await x.setLimits({});
+    }
+    expect(threw, 'the judging was busy').toBe(1);
+    expect(await x.row(s.id)).toMatchObject({
+      outboxId,
+      nextAt,
+      lastCode: null,
+      lastFiredAt: null,
+    });
+    expect(await x.audits(s.id, 'import_schedule.fire')).toEqual([]);
+    expect(x.failures).toEqual([]);
+    expect(await x.run(outboxId as string)).toBe('done');
+    await x.work();
+    expect(await x.things(code)).toHaveLength(2);
   });
 });
 

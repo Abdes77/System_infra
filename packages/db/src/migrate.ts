@@ -231,7 +231,7 @@ const sqlName = '(?:"(?:[^"]|"")+"|[^\\s".(]+)';
 /** The index and the table of the statement, each as the file writes it. */
 const concurrentIndex = new RegExp(
   '^\\s*create\\s+(?:unique\\s+)?index\\s+concurrently\\s+if\\s+not\\s+exists\\s+' +
-    `(${sqlName})\\s+on\\s+(${sqlName}(?:\\s*\\.\\s*${sqlName})?)`,
+    `(${sqlName})\\s+on\\s+(?:only\\s+)?(${sqlName}(?:\\s*\\.\\s*${sqlName})?)`,
   'i',
 );
 
@@ -239,7 +239,8 @@ const concurrentIndex = new RegExp(
  * A concurrent index build that was stopped (a lock timeout, a lost connection) leaves an invalid
  * index behind, and `if not exists` would then skip it: the file would be recorded without an
  * index any query uses. So the invalid one is dropped before the file runs. PostgreSQL itself reads
- * the names the file writes (`parse_ident`, `to_regclass`): capitals fold unless they are quoted.
+ * the names the file writes (`parse_ident`, `to_regclass`): capitals fold unless they are quoted, and
+ * a name is cut to the length PostgreSQL keeps (`::name`; `parse_ident` alone does not cut).
  */
 async function dropInvalidIndex(sql: postgres.Sql, file: MigrationFile): Promise<void> {
   const [, index, table] = concurrentIndex.exec(withoutComments(file.sql)) ?? [];
@@ -250,7 +251,7 @@ async function dropInvalidIndex(sql: postgres.Sql, file: MigrationFile): Promise
        join pg_catalog.pg_class x on x.oid = i.indexrelid
        join pg_catalog.pg_namespace n on n.oid = x.relnamespace
       where i.indrelid = pg_catalog.to_regclass($1) and not i.indisvalid
-        and x.relname = (pg_catalog.parse_ident($2))[1]`,
+        and x.relname = (pg_catalog.parse_ident($2))[1]::name`,
     [table, index],
   );
   if (invalid) await sql.unsafe(`drop index concurrently if exists ${invalid.name}`).simple();

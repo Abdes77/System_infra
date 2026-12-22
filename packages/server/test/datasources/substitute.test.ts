@@ -115,7 +115,7 @@ it('F2-14 sends any other value as one segment of the URL', async () => {
   }
 });
 
-it('F2-14 a hostile value is no other path, member, header or secret, wherever it is put (T09FS09, A1)', async () => {
+it('F2-14 a hostile value is no other path, member of the input, header or secret, wherever it is put (T09FS09, A1)', async () => {
   out.json([]);
   const input: JsonObject = {
     method: 'POST',
@@ -153,6 +153,10 @@ it('F2-14 a hostile value is no other path, member, header or secret, wherever i
   const body = JSON.parse(Buffer.from(sent?.body ?? '').toString('utf8'));
   expect(Object.keys(body)).toEqual(['filter', 'nested']);
   expect(body.nested).toEqual([{ owner: params.b }]);
+  // A text that is itself JSON (or a query language) gets the value as text, not escaped for that
+  // language (part-09.md 2.41): there it can say more than its author meant. It stays that one text.
+  expect(body.filter).toBe(`{"owner":"${params.b}"}`);
+  expect(JSON.parse(body.filter)).toEqual({ owner: '', admin: true, x: '' });
 
   // What would make a header of its own, or have the gate fill in a secret, is refused; so is an
   // operation that does more than read, whatever param names it.

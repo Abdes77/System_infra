@@ -76,6 +76,18 @@ describe('an invalid index is built again', () => {
       '/* why */ create index concurrently -- here\n  if not exists\n  t_c\n  on $S.t(a) where a is not null',
       't_c',
     ],
+    [
+      'a name longer than PostgreSQL keeps',
+      't',
+      `create index concurrently if not exists t_${'long_'.repeat(13)}idx on $S.t (a)`,
+      `t_${'long_'.repeat(13)}`.slice(0, 63),
+    ],
+    [
+      'the table after `only`',
+      't',
+      'create index concurrently if not exists t_o on only $S.t (a)',
+      't_o',
+    ],
   ] as const) {
     it(`written with ${what}`, async () => {
       await s.sql.unsafe(`create table ${s.schema}.${table} (a text)`);
