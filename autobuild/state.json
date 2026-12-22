@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T01:04:33Z",
   "runner": "01LiNex2PAoAGgfwGQ73Rj2f",
   "lean": true,
@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "384cafae9c5204b9e49e336597fc503eef713147",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-22T16:13:04Z"
   },
   "steps": {
@@ -117,7 +117,7 @@
     "T09FS10",
     "T09FS11"
   ],
-  "watchdog": "trig_01GPDsmNRBdiLVxBx7rFpGBH",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T01:04:36Z",
-  "reason": "owner order relayed by chain B, 22 December 16:47 UTC"
+  "taken_over_at": "2026-12-22T19:00:21Z"
 }
