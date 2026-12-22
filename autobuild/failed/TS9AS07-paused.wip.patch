@@ -1,0 +1,38 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index fac34c37..b0b8dda9 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -2952,3 +2952,5 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
+ - TS9AS05: `findings.mjs --schema` failed before this step on the three T21B rows of the first boundary table of docs/THREAT_MODEL.md (case numbers in parentheses inside the proof cell, which the check splits on commas); the case numbers moved, unchanged, to the end of the Control cell of the same rows, so the proof cells list only paths and the check passes
+ - TS9AS05: peak connections during pnpm test:split: 102 of max_connections 100 (first run; count(*) of pg_stat_activity, which includes 5 background processes, so 97 client backends), and 100 of max_connections 100 (95 client backends) in a second run after this file ends its stand-in pool after every case; at the peak samples of the second run no connection of the track's reporting pools (application_name erp_rep*) was open (their own peak was 10, at a time of 30 connections), so the peak is the parallelism of the whole suite, not the track's pools; max_connections was not raised
+ TS9AS06: reuse existing tools/perf/writes.ts harness (writesEnv, readingOf, stepTag, logRow) and the seed SQL of tools/perf/seed.ts instead of port
++- TS9AS07: the local stack exports CSV through the reporting stand-in (csv.spec.ts median 84.3 s without, 85.2 s with)
++- TS9AS07: peak connections during pnpm test:split: 103 of max_connections 100 (count(*) of pg_stat_activity sampled every second, which includes the background processes, as the TS9AS05 line; max_connections not raised)
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 3ef136a3..4c2c13b7 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -928,3 +928,4 @@ fails unless this table has a row for that KPI.
+ | 2026-12-18 | TS9AS06 | KR2 | main p50 10089.8 ms; reporting p50 9527.8 ms; -6 % | recorded; target at most 20 % slower: met |
+ | 2026-12-18 | TS9AS06 | KR2 | main p50 9146.3 ms; reporting p50 8815.4 ms; -4 % | recorded; target at most 20 % slower: met |
+ | 2026-12-18 | TS9AS06 | KR2 | main p50 8875.3 ms; reporting p50 8519.2 ms; -4 % | recorded; target at most 20 % slower: met |
++| 2026-12-18 | TS9AS07 | KR2 | main p50 7911.1 ms; reporting p50 7920 ms; 0 % | recorded; target at most 20 % slower: met |
+diff --git a/tools/dev/stack.mjs b/tools/dev/stack.mjs
+index aeef106f..40347ccc 100644
+--- a/tools/dev/stack.mjs
++++ b/tools/dev/stack.mjs
+@@ -53,6 +53,14 @@ const env = {
+   // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
+   PDF_RENDERER_URL: `http://127.0.0.1:${PORTS.pdfRenderer}`,
+ };
++// The CSV export reads through the reporting copy (design part 32, 2.14): its local stand-in is
++// the client role's own tenant database under the application name `erp_reporting`, which
++// `reportingState` accepts as a copy that is caught up (not in recovery, lag 0).
++if (target === 'dev' || target === 'e2e') {
++  const standIn = new URL(env.CLIENT_TENANT_DATABASE_URL);
++  standIn.searchParams.set('application_name', 'erp_reporting');
++  env.REPORTING_TENANT_DATABASE_URL = standIn.toString();
++}
+ 
+ function step(args) {
+   const r = spawnSync('pnpm', args, { cwd: root, env, stdio: 'inherit' });
