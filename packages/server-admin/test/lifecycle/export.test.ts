@@ -328,4 +328,26 @@ describe('the export operation (T11FS07)', () => {
       await runOperationInline(op.id, 5_000, { seams: { runners: { export: cancelling } } }),
     ).toBe('cancelled');
   });
+
+  it('keeps no row key of the tenant in the cursor of an export cancelled inside a table', async () => {
+    const op = await createOperation(a.tenantId, 'export', { notBefore: START });
+    let kept: unknown = null;
+    const cancelling = runner({
+      afterAppend: async (phase, _unit, id) => {
+        if (phase !== 'tables' || kept !== null) return;
+        // Once a checkpoint kept a keyset position inside a table, staff cancel.
+        const after = (await operationRow(id))?.cursor.after;
+        if (Array.isArray(after) && after.length > 0) {
+          kept = after;
+          await cancelOperation(id, 'cancelled');
+        }
+      },
+    });
+    const ran = await runExport(op.id, { runner: cancelling, start: START });
+    expect(ran.state).toBe('cancelled');
+    expect(kept, 'a position inside a table was kept while it ran').not.toBeNull();
+    const row = await operationRow(op.id);
+    expect(row?.cursor).not.toHaveProperty('after');
+    expect(row?.cursor.phase).toBe('tables');
+  });
 });

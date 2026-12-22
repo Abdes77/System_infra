@@ -598,6 +598,14 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     const row = await readOperationRow(operation.id);
     if (!row || row.state === 'done') return;
     const c = cursorOf(row.cursor ?? {});
+    // The keyset position is a row's primary key as text, which can be a value of the tenant
+    // (the address or phone number of `inbox_identity_keys`): an export that ended before its end
+    // keeps none of it in the platform row, which outlives the tenant's deletion.
+    await authDb('admin').query(
+      `update platform.tenant_operations set cursor = cursor - 'after'
+        where id = $1::uuid and state in ('failed', 'cancelled')`,
+      [operation.id],
+    );
     const store = storeOf();
     if (store && UUID.test(operation.tenantId)) {
       const key = exportKeyOf(operation);
