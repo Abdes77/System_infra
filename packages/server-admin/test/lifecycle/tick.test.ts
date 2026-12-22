@@ -19,6 +19,7 @@ import {
   LIFECYCLE_LEASE_MS,
   LIFECYCLE_MAX_ATTEMPTS,
   LIFECYCLE_STOP_MARGIN_MS,
+  LIFECYCLE_WORKER_BUDGET_MS,
   type LifecycleSeams,
   runLifecycleTick,
   runOperationInline,
@@ -600,6 +601,52 @@ describe('runLifecycleTick: the parts', () => {
       quick: { ran: true, units: 1 },
     });
   });
+
+  it('run also while a long operation uses its whole share of every tick', async () => {
+    const t = tenant();
+    const op = await createOperation(t, 'export');
+    const fake = fakeClock();
+    // Works as the deletion and the export do: while there is room, a second at a time.
+    const slices: number[] = [];
+    const runner: LifecycleRunner = {
+      async run(_operation, ctx) {
+        let n = 0;
+        while (ctx.left() >= 2_500) {
+          fake.advance(1_000);
+          n += 1;
+          await ctx.checkpoint({ n }, { n });
+        }
+        slices.push(n);
+        return { more: true };
+      },
+      cleanup: async () => {},
+    };
+    const perTick = vi.fn(async () => ({ ran: true, units: 1 }));
+    const hourly = vi.fn(async () => ({ ran: true, units: 1 }));
+    const seams = seamsOf(
+      [t],
+      { export: runner },
+      {
+        cursorPrefix: `${PREFIX}.share`,
+        perTick: [{ name: 'p', run: perTick }],
+        hourly: { h: hourly },
+      },
+    );
+    const now = soon();
+    const s = await runLifecycleTick({
+      budgetMs: LIFECYCLE_WORKER_BUDGET_MS,
+      now,
+      clock: fake.clock,
+      seams,
+    });
+    expect(s.operation).toEqual({ kind: 'export', outcome: 'more' });
+    // Most of the tick stays with the operation.
+    expect(slices[0]).toBeGreaterThanOrEqual(12);
+    expect(s.perTick.p).toEqual({ ran: true, units: 1 });
+    expect(s.hourly.h).toEqual({ ran: true, units: 1 });
+    expect(s.stoppedEarly).toBe(false);
+    await cancelOperation(op.id, 'test');
+  });
 });
 
 describe('runOperationInline', () => {
@@ -644,5 +691,29 @@ describe('runOperationInline', () => {
     // 8 s: slices start with 8, 5 and 2 s left; none with less than the margin.
     expect(await rowOf(op.id)).toEqual({ cursor: { n: 3 }, lease_until: null, attempts: 0 });
     expect(await runOperationInline(newId(), 8_000)).toBeNull();
+  });
+
+  it('ends after a slice that kept nothing, instead of claiming it again until the budget ends', async () => {
+    const t = tenant();
+    const op = await createOperation(t, 'export');
+    const fake = fakeClock();
+    let calls = 0;
+    // As the export with less than its own reserve left: no room for a unit, so `more` at once.
+    const runner: LifecycleRunner = {
+      async run() {
+        calls += 1;
+        fake.advance(10);
+        return { more: true };
+      },
+      cleanup: async () => {},
+    };
+    const state = await runOperationInline(op.id, LIFECYCLE_STOP_MARGIN_MS + 500, {
+      now: soon(),
+      clock: fake.clock,
+      seams: seamsOf([t], { export: runner }),
+    });
+    expect(state).toBe('running');
+    expect(calls).toBe(1);
+    expect(await rowOf(op.id)).toEqual({ cursor: {}, lease_until: null, attempts: 0 });
   });
 });

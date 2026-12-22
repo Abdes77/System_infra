@@ -630,7 +630,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           const p = c.purge;
           if (!p) return { failed: 'cursor_lost' };
           while (p.index < p.tables.length) {
-            if (!room()) return { more: true };
+            if (!room()) {
+              // The tables found empty count too: without this a slice too short for all of them
+              // would look at the same ones again, for ever.
+              await save();
+              return { more: true };
+            }
             const table = p.tables[p.index] as string;
             if (!p.tailDone && AUDIT_TABLE_NAMES.includes(table)) {
               const store = opsStore();

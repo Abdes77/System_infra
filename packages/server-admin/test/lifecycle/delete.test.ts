@@ -274,6 +274,22 @@ describe('the deletion operation', () => {
     expect((await operationRow(again.id))?.result).toMatchObject({ retainedRows: expected.size });
   }, 30_000);
 
+  it('ends when no slice has room for all the empty tables: each goes on where the last one stopped', async () => {
+    const e = await newTenant('dle');
+    const tables = (await tenantTables('tenant')).slice(0, 40).map((t) => t.name);
+    const op = await createOperation(e.tenantId, 'delete');
+    // 10 s of a fake clock moved 400 ms at each look: about 20 tables per slice.
+    const { state, runs } = await runToEnd(op.id, {
+      runner: createDeleteRunner({ onlyTables: tables }),
+      budgetMs: 10_000,
+      step: 400,
+      maxRuns: 12,
+    });
+    expect(state).toBe('done');
+    expect(runs).toBeGreaterThan(1);
+    expect(await platformCount('platform.tenants where id = $1::uuid', e.tenantId)).toBe(0);
+  });
+
   it('ends a deletion of a reopened tenant as cancelled, not_closed, and keeps it', async () => {
     // Closed when the deletion was asked for, open again when it starts.
     await setStatus(r.tenantId, 'closed');

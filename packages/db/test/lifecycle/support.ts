@@ -5,6 +5,7 @@
 // statement. Rows are planted and read as the migrator with the tenant set: the forced policy
 // binds it too.
 import type { DbTarget, SqlRunner } from '../../src/contract.ts';
+import { localDbEnv } from '../../src/env.ts';
 import { withConn } from '../../src/testing.ts';
 import { insertSql, inTenant } from '../contract/support.ts';
 import { tenantRows } from '../tenant-rows.ts';
@@ -136,4 +137,19 @@ export async function fingerprint(
     c.query<{ line: string }>(text, [tenantId]),
   );
   return rows.map((r) => r.line).sort();
+}
+
+/**
+ * The URL variables of a process that may reach the scratch database of `env` (`ScratchDb.env`) and
+ * no other: those of `env`, the dispatch role's on the same database, and every other database URL
+ * of the process emptied.
+ */
+export function onlyDatabaseEnv(env: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of Object.keys(process.env)) {
+    if (/_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name)) out[name] = '';
+  }
+  const dispatch = new URL(localDbEnv('test').DISPATCH_TENANT_DATABASE_URL as string);
+  dispatch.pathname = new URL(env.ADMIN_TENANT_DATABASE_URL as string).pathname;
+  return { ...out, ...env, DISPATCH_TENANT_DATABASE_URL: dispatch.toString() };
 }

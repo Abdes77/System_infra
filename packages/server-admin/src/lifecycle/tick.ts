@@ -7,7 +7,9 @@
 //   0 runs the cleanup of one ended operation that still owes it (below);
 //   1 claims one due operation (queued and `not_before` passed, or running with an ended lease),
 //     the one whose last checkpoint (else its creation) is oldest, with the lease statement of
-//     2.9, and runs one slice of its kind's runner;
+//     2.9, and runs one slice of its kind's runner, which leaves a quarter of the tick (at most
+//     LIFECYCLE_PARTS_RESERVE_MS) to the parts below, so an operation that takes many ticks does
+//     not hold back the notices, the expiries and the archive copies until it ends;
 //   2 runs each part of LIFECYCLE_PER_TICK;
 //   3 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
 //     `<prefix>.hourly.<name>`, one per part).
@@ -53,6 +55,8 @@ import {
 import { hourOf } from './parts-tick.ts';
 
 export const LIFECYCLE_STOP_MARGIN_MS = 2_000;
+/** What the operation's slice leaves of a tick to the parts, at most (a quarter of the tick). */
+export const LIFECYCLE_PARTS_RESERVE_MS = 5_000;
 /** How long a claim or a checkpoint holds an operation. */
 export const LIFECYCLE_LEASE_MS = 60_000;
 /** Claims of an operation without a finished slice before it ends `failed`. */
@@ -125,6 +129,8 @@ interface Run {
   runners: Readonly<Partial<Record<OperationKind, LifecycleRunner>>>;
   tenantIds: readonly string[] | null;
   errors: Record<string, number>;
+  /** The checkpoints kept by the slices of this run. */
+  kept: { checkpoints: number };
 }
 
 function startRun(
@@ -144,6 +150,7 @@ function startRun(
     runners: seams.runners ?? LIFECYCLE_RUNNERS,
     tenantIds: seams.tenantIds ? [...seams.tenantIds] : null,
     errors: {},
+    kept: { checkpoints: 0 },
   };
 }
 
@@ -321,6 +328,7 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
         );
         if (!ok) throw new LifecycleError(await stopReason(run, held.id));
         held.lease = lease;
+        run.kept.checkpoints += 1;
       },
     };
     let answer: SliceAnswer;
@@ -429,7 +437,9 @@ export async function runLifecycleTick(
     try {
       const claimed = await claimOperation(run, null);
       if (claimed) {
-        summary.operation = { kind: claimed.kind, outcome: await runSlice(run, claimed) };
+        const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
+        const slice: Run = { ...run, left: () => run.left() - reserve };
+        summary.operation = { kind: claimed.kind, outcome: await runSlice(slice, claimed) };
       }
     } catch (error) {
       countError(run, 'claim', error);
@@ -483,7 +493,8 @@ async function runPart(
 /**
  * Claims operation `operationId` with the same lease as the tick and runs its slices until it
  * ends or the budget is spent (a slice that answers `more` releases its lease, so it is claimed
- * again for the next slice). Answers its state then; null for an unknown id. It never throws for
+ * again for the next slice; one that kept no checkpoint found no room for a unit, so the rest is
+ * the tick's). Answers its state then; null for an unknown id. It never throws for
  * a slice's error (counted like the tick's); a failed read of the row does throw.
  */
 export async function runOperationInline(
@@ -501,7 +512,8 @@ export async function runOperationInline(
       break;
     }
     if (!claimed) break;
-    if ((await runSlice(run, claimed)) !== 'more') break;
+    const before = run.kept.checkpoints;
+    if ((await runSlice(run, claimed)) !== 'more' || run.kept.checkpoints === before) break;
   }
   return (await getOperation(operationId, { db: run.db }))?.state ?? null;
 }
