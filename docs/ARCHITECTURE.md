@@ -2463,7 +2463,8 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   workspace host `401`, tenant `401`, then the network `403 NETWORK_NOT_ALLOWED`, then enrolment-only
   and membership. Entry points: `/api/rpc` procedures of a tenant; `/api/auth/*` on a tenant host
   (`networkGate` in `middleware/network.ts`, inside the router and before the library, so what is `404`
-  stays `404`); every session the library creates there (the session hook, the second layer);
+  stays `404`; from outside, without a session of the tenant, only the sign-in and second-step
+  routes are refused); every session the library creates there (the session hook, the second layer);
   `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off. The policy is
   cached 30 s per process ("no row" too), forgotten on save, and a failed read ends the request with an
   error. Exempt: support sessions and the `support` hand-off, `POST /sign-out`, the Stripe webhook,

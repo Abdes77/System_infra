@@ -2252,14 +2252,17 @@ workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 
 1. Check who asks. Act only for an admin of that workspace, confirmed through a contact you already
    know (their account's address), not on an unverified message: this removes a protection.
-2. In the staff application (permission `plans.write`) switch the key off for the tenant:
+2. In the staff application (permission `plans.write`) look up the tenant's override of
+   `signin.network` (`overrides.get`) and note it, then switch the key off for the tenant:
    `overrides.setFeature` with `{ tenantId, key: "signin.network", enabled: false }` (Overrides).
 3. After at most 30 s the list is kept but not checked. The admin signs in, calls `signin.networkGet`,
    reads the `address` it shows, and corrects or empties the list with `signin.networkSet` (send the
    `version` it showed; saving needs a sign-in no older than 15 minutes). A list that does not hold
    the caller's own address is refused, also now.
-4. Set the override back: `overrides.setFeature` with `enabled: null` (back to the plan) or
-   `enabled: true`.
+4. Set the override back to what step 2 showed: `overrides.setFeature` with `enabled: true` if it
+   was on, or `enabled: null` if there was none (the plan holds the key). While no plan holds the
+   key, `null` leaves the list unchecked and the workspace open to every network. After at most
+   30 s the `active` of `signin.networkGet` is `true` again.
 
 A support session is not checked against the list, and may not save it.
 
