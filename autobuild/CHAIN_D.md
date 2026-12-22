@@ -109,7 +109,9 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   `main` is red since pull request 71 (`packages/server/test/limits/import-start.test.ts`); the repair
   is chain B's pull request 103. When 103 is in `main`, the chain session merges `main` and
   `claude/part-40-docs-2` into pull request 98's branch and merges it when it is green. This replaces
-  the line on a second documents pull request above.
+  the line on a second documents pull request above. (22 December: 103 is merged; 98 is merged as it
+  stands at 11a0808b, and what is pushed to `claude/part-40-docs-2` after that goes into a second
+  documents pull request.)
 - 21 December 2026 (TIMPCO and TIMPFB started): the review of their design says "start with changes" for
   both, and the changes are in the specs. TIMPCO's function hands over only a record the caller made
   and still owns, with the rights of `update`.
@@ -128,8 +130,14 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   `packages/intake-docs/src/process/host.ts` and the two check lines as a last step that waits; until
   the answer, documents and pictures do not go live.
 - 22 December 2026 (the review of the changes design): TIMPD does not need T09F. TIMPL1 starts only
-  when TIMPK is in `main`. TIMPDW starts from its reviewed spec. In a scheduled run a first match of a
+  when TIMPK is in `main`. In a scheduled run a first match of a
   row with a record here always waits for a person.
+- 22 December 2026 (TIMPDW lands after T09F): chain B started T09F at 01:04 UTC on 22 December (branch
+  `claude/final-build-t09f`). Its steps S06 to S08 change the same two import files as TIMPDW, and its
+  table of schedules holds a `connection_id` that TIMPDW's catalog test (Q40.603b) refuses until it is
+  registered. So TIMPDW is built now, and its pull request is opened only when T09F is in `main`, after
+  TIMPDW has merged `main`, kept T09F's code unchanged and registered T09F's use itself. TIMPD2 and
+  TIMPD, which need TIMPDW, so come after T09F too, although they use nothing of it.
 
 ## Where chain D is
 
@@ -167,7 +175,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TIMPU2 | Reading text with the AI (`intake.extract`) | TIMPU1, TIMPK | 9 | prepared; design reviewed |
 | TIMPU3 | Reading pictures with the AI | TIMPU2, T13D, T13E, T13F | 7 | prepared; design reviewed |
 | TIMPU | Documents on the server | TIMPU2, TIMPS1, T13F; TIMPS before its step S06 (picture pages: TIMPU3) | 10 | prepared; design reviewed |
-| TIMPDW | The import writer keeps a version; who uses a connection | merged only | 5 | prepared, can start from the reviewed spec; design reviewed |
+| TIMPDW | The import writer keeps a version; who uses a connection | to build: merged only; its pull request: T09F | 5 | running since 22 December 2026, 02:24 UTC: `session_01Mqro97ViAArSpaZ2HRMQeo`, branch `claude/final-build-timpdw`, from 0f4c7f31 |
 | TIMPD1 | Deciding matches and fields | merged only | 6 | running since 21 December 2026, 23:30 UTC: `session_01Mqro96aJiCZMpH8AwKCg1q`, branch `claude/final-build-timpd1` |
 | TIMPD2 | Importing into a workspace that has records | TIMPDW, TIMPD1, TIMPS, TIMPK | 10 | prepared; design reviewed |
 | TIMPD | Fetching changes, the cut-over | TIMPD2, TIMPVW, TIMPS2 | 13 | prepared; design reviewed |

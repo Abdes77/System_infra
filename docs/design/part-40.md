@@ -120,7 +120,7 @@ Out:
 | --- | --- | --- |
 | `records.importCsv` (`packages/server/src/procedures/csv.ts`) | built: one CSV, one record type, the header must be the field keys, 5,000 rows, in the request | its cell parsing, formula neutralising and row checks are reused; the file readers feed the same row shape |
 | Import as a job (T06C: `records.importStart`, `tenant.imports`, chunks, each row exactly once, quota check) | in `main` (`25c73fd5`, pull request 71) | the only writer of imported rows; part 40 hands it batches (M5) and adds no second writer |
-| Connector rows, match field, scheduled imports (T09F) | chain B, prepared, needs T06C | part 40 writes none of its pieces again and, by the changes design (D1), does not wait for it: matching happens before the hand-over (M7) and fetching has a schedule of its own per project. Not needed to read lists from a connector: an operation can return a whole page today (sources design, S3) |
+| Connector rows, match field, scheduled imports (T09F) | chain B, being built since 22 December 2026 (`claude/final-build-t09f`) | part 40 writes none of its pieces again and, by the changes design (D1), does not wait for it: matching happens before the hand-over (M7) and fetching has a schedule of its own per project. Not needed to read lists from a connector: an operation can return a whole page today (sources design, S3) |
 | Connectors and the gate (T08A), OAuth 2 (TOAU) | built | every call to a platform |
 | Connector files `hubspot`, `gohighlevel`, `housecall_pro`, the fake vendors, the mapping transforms (TINT) | on branch `claude/final-build-tint` (10 of 15 steps), not in main | not copied and not written again; section 9 |
 | Model adapter and AI tasks (T13C) | built, one task (`chat`), text only; chain B's unmerged T13D, T13E and T13F change the adapter | two new tasks through `askModel` and the AI SDK it wraps, no harness of its own; only picture input waits for those three tracks (track TIMPU3) |
@@ -219,7 +219,7 @@ what to check live (section 11).
 | TIMPU2 | Task `intake.extract` for text, its evaluation | TIMPU1, TIMPK | 9 |
 | TIMPU3 | Picture input of the model adapter, pictures in the task, their evaluation | TIMPU2, T13D, T13E, T13F | 7 |
 | TIMPU | Documents on the server: procedures, one job, estimate and confirmation, setting | TIMPU2, TIMPS1, T13F; TIMPS before its step S06 (picture pages: TIMPU3) | 10 |
-| TIMPDW | The import writer keeps the version a decision was made at; who uses a connection | merged only | 5 |
+| TIMPDW | The import writer keeps the version a decision was made at; who uses a connection | to build: merged only; its pull request: T09F | 5 |
 | TIMPD1 | Deciding matches and fields, pure functions | merged only | 6 |
 | TIMPD2 | Importing into a workspace that already has records: matching in the preview, field by field, what waits for a person | TIMPDW, TIMPD1, TIMPS, TIMPK | 10 |
 | TIMPD | Fetching changes on a schedule, the comparison, the cut-over | TIMPD2, TIMPVW, TIMPS2 | 13 |
@@ -233,8 +233,8 @@ steps more, once their connector files are in `main` (section 9). Order of start
   TIMPCB, beside each other; and TIMPS1, ahead of its needs, with the steps that use neither TIMPK
   nor TIMPR. They change nothing a customer sees.
 - **Started after them the same day:** TIMPD1, and, on the verdict of the review of their design,
-  TIMPCO and TIMPFB. TIMPDW needs nothing unmerged either and starts from its reviewed
-  spec.
+  TIMPCO and TIMPFB. TIMPDW is being built since 22 December and
+  lands after T09F, which changes the same two import files.
 - **When TIMPK is in:** TIMPA and TIMPL1; with TIMPR in too, TIMPP. (T06C, which the core's load
   uses, is in `main`.)
 - **When TIMPS1 is in:** TIMPS2 and TIMPS beside each other. Together they give the smallest useful
@@ -248,7 +248,8 @@ steps more, once their connector files are in `main` (section 9). Order of start
 - **Documents:** TIMPU2 after TIMPU1 and TIMPK; TIMPU3 when T13D, T13E and T13F are in; TIMPU after
   TIMPU2, TIMPS1 and T13F, with TIMPS there by its step S06.
 - **TIMPD2** adds importing into a workspace that already holds the same people or companies; **TIMPD**
-  follows it and TIMPVW and TIMPS2. Neither waits for T09F (changes design, D1; its review agrees).
+  follows it and TIMPVW and TIMPS2. Neither uses anything
+  of T09F (changes design, D1; its review agrees), but both need TIMPDW, which lands after it.
 - **Last:** TIMPVO, then TIMPVS and TIMPVZ, each only after the owner's answer on the vendor's terms;
   TIMPVT only with ServiceTitan's written yes. Until then those customers use their export files.
 
@@ -608,7 +609,7 @@ check for their own track, because `main` moves.
 | Need of part 40 | Already there | Where | Part 40 |
 | --- | --- | --- | --- |
 | Writing imported rows, each once, as the importer, with quota and status | T06C (`tenant.imports`, `tenant.command_log`) | in `main` (pull request 71, chain B) | hands it batches; adds no writer |
-| A mapping from outside columns to fields; matching by a field; imports on a schedule; rows from a connector | T09F | designed (`docs/design/part-09.md` 2.43 to 2.46), chain B, not started | builds none of it; keeps its rules and words (M7). Reading lists from a connector does not need it, nor does fetching changes (changes design, D1) |
+| A mapping from outside columns to fields; matching by a field; imports on a schedule; rows from a connector | T09F | designed (`docs/design/part-09.md` 2.43 to 2.46), chain B, being built since 22 December 2026 | builds none of it; keeps its rules and words (M7). Reading lists from a connector does not need it, nor does fetching changes (changes design, D1) |
 | Calls to outside systems, secrets, fixed hosts, OAuth 2, token refresh | T08A, TOAU | `packages/server/src/connectors/`, `@erp/egress` | uses them; adds connector files, and in TIMPVH the rule for a customer's own host and client (M9) |
 | Connector files of HubSpot, GoHighLevel, Housecall Pro; fake vendors; value transforms for sending | TINT | branch `claude/final-build-tint` | waits (section 9) |
 | Reading the app's own CSV; formula-safe cells; the row checks of a dry run | `parseCsv`, `neutralise`, `restore`, `dryCheck` | `packages/server/src/procedures/csv.ts` | uses them |
@@ -680,7 +681,7 @@ track makes its own short search.
 | File | Changed on unmerged branches of | Part 40 |
 | --- | --- | --- |
 | `packages/server/src/procedures/csv.ts` | T12D, TS9A | calls it, never edits it |
-| `packages/server/src/procedures/csv-import.ts`, `packages/server/src/jobs/records-import.ts` | none (T06C is merged; T09F will add its match branch) | added lines by TIMPDW only |
+| `packages/server/src/procedures/csv-import.ts`, `packages/server/src/jobs/records-import.ts` | T09F (its match branch, steps S06 to S08) | added lines by TIMPDW only, whose pull request comes after T09F is in `main` and leaves T09F's code as it is |
 | `packages/server/src/procedures/builder.ts`, `members.ts` | T12D, T13E | calls them, never edits them |
 | `packages/server/src/connectors/registry.ts`, `call.ts` | TINB2, TINT | TIMPV1 adds one word (`'import'`) to a type in `call.ts`; otherwise edited only by TIMPVH (M9), which waits for TINB2 and not for TINT, paused without a date; TINT keeps both sides when it merges `main` |
 | `packages/server/src/adapters/model.ts` | T13D, T13E, T13F | edited only by TIMPU3, after all three are in `main` |

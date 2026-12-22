@@ -47,7 +47,7 @@ schedules. Read against the core, neither can carry it:
 What TIMPD **uses** of T09F: its rules and words, so that people meet one behaviour (none creates,
 one updates, two is `ambiguous_match`; the grant `config.edit.workflows` to make the platform call
 outside on a schedule), and, once T09F is in `main`, one entry in the registry of D17 that says a
-connection is used by a scheduled import. Whichever of the two merges second adds that entry. What
+connection is used by a scheduled import. TIMPDW, which lands after T09F, adds that entry. What
 TIMPD **never builds**: the match branch, `import_schedules`, `connectorRows`, matching for
 `records.importStart`. The writer still has no matcher of part 40 (M7): it gets ids.
 Before T09F is in `main`: everything in this document. Rejected: passing T09F's match field for
@@ -199,7 +199,8 @@ of mode `create`, is `invalid_row`. `records.importStart` writes no such member,
 nothing changes for it. It closes the window the core states in C11: with `intake.matching` on,
 `changed_during` stays 0. This changes about ten lines in `procedures/csv-import.ts` and
 `jobs/records-import.ts`: T06C is merged, no unmerged branch changes either file on 21 December
-2026, and T09F, which will add its branch there, merges with added lines.
+2026. Chain B builds T09F since 22 December, and its steps S06 to S08 add its match branch to both
+files: TIMPDW lands after it, with added lines beside T09F's unchanged code.
 
 *Fields that stay.* A batch has one header (core C2). For a field a row does not change, its cell
 is the value of the version it was decided on. The store compares a sent value with the one stored
@@ -350,8 +351,8 @@ module registers a function that counts its uses of a connection: workflows by t
 its shape gives no references, so there the id is looked for in its text); the scheduling link
 (`tenant.schedule_calendly`); inbox channels (`tenant.inbox_channels.connection_id`); open intake
 projects from TIMPD, where the caller takes its own project off the number. TINT's
-`integration_sync_rules` and T09F's schedules and data sources are added by whichever side merges
-second. A use nobody registered would be cut off without a word, so a test reads the catalog and fails
+`integration_sync_rules` is added by whichever side merges second, T09F's schedules and data sources by
+TIMPDW, which lands after it. A use nobody registered would be cut off without a word, so a test reads the catalog and fails
 for a tenant table with a column `connection_id` that is neither registered nor on its list of
 exceptions (`connector_calls`, `integration_oauth`). Uses are answered only to a person with
 `config.edit.workflows`. With `end: 'remove'`
@@ -967,7 +968,7 @@ each of the grants of 4.3 and 7 every procedure.
 
 | Track | Name | Needs in `main` | Starts | Steps |
 | --- | --- | --- | --- | ---: |
-| TIMPDW | The writer keeps a version; who uses a connection | T06C, T08A, TOAU, TSCH: all in `main`; pull request 103 before its acceptance step | **today** | 5 |
+| TIMPDW | The writer keeps a version; who uses a connection | to build: T06C, T08A, TOAU, TSCH, all in `main`; its pull request: T09F in `main` (chain B builds it since 22 December 2026) | **today** | 5 |
 | TIMPD1 | Deciding matches and fields, pure | nothing unmerged | **today** | 6 |
 | TIMPD2 | Importing into a workspace that has records | TIMPDW, TIMPD1, TIMPS (with TIMPS1), TIMPK | then | 10 |
 | TIMPD | Fetching changes, and the cut-over | TIMPD2, TIMPVW, TIMPS2 | then | 13 |
