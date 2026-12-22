@@ -26,6 +26,7 @@ import {
   type PortalAppDeps,
   readPortalSession,
   resolvePortalHost,
+  sessionHostOf,
 } from './portal/index.ts';
 import { EMAIL_EVENTS_PATH } from './routes/email-events.ts';
 
@@ -127,6 +128,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     !key.startsWith('signin.') &&
     key !== 'changes.feed' &&
     key !== 'portal' &&
+    key !== 'portal.domains' &&
     key !== 'ai.route_eu',
 );
 
@@ -406,6 +408,7 @@ export async function portalSignIn(
   const user = await readPortalSession(
     getTenantDb(tenant.tenantId),
     pair.slice(PORTAL_COOKIE.length + 1),
+    sessionHostOf(`https://${portalHost}/`),
   );
   if (!user) throw new Error('portalSignIn: the session cookie finds no session');
   return { cookie: pair, portalUserId: user.id };
