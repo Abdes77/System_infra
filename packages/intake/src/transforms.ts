@@ -69,7 +69,9 @@ const SCHEME = /^[a-z][a-z\d+.-]*:(?!\d)/i;
 function readUrl(text: string): string | null {
   if (text.length > MAX_URL || /\s/.test(text)) return null;
   const hasScheme = SCHEME.test(text);
-  if (hasScheme && !/^https?:\/\//i.test(text)) return null;
+  // Without a scheme the host comes first. A URL skips every slash in front of it, so the path
+  // `/about.html` would be the host `about.html`, and `\\server.local\share` a page too.
+  if (hasScheme ? !/^https?:\/\//i.test(text) : /^[\\/]/.test(text)) return null;
   const address = hasScheme ? text : `https://${text}`;
   if (address.length > MAX_URL) return null;
   let url: URL;

@@ -5205,3 +5205,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPKS07: (T10) the sign `tzOffset` of `@date-fns/tz` 1.5.0 loses for offsets between -1:00 and 0:00 (Monrovia until 1972, Dublin until 1916) is put back with `Intl`.
 - TIMPKS07: (T12) an option is found by the exact text, then by the normalized form when all keys of that form mean the same option; otherwise it is no option: `C`, `C#` and `C++` share one form, and a guess would join them.
 - TIMPKS07: (T13) one bad piece of a list is the issue of the whole field, with the piece as its text: half a list is not imported as if it were whole. Two pieces that mean the same option count once.
+- TIMPKS07: (review, T3) an address without a scheme that starts with `/` or `\` is `invalid_url`: a URL skips the slashes before its host, so the path `/about.html` was imported as `https:///about.html`, a page on the host `about.html`.

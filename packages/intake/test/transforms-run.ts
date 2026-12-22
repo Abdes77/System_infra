@@ -119,6 +119,9 @@ for (const [title, source, value] of [
   ['a number, which a URL reads as 0.0.0.5', '5', null],
   ['a decimal number, which a URL reads as 12.0.0.5', '12.5', null],
   ['a day, which a URL reads as an IP address', '05.06.2024', null],
+  ['a path, which a URL reads as the host about.html', '/about.html', null],
+  ['an address that starts with its slashes', '//example.com/a', null],
+  ['a folder on a server', '\\\\server.local\\share', null],
   ['what no URL is', 'https://exa mple', null],
 ] as const) {
   add({ kind: 'url' }, title, source, value === null ? no('invalid_url', source) : is(value));
