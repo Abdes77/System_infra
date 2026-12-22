@@ -3,9 +3,99 @@
   "status": "running",
   "started_at": "2026-12-22T00:00:35Z",
   "runner": "01LiNewzqJ7G1wHSipk44WoT",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TADWS01",
+    "phase": "review",
+    "attempt": 3,
+    "base": "76ce58904cc9470e9cecaf2d5465894392d888f2",
+    "issued": false,
+    "issued_at": "2026-12-22T00:53:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TADWS01": {
+      "status": "todo",
+      "attempts": 3
+    },
+    "TADWS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09c1": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09c2": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09c3": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS09d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADWS14": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TADWS01",
     "TADWS02",
@@ -29,5 +119,13 @@
     "TADWS14"
   ],
   "watchdog": "trig_01SfQpvoY2PazNUV6f7GWtpN",
-  "runner_started_at": "2026-12-22T00:00:40Z"
+  "runner_started_at": "2026-12-22T00:00:40Z",
+  "last_failure": {
+    "id": "TADWS01",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TADWS01.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TADWS01.build.2.log",
+    "at": "2026-12-22T00:53:21Z"
+  }
 }
