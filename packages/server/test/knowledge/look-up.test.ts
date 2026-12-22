@@ -4,7 +4,7 @@
 import { newId } from '@erp/db/id';
 import type { ModelMessage, Tool } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { modelHooks, runModelSteps } from '../../src/adapters/model.ts';
 import {
@@ -213,6 +213,44 @@ describe('bad input', () => {
     }
     expect(asked).toEqual([]);
     expect(await call(lookUp, { question: 'x'.repeat(500) })).toMatch(/^status: ok/);
+  });
+});
+
+describe('a read that fails', () => {
+  it('tells the model so without the error text, and counts as a call', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = new MockLanguageModelV4({
+      doGenerate: [toolStep({ question: 'price' }), textStep('Done.')],
+    });
+    modelHooks.languageModel = model;
+    const seen: PromptFact[] = [];
+    let reads = 0;
+    const lookUp = lookUpFactsTool('t', seen, {
+      maxCalls: 1,
+      retrieve: async () => {
+        reads += 1;
+        throw new Error('connect ECONNREFUSED 10.1.2.3:5432 tenant.knowledge_items');
+      },
+    });
+    try {
+      await runModelSteps({
+        task: 'workflow.step',
+        system: 's',
+        messages: ask('Go.'),
+        tools: { [LOOK_UP_FACTS]: lookUp },
+        maxSteps: 3,
+      });
+      const received = JSON.stringify(model.doGenerateCalls[1]?.prompt);
+      expect(received).toContain('status: rejected');
+      expect(received).toContain('Do not guess.');
+      expect(received).not.toMatch(/ECONNREFUSED|10\.1\.2\.3|knowledge_items/);
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(seen).toEqual([]);
+      expect(await call(lookUp, { question: 'price' })).toMatch(/^status: rejected/);
+      expect(reads).toBe(1);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

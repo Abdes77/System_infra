@@ -462,6 +462,40 @@ describe('the guard and the facts', () => {
   });
 });
 
+describe('the price rule and the facts', () => {
+  const facts = sampleTurnInput().coreFacts ?? [];
+  const block = (settings: Parameters<typeof testInput>[0], on: boolean) =>
+    renderBusinessBlock(testInput(settings).settings, on ? facts : null);
+
+  it('allows the prices the facts state, as the guard does, and no other', () => {
+    for (const usePriceNorms of [false, true]) {
+      const settings = { settings: { playbook: { usePriceNorms } } };
+      const on = block(settings, true);
+      // Not forbidden in one place and given as a fact in another.
+      expect(on).not.toContain('Do not state any price, range, rate or figure');
+      expect(on).not.toContain('Do not state a price of this business for any work');
+      expect(on).toContain('You may quote a price that a fact about the business states');
+      expect(on).toContain('State no other price of this business');
+      expect(on).toContain('the final price depends on what the team finds');
+      expect(block(settings, false)).not.toContain('a fact about the business states');
+    }
+  });
+
+  it('keeps the listed prices first', () => {
+    const settings = {
+      settings: {
+        prices: [{ label: 'Roof inspection', amountMinor: 14_900, currency: 'USD' }],
+        playbook: { usePriceNorms: false },
+      },
+    };
+    const on = block(settings, true);
+    expect(on).toContain('- Roof inspection: USD 149');
+    expect(on).toContain('Where a fact and this list differ, the list is right.');
+    expect(on).toContain('do not take one from the playbook or from general knowledge');
+    expect(block(settings, false)).not.toContain('Where a fact and this list differ');
+  });
+});
+
 describe('facts that try to leave their block', () => {
   const hostile: PromptFact[] = [
     {

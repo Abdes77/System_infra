@@ -13,6 +13,7 @@
 // The line format of `factsBlock` is taken from the owner's repository (THIRD_PARTY.md).
 import { type Tool, tool } from 'ai';
 import { z } from 'zod';
+import { scrubError } from '../adapters/scrub.ts';
 import { dataLine, dataText } from '../ai/prompt-data.ts';
 import { retrieveKnowledge } from './retrieve.ts';
 
@@ -67,6 +68,7 @@ const LIMIT_REACHED =
   'No more look-ups are allowed; nothing was read. Use the facts you have. Do not guess.';
 const BAD_INPUT =
   'The input was not valid and nothing was read: question must be a text of 1 to 500 characters.';
+const READ_FAILED = 'The look-up failed and nothing was read. Do not guess.';
 
 /** How the knowledge base is asked: `retrieveKnowledge`'s shape. */
 export type FactRetriever = (
@@ -106,8 +108,10 @@ export function lookUpFactsResult(
 /**
  * The tool `look_up_facts` of one run for `tenantId`. Each of the first `maxCalls` calls asks the
  * knowledge base for at most `limit` facts and pushes them to `seen`; a further call, or an input
- * that fails the schema, answers `status: rejected` and reads nothing. Build one per run: the
- * calls are counted by the tool. A `maxCalls` outside 1..10 is a `RangeError`.
+ * that fails the schema, answers `status: rejected` and reads nothing. A read that fails answers
+ * `status: rejected` too: the SDK would give the model the text of a thrown error, which can name
+ * hosts and tables, so it goes to the log only. Build one per run: the calls are counted by the
+ * tool. A `maxCalls` outside 1..10 is a `RangeError`.
  */
 export function lookUpFactsTool(
   tenantId: string,
@@ -134,7 +138,13 @@ export function lookUpFactsTool(
       if (!parsed.success) return `status: rejected\n${BAD_INPUT}`;
       // Counted before the read, so calls started together cannot pass the limit.
       calls += 1;
-      const found = await retrieve(tenantId, parsed.data.question, { limit });
+      let found: readonly PromptFact[];
+      try {
+        found = await retrieve(tenantId, parsed.data.question, { limit });
+      } catch (error) {
+        console.error('knowledge: a fact look-up failed', scrubError(error));
+        return `status: rejected\n${READ_FAILED}`;
+      }
       // Only what a prompt shows: no id of any fact reaches the model.
       const facts = found.map(({ category, title, content }) => ({ category, title, content }));
       seen.push(...facts);

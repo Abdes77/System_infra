@@ -1,8 +1,9 @@
 // What the inbox says around the knowledge module's tool `look_up_facts` (TKNW2S01;
 // `../../../knowledge/look-up.ts`, which every automation uses): the business section carries the
 // core facts, and any other fact reaches the model through the tool. `decideTurn` builds it with
-// these options (the module's limits: 3 calls, 8 facts) and adds it through `turnTools`' `extra`;
-// the prompt fingerprint covers these texts.
+// these options (the module's limits: 3 calls, 8 facts) and adds it through `turnTools`' `extra`.
+// The prompt fingerprint covers `description`; a change of `noMatch` or `limitReached` alone does
+// not change it, so raise `RENDER_VERSION` with such a change.
 import {
   LOOK_UP_FACTS,
   type LookUpFactsOptions,
