@@ -275,6 +275,8 @@ export const hostile: Case[] = [
   bad('cut-off', 'corrupt'),
   // G1 and F3: a limit broken inside a workbook refuses the whole file; a lie only the workbook.
   bad('bomb-in-workbook', 'unpacked_too_large', lowBytes),
+  // G1: the workbooks share one budget of unpacked bytes; each alone would be read.
+  bad('bytes-of-workbooks', 'unpacked_too_large', lowBytes),
   bad('lying-workbook-beside', beside('book.xlsx: corrupt')),
   // An archive inside is not opened, so it cannot break a limit.
   bad('bomb-in-nested-archive', zip([good], nested('inner.zip'), guessed('good')), lowBytes),

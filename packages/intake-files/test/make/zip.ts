@@ -161,13 +161,13 @@ const bomb = (declared?: number): Entry => ({
   packed: repeatedly('Name\r\n', LINE.repeat(1_000), 30),
   ...(declared !== undefined && { declared }),
 });
-/** Honest, with a sheet of 3 MB. */
-const largeBook = () =>
+/** Honest, with a sheet of `count` rows of 101 bytes, each a cell with the value 1: 3 MB. */
+const largeBook = (count = 30_000) =>
   book({
     sheets: [
       {
         name: 'Large',
-        rows: `<row><c><v>${'1'.padStart(76, '0')}</v></c></row>`.repeat(30_000),
+        rows: `<row><c><v>${'1'.padStart(76, '0')}</v></c></row>`.repeat(count),
       },
     ],
   });
@@ -253,6 +253,12 @@ export const hostile = {
     return whole.slice(0, Math.floor(whole.length / 2));
   },
   'bomb-in-workbook': () => zipped([good, ['book.xlsx', largeBook()]]),
+  // Each workbook unpacks to 1.2 MB: neither passes 2 MB, their sum does.
+  'bytes-of-workbooks': () =>
+    zipped([
+      ['a.xlsx', largeBook(12_000)],
+      ['b.xlsx', largeBook(12_000)],
+    ]),
   // The sheet of the workbook declares 10 bytes.
   'lying-workbook-beside': () => {
     const list = parts({ sheets: [{ name: 'One', rows: rows(texts('x'), texts('1')) }] });
