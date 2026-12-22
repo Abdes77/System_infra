@@ -1,0 +1,34 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939106470913",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "With a managerId: one list."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": "7100000000000000001",
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/advertiser/balance/get/",
+    "query": {
+      "bc_id": "7100000000000000001",
+      "page": 1,
+      "page_size": 50
+    },
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7100000000000000001"
+}

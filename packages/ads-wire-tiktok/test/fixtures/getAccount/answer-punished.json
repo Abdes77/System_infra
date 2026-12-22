@@ -1,0 +1,50 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739593083610113",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "TikTok leaves owner_bc_id out when the user is no admin of the owning Business Center."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": "7100000000000000001",
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "advertiser_id": "7000000000000000001",
+            "name": "Fjord Dental",
+            "currency": "SEK",
+            "timezone": "Europe/Stockholm",
+            "status": "STATUS_LIMIT"
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "accountId": "7000000000000000001",
+    "managerId": "7100000000000000001",
+    "name": "Fjord Dental",
+    "currency": "SEK",
+    "timeZone": "Europe/Stockholm",
+    "usable": false,
+    "payable": null,
+    "cap": null
+  }
+}

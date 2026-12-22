@@ -1,0 +1,119 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740218420781057",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The rows stand in identity_list. Only the first can be shown with an ad of ours."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": "7100000000000000001",
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 1,
+          "page_size": 100,
+          "total_number": 4,
+          "total_page": 1
+        },
+        "identity_list": [
+          {
+            "ads_only_mode": null,
+            "profile_image": "https://example.com/a.jpg",
+            "identity_type": "TT_USER",
+            "identity_id": "7300000000000000001",
+            "can_pull_video": true,
+            "display_name": "Fjord Dental",
+            "identity_authorized_bc_id": null,
+            "can_push_video": true,
+            "can_use_live_ads": true,
+            "can_manage_message": true,
+            "can_use_series": true,
+            "can_use_showcase": true,
+            "available_status": "AVAILABLE",
+            "is_gpppa": false,
+            "username": "made.up"
+          },
+          {
+            "ads_only_mode": null,
+            "profile_image": "https://example.com/a.jpg",
+            "identity_type": "TT_USER",
+            "identity_id": "7300000000000000002",
+            "can_pull_video": true,
+            "display_name": "Private",
+            "identity_authorized_bc_id": null,
+            "can_push_video": true,
+            "can_use_live_ads": true,
+            "can_manage_message": true,
+            "can_use_series": true,
+            "can_use_showcase": true,
+            "available_status": "IS_PRIVATE_ACCOUNT",
+            "is_gpppa": false,
+            "username": "made.up"
+          },
+          {
+            "ads_only_mode": null,
+            "profile_image": "https://example.com/a.jpg",
+            "identity_type": "TT_USER",
+            "identity_id": "7300000000000000003",
+            "can_pull_video": true,
+            "display_name": "No videos",
+            "identity_authorized_bc_id": null,
+            "can_push_video": false,
+            "can_use_live_ads": true,
+            "can_manage_message": true,
+            "can_use_series": true,
+            "can_use_showcase": true,
+            "available_status": "AVAILABLE",
+            "is_gpppa": false,
+            "username": "made.up"
+          },
+          {
+            "ads_only_mode": null,
+            "profile_image": "https://example.com/a.jpg",
+            "identity_type": "TT_USER",
+            "identity_id": "7300000000000000004",
+            "can_pull_video": true,
+            "display_name": "Town hall",
+            "identity_authorized_bc_id": null,
+            "can_push_video": true,
+            "can_use_live_ads": true,
+            "can_manage_message": true,
+            "can_use_series": true,
+            "can_use_showcase": true,
+            "available_status": "AVAILABLE",
+            "is_gpppa": true,
+            "username": "made.up"
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "TT_USER:7300000000000000001",
+        "name": "Fjord Dental",
+        "kind": "identity"
+      }
+    ],
+    "nextCursor": "center:1"
+  }
+}

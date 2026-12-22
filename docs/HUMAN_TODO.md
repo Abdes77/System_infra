@@ -1048,3 +1048,5 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 
 - **TADT-5** After track TADT2 is built and an approved TikTok advertising account is connected, run once `node tools/ads/live-tiktok.mjs` (TADT2 builds the command). It makes a stopped campaign, reads it back and removes it; nothing is spent. It confirms the shapes that TikTok's pages leave open.
 - TADT-5, every operation: which code TikTok answers when there is no money, no way to pay or an account quota is used up (its page of codes names none, so such an answer has the class its code has today, or `unknown`), and whether a message names the wrong field in a fixed form.
+- TADT-5, listAccounts: what `/advertiser/info/` answers for an account that a Business Center lists but the sign-in did not cover (today every such error but 40300 and 40301 ends the list), whether a Business Center still lists a deleted account, and what `total_page` is for an empty list.
+- TADT-5, listIdentities: what `can_push_video` and `available_status` hold for a custom identity (`CUSTOMIZED_USER`); the wire does not read them there.

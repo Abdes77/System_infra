@@ -1,0 +1,38 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Code and meaning from the page of return codes; the message is made up."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40300,
+      "message": "The advertiser does not exist or has been deleted",
+      "request_id": "20261222000000000000000000000001",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "notFound",
+    "code": "40300",
+    "message": "The advertiser does not exist or has been deleted",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

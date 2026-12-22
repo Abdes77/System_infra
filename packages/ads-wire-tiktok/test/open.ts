@@ -3,9 +3,6 @@
  * `members.test.ts` compares this list with the object.
  */
 export const OPEN: string[] = [
-  'listAccounts',
-  'getAccount',
-  'listIdentities',
   'listObjects',
   'getObject',
   'findByMarker',

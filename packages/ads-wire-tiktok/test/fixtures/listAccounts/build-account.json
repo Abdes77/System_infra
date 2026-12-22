@@ -1,0 +1,33 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739593083610113",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Stage three: one account, always with fields."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "account:7200000000000000001:7000000000000000011.7000000000000000012v:7200000000000000002:1:0"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/advertiser/info/",
+    "query": {
+      "advertiser_ids": ["7000000000000000011"],
+      "fields": ["advertiser_id", "name", "currency", "timezone", "status", "owner_bc_id"]
+    },
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7000000000000000011"
+}

@@ -1,0 +1,58 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739593083610113",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Owned by another Business Center than the one it was found in."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "account:7200000000000000001:7000000000000000011.7000000000000000012v:7200000000000000002:1:0"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "advertiser_id": "7000000000000000011",
+            "name": "Fjord Dental",
+            "currency": "USD",
+            "timezone": "Etc/GMT+8",
+            "status": "STATUS_ENABLE",
+            "owner_bc_id": "7200000000000000003"
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "7000000000000000011",
+        "managerId": "7200000000000000003",
+        "name": "Fjord Dental",
+        "currency": "USD",
+        "timeZone": "Etc/GMT+8",
+        "usable": true,
+        "payable": null,
+        "cap": null
+      }
+    ],
+    "nextCursor": "account:7200000000000000001:7000000000000000012v:7200000000000000002:1:0"
+  }
+}

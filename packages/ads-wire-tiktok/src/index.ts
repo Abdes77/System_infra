@@ -1,6 +1,8 @@
 // The wire of TikTok's advertising API (v1.3): pure request builders and answer readers. The
 // server sends the requests through the gate; this package sends nothing.
 import { accountOf } from './account-of.ts';
+import { getAccount, listAccounts } from './accounts.ts';
+import { listIdentities } from './identities.ts';
 import { leadHookNotBuilt, notBuilt } from './not-built.ts';
 import type { AdsWire } from './wire.ts';
 
@@ -17,9 +19,9 @@ export const wire: AdsWire = {
   // Provisional: the step that builds `sendResults` measures how many full entries fit a body.
   maxResults: 1000,
   operations: {
-    listAccounts: notBuilt('listAccounts'),
-    getAccount: notBuilt('getAccount'),
-    listIdentities: notBuilt('listIdentities'),
+    listAccounts,
+    getAccount,
+    listIdentities,
     listObjects: notBuilt('listObjects'),
     getObject: notBuilt('getObject'),
     findByMarker: notBuilt('findByMarker'),

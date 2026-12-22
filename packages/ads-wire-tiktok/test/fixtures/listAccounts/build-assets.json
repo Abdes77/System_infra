@@ -1,0 +1,35 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739432717798401",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Stage two: the accounts of the first Business Center still to read."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "assets:7200000000000000001.7200000000000000002:2:0"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/bc/asset/get/",
+    "query": {
+      "bc_id": "7200000000000000001",
+      "asset_type": "ADVERTISER",
+      "page": 2,
+      "page_size": 50
+    },
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7200000000000000001"
+}

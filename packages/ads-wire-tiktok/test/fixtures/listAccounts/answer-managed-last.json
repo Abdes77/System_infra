@@ -1,0 +1,85 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939106470913",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": ""
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": "7100000000000000001",
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "managed:2"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 2,
+          "page_size": 50,
+          "total_number": 52,
+          "total_page": 2
+        },
+        "advertiser_account_list": [
+          {
+            "advertiser_type": "AUCTION",
+            "frozen_balance": 0,
+            "grant_balance": 0,
+            "account_open_days": 282,
+            "valid_cash_balance": 0,
+            "company": "MARKED-FIRM-3",
+            "advertiser_id": "7000000000000000013",
+            "latest_recharge_time": null,
+            "cash_balance": 0,
+            "timezone": "America/New_York",
+            "balance_reminder": false,
+            "create_time": "2026-03-02 02:15:32",
+            "first_recharge_amount": 0,
+            "contact_name": "MARKED-PERSON-3",
+            "account_balance": 0,
+            "valid_grant_balance": 0,
+            "recharge_amount": 0,
+            "valid_account_balance": 0,
+            "contact_email": "MARKED-MAIL-3",
+            "recharge_count": 0,
+            "currency": "USD",
+            "advertiser_status": "SHOW_ACCOUNT_STATUS_IN_REVIEW",
+            "tax": 0,
+            "advertiser_name": "Oak Bakery",
+            "budget_mode": "UNLIMITED",
+            "budget": 0,
+            "budget_cost": 0
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "7000000000000000013",
+        "managerId": "7100000000000000001",
+        "name": "Oak Bakery",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "usable": false,
+        "payable": null,
+        "cap": null
+      }
+    ],
+    "nextCursor": null
+  }
+}
