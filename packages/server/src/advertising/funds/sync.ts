@@ -5,7 +5,8 @@
  *
  * Stripe is read first. Then one change under the lock on `ads_funding` books all that was found,
  * decided by the rows as they stand there, so that a repeat, a late call or a second process
- * changes nothing. Alarms are raised after the commit.
+ * changes nothing. Alarms are raised after the commit. The one thing it writes at Stripe, before that
+ * change, is customer credit given back for an invoice that no money came for.
  */
 import { getTenantDb, type OutboxEvent, type TenantWriteTx } from '@erp/db';
 import type Stripe from 'stripe';
@@ -25,7 +26,7 @@ import {
   unpaidCharges,
 } from './charges.ts';
 import { changeFunds, type FundsDeps, fundsActor } from './deps.ts';
-import { customerIdOf, INVOICE_KIND, invoiceAt, isRight, markVoid } from './invoice.ts';
+import { customerIdOf, INVOICE_KIND, invoiceAt, isRefusal, isRight, markVoid } from './invoice.ts';
 import { inDays, windDown } from './stop.ts';
 import type { LedgerEntry } from './types.ts';
 
@@ -90,15 +91,20 @@ function isCovered({ invoice, paidMinor }: InvoiceFacts): boolean {
   return paidMinor + creditUsed - Math.max(0, starting) >= invoice.total;
 }
 
-/** Whether the invoice is paid, names this tenant and asks for exactly what the charge says. */
+/** Whether the invoice, paid or not, names this tenant and asks for exactly what the charge says. */
 function isMatch({ invoice, customer }: InvoiceFacts, row: ChargeRow, tenantId: string): boolean {
+  if (
+    invoice.metadata?.kind !== INVOICE_KIND ||
+    invoice.metadata.tenantId !== tenantId ||
+    invoice.currency.toUpperCase() !== row.currency
+  ) {
+    return false;
+  }
+  // An attempt adds the two lines one after the other, and checks them before it finalises.
+  if (invoice.status === 'draft' && invoice.lines.data.length < 2) return true;
   return (
-    invoice.status === 'paid' &&
-    invoice.metadata?.kind === INVOICE_KIND &&
-    invoice.metadata.tenantId === tenantId &&
     customer !== null &&
     isRight(invoice, row, customer) &&
-    invoice.currency.toUpperCase() === row.currency &&
     invoice.total_excluding_tax === row.mediaMinor + row.feeMinor
   );
 }
@@ -115,6 +121,52 @@ const receivedOf = ({ invoice }: InvoiceFacts, row: ChargeRow): LedgerEntry => (
   chargeId: row.id,
   note: null,
 });
+
+// ---- Customer credit given back ----
+
+/**
+ * Whether Stripe marked the invoice paid only by the customer's balance: it used the credit there
+ * and left the rest, too small to charge, as a debt. One that somebody marked paid by hand differs.
+ */
+function isPaidByBalance({ invoice, paidMinor }: InvoiceFacts): boolean {
+  const { starting_balance: starting, ending_balance: ending, status, total } = invoice;
+  return status === 'paid' && paidMinor === 0 && ending !== null && ending - starting === total;
+}
+
+/**
+ * Puts the balance back to what it was before an invoice that counts as paid without money, by one
+ * credit note over the whole invoice, since nothing may be owed for it. The note is looked up
+ * first: the key alone holds for a day only. What Stripe refuses is left to staff, whom the alarm
+ * of the sync tells; any other error is thrown, and the next sync tries again.
+ */
+async function giveCreditBack(
+  { invoice }: InvoiceFacts,
+  { id: chargeId }: ChargeRow,
+  tenantId: string,
+  { stripe = stripeClient(), at }: FundsDeps,
+): Promise<void> {
+  for await (const { metadata } of stripe.creditNotes.list({ invoice: invoice.id, limit: 100 })) {
+    if (metadata?.restores === chargeId) return;
+  }
+  try {
+    await stripe.creditNotes.create(
+      {
+        invoice: invoice.id,
+        // A fee of 0% has a line without an amount: there is nothing to credit on it.
+        lines: invoice.lines.data
+          .filter(({ amount }) => amount !== 0)
+          .map(({ id, amount }) => ({ type: 'invoice_line_item', invoice_line_item: id, amount })),
+        credit_amount: invoice.total,
+        metadata: { kind: INVOICE_KIND, tenantId, restores: chargeId },
+      },
+      { idempotencyKey: `ads:${invoice.id}:restore` },
+    );
+  } catch (error) {
+    if (!isRefusal(stripe, error)) throw error;
+    return;
+  }
+  await at?.('credit_restored');
+}
 
 // ---- Stage 1: received ----
 
@@ -240,6 +292,8 @@ async function syncReceived(
       }
       return { ...NOTHING, alarm: 'invoice_mismatch' };
     }
+    // Not paid yet, or declined: nobody has to look at that.
+    if (invoice.status !== 'paid') return NOTHING;
     if (!isCovered(facts)) {
       const isOther = row.stripeInvoiceId !== null && !isHeld;
       const events = isOther ? [] : await endWithoutMoney(tx, row, now);
@@ -261,8 +315,8 @@ async function syncReceived(
 
 /**
  * Brings the ledger up to what Stripe says of the invoice. Safe to call at any time and any number
- * of times, for a closed tenant and without the feature key too. What does not match books nothing
- * and raises an alarm.
+ * of times, for a closed tenant and without the feature key too. An invoice that is right but not
+ * paid yet books nothing; one that does not match, or was paid without money, raises an alarm too.
  */
 export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Promise<SyncResult> {
   const facts = await readInvoiceFacts(deps.stripe ?? stripeClient(), invoiceId);
@@ -275,6 +329,10 @@ export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Prom
   if (!db || !found) {
     await fundsAlarm({ code: 'invoice_mismatch', tenantId, invoiceId });
     return { tenantId, chargeId: null, booked: 0, state: null };
+  }
+
+  if (isMatch(facts, found, db.tenantId) && !isCovered(facts) && isPaidByBalance(facts)) {
+    await giveCreditBack(facts, found, db.tenantId, deps);
   }
 
   const chargeId = found.id;

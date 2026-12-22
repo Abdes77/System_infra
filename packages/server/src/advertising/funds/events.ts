@@ -1,0 +1,78 @@
+/**
+ * Stripe's events about advertising invoices (track TADY, Q41.513). An event is only a hint which
+ * invoice to read again: `syncInvoice` believes Stripe's answer, so an event that is repeated,
+ * late, out of order or lost does no harm. Nothing notes the id of the event, and an error is
+ * thrown on: Stripe is answered 500 and sends it again.
+ */
+import type Stripe from 'stripe';
+import { stripeClient } from '../../billing/stripe.ts';
+import type { BillingDeps } from '../../billing/types.ts';
+import { INVOICE_KIND, invoiceAt } from './invoice.ts';
+import { syncInvoice } from './sync.ts';
+
+type Ref = string | { id: string } | null;
+const idOf = (ref: Ref): string | null => (typeof ref === 'string' ? ref : (ref?.id ?? null));
+
+const isOurs = (invoice: Pick<Stripe.Invoice, 'metadata'> | null): boolean =>
+  invoice?.metadata?.kind === INVOICE_KIND;
+
+/** The invoices a payment intent pays: a refund or a dispute names only the payment. */
+async function invoicesPaidBy(stripe: Stripe, intent: string | null): Promise<string[]> {
+  if (intent === null) return [];
+  const ids = new Set<string>();
+  for await (const { invoice } of stripe.invoicePayments.list({
+    payment: { type: 'payment_intent', payment_intent: intent },
+    limit: 100,
+  })) {
+    const id = idOf(invoice);
+    if (id !== null) ids.add(id);
+  }
+  return [...ids];
+}
+
+/** The advertising invoices an event is about; none when it is not ours. */
+async function invoicesOf(event: Stripe.Event, deps: BillingDeps): Promise<string[]> {
+  const stripe = () => deps.stripe ?? stripeClient();
+  let named: string[];
+  switch (event.type) {
+    // The signed payload says whose it is, so an invoice of a subscription costs no call.
+    case 'invoice.paid':
+    case 'invoice.payment_failed':
+    case 'invoice.payment_action_required':
+    case 'invoice.voided':
+      return isOurs(event.data.object) ? [event.data.object.id] : [];
+    case 'credit_note.created': {
+      const id = idOf(event.data.object.invoice);
+      named = id === null ? [] : [id];
+      break;
+    }
+    case 'refund.created':
+    case 'refund.updated':
+    case 'refund.failed':
+    case 'charge.dispute.created':
+    case 'charge.dispute.funds_withdrawn':
+    case 'charge.dispute.funds_reinstated':
+    case 'charge.dispute.closed':
+      named = await invoicesPaidBy(stripe(), idOf(event.data.object.payment_intent));
+      break;
+    default:
+      return [];
+  }
+  const ours: string[] = [];
+  for (const id of named) if (isOurs(await invoiceAt(stripe(), id))) ours.push(id);
+  return ours;
+}
+
+/**
+ * Applies a verified event about an advertising invoice, also for a tenant without the feature key.
+ * Null: the event is not ours, and nothing was done.
+ */
+export async function onFundsEvent(
+  event: Stripe.Event,
+  deps: BillingDeps,
+): Promise<boolean | null> {
+  const ids = await invoicesOf(event, deps);
+  if (ids.length === 0) return null;
+  for (const id of ids) await syncInvoice(id, deps);
+  return true;
+}

@@ -2,6 +2,7 @@ import type { stripeClient } from './billing/index.ts';
 
 export {
   type FeeSource,
+  FUNDS_INVOICE_KIND,
   feeOf,
   feeOfTenant,
   resolveFee,

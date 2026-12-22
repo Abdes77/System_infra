@@ -39,7 +39,7 @@ export type PayOutcome = { paid: true } | { paid: false; reason: 'no_card' | 'no
 // ---- Stripe's answers ----
 
 /** Stripe refused the request as it stands: also what the state of the object does not allow. */
-const isRefusal = (
+export const isRefusal = (
   stripe: Stripe,
   error: unknown,
 ): error is Stripe.errors.StripeInvalidRequestError =>

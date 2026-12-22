@@ -14,7 +14,7 @@ import {
 import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
+import { signature, startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
 import { type FundingRow, lockFunding, saveFunding } from '../../../src/advertising/funds/book.ts';
 import {
   type ChargeRow,
@@ -32,10 +32,11 @@ import {
   fundsActor,
 } from '../../../src/advertising/funds/deps.ts';
 import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
-import { findOrCreateUser, provisionOrganization } from '../../../src/auth/index.ts';
+import { createAuth, findOrCreateUser, provisionOrganization } from '../../../src/auth/index.ts';
 import { createStripeClient, subscriptionFields } from '../../../src/billing/index.ts';
 import { saveSubscription } from '../../../src/billing/store.ts';
-import { seedPlan, unique } from '../../request-path/support.ts';
+import { testApp } from '../../../src/testing.ts';
+import { APP_HOST, seedPlan, unique } from '../../request-path/support.ts';
 
 /** Where every rig's clock starts: 22 days of December are left, today included. */
 export const START = new Date('2026-12-10T12:00:00Z');
@@ -81,14 +82,28 @@ export interface FundsRig {
   /** A control route of the stand-in, for example `/mock/customers/<id>/cards/remove`. */
   control<T = unknown>(path: string, body?: unknown): Promise<T>;
   tenant(options?: FundsTenantOptions): Promise<FundsTenant>;
+  /** Signs an event and posts it to the webhook of the whole app; the status of the answer. */
+  deliver(event: unknown): Promise<number>;
+  /** What the app is given; a test may put another client here and must put `stripe` back. */
+  appDeps: FundsDeps;
   close(): Promise<void>;
 }
 
-export async function fundsRig(): Promise<FundsRig> {
-  const mock = await startStripeMock({ port: 0 });
+/** `webhooks`: every event of the stand-in goes to the webhook of the whole app, as Stripe sends it. */
+export async function fundsRig({ webhooks = false } = {}): Promise<FundsRig> {
+  const post = async (payload: string, headers: Record<string, string>) => {
+    const url = `https://${APP_HOST}/api/auth/stripe/webhook`;
+    const { status } = await app.fetch(
+      new Request(url, { method: 'POST', headers, body: payload }),
+    );
+    return { status };
+  };
+  const mock = await startStripeMock({ port: 0, ...(webhooks && { deliver: post }) });
   const stripe = createStripeClient({ mockUrl: mock.url });
   const planKey = await seedPlan(['core']);
   let time = START;
+  const appDeps: FundsDeps = { stripe, webhookSecret: mock.secret, now: () => new Date(time) };
+  const app = testApp({ auth: createAuth({ billing: appDeps }) });
 
   async function control<T>(path: string, body: unknown = {}): Promise<T> {
     const res = await fetch(`${mock.url}${path}`, {
@@ -182,6 +197,15 @@ export async function fundsRig(): Promise<FundsRig> {
     }),
     control,
     tenant,
+    deliver: async (event) => {
+      const payload = JSON.stringify(event);
+      const headers = {
+        'content-type': 'application/json',
+        'stripe-signature': signature(payload, mock.secret),
+      };
+      return (await post(payload, headers)).status;
+    },
+    appDeps,
     close: () => mock.close(),
   };
 }

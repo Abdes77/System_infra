@@ -330,13 +330,49 @@ describe('sync: refused', () => {
   it('not paid: open, and a void Stripe was not told of stays unsettled', async () => {
     const { tenantId, db, charge, id } = await invoiced();
     expect(await sync(id)).toMatchObject({ booked: 0, state: 'open' });
-    await expectRefused(db, mismatch(tenantId, id, charge.id));
+    expect(await ledgerRows(db)).toEqual([]);
+    expect(await eventsOf(tenantId)).toEqual([]);
     expect((await rowOf(db, charge.id)).syncedAt).toEqual(START);
     await change(db, (tx) => markVoid(tx, charge.id, rig.now()));
     await sync(id);
     // It can still be paid, so the void must not count as settled.
     expect(await rowOf(db, charge.id)).toMatchObject({ state: 'void', nextAt: START });
+    expect(await ledgerRows(db)).toEqual([]);
+    // The invoice is right and only not paid yet: nobody has to look at it.
+    expect(alarms).toEqual([]);
     expect(await settleVoid(db, charge.id, rig.deps())).toBe('void');
+  });
+
+  it('given up at Stripe, or a draft with none, one or both lines: nothing, no alarm', async () => {
+    const { db, id } = await invoiced();
+    Object.assign(atStripe(id), { status: 'uncollectible' });
+    expect(await sync(id)).toMatchObject({ booked: 0, state: 'open' });
+    expect(await ledgerRows(db)).toEqual([]);
+
+    for (const point of ['stored', 'line_advertising', 'line_fee'] as const) {
+      const tenant = await rig.tenant();
+      const charge = await claimedCharge(tenant, rig.now());
+      const dying = ensureInvoice(tenant.db, charge, rig.deps(crashAt(point)));
+      await expect(dying).rejects.toThrow(Crash);
+      const { stripeInvoiceId } = await rowOf(tenant.db, charge.id);
+      expect(await sync(stripeInvoiceId as string)).toMatchObject({ booked: 0, state: 'draft' });
+      expect(await ledgerRows(tenant.db)).toEqual([]);
+    }
+    expect(alarms).toEqual([]);
+  });
+
+  it.each([
+    ['names another tenant', { metadata: named(newId(), newId()) }],
+    ['is of another kind', { metadata: { kind: 'subscription' } }],
+    ['is in another currency', { currency: 'usd' }],
+    ['has another total without tax', { total_excluding_tax: MEDIA + FEE - 1 }],
+    ['asks for more than the row', null],
+  ])('not paid, and wrong: an invoice that %s raises the alarm', async (_, wrong) => {
+    const { tenantId, db, charge, id } = await invoiced();
+    if (wrong) Object.assign(atStripe(id), wrong);
+    else await change(db, (tx) => saveCharge(tx, charge.id, { mediaMinor: MEDIA - 1 }));
+    expect(await sync(id)).toMatchObject({ booked: 0, state: 'open' });
+    await expectRefused(db, mismatch(tenantId, id, charge.id));
   });
 
   it('a total without tax that is not the sum of the lines, or is missing', async () => {

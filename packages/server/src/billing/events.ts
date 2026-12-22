@@ -15,10 +15,14 @@
 //                                   and the tenant's plan: the price's lookup key, when a plan
 //                                   with that key exists (tenant_set_plan; design 2.16)
 //   customer.subscription.deleted   the same: a cancelled subscription holds no seats
+// An event about an invoice of advertising money (track TADY, Q41.513) never comes here: before all
+// this `onFundsEvent` takes it, whose sync may be repeated, so its id is not recorded and a crash
+// loses nothing. It never changes `past_due_since`, a subscription or a plan.
 // The plan lives only in `platform.tenants.plan_key`: the `plan` of `auth.subscription` is written
 // once, when the row is made, and never followed.
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
+import { onFundsEvent } from '../advertising/funds/events.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
 import {
@@ -313,6 +317,8 @@ export async function onBillingEvent(
   event: Stripe.Event,
   deps: BillingDeps = {},
 ): Promise<boolean> {
+  const funds = await onFundsEvent(event, deps);
+  if (funds !== null) return funds;
   if (!HANDLED_EVENTS.has(event.type)) return false;
   const api = deps.platform ?? platformApi();
   if (!(await api.billing_event_once(event.id))) return false;
