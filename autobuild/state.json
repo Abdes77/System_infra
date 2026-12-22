@@ -4,20 +4,15 @@
   "started_at": "2026-12-22T00:07:47Z",
   "runner": "01LiNex2UYkiYGWBn1cqxMM9",
   "lean": true,
-  "current": {
-    "id": "TADNS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "5c70d95ae5448d5fa4ca213da7f137758c74e98b",
-    "issued": false,
-    "issued_at": "2026-12-22T00:48:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADNS01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T01:13:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADNS02": {
       "status": "todo",
@@ -69,13 +64,5 @@
     "TADNS10"
   ],
   "watchdog": "trig_014XaHadsYErrBbBFPEnd7Yd",
-  "runner_started_at": "2026-12-22T00:07:49Z",
-  "last_failure": {
-    "id": "TADNS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: apps (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); contracts (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); THIRD_PARTY.md (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps/tadn-checks.mjs (protected for this step: make the code satisfy these files instead of changing them); autobuild/SPEC.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-22T00:48:11Z"
-  }
+  "runner_started_at": "2026-12-22T00:07:49Z"
 }

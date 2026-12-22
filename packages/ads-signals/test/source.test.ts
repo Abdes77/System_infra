@@ -177,11 +177,14 @@ export function sourceViolations(file: string, source: string): string[] {
       continue;
     }
     // `x['name']`, `{ 'name': y }` and `{ ['name']: y }` name a member as `x.name` does; the text
-    // of a list (`['name']`) or a choice (`a ? 'name' : 'other'`) does not.
+    // of a list (`['name']`), of a choice (`a ? 'name' : 'other'`) or of both does not.
     const inBrackets = sign(at - 1, '[') && sign(at + 1, ']');
     const quoted =
       token.kind === 'text' &&
-      ((inBrackets && (endsValue(all, at - 2) || sign(at - 2, '?.') || sign(at + 2, ':'))) ||
+      ((inBrackets &&
+        (endsValue(all, at - 2) ||
+          sign(at - 2, '?.') ||
+          (sign(at - 2, '{', ',') && sign(at + 2, ':')))) ||
         (sign(at - 1, '{', ',') && sign(at + 1, ':')));
     if (token.kind !== 'word' && !quoted) continue;
     const name = token.value;
@@ -337,6 +340,8 @@ describe('source of packages/ads-signals/src', () => {
     const source =
       "const a = ['Math', 'process']; const b = ['crypto']; const c = a ? 'Intl' : 'Date';";
     expect(inFile(source)).toEqual([]);
+    expect(inFile("const a = b ? ['process'] : c ? ['toFixed'] : ['Date'];")).toEqual([]);
+    expect(inFile("const a = { ['toFixed']: 1 };")).toEqual(['src/a.ts:1 toFixed']);
     expect(inFile("const { 'toFixed': a, ['toPrecision']: b } = c;")).toEqual([
       'src/a.ts:1 toFixed',
       'src/a.ts:1 toPrecision',
