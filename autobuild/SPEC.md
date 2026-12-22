@@ -34,7 +34,7 @@ are in `docs/DECISIONS.md` ("Final build, track TS9B") and `autobuild/steps/TS9B
 ## Requirements
 
 - **Q32.20 Tables.** Migration `packages/db/migrations/tenant/3200_totals_rollups.sql`: `tenant.totals_rollups`,
-  `tenant.totals_rollup_rows`, `tenant.totals_rollup_members`, each protected; `tenant_fn.totals_key`, `totals_add`,
+  `tenant.totals_rollup_rows`, `tenant.totals_rollup_members`, each protected; `tenant.totals_key`, `totals_add`,
   `totals_add_1`, aggregate `totals_sum`, executable by `erp_client` and `erp_admin`, reading no table. The rows' primary key ends in
   `kh`, a generated SHA-256 of the four dimension values (long values do not fit an index entry); members carry it with an index.
   Row factories, client-role lines, and restore kinds in `TENANT_TABLES`: definitions `keep`, rows and members `transient`.

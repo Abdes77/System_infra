@@ -76,3 +76,16 @@ The function, for a store with `rollups`, after the same checks and refusals as 
 ## For the reviewer
 
 You did not see the work. Check above all: steps 1 to 4 against permissions.md §3; that a save, a rule and a formula can never read a stored total; that no path answers without `matchRollup`; that nothing about the caller is stored; both contract texts against the code. Name both contract files by full path.
+
+## Also in this step: `docs/contracts/tenancy.md` (from the review of TS9BS01)
+
+TS9BS01 put `tenant.totals_key`, `totals_add`, `totals_add_1` and the aggregate `totals_sum` in schema
+`tenant`, because §1.5 gives `erp_client` nothing in `tenant_fn`. Add to `docs/contracts/tenancy.md`,
+with one record line per clause and `pnpm contract:record`, only these sentences:
+
+- §1.4 and §1.7: the `EXECUTE` rights of these four functions, exactly as migration 3200 grants them.
+- §2.1: beside its tables the schema holds these four functions; they read no table, are not
+  `security definer`, and `public` may not execute them.
+
+Change nothing else in that file. The reviewer checks each sentence against migration 3200 and names
+the file by its full path in the review report.

@@ -37,7 +37,7 @@ Provide the functions of common section 3, `maintain.ts`, exactly. In detail:
   `{ "<currency or ''>": [value, 1] }`. No number passes through JavaScript.
 - **`applyRecords`** (the caller holds the lock): in one statement read the live rows of the ids (`tenant_id`, `type_id`, `deleted_at is null`) and their members; a
   record counts as changed when only one of the two exists or their versions differ; sum `+row` and `-member` per `(bucket, k1..k4)` and add them to the stored
-  rows (`on conflict ... do update`, `v` through `tenant_fn.totals_add`); write or delete the members. Then delete the touched rows whose `n` is 0 and
+  rows (`on conflict ... do update`, `v` through `tenant.totals_add`); write or delete the members. Then delete the touched rows whose `n` is 0 and
   adjust `row_count` and `member_count` by what really changed. A negative `n` is a broken invariant: throw (the change rolls back). At most `TOTALS_BATCH` ids per call.
 - **`buildBatch`**: the next `TOTALS_BATCH` live records of the type after `backfill_after` in order of `id`, applied, cursor advanced. No record left: state `live`;
   from 10,000 members with `row_count * TOTALS_MIN_SAVING > member_count`: `disabled`, reason `no_saving`.
@@ -73,3 +73,11 @@ Provide the functions of common section 3, `maintain.ts`, exactly. In detail:
 ## Out of scope
 
 - Reading the change log, rebuild and the daily check (TS9BS04); jobs (TS9BS08); answers (TS9BS05).
+
+## Note from step TS9BS01
+
+- The functions are `tenant.totals_key`, `tenant.totals_add`, `tenant.totals_add_1` and
+  `tenant.totals_sum` (schema `tenant`, not `tenant_fn`: the frozen contract gives `erp_client`
+  nothing there).
+- `totals_key` gives the numbers `1` and `1.0` different keys: never cast a dimension to a fixed
+  scale.

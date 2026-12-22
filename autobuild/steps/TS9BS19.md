@@ -41,3 +41,8 @@ English of these documents: short sentences, exact names, no marketing.
 ## Out of scope
 
 - Screens; `docs/acceptance`; the pull request text.
+
+## Note from the review of TS9BS01
+
+- The `transient` line of `docs/HOWTO.md` does not name the two new transient tables: add them.
+  (`docs/contracts/tenancy.md` is changed in TS9BS06.)

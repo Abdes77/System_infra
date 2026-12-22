@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T19:18:19Z",
   "runner": "016VpDmm2L7CGB1ipcnLqRiv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS9BS02",
+    "phase": "build",
+    "attempt": 1,
+    "base": "d049a59408df6fd767d81d91efe6e8c3bb3be9ff",
+    "issued": true,
+    "issued_at": "2026-12-22T20:38:06Z"
+  },
   "steps": {
     "TS9BS01": {
       "status": "done",
@@ -19,7 +26,7 @@
     },
     "TS9BS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS9BS03": {
       "status": "todo",

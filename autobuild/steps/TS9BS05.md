@@ -56,3 +56,8 @@ Each expected value is also compared with the live answer of the same store.
 ## Out of scope
 
 - When the store uses it (TS9BS06). A public use of the second key (TS9C).
+
+## Note from step TS9BS01
+
+- `tenant.totals_key` gives the numbers `1` and `1.0` different keys: never cast a dimension to a
+  fixed scale.
