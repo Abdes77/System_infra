@@ -551,3 +551,13 @@ describe('the notes', () => {
     expect(note('createAdGroup')).toContain('an end on the day of the start');
   });
 });
+
+it('two ids for one object leave open what was made', () => {
+  const body = new TextEncoder().encode(JSON.stringify({ CampaignIds: ['1', '2'] }));
+  expect(
+    createCampaign.parse(BASE_CONTEXT, CAMPAIGN, { status: 200, headers: {}, body }),
+  ).toMatchObject({
+    ok: false,
+    error: { class: 'unknown', field: 'CampaignIds', outcome: 'unknown' },
+  });
+});

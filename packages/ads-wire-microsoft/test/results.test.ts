@@ -563,3 +563,14 @@ describe('the notes of the results', () => {
     }
   });
 });
+
+it('a goal whose kind or status cannot be read is not passed over', () => {
+  const goal = { Name: 'Won deals', Type: 'OfflineConversion', Status: 'Active' };
+  for (const change of [{ Type: null }, { Status: undefined }]) {
+    const body = answered({ ConversionGoals: [{ ...goal, ...change }] });
+    expect(listConversions.parse(BASE_CONTEXT, { cursor: null }, body)).toMatchObject({
+      ok: false,
+      error: { field: 'ConversionGoals' },
+    });
+  }
+});

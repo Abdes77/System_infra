@@ -296,3 +296,9 @@ describe('reading values', () => {
     }
   });
 });
+
+it('an address with the form of a host that no URL parser takes is refused', () => {
+  refuses('unexpected_host', null, () =>
+    downloadRequest('https://xn--a.blob.core.windows.net/x', 5),
+  );
+});

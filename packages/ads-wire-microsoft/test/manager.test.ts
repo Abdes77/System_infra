@@ -210,3 +210,16 @@ describe('never two accounts', () => {
     expect(MANAGER_NOTES.findAccounts?.note).toContain('proves nothing');
   });
 });
+
+it('what is no currency is refused, and an id beside an error leaves the outcome open', () => {
+  for (const currency of ['usd', '', 'Dollar'])
+    refused('bad_currency', 'currency', { ...INPUT, currency });
+  const outcome = (body: object) => {
+    const text = JSON.stringify({ ...body, OperationErrors: [{ Code: 1001 }] });
+    const answer = createAccount.parse(CTX, INPUT, reply(200, text));
+    return answer.ok ? 'ok' : answer.error.outcome;
+  };
+  expect(outcome({ CustomerId: '9000000901', AccountId: null })).toBe('unknown');
+  expect(outcome({ AccountId: 'x' })).toBe('unknown');
+  expect(outcome({ CustomerId: 0, AccountId: '0' })).toBe('not_applied');
+});

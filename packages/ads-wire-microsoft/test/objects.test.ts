@@ -266,3 +266,10 @@ it('notes say what a caller must know', () => {
   expect(OBJECT_NOTES.listObjects?.note).toContain('no paging');
   expect(OBJECT_NOTES.findTargets?.note).toContain('placesFile');
 });
+
+it('a kind that every object has as a member makes no address', () => {
+  const kind = '__proto__' as 'campaign';
+  const run = () =>
+    findByMarker.build(BASE_CONTEXT, { cursor: null, kind, parentId: '1', marker: MARKER });
+  expect(refusalProblems({ code: 'not_supported', field: 'kind' }, run)).toEqual([]);
+});

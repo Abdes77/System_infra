@@ -307,3 +307,41 @@ describe('a change', () => {
     expect(changeResult(answer(302, { PartialErrors: [] }), 'PartialErrors', 1).ok).toBe(false);
   });
 });
+
+describe('what the attack of TADBS13b found', () => {
+  it('reads the beginning of a text of megabytes, without half a word at its end', () => {
+    expect(messageOf('a.'.repeat(4_000_000))).toBe('Microsoft gave no message for the error 1102.');
+    // The cut falls into the token: its beginning is too short to be known as one.
+    const long = `${'word '.repeat(13_100)}${'A1b2'.repeat(400)}`;
+    expect(messageOf(long)).toBe('word '.repeat(200));
+    const spaces = `Sorry.${' '.repeat(65_500)}Bearer ${'A1b2'.repeat(20)}`;
+    expect(messageOf(spaces)).not.toContain('A1b2');
+  });
+
+  it('cuts a short token out by its name, and leaves a sentence about tokens', () => {
+    expect(messageOf('Bad DeveloperToken: BBD37VB98XYZ, sorry.')).toBe('Bad , sorry.');
+    expect(messageOf('The developer token is not valid.')).toBe(
+      'The developer token is not valid.',
+    );
+  });
+
+  it('takes an error in a list that nobody reads for an unreadable answer', () => {
+    const entry = { Code: 1100 };
+    for (const name of ['NestedPartialErrors', 'BatchErrors', 'EditorialErrors']) {
+      expect(faultOf(answer(200, { PartialErrors: [], [name]: [entry] }))).toEqual(
+        unreadable(name),
+      );
+      expect(faultOf(answer(200, { PartialErrors: [], [name]: [null] }))).toBeNull();
+    }
+    const both = answer(200, { NestedPartialErrors: [entry], PartialErrors: [entry] });
+    expect(faultOf(both, 'NestedPartialErrors')).toEqual(unreadable('PartialErrors'));
+  });
+
+  it('leaves open what a fault beside the list of a change did', () => {
+    const body = { ...fault({ Code: 1100 }), PartialErrors: [] };
+    expect(changeResult(answer(200, body), 'PartialErrors', 1)).toMatchObject({
+      ok: false,
+      error: { class: 'notFound', outcome: 'unknown' },
+    });
+  });
+});

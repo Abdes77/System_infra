@@ -82,6 +82,12 @@ function addressOf({ advertiser, country }: CreateAccountInput) {
 
 // ---------- operations ----------
 
+/** Does one of the two ids say that something was made, even one that cannot be read? */
+const saysMade = (body: Record<string, unknown>) =>
+  [body.CustomerId, body.AccountId].some(
+    (id) => ![undefined, null, 0, '0', ''].includes(id as null),
+  );
+
 export const createAccount: NonNullable<WireManager['createAccount']> = {
   effect: 'change',
   build(ctx, input) {
@@ -100,6 +106,9 @@ export const createAccount: NonNullable<WireManager['createAccount']> = {
     const language =
       LANGUAGE_OF_COUNTRY.get(country) ??
       refuse('unknown_country', 'country', 'Microsoft names no market language for this country.');
+    if (!/^[A-Z]{3}$/.test(input.currency)) {
+      refuse('bad_currency', 'currency', 'A currency is three capital letters.');
+    }
     const parent = idText(ctx.accountId, 'accountId');
     return customerRequest(ctx, 'POST', 'Customer/Signup', {
       ParentCustomerId: parent,
@@ -124,7 +133,9 @@ export const createAccount: NonNullable<WireManager['createAccount']> = {
     const fault = faultOf(response);
     if (fault !== null) {
       // An error beside an account: "not applied" would lead to a second one.
-      return { ok: false, error: accountId === null ? fault : unreadable('AccountId') };
+      if (accountId !== null) return { ok: false, error: unreadable('AccountId') };
+      const inDoubt = isObject(body) && saysMade(body);
+      return { ok: false, error: inDoubt ? { ...fault, outcome: 'unknown' } : fault };
     }
     return accountId === null
       ? { ok: false, error: unreadable('AccountId') }
@@ -175,8 +186,10 @@ export const MANAGER_NOTES: Record<string, WireNote> = {
     note:
       'Makes a new customer and its first account under ctx.accountId, our own customer. Not sent, because ' +
       'Microsoft has no field for them: phone, websiteUrl, identityId. Refused: a billingId (Microsoft ' +
-      "takes our invoice), a name without its marker, a trade that is not one of Microsoft's twenty, a " +
-      'country without a market language, an unknown time zone, an empty legal name, street or city, in ' +
+      'takes our invoice), a name without its marker (12 characters, no white space), a trade that is not ' +
+      "one of Microsoft's twenty, a " +
+      'country without a market language, a currency that is not three capital letters, an unknown time ' +
+      'zone, an empty legal name, street or city, in ' +
       'the US and Canada an empty region or postal code, and every text that is too long (name 90, legal ' +
       'name 100, city 35, postal code 10, street 4 lines of 35). White space around a part of the address ' +
       'falls away, and in the street several spaces or a line break count as one space. In other countries ' +

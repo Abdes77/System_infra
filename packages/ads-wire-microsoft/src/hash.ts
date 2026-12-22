@@ -101,9 +101,12 @@ function placeOf(form: string, text: string): number {
 
 /** How much of a form stands at the end of a folded text that was cut there. */
 function startAtEnd(form: string, text: string): number {
-  let length = Math.min(form.length, text.length);
-  while (length > 0 && !text.endsWith(form.slice(0, length))) length -= 1;
-  return length;
+  const last = text.at(-1);
+  // The last character first: thousands of forms are tried, each at every length.
+  for (let length = Math.min(form.length, text.length); length > 0; length -= 1) {
+    if (form[length - 1] === last && text.endsWith(form.slice(0, length))) return length;
+  }
+  return 0;
 }
 
 /**

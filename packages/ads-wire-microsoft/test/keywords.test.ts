@@ -189,3 +189,33 @@ describe('the notes of the keywords', () => {
     expect(KEYWORD_NOTES.addNegativeKeywords?.note).toContain('it is then excluded');
   });
 });
+
+it('an id beside the error of the whole request leaves the outcome open', () => {
+  const answer = (json: object): WireResponse => ({
+    status: 200,
+    headers: {},
+    body: new TextEncoder().encode(JSON.stringify({ ...json, OperationErrors: [{ Code: 1042 }] })),
+  });
+  const outcomes = (ids: unknown) => [
+    createKeywords.parse(
+      BASE_CONTEXT,
+      { campaignId: '1', adGroupId: '2', keywords: [{ text: 'a', match: 'exact' }] },
+      answer({ KeywordIds: ids }),
+    ),
+    addNegativeKeywords.parse(
+      BASE_CONTEXT,
+      { campaignId: '1', texts: ['a'] },
+      answer({ NegativeKeywordIds: ids }),
+    ),
+  ];
+  for (const ids of [['7'], [{ Ids: ['7'] }], 'x']) {
+    for (const result of outcomes(ids)) {
+      expect(result).toMatchObject({ ok: false, error: { class: 'policy', outcome: 'unknown' } });
+    }
+  }
+  for (const ids of [null, [], [null]]) {
+    for (const result of outcomes(ids)) {
+      expect(result).toMatchObject({ ok: false, error: { outcome: 'not_applied' } });
+    }
+  }
+});

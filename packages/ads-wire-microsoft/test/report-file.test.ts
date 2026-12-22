@@ -295,3 +295,10 @@ describe('rows of one day and object', () => {
     expect(read(line, row({ spend: '0.01' }))).toMatchObject(unreadable('Spend'));
   });
 });
+
+it('a line of commas alone is as long as its bytes, and refused before it is read', () => {
+  const commas = ','.repeat(300_000);
+  // `TimePeriod` would be named if the head had been read.
+  expect(readReportFile(zip(commas), CTX, INPUT)).toMatchObject(unreadable(null));
+  expect(read(`${commas}\n`)).toMatchObject(unreadable(null));
+});

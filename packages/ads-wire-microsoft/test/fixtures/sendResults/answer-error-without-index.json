@@ -3,7 +3,7 @@
   "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/applyofflineconversions?view=bingads-13",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "It stands on every entry that was sent. A rule of this package, no shape of Microsoft's.",
+  "note": "It stands on every entry that was sent, with the outcome unknown: it may mean one of them, and the other may be applied. A rule of this package, no shape of Microsoft's.",
   "input": {
     "conversionId": "Won deals",
     "results": [
@@ -83,7 +83,7 @@
           "message": "Offline conversions cannot be accepted for the conversion goal at this time.",
           "retryAfterMs": null,
           "field": null,
-          "outcome": "not_applied"
+          "outcome": "unknown"
         }
       },
       {
@@ -104,7 +104,7 @@
           "message": "Offline conversions cannot be accepted for the conversion goal at this time.",
           "retryAfterMs": null,
           "field": null,
-          "outcome": "not_applied"
+          "outcome": "unknown"
         }
       }
     ]

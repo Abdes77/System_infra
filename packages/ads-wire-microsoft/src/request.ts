@@ -117,7 +117,9 @@ const PLACEHOLDER = /(?:\{|%(?:25)*7b){2}/i;
 
 /** A file from Microsoft's store. The link itself gives access, so a refusal never quotes it. */
 export function downloadRequest(url: string, maxResponseBytes: number): WireRequest {
-  if (typeof url !== 'string' || !STORE_ADDRESS.test(url) || PLACEHOLDER.test(url)) {
+  const isAddress = typeof url === 'string' && STORE_ADDRESS.test(url) && !PLACEHOLDER.test(url);
+  // `xn--a.` has the form of a host and is none: a URL parser throws, and its error quotes the link.
+  if (!isAddress || !URL.canParse(url)) {
     refuse('unexpected_host', null, "The address is not one of Microsoft's file store.");
   }
   return { method: 'GET', url, headers: {}, secrets: [], maxResponseBytes };

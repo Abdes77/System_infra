@@ -37,13 +37,15 @@ const CUSTOMER_SERVICE = ['listAccounts', 'getAccount', 'createAccount', 'findAc
 const ERRORS =
   'Errors of the whole request: 401 is auth, 403 permission and 429 rate, whatever the body says. ' +
   'Under any other status the code in the body decides, under 500 too. A code we do not know is ' +
-  'transient from 500 on, else invalid; without a readable error 408 and 500 and above are transient, ' +
-  'the others unknown. Code 0 is transient.';
+  'transient from 500 on, else invalid. Without a readable error 408 and 500 and above are ' +
+  'transient, the others unknown. Code 0 is transient. A good answer with an error in a list that this ' +
+  'operation does not have is unreadable.';
 const ACCOUNT_IN_HEADER =
-  'Refused too: a missing managerId, which goes into the header CustomerId, and an id that is not 1 to ' +
-  '19 digits.';
+  'Refused too: a missing managerId, which goes into the header CustomerId, an id that is not 1 to ' +
+  '19 digits, and a request over 262,144 bytes (too_large).';
 const NO_CUSTOMER_HEADER =
-  'No header names a customer or an account here, so managerId is not sent. 207 without a name is a line ' +
+  'No header names a customer or an account here, so managerId is not sent; where accountId is sent, one ' +
+  'that is not 1 to 19 digits is refused. 207 without a name is a line ' +
   'of the address in this service: invalid, not rate. Only 1143 and 2204 are of class billing. No code ' +
   'says that a card was declined or an account is held: payable of getAccount shows that.';
 
@@ -79,13 +81,15 @@ function whole(name: string, note: WireNote): WireNote {
   if (!WITHOUT_SERVICE.includes(name)) {
     parts.push(CUSTOMER_SERVICE.includes(name) ? NO_CUSTOMER_HEADER : ACCOUNT_IN_HEADER, ERRORS);
   }
-  return { ...note, note: parts.join(' ') };
+  return Object.freeze({ ...note, note: parts.join(' ') });
 }
 
 /** For each operation: the page it follows, the day it was read, and what a caller must know. */
-export const WIRE_NOTES: Readonly<Record<string, WireNote>> = Object.fromEntries(
-  NOTE_LISTS.flatMap((list) => Object.entries(list)).map(([name, note]) => [
-    name,
-    whole(name, note),
-  ]),
+export const WIRE_NOTES: Readonly<Record<string, WireNote>> = Object.freeze(
+  Object.fromEntries(
+    NOTE_LISTS.flatMap((list) => Object.entries(list)).map(([name, note]) => [
+      name,
+      whole(name, note),
+    ]),
+  ),
 );

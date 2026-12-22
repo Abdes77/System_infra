@@ -1,6 +1,6 @@
 // A paused search campaign, its ad groups and its ads. What Microsoft does not take in the same
 // request is named in CREATE_NOTES, so that nobody believes it was set.
-import { faultOf, partialErrors, unreadable } from './errors.ts';
+import { faultOf, holdsNothing, partialErrors, unreadable } from './errors.ts';
 import { toVendorLanguages } from './languages.ts';
 import { toVendor } from './money.ts';
 import type { WireNote } from './note.ts';
@@ -96,19 +96,19 @@ const textAssets = (texts: readonly string[]) =>
 // ---------- answers ----------
 
 /**
- * The id of the one object that was sent. Only an id at place 0 without an error says that it was
- * made. An error beside anything in the list leaves the outcome open: the object may exist.
+ * The id of the one object that was sent. Only a single id without an error says that it was made.
+ * An error beside anything in the list leaves the outcome open: the object may exist.
  */
 export function createdId(response: WireResponse, member: string): WireAnswer<{ id: string }> {
   const parsed = readJson(response);
   const body = isObject(parsed) ? parsed : {};
-  const ids = body[member] ?? [];
+  const ids = body[member];
   const error = faultOf(response) ?? partialErrors(body.PartialErrors, 1, response)[0] ?? null;
   if (error !== null) {
-    const nothingMade = Array.isArray(ids) && ids.every((id) => id === null);
-    return { ok: false, error: nothingMade ? error : { ...error, outcome: 'unknown' } };
+    return { ok: false, error: holdsNothing(ids) ? error : { ...error, outcome: 'unknown' } };
   }
-  const id = Array.isArray(ids) ? idFrom(ids[0]) : null;
+  // Two ids for one object: something was made that nobody asked for.
+  const id = Array.isArray(ids) && ids.length === 1 ? idFrom(ids[0]) : null;
   return id === null ? { ok: false, error: unreadable(member) } : { ok: true, value: { id } };
 }
 
@@ -240,8 +240,9 @@ export const CREATE_NOTES: Record<string, WireNote> = {
       'targeting.ageMax, targeting.gender, targeting.targets (nothing does: setTargets refuses them, ' +
       'because they only change bids); categories other than political (nothing does: there is no field); ' +
       `goal, localServices (nothing does: there is no field); ${NO_REQUEST_ID}. ` +
-      'Refused: another kind than search, no budget or one of 0, target_cost without a target above 0, a ' +
-      'name over 128 characters or without its marker, a language Microsoft does not offer for search, a ' +
+      'Refused: another kind than search, no budget or one of 0, target_cost without a target above 0, an ' +
+      'amount too large to be sent without a change, a name over 128 characters or without its marker ' +
+      '(12 characters, no white space), a language Microsoft does not offer for search, a ' +
       'time zone it does not name. An empty list of languages is sent as All: people of every language. ' +
       'IsPolitical is true only for political, and Microsoft then always ' +
       'refuses the campaign. Its rule for sensitive trades: financial services (credit too), insurance, ' +
@@ -263,8 +264,8 @@ export const CREATE_NOTES: Record<string, WireNote> = {
       'hold, see setTargets); goal, categories (nothing does: there is no field); ' +
       `${NO_REQUEST_ID}. Refused: another campaignKind than search, a dailyMinor (the budget is on the ` +
       'campaign), a day that does not exist, an end before the start, an end on 2 January 2050 or later ' +
-      '(Microsoft reads "no end"), a name over 256 characters or without its marker. Every status but ' +
-      'active is sent as Paused. Open: whether Microsoft takes an end on the day of the start; it is sent, ' +
+      '(Microsoft reads "no end"), a name over 256 characters or without its marker (12 characters, no ' +
+      'white space). Every status but active is sent as Paused. Open: whether Microsoft takes an end on the day of the start; it is sent, ' +
       `and the text of code 1204 asks for a later one. ${DOUBT}`,
   },
   createAd: {
@@ -279,8 +280,8 @@ export const CREATE_NOTES: Record<string, WireNote> = {
       `productIds (nothing does: there is no field); ${NO_REQUEST_ID}. ` +
       'Refused: another campaignKind than search, fewer than 3 or more than 15 headlines, fewer than 2 or ' +
       'more than 4 descriptions, more than 2 paths, a brace in one of these texts or in finalUrl ' +
-      '(Microsoft would put a text of its own there), a finalUrl without its marker, over 2,048 ' +
-      'characters or no whole http:// or https:// address. The length of a text is not checked, because ' +
+      '(Microsoft would put a text of its own there), a finalUrl without its marker (12 characters, ' +
+      'no white space), over 2,048 characters or no whole http:// or https:// address. The length of a text is not checked, because ' +
       'wide characters count double: the text checker does it, and Microsoft refuses. Every status but ' +
       `active is sent as Paused. Equal ads are allowed, so a repeat makes a second one. ${DOUBT}`,
   },

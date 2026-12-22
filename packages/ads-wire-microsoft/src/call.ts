@@ -5,7 +5,7 @@ import {
   getCountryCallingCode,
   parsePhoneNumberFromString,
 } from 'libphonenumber-js';
-import { changeResult, faultOf, nestedErrors, unreadable } from './errors.ts';
+import { changeResult, faultOf, holdsNothing, nestedErrors, unreadable } from './errors.ts';
 import type { WireNote } from './note.ts';
 import { campaignRequest, idFrom, idText, isObject, readJson, refuse } from './request.ts';
 import type { WireOperation } from './wire.ts';
@@ -66,15 +66,14 @@ const createPhone: WireOperation<CreatePhoneInput, { id: string }> = {
     const { AdExtensionIdentities: list, NestedPartialErrors: errors } = isObject(body)
       ? body
       : ({} as Record<string, unknown>);
-    const made: unknown[] = Array.isArray(list) ? list : [];
-    const error = faultOf(response) ?? nestedErrors(errors, 1, response)[0] ?? null;
+    const error =
+      faultOf(response, 'NestedPartialErrors') ?? nestedErrors(errors, 1, response)[0] ?? null;
     if (error !== null) {
       // Something stands beside the error, so the number may be there.
-      const inDoubt = made.some((entry) => entry !== null);
-      return { ok: false, error: inDoubt ? { ...error, outcome: 'unknown' } : error };
+      return { ok: false, error: holdsNothing(list) ? error : { ...error, outcome: 'unknown' } };
     }
-    const [first] = made;
-    const id = made.length === 1 && isObject(first) ? idFrom(first.Id) : null;
+    const first: unknown = Array.isArray(list) && list.length === 1 ? list[0] : null;
+    const id = isObject(first) ? idFrom(first.Id) : null;
     return id === null
       ? { ok: false, error: unreadable('AdExtensionIdentities') }
       : { ok: true, value: { id } };

@@ -5,13 +5,13 @@ import { campaignRequest, idText, refuse } from './request.ts';
 import type { WireOperations } from './wire.ts';
 
 /** `maxBytes` is 102,400 characters of base64; another page of Microsoft's says 5 MB. */
-export const IMAGE_LIMITS = {
+export const IMAGE_LIMITS = Object.freeze({
   maxBytes: 76_800,
   minWidth: 40,
   minHeight: 20,
   maxWidth: 2592,
   maxHeight: 2048,
-} as const;
+} as const);
 
 export const base64 = (bytes: Uint8Array) =>
   btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));

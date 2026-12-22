@@ -227,7 +227,7 @@
           "message": "The ad group ID is not valid.",
           "retryAfterMs": null,
           "field": null,
-          "outcome": "not_applied"
+          "outcome": "unknown"
         },
         {
           "class": "notFound",
@@ -235,7 +235,7 @@
           "message": "The ad group ID is not valid.",
           "retryAfterMs": null,
           "field": null,
-          "outcome": "not_applied"
+          "outcome": "unknown"
         }
       ]
     }
@@ -274,7 +274,7 @@
           "message": "The ad group ID is not valid.",
           "retryAfterMs": null,
           "field": null,
-          "outcome": "not_applied"
+          "outcome": "unknown"
         },
         {
           "class": "notFound",
@@ -282,7 +282,7 @@
           "message": "The ad group ID is not valid.",
           "retryAfterMs": null,
           "field": null,
-          "outcome": "not_applied"
+          "outcome": "unknown"
         }
       ]
     }

@@ -1,6 +1,6 @@
 // Keywords of an ad group and negative words of a campaign. Microsoft answers for each item by
 // itself, so each has its own entry: an id or "done" only where Microsoft said so.
-import { faultOf, hasOwnCode, partialErrors, unreadable } from './errors.ts';
+import { faultOf, hasOwnCode, holdsNothing, partialErrors, unreadable } from './errors.ts';
 import type { WireNote } from './note.ts';
 import { campaignRequest, idFrom, idText, isObject, readJson, refuse } from './request.ts';
 import type { WireError, WireKeyword, WireOperations, WireResponse } from './wire.ts';
@@ -39,13 +39,21 @@ function itemResult(
   return id === null ? { id: null, error: unreadable(member) } : { id, error: null };
 }
 
-/** The members of a 2xx answer, or the error of the whole request. */
+/**
+ * The members of a 2xx answer, or the error of the whole request. `ids`: the member that says what
+ * was made; when something stands there beside the error, the outcome is open.
+ */
 function answerBody(
   response: WireResponse,
+  ids: string,
+  errors: 'PartialErrors' | 'NestedPartialErrors',
 ): { body: Record<string, unknown> } | { error: WireError } {
-  const fault = faultOf(response);
-  if (fault !== null) return { error: fault };
+  const fault = faultOf(response, errors);
   const body = readJson(response);
+  if (fault !== null) {
+    const nothingMade = !isObject(body) || holdsNothing(body[ids]);
+    return { error: nothingMade ? fault : { ...fault, outcome: 'unknown' } };
+  }
   return isObject(body) ? { body } : { error: unreadable(null) };
 }
 
@@ -105,7 +113,7 @@ export const createKeywords: NonNullable<WireOperations['createKeywords']> = {
     });
   },
   parse(_ctx, input, response) {
-    const answer = answerBody(response);
+    const answer = answerBody(response, 'KeywordIds', 'PartialErrors');
     if ('error' in answer) return { ok: false, error: answer.error };
     const count = input.keywords.length;
     const ids = idList(answer.body.KeywordIds, count);
@@ -142,7 +150,7 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
     });
   },
   parse(_ctx, input, response) {
-    const answer = answerBody(response);
+    const answer = answerBody(response, 'NegativeKeywordIds', 'NestedPartialErrors');
     if ('error' in answer) return { ok: false, error: answer.error };
     const count = input.texts.length;
     const collections = answer.body.NegativeKeywordIds;

@@ -149,3 +149,9 @@ describe('valueCutter', () => {
     expect(strange('Wrong: axx(b[@example.com', 1000)).toBe('Wrong: axx(b[@example.com');
   });
 });
+
+it('the longest beginning at the end of a cut text goes, not a shorter one', () => {
+  const cut = valueCutter([{ email: 'aba.abab@example.com', phone: null }]);
+  expect(cut('No: aba.aba', 11)).toBe('No: ');
+  expect(cut('No: aba.x', 9)).toBe('No: aba.x');
+});

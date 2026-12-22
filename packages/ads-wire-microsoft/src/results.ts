@@ -66,8 +66,9 @@ export const listConversions: NonNullable<WireOperations['listConversions']> = {
     for (const row of answer.rows) {
       if (row === null) continue;
       if (!isObject(row)) return broken;
-      if (!OFFLINE_TYPES.includes(row.Type) || row.Status !== 'Active') continue;
-      const { Name: name } = row;
+      const { Name: name, Type: type, Status: status } = row;
+      if (typeof type !== 'string' || typeof status !== 'string') return broken;
+      if (!OFFLINE_TYPES.includes(type) || status !== 'Active') continue;
       if (typeof name !== 'string' || name === '') return broken;
       items.push({ id: name, name });
     }
@@ -263,7 +264,7 @@ export const RESULT_NOTES: Record<string, WireNote> = {
       'Goals of other kinds and paused goals are left out, so a name that is missing here can still ' +
       'be taken. A goal that was not made here may lack IsEnhancedConversionsEnabled: a result with ' +
       'only hashes then counts nothing, and this list does not show it. A partial error, a missing ' +
-      'list and a goal without a name are an error, never a ' +
+      'list and a goal without a kind, a status or a name are an error, never a ' +
       'shorter list. Refused: a cursor.',
   },
   createConversion: {
@@ -276,7 +277,7 @@ export const RESULT_NOTES: Record<string, WireNote> = {
       'for won and SubmitLeadForm for qualified. The id is the name that was sent. A name must be ' +
       'unique in the whole customer, not only in the account: with several accounts under one ' +
       'customer the second gets 5317 (conflict), so the caller chooses names that differ. Refused: an ' +
-      'empty name, one over 100 characters or with control characters. Making a goal switches ' +
+      'empty name, one over 100 characters or with control or broken characters. Making a goal switches ' +
       'MSCLKIDAutoTaggingEnabled on for the account. Results are taken only two hours later (5615). ' +
       'After the outcome unknown look with listConversions before it is made again.',
   },
@@ -289,10 +290,10 @@ export const RESULT_NOTES: Record<string, WireNote> = {
       'multiple of 50 of the longest entries that fits 262,144 bytes (test "maxResults is measured: the ' +
       'longest entries fit, 50 more do not"). With a goal name in plain ASCII 530 of the longest would ' +
       'fit. More are refused (too_many), and so is a conversionId that is empty, over 100 characters or ' +
-      'holds control characters. ' +
+      'holds control or broken characters. ' +
       'The answer is always ok, with one entry for each input: the caller must look there also for an ' +
       'error of the whole request, class auth and rate included, which stands on every entry that was ' +
-      'sent. Pass the same ctx (its now) to build and parse, else errors land on the wrong entry. ' +
+      'sent. An error that names no entry stands there too, of several with the outcome unknown. Pass the same ctx (its now) to build and parse, else errors land on the wrong entry. ' +
       'Refused by the wire, entry by entry, in this order: no_consent (Microsoft has no field for ' +
       'consent), not_supported (lost), bad_time (at is YYYY-MM-DDTHH:MM:SS with up to three decimals ' +
       'and Z), too_old (over 90 days), in_future, bad_value, currency_mismatch (a value in another ' +

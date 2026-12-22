@@ -1,6 +1,6 @@
 // The places of a campaign and the people counted as "in" them. A campaign without a wanted place, or
 // with Microsoft's own wide intent, is shown worldwide at our cost: every doubt here is an error.
-import { changeResult, faultOf, nestedErrors, unreadable } from './errors.ts';
+import { changeResult, faultOf, holdsNothing, nestedErrors, unreadable } from './errors.ts';
 import type { WireNote } from './note.ts';
 import { MAX_LIST_BYTES, readRows } from './objects.ts';
 import { campaignRequest, idFrom, idText, isObject, readJson, refuse } from './request.ts';
@@ -167,10 +167,9 @@ export const setTargets: WireOperation<SetTargetsInput, SetTargetsOutput> = {
     const body = readJson(response);
     const { [IDS]: list, NestedPartialErrors: errors } = isObject(body) ? body : ({} as Row);
     const ids: unknown[] = Array.isArray(list) ? list : [];
-    const fault = faultOf(response);
+    const fault = faultOf(response, 'NestedPartialErrors');
     if (fault !== null) {
-      const someAdded = ids.some((id) => id !== null);
-      return { ok: false, error: someAdded ? { ...fault, outcome: 'unknown' } : fault };
+      return { ok: false, error: holdsNothing(list) ? fault : { ...fault, outcome: 'unknown' } };
     }
     const refused = nestedErrors(errors, count, response).find((error) => error !== null);
     // The other rows are in force.

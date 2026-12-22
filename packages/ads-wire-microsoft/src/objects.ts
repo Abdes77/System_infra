@@ -80,7 +80,7 @@ interface Kind {
   ids: string;
   asked: Row;
 }
-const KINDS: Record<WireObjectKind, Kind> = {
+const KINDS: Readonly<Record<WireObjectKind, Kind>> = {
   campaign: {
     list: 'Campaigns',
     query: 'QueryByAccountId',
@@ -116,6 +116,12 @@ const KINDS: Record<WireObjectKind, Kind> = {
 
 // ---------- requests ----------
 
+/** `KINDS[kind]` alone would find members that every object has, and make an address of them. */
+const kindOf = (kind: WireObjectKind): Kind =>
+  Object.hasOwn(KINDS, kind)
+    ? KINDS[kind]
+    : refuse('not_supported', 'kind', 'This kind of object is not known.');
+
 /** The parent as Microsoft wants it: the account for a campaign, else the object above. */
 function parentMember(ctx: WireContext, kind: WireObjectKind, parentId: string | null): Row {
   const id =
@@ -125,7 +131,7 @@ function parentMember(ctx: WireContext, kind: WireObjectKind, parentId: string |
           parentId ?? refuse('missing_field', 'parentId', 'The id of the object above is missing.'),
           'parentId',
         );
-  return { [KINDS[kind].parent]: id };
+  return { [kindOf(kind).parent]: id };
 }
 
 function listRequest(
@@ -135,7 +141,7 @@ function listRequest(
   if (input.cursor !== null) {
     refuse('bad_cursor', 'cursor', 'This list has one page, so there is no cursor.');
   }
-  const { list, query, asked } = KINDS[input.kind];
+  const { list, query, asked } = kindOf(input.kind);
   const body = { ...parentMember(ctx, input.kind, input.parentId), ...asked };
   return campaignRequest(ctx, 'POST', `${list}/${query}`, body, MAX_LIST_BYTES);
 }
@@ -300,7 +306,7 @@ export const listObjects: WireOperations['listObjects'] = {
 export const getObject: WireOperations['getObject'] = {
   effect: 'read',
   build(ctx, { kind, id, parentId }) {
-    const { list, ids, asked } = KINDS[kind];
+    const { list, ids, asked } = kindOf(kind);
     return campaignRequest(ctx, 'POST', `${list}/QueryByIds`, {
       ...parentMember(ctx, kind, parentId),
       [ids]: [idText(id, 'id')],

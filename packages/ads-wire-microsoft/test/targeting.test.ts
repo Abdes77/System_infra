@@ -224,6 +224,11 @@ describe('setTargets never says done for fewer places', () => {
     expect(both).toMatchObject({ ok: false, error: { code: '1464', outcome: 'unknown' } });
   });
 
+  it('nor when ids of another form stand beside a fault', () => {
+    const json = { CampaignCriterionIds: { Id: '9000001001' }, OperationErrors: [REFUSAL] };
+    expect(parse(json)).toMatchObject({ ok: false, error: { code: '1464', outcome: 'unknown' } });
+  });
+
   it('gives the ids in the order of the rows', () => {
     const answer = parse({ CampaignCriterionIds: [9000001001, '9000001002'] });
     expect(answer).toEqual({ ok: true, value: { criterionIds: IDS } });

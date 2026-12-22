@@ -174,7 +174,7 @@ export const CHANGE_NOTES: Record<string, WireNote> = {
       'Sets the amount per day of a campaign, with BudgetType DailyBudgetStandard, so that it never ' +
       'becomes an amount for the whole life of the campaign. A cut takes back nothing that was ' +
       'spent; the rest of the month counts at the new amount. A shared budget is refused with 1159. ' +
-      'Refused: an ad group (Microsoft keeps the budget on the campaign), an amount of 0. The ' +
+      'Refused: an ad group (Microsoft keeps the budget on the campaign), an amount of 0 or one too large to be sent without a change. The ' +
       `smallest amount is not checked: Microsoft refuses (4912). ${DONE}`,
   },
   setEndDay: {
@@ -201,6 +201,6 @@ export const CHANGE_NOTES: Record<string, WireNote> = {
       '(max_conversions after target_cost) probably stays as it was and holds the bids down: ' +
       "unconfirmed, and the caller sees it only in Microsoft's screens or in the live check. " +
       'Refused: an ad group (a strategy there is passed over without an error), target_cost ' +
-      `without a target above 0. ${DONE}`,
+      `without a target above 0 or with one too large to be sent without a change. ${DONE}`,
   },
 };

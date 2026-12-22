@@ -176,6 +176,17 @@ const FAULT_LISTS = ['Errors', 'OperationErrors', 'BatchErrors', 'EditorialError
 const BEARER = /Bearer(?:[\s\p{Cc}:="'\\]|%20)+[\w+/=.~*!$%\p{Cc}\u2028\u2029-]+/giu;
 const LONG_WORD = /[\w+/=.~%\p{Cc}\u2028\u2029-]{40,}/gu;
 const CONTROL = /[\p{Cc}\u2028\u2029]/gu;
+/** A short secret has no form of its own: it is known by the name in front of it. */
+const NAMED_TOKEN =
+  /(?:developer|authentication|access|refresh)[\s_-]?token["'\s]*[:=>]["'\s]*[^\s"'<>&,;]+/giu;
+/** Far more than is kept. On a text of megabytes the patterns above run out of stack and throw. */
+const MAX_READ = 65_536;
+
+/** The beginning of a text, without the word at which it was cut: it could be half a token. */
+function beginning(text: string): string {
+  if (text.length <= MAX_READ) return text;
+  return text.slice(0, text.lastIndexOf(' ', MAX_READ - 1) + 1);
+}
 
 /** Long base64, or several long parts joined with dots: an access token looks like that. */
 function withoutToken(word: string): string {
@@ -188,8 +199,9 @@ function withoutToken(word: string): string {
 /** A text of Microsoft's: tokens cut out, then control characters, then at most `max` characters. */
 function clean(value: unknown, max = 1000): string {
   if (typeof value !== 'string') return '';
-  return value
+  return beginning(value)
     .replace(BEARER, '')
+    .replace(NAMED_TOKEN, '')
     .replace(LONG_WORD, withoutToken)
     .replace(CONTROL, '')
     .slice(0, max)
@@ -306,13 +318,36 @@ const looksLikeFault = (body: Row) =>
   isFilled(body.OperationErrors) ||
   (typeof body.Type === 'string' && /Fault(Detail)?$/.test(body.Type));
 
-/** The error of an answer that refuses the whole request; null for a readable 2xx without one. */
-export function faultOf(response: WireResponse): WireError | null {
+type ErrorList = 'PartialErrors' | 'NestedPartialErrors';
+
+/** Nothing stands in this list: it is missing, `null`, empty or holds only `null`. */
+export const holdsNothing = (list: unknown): boolean =>
+  list === undefined ||
+  list === null ||
+  (Array.isArray(list) && list.every((entry) => entry === null));
+
+/** Where an error could stand in a good answer although nobody looks there; null when none does. */
+function strayList(body: Row, member: ErrorList): string | null {
+  const places = [...FAULT_LISTS, 'ApplicationFault', 'PartialErrors', 'NestedPartialErrors'];
+  return places.find((name) => name !== member && !holdsNothing(body[name])) ?? null;
+}
+
+/**
+ * The error of an answer that refuses the whole request; null for a readable 2xx without one.
+ * `member`: the list of errors that this operation reads itself.
+ */
+export function faultOf(
+  response: WireResponse,
+  member: ErrorList = 'PartialErrors',
+): WireError | null {
   const { status } = response;
   const success = status >= 200 && status < 300;
   const body = readJson(response);
   if (success && !isObject(body)) return unreadable(null);
-  if (success && isObject(body) && !looksLikeFault(body)) return null;
+  if (success && isObject(body) && !looksLikeFault(body)) {
+    const stray = strayList(body, member);
+    return stray === null ? null : unreadable(stray);
+  }
 
   const fault = isObject(body) && isObject(body.ApplicationFault) ? body.ApplicationFault : body;
   const reading = isObject(fault) ? readFault(fault) : null;
@@ -361,7 +396,8 @@ const nestedError: EntryError = (entry, response) => {
 
 /**
  * One place for each item that was sent. An error stands at its `Index`, never at its place in the
- * list; one without a usable `Index` stands at every place that has no error of its own.
+ * list; one without a usable `Index` stands at every place that has no error of its own. With `isOpen`
+ * its outcome is `unknown`: it may mean one of the items, and nothing says whether the others are done.
  */
 function byIndex(
   list: unknown,
@@ -369,6 +405,7 @@ function byIndex(
   member: string,
   read: EntryError,
   response?: WireResponse,
+  isOpen = false,
 ): (WireError | null)[] {
   const own: (WireError | null)[] = Array.from({ length: count }, () => null);
   let everywhere: WireError | null = null;
@@ -377,7 +414,7 @@ function byIndex(
     const error = (isObject(entry) ? read(entry, response) : null) ?? unreadable(member);
     const index = isObject(entry) ? wholeNumber(entry.Index) : null;
     if (index !== null && index >= 0 && index < count) own[index] ??= error;
-    else everywhere ??= error;
+    else everywhere ??= isOpen ? { ...error, outcome: 'unknown' } : error;
   }
   return own.map((error) => error ?? everywhere);
 }
@@ -403,17 +440,21 @@ export const nestedErrors = (list: unknown, count: number, response?: WireRespon
  */
 export function changeResult(
   response: WireResponse,
-  member: 'PartialErrors' | 'NestedPartialErrors',
+  member: ErrorList,
   count: number,
 ): { ok: true; errors: (WireError | null)[] } | { ok: false; error: WireError } {
-  const fault = faultOf(response);
-  if (fault !== null) return { ok: false, error: fault };
+  const fault = faultOf(response, member);
   const body = readJson(response);
   const list = isObject(body) && Object.hasOwn(body, member) ? body[member] : undefined;
+  if (fault !== null) {
+    // A fault beside the list of a change says two things at once.
+    return { ok: false, error: list === undefined ? fault : { ...fault, outcome: 'unknown' } };
+  }
   const readable =
     list === null ||
     (Array.isArray(list) && list.every((entry) => entry === null || isObject(entry)));
   if (!readable) return { ok: false, error: unreadable(member) };
-  const read = member === 'PartialErrors' ? partialErrors : nestedErrors;
-  return { ok: true, errors: read(list, count, response) };
+  const read = member === 'PartialErrors' ? partialError : nestedError;
+  // No ids say here which of several items were done.
+  return { ok: true, errors: byIndex(list, count, member, read, response, count > 1) };
 }

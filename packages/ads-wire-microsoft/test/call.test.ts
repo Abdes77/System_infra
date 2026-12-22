@@ -112,3 +112,11 @@ it('notes say what a caller must know', () => {
   expect(CALL_NOTES.createPhone?.note).toMatch(/not confirmed.*a repeat.* second number/);
   expect(CALL_NOTES.attachPhone?.note).toContain('Only for a campaign without a number');
 });
+
+it('an answer of another form beside an error leaves open whether the number is there', () => {
+  const json = { AdExtensionIdentities: { Id: '9000001101' }, OperationErrors: [{ Code: 1042 }] };
+  expect(createPhone.parse(CTX, INPUT, reply(json))).toMatchObject({
+    ok: false,
+    error: { class: 'policy', outcome: 'unknown' },
+  });
+});

@@ -267,8 +267,11 @@ describe.each(ALL)('%s', (name) => {
   });
 
   it('builds the same bytes twice and leaves its input as it was', () => {
+    // Read anew: the input of REQUESTS went through `build` already, which could have changed it.
+    const asWritten = new Map(loadFixtures(name).map((fixture) => [fixture.file, fixture]));
     for (const { file, ctx, input, request } of requestsOf(name)) {
-      const before = structuredClone({ ctx, input });
+      const fresh = asWritten.get(file) as Fixture;
+      const before = { ctx: fresh.ctx, input: fresh.input };
       const again = operation.build(ctx, input as never);
       expect({ ...again, body: null }, file).toEqual({ ...request, body: null });
       expect(Buffer.compare(bodyBytes(again), bodyBytes(request)), file).toBe(0);
@@ -327,9 +330,11 @@ describe.each(ALL)('%s', (name) => {
     for (const { file, what, ctx, input, body } of cases) {
       const answer = operation.parse(ctx, input as never, responseWith(status, body));
       const problems = shapeOf(answer);
-      // A refused read is never an answer. With 200 a file or a list may still be readable.
+      // A refused read is never an answer, and with 200 one of the services gives a JSON object. A
+      // file is no JSON, and one that is cut or a list with a wrong member may still be readable.
       const nothing = NOTHING.some(([said]) => said === what);
-      const mustFail = isChange || status !== 200 || nothing;
+      const noObject = !DOWNLOADS.includes(name) && !isObject(jsonOf(body));
+      const mustFail = isChange || status !== 200 || nothing || noObject;
       if (isChange && !saysNotDone(name, input, answer)) problems.push('claims a change');
       if (!isChange && mustFail && answer.ok) problems.push('claims an answer');
       wrong.push(...problems.map((problem) => `${file}, ${what}: ${problem}`));
