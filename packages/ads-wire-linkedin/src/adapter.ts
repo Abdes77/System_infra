@@ -3,6 +3,7 @@
 import { accountOf } from './account-of.ts';
 import { getAccount, listAccounts } from './accounts.ts';
 import { constants } from './constants.ts';
+import { createAdGroup, createCampaign } from './create.ts';
 import { listIdentities } from './identities.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
 import { findTargets } from './targeting.ts';
@@ -23,6 +24,8 @@ export const wire = {
     getObject,
     findByMarker,
     findTargets,
+    createCampaign,
+    createAdGroup,
   },
   manager: null,
   leadHook: null,

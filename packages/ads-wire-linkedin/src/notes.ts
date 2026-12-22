@@ -13,6 +13,7 @@ const DOC = 'https://learn.microsoft.com/en-us/linkedin/marketing/';
 const VIEW = '?view=li-lms-2026-11';
 const ACCOUNTS = `${DOC}integrations/ads/account-structure/create-and-manage-accounts${VIEW}`;
 const CAMPAIGNS = `${DOC}integrations/ads/account-structure/create-and-manage-campaigns${VIEW}`;
+const CAMPAIGN_GROUPS = `${DOC}integrations/ads/account-structure/create-and-manage-campaign-groups${VIEW}`;
 const CREATIVES = `${DOC}integrations/ads/account-structure/create-and-manage-creatives${VIEW}`;
 const TARGETING = `${DOC}integrations/ads/advertising-targeting/ads-targeting${VIEW}`;
 const PAGE_ROLES = `${DOC}community-management/organizations/organization-access-control-by-role${VIEW}`;
@@ -59,5 +60,17 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     read: '2026-12-22',
     confirmed: false,
     note: 'At most 100 rows, with English names. country is not sent and does not filter: LinkedIn has no parameter for it. Job functions, seniorities and firm sizes have no search at LinkedIn, so the whole facet is asked for and the names are filtered here. No finder is documented for audiences (audienceMatchingSegments), nor for places without a query: the request is sent all the same, and a refusal by LinkedIn is an error.',
+  },
+  createCampaign: {
+    page: CAMPAIGN_GROUPS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: the page names neither the status of the answer (201) nor the header of the id (x-restli-id); both are what the page of LinkedIn campaigns says of their create. The campaign group is always a DRAFT, which cannot spend, and has no end and no budget: these, the bid and the targeting stand on the ad group. Negative keywords and requestId are not sent: LinkedIn has no field for them. To start: setStatus active for the campaign, then for its ad groups, then for the ads. A start of today is the instant of the context, which LinkedIn may refuse as DATE_TOO_EARLY when the request arrives later: that is a 400 and creates nothing.',
+  },
+  createAdGroup: {
+    page: CAMPAIGNS,
+    read: '2026-12-22',
+    confirmed: false,
+    note: 'Not confirmed: CAP_COST_AND_MAXIMIZE_LEADS (target_cost with the goal leads) for the objective LEAD_GENERATION; one page lists it, two leave it out. A refusal is a 400 that creates nothing. paused is sent as DRAFT, which cannot spend and is read back as paused: a draft campaign takes only drafts, so active works only once the campaign itself is active. To start: setStatus active for the campaign, then for its ad groups, then for the ads. The end is 00:00 UTC of the day after endDay. LinkedIn may charge up to 150 % of the daily budget on one day, but over the whole run not more than its days times the budget. Ages are widened to the ranges LinkedIn has. A start of today can be refused as DATE_TOO_EARLY, as for createCampaign.',
   },
 };

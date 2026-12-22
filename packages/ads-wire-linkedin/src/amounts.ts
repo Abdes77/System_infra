@@ -20,6 +20,12 @@ export function money(ctx: WireContext, minor: number): { amount: string; curren
   return { amount: decimalText(minor, ctx.currencyDigits), currencyCode: ctx.currency };
 }
 
+/** An amount that limits spending: null, zero and less are a `TypeError`. */
+export function moneyAboveZero(ctx: WireContext, minor: number | null): ReturnType<typeof money> {
+  if (minor === null || !(minor > 0)) throw new TypeError('The amount is not above zero');
+  return money(ctx, minor);
+}
+
 /** Takes the source text of an amount, or a safe integer as `readJson` gives it. */
 function readMinor(text: unknown, digits: number, up: boolean): number | null {
   const source = Number.isSafeInteger(text) ? String(text) : text;
