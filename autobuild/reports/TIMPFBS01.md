@@ -34,13 +34,14 @@ The kinds in use are `attachment`, `logo`, `print_output` and `report_export`. N
 
 | Place | Kinds it lists or filters |
 | --- | --- |
-| `adapters/files.ts:22` `OBJECT_FILE_KINDS` (used :84, :167; `tools/files/move-logos.ts:86`, :98) | `logo` only |
+| `adapters/files.ts:22` `OBJECT_FILE_KINDS` (used :84, :167; `tools/files/move-logos.ts:86`, :98, there on the older table `tenant.files`) | `logo` only |
 | `procedures/files.ts:126`, :203, :249, :285 (fail, complete, pending) | `attachment` |
 | `packages/records/src/store/attachments.ts:88` (claim), :202 (files read through a record, so `files.info`, `files.download`) | `attachment` |
 | `procedures/csv.ts:144` | `attachment` |
 | `jobs/file-jobs.ts:196`, :229, :262, :301, :379 (scan and sweep) | `attachment` |
 | `jobs/print-outputs-cleanup.ts:75`, :92, :107, :206, :208, :231, :242 | `attachment`, `print_output`, `report_export`, each joined to or listed from print outputs |
-| `print/outputs.ts:37`, :39, :490 (constants), :531, :620 | `print_output`, `report_export`, `attachment` |
+| `print/outputs.ts:37`, :39, :490 (constants), :284 (insert), :531, :583, :620 | `print_output`, `report_export`, `attachment` |
+| `packages/records/src/store/attachments.ts:72`, :109 (detach) | no kind; matched by record, so only a file a record claimed |
 | `procedures/files.ts:159-160` (uploading count) | every kind |
 | `usage-sweep.ts:72-73` (daily storage) | every kind |
 | `packages/server-admin/src/procedures/export.ts:194` (staff export), `packages/server-admin/src/restore/count.ts:542` (restore count) | every kind |
@@ -69,7 +70,7 @@ No line is needed, neither for a new folder `packages/server/src/kept-files` nor
 - `tools/checks/egress-only.mjs` bans network modules and the test seams in server source. `kept-files` calls `egress()` and needs no entry in `egress-allow.json`; `setEgressForTests` and `@erp/egress/testing` stay in test folders.
 - `quota-sites` checks contract procedures only; TIMPFB adds none.
 - `packages/server/package.json` `exports` needs no new entry for tests or callers inside the package.
-- New tests under `packages/server/test/kept-files/` are picked up by the node projects (`vitest.config.ts:515-545`).
+- New tests under `packages/server/test/kept-files/` are picked up by the node projects (`nodeInclude`, `vitest.config.ts:52`, used :689).
 
 Code search (rule 14): none; this step writes no code.
 
