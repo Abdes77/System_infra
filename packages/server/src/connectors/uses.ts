@@ -43,7 +43,10 @@ export interface UsedConnection {
   key: string | null;
 }
 
-/** Tenant tables with a `connection_id` whose rows are no use: they go with the connection. */
+/**
+ * Tenant tables with a `connection_id` whose rows are no use: `integration_oauth` goes with the
+ * connection, `connector_calls` is the record of its calls and stays until the cleanup job.
+ */
 export const CONNECTION_USE_EXCEPTIONS: readonly string[] = [
   'connector_calls',
   'integration_oauth',
