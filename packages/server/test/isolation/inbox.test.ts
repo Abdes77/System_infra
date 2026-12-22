@@ -1498,6 +1498,13 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
     });
   }, 120_000);
 
+  // Each case's staged messages are stored before the next one. Left queued, the first case that
+  // runs the jobs (attack 12) had the nine of attacks 1 to 11 besides its own, about 100 jobs in
+  // its own 5 s, and missed them now and then.
+  afterEach(async () => {
+    await runInbox(w.a.ids.tenantId, w.b.ids.tenantId);
+  });
+
   afterAll(async () => {
     if (egressBefore) setEgressForTests(egressBefore);
     await graphMe?.close();
