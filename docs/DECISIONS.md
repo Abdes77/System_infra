@@ -5911,3 +5911,13 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS11: `MAX_BODY_BYTES` moved from `request.ts` to `check.ts`, beside the new ceiling `MAX_REQUEST_BYTES_CEILING`: `validatePolicy` needs the ceiling, and `check.ts` importing it from `request.ts` would make the two files import each other. Nothing else read the constant.
 - TADHS11: the member is the limit of its request, also below the default: `validatePolicy` accepts every whole number from 1.
 - TADHS11: `callConnector` passes a `maxRequestBytes` of an operation's `build` on to the gate, as it passes every member of that policy but hosts and ports; `call.ts` stays as it is (another track's file), and the source test is what keeps the member out of connectors.
+- TADHS12a: ids inside a GAQL text are not listed as `objects` and have no swapped form: the query runs inside the customer of the address, which the account check holds, and reading them would need a GAQL parser.
+- TADHS12a: the account a TikTok balance call or a LinkedIn close names beside our manager is the extra member `target`, not an object, and has no swapped form: `sendManager` has no place for it and TADM checks it (Q41.420).
+- TADHS12a: LinkedIn's upload address has its image id in `objects` and only the method-override forms, because its ids are not searched.
+- TADHS12a: beside the forms of the brief every sample that can name a second account gets one form that does (Google `customer`, Meta `account_id`, Microsoft `AccountId` and `CustomerAccountId`, TikTok `advertiser_id`, LinkedIn `account`), and Microsoft's `CustomerId` gets one that holds our manager's id.
+- TADHS12a: `?ids=` of Meta is a sample of `getObject` although no wire operation builds it: the brief and TADHS12 name it.
+- TADHS12a: the side operations of Google and Microsoft have samples too: a wire spec names their shapes.
+- TADHS12a: Google's Data Manager accounts carry `accountType`, the field of Google's own definition (`@google-ads/datamanager` 1.7.1), where TADG writes "product", which that definition marks as deprecated.
+- TADHS12a: request paths and member names the specs leave open were read from `@adport/provider-microsoft` (Apache-2.0) and `tiktok-business-api-sdk-official` (Unlicense), downloaded to read only; nothing is copied or added.
+- TADHS12a: `page` and `read` are the page the wire spec cites and its day, 2026-12-21; where a spec names no page for an operation, the nearest one it cites stands there. No vendor page was reachable.
+- TADHS12a: changing requests that name neither account nor object are left out (LinkedIn `sendResults` with no element, `createAccount` without a page), because TADHS12's rules can never accept them.
