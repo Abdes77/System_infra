@@ -196,6 +196,23 @@ describe('getObject', () => {
     expect(parse({ PartialErrors })).toMatchObject(unreadable('Campaigns'));
   });
 
+  it('does not say "not found" when another partial error stands beside it', () => {
+    const notFound = partial(1100, 'CampaignServiceInvalidCampaignId');
+    const otherType = partial(516, 'CampaignServiceIdsNotPassed');
+    for (const PartialErrors of [
+      [...notFound, ...otherType],
+      [...otherType, ...notFound],
+      [...notFound, { ...otherType[0], Index: null }],
+    ]) {
+      const result = parse({ Campaigns: [null], PartialErrors });
+      expect(result).toMatchObject({ ok: false, error: { class: 'invalid', code: '516' } });
+    }
+    expect(parse({ Campaigns: [null], PartialErrors: [...notFound, 'x'] })).toMatchObject({
+      ok: false,
+      error: { code: 'unreadable' },
+    });
+  });
+
   it('keeps an object that is there', () => {
     const PartialErrors = partial(1100, 'CampaignServiceInvalidCampaignId');
     const Campaigns = [{ Id: '9000000301', Name: 'There', Status: 'Active' }];

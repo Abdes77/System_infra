@@ -255,9 +255,13 @@ function readRows(
   if (fault !== null) return { fault };
   const body = readJson(response);
   const { [member]: rows, PartialErrors: errors } = isObject(body) ? body : ({} as Row);
+  const found = (Array.isArray(errors) ? errors : [errors ?? null])
+    .flatMap((entry) => partialErrors([entry], 1, response))
+    .filter((error) => error !== null);
   return {
     rows: Array.isArray(rows) ? rows : null,
-    partial: partialErrors(errors, 1, response)[0] ?? null,
+    // "Not found" is the harmless reading, so it counts only when nothing else is wrong.
+    partial: found.find((error) => error.class !== 'notFound') ?? found[0] ?? null,
   };
 }
 

@@ -5484,3 +5484,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS05: `idFrom` reads the text `"0"` as no id, as it did for the number 0; Microsoft writes 0 for "none".
 - TADBS05: `findAccounts` and `createAccount` check the marker like `findByMarker` (12 characters without white space, `bad_marker`): an empty one would be "found" in every name.
 - TADBS05: in the address of `createAccount` white space around a text falls away, a text of white space only counts as empty, and in the street any run of white space, a line break too, is one space.
+- TADBS05 (review): `payable` is null, not true, for `ClearFinancialStatus` with a `PauseReason` other than none, 0 and 1: the page calls it a flag, so a number we do not know may hold the pause by billing.
+- TADBS05 (review): `getObject` says "not found" only when every partial error of the answer is of class `notFound`; `createAccount` answers `unreadable` (outcome `unknown`) when an error and an account id stand in one answer.

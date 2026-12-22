@@ -158,6 +158,13 @@ describe('the market', () => {
 });
 
 describe('never two accounts', () => {
+  const REFUSAL = '{"Code":1139,"Details":null,"Message":"The address is missing."}';
+
+  it('says "not applied" for a refusal without an account', () => {
+    const result = createAccount.parse(CTX, INPUT, reply(500, `{"OperationErrors":[${REFUSAL}]}`));
+    expect(result).toMatchObject({ ok: false, error: { code: '1139', outcome: 'not_applied' } });
+  });
+
   it('refuses a marker that could not find the account again', () => {
     refused('bad_marker', 'marker', { ...INPUT, marker: '' });
     const run = () => findAccounts.build(CTX, { cursor: null, marker: '' });
@@ -175,6 +182,12 @@ describe('never two accounts', () => {
     ['an account 0', 200, '{"CustomerId":"9000000202","AccountId":0}'],
     ['an id that lost digits', 200, '{"AccountId":9007199254740993}'],
     ['a list', 200, '[]'],
+    [
+      'an account beside an error',
+      200,
+      `{"AccountId":"9000000102","OperationErrors":[${REFUSAL}]}`,
+    ],
+    ['an account in a refusal', 500, `{"AccountId":"9000000102","OperationErrors":[${REFUSAL}]}`],
   ])('%s leaves the outcome open', (_what, status, body) => {
     const result = createAccount.parse(CTX, INPUT, reply(status, body));
     expect(result).toMatchObject({ ok: false, error: { outcome: 'unknown' } });

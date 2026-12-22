@@ -33,12 +33,15 @@ export const askUser = (ctx: WireContext): WireRequest =>
 
 /** `PauseReason`: 2 is Microsoft's billing, 4 billing and the user. */
 const pausedByBilling = (reason: unknown) => reason === 2 || reason === 4;
+/** Not paused, or by the user only. The page calls the field a flag, so another number may hold 2. */
+const billingIsClear = (reason: unknown) =>
+  reason === null || reason === undefined || reason === 0 || reason === 1;
 
 function payableOf(raw: Record<string, unknown>): boolean | null {
   const reason = typeof raw.PauseReason === 'string' ? Number(raw.PauseReason) : raw.PauseReason;
   const financial = raw.AccountFinancialStatus;
   if (pausedByBilling(reason) || financial === 'Hold' || financial === 'WriteOff') return false;
-  return financial === 'ClearFinancialStatus' ? true : null;
+  return financial === 'ClearFinancialStatus' && billingIsClear(reason) ? true : null;
 }
 
 /** Microsoft's `AdvertiserAccount`; null without an id or a currency. */
@@ -161,7 +164,8 @@ export const getAccount: WireOperations['getAccount'] = {
 const READING =
   'managerId is ParentCustomerId. usable: only with the life cycle Active, a known time zone and, ' +
   'when Microsoft names it, the AccountMode Expert. payable: false for Hold, WriteOff and a pause by ' +
-  "Microsoft's billing, true for ClearFinancialStatus, else null. An unknown time zone keeps " +
+  "Microsoft's billing, true for ClearFinancialStatus unless the reason of a pause is unknown, else " +
+  'null. An unknown time zone keeps ' +
   "Microsoft's name. cap is null: no answer holds one. Not seen here: that the person may only look " +
   '(role 100, viewer); such a person gets usable true and is refused at the first change.';
 

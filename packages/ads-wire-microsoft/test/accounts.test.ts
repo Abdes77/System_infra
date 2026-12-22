@@ -65,6 +65,14 @@ describe('readAccount', () => {
     for (const reason of [2, 4, '2', '4']) {
       expect(payable('ClearFinancialStatus', reason)).toBe(false);
     }
+    for (const reason of [0, 1, '1', '', undefined]) {
+      expect(payable('ClearFinancialStatus', reason)).toBe(true);
+    }
+    // A flag that may hold the 2 of the billing service, or no number at all.
+    for (const reason of [3, 6, '3', 'Billing', {}, true]) {
+      expect(payable('ClearFinancialStatus', reason)).toBeNull();
+      expect(payable('Hold', reason)).toBe(false);
+    }
     expect(payable('Hold', null)).toBe(false);
     expect(payable('WriteOff', null)).toBe(false);
   });
