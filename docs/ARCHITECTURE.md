@@ -6900,8 +6900,9 @@ may still touch any allowed kind.
 | `workflow_format` | `workflow` in focus | the schema of a workflow body and the step types whose feature is on |
 | `propose_ops` | always | takes the operations and answers with the issues |
 
-A list or a body in an answer is at most 60,000 characters (`next`/`from` reads on; a larger body
-is `too_large`), and an answer holds at most 50 issues.
+A list of draft objects or one body in an answer is at most 60,000 characters (`next`/`from` reads
+on; a larger body is `too_large`), and an answer holds at most 50 issues. `block_types` and
+`workflow_format` answer whole; their size follows the code, not the draft.
 
 **The kind filter.** `page` and `nav_item` need `config.edit.pages`, `record_type` and `field`
 `config.edit.data`, `workflow` `config.edit.workflows` and `workflows.core`; `theme` and `view`
@@ -6911,11 +6912,13 @@ with `kind_not_allowed` (kinds resolved by `opKinds`, shared with the builder pr
 `config-edit-rules.ts`), and an `add` whose id did not come from a `new:<name>` placeholder with
 `invalid_id`.
 
-**Validation.** The kept operations go through `applyOps` on a copy, then the new `stackIssues`
-(workflow rules included), `changeIssues`, `featureIssue` and the settings of every touched block
-node (`block_settings`). With issues the first proposal goes back to the model once for a repair;
-the next one is final. A run has at most 8 steps and a proposal at most 60 operations
-(`too_many_ops`).
+**Validation.** The kept operations go through `applyOps` on a copy; then come the `stackIssues` the
+draft did not already have (workflow rules included), `changeIssues`, `featureIssue` and the block
+settings of every touched page (`block_settings`). With issues the first proposal goes back to the
+model once for a repair; the next one is final and is returned with the issues it still has, so a
+caller must read `issues` before it offers to apply. A proposal `applyOps` refuses, or one of more
+than 60 operations (`too_many_ops`), returns no operations and the draft unchanged. A run has at
+most 8 steps.
 
 **Block catalogue.** The server may not import `@erp/blocks`, so `pnpm ai:catalogue`
 (`tools/ai/block-catalogue.ts`) writes `packages/server/src/ai/block-catalogue.json` (type,
