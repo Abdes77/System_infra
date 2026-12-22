@@ -56,7 +56,13 @@ async function resolved(m: Member, preview: boolean) {
     }),
   );
   const body = (await res.json()) as {
-    json: { version: number; config: { recordTypes: { id: string; fields: { key: string }[] }[] } };
+    json: {
+      version: number;
+      config: {
+        recordTypes: { id: string; fields: { key: string; unpublished?: boolean }[] }[];
+        pages: { key: string }[];
+      };
+    };
   };
   return { status: res.status, ...body.json };
 }
@@ -113,6 +119,7 @@ describe('the preview of an open draft', () => {
   const NICK = newId();
   const keysOf = (r: Awaited<ReturnType<typeof resolved>>) =>
     r.config.recordTypes.find((t) => t.id === DEAL)?.fields.map((f) => f.key) ?? [];
+  const pagesOf = (r: Awaited<ReturnType<typeof resolved>>) => r.config.pages.map((p) => p.key);
 
   beforeAll(async () => {
     const draft = await getDraft(ws.db);
@@ -128,6 +135,20 @@ describe('the preview of an open draft', () => {
             body: { typeId: DEAL, type: 'text', name: { en: 'Nickname' }, order: 100 },
           },
         },
+        {
+          op: 'add',
+          object: {
+            id: newId(),
+            kind: 'page',
+            key: 'x_nickname_page',
+            body: {
+              title: { en: 'Nicknames' },
+              params: [],
+              vars: [],
+              root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Hi' } } },
+            },
+          },
+        },
       ],
     });
   });
@@ -136,9 +157,16 @@ describe('the preview of an open draft', () => {
     if (draft?.open) await discardDraft(ws.db, actor, { expectedRev: draft.rev });
   });
 
-  it('answers a user with the customize grant from the draft, only when asked', async () => {
-    expect(keysOf(await resolved(ws.members.admin, false))).not.toContain('x_nickname');
-    expect(keysOf(await resolved(ws.members.admin, true))).toContain('x_nickname');
+  it('draws the pages of the draft for a user with the customize grant, only when asked, and its new field marked', async () => {
+    const published = await resolved(ws.members.admin, false);
+    expect(pagesOf(published)).not.toContain('x_nickname_page');
+    expect(keysOf(published)).not.toContain('x_nickname');
+    const preview = await resolved(ws.members.admin, true);
+    expect(pagesOf(preview)).toContain('x_nickname_page');
+    expect(keysOf(preview)).toEqual([...keysOf(published), 'x_nickname']);
+    // Drawn, not published: every other field is as without the header (§8.3).
+    const marked = preview.config.recordTypes.flatMap((t) => t.fields).filter((f) => f.unpublished);
+    expect(marked).toEqual([expect.objectContaining({ id: NICK, readonly: true })]);
   });
 
   it('is ignored for a user without the customize grant', async () => {
@@ -146,6 +174,7 @@ describe('the preview of an open draft', () => {
       const res = await resolved(ws.members[role], true);
       expect(res.status, role).toBe(200);
       expect(keysOf(res), role).not.toContain('x_nickname');
+      expect(pagesOf(res), role).not.toContain('x_nickname_page');
     }
   });
 });
