@@ -6,6 +6,7 @@
 // for without the secret. The route walks with a cursor of this file only.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import type { DrainOptions, DrainResult } from '@erp/jobs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CronJob } from '../../src/cron.ts';
@@ -65,12 +66,16 @@ describe('the drain the cron route runs by default', () => {
       new Request(`https://${APP_HOST}/api/internal/cron`, { method, headers }),
     );
 
-  beforeAll(() => {
+  // The clock moves only when the sweep meets a tenant, and on a new database there is none yet.
+  let t: TestTenant;
+  beforeAll(async () => {
     vi.stubEnv('CRON_SECRET', SECRET);
+    t = await createTestTenant();
   });
   afterAll(async () => {
     vi.unstubAllEnvs();
     await platformApi().job_cursor_set(CURSOR, '');
+    if (t) await purgeTenant(t.tenantId);
   });
 
   it('asks for no pass without the secret', async () => {

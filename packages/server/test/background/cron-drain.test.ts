@@ -13,7 +13,7 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { type DrainOptions, defineJob, drainOnce, type JobDef, jobEvent } from '@erp/jobs';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CronJob } from '../../src/cron.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
@@ -154,6 +154,12 @@ describe('the cron route drains before the sweep', () => {
     }
     await scratch?.drop();
   }, 30_000);
+
+  // Each call sweeps one tenant and the next goes on after it. Every case starts the walk again,
+  // so its sweep always meets one, also on a new database where this file's tenant is the only one.
+  beforeEach(async () => {
+    await platformApi().job_cursor_set(sweepCursor, '');
+  });
 
   it('drains first when the dispatch URL is set and no worker is alive, then sweeps', async () => {
     const mark = await enqueue();
