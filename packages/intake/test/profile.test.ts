@@ -331,6 +331,8 @@ describe('profileSchema', () => {
     const json = JSON.stringify(profile);
     const inMap = json.replace('{"constructor":"toString"}', '{"__proto__":"x"}');
     expect(read(inMap)).toEqual(['tables.0.override.0.map: the key __proto__']);
+    const inChoice = json.replace('"map":{}', '"map":{"__proto__":{"optionId":"x"}}');
+    expect(read(inChoice)).toEqual(['tables.0.object.fields.0.transform.map: the key __proto__']);
     const inNotes = json.replace(/\}$/, ',"notes":{"__proto__":"x"}}');
     expect(read(inNotes)).toEqual(['notes: the key __proto__']);
     const inTable = json.replace('"recognise"', '"__proto__":{"leaveOut":true},"recognise"');

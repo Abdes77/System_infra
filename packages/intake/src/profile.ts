@@ -63,12 +63,28 @@ const normalized = name.refine(
 );
 
 /** zod leaves a key `__proto__` out of a record without a word; here it is refused. */
-const ownKeys = z
+const PROTO = 'the key __proto__';
+const hasProto = (value: unknown) =>
+  typeof value === 'object' && value !== null && Object.hasOwn(value, '__proto__');
+const ownKeys = z.unknown().refine((value) => !hasProto(value), PROTO);
+
+const member = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+
+/** The plan's own schema; the maps of its choices are looked at before it drops a key of them. */
+const planObject = z
   .unknown()
-  .refine(
-    (value) => typeof value !== 'object' || value === null || !Object.hasOwn(value, '__proto__'),
-    'the key __proto__',
-  );
+  .superRefine((object, ctx) => {
+    const fields = member(object, 'fields');
+    if (!Array.isArray(fields)) return;
+    fields.forEach((field, f) => {
+      if (hasProto(member(member(field, 'transform'), 'map'))) {
+        const path = ['fields', f, 'transform', 'map'];
+        ctx.addIssue({ code: 'custom', path, message: PROTO });
+      }
+    });
+  })
+  .pipe(planSchema.shape.objects.element);
 
 const groups = z.array(z.array(normalized).min(1).max(LIMITS.aliases));
 
@@ -111,7 +127,7 @@ const profileTable = z.discriminatedUnion('leaveOut', [
     id: name,
     recognise,
     leaveOut: z.undefined().optional(),
-    object: planSchema.shape.objects.element,
+    object: planObject,
     override: z.array(override).max(LIMITS.overrides).optional(),
   }),
   z.strictObject({
