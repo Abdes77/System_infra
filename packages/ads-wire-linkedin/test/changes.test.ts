@@ -135,6 +135,15 @@ describe('setEndDay', () => {
       expect(() => setEndDay.build(ctxOf(change), { ...input, ...change[1] })).toThrow(TypeError);
     }
   });
+
+  it('of more ad groups than fit in one address throws before anything is sent', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `${140000000 + i}`);
+    const { url } = setEndDay.build(BASE_CONTEXT, { ...ONE, adGroupIds: ids(390) });
+    expect(url).toContain('140000389)');
+    expect(() => setEndDay.build(BASE_CONTEXT, { ...ONE, adGroupIds: ids(400) })).toThrow(
+      TypeError,
+    );
+  });
 });
 
 const responseOf = (status: number, body: unknown = '') => ({
@@ -256,6 +265,16 @@ describe('the answer to a batch', () => {
       { results: all, errors: { 7: refused } },
       { ...unread, field: null },
     ],
+    [
+      'a result of an ad group not asked for',
+      { results: { ...all, 7: good } },
+      { ...unread, field: null },
+    ],
+    [
+      'a refusal among the results of an ad group not asked for',
+      { results: { ...all, 7: refused } },
+      { ...unread, field: null },
+    ],
     ['results that are a list', { results: [good, good] }, { ...unread, field: null }],
     ['errors that are null', { results: all, errors: null }, { ...unread, field: null }],
     ['errors that are a text', { results: all, errors: 'none' }, { ...unread, field: null }],
@@ -294,6 +313,7 @@ describe('the notes', () => {
       'A wrong guess is a 400 (INVALID_CAMPAIGN_CONFIGURATION) with nothing changed',
     ],
     ['setEndDay', false, 'the nested patch'],
+    ['setEndDay', false, 'About 400 ad groups or more do not fit in one address and throw'],
     ['setEndDay', false, 'No page shows that a new end alone starts a COMPLETED ad group again'],
   ])('of %s (confirmed %s) say: %s', (name, confirmed, text) => {
     expect(WIRE_NOTES[name]?.confirmed).toBe(confirmed);

@@ -103,7 +103,7 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     page: CAMPAIGNS,
     read: '2026-12-22',
     confirmed: false,
-    note: 'Not confirmed: the nested patch that sends the end without the start; the page shows it for offsitePreferences, not for runSchedule. Nor does a page name the status of the answer for several ad groups: a 200 is read by its entries, and a 204, which names no ad group, is class unknown. When one ad group fails or is missing, the outcome is unknown and field is its id: the others may have the new end, so read them back. The end is 00:00 UTC of the day after endDay. No page shows that a new end alone starts a COMPLETED ad group again.',
+    note: 'Not confirmed: the nested patch that sends the end without the start; the page shows it for offsitePreferences, not for runSchedule. Nor does a page name the status of the answer for several ad groups: a 200 is read by its entries, and a 204, which names no ad group, is class unknown. When one ad group fails or is missing, the outcome is unknown and field is its id: the others may have the new end, so read them back. About 400 ad groups or more do not fit in one address and throw: send them in parts. The end is 00:00 UTC of the day after endDay. No page shows that a new end alone starts a COMPLETED ad group again.',
   },
   startImageUpload: {
     page: IMAGES,

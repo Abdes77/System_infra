@@ -109,7 +109,9 @@ function readBatch(
     const error = failureOf(ctx, response.headers, results[id], errors[id]);
     if (error !== null) return { ok: false, error: { ...error, field: id, outcome: 'unknown' } };
   }
-  const complete = input.adGroupIds.length > 0 && Object.keys(errors).length === 0;
+  // Every ad group asked for has its result here, so more results are of others.
+  const asked = Object.keys(results).length === input.adGroupIds.length;
+  const complete = asked && input.adGroupIds.length > 0 && Object.keys(errors).length === 0;
   return complete && response.status === 200
     ? { ok: true, value: { id: input.campaignId } }
     : unreadable('The answer to the batch contradicts itself');
