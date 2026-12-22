@@ -1,0 +1,66 @@
+// A tenant's own connection before an account row exists (autobuild/SPEC.md Q41.419): which accounts
+// and identities a sign-in can see. The lines are those of `sendWire` without a row. There is
+// nothing to compare an id with, so the request may only read: "only read" is decided by method and
+// exact path, in `accounts.ts` (its door `discovery`). The platform shows the token what its owner
+// may see.
+//
+// Never call `sendDiscovery` inside a database transaction, for the reasons at the top of `index.ts`.
+import type { Actor, TenantDb } from '@erp/db';
+import { readConnection, readOAuthStatus } from '../../connectors/index.ts';
+import { checkAccount } from './accounts.ts';
+import { closedFor, sendConnected } from './connected.ts';
+import type { SendAnswer } from './index.ts';
+import { ADS_PLATFORMS, type BuiltAdsPlatform } from './platforms.ts';
+import { checkRequest } from './request.ts';
+import type { AdsPlatform, WireRequest } from './wire-types.ts';
+
+/**
+ * Before an account row exists: discovery with a tenant's own connection. Reads only: any other
+ * request is a `TypeError` with a fixed text, and nothing is sent. A connection of another platform
+ * is `wrong_account`. In pacing the connection stands for the account, as `connection:<id>`.
+ */
+export async function sendDiscovery(input: {
+  db: TenantDb;
+  actor: Actor;
+  connectionId: string;
+  platform: AdsPlatform;
+  hosts: readonly string[];
+  request: WireRequest;
+}): Promise<SendAnswer> {
+  const { db, actor, connectionId, hosts, request } = input;
+  const closed = await closedFor(db.tenantId, input.platform, 'connected');
+  if (closed !== null) return closed;
+  // `closedFor` lets only a platform that is built pass.
+  const platform = input.platform as BuiltAdsPlatform;
+
+  checkRequest(platform, hosts, request);
+  const may = checkAccount({ door: 'discovery', platform, request });
+  if (!may.ok) throw new TypeError(`advertising request: not for discovery (${may.reason})`);
+
+  return sendConnected({
+    db,
+    actor,
+    platform,
+    connectionId,
+    paceKey: `connection:${connectionId.toLowerCase()}`,
+    hosts,
+    request,
+  });
+}
+
+/**
+ * TikTok only: the account ids the tenant's sign-in named; empty for another platform. In the order
+ * of the sign-in; empty as well for a connection that this tenant does not have or that is not
+ * signed in now.
+ */
+export async function signedInAccounts(input: {
+  db: TenantDb;
+  connectionId: string;
+}): Promise<string[]> {
+  const { db, connectionId } = input;
+  const row = await readConnection(db, connectionId);
+  if (row === null || row.connector !== ADS_PLATFORMS.tiktok.connector) return [];
+  const status = await readOAuthStatus(db, connectionId);
+  if (status === null || !status.connected) return [];
+  return status.scopes.flatMap((scope) => /^advertiser:([0-9]+)$/.exec(scope)?.[1] ?? []);
+}

@@ -19,9 +19,10 @@ import {
   SecretsUnavailableError,
 } from '../../connectors/index.ts';
 import { runtimeReader } from '../../middleware/tenant-state.ts';
+import { fakeAnswer, platformAvailable } from './fake.ts';
 import type { SendAnswer } from './index.ts';
 import { changedObject, noteAnswer, takeSlot } from './pacing.ts';
-import { ADS_PLATFORMS, type BuiltAdsPlatform, platformAvailable } from './platforms.ts';
+import { ADS_PLATFORMS, type BuiltAdsPlatform } from './platforms.ts';
 import { checkBodyForSecrets } from './request.ts';
 import { cleanAnswer, wireSecrets } from './secrets.ts';
 import type { AdsPlatform, WireRequest } from './wire-types.ts';
@@ -279,10 +280,12 @@ const sendsToken = (request: WireRequest): boolean =>
 
 /**
  * Sends a checked request with the token of a tenant's connection: the credential, pacing, the
- * gate, and after a `401` once more with a newer token. This function is what a fake replaces.
+ * gate, and after a `401` once more with a newer token. A fake (`fake.ts`) replaces all of it.
  * `wrong_account`: the connection is of another platform.
  */
 export async function sendConnected(call: ConnectedCall): Promise<SendAnswer> {
+  const faked = fakeAnswer(call.platform, call.request);
+  if (faked !== null) return faked;
   const token = await firstToken(call);
   if ('kind' in token) return token;
   const seen = new Set<string>();

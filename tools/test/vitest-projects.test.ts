@@ -187,6 +187,7 @@ describe('the node side: shared and isolated files', () => {
       'setStepRuntime(null);',
       "setDbRole('client');",
       'setEgressForTests(fake);',
+      'setFakeWire(fake);',
       "defineConnector({ key: 'x' });",
       'configureJobs({});',
     ]) {

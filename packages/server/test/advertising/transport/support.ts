@@ -19,7 +19,11 @@ import {
   type TestReply,
 } from '@erp/egress/testing';
 import { vi } from 'vitest';
-import type { AccountRef, SendInput } from '../../../src/advertising/transport/index.ts';
+import type {
+  AccountRef,
+  SendInput,
+  sendDiscovery,
+} from '../../../src/advertising/transport/index.ts';
 import {
   ADS_PLATFORMS,
   type BuiltAdsPlatform,
@@ -33,6 +37,7 @@ import {
 } from '../../../src/connectors/index.ts';
 import { seedTenant } from '../../../src/testing.ts';
 import { overrideFeatures } from '../../permissions/support.ts';
+import { SAMPLES, type Sample } from './requests.ts';
 
 export const PLATFORMS: BuiltAdsPlatform[] = ['google', 'meta', 'microsoft', 'tiktok', 'linkedin'];
 
@@ -166,7 +171,7 @@ export interface SignIn {
 export const putTokens = (
   tenant: AdsTenant,
   connectionId: string,
-  tokens: { access: string; refresh?: string; endsInMs: number | null },
+  tokens: { access: string; refresh?: string; endsInMs: number | null; scopes?: string[] },
   kind: 'connect' | 'refresh' = 'connect',
   leaseId?: string,
 ): Promise<unknown> =>
@@ -177,7 +182,7 @@ export const putTokens = (
       accessToken: tokens.access,
       ...(tokens.refresh === undefined ? {} : { refreshToken: tokens.refresh }),
       expiresAt: tokens.endsInMs === null ? null : new Date(Date.now() + tokens.endsInMs),
-      scopes: [],
+      scopes: tokens.scopes ?? [],
     },
     kind,
     ...(leaseId === undefined ? {} : { leaseId }),
@@ -310,6 +315,42 @@ export function inputFor(
     accountOf: () => row.externalId,
     ...change,
   };
+}
+
+export type DiscoveryInput = Parameters<typeof sendDiscovery>[0];
+
+/** Discovery with a connection, by default `listAccounts`; `change` is what a case makes wrong. */
+export const discoveryFor = (
+  tenant: AdsTenant,
+  platform: BuiltAdsPlatform,
+  connectionId: string,
+  change: Partial<DiscoveryInput> = {},
+): DiscoveryInput => ({
+  db: tenant.db,
+  actor: tenant.actor,
+  connectionId,
+  platform,
+  hosts: ADS_PLATFORMS[platform].hosts,
+  request: discoveryRequest(platform),
+  ...change,
+});
+
+/**
+ * Every request the wires make before a row exists (TADS Q41.1120), but TikTok's list for our
+ * Business Center (TADT Q41.909): a tenant's discovery has no manager.
+ */
+export const DISCOVERY_SAMPLES: readonly Sample[] = PLATFORMS.flatMap((p) => SAMPLES[p]).filter(
+  (s) =>
+    s.kind !== 'manager' &&
+    ['listAccounts', 'listIdentities', 'getAccount'].includes(s.operation) &&
+    !s.request.url.includes('/advertiser/balance/get/'),
+);
+
+/** The first of them at a platform: what `listAccounts` sends. */
+export function discoveryRequest(platform: BuiltAdsPlatform): WireRequest {
+  const sample = DISCOVERY_SAMPLES.find((s) => s.platform === platform);
+  if (sample === undefined) throw new Error(`no sample of discovery at ${platform}`);
+  return sample.request;
 }
 
 /** How often the alarm `wrong_account` stands for a tenant, per platform. */

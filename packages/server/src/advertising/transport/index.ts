@@ -8,15 +8,16 @@
 // connection that long, the stored token and the alarm would not be part of it, and a rollback
 // would forget a request that the platform has carried out.
 import { type Actor, platformApi, type TenantDb } from '@erp/db';
-import { checkAccount } from './accounts.ts';
+import { asksForPageToken, checkAccount } from './accounts.ts';
 import { closedFor, notSent, sendConnected } from './connected.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
-import { addressParts, bodyText, checkRequest, memberName, queryMembers } from './request.ts';
+import { checkRequest } from './request.ts';
 import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
 export { registerPlatformStop } from './connected.ts';
+export { sendDiscovery, signedInAccounts } from './discovery.ts';
+export { platformAvailable, setFakeWire } from './fake.ts';
 export { noteRate } from './pacing.ts';
-export { platformAvailable } from './platforms.ts';
 
 /** Who an account is reached through. The row is TADS's `ads_accounts`; TADH takes it as a value. */
 export interface AccountRef {
@@ -88,7 +89,9 @@ async function sendForRow(input: SendInput, row: AccountRef): Promise<SendAnswer
   try {
     checkRequest(platform, hosts, request);
     if (!(await isOwn(input, row, platform))) return notSent('wrong_account');
-    if (platform === 'meta') refusePageToken(request);
+    // `sendWireAsPage` reads that token by itself.
+    if (platform === 'meta' && asksForPageToken(request))
+      throw new TypeError('advertising request: the token of a Page');
   } catch (error) {
     // A repeated header or a method override can hide another account: staff must hear of it too.
     await noteWrongAccount(db.tenantId, row.id, platform);
@@ -142,39 +145,6 @@ async function isOwn(
     accountOf,
     ...(given === undefined ? {} : { objects: given }),
   }).ok;
-}
-
-/**
- * Meta's two fields that hold the token of a Page (its Page reference names both), and its lists of
- * Pages: `/<user>/accounts` brings the tokens without being asked ("Access Tokens", the sample
- * without `fields`). Of the other lists its pages say neither yes nor no, so they count as well.
- */
-const PAGE_TOKEN = /(?:access|page)_?token|(?<![a-z_])(?:accounts|[a-z_]*pages)(?![a-z_])/i;
-
-/**
- * The answer is cleaned of the values of this call only, so the token of a Page would reach the
- * caller: no request may ask for one. (`sendWireAsPage` reads it by itself.)
- */
-function refusePageToken(request: WireRequest): void {
-  // `checkRequest` has read the address, and the body as a JSON object. Only the path and `fields`
-  // are looked at: a search holds words that people write.
-  const at = addressParts(request.url);
-  const body = JSON.parse(bodyText(request.body) || '{}') as object;
-  const asked = [
-    ...queryMembers(at?.query ?? null),
-    ...Object.entries(body).map(([name, value]) => [name, JSON.stringify(value)] as const),
-  ].flatMap(([name, value]) => (memberName(name) === 'fields' ? [value] : []));
-  if ([at?.path ?? '', ...asked].some((text) => PAGE_TOKEN.test(decoded(text))))
-    throw new TypeError('advertising request: the token of a Page');
-}
-
-/** A text of an address as Meta reads it; one that cannot be read stays as it is. */
-function decoded(text: string): string {
-  try {
-    return decodeURIComponent(text.replaceAll('+', ' '));
-  } catch {
-    return text;
-  }
 }
 
 /** The alarm of Q41.409 and one line with our own ids. A failing note changes no answer. */
