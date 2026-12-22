@@ -6052,3 +6052,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - T09FS09 review: the value of a param is put into a text of `input` as text, also when that text is itself JSON or a query language (part-09.md 2.41, configuration.md §2.12): it is not escaped for that language, so `'{"owner":"{{param:b}}"}'` can be given more members by whoever gives the param. The platform cannot know the language of a text. A param is no access rule, and an author who needs a value kept in its place gives it a member, a query value or a path segment of its own. `packages/server/test/datasources/substitute.test.ts` shows both.
 - T09FS09 review: `dropInvalidIndex` also reads `on only <table>` and cuts an index name to 63 bytes as PostgreSQL does; in both forms an invalid index was still recorded as built.
 - T09FS10: rehearse:restore: time limit of the suite lowered from 120 s to 70 s (measured 33.1 s, exit 0, nothing beside it; 1.5 times is 49.7 s) to give the 50 s of the new suite data-sources:safety (31.1 s and 29.9 s); all limits stay at 16,200 s, core is 12,155 s; no other limit and no minPassed changed.
+- T09FS11: default kept: a data source is a configuration object that names its connection by key; the browser gets only its name, params and columns (with its id and key) (design 2.39).
+- T09FS11: default kept: rows come from the server with a cache in each process (design 2.40).
+- T09FS11: default kept: params are substituted into the input as JSON texts, with no formula (design 2.41); stricter than designed in what a value may hold.
+- T09FS11: default changed: the one new block for outside rows (design 2.42) is not built, only `useDataSourceRows`; no new UI before the owner's mockups.
+- T09FS11: default kept: a scheduled import is tenant data, runs as its owner and reuses the import of T06C (design 2.43); the owner is whoever last created, updated or resumed it.
+- T09FS11: default kept: matching is by an indexed field (design 2.44), which the owner must also see and may write.
+- T09FS11: default kept: one helper reads connector rows and `callConnector` has the option `body` (design 2.45).
+- T09FS11: default changed: the call source check is not widened by this track (design 2.46): TSCH's migration 3723 already holds `datasource`, `import` and `script`; 0951 is unused.
+- T09FS11: Q9.98 (the editor), Q9.103 (the Imports page) and Q9.105 (staff usage) are deferred to `autobuild/UI_DEFERRED.md` until the owner's mockups.

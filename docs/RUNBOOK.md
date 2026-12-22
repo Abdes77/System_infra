@@ -101,6 +101,8 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+Since track T09F `pnpm db:migrate` itself handles such a left-over index: before a file that builds an index concurrently it drops an invalid index of that name and builds it again, and it fails, instead of recording the file, when it cannot (`packages/db/src/migrate.ts`).
+
 ### The configuration storage steps (0400 and 0401)
 
 `pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
@@ -2241,3 +2243,35 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Scheduled imports: a paused or silent schedule
+
+A scheduled import writes records as its **owner**: whoever last created, updated or resumed it (`docs/ARCHITECTURE.md`, "Data sources and scheduled imports").
+
+**Look.** `importSchedules.list` (needs `imports.scheduled` and `config.edit.workflows`) gives each schedule's `status`, `ownerUserId`, `nextAt`, `lastFiredAt`, `lastCode` and its 5 newest imports with their counts. In the database these are `status`, `last_code`, `next_at`, `last_fired_at` and `last_import_id` of `tenant.import_schedules`, and the rows of `tenant.imports` with its `schedule_id`. The row errors of an import are for its owner (`records.importStatus`). An empty `lastCode` means the last firing started an import; look at that import's `failed` count. Each firing that wrote its outcome has an audit row `import_schedule.fire` with the code.
+
+**Act.** `update` and `resume` judge the definition with the caller's rights and make the caller the owner. A support session can `list`, `pause` and `remove`, not `update`, `resume` or `runNow`. `runNow` fires an active schedule once, as its owner, at most 6 times an hour.
+
+| `lastCode` | What to do |
+| --- | --- |
+| `owner_gone`, `owner_no_grant` | paused: an administrator who may write the mapped fields resumes it and becomes its owner |
+| `connection_changed` | paused: an administrator checks the connection (above all where it points), resumes and becomes the owner |
+| `invalid_schedule` | paused: `update` it with a sound schedule, then `resume`; `resume` alone is refused |
+| `connection_disabled` | enable the connection. Enabling changes its pin, so the next firing pauses with `connection_changed` and an administrator resumes |
+| `connection_missing`, `connector_off` | switch the connector's feature on, or `update` the schedule with another connection |
+| a code of the definition (`unknown_field`, `field_readonly`, `forbidden`, `match_unusable` and the like) | give the owner the right back, or `update` the definition |
+| `upstream_status`, `upstream_invalid`, `too_large`, `connect_failed`, `dns_failed` and other call codes | check the outside system and the connection; the next firing tries again |
+| `timeout` | the outside system was too slow (a firing has 15 s); narrow what the call asks for |
+| `failed` | an unexpected error or a lost job: look for `job import_schedules.fire failed` in the error reports; the next firing tries again |
+| `still_running` | the import before is not finished: wait; one unfinished after 24 hours is cancelled at the next firing |
+| `too_many_rows` | narrow the call, or raise the tenant's limit `import.rows` |
+| `no_rows` | nothing to do if the outside system has nothing |
+| `quota_exceeded` | the records limit `records.count` is reached: raise it or remove records |
+| `feature_off` | switch on `imports.scheduled` and `records.csv`; it goes on by itself |
+| `workspace_read_only` | settle the workspace's status or billing; it goes on by itself |
+
+**Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows` and `importSchedules.preview`; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. Firings do not count in `datasources.calls_month`.
+
+**A silent schedule** (active, `nextAt` in the past, nothing fires): check that the job worker runs. `import_schedules.arm` queues a firing for each active schedule without a pending job, after each publish and once a day.
+
+**After a tenant restore** ("Restore one tenant to a past moment") connections stay as they are and schedules go back, so a schedule whose connection changed since that moment pauses with `connection_changed` when it fires; `import_schedules.arm` arms the others.

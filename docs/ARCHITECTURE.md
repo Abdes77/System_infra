@@ -7679,3 +7679,75 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## Data sources and scheduled imports (track T09F)
+
+Rows of an outside system, reached through a connection of the tenant, can be shown to members (a **data source**) or written as records on a schedule (a **scheduled import**). There is no screen and no block for either yet (`autobuild/UI_DEFERRED.md`). Both start off.
+
+| Feature key | What it allows |
+| --- | --- |
+| `datasources.core` | data sources in the configuration, their place in `config.resolved`, `dataSources.rows` |
+| `imports.scheduled` | the procedures `importSchedules.*` and the firings; an import also needs `records.csv` |
+
+### The kind `data_source`
+
+A configuration object (`OBJECT_KINDS`, after `view`): `name`, `kind` (`'connector'`), `connectionKey` (the connection by its key, so a template can carry a data source), `operation`, `input` (JSON with `{{param:<name>}}` placeholders in strings), `params`, `rows` (where the rows are in the answer: a JSON pointer, or CSV), `columns`, and optional `cacheSeconds` and `roles`. A change to it needs `config.edit.workflows` and `datasources.core`. A user who is given it (`dataSourceKept`: the feature is on and `roles`, if any, name a held role) receives `{ id, key, name, params, columns }` in `ResolvedConfig.dataSources` and never the connection, operation, input or where a column comes from. Frozen clauses changed: `docs/contracts/configuration.md` §1.2, §2.12 (new), §4.2, §4.3, §5.12 (new) and §7.3.
+
+### Kinds and rows (`packages/server/src/datasources/`)
+
+- `defineDataSourceKind({ kind, feature, state(ctx), rows(ctx, maxRows) })` registers a kind (`kinds.ts`). `state` says what the rows depend on besides body and params, or refuses; `rows` gets them. `connector` (`connector-kind.ts`) is the one kind there is.
+- `substituteParams(input, params)` copies `input` and puts each param's text where its placeholder stands, in one pass, so a value is never read for placeholders. No formula is evaluated. A value with `{{` or a control character is refused; in the member `path` a value is percent-encoded and must be exactly one path segment (empty, `.`, `..`, `/` and `\` are refused).
+- `connectorRows(db, actor, c)` calls the operation once through `callConnector` (and so the outgoing-call gate), with the new option `body`, and turns the JSON or CSV answer into rows of cells. Only an operation whose connector says it gives rows for that input (`ConnectorOperation.rows`) is called: `http` with GET or POST. The answer is cleaned of the request's secrets again after parsing and is bounded in size and rows. The call is recorded with source `datasource` or `import`.
+
+### `dataSources.rows`
+
+For any signed-in member who is given the data source; there is no grant. In this order, on every call:
+
+1. the request path: session, feature `datasources.core`, quota `datasources.calls_month`;
+2. the member is given the data source in the resolved configuration, and the body that will be used is judged again with the roles they hold in the published version (`NOT_FOUND` otherwise, the same for an unknown id);
+3. the params against the body (`invalid_param`, `param_missing`);
+4. the kind is there and its feature on;
+5. `state`: the connection is there, enabled and its connector on;
+6. the cache, else the call.
+
+**Preview.** In a builder preview a holder of both `config.edit.workflows` and `config.publish` (published grants) gets the rows of the draft's data source, never cached. Every other previewer gets the published data sources. A role that exists only in a draft gives nobody rows.
+
+**Cache.** In the process, at most 200 entries of at most 256 KB, for `cacheSeconds` (default 60, at most 3,600, 0 keeps nothing). The key is tenant, data source, configuration version, the connection's pin (its version and creation time) and the params. Roles are not in the key: they are judged before the cache on every call. Errors are not kept; equal calls at the same moment share one outside call. At most 500 rows are answered.
+
+**Quota.** `datasources.calls_month` (metric `datasource_calls`, default 20,000 a calendar month) counts every call of `dataSources.rows` and `importSchedules.preview` that left the platform. A cached answer and a refusal before the call do not count. A firing of a schedule does not count.
+
+In the browser, `useDataSourceRows(dataSourceId, params)` of `@erp/blocks` gives the rows, columns, `truncated`, `fetchedAt`, the error and `refetch`; it does not poll or refetch by itself.
+
+### Scheduled imports
+
+`tenant.import_schedules` (migration `0950`, restored with a tenant) holds one schedule: the definition (`connection_id`, `operation`, `input`, `rows`, `mapping`, `type_id`, `match_field_id`, `schedule`), its owner, `status` (`active` or `paused`), the queued firing, the last outcome and `connection_pin`, the state of the connection its owner agreed to. `tenant.imports` gained `schedule_id` and `match_field_id` (index `imports_schedule_idx`, migration `0952`). A tenant can have `imports.schedules` of them (default 10, paused ones counted).
+
+**Whose rights.** The owner is whoever last created, updated or resumed the schedule. The definition is judged with that person's rights then, and again at every firing with the rights they have then (`definitionIssues`). The management procedures need `config.edit.workflows`. A support session may not create, update, resume or run one. In a builder preview everything but `list` is refused.
+
+**The import.** A firing hands the rows to the CSV import of T06C: `prepareImport` and `writeImport` (`packages/server/src/imports/start.ts`), then the job `records.import`. **The match:** with `matchFieldId` (a field the owner sees and may write, marked `indexed`) a row updates the one record that holds its value, else it creates one. A row without a value is `match_missing`, one that two records hold is `ambiguous_match`; a record the owner cannot read counts as absent; a row that changes nothing writes nothing. Without it every row creates.
+
+**Jobs.** `import_schedules.fire` is one firing; the next is queued with `runAt` = `nextRunAt` (the workflow schedules' rule, clock changes included). It has 15 s, calls outside with no transaction open, and writes import, outcome and next firing in one commit; the commit asks again for the schedule's version, the last import and the connection's pin. `import_schedules.arm` (after `config.published` and once a day) queues a firing for each active schedule that lost its job. The job feature of both is `core`: the handlers ask for the keys themselves, so a schedule goes on by itself once its keys are on again.
+
+**Outcomes** (`last_code`; empty means an import was started). "Armed": the schedule stays active and fires at its next time. "Paused": it stops until it is resumed.
+
+| Code | Why there is no import | Then |
+| --- | --- | --- |
+| `workspace_read_only` | the workspace is not active, or its billing stage allows no changes | armed |
+| `feature_off` | `imports.scheduled` or `records.csv` is off | armed |
+| `still_running` | the schedule's import before is not finished (one unfinished after 24 hours is cancelled instead) | armed |
+| `owner_gone` | the owner is no member any more | paused |
+| `owner_no_grant` | the owner no longer has `config.edit.workflows` | paused |
+| `connection_missing`, `connection_disabled`, `connector_off` | the connection cannot be used | armed |
+| `connection_changed` | the connection is not the one the owner agreed to (version or creation time differ) | paused |
+| `operation_not_allowed`, `pointer_invalid`, `unknown_type`, `forbidden`, `unknown_field`, `field_unsupported`, `field_computed`, `field_readonly`, `duplicate_field`, `part_mismatch`, `match_unusable`, `match_not_indexed` | the definition no longer passes with the owner's rights | armed |
+| `upstream_status`, `upstream_invalid`, `too_large`, `timeout`, and the other codes of a connector call (for example `connect_failed`, `dns_failed`, `host_blocked`, `secrets_unavailable`, `invalid_input`) | no usable answer; a failure that may pass is retried by the queue first, and `timeout` also means the 15 s ran out | armed |
+| `too_many_rows` | more rows than `import.rows` (default 5,000) | armed |
+| `no_rows` | the answer holds no row | armed |
+| a code of the import's own judgement | the import refuses the file as a whole | armed |
+| `quota_exceeded` | the new records would pass `records.count` | armed |
+| `failed` | an unexpected error on the last attempt, or (set by the arm job) a firing whose job failed for good | armed |
+| `invalid_schedule` | the schedule gives no next time (for example its time zone is gone) | paused |
+
+### What later parts use
+
+T19 (scripts) adds a kind with `defineDataSourceKind` (`script`) and widens `DataSourceBody.kind`; `connector_calls.source` already holds `script`.

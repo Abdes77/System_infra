@@ -421,6 +421,8 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
 
+An operation gives rows to data sources and scheduled imports only when it has `rows` (`ConnectorOperation.rows`, asked with the input) and only reads; give none to an operation that sends, changes or deletes anything outside.
+
 ## Add a connector with OAuth
 
 A connector signs in with OAuth 2 when its `defineConnector` call has an `oauth` member
@@ -1587,3 +1589,13 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Add a data source kind
+
+A data source kind is where rows come from. `connector` is the one there is (`packages/server/src/datasources/connector-kind.ts`).
+
+1. Write a file beside it in `packages/server/src/datasources/` with `kind`, `feature`, `state` and `rows` (the interface `DataSourceKind` in `kinds.ts`). `state` is asked on every call before the cache: answer everything the rows depend on besides body and params (the connector kind answers the connection's id and pin), or `{ error: '<code>' }`. `rows` gets at most `maxRows` rows and whether there are more, or `{ error }`. Never put a value, a host or a secret into an error.
+2. Register it with `defineDataSourceKind` in `packages/server/src/datasources/index.ts`. Add its feature key (see "Add a feature key"). `dataSources.rows` needs `datasources.core` as well as the kind's feature.
+3. Widen the body in `@erp/config` (`DataSourceBody` in `contract.ts`, its schema in `format/schema.ts`; today `kind` is only `'connector'`). The body is a frozen contract: change clause §2.12 of `docs/contracts/configuration.md` with its record line (see "How to change a frozen contract"). Send nothing of where the rows come from to the browser.
+4. Copy `packages/server/test/datasources/procedure.test.ts` for the refusals and the answer, and `cache.test.ts` and `leak.test.ts` for the cache across tenants and for secrets.
+5. Source and quota: a kind that calls through `connectorRows` records its call with a `source` (`connector_calls.source`; the types of `connectorRows` allow `datasource` and `import`, the column also holds `script`). The procedure counts every call that left the platform in the quota `datasources.calls_month`; if your kind has error codes of its own for calls it made, add them to `callLeft` in `limits.ts`.
