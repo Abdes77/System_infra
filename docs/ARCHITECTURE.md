@@ -7548,7 +7548,8 @@ it yet; TADF2 (the server's binding), TADH and TADS will. Meta itself was never 
 **Entry** (`src/index.ts`): `wire` (an `AdsWire`: 27 `operations`, 4 `manager` operations, `leadHook`,
 `accountOf`), the contract's types, `PAGE_TOKEN_OPERATIONS`, `OPEN_QUESTION_LABEL` and `WIRE_NOTES` (one note
 per operation: page, day read, `confirmed`, and what Meta leaves open). `mediaBy` is `bytes`. An operation Meta
-does not have is absent (reports by job, keywords, search terms, money moved between accounts).
+does not have is absent (reports by job, keywords, search terms, money moved between accounts). For the four `manager`
+operations `ctx.accountId` is the id of our own business, not of an ad account.
 
 **Files** of `src`:
 
@@ -7565,8 +7566,14 @@ does not have is absent (reports by job, keywords, search terms, money moved bet
 **What `build` accepts.** It throws `TypeError` for what Meta cannot express, among others: a campaign kind
 other than `feed`; negative keywords; `localServices`; a name that does not end with ` [<marker>]` (campaign,
 ad set, ad, lead form, account); a `createCampaign` without a daily budget, or an ad set with one (the budget
-stands on the campaign); leads, calls and every ad without `ctx.identityId` (the Page); an ad with more than one
-headline, primary text, description, picture or video, without a picture, or with a phone and a video; an end
+stands on the campaign); an ad set for leads or calls, every ad and the lead forms without `ctx.identityId` (the
+Page); an ad without exactly one headline, primary text and picture (a video needs its still), with more than one
+description or video, with anything in `longHeadlines`, `paths`, `logos` or `productIds`, with `call_now` but neither
+phone nor form, with a phone and a form, or with a phone and a video; an ad set without a place, a target other than
+`interest`, an age outside 18 to 65, a radius outside 1 to 80 km; with a special category any age, gender or
+excluded place, a city, a zip or a radius under 25 km (`political` always throws); `maxClickMinor` for a goal other
+than `sales` and `visits` (`setBid` cannot see the goal, so there the caller checks it); a lead form with `notify`;
+`listLeads` without a `formId`; a `requestId` that is not 1 to 128 of `A-Z a-z 0-9 _ -`; an end
 day that is empty, impossible, before the start or past; an id that is not 1 to 20 digits without a leading zero;
 `ctx.currencyDigits` that are not the currency's (budgets, bids, cap, figures); a body over 262,144 bytes (an
 image: 6,291,456). `sales` runs as traffic, as `visits` does. `removed` archives, it never deletes. For leads and
@@ -7577,10 +7584,11 @@ campaign; `setBid` gives an ad set a new amount or takes a campaign's cap away, 
 (hundredths, or whole for currencies Meta keeps without decimals), rounded down; an amount that would become 0
 throws. The account's cap goes out as decimal text in whole units (`"23.50"`): `spentMinor + moreMinor`, never
 0, which would mean no cap. `daily_budget`, `lifetime_budget`, `spend_cap` and `amount_spent` are read as Meta's
-smallest unit (no page names the unit of the read values except by example); spending is rounded up, the cap and
+smallest unit (a page says so of `spend_cap` only; for the others it is taken to be the same); spending is rounded up, the cap and
 `value` down (a budget we cannot hold exactly reads as `null`). Figures (`spend`, `action_values`) are decimal text in whole units. The value of a result is
 decimal text in whole units of the result's own currency. CLP, COP, CRC, HUF, IDR, ISK, JPY, KRW, PYG, TWD and
-VND have no decimals at Meta: where ours has them, the amount is read back lower than asked.
+VND have no decimals at Meta: where ours has them (CRC, TWD), the amount is read back lower than asked. So it is for
+BHD and JOD, which have three decimals with us and two at Meta. A currency Meta does not list throws when written.
 
 **Errors** (`parse` never throws). Only numbers decide, never message text. The first that fits wins:
 `auth`; `quota` (3979, whose code reads `account_limit`, and 17/1885172); `rate`; `permission`; `policy`;
@@ -7589,7 +7597,8 @@ VND have no decimals at Meta: where ours has them, the amount is read back lower
 `unknown`; then the listed `invalid` codes; then: with no readable code, `transient` from status 500 and else
 `unknown`; with a code Meta's table does not have, `invalid` at 4xx and else `unknown`. `outcome` is
 `not_applied` only with a 4xx status, a readable code and a class other than `transient` and `unknown`; all else
-is `unknown`: the change may have been made. `code` is `<code>/<subcode>`, without a code `http_<status>`.
+is `unknown`: the change may have been made. `code` is `<code>/<subcode>`,
+`<code>` when there is no subcode, and `http_<status>` without a code.
 `retryAfterMs` comes from Meta's usage header or a wait Meta names for the code, one day at most. Messages are
 stripped of anything that looks like a credential. An answer that cannot be read is class `unknown` with code
 `unreadable`; other codes of our own are `count_mismatch` and `list_truncated`.
@@ -7629,13 +7638,18 @@ ad set ends.
 
 **The binding (TADF2, TADH) must:**
 
-- hand `uploadImage` the bytes (about 4.7 MB of image at most); Meta fetches a video from a public link;
+- hand `uploadImage` the bytes (about 4.7 MB of image at most); Meta fetches a video from a public link, which stays
+  open until `videoState` says `ready`, and only then make the ad;
 - loop: read every page until `nextCursor` is `null` (a page can be empty and still have a next one), and call
   `setEndDay` once per ad set, counting the campaign as changed only when every one succeeded;
 - read the account with `getAccount` before `setAccountCap` and back after **every** change; if `spentMinor`
   fell, set the cap again with the new one; a cap works after about 15 minutes, so wait that long for it (at most
   10 cap changes a day);
-- not repeat a budget, bid or cap change because a currency without decimals reads back lower; the same object
+- for the **first** cap get `spentMinor` elsewhere: an account without a cap reads as `cap: null`, which does not say
+  what was spent (nor that nothing was). A new account of ours has spent 0; for any other the figures at level `account`
+  are the only source here, and they are estimates. Never take `null` for 0. Then compare the `spentMinor` read back
+  with the one handed over. `cap` is `null` too in a currency Meta does not list;
+- not repeat a budget, bid or cap change because a currency with fewer decimals at Meta reads back lower; the same object
   can be changed once in 30 seconds;
 - set both European defaults of an account before its first ad set shown in the European Union
   (`default_dsa_beneficiary` the customer, `default_dsa_payor` us in managed accounts); no operation does it, and
@@ -7660,6 +7674,6 @@ ad set ends.
 
 **Tests** (`pnpm test packages/ads-wire-meta`): per operation fixtures in `test/fixtures/<operation>/` (`build`,
 `answer`, `error`; each names Meta's page, the day read and `confirmed`), run by `test/conformance.test.ts`, which
-also prints KAD14 (31 of 31 operations); one test file per module, `test/harden.test.ts` for broken and hostile
+also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.

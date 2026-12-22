@@ -4419,7 +4419,8 @@ Deploy: nothing
 | KAD14, part of this track | all 31 operations complete (build, answer and error fixture, each passing) | not applicable (the package is new) | 31 of 31 (100 %) | met; it says the code fits the fixtures, not that Meta accepts the requests |
 | K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start | navigation p95 86 ms, shell 319.67 kB | navigation p95 98.9 ms, shell 319.71 kB | target met; both readings are a little higher, so "not worse" is not claimed; nothing imports the package, and the cause was not looked into |
 
-Licences: the one new runtime dependency is `@noble/hashes` 2.4.0 (MIT). Nothing was copied from outside the
+Licences: the package's one runtime dependency is `@noble/hashes` 2.4.0 (MIT), which `packages/records` and
+`packages/settings-registry` used already. Nothing was copied from outside the
 repository.
 
 Not verified: **Meta itself was never called.** There is no account, app or token and no request was sent.
@@ -4431,5 +4432,6 @@ getLead, createConversion, sendResults, createAccount, requestIdentity, identity
 points of `docs/HUMAN_TODO.md`, TADF-1, have to be answered, first of all how the account's cap counts.
 
 Gaps in the contract (`src/wire.ts`): it has no text for the open question of a lead form, so the label is the
-constant `Message`; and no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
-result.
+constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
+result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
+first `setAccountCap` of an account needs.
