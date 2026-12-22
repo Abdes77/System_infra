@@ -1,0 +1,31 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The answer to a member without the administrator or sponsored content role on the page.",
+  "ctx": {},
+  "input": {
+    "name": "roof.jpg"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Accessing this image resource is forbidden. Please check your permissions for this resource",
+      "status": 403
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "403",
+      "message": "Accessing this image resource is forbidden. Please check your permissions for this resource",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
