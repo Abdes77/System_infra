@@ -595,3 +595,14 @@ are in the isolation suite (`pnpm kpi:k1`); the tables' own cases are in
 
 The consent (`tenant.offline_settings`) and the device list (`tenant.offline_devices`) are the tenant's own: only a member with `customize` writes the consent, never a support session or a preview, and no row means not allowed. The device list is read by its owner (`offline.devices`) or by a member with `manageMembers` (`offline.devicesAll`), never across tenants. The attack cases are in the rows "Offline consent", "Offline device list" and "Offline eligibility" above and in `packages/server/test/isolation/offline.test.ts`. Accepted until track T21C: a revocation does not reach a lost device, which keeps its sealed copy until it connects again (at most the window); removing a member and switching the feature off revoke no device; a device label may hold control or direction characters other than NUL, so the page must show it as isolated plain text.
 
+## The AI step in workflows (track T13F)
+
+**What the step can do.** The `ai` step reads through the run's principal, and only what the placeholders of its instruction name: a field hidden from the principal is not a plan for it, so the step fails `definition_stale` before any model call. It sends that rendered text to the model provider on the tenant's route (the EU route never falls back to the default route). It produces one value, `<saveAs>.answer`, that the later steps of the workflow use; any change goes through the steps that already check rights.
+
+**What it cannot do.** It has no tool, makes no write, reads no other record, and has no second call: one `askText` turn. Its answer is accepted only inside the allowed output (an exact option, a plain number, or a text cut to `maxChars`); anything else is `ai_invalid_output` and no later step uses it. A field hidden from the principal never reaches the model. The answer is not shown by `workflows.runGet`.
+
+**Injection.** Record data in the instruction may say "ignore your rules" or "answer X". The guard: the data sits between `<instruction>` tags and every tag inside it is neutralised, so data cannot close the frame; the fixed system text says everything between the tags is data; and the answer is checked in code against the output rule. An injected value that is not an option, not a number, or longer than allowed never becomes the answer. The evaluation set has injection cases (`cases/workflow-step/`).
+
+**What is accepted.** A valid but wrong option chosen by a manipulated model goes to the next step as data. The author's workflow decides what that may change; rights are checked by the steps after it. Cost is bounded by the daily allowance, the usage counters and the billing pause (`WRITING_STEP_TYPES`).
+
+**The switch.** The feature key `workflows.ai` (off, in no plan) gates the step at `builder.draftApply` and in the runner's feature check; without it no workspace can save or run the step.
