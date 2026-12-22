@@ -4,37 +4,19 @@ Written at the pause of 22 December 2026 (16:40 UTC). The owner resumed chain A 
 (order 9 on the board, 18:55 UTC). Landing order: TINB2, TS6A, then TS10A; main is merged only
 when the chain session says it is this track's turn. This file goes into the archive at closing.
 
-## Where the track is
+## Where the track is (22 December 2026, 21:00 UTC)
 
-- 14 of 17 steps are done, each built, gated and reviewed: S00 to S08, S12 to S16.
-- **TS10AS09 (isolation hardening), attempt 1, is built and its gate passed** (commit ae798167).
-  **Its review is not finished**: review try 1, no review report. The step is not done.
-- Left after it: TS10AS10 (acceptance), TS10AS11 (documents), then closing (CHAIN.md, step 6).
-
-## The patch
-
-`autobuild/failed/TS10AS09-paused.wip.patch`, applies on commit ae798167. It is the edits of the
-interrupted reviewer, unfinished review work and not an accepted result:
-
-- `packages/server/test/isolation/record-type-moves.test.ts`: the one loose refusal `DENIED` is
-  split in two (`rowSecurity(table)` and `NO_PRIVILEGE`), because both refusals are SQLSTATE
-  42501 and a missing grant could pass for row security. Stricter, nothing loosened.
-- `docs/THREAT_MODEL.md`: two sentences made exact (what SQL run as `erp_client` can read of a
-  tenant's moves; what of a plan's data becomes a name).
-
-## Measured on ae798167 plus the patch (22 December, do not run again for this review)
-
-- `pnpm verify`: exit 0, 35,406 tests passed, but **1,128.8 s, over the 1,000 s limit**. The same
-  step took 801.5 s on 18 December. The step's own test file takes 2.8 s, so it is not the cause;
-  the reviewer was still looking into it (machine restarted that day; slowest files:
-  `index-plan` 70 s, `prune-test-tenants` 57 s, `matrix/scopes` 53 s).
-- `pnpm test .../record-type-moves.test.ts packages/db/test/generated`: exit 0, 147 tests.
-- `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 1,697 cases, 75 of 75 tables, 149 of 149 procedures,
-  35 of 35 jobs. `node tools/kpi/validate.mjs --pass K1`: exit 0.
-- **Not measured with the patch:** `pnpm kpi:k1:selftest` was stopped part way (about 15 minutes
-  in all). It passed in the step's gate, without the patch.
-- Vitest prints "close timed out" at the end of runs; the exit code is not affected. The reviewer
-  had begun to check whether this step causes it; no result. TS10AS14's builder saw it before.
+- 15 of 17 steps are done. TS10AS09 closed after two review tries: the first gate stopped on time
+  only (1,000 s), the second passed with `pnpm verify` in 894.7 s. The patch of the pause is in the tree.
+- The run is paused on purpose (`ab.mjs pause`): TS10AS10 (acceptance) and TS10AS11 (documents) come
+  after the merge of main, and their gates are planned again at that point.
+- The second review try changed product code: `packages/db/src/generated/apply.ts`, one tenant's
+  malformed `last_error` stopped the phase for the tenants after it. The independent review of the
+  merge also reads that change.
+- Local machine only, nothing in the repository: `erp_test` had grown to 2 GB and is compacted
+  before a gate (`vacuumdb --full --analyze -q erp_test`, 6 s); the throwaway Postgres runs with
+  `fsync`, `synchronous_commit` and `full_page_writes` off and 512 MB of shared buffers, as T11A and
+  T15V recorded for theirs.
 
 ## Merge of main: asked for by the chain session, not started
 
@@ -80,13 +62,16 @@ and `tools/db/lib.mjs`.
 - `autobuild/TS10A_FABLE_OWED.md`: TS10AS11 fills in the commits; at closing it moves to
   `autobuild/archive/TS10A/FABLE_OWED.md`.
 
-## Exact next steps, once the owner says resume
+## Next steps
 
-1. `pg_ctlcluster 16 main start`, `git pull --no-rebase`, and read the chain session's latest rules.
-2. `git apply autobuild/failed/TS10AS09-paused.wip.patch`
-3. `node autobuild/ab.mjs resume && node autobuild/ab.mjs next`: it prints the review of TS10AS09
-   again. Start one fresh reviewer with it; it finds the edits in the tree, runs the selftest and
-   writes `autobuild/reports/TS10AS09.review.md`.
-4. `node autobuild/ab.mjs pause merge of main`, then the gate; then the merge of main (above), the
-   new gates for TS10AS10 and TS10AS11 by `replan`, `resume`, `next`.
-5. Enable the check-in `trig_01QEbNoF7AvBhJZKWtV5zFhA` again and delete this file.
+1. Wait for the chain session to say it is this track's turn (order 9: TINB2, TS6A, then TS10A).
+2. Merge `origin/main` once (one opus agent resolves it, by the table above), then an independent
+   review of the merged permissions and isolation code (`resolve.ts`, `loader.ts`, `queue.ts`,
+   `apply.ts`, the isolation tests) by an agent that did not see the work.
+3. Replan TS10AS10 and TS10AS11: gates as `autobuild/CHAIN_C.md` difference 8, K3 compared with
+   main without the track (second parent of the merge). Then `resume` and `next`.
+4. Closing: CHAIN.md step 6, and orders 12 and 13 of the board: move no document outside the
+   track; delete `autobuild/specs/TS10A/` once the archive holds the final spec and point links to
+   it at the archive; archive no patch of a failed attempt (delete `failed/TS10AS09-paused.wip.patch`
+   and `failed/TS10AS12.patch`, both are in the code) unless `docs/HUMAN_TODO.md` names it; keep
+   briefs, reports and state files. Tell the chain session "ready" with a `Deploy:` line.
