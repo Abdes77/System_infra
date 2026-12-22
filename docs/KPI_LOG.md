@@ -1729,3 +1729,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-22 | TKNW2S02 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 62 ms, p95 2418 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | TKNW2S02 | K4 | 1 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 55 ms, p95 3301 ms; queue empty after 3 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-22 | TKNW2S02 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2444 ms, p95 7172 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
