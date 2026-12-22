@@ -8,17 +8,20 @@ import type { ReadTaskInput } from './process/protocol.ts';
 import type { Reader } from './reader.ts';
 import { readText } from './text.ts';
 import type { DocFormat } from './types.ts';
+import { readWord } from './word.ts';
+import { isProtected } from './word-file.ts';
 
 /** A reader imports a large parser when it is first used, not at the top of its file. */
 const READERS: Partial<Record<DocFormat, Reader>> = {
   text: readText,
   html: readHtml,
   eml: readEmail,
+  docx: readWord,
 };
 
 export async function readHere(input: ReadTaskInput, emit: Emit): Promise<Outcome> {
   const kind = await kindOf(input.bytes, input.hint);
-  if ('code' in kind) return kind;
+  if ('code' in kind) return isProtected(input.bytes) ? { code: 'encrypted' } : kind;
   const reader = READERS[kind.format];
   if (!reader) return { code: 'unknown_format' };
   // Only a PDF is read in several calls.

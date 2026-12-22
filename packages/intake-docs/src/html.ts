@@ -1,26 +1,13 @@
 // The reader of HTML (docs/design/part-40-documents.md 10.1, "Word and HTML tables", and D8): the
 // lines and the tables a person sees on the page. Text nobody sees is left out and counted.
 import { Collector } from './collect.ts';
+import { type Given, Giver, page, SEEN, UNSEEN } from './give.ts';
 import { Grid, type Line } from './html-table.ts';
 import { type Element, type Visitor, visit } from './html-tree.ts';
 import { decodeText } from './kind.ts';
 import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
-import type { Place } from './types.ts';
-
-/** Everything is page 1. */
-const page = 1;
-/** A longer heading is no name for a table. */
-const MAX_NAME = 200;
-
-/** What a page gave. */
-export interface HtmlGiven {
-  lines: number;
-  tables: number;
-  /** Characters of hidden text, without white space. */
-  hidden: number;
-}
 
 export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Promise<Outcome> {
   const { text, guessed } = decodeText(bytes);
@@ -44,7 +31,7 @@ export async function giveHtml(
   pages: readonly string[],
   collect: Collector,
   { maxElements }: Pick<DocLimits, 'maxElements'>,
-): Promise<HtmlGiven | null> {
+): Promise<Given | null> {
   const reading = new Reading(collect);
   for (const html of pages) {
     if (!(await visit(html, maxElements - reading.elements, reading))) return null;
@@ -52,17 +39,12 @@ export async function giveHtml(
   return reading.finish();
 }
 
-/** White space and signs without a width. */
-const UNSEEN = /[\s\p{Default_Ignorable_Code_Point}]+/gu;
-const SEEN = /[^\s\p{Default_Ignorable_Code_Point}]/u;
-
 class Reading implements Visitor {
   readonly #collect: Collector;
-  readonly #given: HtmlGiven = { lines: 0, tables: 0, hidden: 0 };
+  readonly #give: Giver;
   /** Opened so far, in all pages. */
   elements = 0;
-  /** Drawings with text in them, and whether the open one has any. */
-  #drawings = 0;
+  /** The open drawing has text in it. */
   #drawn = false;
 
   /** The open line: its text, who said it, and whether a space comes before what follows. */
@@ -74,13 +56,11 @@ class Reading implements Visitor {
   readonly #grids: Grid[] = [];
   #plain = 0;
 
-  /** The heading nearest above, and the names of tables with the times each was used. */
-  #heading = '';
   #inCaption = false;
-  readonly #names = new Map<string, number>();
 
   constructor(collect: Collector) {
     this.#collect = collect;
+    this.#give = new Giver(collect);
   }
 
   get full(): boolean {
@@ -91,13 +71,8 @@ class Reading implements Visitor {
     return this.#collect.send();
   }
 
-  finish(): HtmlGiven {
-    const { hidden } = this.#given;
-    if (hidden > 0) this.#collect.notice({ code: 'hidden_text', page, count: hidden });
-    if (this.#drawings > 0) {
-      this.#collect.notice({ code: 'pictures_skipped', page, count: this.#drawings });
-    }
-    return this.#given;
+  finish(): Given {
+    return this.#give.finish();
   }
 
   open(element: Element): void {
@@ -119,7 +94,7 @@ class Reading implements Visitor {
     const { name, look } = element;
     if (look.none) return;
     if (name === 'svg' && this.#drawn) {
-      this.#drawings++;
+      this.#give.given.pictures++;
       this.#drawn = false;
     }
     if (element.text !== 'page') return;
@@ -136,7 +111,7 @@ class Reading implements Visitor {
   text(text: string, { look, role, text: kind }: Element): void {
     if (kind === 'dropped') return;
     if (look.hidden) {
-      this.#given.hidden += text.replace(UNSEEN, '').length;
+      this.#give.given.hidden += text.replace(UNSEEN, '').length;
       // It leaves its room on the page.
       if (!look.none) this.#space = true;
       return;
@@ -173,7 +148,7 @@ class Reading implements Visitor {
     const inner = this.#grids.at(-1);
     if (this.#inCaption && inner) inner.caption ||= text;
     const grid = this.#grids[this.#plain];
-    if (!grid?.inCell) this.#give(line);
+    if (!grid?.inCell) this.#give.line(line);
     else if (!grid.line(line)) this.#giveUp();
   }
 
@@ -185,15 +160,9 @@ class Reading implements Visitor {
     this.#space = false;
   }
 
-  #give({ text, role }: Line): void {
-    this.#collect.line({ text, role, page });
-    this.#given.lines++;
-    if (role === 'heading') this.#heading = text;
-  }
-
   /** The outermost table that could still be one is given as lines, as is what follows in it. */
   #giveUp(): void {
-    for (const line of (this.#grids[this.#plain] as Grid).lines()) this.#give(line);
+    this.#give.grid(this.#grids[this.#plain] as Grid);
     this.#plain++;
   }
 
@@ -203,46 +172,6 @@ class Reading implements Visitor {
       this.#plain = this.#grids.length;
       return;
     }
-    if (!grid) return;
-    const found = grid.judge();
-    if (typeof found === 'string') {
-      let count = 0;
-      for (const line of grid.lines()) {
-        this.#give(line);
-        count++;
-      }
-      if (found === 'uncertain') this.#collect.notice({ code: 'table_uncertain', page, count });
-      return;
-    }
-    for (const line of found.title) this.#give(line);
-    const title = found.title.map(({ text }) => text).join(' ');
-    const name = this.#nameOf(grid.caption || title || this.#heading);
-    const table = this.#collect.table({ header: found.header, page, ...(name && { name }) });
-    this.#given.tables++;
-    for (let row = 0; row < found.count; row++) {
-      if (this.#collect.cut) {
-        this.#collect.leaveOut(page, (found.count - row) * found.header.length);
-        break;
-      }
-      const cells = found.row(row);
-      const places = cells.map((cell, column): Place | null =>
-        cell === null ? null : { page, cell: { table: table.number, row, column } },
-      );
-      this.#collect.row(table, cells, places);
-    }
-    if (found.merged > 0) {
-      this.#collect.notice({ code: 'merged_cells', page, count: found.merged });
-    }
-  }
-
-  /** A name no other table of the page has; '' when there is none. */
-  #nameOf(wanted: string): string {
-    if (wanted === '' || wanted.length > MAX_NAME) return '';
-    let count = (this.#names.get(wanted) ?? 0) + 1;
-    let name = count === 1 ? wanted : `${wanted}_${count}`;
-    while (this.#names.has(name) && name !== wanted) name = `${wanted}_${++count}`;
-    this.#names.set(wanted, count);
-    if (name !== wanted) this.#names.set(name, 1);
-    return name;
+    if (grid) this.#give.table(grid);
   }
 }

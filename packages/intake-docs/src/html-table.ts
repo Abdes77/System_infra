@@ -1,6 +1,6 @@
-// The cells of one HTML table as they come, the places their spans give them, and the judgement
-// whether they are a table for a person (docs/design/part-40-documents.md 10.1, "Word and HTML
-// tables").
+// The cells of one table of HTML or Word as they come, the places their spans give them, and the
+// judgement whether they are a table for a person (docs/design/part-40-documents.md 10.1, "Word and
+// HTML tables").
 import { MAX_COLUMNS } from './process/protocol.ts';
 import type { DocLine } from './types.ts';
 
@@ -44,8 +44,10 @@ export interface FoundRows {
   merged: number;
 }
 
-const spanOf = (given: string | undefined, most: number): number => {
-  const number = Number.parseInt(given ?? '', 10);
+type Span = string | number | undefined;
+
+const spanOf = (given: Span, most: number): number => {
+  const number = Number.parseInt(`${given}`, 10);
   return number >= 0 ? Math.min(number, most) : 1;
 };
 
@@ -101,7 +103,9 @@ export class Grid {
     this.#row = null;
   }
 
-  beginCell(isHeader: boolean, colspan?: string, rowspan?: string): void {
+  /** `column`: where the cell stands, from 0, when that is known; else its place comes from the
+   * spans of the cells before and above it. */
+  beginCell(isHeader: boolean, colspan?: Span, rowspan?: Span, column?: number): void {
     this.endCell();
     if (!this.#row) this.beginRow();
     const { cells, index } = this.#row as unknown as GridRow;
@@ -112,7 +116,7 @@ export class Grid {
     ) {
       this.#next = Math.max(this.#next, cell.to);
     }
-    const from = this.#next;
+    const from = column ?? this.#next;
     const down = spanOf(rowspan, MAX_ROWSPAN);
     // None means all rows that are left.
     const last = down === 0 ? Number.POSITIVE_INFINITY : index + down - 1;
@@ -149,8 +153,9 @@ export class Grid {
   }
 
   /** The table, or why it is none: `lines` when it is there for the layout, `uncertain` when it
-   * looks like a table whose columns nobody can name or that is too wide. */
-  judge(): FoundRows | 'lines' | 'uncertain' {
+   * looks like a table whose columns nobody can name or that is too wide. `between` stands between
+   * the lines of a cell. */
+  judge(between = '\n'): FoundRows | 'lines' | 'uncertain' {
     this.endGroup();
     const rows = this.#inOrder().filter(({ cells }) => cells.some(hasText));
     const title = this.#titleOf(rows);
@@ -174,10 +179,10 @@ export class Grid {
         if (isWide || (below?.group === group && below.index <= cell.last)) merged++;
       }
     }
-    const filled = (row: GridRow, between: string): (string | null)[] => {
+    const filled = (row: GridRow, joint: string): (string | null)[] => {
       const out: (string | null)[] = Array(columns.length).fill(null);
       for (const cell of row.cells) {
-        if (hasText(cell)) out[columnOf.get(cell.from) as number] = textOf(cell, between);
+        if (hasText(cell)) out[columnOf.get(cell.from) as number] = textOf(cell, joint);
       }
       return out;
     };
@@ -185,7 +190,7 @@ export class Grid {
       title: title?.lines ?? [],
       header: filled(rows[0] as GridRow, ' '),
       count: rows.length - 1,
-      row: (index) => filled(rows[index + 1] as GridRow, '\n'),
+      row: (index) => filled(rows[index + 1] as GridRow, between),
       merged,
     };
   }
