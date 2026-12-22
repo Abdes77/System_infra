@@ -492,6 +492,29 @@ describe('a key from its creation to its end', () => {
     expect(list[1]).toMatchObject({ role: { name: null }, createdBy: null });
     await deleteKeys(b);
   });
+
+  it('keys past their end never push a working key off the list', async () => {
+    await deleteKeys(b);
+    // Older than every other key, without an end, and still opening the workspace.
+    const working = await keyFor(b, ROLE_IDS.viewer);
+    await tenantSql(
+      b.tenantId,
+      `insert into tenant.api_keys
+         (tenant_id, id, name, role_id, secret_hash, last4, status, expires_at, created_at, created_by)
+       select $1::uuid, gen_random_uuid(), 'Ended ' || n, $2::uuid, repeat('0', 64), 'abcd',
+              case when n = 205 then 'revoked' else 'active' end, now() - interval '1 second',
+              now() + n * interval '1 minute', $2::uuid from generate_series(1, 205) n`,
+      [b.tenantId, newId()],
+    );
+    const list = await items({ ws: b });
+    expect(list).toHaveLength(200);
+    expect(list[0]?.id).toBe(working.id);
+    // Then the ended ones, newest first; the revoked one, though newest of all, ranks after them.
+    expect(list.slice(1).map((k) => k.name)).toEqual(
+      Array.from({ length: 199 }, (_, i) => `Ended ${204 - i}`),
+    );
+    await deleteKeys(b);
+  });
 });
 
 describe('who may do it', () => {

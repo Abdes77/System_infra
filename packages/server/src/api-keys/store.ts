@@ -100,14 +100,21 @@ export async function readApiKey(db: TenantDb, keyId: string): Promise<ApiKeyRow
   return row ? { ...infoOf(row), secretHash: row.secret_hash } : null;
 }
 
-/** The tenant's keys without their hashes: active first, then newest, at most `API_KEYS_LIST_MAX`. */
+/** A key that still opens `/api/v1`: active and not past its end. */
+const USABLE = `status = 'active' and (expires_at is null or expires_at > now())`;
+
+/**
+ * The tenant's keys without their hashes, at most `API_KEYS_LIST_MAX`: those that still work first,
+ * so keys past their end never push a working one off the list, then the other active ones, then
+ * the revoked ones; each group newest first.
+ */
 export async function listApiKeys(db: TenantDb): Promise<ApiKeyInfo[]> {
   const rows = await db.read((tx) =>
     tx.query<InfoColumns>(
       `select ${INFO}
          from tenant.api_keys
         where tenant_id = $1::uuid
-        order by status = 'active' desc, created_at desc, id desc
+        order by (${USABLE}) desc, status = 'active' desc, created_at desc, id desc
         limit ${API_KEYS_LIST_MAX}`,
       [tx.tenantId],
     ),
@@ -254,8 +261,7 @@ async function createOnce(
       }
       const [count] = await tx.query<{ n: number }>(
         `select count(*)::int as n from tenant.api_keys
-          where tenant_id = $1::uuid and status = 'active'
-            and (expires_at is null or expires_at > now())`,
+          where tenant_id = $1::uuid and ${USABLE}`,
         [tx.tenantId],
       );
       if (Number(count?.n) >= limit) {

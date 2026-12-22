@@ -45,7 +45,10 @@ export const apiKeyItemSchema = z.object({
 export type ApiKeyItem = z.infer<typeof apiKeyItemSchema>;
 
 export const apiKeys = {
-  /** Active keys first, then the newest; `limit` is how many active keys the workspace may have. */
+  /**
+   * The keys that still work first, then those past their end, then the revoked ones, each newest
+   * first; `limit` is how many working keys the workspace may have.
+   */
   list: procedure({ ...always, effect: 'read' }).output(
     z.object({ items: z.array(apiKeyItemSchema), limit: z.number().int() }),
   ),
