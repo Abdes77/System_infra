@@ -1,0 +1,21 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/best-practices/manage-your-ad-object-status",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page names only ad.effective_status. adset.effective_status follows the prefixes of the rules for ads and stands on no page of insights. All states of an ad set except DELETED.",
+  "input": {
+    "level": "ad_group",
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/act_1001/insights?level=adset&time_range=%7B%22since%22%3A%222026-12-01%22%2C%22until%22%3A%222026-12-07%22%7D&time_increment=1&action_attribution_windows=%5B%227d_click%22%2C%221d_view%22%5D&fields=adset_id%2Cspend%2Cimpressions%2Cinline_link_clicks%2Cactions%2Caction_values&filtering=%5B%7B%22field%22%3A%22adset.effective_status%22%2C%22operator%22%3A%22IN%22%2C%22value%22%3A%5B%22ACTIVE%22%2C%22PAUSED%22%2C%22CAMPAIGN_PAUSED%22%2C%22IN_PROCESS%22%2C%22WITH_ISSUES%22%2C%22ARCHIVED%22%5D%7D%5D&limit=250&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"],
+    "maxResponseBytes": 8388608
+  }
+}

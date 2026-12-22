@@ -1,0 +1,49 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The guide shows this request with fields=name,id only; that status can be read stands on no page, and the reference of the edge says it cannot be read at all. A form whose status is absent or unknown does not count as active.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "9003",
+          "name": "Without a status"
+        },
+        {
+          "id": "9004",
+          "name": "Unknown status",
+          "status": "DRAFT"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "9003",
+        "name": "Without a status",
+        "active": false
+      },
+      {
+        "id": "9004",
+        "name": "Unknown status",
+        "active": false
+      }
+    ],
+    "nextCursor": null
+  }
+}

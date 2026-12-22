@@ -1,0 +1,85 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/campaigns",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Only what holds the marker is kept, an archived object too.",
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "k3x9m2p7q4wd",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "4001",
+          "name": "Spring [k3x9m2p7q4wd]",
+          "status": "PAUSED",
+          "effective_status": "PAUSED"
+        },
+        {
+          "id": "4002",
+          "name": "Spring [a1b2c3d4e5f6]",
+          "status": "PAUSED",
+          "effective_status": "PAUSED"
+        },
+        {
+          "id": "4003",
+          "name": "Spring",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE"
+        },
+        {
+          "id": "4004",
+          "name": "Spring [k3x9m2p7q4wd]",
+          "status": "ARCHIVED",
+          "effective_status": "ARCHIVED"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "campaign",
+        "id": "4001",
+        "parentId": null,
+        "name": "Spring [k3x9m2p7q4wd]",
+        "status": "paused",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      },
+      {
+        "kind": "campaign",
+        "id": "4004",
+        "parentId": null,
+        "name": "Spring [k3x9m2p7q4wd]",
+        "status": "removed",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

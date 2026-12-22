@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/overview/rate-limiting/",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this answer whole, code 32 for a Page call with a person's token. No page names the HTTP status.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "(#32) Page request limit reached",
+        "type": "OAuthException",
+        "code": 32,
+        "fbtrace_id": "Aexample03"
+      }
+    }
+  },
+  "error": {
+    "class": "rate",
+    "code": "32",
+    "message": "(#32) Page request limit reached",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

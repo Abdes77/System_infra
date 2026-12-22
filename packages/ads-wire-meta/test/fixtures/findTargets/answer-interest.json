@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-search",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page names the members id, name and path in a table (id as \"integer\") and shows no example answer of adinterest.",
+  "input": {
+    "query": "baseball",
+    "kind": "interest",
+    "country": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "6003107902433",
+          "name": "Baseball",
+          "path": ["Interests", "Example group", "Baseball"]
+        }
+      ]
+    }
+  },
+  "value": [
+    {
+      "id": "6003107902433",
+      "label": "Baseball"
+    }
+  ]
+}

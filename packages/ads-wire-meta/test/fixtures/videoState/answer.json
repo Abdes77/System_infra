@@ -1,0 +1,33 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/videoads/fbvideoads",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "processing is one of the four states. The page shows it for a video uploaded in steps; that one uploaded by link has the same states it does not say.",
+  "input": {
+    "id": "8001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "status": {
+        "video_status": "processing",
+        "uploading_phase": {
+          "status": "complete"
+        },
+        "processing_phase": {
+          "status": "in_progress"
+        },
+        "publishing_phase": {
+          "status": "not_started"
+        }
+      },
+      "id": "8001"
+    }
+  },
+  "value": {
+    "state": "running"
+  }
+}

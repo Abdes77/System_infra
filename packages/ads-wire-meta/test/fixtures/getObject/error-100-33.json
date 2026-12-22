@@ -1,0 +1,34 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 100 with subcode 33 stands on the page as \"Unsupported post request\"; the whole text for a read stands on the page on access verification. It can also mean a missing right, so it is an error and never \"absent\". No page names the HTTP status.",
+  "input": {
+    "kind": "campaign",
+    "id": "4999",
+    "parentId": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Unsupported get request. Object with ID 4999 does not exist, cannot be loaded due to missing permissions, or does not support this operation.",
+        "type": "GraphMethodException",
+        "code": 100,
+        "error_subcode": 33,
+        "fbtrace_id": "Aexample06"
+      }
+    }
+  },
+  "error": {
+    "class": "notFound",
+    "code": "100/33",
+    "message": "Unsupported get request. Object with ID 4999 does not exist, cannot be loaded due to missing permissions, or does not support this operation.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

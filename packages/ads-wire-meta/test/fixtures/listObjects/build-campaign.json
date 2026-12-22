@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/campaigns",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "No status filter: Meta then leaves out archived and deleted objects. The largest limit stands nowhere; 100 is ours.",
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/act_1001/campaigns?fields=id%2Cname%2Cstatus%2Ceffective_status%2Cdaily_budget%2Clifetime_budget%2Cstop_time%2Cissues_info&limit=100&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

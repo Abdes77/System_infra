@@ -1,0 +1,46 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/client_pages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Each list is shown on its own page; that both can be read inside one request stands on none, and the page on nested fields warns of it. A Page that is there is granted although the list goes on.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "client_pages": {
+        "data": [
+          {
+            "id": "3002"
+          },
+          {
+            "id": "3001"
+          }
+        ],
+        "paging": {
+          "cursors": {
+            "before": "QQ",
+            "after": "Qg"
+          },
+          "next": "https://graph.facebook.com/v27.0/2001/client_pages?limit=100&after=Qg"
+        }
+      },
+      "pending_client_pages": {
+        "data": [],
+        "paging": {}
+      },
+      "id": "2001"
+    }
+  },
+  "value": {
+    "state": "granted"
+  }
+}

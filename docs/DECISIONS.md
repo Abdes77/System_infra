@@ -5469,3 +5469,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS03a: 22 other IANA names of places Meta has under one name only (Europe/Kyiv, Asia/Saigon and like) get that name's number; names of a region or country (US/Eastern, Japan) and of merged neighbour places stay null: a zone cannot be corrected at Meta, so only a plain renaming is followed.
 - TADFS03a: `digitsOf` also answers for currencies Meta does not list when the table of `packages/money` holds them (KWD 3); any other code Meta does not list gives null: 2 is never guessed.
 - TADFS03a: the fixture runner is strict where the brief is silent: header names must be in lower case, a member that is undefined in an answer is a difference, a JSON member named twice, an unknown member of a fixture and a fragment fail, and the KAD14 percentage is rounded down so that 100 % means all.
+- TADFS03b: a fixture is `confirmed` only when the page shows its shape and what its value rests on: the unit of a budget or of `amount_spent` when read, 803 for an unknown object and the fields of a lead nobody lists are false and wait for the live check.
+- TADFS03b: our own errors for an answer that cannot be read have the code `unreadable`, the message `Meta's answer cannot be read: <member> is missing`, `field` null and outcome `unknown`: `field` is for what the vendor names, and the missing member still shows. The cut list has `list_truncated`.
+- TADFS03b: `message` is Meta's `error.message` alone, not `error_user_msg`: that one comes in the language of the request and is often missing.
+- TADFS03b: `reviewReasons` are `<reason>: <text>` from `ad_review_feedback.global`, then `<level>: <error_summary>: <error_message>` from `issues_info`: the level tells whose trouble it is.
+- TADFS03b: place labels are name, region, country (`Orlando, Florida, United States`), without the primary city of a zip: Q41.714 names region and country only.
+- TADFS03b: `findAccounts` does not send `search_query`: the page does not say what it looks in, and an account it hid would be made a second time.
+- TADFS03b: several values of one lead field are joined with a comma and a space: the contract has one text per field.
+- TADFS03b: `limit` is 25 for `findTargets` (Meta's 8 is too few for a choice list) and 100 for accounts, Pages and datasets, which Q41.707 does not name one by one.

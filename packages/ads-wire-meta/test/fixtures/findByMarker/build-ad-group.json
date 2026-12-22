@@ -1,0 +1,20 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group/adsets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The ad sets of one campaign, archived ones too.",
+  "input": {
+    "kind": "ad_group",
+    "parentId": "4001",
+    "marker": "k3x9m2p7q4wd",
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/4001/adsets?fields=id%2Cname%2Ccampaign_id%2Cstatus%2Ceffective_status%2Cdaily_budget%2Clifetime_budget%2Cend_time%2Cissues_info&effective_status=%5B%22ACTIVE%22%2C%22PAUSED%22%2C%22PENDING_REVIEW%22%2C%22DISAPPROVED%22%2C%22PREAPPROVED%22%2C%22PENDING_BILLING_INFO%22%2C%22CAMPAIGN_PAUSED%22%2C%22ADSET_PAUSED%22%2C%22IN_PROCESS%22%2C%22WITH_ISSUES%22%2C%22ARCHIVED%22%5D&limit=100&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

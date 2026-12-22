@@ -1,0 +1,88 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/insights",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "spend is in whole units of the account's currency, so 1234 yen are 1234. Whether Meta sends decimals for yen stands on no page; if it does, a remainder of spend rounds up (980.4 is 981).",
+  "ctx": {
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo"
+  },
+  "input": {
+    "level": "account",
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "account_id": "1001",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "spend": "1234",
+          "impressions": "900",
+          "inline_link_clicks": "12",
+          "actions": [
+            {
+              "action_type": "lead",
+              "value": "1",
+              "7d_click": "1"
+            }
+          ],
+          "action_values": [
+            {
+              "action_type": "omni_purchase",
+              "value": "5000",
+              "7d_click": "5000"
+            }
+          ]
+        },
+        {
+          "account_id": "1001",
+          "date_start": "2026-12-02",
+          "date_stop": "2026-12-02",
+          "spend": "980.4",
+          "impressions": "800",
+          "inline_link_clicks": "9"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "day": "2026-12-01",
+        "level": "account",
+        "id": "1001",
+        "spendMinor": 1234,
+        "impressions": 900,
+        "clicks": 12,
+        "leads": 1,
+        "valueMinor": 5000
+      },
+      {
+        "day": "2026-12-02",
+        "level": "account",
+        "id": "1001",
+        "spendMinor": 981,
+        "impressions": 800,
+        "clicks": 9,
+        "leads": 0,
+        "valueMinor": 0
+      }
+    ],
+    "nextCursor": null
+  }
+}

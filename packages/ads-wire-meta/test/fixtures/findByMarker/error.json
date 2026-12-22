@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/guides/error-handling/",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 2 is \"temporary issue due to downtime\" on the page; the text of the message is invented. No page names the HTTP status. With 500 or more it stays open whether anything was done.",
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "k3x9m2p7q4wd",
+    "cursor": null
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Service temporarily unavailable",
+        "type": "OAuthException",
+        "is_transient": true,
+        "code": 2,
+        "fbtrace_id": "Aexample07"
+      }
+    }
+  },
+  "error": {
+    "class": "transient",
+    "code": "2",
+    "message": "Service temporarily unavailable",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

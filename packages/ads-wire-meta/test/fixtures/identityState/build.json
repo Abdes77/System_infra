@@ -1,0 +1,21 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/guides/field-expansion",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Each list is shown on its own page; that both can be read inside one request stands on none, and the page on nested fields warns of it.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "identityId": "3001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/2001?fields=client_pages.limit(100)%7Bid%7D%2Cpending_client_pages.limit(100)&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

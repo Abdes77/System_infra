@@ -1,0 +1,77 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The id is that of the level asked for. Only the row is on the page; the request for this level is not confirmed (the name of its filter). An action with a bare number, as an example of the video guide has it, is read like the text.",
+  "input": {
+    "level": "campaign",
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "account_id": "1001",
+          "campaign_id": "4001",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "spend": "12.34",
+          "impressions": "1000",
+          "inline_link_clicks": "25",
+          "actions": [
+            {
+              "action_type": "lead",
+              "value": 4
+            }
+          ]
+        },
+        {
+          "account_id": "1001",
+          "campaign_id": "4002",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "spend": "7",
+          "impressions": "300",
+          "inline_link_clicks": "4"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "day": "2026-12-01",
+        "level": "campaign",
+        "id": "4001",
+        "spendMinor": 1234,
+        "impressions": 1000,
+        "clicks": 25,
+        "leads": 4,
+        "valueMinor": 0
+      },
+      {
+        "day": "2026-12-01",
+        "level": "campaign",
+        "id": "4002",
+        "spendMinor": 700,
+        "impressions": 300,
+        "clicks": 4,
+        "leads": 0,
+        "valueMinor": 0
+      }
+    ],
+    "nextCursor": null
+  }
+}

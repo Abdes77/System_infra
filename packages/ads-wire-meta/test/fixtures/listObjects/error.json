@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/overview/rate-limiting/",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 80004 with subcode 2446079 and the header stand on the page; its unit is minutes, and the greatest wait counts: 19 minutes are 1140000 ms. No page names the HTTP status.",
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8",
+      "x-business-use-case-usage": "{\"1001\":[{\"type\":\"ads_management\",\"call_count\":100,\"total_cputime\":25,\"total_time\":25,\"estimated_time_to_regain_access\":5}],\"1002\":[{\"type\":\"ads_management\",\"call_count\":100,\"total_cputime\":25,\"total_time\":25,\"estimated_time_to_regain_access\":19}]}"
+    },
+    "body": {
+      "error": {
+        "message": "There have been too many calls to this ad-account. Wait a bit and try again.",
+        "type": "OAuthException",
+        "code": 80004,
+        "error_subcode": 2446079,
+        "fbtrace_id": "Aexample04"
+      }
+    }
+  },
+  "error": {
+    "class": "rate",
+    "code": "80004/2446079",
+    "message": "There have been too many calls to this ad-account. Wait a bit and try again.",
+    "retryAfterMs": 1140000,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

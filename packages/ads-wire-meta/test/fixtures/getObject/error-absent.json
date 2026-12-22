@@ -1,0 +1,26 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/commerce-platform/best-practices/orders",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page shows this answer whole, but for an order. That Meta gives it for an unknown campaign, ad set or ad stands on no page. No page names the HTTP status.",
+  "input": {
+    "kind": "campaign",
+    "id": "4999",
+    "parentId": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "(#803) Some of the aliases you requested do not exist: 4999",
+        "type": "OAuthException",
+        "code": 803,
+        "fbtrace_id": "Aexample05"
+      }
+    }
+  },
+  "value": null
+}

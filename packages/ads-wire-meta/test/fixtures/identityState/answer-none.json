@@ -1,0 +1,29 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/pending_client_pages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Each list is shown on its own page; that both can be read inside one request stands on none, and the page on nested fields warns of it. How an empty list reads inside stands nowhere: here one is absent and one is empty.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "pending_client_pages": {
+        "data": [],
+        "paging": {}
+      },
+      "id": "2001"
+    }
+  },
+  "value": {
+    "state": "none"
+  }
+}

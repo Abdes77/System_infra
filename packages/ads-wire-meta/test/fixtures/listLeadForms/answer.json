@@ -1,0 +1,51 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The guide shows this request with fields=name,id only; that status can be read stands on no page, and the reference of the edge says it cannot be read at all. ACTIVE and ARCHIVED are the two values the guide names for changing a form.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "9001",
+          "name": "Quote [k3x9m2p7q4wd]",
+          "status": "ACTIVE"
+        },
+        {
+          "id": "9002",
+          "name": "Old quote",
+          "status": "ARCHIVED"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        },
+        "next": "https://graph.facebook.com/v27.0/3001/leadgen_forms?limit=100&after=Qg"
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "9001",
+        "name": "Quote [k3x9m2p7q4wd]",
+        "active": true
+      },
+      {
+        "id": "9002",
+        "name": "Old quote",
+        "active": false
+      }
+    ],
+    "nextCursor": "Qg"
+  }
+}

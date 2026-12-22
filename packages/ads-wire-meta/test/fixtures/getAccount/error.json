@@ -1,0 +1,29 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 200 is in the page's list as \"Permissions error\". No page names the HTTP status.",
+  "input": {},
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Permissions error",
+        "type": "OAuthException",
+        "code": 200,
+        "fbtrace_id": "Aexample02"
+      }
+    }
+  },
+  "error": {
+    "class": "permission",
+    "code": "200",
+    "message": "Permissions error",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows how a missing budget reads. When creating, one of the two must be greater than 0, so \"0\" and absent both mean that there is none here.",
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "4001",
+          "name": "Zero",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE",
+          "daily_budget": "0",
+          "lifetime_budget": "0"
+        },
+        {
+          "id": "4002",
+          "name": "Absent",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "campaign",
+        "id": "4001",
+        "parentId": null,
+        "name": "Zero",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      },
+      {
+        "kind": "campaign",
+        "id": "4002",
+        "parentId": null,
+        "name": "Absent",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

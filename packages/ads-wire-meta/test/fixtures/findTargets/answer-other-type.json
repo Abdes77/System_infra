@@ -1,0 +1,51 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-search",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page's own example: a search for cities also answers with a subcity, which our place ids do not know. It is left out, never passed on as a city.",
+  "input": {
+    "query": "Manhattan",
+    "kind": "place",
+    "country": "US"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "key": "2447439",
+          "name": "Manhattan",
+          "type": "city",
+          "country_code": "US",
+          "country_name": "United States",
+          "region": "Kansas",
+          "region_id": 3859,
+          "supports_region": true,
+          "supports_city": true
+        },
+        {
+          "key": "2703980",
+          "name": "Manhattan",
+          "type": "subcity",
+          "country_code": "US",
+          "country_name": "United States",
+          "region": "New York",
+          "region_id": 3875,
+          "supports_region": true,
+          "supports_city": true,
+          "geo_hierarchy_level": "SUBCITY",
+          "geo_hierarchy_name": "BOROUGH"
+        }
+      ]
+    }
+  },
+  "value": [
+    {
+      "id": "city:US:2447439",
+      "label": "Manhattan, Kansas, United States"
+    }
+  ]
+}

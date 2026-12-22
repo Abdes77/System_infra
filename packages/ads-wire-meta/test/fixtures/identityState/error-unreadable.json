@@ -1,0 +1,57 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/pending_client_pages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Each list is shown on its own page; that both can be read inside one request stands on none, and the page on nested fields warns of it. The members of a waiting request stand on no page; the Page is told only by page.id, because its own id is that of the request. A waiting request whose Page cannot be told is never \"none\". Code and text are ours.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "client_pages": {
+        "data": [
+          {
+            "id": "3002"
+          }
+        ],
+        "paging": {
+          "cursors": {
+            "before": "QQ",
+            "after": "Qg"
+          }
+        }
+      },
+      "pending_client_pages": {
+        "data": [
+          {
+            "id": "5500001",
+            "permitted_tasks": ["ADVERTISE", "ANALYZE"]
+          }
+        ],
+        "paging": {
+          "cursors": {
+            "before": "QQ",
+            "after": "Qg"
+          }
+        }
+      },
+      "id": "2001"
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: page.id is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

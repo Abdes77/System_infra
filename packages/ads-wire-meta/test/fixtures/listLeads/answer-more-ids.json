@@ -1,0 +1,63 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "adset_id stands on no page, campaign_id only in the text and is_organic only for the file one can download. values is a list on the page, but every example holds one; several are joined with a comma and a space.",
+  "input": {
+    "formId": "9001",
+    "from": "2026-12-20T00:00:00.000Z",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "created_time": "2026-12-20T08:49:14+0000",
+          "id": "910000000000003",
+          "ad_id": "6001",
+          "adset_id": "5001",
+          "campaign_id": "4001",
+          "form_id": "9001",
+          "is_organic": false,
+          "field_data": [
+            {
+              "name": "service",
+              "values": ["Repair", "New roof"]
+            }
+          ]
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "910000000000003",
+        "formId": "9001",
+        "at": "2026-12-20T08:49:14.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "service",
+            "value": "Repair, New roof"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      }
+    ],
+    "nextCursor": null
+  }
+}

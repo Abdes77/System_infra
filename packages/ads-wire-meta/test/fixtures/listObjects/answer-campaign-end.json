@@ -1,0 +1,73 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page calls stop_time a \"merging of stop_times for the ad sets\", read only; whether the latest or the earliest counts, and what stands there when one ad set has no end, it does not say. 04:59:59 on 1 February in UTC is 23:59:59 on 31 January in New York.",
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "4001",
+          "name": "With an end",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE",
+          "stop_time": "2027-02-01T04:59:59+0000"
+        },
+        {
+          "id": "4002",
+          "name": "Without an end",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "campaign",
+        "id": "4001",
+        "parentId": null,
+        "name": "With an end",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": "2027-01-31",
+        "finalUrl": null
+      },
+      {
+        "kind": "campaign",
+        "id": "4002",
+        "parentId": null,
+        "name": "Without an end",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

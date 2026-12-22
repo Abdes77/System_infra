@@ -1,0 +1,51 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this answer: one lead, without data around it.",
+  "input": {
+    "id": "910000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "created_time": "2026-12-20T08:49:14+0000",
+      "id": "910000000000001",
+      "ad_id": "6001",
+      "form_id": "9001",
+      "field_data": [
+        {
+          "name": "full_name",
+          "values": ["Joe Example"]
+        },
+        {
+          "name": "email",
+          "values": ["joe@example.com"]
+        }
+      ]
+    }
+  },
+  "value": {
+    "id": "910000000000001",
+    "formId": "9001",
+    "at": "2026-12-20T08:49:14.000Z",
+    "campaignId": null,
+    "adGroupId": null,
+    "adId": "6001",
+    "fields": [
+      {
+        "name": "full_name",
+        "value": "Joe Example"
+      },
+      {
+        "name": "email",
+        "value": "joe@example.com"
+      }
+    ],
+    "clickId": null,
+    "test": false
+  }
+}

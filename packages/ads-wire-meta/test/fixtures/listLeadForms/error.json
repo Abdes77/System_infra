@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/leadgen_forms/",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Code 200 is \"Permissions error\" in the list of the page, but for creating a form: it says the edge cannot be read. No page names the HTTP status.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Permissions error",
+        "type": "OAuthException",
+        "code": 200,
+        "fbtrace_id": "Aexample11"
+      }
+    }
+  },
+  "error": {
+    "class": "permission",
+    "code": "200",
+    "message": "Permissions error",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

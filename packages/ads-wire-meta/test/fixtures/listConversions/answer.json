@@ -1,0 +1,46 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Whether a dataset made at the business and only shared with the account is in the list, the page does not say.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "7700001",
+          "name": "Example website"
+        },
+        {
+          "id": "7700002",
+          "name": "Example shop"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "7700001",
+        "name": "Example website"
+      },
+      {
+        "id": "7700002",
+        "name": "Example shop"
+      }
+    ],
+    "nextCursor": null
+  }
+}

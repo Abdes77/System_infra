@@ -1,13 +1,5 @@
 {
   "fixtures": [
-    "listAccounts",
-    "getAccount",
-    "listIdentities",
-    "listObjects",
-    "getObject",
-    "findByMarker",
-    "findTargets",
-    "readFigures",
     "createCampaign",
     "createAdGroup",
     "createAd",
@@ -18,19 +10,12 @@
     "setAccountCap",
     "uploadImage",
     "uploadVideo",
-    "videoState",
-    "listLeadForms",
     "createLeadForm",
     "subscribeLeads",
-    "listLeads",
-    "getLead",
-    "listConversions",
     "createConversion",
     "sendResults",
     "createAccount",
-    "findAccounts",
-    "requestIdentity",
-    "identityState"
+    "requestIdentity"
   ],
   "code": [
     "listAccounts",

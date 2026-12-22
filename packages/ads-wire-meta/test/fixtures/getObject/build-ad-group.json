@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "By its own id; the parent is not needed.",
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/5001?fields=id%2Cname%2Ccampaign_id%2Cstatus%2Ceffective_status%2Cdaily_budget%2Clifetime_budget%2Cend_time%2Cissues_info&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

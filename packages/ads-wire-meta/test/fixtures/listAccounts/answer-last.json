@@ -1,0 +1,74 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Without paging.next the cursor is null although cursors.after is there. Status 3 is UNSETTLED: not payable, even with a payment method. Status 101 is CLOSED. No page shows a whole answer of this edge.",
+  "input": {
+    "cursor": "QQ"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "act_1003",
+          "account_id": "1003",
+          "name": "Example Heating",
+          "currency": "USD",
+          "timezone_name": "America/Chicago",
+          "account_status": 3,
+          "business": {
+            "id": "2001",
+            "name": "Example"
+          },
+          "funding_source": "9900003",
+          "spend_cap": "0",
+          "amount_spent": "700"
+        },
+        {
+          "id": "act_1004",
+          "account_id": "1004",
+          "name": "Example Painting",
+          "currency": "USD",
+          "timezone_name": "America/Denver",
+          "account_status": 101,
+          "amount_spent": "0"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "1003",
+        "managerId": "2001",
+        "name": "Example Heating",
+        "currency": "USD",
+        "timeZone": "America/Chicago",
+        "usable": true,
+        "payable": false,
+        "cap": null
+      },
+      {
+        "accountId": "1004",
+        "managerId": null,
+        "name": "Example Painting",
+        "currency": "USD",
+        "timeZone": "America/Denver",
+        "usable": false,
+        "payable": null,
+        "cap": null
+      }
+    ],
+    "nextCursor": null
+  }
+}
