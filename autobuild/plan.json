@@ -1,0 +1,2644 @@
+{
+  "version": 1,
+  "project": "erp-final-tady",
+  "branch": "claude/final-build-tady",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex15go1CQAPNbHyPUEa",
+  "requirements": {
+    "Q41.501": "Tables ads_funds (insert only), ads_charges, ads_funding, ads_refunds: tenant first, protected, unique keys, restore kind keep",
+    "Q41.502": "platform.ads_fees and the definer function ads_fee_of by the definer rules; advertising.read for the role support",
+    "Q41.503": "Pure ledger rules: left never below 0, absorbed made and taken back, new money never pays an old hole, one currency",
+    "Q41.504": "Booking in the caller transaction under the lock of ads_funding; a known source key writes nothing",
+    "Q41.505": "A settled day is booked once; the same day again books only the difference; a day with 0 is remembered",
+    "Q41.506": "The fee: tenant override, else plan, else none (nothing can be charged); exact rounding; a change never touches an existing charge",
+    "Q41.507": "A person agrees to later charges, percentage and budget; renewals use the lower of the agreed and the current percentage",
+    "Q41.508": "The fee is visible before buying, on its own invoice line, in the footer with the notice, and in the renewal message",
+    "Q41.509": "One Stripe invoice per charge in repeatable calls with keys, looked up after 24 hours; floor; listed currencies",
+    "Q41.510": "The card of the customer, else of the subscription, else the hosted payment page",
+    "Q41.511": "A charge only for a customer that belongs to this one tenant",
+    "Q41.512": "Only syncInvoice books received money, and only when tenant, charge, lines, currency, status and money all match",
+    "Q41.513": "One webhook branch before the subscription code; events are hints; repeated, late, reordered or lost events do no harm",
+    "Q41.514": "First charge: the rest of the month by UTC days, with fewer than 10 days left also the next month",
+    "Q41.515": "A raise holds when paid; a lower budget holds at once and the rest carries over",
+    "Q41.516": "Renewal five days before the month: the wanted budget less what is carried over, once per month",
+    "Q41.517": "Tries by plan, five failure codes, no debt, the subscription and workspace untouched",
+    "Q41.518": "The job advertising.funds every 15 minutes in slices, safe to kill at any point",
+    "Q41.519": "Stop ends renewal at once; the refund comes after 30 days, or 7 when asked",
+    "Q41.520": "Refund by credit notes, newest first, the ledger falls first; waiting, failed and refused refunds; never twice",
+    "Q41.521": "Refunds and disputes made outside are booked once, split over media, fee and tax",
+    "Q41.522": "Deleting a tenant settles its advertising money first and always comes to an end",
+    "Q41.523": "The port FundsPort word for word, budgetInForce and setFundsAlarm",
+    "Q41.524": "Staff procedures advertisingFunds.fees.* and funds.* with advertising.read and advertising.money, audited",
+    "Q41.525": "Feature key off by default, events, notifications and alarms with ids and codes only",
+    "Q41.526": "Service credits leave advertising invoices out",
+    "Q41.527": "The Stripe stand-in: invoices, credit notes, refunds, disputes, clock and control of events, each from a named page",
+    "Q41.528": "Isolation and permission cases for every table, procedure, job and function, and the named attacks"
+  },
+  "kpis": [
+    {
+      "id": "KAD15",
+      "name": "Tenants charged twice for one period, or credited without a paid invoice",
+      "target": "0 of 10,000 (1,000 tenants, 10 periods, repeated, reordered and dropped events, kills at every boundary)",
+      "how": "node tools/kpi/ads-funds.mjs --only KAD15 --gate",
+      "step": "TADYS14b"
+    },
+    {
+      "id": "KAD16",
+      "name": "Ledger against the stand-in after generated histories: difference",
+      "target": "0 minor units in media, fee and tax",
+      "how": "node tools/kpi/ads-funds.mjs --only KAD16 --gate",
+      "step": "TADYS14c"
+    },
+    {
+      "id": "KAD13",
+      "name": "Leaks",
+      "target": "0",
+      "how": "pnpm verify (the isolation suites in it), run to its end by the builder of TADYS16",
+      "step": "TADYS16"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks; every tenant table, job and function covered",
+      "target": "0 leaks",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TADYS16"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TADYS16"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade (the track adds two migrations)",
+      "target": "0 of at least 5,000, not worse than main",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TADYS16"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size (no app imports new code)",
+      "target": "not worse than main",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TADYS16"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Tables and the ledger"
+    },
+    {
+      "id": "M2",
+      "title": "The fee and the Stripe stand-in"
+    },
+    {
+      "id": "M3",
+      "title": "Foundations and the invoice"
+    },
+    {
+      "id": "M4",
+      "title": "Walking skeleton: a charge invoiced, paid, announced, booked, or failed without debt"
+    },
+    {
+      "id": "M5",
+      "title": "Budget, port and renewal"
+    },
+    {
+      "id": "M6",
+      "title": "Paying back and losses"
+    },
+    {
+      "id": "M7",
+      "title": "Staff, deletion, and everything together"
+    },
+    {
+      "id": "M8",
+      "title": "Proof, hardening, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADYS01",
+      "title": "Tables, fee table, permissions, feature key",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides the tables all later steps write to and changes tenant isolation and staff permissions, so opus high builds it and an independent opus high review follows; database tests prove constraints and rights.",
+      "depends_on": [],
+      "covers": [
+        "Q41.501",
+        "Q41.502",
+        "Q41.525",
+        "Q41.528"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS01 packages/db/test/ads-funds-tables.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split && pnpm check:migrations",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs && test -z \"$(git status --porcelain -- docs/contracts packages/*/test/contract)\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qF 'Contract:' autobuild/reports/TADYS01.md && test \"$(awk '/^## Final build, track TADY$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -c '^- TADYS01')\" -ge 20",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS01 'ads funds tables: checks|ads funds tables: unique keys|ads funds tables: insert only|ads fees' packages/db/test/ads-funds-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/platform/staff-roles.test.ts packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/tables.test.ts packages/api-contract-admin/test packages/api-contract/test/contract.test.ts tools/seed/platform.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS02",
+      "title": "Expected results of the ledger, before the ledger",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The expected numbers of money rules are the judgment, so opus high writes them before the code exists and a second opus high agent recomputes them by hand.",
+      "depends_on": [
+        "TADYS01"
+      ],
+      "covers": [
+        "Q41.503",
+        "Q41.505"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS02 packages/server/test/advertising/funds/ledger.selftest.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/licences.mjs && node tools/checks/pins.mjs && test ! -e packages/server/src/advertising/funds/ledger.ts",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS02 'ledger expectations: reference|ledger expectations: wrong variants' packages/server/test/advertising/funds/ledger.selftest.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "tools/checks/ai-tasks.mjs",
+        "tools/checks/auth-imports.mjs",
+        "tools/checks/ci-workflow.mjs",
+        "tools/checks/claude-md.mjs",
+        "tools/checks/connector-call-sources.mjs",
+        "tools/checks/contract.mjs",
+        "tools/checks/db-access.mjs",
+        "tools/checks/deploy-build-harness.mjs",
+        "tools/checks/deploy-build.mjs",
+        "tools/checks/deploy-config.mjs",
+        "tools/checks/design-colors-allow.json",
+        "tools/checks/design-colors.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/checks/egress-allow.json",
+        "tools/checks/egress-only.mjs",
+        "tools/checks/env-example.mjs",
+        "tools/checks/feature-keys.mjs",
+        "tools/checks/findings.mjs",
+        "tools/checks/fixtures",
+        "tools/checks/frozen.mjs",
+        "tools/checks/imports.mjs",
+        "tools/checks/index.json",
+        "tools/checks/kpi-log.mjs",
+        "tools/checks/layout.mjs",
+        "tools/checks/lib.mjs",
+        "tools/checks/licences.mjs",
+        "tools/checks/literal-text.mjs",
+        "tools/checks/log-tables.mjs",
+        "tools/checks/logical-css.mjs",
+        "tools/checks/markers.mjs",
+        "tools/checks/migrations.mjs",
+        "tools/checks/no-crm-code.mjs",
+        "tools/checks/no-eval.mjs",
+        "tools/checks/notify-only.mjs",
+        "tools/checks/owner-docs.mjs",
+        "tools/checks/pending.mjs",
+        "tools/checks/public-api.mjs",
+        "tools/checks/quota-sites.mjs",
+        "tools/checks/record-tables.mjs",
+        "tools/checks/report.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/runbook.mjs",
+        "tools/checks/script-sandbox.mjs",
+        "tools/checks/selftest.mjs",
+        "tools/checks/settings-docs.mjs",
+        "tools/checks/staff-jobs.mjs",
+        "tools/checks/test",
+        "tools/checks/verify-selftest.mjs",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS03",
+      "title": "The ledger: view, booking, spending, absorbed",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every amount of the track passes through this code and its lock, so opus high builds against frozen cases and an independent opus high review follows.",
+      "depends_on": [
+        "TADYS02"
+      ],
+      "covers": [
+        "Q41.503",
+        "Q41.504",
+        "Q41.505"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS03 packages/server/test/advertising/funds/ledger.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "! grep -nE \"from '(@erp/db|stripe|node:)|Date\\.now|new Date\" packages/server/src/advertising/funds/ledger.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS03 'ledger: cases|ledger: properties|booking: database|booking: two at once|booking: tenants apart' packages/server/test/advertising/funds/ledger.test.ts packages/server/test/advertising/funds/book.test.ts packages/server/test/advertising/funds/ledger.selftest.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "packages/server/src/advertising/funds/types.ts",
+        "packages/server/test/advertising/funds/ledger.selftest.test.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS04",
+      "title": "The fee: resolving it, and staff setting it",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "New staff procedures and a money setting: small, but permissions and audit are involved, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS01"
+      ],
+      "covers": [
+        "Q41.506",
+        "Q41.524"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS04 packages/server-admin/test/advertising/fees.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS04 'fee: resolving|advertisingFunds.fees|advertisingFunds.fees: refused' packages/server/test/advertising/funds/fee.test.ts packages/server-admin/test/advertising/fees.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS05a",
+      "title": "Stripe stand-in: invoices, payment, clock",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The stand-in is what every later claim is measured against, so it is written from the vendor pages by opus high before the code; the review checks it against the same pages at medium effort.",
+      "depends_on": [
+        "TADYS01"
+      ],
+      "covers": [
+        "Q41.527"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS05a tools/stripe-mock/test/invoicing.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(grep -c 'docs.stripe.com' tools/stripe-mock/invoicing.mjs)\" -ge 8 && grep -qF 'Not confirmed:' autobuild/reports/TADYS05a.md && node --check tools/stripe-mock/invoicing.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS05a 'stand-in invoices: life|stand-in invoices: refusals|stand-in invoices: tax, balance, minimum|stand-in: idempotency and clock' tools/stripe-mock/test packages/server/test/billing packages/server-admin/test/credits",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS05b",
+      "title": "Stripe stand-in: credit notes, refunds, disputes, control of events",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Second half of the same instrument with its own state machines (refund, dispute); same reasons as S05a.",
+      "depends_on": [
+        "TADYS05a"
+      ],
+      "covers": [
+        "Q41.527"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS05b tools/stripe-mock/test/money-back.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qF 'Not confirmed:' autobuild/reports/TADYS05b.md && for f in tools/stripe-mock/*.mjs; do node --check $f || exit 1; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS05b 'stand-in credit notes|stand-in refunds|stand-in disputes|stand-in: events held, dropped, repeated, reordered|stand-in: own ledger' tools/stripe-mock/test packages/server/test/billing",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "tools/stripe-mock/test/invoicing.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS06a",
+      "title": "Foundations: dependencies, charge rows, customer, currencies, test rig",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every later step builds on these helpers and on the rig, and the customer check decides whose card is charged, so opus high with an opus high review.",
+      "depends_on": [
+        "TADYS03",
+        "TADYS04",
+        "TADYS05a"
+      ],
+      "covers": [
+        "Q41.510",
+        "Q41.511",
+        "Q41.509"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS06a packages/server/test/advertising/funds/charges.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/no-crm-code.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS06a 'charges: rows|charges: zero|charges: budget in force|charges: currencies|customer: whose|customer: which card' packages/server/test/advertising/funds/charges.test.ts packages/server/test/advertising/funds/customer.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "tools/stripe-mock/test/invoicing.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS06b",
+      "title": "The invoice, in calls that can be repeated",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first own charge of customer cards in this product; a crash or a void at any call must not make a second payment, so opus high builds and an independent opus high review follows.",
+      "depends_on": [
+        "TADYS06a"
+      ],
+      "covers": [
+        "Q41.508",
+        "Q41.509",
+        "Q41.510"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS06b packages/server/test/advertising/funds/invoice.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q 'support.google.com/adspolicy/answer/9457109' packages/server/src/advertising/funds/locales/en.json && node tools/checks/no-crm-code.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS06b 'invoice: two lines and a footer|invoice: a crash after each call|invoice: after 24 hours|invoice: a saved error is not replayed|invoice: void|invoice: void at each point of a running attempt|invoice: two processes|invoice: made anew' packages/server/test/advertising/funds/invoice.test.ts packages/server/test/advertising/funds/invoice-race.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "tools/stripe-mock/test/invoicing.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS07a",
+      "title": "Money counts when it is paid: syncInvoice",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only place that books received money; a wrong match gives a tenant money it never paid, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS06b"
+      ],
+      "covers": [
+        "Q41.512",
+        "Q41.519"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS07a packages/server/test/advertising/funds/sync.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(grep -rlE \"kind: *'received'\" packages/server/src/advertising/funds | tr '\\n' ' ')\" = 'packages/server/src/advertising/funds/sync.ts '",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS07a 'sync: a paid invoice|sync: repeated and at once|sync: refused|sync: which money counts|sync: void and paid|sync: after a stop' packages/server/test/advertising/funds/sync.test.ts packages/server/test/advertising/funds/invoice-race.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "tools/stripe-mock/test/invoicing.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS07b",
+      "title": "The webhook branch, service credits, and customer credit given back",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Touches the live subscription webhook, where a mistake locks paying workspaces, so opus high with an independent opus high review and the billing tests frozen.",
+      "depends_on": [
+        "TADYS07a",
+        "TADYS05b"
+      ],
+      "covers": [
+        "Q41.513",
+        "Q41.526"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS07b packages/server/test/advertising/funds/events.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "git diff --numstat HEAD -- packages/server/src/billing/events.ts | awk '$2 > 3 {print \"lines removed: \" $2; bad=1} END {exit bad}'",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS07b 'funds events: end to end|funds events: repeated, late, reordered, dropped|funds events: not ours|funds events: a failure is sent again|funds events: key off|funds events: the subscription stays untouched|service credits: advertising invoices|sync: credit given back' packages/server/test/advertising/funds/events.test.ts packages/server/test/advertising/funds/credit-back.test.ts packages/server-admin/test/credits packages/server/test/billing packages/server/test/billing-stage",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "tools/stripe-mock/test/invoicing.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS08",
+      "title": "The agreement, tries, and a failure that is no debt",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides when a card is charged again and what people are told; consent and no-debt rules are easy to get subtly wrong, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS07b"
+      ],
+      "covers": [
+        "Q41.507",
+        "Q41.508",
+        "Q41.517",
+        "Q41.525"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS08 packages/server/test/advertising/funds/attempt.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/notify-only.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS08 'agreement|attempt: paid|attempt: each failure|attempt: address corrected|attempt: plan of tries|attempt: lease|attempt: refused|attempt: never a debt|tell: renewed|attempt: a draft made anew' packages/server/test/advertising/funds/agreement.test.ts packages/server/test/advertising/funds/attempt.test.ts packages/server/test/advertising/funds/tell.test.ts packages/server/test/notifications/kinds.test.ts packages/server/test/notifications/render.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS09a",
+      "title": "The budget: first charge, raise, lower",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Works out what a tenant pays; dates, rounding and two calls at once need judgment, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS08"
+      ],
+      "covers": [
+        "Q41.514",
+        "Q41.515",
+        "Q41.507"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS09a packages/server/test/advertising/funds/set-budget.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS09a 'amounts: first|amounts: raise|amounts: calendar|setBudget: refused|setBudget: first|setBudget: raise and lower|setBudget: again after a stop|setBudget: a crash at each point|setBudget: paid while it was replaced|setBudget: two at once|setBudget: the job in between' packages/server/test/advertising/funds/amounts.test.ts packages/server/test/advertising/funds/set-budget.test.ts packages/server/test/advertising/funds/set-budget-race.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS09b",
+      "title": "The port for the server core, and its registration at start",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The interface another track builds on, and one line in the start-up of two hosted apps that must never fail, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS09a"
+      ],
+      "covers": [
+        "Q41.523",
+        "Q41.508"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS09b packages/server/test/advertising/funds/port.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const f=require('fs');const cut=(t)=>{const a=t.indexOf('/** TADY gives it, TADS takes it');const e='export function fundsPort(): FundsPort | null';return [t.slice(a,t.indexOf('export function registerFundsPort',a)).trim(),t.includes(e)]};const s=cut(f.readFileSync('autobuild/SPEC.md','utf8'));const p=cut(f.readFileSync('packages/server/src/advertising/funds-port.ts','utf8'));const n=(x)=>x.replace(/[\\\\s,;]/g,'');if(!s[0]||n(s[0])!==n(p[0])||!p[1]){console.error('funds-port.ts differs from Q41.523');process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/src/app.ts packages/server-admin/src/app.ts; do test \"$(grep -c 'startFundsPort();' $f)\" = 1 || { echo \"$f: one line startFundsPort();\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS09b 'funds port: word for word|funds port: view|funds port: summary|funds port: budget in force|funds port: stop|funds port: start|funds port: staff app' packages/server/test/advertising/funds/port.test.ts packages/server-admin/test/advertising/port.test.ts packages/server/test/request-path packages/server-admin/test/boundary packages/server-admin/test/gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS10",
+      "title": "The job: renewal and carry-over",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Charges cards without a person present; a wrong month or a double run charges twice, so opus high with an independent opus high review and a run over many months.",
+      "depends_on": [
+        "TADYS09b"
+      ],
+      "covers": [
+        "Q41.516",
+        "Q41.518",
+        "Q41.528"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS10 packages/server/test/advertising/funds/job.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS10 'renewal: amounts|renewal: once a month|renewal: not while the first is unpaid|renewal: not after an abandoned first|renewal: the new budget begins with its month|funds job: phases|funds job: two workers|funds job: a kill at each point|funds job: slices|funds job: switched off|funds job: paid charges read again|fourteen months|funds job: a replaced charge that was paid' packages/server/test/advertising/funds/renewal.test.ts packages/server/test/advertising/funds/job.test.ts packages/server/test/advertising/funds/months.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/jobs",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS11a",
+      "title": "Refund by credit note",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Pays money out; paying twice, or booking back what the customer already got, is lost money, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS10",
+        "TADYS05b"
+      ],
+      "covers": [
+        "Q41.520"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS11a packages/server/test/advertising/funds/refund.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS11a 'refund plan|loss: split|refund: paid back|refund: the ledger falls first|refund: a crash at each point|refund: waiting|refund: credit balance|refund: after 24 hours|refund: of a void charge that was paid|refund: failed|refund: tried again|refund: refused by Stripe|refund: an answer lost' packages/server/test/advertising/funds/refund-plan.test.ts packages/server/test/advertising/funds/refund.test.ts packages/server/test/advertising/funds/refund-failed.test.ts packages/server/test/advertising/funds/sync.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS11b",
+      "title": "Stop, and the jobs that pay back",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides when money goes back without a person; too early refunds money that was spent, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS11a"
+      ],
+      "covers": [
+        "Q41.519",
+        "Q41.518",
+        "Q41.525"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS11b packages/server/test/advertising/funds/stop.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS11b 'stop|stop: paid back once|spending open|funds closeout|funds port: stop' packages/server/test/advertising/funds/stop.test.ts packages/server/test/advertising/funds/spend-open.test.ts packages/server/test/advertising/funds/closeout.test.ts packages/server/test/advertising/funds/port.test.ts packages/server/test/advertising/funds/job.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS12",
+      "title": "Refunds and disputes made outside, and the live check file",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Stripe tells these stories in several events with partial amounts; counting one loss twice or missing one breaks the guard, so opus high with an independent opus high review. The live file belongs here because refund by credit note now exists and this review reads money code.",
+      "depends_on": [
+        "TADYS11b"
+      ],
+      "covers": [
+        "Q41.521"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS12 packages/server/test/advertising/funds/dispute.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS12 'dispute: withdrawn, won, lost|dispute: inquiry|dispute: partial, and after a refund|dispute: while a refund is pending|dispute: ends collection|dispute: key off|outside refund|outside refund: our own is not counted twice|outside refund: more than is left|outside refund: key off|outside refund: every event lost|outside refund: while ours is pending|outside refund: a void charge that was paid' packages/server/test/advertising/funds/dispute.test.ts packages/server/test/advertising/funds/outside-refund.test.ts packages/server/test/advertising/funds/refund-failed.test.ts packages/server/test/advertising/funds/events.test.ts packages/server/test/live/ads-funds.live.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS13a",
+      "title": "Staff: ledger, correction, refund, comparison",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Staff procedures that read and change one tenant's money: permissions and isolation, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS12"
+      ],
+      "covers": [
+        "Q41.524"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS13a packages/server-admin/test/advertising/funds.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qF 'Screen for later:' autobuild/reports/TADYS13a.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS13a 'funds staff: overview and rows|funds staff: adjust|funds staff: refund|funds staff: compare|advertisingFunds.funds|advertisingFunds.funds: refused' packages/server/test/advertising/funds/staff.test.ts packages/server-admin/test/advertising packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS13b",
+      "title": "Deleting a tenant settles its advertising money first",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deletion is final and also ends subscriptions; the order of refusal, refund and removal must be right, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS13a"
+      ],
+      "covers": [
+        "Q41.522"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS13b packages/server-admin/test/export-delete/delete-advertising.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS13b 'funds deletion: comes to an end|funds deletion: failed refund|funds deletion: nothing to settle|funds deletion: void|tenants.delete: advertising' packages/server/test/advertising/funds/deletion.test.ts packages/server-admin/test/export-delete packages/server-admin/test/restore",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS14a",
+      "title": "The instrument for KAD15: real processes, lost events, kills",
+      "milestone": "M7",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The instrument that decides whether tenants are charged twice; building one that can fail needs judgment, so opus high with an opus high review of the instrument itself.",
+      "depends_on": [
+        "TADYS13b"
+      ],
+      "covers": [
+        "Q41.512",
+        "Q41.513",
+        "Q41.518"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS14a tools/kpi/test/ads-funds.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json').KAD15;if(!k||typeof k.value!=='number'){console.error('no reading of KAD15');process.exit(1)}\" && node tools/checks/kpi-log.mjs KAD15 && for l in 'KAD15:' 'Found:'; do grep -qF \"$l\" autobuild/reports/TADYS14a.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS14a 'ads-funds readings|ads-funds sample' tools/kpi/test/ads-funds.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "packages"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS14b",
+      "title": "Everything together: seams repaired, KAD15 at 0",
+      "milestone": "M7",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads all parts as one and repairs what the measure shows; seams between nine modules need judgment, so opus high with an opus high review of the repairs.",
+      "depends_on": [
+        "TADYS14a"
+      ],
+      "covers": [
+        "Q41.512",
+        "Q41.513",
+        "Q41.518",
+        "Q41.504"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS14b packages/server/test/advertising/funds/sync.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'KAD15:' 'Seams:' 'Plan changes needed:'; do grep -qF \"$l\" autobuild/reports/TADYS14b.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS14b 'sync: a paid invoice' packages/server/test/advertising packages/server-admin/test/advertising packages/server/test/billing",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/ads-funds.mjs --only KAD15 --gate",
+          "timeout_s": 2700
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS14c",
+      "title": "Ledger against Stripe (KAD16), attack cases, K1 and K2",
+      "milestone": "M8",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Generated histories and attacks look for what the builders missed; finding good ones is judgment, so opus high, and an opus high review checks that they can fail.",
+      "depends_on": [
+        "TADYS14b"
+      ],
+      "covers": [
+        "Q41.528",
+        "Q41.503"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS14c packages/server/test/isolation/advertising-funds.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(grep -c 'TADY attack' packages/server/test/isolation/advertising-funds.test.ts)\" -ge 10 && node tools/checks/kpi-log.mjs KAD16 && for l in 'KAD16:' 'K1:' 'K2:'; do grep -qF \"$l\" autobuild/reports/TADYS14c.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS14c 'advertising funds: attack cases|ads-funds readings|ads-funds sample' tools/kpi/test/ads-funds.test.ts packages/server/test/isolation/advertising-funds.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/ads-funds.mjs --only KAD16 --gate",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS15",
+      "title": "Harden: an agent that did not see the work looks for lost money",
+      "milestone": "M8",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing in money code is judgment by a fresh reader, so opus high, and because it changes money and permission code an independent opus high review follows.",
+      "depends_on": [
+        "TADYS14c"
+      ],
+      "covers": [
+        "Q41.501",
+        "Q41.504",
+        "Q41.509",
+        "Q41.512",
+        "Q41.516",
+        "Q41.520",
+        "Q41.522"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS15 packages/server/test/advertising/funds/dodges.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(grep -c 'TADY dodge' packages/server/test/advertising/funds/dodges.test.ts)\" -ge 15 && for l in 'Probed:' 'Repaired:'; do grep -qF \"$l\" autobuild/reports/TADYS15.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS15 'advertising funds: dodges' packages/server/test/advertising packages/server/test/billing packages/server-admin/test/advertising packages/server-admin/test/export-delete packages/server/test/isolation/advertising-funds.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/ads-funds.mjs --only KAD15 --gate",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "node tools/kpi/ads-funds.mjs --only KAD16 --gate",
+          "timeout_s": 2700
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS16",
+      "title": "Acceptance: licences and all readings",
+      "milestone": "M8",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Only runs commands and reports them; the gate checks every reading itself, no code is left in the step, so sonnet medium without a review.",
+      "depends_on": [
+        "TADYS15"
+      ],
+      "covers": [
+        "Q41.525",
+        "Q41.526",
+        "Q41.527",
+        "Q41.528"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS16 packages/server/test/advertising/funds/sync.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "base=$(git log -1 -E --format=%H --grep='^TADYS15[a-z]?: ') && test -n \"$base\" && git diff --quiet $base HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml && test -z \"$(git status --porcelain -- packages apps tools templates e2e package.json pnpm-lock.yaml)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KAD15','KAD16'])if(!k[id]||k[id].pass!==true){console.error(id+' does not pass');process.exit(1)}\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -z \"$(git diff --name-only $(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-tady' | head -1)..HEAD -- docs/contracts packages/*/test/contract)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for i in TADYS01 TADYS03 TADYS04 TADYS06b TADYS07a TADYS07b TADYS08 TADYS09a TADYS09b TADYS10 TADYS11a TADYS11b TADYS12 TADYS13a TADYS13b TADYS15; do test -s autobuild/reports/$i.review.md && grep -q \"| TADY | $i |\" autobuild/FABLE_OWED.md || { echo \"missing review or FABLE_OWED line of $i\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'KAD13:' 'KAD15:' 'KAD16:' 'K1:' 'K2:' 'K4:' 'K6:' 'Frozen:' 'Licences:' 'Deploy:' 'Not verified:'; do grep -qF \"$l\" autobuild/reports/TADYS16.md || { echo \"report lacks $l\"; exit 1; }; done; awk '/^## Final build, track TADY$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep '^- TADYS16' | grep -q CHAIN_C",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "(pnpm kpi:k4 --gate || pnpm kpi:k4 --gate || true) && node -e \"const k=require('./autobuild/kpi.json').K4;if(!k||typeof k.value!=='number'){console.error('no reading of K4');process.exit(1)}console.log('K4',k.value,k.pass?'met':'missed')\"",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "(pnpm kpi:k6 --gate || pnpm kpi:k6 --gate || true) && node -e \"const k=require('./autobuild/kpi.json').K6;if(!k||typeof k.value!=='number'){console.error('no reading of K6');process.exit(1)}console.log('K6',k.value,k.pass?'met':'missed')\"",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict && pnpm check:licences",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "apps",
+        "packages",
+        "tools",
+        "e2e",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        "THIRD_PARTY.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS17",
+      "title": "Documents",
+      "milestone": "M8",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Describes what exists from reports and code; the gate checks the sections, so sonnet medium with a sonnet medium review as the spec says.",
+      "depends_on": [
+        "TADYS16"
+      ],
+      "covers": [
+        "Q41.508",
+        "Q41.521",
+        "Q41.523",
+        "Q41.525"
+      ],
+      "checks": [
+        {
+          "cmd": "base=$(git log -1 -E --format=%H --grep='^TADYS16[a-z]?: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qxF '## Advertising funds (track TADY)' docs/ARCHITECTURE.md && for w in ads_funds ads_charges ads_funding ads_refunds syncInvoice setBudget budgetInForce setFundsAlarm advertising.funds-closeout advertising.funds.lowered bookSpend; do awk '/^## Advertising funds \\(track TADY\\)$/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done; grep -qxF '## Work on advertising funds' docs/HOWTO.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for n in 1 2 3 4 5 6; do grep -q \"^- \\*\\*TADY-$n\\*\\*\" docs/HUMAN_TODO.md || { echo \"HUMAN_TODO lacks TADY-$n\"; exit 1; }; done; for e in invoice.paid invoice.payment_failed invoice.payment_action_required invoice.voided credit_note.created refund.created refund.updated refund.failed charge.dispute.created charge.dispute.funds_withdrawn charge.dispute.funds_reinstated charge.dispute.closed 'test:live ads-funds'; do grep -qF \"$e\" docs/HUMAN_TODO.md || { echo \"HUMAN_TODO lacks $e\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TADY' && for w in KAD13 KAD15 KAD16 K1 K2 K4 K6 TADYS01 TADYS17 'Not verified'; do awk '/^## Final build, track TADY$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT lacks $w\"; exit 1; }; done; grep -q '| TADY | TADYS13a* |' autobuild/UI_DEFERRED.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -z \"$(git status --porcelain -- apps packages tools e2e templates package.json pnpm-lock.yaml)\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "apps",
+        "packages",
+        "tools",
+        "e2e",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        "THIRD_PARTY.md"
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}

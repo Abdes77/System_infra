@@ -1,0 +1,75 @@
+# TADYS13b · Deleting a tenant settles its advertising money first
+
+## Gate note (`autobuild/CHAIN_C.md` differences 5 and 8)
+
+**docs.stripe.com is reachable here and is to be read; a full `pnpm verify` takes about 20 minutes, whatever RULES.md says.** That is more than a gate may use, so the gate runs
+this step's checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for the proof of one full run of yours. Make it **once, last**, and again only if a source file changed after it:
+
+```bash
+pg_ctlcluster 16 main start; mkdir -p .tmp
+nohup node autobuild/steps/verify-proof.mjs run TADYS13b > .tmp/run-TADYS13b.out 2>&1 &   # log: .tmp/tady-TADYS13b.log
+```
+
+One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS13b.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
+`node autobuild/steps/verify-proof.mjs check TADYS13b packages/server-admin/test/export-delete/delete-advertising.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
+
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`), run the full verify again, at most twice more, and
+name the tests in the report**; do not edit them. Leave no vitest or verify process running.
+
+## Outcome
+
+A tenant with advertising money cannot be deleted before it is settled, and a deletion always comes to its end. `deleteTenant` calls
+`settleFundsForDeletion(tenantId)` before anything is cancelled or removed. It voids unpaid advertising invoices and refunds what can be refunded; `tenants.delete`
+answers `CONFLICT` with `advertising_not_settled` or `advertising_refund_open` until that is done. The steps of a closed tenant do not depend on a job, which
+never runs for it: each call of the deletion syncs with Stripe itself (contract section 13). A tenant without rows in `ads_funds` and `ads_charges` passes
+without a Stripe call. With `cancelSubscriptions: false` (local test tools) nothing is called.
+
+## Read
+
+- autobuild/SPEC.md: Q41.522
+- autobuild/steps/TADY-contract.md section 13
+- packages/server-admin/src/procedures/delete.ts
+- packages/server/src/advertising/funds/ (stop.ts, refund.ts, staff.ts, sync.ts)
+- packages/server-admin/test/export-delete/delete-cancels.test.ts lines 1 to 130 (environment, stand-in, tenants)
+- packages/server-admin/test/credits/tools.d.ts (types of the stand-in in this package)
+
+## Owns
+
+- packages/server/src/advertising/funds/deletion.ts, index.ts; packages/server/src/index.ts (the export block)
+- packages/server-admin/src/procedures/delete.ts: exactly one import, one call in `deleteTenant` before `cancelTenantSubscriptions`, and the `CONFLICT` answer in `tenants.delete` (chain session's permission, contract section 0 item 11); all logic is in `deletion.ts`
+- packages/server/test/advertising/funds/deletion.test.ts, packages/server-admin/test/export-delete/delete-advertising.test.ts
+
+## Do not change
+
+The three existing files of `packages/server-admin/test/export-delete/`. T20E adds a line further down in `delete.ts` and T11F moves the whole deletion to `lifecycle/delete.ts`: keep our lines apart from theirs, and write for the chain session where they go when T11F merges.
+Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.mjs`, the contract file, `tools/accept`, the verify runner, `vitest.config.ts` and the existing billing tests.
+
+## Interfaces
+
+- The call: `if (options.cancelSubscriptions !== false) await settleFundsForDeletion(tenantId);`. `deletion.ts` makes a fresh client (`createStripeClient`), and only when the tenant has rows.
+- `FundsNotSettledError.reason` becomes `CONFLICT` `data.reason`, in the same `catch` as `TenantDeleteError`.
+- docs/DECISIONS.md gets a line for the permission and its commit.
+
+## Done when
+
+- `deletion.test.ts`: `funds deletion: comes to an end` (closed, not stopped, with money: refused; 7 days later with its last days booked: refund begun, refused; refund done: settled; with days missing: refused up to 35 days, then settled), `funds deletion: failed refund` (refused; staff try again; or adjusted to nothing: settled), `funds deletion: nothing to settle` (no Stripe call), `funds deletion: void`
+- `delete-advertising.test.ts`: `tenants.delete: advertising` (both reasons through the procedure; the subscription is still active and every row in place after a refusal; after settling the tenant and its rows in the four tables are gone; `cancelSubscriptions: false` calls nothing)
+- all of `packages/server-admin/test/export-delete` and `packages/server-admin/test/restore` pass unchanged
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/verify-proof.mjs check TADYS13b packages/server-admin/test/export-delete/delete-advertising.test.ts` passes
+
+## Out of scope
+
+Pausing campaigns and closing platform accounts before a deletion (TADS, TADM).
+
+## Review
+
+Follow a refusal at each point: is anything already cancelled, removed or paid twice? Is there a tenant that can never be deleted?
+
+This review would have run on Fable; it runs on Opus at high by an agent that did not see the work (`autobuild/CHAIN.md`, "Fable reviews wait for the owner"). The
+reviewer appends one line at the end of `autobuild/FABLE_OWED.md`:
+
+`| TADY | TADYS13b | second look at the order of settling, cancelling and removing (independent review done on Opus at high) | git log --oneline --grep '^TADYS13b' |`
+
+A reviewer who changed a source file makes the full run again as in the gate note (the gate refuses the builder's old proof) and says so in the review report; one who changed none need not.
+
+Any report: `Rule 14:` what existing code was used or searched (contract section 1), and the choices of the step as `- TADYS13b:` lines in docs/DECISIONS.md, section `## Final build, track TADY`.
