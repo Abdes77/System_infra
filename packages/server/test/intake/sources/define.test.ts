@@ -108,7 +108,8 @@ describe('defineIntakeSource', () => {
   });
 
   it('registers sources at the edges of the pace, in order, and finds them by key', () => {
-    expect(intakeSources()).toEqual([]);
+    // `index.ts` registers the built-in sources, so the list need not start empty.
+    const builtIn = intakeSources();
     const first = source({
       key: `f${'x'.repeat(39)}`,
       connectors: ['define_a', 'define_c'],
@@ -122,7 +123,7 @@ describe('defineIntakeSource', () => {
     });
     expect(defineIntakeSource(first)).toBe(first);
     expect(defineIntakeSource(second)).toBe(second);
-    expect(intakeSources()).toEqual([first, second]);
+    expect(intakeSources()).toEqual([...builtIn, first, second]);
     expect(getIntakeSource('second')).toBe(second);
     expect(getIntakeSource('third')).toBeUndefined();
     expect(getIntakeSource('constructor')).toBeUndefined();
