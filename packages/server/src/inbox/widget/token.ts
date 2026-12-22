@@ -140,10 +140,10 @@ export function peekWidgetToken(
  * A keyed hash of the visitor's network address, for the per-address limit. The address itself
  * is never stored.
  */
-export function hashIp(secret: string, ip: string | null): string {
+export function hashIp(secret: string, ip: string): string {
   return createHmac('sha256', secret)
     .update(IP_DOMAIN)
-    .update(ip ?? 'unknown')
+    .update(ip)
     .digest('base64url')
     .slice(0, 32);
 }

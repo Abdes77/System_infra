@@ -142,7 +142,7 @@ async function sessionRow(t: InboxTenant, sid: string) {
   const [row] = await rows<{
     visitor_id: string;
     origin: string;
-    ip_hash: string;
+    ip_hash: string | null;
     profile: Record<string, string>;
     expires_at: Date;
     revoked_at: Date | null;
@@ -530,6 +530,16 @@ describe('messages', () => {
     expect((await service.postMessage({ token: next.token, origin: SITE, text: 'hi' })).ok).toBe(
       true,
     );
+  });
+});
+
+describe('a request that carries no client address (review repair F-5)', () => {
+  it('is not counted: no bucket shared by every visitor locks them out', async () => {
+    const ch = await widgetChannel(a);
+    for (let i = 0; i <= WIDGET_SESSION_LIMIT.max; i++) {
+      const started = await start(ch, { address: null });
+      expect((await sessionRow(a, started.sid))?.ip_hash).toBeNull();
+    }
   });
 });
 

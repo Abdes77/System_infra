@@ -428,9 +428,14 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
       });
     }
 
-    const ipHash = hashIp(secret, normalizeAddress(input.address));
-    const decision = await countWidgetSession(body.data.key, ipHash);
-    if (!decision.allowed) return limited(decision.retryAfter);
+    // A request without an address is not counted, as the sign-in and the open routes' limiter do
+    // (`routeLimiter`): one bucket for all of them would let ten visitors lock out the rest.
+    const address = normalizeAddress(input.address);
+    const ipHash = address === null ? null : hashIp(secret, address);
+    if (ipHash !== null) {
+      const decision = await countWidgetSession(body.data.key, ipHash);
+      if (!decision.allowed) return limited(decision.retryAfter);
+    }
 
     const sessionId = newId();
     const visitorId = `v_${randomBytes(16).toString('base64url')}`;
