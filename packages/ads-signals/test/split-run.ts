@@ -91,7 +91,7 @@ function broken(c: SplitCase, result: readonly { id: string; dailyMinor: number 
   return faults;
 }
 
-const BRANCHES = [
+export const BRANCHES = [
   'locked',
   'not enough money',
   'item dropped to 0',
@@ -113,7 +113,10 @@ function hasScore(items: readonly SplitItem[], p: Params): boolean {
 }
 
 /** The branches of Q41.209 a split went through. */
-function branchesOf(c: SplitCase, result: readonly { id: string; dailyMinor: number }[]): Branch[] {
+export function branchesOf(
+  c: SplitCase,
+  result: readonly { id: string; dailyMinor: number }[],
+): Branch[] {
   const p = paramsOf(c);
   const { rows, pool, isEnough } = judge(c, result);
   const unlocked = rows.map(({ item }) => item).sort((a, b) => compareText(a.id, b.id));

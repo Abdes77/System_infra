@@ -130,14 +130,19 @@ export function tokens(source: string): Token[] {
   return out;
 }
 
-const MATH = new Set(['abs', 'floor', 'ceil', 'min', 'max', 'sqrt']);
+const MATH: ReadonlySet<string> = new Set(['abs', 'floor', 'ceil', 'min', 'max', 'sqrt']);
+/** For the generators of test input, whose numbers must also be the same on every machine. */
+const GENERATOR_MATH: ReadonlySet<string> = new Set(['floor', 'imul', 'min', 'max']);
 const NUMBER_MEMBERS = new Set(['isInteger', 'isSafeInteger', 'isFinite', 'MAX_SAFE_INTEGER']);
 const REFUSED_NAMES = new Set(['Intl', 'performance', 'process', 'globalThis', 'crypto']);
 const REFUSED_MEMBERS =
   /^(?:toLocale\w*|localeCompare|toFixed|toPrecision|toDateString|toTimeString|getTimezoneOffset|[gs]et(?:FullYear|Year|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds))$/;
 
-/** One line per refused thing in `source`; `file` is its path from the package (`src/day.ts`). */
-export function sourceViolations(file: string, source: string): string[] {
+/**
+ * One line per refused thing in `source`; `file` is its path from the package (`src/day.ts`), `math` the
+ * members of `Math` it may use.
+ */
+export function sourceViolations(file: string, source: string, math = MATH): string[] {
   const found: string[] = [];
   const all = tokens(source);
   const sign = (at: number, ...values: string[]) =>
@@ -204,7 +209,7 @@ export function sourceViolations(file: string, source: string): string[] {
       if (['Math', 'Date'].includes(name)) refuse(name);
       continue;
     }
-    if (name === 'Math' && !MATH.has(member(at) ?? '')) refuse(`Math.${member(at) ?? '?'}`);
+    if (name === 'Math' && !math.has(member(at) ?? '')) refuse(`Math.${member(at) ?? '?'}`);
     if (name === 'Number' && !sign(at + 1, '(')) {
       const used = member(at);
       if (used !== undefined && !NUMBER_MEMBERS.has(used)) refuse(`Number.${used}`);
@@ -387,5 +392,36 @@ describe('source of packages/ads-signals/src', () => {
     expect(() => inFile("const a = 'x")).toThrow('line 1: unfinished string');
     expect(() => inFile('const a = `x')).toThrow('line 1: unfinished template');
     expect(() => inFile('/* x')).toThrow('line 1: unfinished comment');
+  });
+});
+
+describe('source of the generators of test input', () => {
+  const files = Object.entries(readTree(join(pkgRoot, 'test'))).filter(([file]) =>
+    /^test\/(random|[^/]*generate[^/]*)\.ts$/.test(file),
+  );
+
+  it('uses nothing refused', () => {
+    expect(files.map(([file]) => file).sort()).toEqual([
+      'test/generate.ts',
+      'test/random.ts',
+      'test/split-generate.ts',
+    ]);
+    expect(
+      files.flatMap(([file, source]) => sourceViolations(file, source, GENERATOR_MATH)),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['Math.random()', 'Math.random'],
+    ['Math.sqrt(2)', 'Math.sqrt'],
+    ['2 ** 3', '**'],
+    ['Date.UTC(2026, 0, 1)', 'Date.UTC'],
+    ['(1).toLocaleString()', 'toLocaleString'],
+  ])('refuses %s', (expression, found) => {
+    const source = `const a = Math.imul(2, 3) + ${expression};`;
+    expect(sourceViolations('test/generate.ts', source, GENERATOR_MATH)).toEqual([
+      `test/generate.ts:1 ${found}`,
+    ]);
+    expect(sourceViolations('src/a.ts', source)).toContain('src/a.ts:1 Math.imul');
   });
 });

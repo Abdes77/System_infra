@@ -27,7 +27,7 @@ const amount = (random: Random, digits: number): number =>
   digits > 12 ? LIMIT : random.size(digits);
 
 /** Whole, or with one or two digits after the point: platforms report parts of a lead. */
-const withPart = (random: Random, whole: number): number =>
+export const withPart = (random: Random, whole: number): number =>
   random.chance(30) ? whole + random.pick([0.5, 0.25, 0.1, 0.07]) : whole;
 
 function figures(random: Random): Figures {
