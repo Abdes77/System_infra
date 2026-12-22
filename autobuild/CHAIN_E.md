@@ -206,6 +206,10 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   `session_01LiNex1d3hdsTT4DvCsjuhS`, T20C in `session_01LiNewzp8RAcHGdYQYFm5qS`. They report
   "ready" to chain E's chain session, which opens and lands their pull requests through the
   lane. Chains B and E share one account, so this adds no usage that account would not spend.
+- 22 December 2026, 16:34 UTC: orders 4 to 6 of the board read. Order 6 ("pause all the
+  sessions for now until I coordinate the work between the 3 accounts", said in the first
+  account's conversation) is recorded for chain A only, and its tracks are held; chain E goes
+  on, as the board says, and told the owner so in its conversation.
 
 ## Where chain E is
 
@@ -219,7 +223,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
 | TADF | Wire: Meta (`@erp/ads-wire-meta`) | merged only | **merged** on 22 December 2026, 15:05 UTC (pull request 114, merge commit `6befe96f`; `verify` and `e2e` green on the first run); Meta was never called, live checks `docs/HUMAN_TODO.md` TADF-1 and TADF-2 |
 | TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb`; step 6 was blocked at 09:20 UTC on 22 December by its `scope` check alone (see Decisions) and goes on, with the five steps skipped with it, under ids ending in b |
-| TADT | Wire: TikTok | merged only | running, `session_01LiNex1EhHMYJobptab1jmU` since 22 December 2026, 06:38 UTC (takeover at `da16b8a3`, 5 of 17 steps closed; the first session, `session_01LiNex2W1Jh3JbmuBrW9tF6`, handed over and is ended), branch `claude/final-build-tadt` |
+| TADT | Wire: TikTok | merged only | closed, 17 of 17 steps; "ready" on 22 December 2026, 16:48 UTC, head `fa36c895`; pull request 117, number 3 in the lane; built in `session_01LiNex2W1Jh3JbmuBrW9tF6` (to step 5) and `session_01LiNex1EhHMYJobptab1jmU`, branch `claude/final-build-tadt` |
 | TADL | Wire: LinkedIn | merged only | closed, 17 of 17 steps; "ready" on 22 December 2026, 15:50 UTC, head `a8eaa0d8`; pull request 116, number 2 in the lane behind pull request 115; built in `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
 | TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
 | TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
