@@ -427,6 +427,31 @@ describe('the end of a month', () => {
     }
   }
 
+  it('an old month whose sum fits neither total stays for staff; the running month goes on', async () => {
+    const t = await w.tenant(await w.plan(), 150);
+    await w.dies('after meter_claim');
+    await reportMeterEvent(
+      {
+        eventName: 'ai_tokens',
+        customerId: t.customer,
+        value: 7,
+        identifier: 'by-hand',
+        timestamp: Math.floor(Date.now() / 1000),
+      },
+      { stripe: w.plain },
+    );
+    await w.monthEnds(t);
+    await w.dayPasses(t);
+    await w.use(t, 130);
+    await w.pass();
+    await w.use(t, 145);
+    await w.pass();
+    expect([w.sum(t, 1), w.sum(t)]).toEqual([7, 45]);
+    expect(linesOf('meter.unresolved')).toEqual(
+      Array(2).fill({ tenantId: t.id, month: monthOf(1) }),
+    );
+  });
+
   it('an allowance changed after midnight changes nothing for the old month', async () => {
     const t = await w.tenant(await w.plan(), 150);
     await w.pass();
@@ -542,6 +567,47 @@ describe('the allowance and the overage change during the month', () => {
         });
       }
     }
+  }
+
+  for (const [what, limits] of [
+    ['the allowance is raised', { 'ai.tokens_month': 1000 }],
+    ['the overage is removed', { 'ai.overage': 0 }],
+  ] as const) {
+    it(`a pass that stands still for hours while ${what}: use since then is not billed`, async () => {
+      const plan = await w.plan();
+      for (let i = 0; i < 2; i += 1) await w.tenant(plan, 150);
+      const [first, t] = w.tenants() as [MeterTenant, MeterTenant];
+      // The process ends when it is done with the first tenant only; then Stripe is down.
+      let done = 0;
+      const points = new Points('the first tenant is done');
+      w.time.t += HOUR + 1_000;
+      void w.run({
+        platform: {
+          ...w.platform,
+          job_cursor_set: async (name, cursor) => {
+            await w.platform.job_cursor_set(name, cursor);
+            if (cursor === first.id) done += 1;
+            if (done === 1) await points.reach('the first tenant is done');
+          },
+        },
+      });
+      await points.reached;
+      const down = w.stripeWith(() => {
+        throw new Error('down');
+      });
+      w.time.t += MINUTE;
+      expect(await w.run({ stripe: down })).toMatchObject({ began: false, ended: false });
+      expect(w.sum(t)).toBe(0);
+
+      await w.limits(t, limits);
+      await w.use(t, 700);
+      w.time.t += 3 * HOUR;
+      expect(await w.run()).toMatchObject({ began: false, ended: true });
+      // Raised: nothing is beyond it. Removed: what the pass saw when it began.
+      expect(w.sum(t)).toBe('ai.overage' in limits ? 50 : 0);
+      await w.pass();
+      expect(w.sum(t)).toBe('ai.overage' in limits ? 50 : 0);
+    });
   }
 
   it('overage ended in mid-month: billed up to the last pass that saw it', async () => {
@@ -778,6 +844,32 @@ describe('the slice', () => {
     expect(w.mock.state.meterRepeats).toBe(0);
   });
 
+  it('tenants that need no request end with the slice too', async () => {
+    const none = await w.plan(ON, false);
+    for (let i = 0; i < 8; i += 1) await w.tenant(none, 150);
+    const { cron } = slow();
+    // The database is what is slow: a second for each tenant's cursor.
+    const platform: MeterWorld['platform'] = {
+      ...w.platform,
+      job_cursor_set: async (name, cursor) => {
+        await w.platform.job_cursor_set(name, cursor);
+        if (w.tenants().some((t) => t.id === cursor)) w.time.t += 1_000;
+      },
+    };
+    const memory = meterReportMemory();
+    expect(await w.run({ platform, memory }, cron(20_000))).toMatchObject({
+      ended: false,
+      tenants: 5,
+    });
+    expect(await w.cursor(METER_AFTER_CURSOR)).toBe(w.tenants()[4]?.id);
+    w.time.t += MINUTE;
+    expect(await w.run({ platform, memory }, cron(20_000))).toMatchObject({
+      began: false,
+      ended: true,
+      tenants: 3,
+    });
+  });
+
   it('less than 6 s left at the start: nothing is read, and the next cron call may start', async () => {
     const t = await w.tenant(await w.plan(), 150);
     const memory = meterReportMemory();
@@ -808,7 +900,8 @@ describe('the slice', () => {
       const began = w.time.t;
       for (const t of w.tenants()) await job.run(t.id, budget);
       expect(starts.splice(0).length).toBeLessThanOrEqual(5);
-      expect(read).toHaveBeenCalledTimes(minute + 1);
+      // Both cursors, once a cron call.
+      expect(read).toHaveBeenCalledTimes(2 * minute);
       for (const t of w.tenants()) await w.use(t, 150 + minute);
       w.time.t = began + MINUTE;
     }

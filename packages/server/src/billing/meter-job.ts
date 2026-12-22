@@ -15,7 +15,8 @@
 //   * the cursor `billing.meter.after` is empty when no pass is open, else the last tenant a pass
 //     is done with (the zero uuid at its start). A look that finds it set goes on from there,
 //     whichever process began the pass; one that finds it empty begins a pass when the last began
-//     an hour ago (`billing.meter`). The pass ends on an empty page of `meter_due`;
+//     an hour ago (`billing.meter`). The pass ends on an empty page of `meter_due`. One that is
+//     open for more than an hour (Stripe was down) notes plans and allowances again before it goes on;
 //   * before each request to Stripe it checks that 4 s of budget and part of its 5 s slice are left.
 //     Without, the slice ends where it stands, and the next look comes back to the same tenant.
 //
@@ -346,9 +347,10 @@ export async function runMeterReport(
   };
 
   let after = (await platform.job_cursor_get(METER_AFTER_CURSOR)) || '';
+  const last = Date.parse((await platform.job_cursor_get(METER_CURSOR)) ?? '');
+  const thisHour = Number.isFinite(last) && recent(last, start, METER_EVERY_MS);
   if (after === '') {
-    const last = Date.parse((await platform.job_cursor_get(METER_CURSOR)) ?? '');
-    if (Number.isFinite(last) && recent(last, start, METER_EVERY_MS)) return null;
+    if (thisHour) return null;
     // The open pass first: a process that ends between the two leaves a pass to go on with, not
     // an hour without one.
     after = FIRST;
@@ -357,8 +359,10 @@ export async function runMeterReport(
     result.began = true;
   }
   // Also for a pass that another process began and that is done with no tenant: that one may have
-  // ended before this call, and a second one is harmless.
-  if (after === FIRST) await platform.meter_open();
+  // ended before this call, and a second one is harmless. And for one that is open for more than
+  // an hour: `meter_due` reckons by the allowance noted last, so use that a raised allowance or
+  // another plan covers since then would be billed, and what is reported is never taken back.
+  if (after === FIRST || !thisHour) await platform.meter_open();
 
   const slice = new Slice(
     platform,
@@ -395,6 +399,8 @@ export async function runMeterReport(
       return endPass();
     }
     for (const [tenantId, ofTenant] of byTenant(rows)) {
+      // Tenants that need no request (their plan has no price) take time as well.
+      if (isOver()) return result;
       try {
         await slice.tenant(ofTenant, meterId);
       } catch (error) {
