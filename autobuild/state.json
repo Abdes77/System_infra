@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T00:07:47Z",
+  "runner": "01LiNex2UYkiYGWBn1cqxMM9",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TADNS01",
+    "TADNS02",
+    "TADNS02b",
+    "TADNS03",
+    "TADNS05",
+    "TADNS06",
+    "TADNS07",
+    "TADNS08",
+    "TADNS09",
+    "TADNS10"
+  ],
+  "watchdog": null
+}
