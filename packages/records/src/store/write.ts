@@ -49,7 +49,12 @@ import {
   txTime,
 } from './computed.ts';
 import { defaultEntityIn, type LegalEntity } from './entities.ts';
-import { checkEntityValues, fillDefaultEntity, givenByDefaultEntity } from './entity-values.ts';
+import {
+  checkEntityValues,
+  fillDefaultEntity,
+  givenByDefaultEntity,
+  withoutLockedEntityIssues,
+} from './entity-values.ts';
 import {
   get,
   type ReadAccess,
@@ -251,6 +256,7 @@ export async function create(
       access = allowed;
     },
     validate: async (tx) => {
+      const { locked } = access as WriteAccess;
       const issues: ValidationIssue[] = [];
       if (hasId && (typeof id !== 'string' || !UUID.test(id))) {
         issues.push({ path: 'id', code: 'invalid_id' });
@@ -265,21 +271,17 @@ export async function create(
       const sent = applyDefaults(
         ctx,
         type,
-        dropComputed(
-          type,
-          dropNumbered(type, dropLocked(input.values ?? {}, (access as WriteAccess).locked)),
-        ),
+        dropComputed(type, dropNumbered(type, dropLocked(input.values ?? {}, locked))),
         { id },
       );
       // An empty required `legalEntity` field gets the default entity, a locked one too.
       const filled = await fillDefaultEntity(tx, type, sent, entity);
       const result = validateValues(withoutNumberedRequired(type), filled, 'create');
-      issues.push(...result.issues);
+      issues.push(...withoutLockedEntityIssues(type, result.issues, locked));
       if (issues.length > 0) throw new ValidationError(issues);
       // Each org unit given must be a live unit of this tenant (design part 12, 2.6).
       await checkOrgUnitValues(tx, type, result.values);
       // Each legal entity must be a live one of this tenant (design part 14, 4.5).
-      const { locked } = access as WriteAccess;
       values = await checkEntityValues(tx, type, result.values, undefined, locked);
     },
     apply: async (tx) => {

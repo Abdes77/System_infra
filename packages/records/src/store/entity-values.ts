@@ -50,6 +50,25 @@ export async function fillDefaultEntity<T>(
 }
 
 /**
+ * The issues of the validation of a `create`, without those of an optional `legalEntity` field the
+ * creator may not write (`locked`): its value can only come from its default formula, which may give
+ * text that is no id. Validation leaves such a value out, so the field stays empty, as after an
+ * evaluation error, and no issue names a field the creator may not see.
+ */
+export function withoutLockedEntityIssues(
+  type: RecordTypeDef,
+  issues: readonly ValidationIssue[],
+  locked: ReadonlySet<string>,
+): ValidationIssue[] {
+  const silent = new Set(
+    entityFields(type)
+      .filter((f) => !f.required && locked.has(f.id))
+      .map((f) => f.id),
+  );
+  return issues.filter((issue) => !silent.has(issue.path));
+}
+
+/**
  * Checks the `legalEntity` values of a save (`values`, the validated values of a create or patch of
  * an update) against the entities of the write's tenant and returns the values to write: a value
  * that is new, or differs from `stored`, must name an entity of the tenant (`unknown_entity`) that

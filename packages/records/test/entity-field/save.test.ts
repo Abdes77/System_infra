@@ -367,6 +367,11 @@ describe.each(STORAGES)('legalEntity values in a save on %s storage', (storage) 
         expect(row.values[w.TEXT]).toBe('dropped');
         expect(await w.stored(row.id)).toEqual({ company: undefined, payer: undefined });
       }
+      // Nor does the answer name the field when the formula gives text that is no id: the caller
+      // hears of the value they sent, and of nothing else.
+      expect(issuesOf(await w.refused({ [w.USER]: 'no id' }, role))).toEqual([
+        [w.USER, 'invalid_format'],
+      ]);
       // A formula that gives a live entity is a default as any other.
       const good = await w.create({ [w.USER]: w.second }, role);
       expect(await w.stored(good.id)).toEqual({ company: undefined, payer: w.second });
