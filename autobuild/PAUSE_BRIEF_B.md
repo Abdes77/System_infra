@@ -160,3 +160,62 @@ Chain E's own report goes in `autobuild/CHAIN_E.md`.
 ## 9. Reports from the sessions after the pause order
 
 Added below as they arrive.
+
+Where a head here differs from the tables above, this one (after the PAUSE commit) is the right one.
+
+### Chain B tracks
+
+- **T09A** `11c0a3e49`, 8 of 16 done.
+  - At pause: T09AS09 (apiKeys) build, attempt 1 of 4. Code and tests are written, with no report, gate or review yet.
+  - Not verified: K1 ended with 2 failed cases of 2,378, not named; T09AS14 is to settle these intermittent K1 failures.
+  - Resume: `ab.mjs resume`, `next`, then restart the T09AS09 builder on the committed work. Its first job is to name the 2 K1 failures. Do not run the gate before the builder's report exists, or it uses up an attempt.
+- **T09E** `fdf235097`, 4 of 10 done.
+  - At pause: T09ES04. The build passed its gate (3e85bafe, verify exit 0 in 1,664 s); the review, try 1, was stopped in its verify, and its changes are in the PAUSE commit.
+  - Resume: `resume`, `start`, a fresh reviewer on ee1da7f7..3e85bafe plus the PAUSE commit, then `gate --wait 540`, then T09ES05.
+  - Findings for the keeper:
+    - flaky: server-admin fleet/alert-rules.test.ts and plans/billing-policies.test.ts;
+    - print.test.ts case 8: the branch has its own repair, main has 1ec1f01b, so take main's version at the merge.
+- **T09F** `e483fca7c`, 9 of 12 done.
+  - At pause: T09FS09 (isolation, hardening) build, attempt 1, stopped before its report.
+  - K1 takes 215 to 222 s of its 240 s limit. K4 lost 1 of 5,116 requests once (ECONNRESET).
+  - Resume: `resume`, `start`, a builder for T09FS09 on the tree, then T09FS10 (acceptance), T09FS11 (documents), closing.
+- **T11F** `1d1f93d5e`, 13 of 18 done.
+  - At pause: T11FS14a. The build passed its gate (20cb8bd3f). The review, try 1, was stopped in verify after it fixed a deadlock in tenant deletion (dc81b74e2), not yet verified.
+  - Resume: `resume`, `next` (issues the review again), its gate, then T11FS15a, 15b, 16, 17. Notes are in autobuild/CLOSING_NOTES_TRACK.md.
+- **T12G** `6ae01b37b`, 7 of 9 done.
+  - At pause: T12GS06a (acceptance). The builder is done and committed; its gate was stopped during e2e.
+  - Resume: `resume`, `gate --wait 540` (about 45 minutes), then T12GS07 (documents), closing. In a new container, first run `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup` and `git fetch --unshallow`.
+- **T13D** `540b0d52f`, 9 of 12 done.
+  - At pause: T13DS09 (harden) is built; the builder's verify exit 0 twice. Gate 1 failed only on connectors/leak.test.ts (5 s limit, no leak); gate 2 was stopped by the pause.
+  - Resume: `resume`, rebuild the local erp_test database, gate again, then the review. Handover: autobuild/failed/T13D-pause/README.md.
+  - Keeper finding: old rows pile up in the local test database (472,000 after four days; prune-test-tenants removes tenants only). After a rebuild, leak.test.ts takes 395 ms instead of 3,566 ms.
+- **T21C** `7baa093da`, 11 of 19 done.
+  - At pause: T21CS09e (offline start, binding). Code and tests are written; step tests, load check, e2e (22), pwa (9) and K6 passed. Full verify run 1 failed only on request-path 402 (5,004 ms); run 2 was stopped.
+  - Resume: `resume`, `next`. The builder reads autobuild/reports/T21CS09e.wip.md and runs one full verify; then gate and review; then T21CS09f, 10a, 12a, 13a, 14a, 15a, 16a.
+  - Keeper finding: request-path 402 has failed 2 full verifies in this track.
+
+### Chain E tracks
+
+- **Chain E's chain session**:
+  - Paused at 16:50. Records are in autobuild/CHAIN_E.md on `claude/friendly-knuth-ssi1kl` (head cc3649d2).
+  - Merged into main: TADN (PR 111), TADF (PR 114).
+  - Not started: TADS (needs TADK, TADH), then TADM, TADP, TADA, TADI, TADV, the five bindings, TADO, TADC, TADX. TADZ is held by question C14.
+  - Resume: enable its two check-ins and the tracks' own, run beat, orders, board and next, tell each track to merge main and continue, land 116 then 117 through the lane, and start TADS when TADK and TADH are in main.
+- **TADL** `a8eaa0d8c`, 17 of 17 done, PR 116 (lane 2), verify and e2e green.
+  - Not verified: e2e after main 6befe96f; nothing was sent to LinkedIn.
+  - Resume: at the head of the lane, merge main, run the checks, push.
+- **TADT** `fa36c8952`, 17 of 17 done, PR 117 (lane 3). The retired first session has nothing left to do.
+- **TADB** `252e64026`, 15 of 17 done.
+  - At pause: TADBS14b (acceptance). The builder's verify exit 0 (1,704 s); the gate was stopped midway.
+  - Resume: `resume`, `gate --wait 540`, then TADBS15b and closing. 22 of 31 operations need a live check against Microsoft.
+- **TADH** `cdbccadb4`, 13 of 21 done.
+  - At pause: TADHS13 is built (verify exit 0); its gate and review have not run.
+  - One-off K1 red with no known cause.
+  - Resume: `resume`, then the gate. Notes: autobuild/reports/TADH-orchestrator-notes.md.
+- **T20C** `6a38a7473`, 1 of 5 done. Its home is chain B; chain E claimed it at 14:36.
+  - At pause: T20CS02 (ceilings) build, attempt 1; the work is in the PAUSE commit.
+  - Resume: `resume`, `start`.
+- **T06D** `3bd5e3d5f`, 1 of 8 done. Its home is chain B; chain E claimed it at 14:36.
+- **TADK, TADG, TADY, TADW**: see chain E's list above (14 of 23, 21 of 23, 9 of 25, 18 of 24).
+
+Still to report: T12D, T12E, T12F, T06D, TADK, TADG, TADY, TADW. Their state on the branch is in sections 4 and 7.
