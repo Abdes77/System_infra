@@ -81,8 +81,9 @@ Not in `main`: any lead form code in the server, any table for origins, any use 
 
 ### Beside this track, and files
 
-TADM, TADP, TADA and TADV build at the same time; TADC and the bindings wait. **Own folders:**
-`packages/server/src/advertising/leads/`, `packages/server/src/origins/`,
+TADM, TADP, TADA and TADV build at the same time; TADC and the bindings wait. TADM proves that a
+managed tenant still controls its Page; this track asks it through a port (Q41.1615). **Own
+folders:** `packages/server/src/advertising/leads/`, `packages/server/src/origins/`,
 `packages/server/test/advertising/leads/`, `packages/server/test/origins/`, `templates/crm/ads/`,
 `packages/server/src/procedures/advertising/leads.ts`,
 `packages/api-contract/src/contract/advertising/leads.ts`,
@@ -170,17 +171,19 @@ and no other file names a platform in a condition (a test greps). Read from the 
   `(tenant_id, type_id, record_id)`. States: `new`, `writing`, `done`, `waiting`, `test`, `refused`,
   `expired`.
 - `tenant.ads_lead_scopes` (`tenant_id, platform, scope_id`): `account_id` (the account that reads
-  it), `held_from timestamptz` (Q41.1622), `given_up_at` (Q41.1651, `leads.releaseScope`),
-  `subscribed_at`, `belled_at`, `missed_bell_at`, `expected jsonb` (at most 1,000 lead ids with the
-  instant of their bell).
+  it), `held_from timestamptz` (Q41.1622), `chain_from`, `chain_until`, `missing_since` (the three
+  for a Page that a connected account reads, Q41.1615), `subscribed_at`, `belled_at`,
+  `missed_bell_at`, `expected jsonb` (at most 1,000 lead ids with the instant of their bell).
 - `tenant.ads_lead_forms` (`tenant_id, id`), unique `(tenant_id, platform, external_id)` and
   `(tenant_id, account_id, marker)`, each where not null: `scope_id`, `account_id`, `external_id`,
   `name`, `marker`, `plan_key`, `ours`, `active`, `reading boolean`, `confirmed_by`, `confirmed_at`,
   `hook_hash text`, `hook_box jsonb`, `belled_at`, `seen_at`.
 - `tenant.ads_lead_reads` (`tenant_id, platform, scope_id, form_id`; `form_id` `''` where a read
   covers the scope): `from_at`, `to_at` (null: to now), `asked_at`, `cursor`, `lease_until`,
-  `wait_until`, `next_at`, `last_complete_at` (the instant the last complete read **began**),
-  `deep_at`, `skipped jsonb` (ranges that could not be read, at most 100), `failures`, `last_error`.
+  `wait_until`, `next_at`, `last_complete_at` (where the next read begins: the instant the last
+  complete read **began**, or `held_back_at`), `last_full_at` (that instant itself, for the alarm),
+  `deep_at`, `held_back_at` (Q41.1615), `skipped jsonb` (ranges that could not be read, at most
+  100), `failures`, `last_error`.
 - `tenant.ads_settings` gets `updated_by uuid` when TADS did not make it (`bindByKeys` writes it).
 
 The design's key (tenant, account, lead id) is not used, for three reasons. LinkedIn uses a lead id
@@ -201,27 +204,32 @@ a connected account of one tenant can share. Each would bring leads twice or dro
 
 **Q41.1604 `platform/4152_ads_leads.sql`.** `ads_routes.kind` also `hook` (the external id is the
 SHA-256 of a route key, Q41.1631); `ads_due.kind` also `leads`; `ads_platforms` gets `leads_off_at`;
-the closed code list of `ads_alarm_note` grows by the codes of Q41.1643, same signature. **The list
-is read from the function as it stands in the database's newest migration and extended**: TADM or
-TADP may have replaced it meanwhile, and a test names every code of every track. New and changed
-functions:
+the closed code list of `ads_alarm_note` grows by the codes of Q41.1643, same signature. **Each
+closed list this file rewrites (kinds of `ads_routes` and `ads_due`, alarm codes) is taken from the
+newest migration in `main` and extended**: TADM's `4122`, TADP's `4132` and TADA's `4142` rewrite
+some of them too, and on a fresh database this file runs after them. A test names every value of
+every track. New and changed functions:
 - `platform_api.ads_leads_off(platform)` → boolean, the row `all` counted in;
-- **A route remembers who held it and since when.** `ads_routes` gets `held_since` and
-  `released_at`. `ads_route_remove` no longer deletes: it sets `released_at`. `ads_route_find` sees
-  only routes that are not released. `ads_route_put` gets a last argument `p_at` with the default
-  `clock_timestamp()` (so TADS's calls keep working during the upgrade); every caller passes
+- **A route remembers who held it and since when.** `ads_routes` gets `held_since`, `taken_at`,
+  `released_at` and `lost`. `ads_route_remove` no longer deletes: it sets `released_at`, and with
+  its new last argument `p_lost` (default false) also `lost`: the tenant did not give the route
+  back, it no longer controls the thing. `ads_route_find` sees only routes that are not released.
+  `ads_route_put` gets a last argument `p_at` with the default `clock_timestamp()` (so TADS's calls
+  keep working during the upgrade) and sets `taken_at` to it at every call; every caller passes
   `adsNow()`, because no decision here uses the database's clock (TADS Q41.1106).
   - A free route: taken, `held_since` = `p_at`.
   - The same tenant, whether it holds the route or gave it back and nobody else took it since:
-    `released_at` null, account replaced, **`held_since` unchanged**. Nobody's leads but its own can
-    lie between.
+    `released_at` null, account replaced, **`held_since` unchanged**.
+  - **After `lost`, also for the same tenant: a new hold,** `held_since` = `p_at`. What came in
+    between was somebody else's.
   - Another tenant: refused while it is held and for 2 minutes after the release (the clocks of a
     platform and ours differ); then taken, `held_since` = `p_at`, never before the release.
   - Two at once: the row's lock decides; one gets it.
 - `platform_api.ads_route_since(platform, kind, external_id, tenant_id)` → `held_since` when
   **this** tenant holds the route now, else null.
 - `platform_api.ads_routes_of(tenant_id)` → that tenant's routes that are not released, with kind,
-  account and `held_since`. Without it a route whose row is gone could never be found again.
+  account, `held_since` and `taken_at`. Without it a route whose row is gone could never be found
+  again.
 
 A released row is deleted after 100 days, longer than any platform keeps leads.
 
@@ -387,13 +395,14 @@ bell names only the Page, so a new form is not announced).
   made) and, outside Meta, for every form of a **managed** account (we opened it for this tenant
   alone). Every other form starts false: `registerNeeds` tells the tenant `confirm_forms`, and an
   admin of the tenant (`advertising.leads.setForm`) or staff says whose it is.
-- **Nothing is lost by waiting.** When `reading` becomes true, the next read of that form, or of its
-  account, begins at `held_from` again (`last_complete_at` null), as far back as the platform keeps
-  leads.
+- **Waiting loses nothing in an unbroken proof** (Q41.1615). When `reading` becomes true, the next
+  read of that form, or of its account, begins at `held_from` again (`last_complete_at` null), as
+  far back as the platform keeps leads.
 - At Meta `subscribeLeads` is called once per Page, and again after 30 days.
-- A Page that two accounts of the tenant share is read once, by the account of `ads_lead_scopes`
-  (the managed one first). When that account closes, the other takes over; the receipts' key does
-  not change.
+- A Page that two accounts of the tenant share is read once, by the account of `ads_lead_scopes`: a
+  connected one first, because its own sign-in reads the Page and no further proof is needed. When
+  that account closes or loses its access, the other takes over, a managed one only with TADM's
+  proof; the receipts' key does not change.
 - The route `form` is claimed only so that TADS's ownership check knows the id. It proves nothing:
   the Page does (Q41.1622). When another tenant still holds it although this tenant holds the Page,
   the form waits, alarm `lead_foreign`, and is tried again hourly.
@@ -401,13 +410,23 @@ bell names only the Page, so a new form is not announced).
 **Q41.1613 When an account closes or a Page changes.** TADS closes an account when its pauses are
 confirmed. This track adds one question to that place: `beforeClose(accountId)` makes a last read of
 its scopes due at once and says "wait" until a read that **began after the last pause was
-confirmed** is complete, for at most 1 hour. Then, in this order: receipts already here go on as
-always; the routes `form` and `hook` of the account are given back, last the route `page`, unless
-another account of the tenant uses the Page. A changed identity does the same for the old Page,
-whether `advertising.leads` is on or off. When the same tenant connects again and nobody else here
-held the account or Page meanwhile, it reads on from its last complete read (Q41.1604). When another
-tenant took it, what was sent in the first tenant's last minutes and never read stays at the
-platform; the notification of TADS says so.
+confirmed** is complete, for at most 1 hour. At the Page of a managed account that read begins with
+a proof newer than the last pause (`after`, Q41.1615), and it counts as complete only when no lead
+from before that pause is held back. Then, in this order: receipts already here go on as always; the
+routes `form` and `hook` of the account are given back, last the route `page`, unless another open
+account of the tenant, or a holder of Q41.1615 with **another** `accountId`, uses the Page. A
+changed identity does the same for the old Page, whether `advertising.leads` is on or off. When the
+same tenant connects again and nobody else here held the account or Page meanwhile, it reads on from
+its last complete read (Q41.1604). When another tenant took it, what was sent in the first tenant's
+last minutes and never read stays at the platform; the notification of TADS says so.
+
+**When a Page is lost** (TADM's finding for a managed account, Q41.1615 for a connected one, or
+staff with `leads.releaseScope`), one function does it for all: `giveUpPage(db, { platform, scopeId,
+cause })`. No last read, because what comes in then may be the next owner's; `ads_route_remove` with
+`p_lost` for the Page **and for the `form` routes of that Page**, else the next owner's forms would
+wait for ever; the identity is cleared in **every** account of the tenant that names this Page, so
+that nothing claims it back; `registerNeeds` `page_choose`. The tenant gets the Page again only by
+naming it anew, with a new hold.
 
 **Q41.1614 The hourly sweep.** Job `advertising.leads-sweep` (queue `bulk`, feature
 `advertising.core`), a schedule of 3,600 seconds without `due`. It puts right what a kill, a lost
@@ -416,16 +435,95 @@ hint or a switched-off key left behind.
   theirs; receipts that are `new` for 10 minutes or `writing` for 5 without a job; receipts that
   wait for a reason that has ended (`billing`, `role`, `unbound`); unknown ads of Q41.1605.
 - Always, `matchRoutes(db)`: `ads_routes_of` against the open accounts, their identities and forms,
-  in both directions. A route that no open row uses is given back, **only when it was not taken in
-  the last hour**: a route is claimed before its row is written, and the sweep must not take it from
-  a connection that is just being made. An open row without its route gets it again when it is free
-  (not for a scope with `given_up_at`), else alarm `lead_foreign`: without a route none of its leads
-  is taken.
+  and `pageHolders(db)` of Q41.1615, in both directions. A route that no open row uses is given
+  back, **only when `taken_at` is more than an hour ago** (`held_since` can be old although the
+  tenant has just come back): a route is claimed before its row is written, and the sweep must not
+  take it from a connection that is just being made. A Page that TADM claimed for an account still
+  to be made counts as in use; while no port is registered, or when it fails, no route `page` is
+  given back for want of a row. An open row without its route gets it again when it is free, else
+  alarm `lead_foreign`: without a route none of its leads is taken. **Never put back:** the route
+  `page` of a managed account or of a holder (a missing one means that the Page was given up, and
+  only TADM claims it anew), and every route of an account in `lost_access` (such an account
+  normally still holds its route, so a missing one was given up by staff). A form counts as in use
+  only while its Page or account is.
 
 `matchRoutes` also runs in the daily job of Q41.1642, which has the feature `core`, so a tenant
 whose advertising was switched off does not hold a Page for ever. `advertising.started`, a new
 account, a new identity and `leads.setBinding` seed at once where TADS gives an event or a place;
 the sweep is the safety net, so a new account is read within an hour at the latest.
+
+**Q41.1615 Whose Page it was at that moment.** The route says who holds a Page **here**. It does not
+see a Page that was sold outside and came back. So every Page has proofs of control with times, and
+a lead is judged by its own `at`. `page-proof.ts` gives one shape for both kinds of account:
+
+```ts
+export interface PageProof {
+  /** The first proof of the present hold. */
+  from: string;
+  /** Since when sign-in proofs follow each other without a gap; null: no sign-in proof now. */
+  signedFrom: string | null;
+  /** The last proof. */
+  until: string;
+}
+/** TADM's side, for the Page of a managed account (its Q41.1234). */
+export interface PageProofPort {
+  /** Null: no proof now. `after`: a sign-in proof must come from a list asked for later. */
+  pageProof(db: TenantDb, input: { platform: AdsPlatform; identityId: string; after?: string }):
+    Promise<PageProof | null>;
+  /** Pages TADM holds for accounts that may not exist yet. */
+  pageHolders(db: TenantDb):
+    Promise<{ platform: AdsPlatform; identityId: string; accountId: string }[]>;
+}
+export function registerPageProof(port: PageProofPort): void;
+```
+
+**A gap** is more than 48 hours without a proof, a complete list of the sign-in's Pages without this
+one, or a time in which only staff vouched for the Page. A gap begins a new `signedFrom`.
+- **A connected account proves the Page itself:** each answer to a request with the Page's own token
+  is a proof. The chain begins with the naming of the Page, when the sign-in's own list had it; the
+  scope keeps `chain_from` and `chain_until`; its answers never need the port. When a managed
+  account of the tenant is on the same Page, a time also counts as proved when TADM's chain covers
+  it, so that a change of the reading account drops nothing the other had not read yet. When the
+  Page is refused while the sign-in works, `listIdentities` is read; missing in two complete lists
+  60 minutes apart (`missing_since`): `giveUpPage`.
+- **A managed account needs TADM:** our manager's access can outlive the tenant's, so an answer
+  proves nothing. **Without a registered port the answer is "no":** nothing is read from the Page,
+  the leads stay at the platform. A proof counts as newer only when its `until` is not before the
+  `after` asked for. A port that does not give `signedFrom` counts as `signedFrom: null`.
+
+Rules in `acceptLead` for every lead of a Page, after the route (Q41.1622) and in this order, each
+with an attack case:
+1. **When.** The proof is taken for every answer, after it has arrived and before anything is
+   stored. None: the answer and the cursor are dropped, `last_complete_at` stays, tried again after
+   15 minutes. For a managed account it is also asked before the first request, so that a Page
+   without proof costs none.
+2. `at` more than 10 minutes in the future: `refused`, `clock`. It is never held back.
+3. `at` before `from`: not taken.
+4. `at` from `signedFrom` to `until`: taken, when the form has `reading` true.
+5. **Any other time** (from `from` to `signedFrom`; with `signedFrom` null everything since `from`):
+   taken only when the form is ours by its marker **and** the ad is an ad of this tenant in
+   `ads_objects`. Then the person answered this tenant's own advertisement, whoever had the Page.
+   Not our form: not taken, and not later either; `leads.forms` counts it. Our form with an ad we do
+   not know yet: held back, for at most 7 days, and the structure read of TADS is made due, at most
+   once an hour. With `signedFrom` null only our own forms are asked for at all.
+6. `at` after `until`, with a sign-in proof: **held back**.
+
+**Held back** means: not stored, not logged, only the earliest such `at` is noted in `held_back_at`
+of the read. It is cleared when a read begins and lowered **in the transaction that moves the
+cursor**, so a kill between two pages forgets nothing. At the end `last_complete_at` = the earlier
+of `asked_at` and `held_back_at`, so the next read begins there. When rule 6 held something back, a
+proof with `after` = the instant the last answer arrived is asked for and the read is due at once;
+when that read too holds something back, after 1 minute, and so on: what is older is stored each
+time, so the read always gets forward and never fills the tenant's queue. A read that a bell caused
+begins with a proof with `after` = `belled_at`, so that the announced lead arrives within the 5
+minutes of KAD10.
+
+**Who connects it.** Whichever of TADI and TADM is merged second registers TADM's `pageProof` and
+`pageHolders`, lets TADM's "lost" call `giveUpPage`, and adds the test through both that TADM
+Q41.1234 describes: tenant A keeps the route and our manager keeps its access, A's sign-in no longer
+lists the Page, B's lead arrives: nothing is stored for A. The same an hour after a good proof, with
+a form A had confirmed; and when A gets the Page back a month later: nothing of that month is stored
+for A. Until then this track's tests use a port of their own.
 
 ### From the platform to a receipt
 
@@ -463,9 +561,11 @@ Q41.1152), else `again`.
 3. One transaction per page writes the receipts (`on conflict do nothing`), queues one
    `advertising.lead` for each new row, and moves the cursor. A killed job asks the page again and
    writes nothing twice.
-4. At the end: `last_complete_at` = `asked_at`. An error leaves it as it was.
+4. At the end: `last_complete_at` = `asked_at`, or `held_back_at` when that is earlier (Q41.1615).
+   An error leaves it as it was.
 5. After an outage `from_at` goes back to the last complete read, at most as far as the platform
-   keeps leads; when that is not enough, alarm `leads_maybe_lost` with the two days.
+   keeps leads (at a Page rule 5 of Q41.1615 then judges the gap); when that is not enough, alarm
+   `leads_maybe_lost` with the two days.
 6. What each answer means for the cursor:
 
 | Answer | Cursor | Counted as a failure |
@@ -474,6 +574,7 @@ Q41.1152), else `again`.
 | Not sent: `platform_stopped`, `not_available`, `feature_off` | kept | no; after 10 minutes |
 | Not sent: `sign_in_again` | kept | Q41.1625, `auth` |
 | Not sent: `no_account`, `wrong_account` | dropped | the read ends, alarm of TADS |
+| Answered, but the route is no longer ours or the Page has no proof | dropped, nothing stored | no; the route: the read ends; the proof: after 15 minutes |
 | Lost, or an error of any class | kept; **TikTok: `null`, the read begins again with the same `from`** | yes: 1, 5, 15, then 60 minutes |
 | A read older than 24 hours | dropped, begins again with the same `from` | yes, alarm `leads_behind` |
 
@@ -488,7 +589,8 @@ is one function, `acceptLead`, and each line has an attack case.
    nothing is stored. A check before the request alone is not enough: the route can change hands
    while the request waits. A check after it is: an answer holds no lead newer than itself, and up
    to this check the tenant held the scope without a break. The account is this tenant's own row and
-   active, or closing (Q41.1613).
+   active, or closing (Q41.1613). **At a Page the proof of Q41.1615 must hold too,** for the lead's
+   own time.
 2. **The request asked for this scope and nothing else.** Google, LinkedIn, TikTok: `readWire`
    proves that the request names this account. Meta: the form asked for has this Page as `scope_id`,
    and the request goes out with this Page's own token.
@@ -528,8 +630,9 @@ form and the two instants, nothing else):
 mean "no right to leads" and is read as `permission`): the account keeps running, its leads are read
 every 6 hours, alarm `leads_no_access`, and `registerNeeds` tells the tenant to renew the right.
 Everything else: the table of Q41.1621. Alarm `leads_behind` when the last complete read began
-longer ago than twice the read's present interval, at least 30 minutes, in an account with an active
-campaign.
+(`last_full_at`) longer ago than twice the read's present interval, at least 30 minutes, in an
+account with an active campaign. Not while a Page waits for its proof (TADM has its own tasks for
+that).
 
 ### From a receipt to one record
 
@@ -644,15 +747,16 @@ a receipt**: the lead comes from `listLeads` with the account's own access, for 
 - `expected` ids that no read has found after 24 hours are struck out, alarm `lead_missing`. While
   the Page has a form nobody confirmed, they are struck out without an alarm and without the
   repeated reads: a bell does not say which form it is of, and the need `confirm_forms` already
-  stands. Google keeps no expected ids: that they equal the list's is not confirmed.
+  stands. The same while the proof of a managed account's Page is missing. Google keeps no expected
+  ids: that they equal the list's is not confirmed.
 
 ### Switching off, keeping, alarms
 
 **Q41.1640 One tenant off.** The feature key `advertising.leads` starts off. Without it: nothing is
 read and no record is written, bells answer `200` and store nothing, `leads.origin` answers the
 feature error. Cleaning, giving routes back and deleting go on (Q41.1609, 1614, 1642). Switching it
-on again reads from the last complete read, as far as the platform still has the leads.
-`recordOrigin` and `originOf` go on, because other parts use them.
+on again reads from the last complete read, as far as the platform still has the leads and, at a
+Page, as far as Q41.1615 allows. `recordOrigin` and `originOf` go on, because other parts use them.
 
 **Q41.1641 All tenants off, without a deployment.** `node tools/ads/platform-switch.mjs --leads-off
 [<platform>|all] --reason "<text>"`, and `--leads-on`: sets `leads_off_at` with a staff audit row.
@@ -699,7 +803,7 @@ job, never waits for a platform, and leaves the tenant's and the staff audit row
 | `leads.retry` | `advertising.manage` | `{ tenantId, receiptIds }`, at most 200: `waiting` → `new`. Not `expired`, `done`, `test`, `refused` |
 | `leads.setBinding` | `advertising.manage` | `{ tenantId, typeId?, fields?, roleId? }`; without `typeId` the rule of Q41.1610 runs again; with it, `fields` names the field id for each key (`name` required) and each is checked for its type as `by-keys.ts` does; type and role must be live in that tenant's published configuration; a role with a grant is refused (`role_too_wide`); one that may not read and create the type: `role_cannot_create` |
 | `leads.setForm` | `advertising.manage` | `{ tenantId, formId, reading }`, with who and when |
-| `leads.releaseScope` | `advertising.manage` | `{ tenantId, platform, scopeId, reason }`: gives a Page or account route back that the tenant no longer controls (alarm `scope_lost`), sets `given_up_at`; the tenant gets it again only by naming it anew |
+| `leads.releaseScope` | `advertising.manage` | `{ tenantId, platform, scopeId, reason }`: for what the tenant no longer controls (alarm `scope_lost`): a Page: `giveUpPage`; an account: `lost_access`, its routes back with `p_lost`. The tenant gets it again only by naming it anew |
 
 ### Proof
 
@@ -727,7 +831,17 @@ TADS's are. At least:
    loses a Page, never disconnects, and gets access again after B had it. The same tenant away and
    back, with and without another holder between. A process killed between claiming a route and
    writing its row; between changing a Page and giving the old one back; the sweep at that moment. A
-   clock of the platform 5 seconds ahead.
+   clock of the platform 5 seconds ahead. **A managed account's Page:** sold while A keeps the route
+   and our manager its access; sold an hour after a good proof, with a confirmed form; back at A a
+   month later, once with only a staff proof before, once after 40 days without a sign-in, once
+   after a single list without it; a connected account on the same Page, or alone, with the same
+   three; the tenant coming back after `lost`; no port registered; a proof that ends between the
+   request and its answer; a proof by staff with a lead of a confirmed form that is not ours, and
+   with one that names no ad; a lead every 2 seconds and one dated a year ahead, so that each answer
+   holds one newer than the proof; a job killed between two pages after leads were held back and a
+   proof renewed meanwhile; an account closed 17 hours after its last proof; TADM's claim of a Page
+   before its account exists, at the moment of the sweep; TADM's giving up of a Page, at that
+   moment.
 2. A bell with a wrong signature, another app's signature, an unknown Page, a Page of B with lead
    ids of A, 1,000 entries, a repeat a year later, a body of 262,145 bytes; Google's address of A
    with the key of B, and an address that was given back.
@@ -750,15 +864,17 @@ disconnected and connected again, a managed and a connected account on one Page.
 simulator's truth: lost 0, records made twice 0, origins missing 0, counts wrong 0, values of a
 person found neither in the record nor in `left_box` 0. **Not counted as lost, but counted and
 printed apart:** leads that were not read before another tenant took the account or Page (Q41.1613),
-and leads of forms nobody confirmed. They must be exactly those by the simulator's clock, or the run
-fails. Planted faults that must be found: `key_without_time`, `from_newest_lead`,
-`cursor_before_receipts`, `no_fixed_id`, `tiktok_resume`, `no_last_read`.
+leads of forms nobody confirmed, and leads outside the proved time of a Page. They
+must be exactly those by the simulator's clock, or the run fails. Planted faults that must be found:
+`key_without_time`, `from_newest_lead`, `cursor_before_receipts`, `no_fixed_id`, `tiktok_resume`,
+`no_last_read`.
 
 **Q41.1664 KAD18: the right tenant.** `--only KAD18`: 10,000 submissions among 200 tenants with
 accounts, Pages and forms moving between them, plus every case of Q41.1662 points 1 to 4: leads or
 origins in a tenant that is not theirs: 0. Routes, leads and jobs all use the set clock. Planted:
-`skip_held_from`, `check_before_request`, `route_kept_after_move`, `read_unconfirmed_form`. It also
-counts what the new holder failed to get after a move: 0 after one hour.
+`skip_held_from`, `check_before_request`, `route_kept_after_move`, `read_unconfirmed_form`,
+`no_page_proof`, `proof_before_answer`, `gap_ignored`, `lost_keeps_hold`. It also counts what the
+new holder failed to get after a move: 0 after one hour.
 
 **Q41.1665 KAD10: how fast.** `--only KAD10`: with the set clock and the job runner of `main`, one
 drain a minute as the cron does: from the submission to the record, for every lead of a form with a
@@ -883,11 +999,19 @@ Q41.1610. `registerOutcomeFigures`: Q41.1629. Answers up to 8 MiB: TADH's limit,
     bring the people of an agency's other clients. At Meta the Page is the proof of the tenant, and
     a tenant's Page is read once although two of its accounts use it. The route `form` of TADS
     stays, but proves nothing here.
-13. **A few edits in TADS's merged files** (file table), because its exports have no place for forms
+13. **A Page without proof is not read, and what came in a gap of the proofs is taken only from the
+    tenant's own form and own ad.** This can cost a tenant leads of its other forms after more than
+    48 hours without a sign-in, a stop of ours or `advertising.leads` off; they stay at the
+    platform, and `leads.forms` counts them. A lead in the wrong company's CRM cannot be taken back.
+    Of several accounts on one Page the connected one reads. Not covered, because no proof can see
+    it: a Page that was sold and came back within 48 hours with no list read in between; an
+    advertising **account** that changed its owner outside and came back to the same tenant; no
+    platform tells us, and its sign-in is the tenant's own.
+14. **A few edits in TADS's merged files** (file table), because its exports have no place for forms
     made by hand, for looking up a lost form, or for a last read before an account closes; and three
     route functions of its migration 4115 are replaced by `4152`, because a route has to know since
     when it is held.
-14. **20 steps instead of 13:** the check of the merged tracks, attack cases before the code, the
+15. **20 steps instead of 13:** the check of the merged tracks, attack cases before the code, the
     origins as a part of their own, scopes and routes, reading apart from the proof, 5,000 tenants,
     and the documents are not in the design's outline.
 
@@ -929,8 +1053,8 @@ one is split by its builder's report, not cut.
 | TADIS06 | Rules and fields | build | `rules.ts`, `field-names.json`, `map-fields.ts` against the fixtures. Proven by `T` | `sonnet` medium | Opus | Q41.1601, 1626 |
 | TADIS07 | Type and role | build | `binding.ts`, `templates/crm/ads/leads.json` and its test. Proven by `T` | `opus` high | Opus | Q41.1610 |
 | TADIS08 | Lead forms from a plan | build | Steps of `create_lead_form`, the fact, the waiting reason, the read-back, the `pageId` argument. Proven by `pnpm test packages/server/test/advertising` | `opus` high | Opus | Q41.1611 |
-| TADIS09 | Scopes, forms, routes, sweep | build | `forms.ts`, `scopes.ts`, `beforeClose`, the hourly sweep. Proven by `T`, `pnpm kpi:k1 --gate` | `opus` high | Opus | Q41.1612 to 1614 |
-| TADIS10 | Whose lead it is, and receipts | build | `accept.ts`, writing receipts and the cursor, `held_from`, each attack case of moves. Proven by `T` | `opus` high | **Fable** (which tenant, by what proof; with `forms.ts`, `scopes.ts`, `matchRoutes` and `4152`) | Q41.1622, 1623, 1621 (3) |
+| TADIS09 | Scopes, forms, routes, sweep | build | `forms.ts`, `scopes.ts`, `page-proof.ts` with the port and its refusing default, `giveUpPage`, `beforeClose`, the hourly sweep. Proven by `T`, `pnpm kpi:k1 --gate` | `opus` high | Opus | Q41.1612 to 1615 |
+| TADIS10 | Whose lead it is, and receipts | build | `accept.ts` with the proof of a Page, writing receipts and the cursor, `held_from`, each attack case of moves; TADM's port connected when TADM is in `main`. Proven by `T` | `opus` high | **Fable** (which tenant, by what proof; with `forms.ts`, `scopes.ts`, `matchRoutes` and `4152`) | Q41.1615, 1622, 1623, 1621 (3) |
 | TADIS11 | Reading | build | `read.ts`, the job, due times, pace, the table of answers, bad leads. Proven by `T` | `opus` high | Opus | Q41.1620, 1621, 1624, 1625 |
 | TADIS12 | Receipt to record | build | `write.ts`: claim, find, fix, write, finish; the kill points as fixed cases. Proven by `T` | `opus` high | **Fable** (written as which role, into which record; with `binding.ts`) | Q41.1627, 1628 |
 | TADIS13 | The open route | build | `routes/advertising-hooks.ts`, limiter line, challenge, bells. Proven by `T`, `pnpm test packages/server/test/request-path` | `opus` high | **Fable** (open route, proof, which tenant) | Q41.1630 to 1632 |
