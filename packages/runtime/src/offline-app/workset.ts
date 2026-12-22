@@ -59,6 +59,8 @@ export interface WorkingSetManifest {
   digest: string;
   /** SHA-256 of the set's `filter` and `maxRows` at the download. */
   ruleDigest: string;
+  /** The type's off-device fields at the download, sorted: the type digest does not cover them. */
+  offDevice: string[];
   downloadedAt: string;
   checkedAt: string;
   /** How many chunks the type has in `rows`. */
@@ -74,7 +76,7 @@ export interface WorkingSetManifest {
 export interface WorkingSetSync {
   downloaded: string[];
   deleted: string[];
-  /** Types whose download or write failed; what they held before is still there. */
+  /** Types whose download, write or deletion failed; what they held before is still there. */
   failed: string[];
 }
 
@@ -94,7 +96,8 @@ export interface WorkingSets {
   /**
    * Makes the device hold what `policy` says (nothing is done unless it is `eligible`): deletes
    * every type that is no longer in the policy or in `types`, and downloads each set that has no
-   * manifest or whose type digest or rule changed. One type's failure does not stop the others.
+   * manifest or whose type digest, off-device fields or rule changed. One type's failure does not
+   * stop the others.
    */
   syncAll(policy: WorkingSetPolicy, types: readonly WorkingSetType[]): Promise<WorkingSetSync>;
   /** Downloads one set and replaces the type's rows. Rejects, and keeps the old rows, on failure. */
@@ -107,8 +110,9 @@ export interface WorkingSets {
   bytes(): Promise<number>;
   /**
    * Puts `changed` (rows of the type; new ids are added) into the type's set and takes `dropped`
-   * out, then trims to `maxRows` and the cap, the oldest first. False, and nothing written, without
-   * a set of `type.digest`: such a set is downloaded again, not patched.
+   * out, then trims to `maxRows` and the cap, the oldest first. A row older than the version kept
+   * is ignored: a download overtook it. False, and nothing written, without a set of `type.digest`
+   * and `type.offDevice`: such a set is downloaded again, not patched.
    */
   replaceRows(
     typeId: string,
@@ -157,12 +161,29 @@ const entryOf = (row: RecordRow, chunk: number): Entry => ({
 const stripped = (row: RecordRow, off: readonly string[]): RecordRow =>
   stripRow(row as unknown as Parameters<typeof stripRow>[0], off) as unknown as RecordRow;
 
+const sortedFields = (fields: readonly string[]): string[] => [...new Set(fields)].sort();
+
+/** Whether the type is still as it was at the download: its digest and its off-device fields. */
+function sameType(held: WorkingSetManifest, type: WorkingSetType): boolean {
+  const off = sortedFields(type.offDevice);
+  return (
+    held.digest === type.digest &&
+    held.offDevice.length === off.length &&
+    held.offDevice.every((field, at) => field === off[at])
+  );
+}
+
+/** About how many bytes `value` takes inside a sealed list: its JSON and a comma, as base64. */
+const sealedShare = (value: unknown): number =>
+  Math.ceil(((new TextEncoder().encode(JSON.stringify(value)).length + 1) * 4) / 3);
+
 function isManifest(value: unknown): value is WorkingSetManifest {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
     typeof v.digest === 'string' &&
     typeof v.ruleDigest === 'string' &&
+    Array.isArray(v.offDevice) &&
     typeof v.downloadedAt === 'string' &&
     typeof v.checkedAt === 'string' &&
     Number.isInteger(v.chunks) &&
@@ -415,6 +436,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
       const head = {
         digest: type.digest,
         ruleDigest,
+        offDevice: sortedFields(type.offDevice),
         downloadedAt: at,
         checkedAt: at,
         maxRows: set.maxRows,
@@ -453,9 +475,11 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
     const incoming = new Map<string, RecordRow>();
     for (const row of changed) {
       if (row.typeId !== typeId || gone.has(row.id)) continue;
+      const known = entries.get(row.id);
+      if (known && row.version < known.version) continue;
       incoming.set(row.id, stripped(row, off));
       // A new id gets its chunk below, once it is known to be among the newest.
-      const chunk = entries.get(row.id)?.chunk ?? -1;
+      const chunk = known?.chunk ?? -1;
       if (chunk >= 0) touched.add(chunk);
       entries.set(row.id, entryOf(row, chunk));
     }
@@ -526,12 +550,18 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
       for (const bytes of sizes.values()) total += bytes;
       if (total <= budget) return { manifest: sealed, chunks: puts, removes };
       if (order.length === 0) return null;
-      const over = Math.ceil((total - budget) / (total / order.length));
-      const lost = order.splice(-Math.min(order.length, Math.max(1, over)));
-      cut += lost.length;
-      for (const chunk of new Set(lost.map((entry) => entry.chunk))) {
-        if (!(await reseal(chunk))) return null;
+      // The oldest go, by their own sizes: one large old row must not cost many newer ones.
+      const lost = new Set<number>();
+      for (let over = total - budget; over > 0; ) {
+        const entry = order.pop();
+        if (!entry) break;
+        const row = incoming.get(entry.id) ?? (await before(entry.chunk))?.get(entry.id);
+        if (!row) return null;
+        over -= sealedShare(row) + sealedShare(entry);
+        lost.add(entry.chunk);
+        cut++;
       }
+      for (const chunk of lost) if (!(await reseal(chunk))) return null;
     }
   }
 
@@ -579,7 +609,11 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
         .map((key) => key.slice(TYPE_TURN.length));
       for (const typeId of new Set([...running, ...(await storedTypeIds())])) {
         if (wanted.has(typeId)) continue;
-        if (await typeTurn(typeId, () => removeSet(typeId, since))) done.deleted.push(typeId);
+        try {
+          if (await typeTurn(typeId, () => removeSet(typeId, since))) done.deleted.push(typeId);
+        } catch {
+          done.failed.push(typeId);
+        }
       }
       for (const set of policy.workingSets) {
         const type = byId.get(set.typeId);
@@ -588,7 +622,9 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
           const wrote = await typeTurn(set.typeId, async () => {
             const held = await manifestOf(set.typeId);
             const same =
-              held?.digest === type.digest && held.ruleDigest === (await ruleDigestOf(set));
+              held !== null &&
+              sameType(held, type) &&
+              held.ruleDigest === (await ruleDigestOf(set));
             return same ? false : replaceSet(set, type, since);
           });
           if (wrote) done.downloaded.push(set.typeId);
@@ -631,7 +667,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
 
     replaceRows(typeId, changed, dropped, type) {
       return change(typeId, async (held) => {
-        if (type.typeId !== typeId || held.manifest.digest !== type.digest) return null;
+        if (type.typeId !== typeId || !sameType(held.manifest, type)) return null;
         const budget = capBytes - (await bytesOfSets(typeId));
         return patch(typeId, held, changed, dropped, type.offDevice, budget);
       });

@@ -248,6 +248,34 @@ describe('working sets: the download', () => {
     expect(await working.rows('t')).toHaveLength(3);
   });
 
+  it('downloads again when a field becomes off-device under the same digest', async () => {
+    const server = fakeApi({ t: many('t', 3) });
+    const working = sets(server.api);
+    const open: WorkingSetType = { typeId: 't', digest: 'd1', offDevice: [] };
+    await working.syncAll(policy(set('t')), [open]);
+    expect((await working.rows('t'))?.[0]?.values).toHaveProperty('secret');
+
+    // A row stored under the older list is not patched, it is downloaded again.
+    expect(await working.replaceRows('t', [row('t', 9)], [], type('t'))).toBe(false);
+    const done = await working.syncAll(policy(set('t')), [type('t')]);
+    expect(done.downloaded).toEqual(['t']);
+    expect(await working.rows('t')).toEqual(many('t', 3).map(kept));
+    expect((await working.syncAll(policy(set('t')), [type('t')])).downloaded).toEqual([]);
+  });
+
+  it('goes on with the other types when a deletion fails', async () => {
+    const server = fakeApi({ t: many('t', 3), u: many('u', 3) });
+    const working = sets(server.api);
+    await working.syncAll(policy(set('t')), [type('t')]);
+    const remove = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => {
+      throw new Error('disk');
+    });
+    const done = await working.syncAll(policy(set('u')), [type('t'), type('u')]);
+    remove.mockRestore();
+    expect(done).toEqual({ downloaded: ['u'], deleted: [], failed: ['t'] });
+    expect(await working.rows('t')).toHaveLength(3);
+  });
+
   it('deletes a type gone from the policy or from the types, and nothing when not eligible', async () => {
     const server = fakeApi({ t: many('t', 150), u: many('u', 5) });
     const working = sets(server.api);
@@ -359,6 +387,19 @@ describe('working sets: the cap', () => {
     expect((await working.manifest('t'))?.cut).toBe(153 - ids.length);
     expect(await working.bytes()).toBeLessThanOrEqual(capBytes);
   });
+
+  it('cuts one large old row, not many newer small ones', async () => {
+    const small = many('t', 60);
+    const large = row('t', 0, { values: { name: 'x'.repeat(100_000) } });
+    const server = fakeApi({ t: [...small, large] });
+    const first = sets(server.api);
+    await first.syncType(set('t'), type('t'));
+    const working = sets(server.api, { capBytes: await first.bytes() });
+    const added = Array.from({ length: 40 }, (_, n) => row('t', 940 - n));
+    expect(await working.replaceRows('t', added, [], type('t'))).toBe(true);
+    expect(idsOf(await working.rows('t'))).toEqual(idsOf([...added, ...small]));
+    expect((await working.manifest('t'))?.cut).toBe(1);
+  });
 });
 
 describe('working sets: later changes', () => {
@@ -418,6 +459,16 @@ describe('working sets: later changes', () => {
     expect(await working.replaceRows('t', bulk, [], type('t'))).toBe(true);
     expect(await working.rows('t')).toHaveLength(200);
     expect((await working.manifest('t'))?.chunks).toBe(2);
+  });
+
+  it('ignores a changed row older than the version kept', async () => {
+    const newer = row('t', 3, { version: 3, values: { name: 'newer' } });
+    const working = sets(fakeApi({ t: [newer, row('t', 1)] }).api);
+    await working.syncType(set('t'), type('t'));
+    const late = row('t', 2, { id: newer.id, version: 2, values: { name: 'older' } });
+    expect(await working.replaceRows('t', [late], [], type('t'))).toBe(true);
+    expect(await working.rows('t')).toEqual([newer, kept(row('t', 1))]);
+    expect((await working.manifest('t'))?.ids[0]).toMatchObject({ id: newer.id, version: 3 });
   });
 
   it('patches no set of another digest or none at all', async () => {
