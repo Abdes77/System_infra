@@ -655,9 +655,9 @@
         "T08B"
       ],
       "steps_estimate": 12,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t09f",
-      "session": null,
+      "session": "session_01LiNex2PAoAGgfwGQ73Rj2f",
       "pr": null,
       "priority": 4,
       "order_before_9dec": 2,
@@ -827,7 +827,7 @@
         "T11D"
       ],
       "steps_estimate": 8,
-      "state": "running",
+      "state": "closing",
       "branch": "claude/final-build-t11e",
       "session": "session_01LiNex2vcemNeQgbWdXfpik",
       "pr": null,
@@ -2030,7 +2030,7 @@
         "T01A"
       ],
       "steps_estimate": 6,
-      "state": "running",
+      "state": "closing",
       "branch": "claude/final-build-t20e",
       "session": "session_01LiNex2ctZ7JDHaHoboN3uX",
       "pr": null,
