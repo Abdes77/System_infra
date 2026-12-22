@@ -124,7 +124,11 @@ export interface MonthTurn {
   isOlderKnown: boolean;
 }
 
-/** It spent nothing before the day `later`, and nothing in flight can have made it spend. */
+/**
+ * It spent nothing before the day `later`, and nothing in flight can have made it spend. A campaign with only
+ * a lifetime budget has no rows in `days` (`itemAfter` writes the daily budget in force), so while something
+ * is left of it nothing shows that it did not spend on the last evening, before the figures came.
+ */
 function neverSpent(
   { inFlight }: Pick<GuardInput, 'inFlight'>,
   { id, spentBeforeMinor, spend, items }: GuardAccount,
@@ -134,6 +138,7 @@ function neverSpent(
     spentBeforeMinor === 0 &&
     spend.every(({ minor }) => minor === 0) &&
     items.every(({ days }) => days.every(({ day, maxMinor }) => day >= later || maxMinor === 0)) &&
+    !items.some((item) => item.dailyMinor === null && (item.lifetimeLeftMinor ?? 0) > 0) &&
     inFlight.every(({ accountId }) => accountId !== id)
   );
 }

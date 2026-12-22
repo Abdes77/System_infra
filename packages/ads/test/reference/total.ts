@@ -50,13 +50,17 @@ export function monthAfter(month: string): string {
   return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
 }
 
-/** Nothing was ever spent before the first of `later`, and nothing is in flight. */
+/**
+ * Nothing was ever spent before the first of `later`, and nothing is in flight. What is left of a budget for the
+ * whole life of a campaign without a daily one leaves no row of `days` and can be spent, not yet read.
+ */
 function neverSpent({ inFlight }: SpendInput, account: Account, later: string): boolean {
   const budgets = account.items.flatMap((item) => item.days);
   return (
     account.spentBeforeMinor === 0 &&
     !account.spend.some((row) => row.minor !== 0) &&
     !budgets.some((row) => row.day < `${later}-01` && row.maxMinor !== 0) &&
+    !account.items.some((one) => one.dailyMinor === null && Number(one.lifetimeLeftMinor) > 0) &&
     !inFlight.some((change) => change.accountId === account.id)
   );
 }

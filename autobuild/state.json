@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01LiNewynApN6q64Yceo1WrK",
   "lean": true,
-  "current": {
-    "id": "TADKS13A",
-    "phase": "review",
-    "attempt": 2,
-    "base": "115886bcae25233d89ea3ffaf07b6550f874e195",
-    "issued": false,
-    "issued_at": "2026-12-22T21:19:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -168,8 +159,12 @@
       "review": "applied"
     },
     "TADKS13A": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T23:07:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADKS13B": {
       "status": "todo",
@@ -205,12 +200,5 @@
   ],
   "watchdog": "trig_01QLy9gB7zxwWGPs5rVPaVtF",
   "runner_started_at": "2026-12-22T00:43:19Z",
-  "last_failure": {
-    "id": "TADKS13A",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadk-checks.mjs time 19\" exited with code 1 (twice in a row). Last output:\ntadk time: the package's tests took 21.4 s; at most 19 s at this step",
-    "log": "autobuild/logs/TADKS13A.build.1.log",
-    "at": "2026-12-22T21:19:10Z"
-  }
+  "reason": "briefs after TADKS13A, merge of main"
 }

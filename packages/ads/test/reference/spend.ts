@@ -54,11 +54,11 @@ const firstOfNext = (day: string): string => firstOf(plus(firstOf(day), 31));
 const lastOf = (day: string): string => plus(firstOfNext(day), -1);
 const daysIn = (day: string): number => daysFrom(firstOf(day), firstOfNext(day));
 
-function weekOf(day: string, startsOn: number): string {
-  let start = day;
-  while (new Date(at(start)).getUTCDay() !== startsOn) start = plus(start, -1);
-  return start;
-}
+const weekdayOf = kept((day: string): number => new Date(at(day)).getUTCDay());
+const weekOf = (day: string, startsOn: number): string =>
+  plus(day, -((weekdayOf(day) - startsOn + 7) % 7));
+const wholeWeek = kept((start: string): readonly string[] => span(start, plus(start, 6)));
+const wholeMonth = kept((first: string): readonly string[] => span(first, lastOf(first)));
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 function localDay(instant: number, zone: string): string {
@@ -76,7 +76,13 @@ const starts = new Map<string, number>();
 function dayStart(day: string, zone: string): number {
   const known = starts.get(`${zone} ${day}`);
   if (known !== undefined) return known;
-  let instant = at(day) - 16 * 60 * MINUTE;
+  const earliest = at(day) - 16 * 60 * MINUTE;
+  // first in steps of two hours, then again by quarters from two steps before: a clock put back at midnight
+  // can show the day before once more
+  const step = 120 * MINUTE;
+  let instant = earliest;
+  while (localDay(instant, zone) < day) instant += step;
+  instant = Math.max(earliest, instant - 2 * step);
   while (localDay(instant, zone) < day) instant += 15 * MINUTE;
   starts.set(`${zone} ${day}`, instant);
   return instant;
@@ -122,6 +128,11 @@ interface Context {
   /** The rows of `spend` of this item since `from`. */
   spend: { day: string; minor: number }[];
   item: GuardItem;
+  /** The rows of `days` and those of `spend` by day; no day stands in two of one kind. */
+  budgets: ReadonlyMap<string, number>;
+  figures: ReadonlyMap<string, number>;
+  /** Q41.111, 1; the same for every item of the account. */
+  settled: (day: string) => boolean;
 }
 
 /** What was read on settled days (minor units) and the open part (thousandths). */
@@ -134,10 +145,14 @@ interface Parts {
 const costless = (item: GuardItem, state: State): boolean =>
   item.dailyMinor === 0 && item.lifetimeLeftMinor === 0 && state.daily === 0;
 
-function rangeDays(range: Range, state: State, { today, account, spend, item }: Context): string[] {
+function rangeDays(
+  range: Range,
+  state: State,
+  { today, account, spend, item }: Context,
+): readonly string[] {
   const next = firstOfNext(today);
-  if (range === 'this') return span(firstOf(today), lastOf(today));
-  if (range === 'next') return span(next, lastOf(next));
+  if (range === 'this') return wholeMonth(firstOf(today));
+  if (range === 'next') return wholeMonth(next);
   // To the end day; a later day that has a row or a figure can cost something too.
   let last = state.endDay ?? lastOf(next);
   for (const { day } of [...item.days, ...spend]) if (day > last) last = day;
@@ -145,26 +160,20 @@ function rangeDays(range: Range, state: State, { today, account, spend, item }: 
 }
 
 function costOf(range: Range, state: State, context: Context): Parts {
-  const { now, today, account, spend, item } = context;
+  const { now, today, account, item, budgets, figures, settled } = context;
   const { from, timeZone } = account;
-  const { period, dayPerMille, settleHours, effectMinutes } = CAPABILITIES[account.platform].spend;
+  const { period, dayPerMille, effectMinutes } = CAPABILITIES[account.platform].spend;
   const { platform } = account;
   const f = big(dayPerMille);
   const { daily: b } = state;
   const since = item.since;
 
-  // Q41.111, 1
-  const readAt =
-    account.figuresReadAt === null ? null : Math.min(Date.parse(account.figuresReadAt), now);
-  const settled = (day: string): boolean =>
-    readAt !== null && dayStart(plus(day, 1), timeZone) + settleHours * 60 * MINUTE <= readAt;
-  const read = (day: string): bigint => big(spend.find((row) => row.day === day)?.minor ?? 0);
-  const readOn = (days: string[]): bigint => sum(days.map(read));
+  const read = (day: string): bigint => big(figures.get(day) ?? 0);
+  const readOn = (days: readonly string[]): bigint => sum(days.map(read));
 
   // Q41.111, 2
   const ended = state.endDay !== null && state.endDay < today;
-  const row = (day: string): number =>
-    day < from ? 0 : (item.days.find((d) => d.day === day)?.maxMinor ?? 0);
+  const row = (day: string): number => (day < from ? 0 : (budgets.get(day) ?? 0));
   const budget = (day: string): bigint => {
     const runs =
       day >= today &&
@@ -172,12 +181,12 @@ function costOf(range: Range, state: State, context: Context): Parts {
       (range === 'next' ? !ended : state.endDay === null || day <= state.endDay);
     return big(runs ? Math.max(row(day), b ?? 0) : row(day));
   };
-  const highest = (days: string[]): bigint => days.map(budget).reduce(most, 0n);
+  const highest = (days: readonly string[]): bigint => days.map(budget).reduce(most, 0n);
   const byDay = (days: string[]): bigint => f * sum(days.map(budget));
 
   // Q41.111, 4
   const weekBound = (open: string[], start: string): bigint => {
-    const week = span(start, plus(start, 6));
+    const week = wholeWeek(start);
     if (start < from) return byDay(open);
     if (since !== null && since.day > plus(start, 6)) return byDay(open);
     if (platform === 'linkedin' && state.hasEnd) return byDay(open);
@@ -204,7 +213,7 @@ function costOf(range: Range, state: State, context: Context): Parts {
   const fullMonth = (first: string): bigint =>
     big((period.kind === 'month' ? period.fullMonthMilliDays : null) ?? 1000 * daysIn(first));
   const monthBound = (open: string[], first: string): bigint => {
-    const month = span(first, lastOf(first));
+    const month = wholeMonth(first);
     if (first < from || b === null) return byDay(open);
     if (since !== null && since.day > lastOf(first)) return byDay(open);
     if (since === null || since.day < first) {
@@ -384,6 +393,15 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
     if (!items.some((i) => i.id === itemId)) items.push(emptyItem(itemId));
   }
 
+  // Q41.111, 1
+  const { settleHours } = CAPABILITIES[account.platform].spend;
+  const readAt =
+    account.figuresReadAt === null ? null : Math.min(Date.parse(account.figuresReadAt), now);
+  const settled = kept(
+    (day: string): boolean =>
+      readAt !== null &&
+      dayStart(plus(day, 1), account.timeZone) + settleHours * 60 * MINUTE <= readAt,
+  );
   const total = { this: 0n, next: 0n, end: 0n };
   for (const item of items) {
     const named = inFlight.filter((a) => {
@@ -392,7 +410,16 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
       return (a.objectId ?? `${account.id}/${a.planKey}`) === item.id;
     });
     const spend = account.spend.filter((s) => s.itemId === item.id && s.day >= account.from);
-    const context: Context = { now, today, account, spend, item };
+    const context: Context = {
+      now,
+      today,
+      account,
+      spend,
+      item,
+      budgets: new Map(item.days.map(({ day, maxMinor }) => [day, maxMinor])),
+      figures: new Map(spend.map(({ day, minor }) => [day, minor])),
+      settled,
+    };
     const states = statesOf(item, named, account.platform);
     for (const state of states) {
       if (!state.active || costless(item, state)) continue;

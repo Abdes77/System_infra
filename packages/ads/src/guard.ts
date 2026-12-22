@@ -99,7 +99,7 @@ export interface GuardInput {
 /**
  * `total_cap` also holds a raise back whose month cannot be answered for: other accounts of the tenant have
  * left it already and what they spent in it is not in the input (Q41.118). Then `worstCase` is null; it
- * ends at the last midnight of the accounts, 26 hours after the first at the latest.
+ * ends at the account's own midnight, at the latest 26 hours after the first one of the tenant's accounts.
  */
 export type GuardReason =
   | 'stopped'

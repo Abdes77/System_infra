@@ -11882,5 +11882,777 @@
         }
       }
     ]
+  },
+  {
+    "name": "Month end, the account in February has a lifetime budget",
+    "why": "The exception of Q41.114 does not hold: the campaign in Amsterdam has only a lifetime budget, which leaves no row of `days`, and 45,000 of it are left. It can have run on the evening of 31 January without a figure yet. January can be 80,000 + 2,900 settled, 200 and 2,700 open in New York, 85,800, and 45,000: 130,800, over 130,000, as an hour before. January is not known: total_cap. February alone fits: 45,000 + 76,000 = 121,000.",
+    "tags": ["two-months-never-spent", "two-months-older"],
+    "input": {
+      "now": "2027-01-31T23:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 130000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "ams",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T23:30:00Z",
+          "from": "2027-01-30",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "a",
+              "ours": false,
+              "status": "active",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": 45000,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "nyc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "America/New_York",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T23:30:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "n-old",
+              "day": "2027-01-01",
+              "minor": 80000
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-01",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-02",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-03",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-04",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-05",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-06",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-07",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-08",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-09",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-10",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-11",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-12",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-13",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-14",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-15",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-16",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-17",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-18",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-19",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-20",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-21",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-22",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-23",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-24",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-25",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-26",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-27",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-28",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-29",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-30",
+              "minor": 100
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "n",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 100,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 100
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "57e63be800ac06c72b9d01f7828024e7a20261c6b5a3805c7dd05e1f62c086a0",
+          "accountId": "nyc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "n",
+            "fromMinor": 100,
+            "toMinor": 2500
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "57e63be800ac06c72b9d01f7828024e7a20261c6b5a3805c7dd05e1f62c086a0",
+        "verdict": "refused",
+        "reasons": ["total_cap"],
+        "worstCase": null
+      }
+    ]
+  },
+  {
+    "name": "Month end, the account in February has nothing left of a lifetime budget",
+    "why": "As \"Month end, the account in February has a lifetime budget\", with 0 left and nothing read: it could spend nothing, so January is known: 80,000 + 2,900 settled, 200 and 2,700 open: 85,800. February: 0 + 30.4 x 2,500 = 76,000.",
+    "tags": ["two-months-never-spent"],
+    "input": {
+      "now": "2027-01-31T23:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 130000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "ams",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T23:30:00Z",
+          "from": "2027-01-30",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "a",
+              "ours": false,
+              "status": "active",
+              "dailyMinor": null,
+              "lifetimeLeftMinor": 0,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "nyc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "America/New_York",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T23:30:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "n-old",
+              "day": "2027-01-01",
+              "minor": 80000
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-01",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-02",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-03",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-04",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-05",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-06",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-07",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-08",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-09",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-10",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-11",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-12",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-13",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-14",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-15",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-16",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-17",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-18",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-19",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-20",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-21",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-22",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-23",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-24",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-25",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-26",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-27",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-28",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-29",
+              "minor": 100
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-30",
+              "minor": 100
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "n",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 100,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 100
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 100
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "57e63be800ac06c72b9d01f7828024e7a20261c6b5a3805c7dd05e1f62c086a0",
+          "accountId": "nyc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "n",
+            "fromMinor": 100,
+            "toMinor": 2500
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "57e63be800ac06c72b9d01f7828024e7a20261c6b5a3805c7dd05e1f62c086a0",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 85800,
+          "accountNextMinor": 76000,
+          "totalMinor": 85800,
+          "totalNextMinor": 76000,
+          "fundsNeededMinor": null
+        }
+      }
+    ]
   }
 ]
