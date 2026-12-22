@@ -5348,3 +5348,4 @@ Choices of the steps:
 - TADYS03: `saveFunding` throws when the tenant has no funding row, instead of writing nothing: it is called after `lockFunding`, which makes the row; an `undefined` member of the patch is left as it is, `null` is written.
 - TADYS03: `ledgerOf` adds up in the database, as the state does, and does not load the rows; it refuses two currencies (`currency`) as `ledgerView` does.
 - TADYS03: `readState` of `book.ts` is exported besides the functions the contract names, so that the test compares the state read by SQL with `stateFor` itself.
+- TADYS03 (review): `planBooking` refuses (`bad_entry`) any entry whose day is not written `YYYY-MM-DD`, as `planSpend` does: through `bookEntry` alone the database would have booked the day `today` on the day the statement runs.

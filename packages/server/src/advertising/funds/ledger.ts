@@ -86,8 +86,10 @@ export function stateFor(rows: readonly LedgerEntry[], entry: LedgerEntry): Ledg
   };
 }
 
-/** Safe integers with the signs of the kind (`LedgerEntry`). */
+/** Safe integers with the signs of the kind (`LedgerEntry`), and a day written as one. */
 function isWellFormed(entry: LedgerEntry): boolean {
+  // PostgreSQL would take `today` too, and book it on the day the statement runs.
+  if (entry.day !== null && !DAY.test(entry.day)) return false;
   const amounts = PARTS.map((part) => entry[part]);
   if (!amounts.every(Number.isSafeInteger)) return false;
   const noneBelow = amounts.every((amount) => amount >= 0);

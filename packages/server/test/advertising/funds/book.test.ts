@@ -227,7 +227,13 @@ describe('booking: database', () => {
       ['refund:r1', -1_000],
       ['absorbed:refund:r1', 300],
     ]);
-    const again = [refund('r1', -1_000), { ...paid(5), currency: 'USD' }];
+    const again = [
+      refund('r1', -1_000),
+      { ...paid(5), currency: 'USD' },
+      // The key of a row of another kind, and of one we wrote ourselves.
+      { ...adjust('q1', 5), sourceKey: `paid:${C1}` },
+      { ...adjust('q1', 5), sourceKey: 'absorbed:refund:r1' },
+    ];
     for (const one of again) {
       expect(await write(tenantId, (tx) => bookEntry(tx, one))).toEqual([]);
     }
@@ -260,8 +266,15 @@ describe('booking: database', () => {
     for (const day of ['2026-02-30', 'today', '2026-12-1']) {
       await expect(write(tenantId, (tx) => bookSpend(tx, total('a1', 5, day)))).rejects.toThrow();
     }
-    const entered = entry('spent', 'spent:a1:x:1', -5, { accountId: 'a1', day: '2026-02-30' });
-    await expect(write(tenantId, (tx) => bookEntry(tx, entered))).rejects.toThrow('date');
+    const entered = (day: string) =>
+      write(tenantId, (tx) =>
+        bookEntry(tx, entry('spent', 'spent:a1:x:1', -5, { accountId: 'a1', day })),
+      );
+    await expect(entered('2026-02-30')).rejects.toThrow('date');
+    // The database would book these: `today` on the day of the test.
+    for (const day of ['today', '2026-12-1']) {
+      await expect(entered(day)).rejects.toThrow(new LedgerError('bad_entry'));
+    }
     expect(await rowsOf(tenantId)).toEqual([paid(1_000)]);
   });
 
@@ -289,6 +302,19 @@ describe('booking: database', () => {
       ),
     );
     await expect(viewOf(tenantId)).rejects.toThrow(new LedgerError('bad_entry'));
+  });
+
+  it('rows of two currencies have no totals', async () => {
+    const tenantId = await tenantWith(paid(1_000));
+    // Written past the ledger, which refuses it.
+    await write(tenantId, (tx) =>
+      tx.query(
+        `insert into tenant.ads_funds (tenant_id, id, source_key, kind, media_minor, fee_minor,
+           tax_minor, currency) values ($1::uuid, $2::uuid, 'raw', 'received', 2, 0, 0, 'USD')`,
+        [tx.tenantId, newId()],
+      ),
+    );
+    await expect(viewOf(tenantId)).rejects.toThrow(new LedgerError('currency'));
   });
 });
 

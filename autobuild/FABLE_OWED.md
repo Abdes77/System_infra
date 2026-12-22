@@ -308,3 +308,4 @@ code).
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
 | TADY | TADYS01 | second look at the isolation of the four tables, the insert-only rights, `ads_fee_of` and the two staff permissions (independent review done on Opus at high) | git log --oneline --grep '^TADYS01' |
+| TADY | TADYS03 | second look at the ledger rules, the lock and the state read by SQL (independent review done on Opus at high) | git log --oneline --grep '^TADYS03' |
