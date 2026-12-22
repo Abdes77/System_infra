@@ -352,3 +352,14 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+
+## Track TS9B: stored totals in the record store
+
+Planned on Opus at high; the commits are filled in at closing.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TS9B | plan review | completeness and architecture critic of the plan (run on Opus at high) | see archive |
+| TS9B | TS9BS01 (review) | independent review of the three tenant tables, the hashed key and the four SQL functions (tenant isolation; the spec's review of its TS9BS01) | see archive |
+| TS9B | TS9BS05 (review) | independent review of who gets an answer from stored totals, and of the wording of permissions.md §5.2 and records.md §6.7 (permissions; the spec's review of its TS9BS07) | see archive |
+| TS9B | TS9BS14 | independent review of the whole track diff for tenant isolation and permissions by an agent that did not see the work (`docs/REQUIREMENTS.md` section 12) | see archive |
