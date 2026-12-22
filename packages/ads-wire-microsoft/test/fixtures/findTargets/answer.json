@@ -1,0 +1,55 @@
+{
+  "operation": "findTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/getuser?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Microsoft has no search for places; the answer of this harmless read is not looked at. The normal answer of this operation is the error not_supported.",
+  "input": {
+    "query": "Springfield",
+    "kind": "place",
+    "country": "US"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "User": {
+        "Id": "9000000901",
+        "CustomerId": "9000000201",
+        "UserName": "user@example.com",
+        "Name": {
+          "FirstName": "Example",
+          "LastName": "Person",
+          "MiddleInitial": null
+        },
+        "ContactInfo": {
+          "Email": "user@example.com",
+          "Phone1": "+12025550101"
+        },
+        "UserLifeCycleStatus": "Active"
+      },
+      "CustomerRoles": [
+        {
+          "CustomerId": "9000000201",
+          "RoleId": 41,
+          "AccountIds": null,
+          "LinkedAccountIds": null,
+          "CustomerLinkPermission": null
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "not_supported",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

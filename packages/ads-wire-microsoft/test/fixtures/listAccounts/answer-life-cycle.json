@@ -1,0 +1,183 @@
+{
+  "operation": "listAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/advertiseraccount?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"Frozen\" is invented: a word the page does not have.",
+  "input": {
+    "cursor": "9000000901:0"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Accounts": [
+        {
+          "Id": "9000000101",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 01",
+          "Number": "X000EX01",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Active",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        },
+        {
+          "Id": "9000000102",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 02",
+          "Number": "X000EX02",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Draft",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        },
+        {
+          "Id": "9000000103",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 03",
+          "Number": "X000EX03",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Inactive",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        },
+        {
+          "Id": "9000000104",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 04",
+          "Number": "X000EX04",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Pause",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": 1,
+          "AccountMode": "Expert"
+        },
+        {
+          "Id": "9000000105",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 05",
+          "Number": "X000EX05",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Pending",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        },
+        {
+          "Id": "9000000106",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 06",
+          "Number": "X000EX06",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Suspended",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        },
+        {
+          "Id": "9000000107",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 07",
+          "Number": "X000EX07",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Frozen",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "9000000101",
+          "managerId": "9000000201",
+          "name": "Example 01",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": true,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "9000000102",
+          "managerId": "9000000201",
+          "name": "Example 02",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": false,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "9000000103",
+          "managerId": "9000000201",
+          "name": "Example 03",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": false,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "9000000104",
+          "managerId": "9000000201",
+          "name": "Example 04",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": false,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "9000000105",
+          "managerId": "9000000201",
+          "name": "Example 05",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": false,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "9000000106",
+          "managerId": "9000000201",
+          "name": "Example 06",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": false,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "9000000107",
+          "managerId": "9000000201",
+          "name": "Example 07",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": false,
+          "payable": true,
+          "cap": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "operation": "getObject",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "This page says that PartialErrors runs in step with the ids, with null where nothing is wrong; most pages say it holds only errors.",
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000301",
+          "Name": "Spring [AB12CD34EF56]",
+          "CampaignType": "Search",
+          "Status": "Paused",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        }
+      ],
+      "PartialErrors": [null]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "kind": "campaign",
+      "id": "9000000301",
+      "parentId": null,
+      "name": "Spring [AB12CD34EF56]",
+      "status": "paused",
+      "review": "unknown",
+      "reviewReasons": [],
+      "dailyMinor": 1250,
+      "lifetimeMinor": null,
+      "sharedBudgetId": null,
+      "endDay": null,
+      "finalUrl": null
+    }
+  }
+}

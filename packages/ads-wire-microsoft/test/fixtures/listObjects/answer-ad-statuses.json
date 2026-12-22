@@ -1,0 +1,136 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adstatus?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"Frozen\" is invented: a word the page does not have.",
+  "input": {
+    "cursor": null,
+    "kind": "ad",
+    "parentId": "9000000401"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Ads": [
+        {
+          "Id": "9000000501",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000502",
+          "Type": "ResponsiveSearch",
+          "Status": "Paused",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000503",
+          "Type": "ResponsiveSearch",
+          "Status": "Deleted",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000504",
+          "Type": "ResponsiveSearch",
+          "Status": "Inactive",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000505",
+          "Type": "ResponsiveSearch",
+          "Status": "Frozen",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "9000000501",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000502",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "paused",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000503",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "removed",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000504",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000505",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

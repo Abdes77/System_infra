@@ -1,0 +1,22 @@
+{
+  "operation": "getAccount",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/getaccount?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {},
+  "request": {
+    "method": "POST",
+    "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Account/Query",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json"
+    },
+    "json": {
+      "AccountId": "9000000101",
+      "ReturnAdditionalFields": "AccountMode"
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

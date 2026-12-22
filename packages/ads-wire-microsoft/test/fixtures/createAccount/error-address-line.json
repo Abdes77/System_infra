@@ -1,0 +1,59 @@
+{
+  "operation": "createAccount",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/apifault?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "This service gives no name with the code: 207 is an address line here, not \"too many reports\". The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "ctx": {
+    "accountId": "9000000201",
+    "managerId": null
+  },
+  "input": {
+    "name": "Example Plumbing [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Plumbing LLC",
+      "websiteUrl": "https://www.example.com",
+      "trade": "Services",
+      "street": "100 Example Street",
+      "city": "Springfield",
+      "region": "MA",
+      "postalCode": "01101",
+      "phone": "+12025550101"
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFault",
+      "OperationErrors": [
+        {
+          "Code": 207,
+          "Details": null,
+          "Message": "The Address Line3 property is invalid."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "207",
+      "message": "The Address Line3 property is invalid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
