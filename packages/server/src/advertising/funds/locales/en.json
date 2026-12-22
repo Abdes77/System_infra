@@ -1,0 +1,7 @@
+{
+  "invoice": {
+    "advertising": "Advertising budget",
+    "fee": "Service fee",
+    "footer": "The service fee is {percent}% of the advertising budget and is always shown on its own line. Google's notice on working with a third party: https://support.google.com/adspolicy/answer/9457109"
+  }
+}

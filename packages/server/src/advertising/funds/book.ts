@@ -34,9 +34,12 @@ export interface FundingRow {
   agreedBudgetMinor: number | null;
 }
 
-type Reader = SqlRunner & { readonly tenantId: string };
+export type Reader = SqlRunner & { readonly tenantId: string };
 
-const COLUMNS = {
+/** The members of a row and, for each, its column and the type it is written as. */
+export type Columns<T> = Readonly<Record<keyof T, readonly [column: string, type: string]>>;
+
+const FUNDING_COLUMNS: Columns<FundingRow> = {
   budgetMinor: ['budget_minor', 'bigint'],
   wantedMinor: ['wanted_minor', 'bigint'],
   currency: ['currency', 'text'],
@@ -50,10 +53,17 @@ const COLUMNS = {
   agreedBy: ['agreed_by', 'uuid'],
   agreedFeeBp: ['agreed_fee_bp', 'int'],
   agreedBudgetMinor: ['agreed_budget_minor', 'bigint'],
-} as const satisfies Record<keyof FundingRow, readonly [column: string, type: string]>;
-const MEMBERS = Object.keys(COLUMNS) as (keyof FundingRow)[];
+};
 
-const FUNDING = `select ${MEMBERS.map((m) => `${COLUMNS[m][0]} as "${m}"`).join(', ')}
+const membersOf = <T>(columns: Columns<T>) => Object.keys(columns) as (keyof T & string)[];
+
+/** The select list that answers the row `readRow` takes. */
+export const selectOf = <T>(columns: Columns<T>): string =>
+  membersOf(columns)
+    .map((member) => `${columns[member][0]} as "${member}"`)
+    .join(', ');
+
+const FUNDING = `select ${selectOf(FUNDING_COLUMNS)}
   from tenant.ads_funding where tenant_id = $1::uuid`;
 const MAKE_FUNDING = `insert into tenant.ads_funding (tenant_id) values ($1::uuid)
   on conflict (tenant_id) do nothing`;
@@ -95,13 +105,33 @@ export function readMinor(value: unknown): number {
   return toMinor(BigInt(value));
 }
 
-function fundingOf(row: Record<string, unknown>): FundingRow {
-  const values = MEMBERS.map((member) => {
+/** A row as `selectOf` asked for it, its amounts as numbers. */
+export function readRow<T>(columns: Columns<T>, row: Record<string, unknown>): T {
+  const values = membersOf(columns).map((member) => {
     const value = row[member];
-    const isAmount = COLUMNS[member][1] === 'bigint' && value !== null;
+    const isAmount = columns[member][1] === 'bigint' && value !== null;
     return [member, isAmount ? readMinor(value) : value];
   });
-  return Object.fromEntries(values) as FundingRow;
+  return Object.fromEntries(values) as T;
+}
+
+/**
+ * The given members as columns, placeholders (from `$<first>`) and parameters; one left out or
+ * `undefined` is none of them. An amount that could not be read again is refused (`bad_entry`).
+ */
+export function givenOf<T>(columns: Columns<T>, patch: Partial<T>, first: number) {
+  const given = membersOf(columns).filter((member) => patch[member] !== undefined);
+  return {
+    columns: given.map((member) => columns[member][0]),
+    holders: given.map((member, i) => `$${first + i}::${columns[member][1]}`),
+    values: given.map((member) => {
+      const value: unknown = patch[member];
+      if (typeof value === 'number' && !Number.isSafeInteger(value)) {
+        throw new LedgerError('bad_entry');
+      }
+      return value instanceof Date ? value.toISOString() : value;
+    }),
+  };
 }
 
 /**
@@ -113,13 +143,13 @@ export async function lockFunding(tx: TenantWriteTx): Promise<FundingRow> {
   await tx.query(MAKE_FUNDING, [tx.tenantId]);
   const [row] = await tx.query(`${FUNDING} for update`, [tx.tenantId]);
   if (!row) throw new Error('advertising funds: the funding row is missing after it was made');
-  return fundingOf(row);
+  return readRow(FUNDING_COLUMNS, row);
 }
 
 /** The funding state without a lock; null when the tenant never had one. */
 export async function readFunding(db: Reader): Promise<FundingRow | null> {
   const [row] = await db.query(FUNDING, [db.tenantId]);
-  return row ? fundingOf(row) : null;
+  return row ? readRow(FUNDING_COLUMNS, row) : null;
 }
 
 /**
@@ -127,20 +157,9 @@ export async function readFunding(db: Reader): Promise<FundingRow | null> {
  * `lockFunding` first: without a row this throws.
  */
 export async function saveFunding(tx: TenantWriteTx, patch: Partial<FundingRow>): Promise<void> {
-  const given = MEMBERS.filter((member) => patch[member] !== undefined);
-  if (given.length === 0) return;
-  const sets = given.map((member, i) => {
-    const [column, type] = COLUMNS[member];
-    return `${column} = $${i + 2}::${type}`;
-  });
-  const values = given.map((member) => {
-    const value = patch[member];
-    // An amount that could not be read again is refused here.
-    if (typeof value === 'number' && !Number.isSafeInteger(value)) {
-      throw new LedgerError('bad_entry');
-    }
-    return value instanceof Date ? value.toISOString() : value;
-  });
+  const { columns, holders, values } = givenOf(FUNDING_COLUMNS, patch, 2);
+  if (columns.length === 0) return;
+  const sets = columns.map((column, i) => `${column} = ${holders[i]}`);
   const saved = await tx.query(
     `update tenant.ads_funding set ${sets.join(', ')}, updated_at = now()
       where tenant_id = $1::uuid returning 1 as saved`,

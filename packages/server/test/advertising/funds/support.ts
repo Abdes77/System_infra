@@ -1,0 +1,269 @@
+/**
+ * The rig of the tests of this folder (track TADY, contract section 14): the Stripe stand-in with
+ * the product's client, one clock for both, and tenants that can be charged. Each file makes its
+ * own rig: customers, plan and tenants have random ids, so two files never meet in the database.
+ */
+import {
+  type Actor,
+  getTenantDb,
+  OUTBOX_SOURCE,
+  type OutboxEvent,
+  type TenantDb,
+  type TenantWriteTx,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
+import type Stripe from 'stripe';
+import { startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
+import { lockFunding, saveFunding } from '../../../src/advertising/funds/book.ts';
+import {
+  changeFunds,
+  FUNDS_FEATURE,
+  type FundsDeps,
+  type FundsPoint,
+  fundsActor,
+} from '../../../src/advertising/funds/deps.ts';
+import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
+import { findOrCreateUser, provisionOrganization } from '../../../src/auth/index.ts';
+import { createStripeClient, subscriptionFields } from '../../../src/billing/index.ts';
+import { saveSubscription } from '../../../src/billing/store.ts';
+import { seedPlan, unique } from '../../request-path/support.ts';
+
+/** Where every rig's clock starts: 22 days of December are left, today included. */
+export const START = new Date('2026-12-10T12:00:00Z');
+/** An address the stand-in can work out tax for. */
+export const SWEDEN = { country: 'SE', postal_code: '111 51', city: 'Stockholm', line1: 'Gatan 1' };
+
+export interface FundsTenantOptions {
+  /** Where the saved card stands; `none`: there is no card and no subscription. */
+  card?: 'customer' | 'subscription' | 'none';
+  /** Null: the customer has none, so an invoice cannot be finalised. */
+  address?: Stripe.AddressParam | null;
+  /** The tenant's own fee; null: none is set, so nothing can be charged. */
+  feeBp?: number | null;
+  /** The currency its funding row starts with. */
+  currency?: string;
+}
+
+export interface FundsTenant {
+  tenantId: string;
+  db: TenantDb;
+  /** Its one member, the owner. */
+  userId: string;
+  /** The member as the author of a change. */
+  actor(): Actor;
+  /** Its Stripe customer, on the organization row. */
+  customer: string;
+  /** The saved card; null without one. */
+  card: string | null;
+  currency: string;
+}
+
+export interface FundsRig {
+  mock: Awaited<ReturnType<typeof startStripeMock>>;
+  stripe: Stripe;
+  /** A plan of this file alone; it has no fee. */
+  planKey: string;
+  now(): Date;
+  /** Sets the time of the code under test and of the stand-in, in whole seconds. */
+  setClock(at: Date | string): Promise<void>;
+  advance(seconds: number): Promise<void>;
+  /** The dependencies of a call; `at` is told of every point (`crashAt`, `whileAt`). */
+  deps(at?: FundsDeps['at']): FundsDeps;
+  /** A control route of the stand-in, for example `/mock/customers/<id>/cards/remove`. */
+  control<T = unknown>(path: string, body?: unknown): Promise<T>;
+  tenant(options?: FundsTenantOptions): Promise<FundsTenant>;
+  close(): Promise<void>;
+}
+
+export async function fundsRig(): Promise<FundsRig> {
+  const mock = await startStripeMock({ port: 0 });
+  const stripe = createStripeClient({ mockUrl: mock.url });
+  const planKey = await seedPlan(['core']);
+  let time = START;
+
+  async function control<T>(path: string, body: unknown = {}): Promise<T> {
+    const res = await fetch(`${mock.url}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`stand-in: ${path} answered ${res.status}: ${await res.text()}`);
+    return (await res.json()) as T;
+  }
+  async function setClock(at: Date | string): Promise<void> {
+    const next = new Date(at);
+    // Stripe counts whole seconds: with a part of one the two clocks would differ.
+    if (next.getTime() % 1000 !== 0) throw new Error('fundsRig: the clock takes whole seconds');
+    await control('/mock/clock', { now: next.getTime() / 1000 });
+    time = next;
+  }
+
+  /** A paid subscription of the customer, known to the platform as the tenant's. */
+  async function subscribe(tenantId: string, customer: string): Promise<void> {
+    const price = await control<Stripe.Price>('/mock/prices', {
+      lookup_key: unique('funds'),
+      unit_amount: 1_000,
+    });
+    const { id } = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      customer,
+      line_items: [{ price: price.id, quantity: 1 }],
+      success_url: 'https://app.erp.test/done',
+      cancel_url: 'https://app.erp.test/cancel',
+    });
+    const paid = await fetch(`${mock.url}/checkout/${id}/pay`, {
+      method: 'POST',
+      redirect: 'manual',
+    });
+    if (paid.status >= 400) throw new Error(`fundsRig: paying answered ${paid.status}`);
+    const { subscription } = await stripe.checkout.sessions.retrieve(id);
+    const fields = subscriptionFields(await stripe.subscriptions.retrieve(String(subscription)));
+    if (!(await saveSubscription(tenantId, planKey, fields))) {
+      throw new Error('fundsRig: the subscription was not saved');
+    }
+  }
+
+  async function tenant(options: FundsTenantOptions = {}): Promise<FundsTenant> {
+    const { card = 'customer', address = SWEDEN, feeBp = 1_500, currency = 'EUR' } = options;
+    const { tenantId, host } = await createTestTenant({ planKey });
+    const userId = await findOrCreateUser(`${unique('funds')}@example.test`);
+    await provisionOrganization(tenantId, 'Funds test', userId, undefined, host);
+    const customer = (await stripe.customers.create({ ...(address && { address }) })).id;
+    await setCustomer(tenantId, customer);
+    await grantTenantFeature(tenantId, FUNDS_FEATURE);
+    if (card === 'subscription') await subscribe(tenantId, customer);
+    const saved =
+      card === 'none'
+        ? null
+        : await control<Stripe.PaymentMethod>(`/mock/customers/${customer}/cards`, {
+            default: card,
+          });
+    const db = getTenantDb(tenantId);
+    if (feeBp !== null) {
+      await setFeeOverride(db, { userId: null, staffId: newId(), requestId: newId() }, feeBp);
+    }
+    await change(db, async (tx) => {
+      await lockFunding(tx);
+      await saveFunding(tx, { currency });
+    });
+    return {
+      tenantId,
+      db,
+      userId,
+      actor: () => ({ userId, staffId: null, requestId: newId() }),
+      customer,
+      card: saved?.id ?? null,
+      currency,
+    };
+  }
+
+  await setClock(START);
+  return {
+    mock,
+    stripe,
+    planKey,
+    now: () => new Date(time),
+    setClock,
+    advance: (seconds) => setClock(new Date(time.getTime() + seconds * 1000)),
+    deps: (at) => ({
+      stripe,
+      webhookSecret: mock.secret,
+      now: () => new Date(time),
+      ...(at && { at }),
+    }),
+    control,
+    tenant,
+    close: () => mock.close(),
+  };
+}
+
+/** Puts a Stripe customer (null: none) on the tenant's organization row. */
+export async function setCustomer(tenantId: string, customer: string | null): Promise<void> {
+  const rows = await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `update auth.organization set stripe_customer_id = $2 where id = $1::uuid returning 1 as set`,
+      [tenantId, customer],
+    ),
+  );
+  if (rows.length !== 1) throw new Error('setCustomer: the tenant has no organization');
+}
+
+/** One committed change of the tenant by the system, as the code under test makes it. */
+export const change = <T>(
+  db: TenantDb,
+  apply: (tx: TenantWriteTx) => Promise<T>,
+  events?: (result: T) => OutboxEvent[],
+): Promise<T> =>
+  changeFunds(db, fundsActor(), {
+    action: 'advertising.funds.test',
+    apply,
+    ...(events && { events }),
+  });
+
+/** The events of this track the tenant wrote, without those of its set-up, in the order written. */
+export async function eventsOf(
+  tenantId: string,
+): Promise<{ topic: string; payload: Record<string, unknown> }[]> {
+  const rows = await getTenantDb(tenantId, 'admin').read((tx) =>
+    tx.query<{ topic: string; payload: Record<string, unknown> }>(
+      `select topic, payload from ${OUTBOX_SOURCE} o
+        where tenant_id = $1::uuid and topic like 'advertising.funds.%'
+          and topic <> 'advertising.funds.updated'
+        order by id`,
+      [tenantId],
+    ),
+  );
+  return rows;
+}
+
+/** What `crashAt` throws. */
+export class Crash extends Error {
+  constructor(point: FundsPoint) {
+    super(`the process died at ${point}`);
+    this.name = 'Crash';
+  }
+}
+
+/** The process dies at this point; call the function again with `deps()` to go on. */
+export const crashAt =
+  (point: FundsPoint): FundsDeps['at'] =>
+  (reached) => {
+    if (reached === point) throw new Crash(point);
+  };
+
+/**
+ * A race: runs `first` until it reaches `point` the first time, runs `second` to its end while
+ * `first` waits there, then lets `first` go on. Answers both. Fails at once when `first` ends
+ * without having been at the point.
+ */
+export async function whileAt<A, B>(
+  point: FundsPoint,
+  first: (at: NonNullable<FundsDeps['at']>) => Promise<A>,
+  second: () => Promise<B>,
+): Promise<[A, B]> {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  let go = () => {};
+  const released = new Promise<void>((resolve) => {
+    go = resolve;
+  });
+  const running = first(async (reached) => {
+    if (reached !== point) return;
+    arrive();
+    await released;
+  });
+  const missed = running.then(() => {
+    throw new Error(`whileAt: the first call never was at ${point}`);
+  });
+  await Promise.race([arrived, missed]);
+  let answer: B;
+  try {
+    answer = await second();
+  } finally {
+    go();
+  }
+  return [await running, answer];
+}
