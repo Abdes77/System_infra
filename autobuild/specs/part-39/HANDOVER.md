@@ -65,17 +65,17 @@ export function budgetShare(): BudgetSharePort | null;
 
 ## TADS
 
-The points are named by what they change; the chain session settles with TADS which of its steps takes each.
+The step ids are those of TADS's plan (58 steps), as the chain session gave them on 22 December. The port's file and its contract: TADSS12a.
 
-1. **The guard's input** (`limits/guard-input.ts`, the only builder): `total.limitMinor` = min(budget in force, ceiling) less `claimedMinor`; `funds.receivedMinor` = the funds port's `receivedMinor` less `openMinor`; **both never below 0** (a budget lowered under
+1. (TADSS13) **The guard's input** (`limits/guard-input.ts`, the only builder): `total.limitMinor` = min(budget in force, ceiling) less `claimedMinor`; `funds.receivedMinor` = the funds port's `receivedMinor` less `openMinor`; **both never below 0** (a budget lowered under
    what is used, or a dispute, would give a negative figure: the kernel then refuses everything as `unknown_budget`, which is safe and shows the wrong reason). So claim, preview, watchdog and end days all count it.
-2. **One helper for the months**: `shareMonths(tx, now): Promise<string[]>`, every UTC month, 'YYYY-MM', that this month or the next month of any account of the tenant can touch in its own zone, and **always at least the present and the next UTC month**, also when there is no account yet (the planner's first run). The
+2. (TADSS12a) **One helper for the months**: `shareMonths(tx, now): Promise<string[]>`, every UTC month, 'YYYY-MM', that this month or the next month of any account of the tenant can touch in its own zone, and **always at least the present and the next UTC month**, also when there is no account yet (the planner's first run). The
    kernel compares one total with both months of every account. Guard input, split, TADA and TADP all use it. TADY passes the present UTC month alone: its rule for the renewal looks at this month.
-3. **The split** (`limits/split.ts`): `setAccountLimits` refuses `over_budget` above min(budget, ceiling) less `claimedMinor`, and a new split fills only that.
-4. **A changed share**: exported `budgetShareChanged(db: TenantDb): Promise<void>`, called after the share's own transaction: splits again and runs the watchdog, in a transaction of its own.
-5. **What is collected in advance does not change** (Q41.1130: the budget less the limits of connected accounts, and nothing where there is no managed account). A tenant is never asked for more because of lead finding. **A tenant with an open connected account has no share in this version** (the share would lower the limits of the connected accounts and so raise what is collected), and neither has one that paid nothing in advance (`paidDays` 0). That no managed account is there *yet* is no reason: at a new order it comes
+3. (TADSS12a) **The split** (`limits/split.ts`): `setAccountLimits` refuses `over_budget` above min(budget, ceiling) less `claimedMinor`, and a new split fills only that.
+4. (TADSS12a the splitting, TADSS23 the watchdog after it) **A changed share**: exported `budgetShareChanged(db: TenantDb): Promise<void>`, called after the share's own transaction: splits again and runs the watchdog, in a transaction of its own.
+5. (TADSS12b) **What is collected in advance does not change** (Q41.1130: the budget less the limits of connected accounts, and nothing where there is no managed account). A tenant is never asked for more because of lead finding. **A tenant with an open connected account has no share in this version** (the share would lower the limits of the connected accounts and so raise what is collected), and neither has one that paid nothing in advance (`paidDays` 0). That no managed account is there *yet* is no reason: at a new order it comes
    after the money.
-6. **`adsNeeds(tx)`**, from the guard's own figures (`worstCase`; `fundsNeeded` is not exported from `@erp/ads`, its figure is the verdict's `fundsNeededMinor`):
+6. (TADSS13) **`adsNeeds(tx)`**, from the guard's own figures (`worstCase`; `fundsNeeded` is not exported from `@erp/ads`, its figure is the verdict's `fundsNeededMinor`):
 
    ```ts
    export function adsNeeds(tx: TenantWriteTx): Promise<{
@@ -90,13 +90,13 @@ The points are named by what they change; the chain session settles with TADS wh
    }>;
    ```
 
-7. **The lock order** of Q41.1151 gets one more row after `ads_funding`: `finder_shares`. Then accounts, changes, objects.
-8. **`advertisingStopped(tx): Promise<{ level: 'tenant' | 'all'; cause: string } | null>`**, from `ads_settings` and the row `all` of `ads_platforms`. Part 39 asks it before each letter. At a stop TADS writes its own stop **before** it calls the funds port's `stop`, so that this answers
+7. (TADSS15c) **The lock order** of Q41.1151 gets one more row after `ads_funding`: `finder_shares`. Then accounts, changes, objects.
+8. (TADSS19c; the order of the two stops TADSS19d) **`advertisingStopped(tx): Promise<{ level: 'tenant' | 'all'; cause: string } | null>`**, from `ads_settings` and the row `all` of `ads_platforms`. Part 39 asks it before each letter. At a stop TADS writes its own stop **before** it calls the funds port's `stop`, so that this answers
    whenever TADY counts days after a stop.
-9. **Booking days**: every day of an open managed account is booked, also with 0, and 0 for the day before an account's first day (TADY 4 rests on it).
-10. **The terms text** says that we may also write to businesses in the tenant's name, from its mailbox. **A tenant that runs already must be able to accept a newer version**: a `start` by one of its admins with a newer `termsVersion` stores version, person and time and changes nothing else (today "a second `start` changes nothing", Q41.1140). Exported: `acceptedTerms(tx): Promise<number | null>`, the number (before the dot) of the version the tenant accepted, and
+9. (TADSS22c) **Booking days**: every day of an open managed account is booked, also with 0, and 0 for the day before an account's first day (TADY 4 rests on it).
+10. (TADSS19d) **The terms text** (`packages/server/src/advertising/core/terms.ts`) says that we may also write to businesses in the tenant's name, from its mailbox. **A tenant that runs already must be able to accept a newer version**: a `start` by one of its admins with a newer `termsVersion` stores version, person and time and changes nothing else (today "a second `start` changes nothing", Q41.1140). Exported: `acceptedTerms(tx): Promise<number | null>`, the number (before the dot) of the version the tenant accepted, and
     `TERMS_NAME_FINDER`, the first number whose text says so. Part 39 asks a tenant with older terms to accept again before its first letter.
-11. **`registerNeeds`**: a need may have `platform: null` (part 39: `mailbox`), listed after those of the platforms.
+11. (TADSS25c) **`registerNeeds`**: a need may have `platform: null` (part 39: `mailbox`), listed after those of the platforms.
 
 ## TADA (Q41.1405, Q41.1409, Q41.1410, Q41.1424)
 
