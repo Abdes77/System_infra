@@ -1016,6 +1016,7 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 
 T13C (AI adapter, EU route, evaluation):
 - After 5.5 (AI key): run `pnpm ai:eval --task chat --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`; then `pnpm test:live` (the AI live tests).
+- After the AI key: run `pnpm ai:eval --task workflow.step --live --models default --efforts high --repeat 3`, commit the report under `docs/ai-eval/`, and check that its `p95Seconds` stays under 15 s (the step job's time on its last attempt); above that, ask for a cheaper setting of the task only with a report that shows it as good.
 - For a customer that needs EU-only AI: enable Claude models on Amazon Bedrock in eu-central-1, create an access key limited to `bedrock:InvokeModel`, set `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`, `AI_BEDROCK_SECRET_ACCESS_KEY` (and, optional, `AI_BEDROCK_FALLBACK_MODEL`), run `pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant.
 
 ## Country pack: United States (track T14U)
@@ -1027,6 +1028,7 @@ No account is needed. The US pack is data in `packages/country-packs/packs/us/`;
 - A US accountant checks the Form 1099-NEC threshold of the current year in `packages/country-packs/packs/us/reports.json` (`checkedOn` 2026-12-21): 60000 minor units from 2020 and 200000 from 1 January 2026 (Pub. L. 119-21), both from memory (irs.gov was not reachable). From 2027 on, add each year's inflation-adjusted threshold as a new dated row of `us-1099-nec` (`validFrom` 1 January of that year) and raise the pack's `version`.
 - Published values that differ from the pack's, for a decision (T14US08 `Facts differing:`): Stripe's `txcd_10103000` is "Software as a service (SaaS) - personal use" (business use is `txcd_10103001`) and `txcd_10201000` is "Video Games - downloaded - non subscription - with permanent rights" (Stripe has no general digital goods code); design P7's codes are kept. `@classytic/us-tax` gives `gross` for GA, PA and WA where the pack keeps retail (GA), gross (PA) and retail from 2020 (WA). No other differing value was found.
 - Facts written from memory, to check first: the five states without state sales tax (AK, DE, MT, NH, OR); the sales tax regime, codes and exemption wording (`tax.json`); the nexus start days, earlier rows, periods and measures listed above; the usual small-business chart layout and names (`chart.json`); the $600 and $2,000 thresholds and 2020 as the first tax year (`reports.json`). After a correction, raise the pack's `version` and `checkedOn` in `pack.json` and run `pnpm test packages/country-packs`.
+- [x] T13FS04 (acceptance of track T13F) was blocked by the run tool only because the merge of main into the branch fell inside its diff window (main's files counted as the step's); its acceptance passed, and the closing ran it again on the merged branch (21 December 2026, docs/DECISIONS.md "T13F closing"). Nothing for the owner to do.
 
 ## Advertising (part 41): applications with the platforms
 

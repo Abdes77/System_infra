@@ -1,0 +1,49 @@
+{
+  "about": "ai: an instruction with placeholders, a choice of options, and saveAs for the answer the steps below read.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": {
+      "kind": "trigger"
+    },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "ai",
+        "instruction": {
+          "en": "Rate this lead: {{ name }}"
+        },
+        "output": {
+          "kind": "choice",
+          "options": ["Hot", "Warm", "Cold"]
+        },
+        "saveAs": "rating",
+        "next": "00000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "type": "email",
+        "to": [
+          {
+            "formula": "trigger_user.email"
+          }
+        ],
+        "subject": {
+          "en": "Lead is {{ rating.answer }}"
+        },
+        "body": {
+          "en": "Rated {{ rating.answer }}"
+        }
+      }
+    ]
+  },
+  "issues": []
+}
