@@ -163,7 +163,12 @@ async function refresh(call: ConnectedCall, held: Token, within: number): Promis
     features: state?.features ?? [],
     heldSince: held.since,
   });
-  if (result.ok) return result.refreshed ? readToken(call) : held;
+  if (result.ok) {
+    if (!result.refreshed) return held;
+    const next = await readToken(call);
+    // The new token was made with the refresh token of before; the vendor may have replaced it.
+    return 'kind' in next ? next : { ...next, madeFrom: [...next.madeFrom, ...held.madeFrom] };
+  }
   if (result.transient) return notSent('paced', LATER_MS);
   // The token endpoint's answer was too large: our request has not left, so nothing is lost.
   if (result.code === 'response_too_large') return notSent('paced', LATER_MS);

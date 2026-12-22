@@ -447,6 +447,7 @@ describe('line 4: the request and the account', () => {
     ['a field percent-encoded', '555000111?fields=id%2Caccess%5Ftoken'],
     ['a field in other letters', '555000111?FIELDS=Access_Token'],
     ['a second list of fields', '555000111?fields=id&fields=access_token'],
+    ['the other field with the token', '555000111?fields=id%2Cpage_token'],
     ['a field of a field', '555000111?fields=from%7Bid%2Caccess_token%7D'],
     ['a field of the own account', 'act_2345678901?fields=owner%7Baccess_token%7D'],
     ['Pages as a field, which bring it unasked', 'act_2345678901?fields=promote_pages'],
@@ -980,6 +981,18 @@ describe('line 9: the clean answer', () => {
     world.onApi = () => echo(values, 401);
     const answer = await sendWire(inputFor(tenant, rowOf('meta', held.connectionId)));
     expect(world.api).toHaveLength(2);
+    expectClean(answer, values);
+  });
+
+  it('a refresh before the call: the refresh token it was made with is gone too', async () => {
+    const held = await signIn(tenant, 'meta', 4 * MINUTE);
+    const [access, refresh] = [mark('access'), mark('refresh')];
+    world.onToken = () =>
+      reply(200, { access_token: access, expires_in: 7200, refresh_token: refresh });
+    const values = [held.refresh, access, refresh, app.appSecret];
+    world.onApi = () => echo(values);
+    const answer = await sendWire(inputFor(tenant, rowOf('meta', held.connectionId)));
+    expect([world.api.length, world.tokens.length]).toEqual([1, 1]);
     expectClean(answer, values);
   });
 

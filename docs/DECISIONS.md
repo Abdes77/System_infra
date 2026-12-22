@@ -5958,6 +5958,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS14a: refusals of the gate during a refresh are read as for the request itself, but never `lost`: the request has not left. An answer of the token endpoint that is too large is `paced`; codes that are bugs are thrown.
 - TADHS14a: the answer is cleaned of the refresh token and the app secret for every platform, also when no proof was used, and after a repeat of the values of both tries.
 - TADHS14a: `connected.ts` holds what discovery needs as well (features and stop in `closedFor`, everything behind the checks in `sendConnected`), `index.ts` the contract, line 1, line 4 and the alarm. `sendConnected` is the one function the fake replaces.
+- TADHS14a (review): Meta's documentation shows `/<user>/accounts` without `fields` answering with each Page's token ("Access Tokens", "Manage Pages"); for `owned_pages` and `promote_pages` it says neither yes nor no, so any list of Pages stays refused. The Page reference names a second field, `page_token`, which is refused as well.
 ## Final build, track TADF
 
 - TADFS01b: where developers.facebook.com is silent on how the account cap counts and on the places of the European rule, Meta's own help pages on www.facebook.com/business/help were read and named; they are Meta's words, and the money rule rests on them.

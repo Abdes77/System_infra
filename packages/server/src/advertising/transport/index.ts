@@ -144,13 +144,16 @@ async function isOwn(
   }).ok;
 }
 
-/** Fields and paths of Meta that list Pages: without a list of fields each comes with its token. */
-const PAGE_TOKEN = /access_?token|(?<![a-z_])(?:accounts|[a-z_]*pages)(?![a-z_])/i;
+/**
+ * Meta's two fields that hold the token of a Page (its Page reference names both), and its lists of
+ * Pages: `/<user>/accounts` brings the tokens without being asked ("Access Tokens", the sample
+ * without `fields`). Of the other lists its pages say neither yes nor no, so they count as well.
+ */
+const PAGE_TOKEN = /(?:access|page)_?token|(?<![a-z_])(?:accounts|[a-z_]*pages)(?![a-z_])/i;
 
 /**
- * Meta hands out the token of a Page to whoever asks for the field `access_token`, and adds it to a
- * list of Pages by itself. The answer is cleaned of the values of this call only, so such a token
- * would reach the caller: no request may ask for one. (`sendWireAsPage` reads it by itself.)
+ * The answer is cleaned of the values of this call only, so the token of a Page would reach the
+ * caller: no request may ask for one. (`sendWireAsPage` reads it by itself.)
  */
 function refusePageToken(request: WireRequest): void {
   // `checkRequest` has read the address, and the body as a JSON object. Only the path and `fields`
