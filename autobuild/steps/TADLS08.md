@@ -38,13 +38,16 @@ This step is money or secret safety. Its review is by an agent that did not see 
 Your report has the line `Fable owed: TADLS08: second look at the upload address check (the token leaves only to LinkedIn) and createAd`; the track session copies it to
 `autobuild/FABLE_OWED.md`.
 
-- `createAd`: `POST /rest/adAccounts/{a}/creatives?action=createInline`, body `{"creative":{"inlineContent":{"post":{…}},
-  "campaign":…,"intendedStatus":…,"name":…}}`. The post, as the page's sample: `adContext` (`dscAdAccount` the
-  account, `dscStatus`), `author` the organization of `ctx.identityId` (null throws), `commentary`,
-  `visibility: 'PUBLIC'`, `lifecycleState: 'PUBLISHED'`, `isReshareDisabledByAuthor`, `contentCallToActionLabel`,
-  `contentLandingPage`, `content.media` with `title` and the image's URN; `distribution` as TADLS01 settled it: if it is sent, `feedDistribution`
-  is `NONE`, never `MAIN_FEED` (an ad must not appear as a post on the customer's Page), held in `test/ads.test.ts`.
-  `intendedStatus` is `ACTIVE` or `PAUSED` from the input. Answer 201 with `x-restli-id`.
+- `createAd`: `POST /rest/adAccounts/{a}/creatives?action=createInline`, body
+  `{"creative":{"inlineContent":{"post":{…}}, "campaign":…,"intendedStatus":…,"name":…}}`. The post, as the page's
+  sample: `adContext` (`dscAdAccount` the account, `dscStatus: 'ACTIVE'`), `author` the organization of
+  `ctx.identityId` (null throws), `commentary`, `visibility: 'PUBLIC'`, `lifecycleState: 'PUBLISHED'`,
+  `isReshareDisabledByAuthor: false`, `contentCallToActionLabel`, `contentLandingPage`, `content.media` with `title`
+  and the image's URN; and always `distribution: { feedDistribution: 'NONE', thirdPartyDistributionChannels: [] }`
+  (question 3: the post's schema requires it, the spec does not name it), never `MAIN_FEED` (an ad must not appear as
+  a post on the customer's Page), held in `test/ads.test.ts`. No `X-RestLi-Method`. No sample of `createInline` shows
+  `distribution` or `leadgenCallToAction`: `confirmed: false`. `intendedStatus` is `ACTIVE` or `PAUSED` from the
+  input. Answer 201 with `x-restli-id`.
 - Text: the first primary text is the commentary, with a backslash before each of `\ | { } @ [ ] ( ) < > # * _ ~`;
   the first headline is the media title, not escaped; the first image. No image, any video, no primary text or
   no headline (also only white space) throws; `campaignKind` other than `feed` throws. A commentary
@@ -53,19 +56,26 @@ Your report has the line `Fable owed: TADLS08: second look at the upload address
 - `finalUrl` is `contentLandingPage`: `https` or `http`, at most 500 characters, else `TypeError`; it is sent
   unchanged, with the marker in it.
 - Labels: `learn_more`, `contact_us`, `book_now`, `call_now` are `LEARN_MORE`; `get_quote` is `VIEW_QUOTE`; `shop_now`
-  is `SHOP_NOW`; `sign_up` is `SIGN_UP`. With `leadFormId`, `leadgenCallToAction` names the form and the label
-  (field names from the research document).
+  is `SHOP_NOW`; `sign_up` is `SIGN_UP`. With `leadFormId` the creative (not the post) also has
+  `leadgenCallToAction: { destination: 'urn:li:adForm:<id>', label }`: `adForm` here, `leadGenForm` everywhere else
+  (question 14).
 - `startImageUpload`: `POST /rest/images?action=initializeUpload`, `initializeUploadRequest` with `owner` the
-  organization and `mediaLibraryMetadata` (`associatedAccount` the account, `assetName`); gives the image's id
-  (without `urn:li:image:`) and the address. An answer whose address `uploadImage` would refuse is class
-  `unknown`: it is never handed on.
+  organization and `mediaLibraryMetadata` (`associatedAccount` the account, `assetName` the input's name; both are
+  required); 200 gives the image's id (without `urn:li:image:`) and the address. An answer whose address `uploadImage`
+  would refuse is class `unknown`: it is never handed on.
 - `uploadImage`: `PUT` to `uploadUrl` with only `Authorization` and `Content-Type` (the input's `mime`); the body is
-  the bytes. Its fixture has `request.body` and `input.bytes` as `{ "$base64": "…" }`. One function checks the address, for both operations: the text starts exactly with
-  `https://www.linkedin.com/dms-uploads/` **and** `new URL` agrees on host, empty port, user and password, no
-  fragment and a path that still starts with `/dms-uploads/`; no `{{`, white space, backslash or control
-  character. (`new URL` hides `:443`, `..` and tabs, so the raw text must be checked too.) Anything else throws.
-- `parse` gives the path's segment after `/dms-uploads/` as id, from the input, only on the vendor's success
-  status; class `unknown` when it has no such form. An image's id is `^[A-Za-z0-9_-]{1,100}$`, not digits.
+  the bytes. Its fixture has `request.body` and `input.bytes` as `{ "$base64": "…" }`. One function checks the
+  address, for both operations: the text starts exactly with `https://www.linkedin.com/dms-uploads/` **and** `new URL`
+  agrees on host, empty port, user and password, no fragment and a path that still starts with `/dms-uploads/`; no
+  `{{`, white space, backslash or control character. (`new URL` hides `:443`, `..` and tabs, so the raw text must be
+  checked too.) Anything else throws. `WIRE_NOTES.uploadImage` has `confirmed: false`: no page shows `Content-Type`
+  for an image, or promises that the path holds the image's id (question 12), so a caller should use the id
+  `startImageUpload` gave.
+- `uploadImage`'s errors, by status alone, whatever the body, because the page shows none: 400, 413, 415 and 422 are
+  `invalid`, 401 `auth`, 403 `permission`, 404 `notFound`, 409 `conflict`, 429 `rate`, 500 and 503 `transient`. A
+  table test holds each, with an empty body and with one that is not JSON.
+- `parse` of `uploadImage` gives the path's segment after `/dms-uploads/` as id, from the input, only on 201;
+  class `unknown` when it has no such form. An image's id is `^[A-Za-z0-9_-]{1,100}$`, not digits.
 - Bytes null or empty throw; over 262,144 sets `maxRequestBytes` 6,291,456; over 6,291,456 throws.
   `url` is not used.
 

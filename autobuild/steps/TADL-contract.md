@@ -3,7 +3,9 @@
 Written by the planning agent. Every brief of the track lists this file under "Read". It settles the
 layout, the helper signatures, the fixture format and the gate, so that no builder has to guess what
 another built. Order when texts disagree: `docs/design/part-41.md` 14.1 and 14.2, then
-`autobuild/SPEC.md`, then a brief, then this file.
+`autobuild/SPEC.md`, then a brief, then this file. One exception: where a brief departs from the spec **and
+names a settled question** ("question 17"), the brief wins over the spec. The questions are the numbered list
+"Settled questions" of `docs/research/advertising-wire-linkedin.md`, the vendor facts of the track.
 
 ## 1. The gate, and what you run
 
@@ -139,12 +141,15 @@ export function restRequest(r: {
 // ids.ts
 export type UrnKind = 'sponsoredAccount' | 'sponsoredCampaignGroup' | 'sponsoredCampaign'
   | 'sponsoredCreative' | 'organization' | 'image' | 'person' | …;   // grows with the steps
+/** `urn:li:<kind>:<id>`; only a conversion rule is `urn:lla:llaPartnerConversion:<id>` (`lla`). */
 export function urn(kind: UrnKind, id: string): string;       // checks the id's form, else TypeError
 export function idOf(text: unknown, kind: UrnKind): string | null; // from a URN, plain or encoded
 
 // json.ts
 export function readJson(body: Uint8Array): { ok: true; value: unknown } | { ok: false };
 export function isObject(x: unknown): x is Record<string, unknown>;
+/** Old paging (`start`, `count`; page roles, lead forms, leads): the next `start`, or null at the end. */
+export function nextStart(answer: unknown, start: number, asked: number): string | null;
 
 // errors.ts
 export function readError(ctx: WireContext, response: WireResponse): WireError;
@@ -183,6 +188,13 @@ export function dayOf(ms: number): string;
   throw a `RangeError`: that is `{ ok: false }`.
 - **No answer is quoted in an `unreadable` error.** The text of a `JSON.parse` exception holds a piece of its input,
   which can be a lead's e-mail address. So `parsing` catches without reading the exception.
+- **`nextStart`**: LinkedIn names no greatest `count` and may give fewer rows than asked. With n raw elements: null
+  when n is 0; `start` + n when n reaches the smaller of `asked` and the answer's `paging.count`, or `paging.links`
+  has an entry with `rel` `next`, or `start` + n is below `paging.total`; else null.
+- **Success statuses** are those the research document names: 201 for a create, `uploadImage` and `sendResults`, 204
+  for a `PARTIAL_UPDATE` and for `manager.requestIdentity`, 200 for a read, for `startImageUpload` and for a batch
+  answer. For `createCampaign` and a single `manager.createAccount` no page names it; 201 is taken from the sibling
+  pages and another 2xx is class `unknown`.
 - **Id forms**: digits (`^[0-9]{1,30}$`), except a member's id `^[A-Za-z0-9_-]{1,64}$`, a lead's id
   `^[A-Za-z0-9-]{1,100}$` and an **image's id** `^[A-Za-z0-9_-]{1,100}$` (the spec's Q41.1007 forgets
   the last; LinkedIn's sample is `urn:li:image:C4E10AQFoyyAjHPMQuQ`).

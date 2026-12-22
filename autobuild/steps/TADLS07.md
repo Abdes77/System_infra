@@ -28,7 +28,9 @@ places and groups LinkedIn knows. TADLS07b puts the targeting into the request t
 
 ## Interfaces
 
-Fixtures first for `findTargets` (contract, section 5): `build-typeahead.json`, `build-facet.json`, an answer, an error.
+Fixtures first for `findTargets` (contract, section 5): `build-typeahead.json`, `build-facet.json`,
+`build-facet-query.json` (seniority with a query), an answer, `answer-filtered.json` (the same input, three names, one kept),
+an error.
 
 Review: open the vendor page named in each fixture and compare method, address, field names, enum words and success
 status; list the pages opened in the review report under `Pages opened:`.
@@ -51,19 +53,30 @@ research document, and name it under `Rule 14:` in your report.
   range (above the input's own maximum, minimum above maximum) throw. With `housing`, `employment` or `credit`
   an age or gender limit throws. A language that is not in `src/vendor/locales.json` throws.
 - **One table of facets** (name, URN pattern) from the research document checks targets, places **and** excluded
-  places, for example `urn:li:function:<n>` for job functions, `urn:li:staffCountRange:(<n>,<n>)` for firm size and
-  each form `locations` allows. A URN of another facet, a bare number or a text throws.
+  places, for example `urn:li:function:<n>` for job functions and `urn:li:staffCountRange:(<n>,<n>)` for firm size
+  (question 4). A place is **only** `urn:li:geo:<n>`: LinkedIn's facet page still lists `countryGroup`, `country`,
+  `state` and `region`, but creating with them is a 400 since 31 August 2026, so each of them is a `TypeError`. Ages
+  have no blank after the comma, the last range is `urn:li:ageRange:(55,2147483647)`. A URN of another facet, a bare
+  number or a text throws.
+- **Locales**: `src/vendor/locales.json` maps BCP 47 to LinkedIn's 25 locales by question 11, with its special cases
+  (`id` is `in_ID`; `no`, `nb`, `nn` are `no_NO`; `fil`, `tl` are `tl_PH`; `ar` is `ar_AE`; `zh-Hant` is `zh_TW`). A
+  facet value is `urn:li:locale:en_US`; the field `locale` is `{ country, language }`.
 - `findTargets`: `GET /rest/adTargetingEntities`, `queryVersion=QUERY_USES_URNS`, the encoded facet URN,
-  `locale=(language:en,country:US)`; `q=typeahead` with `query` when the trimmed query is not empty, else
-  `q=adTargetingFacet`. Facets: `locations`, `interests`, `industries`, `jobFunctions`, `seniorities`,
-  `staffCountRanges`, `audienceMatchingSegments`. The id is the URN as given; at most 100 rows. `country` is
-  not sent; `WIRE_NOTES` says so.
+  `locale=(language:en,country:US)`. Departs from Q41.1014 (question 18): `jobFunctions`, `seniorities` and
+  `staffCountRanges` have no typeahead at LinkedIn, so they **always** use `q=adTargetingFacet` without `query`, and
+  `parse` keeps the names that hold the trimmed query, without regard to case, **before** it cuts to 100 rows. The
+  others: `q=typeahead` with `query` when the trimmed query is not empty, else `q=adTargetingFacet`. Facets:
+  `locations`, `interests`, `industries`, `jobFunctions`, `seniorities`, `staffCountRanges`,
+  `audienceMatchingSegments`. The id is the URN as given; at most 100 rows. `country` is not sent; `WIRE_NOTES` says
+  so. No finder is documented for `audienceMatchingSegments`, nor for `locations` with an empty query: the request is
+  built as above, LinkedIn's refusal is an error, `WIRE_NOTES.findTargets` says so with `confirmed: false`.
 
 ## Done when
 
 - `node autobuild/steps/tadl-checks.mjs fixtures findTargets` and `notes findTargets` pass
 - `node autobuild/steps/tadl-checks.mjs tests conformance.test.ts targeting.test.ts` passes; the targeting of the
-  `createAdGroup` fixtures comes out as they say; every facet has a right and a wrong URN in a table
+  `createAdGroup` fixtures comes out as they say; every facet has a right and a wrong URN in a table, `locations` all
+  four refused forms, also among the excluded places; the three facets without typeahead never send `query`
 - `node autobuild/steps/tadl-checks.mjs scope` and `contract` pass; `node tools/checks/no-crm-code.mjs` passes
 - the report has `Fixtures first:`, `Fable owed:` and `Rule 14:`
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0

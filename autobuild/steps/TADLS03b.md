@@ -33,14 +33,22 @@ targeting, field by field. TADLS07 and TADLS07b build against these files.
 Review: open the vendor page named in each fixture and compare method, address, field names, enum words and success
 status; list the pages opened in the review report under `Pages opened:`.
 
-- `createCampaign`: `build.json` with `status: 'DRAFT'` and `runSchedule.start` only; `answer.json` 201 with `x-restli-id`;
-  `error.json` 400 that names a field.
-- `createAdGroup`: `build-leads.json` (goal `leads`, `max_clicks` with a limit per click), `build-visits.json` (goal
-  `visits`, `target_cost`, ages 25 to 54, one gender, two languages, a target facet with a URN that holds signs such as
-  `urn:li:staffCountRange:(2,10)`, an excluded place), `build-yen.json` (a currency without decimals); `answer.json`;
-  `error.json` 403, `error-invalid.json` 422 or 400 with a field.
+- `createCampaign`: `build.json` with `status: 'DRAFT'` and `runSchedule.start` only; `answer.json` 201 with `x-restli-id`
+  (`confirmed: false`: the page names neither); `error.json` 400 in the full error form that names a field.
+- **`status` of `createAdGroup`** (question 17; the spec left it open): the input's `paused` is sent
+  as `DRAFT`, never `PAUSED`, because LinkedIn takes only drafts in a draft campaign group, and ours is one;
+  `active` is sent as `ACTIVE`.
+- Places are only `urn:li:geo:<id>` (question 4): the facet page still lists older forms, which are a 400 since 31
+  August 2026.
+- `createAdGroup`: `build-leads.json` (goal `leads`, status `paused`, `max_clicks` with a limit per click),
+  `build-visits.json` (goal `visits`, status `active`, `target_cost`, ages 25 to 54, one gender, two languages, a
+  target facet with a URN that holds signs such as `urn:li:staffCountRange:(2,10)`, an excluded place),
+  `build-yen.json` (a currency without decimals); `answer.json`; `error.json` 403, `error-invalid.json` 400 with a
+  field, `error-draft-group.json` 400 `ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS` (an `active` ad group in
+  a draft campaign group).
 - Every `createAdGroup` request holds `dailyBudget`, both ends of `runSchedule` (the end is 00:00 UTC of the day after
-  `endDay`), `politicalIntent`, the three bid fields, `locale` of the first language, and the three switches that are false.
+  `endDay`), `politicalIntent`, the three bid fields, `locale` (`{ country, language }`) of the first language, and
+  the three switches that are false.
 
 ## Done when
 

@@ -36,12 +36,15 @@ The operations and cases (at least; one file each, tight):
 
 - `listAccounts`: a request with a cursor; an answer with two accounts (one with `BILLING_HOLD`, one closed)
   and a next page; an error 401. `getAccount`: request, answer, an error 404 (class `notFound`).
-- `listObjects`: a request for each kind, `ad_group` and `ad` with a parent; answers with a `DRAFT` campaign
-  group, a LinkedIn campaign with both budgets and an end, a rejected creative; an error 429 with a day limit. `getObject`: a
+- `listObjects`: a request for each kind, `ad_group` and `ad` with a parent, each with the status words of its own kind
+  (the document's section `listObjects`); answers with a `DRAFT` campaign group and one that is `CANCELLED` (two L, question 20:
+  `removed`), a LinkedIn campaign with both budgets and an end, a rejected creative; an error 429 with the text LinkedIn
+  publishes (class `rate`) and one that names a day limit (class `quota`; no page shows such a text, so
+  `confirmed: false`). `getObject`: a
   creative by its encoded URN with `fields`, its answer with `metadata`; `answer-not-found.json`, a 404
-  that is `ok` with null; an error 403 with `BILLING_HOLD`.
-- `findByMarker`: a request with a parent and a cursor; an answer with one match, and one without a match that still
-  has a next page; an error 5xx (`outcome: 'unknown'`).
+  that is `ok` with null; an error 403 with `BILLING_HOLD` (no page shows its text: `confirmed: false`).
+- `findByMarker`: a request with a parent, a cursor and `sortOrder=DESCENDING` (question 5); an answer with one match,
+  and one without a match that still has a next page; an error 5xx (`outcome: 'unknown'`).
 
 `test/fixtures.ts` reads a fixture, merges `ctx` over `context.json`, turns `$base64` into bytes and
 `body`/`bodyText` into a `WireResponse`. Later steps use it in their own tests.

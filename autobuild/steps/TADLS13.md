@@ -34,20 +34,27 @@ status; list the pages opened in the review report under `Pages opened:`.
 LinkedIn has no manager account: for these operations **`ctx.accountId` is the id of our member who signed in**
 (`^[A-Za-z0-9_-]{1,64}$`), and `accountOf` is null except for `closeAccount`.
 
-- `createAccount`: `POST /rest/adAccounts` with `name` (through `fitName`), `currency` (one of LinkedIn's 31, listed by
-  TADLS01, else `TypeError`), `type: 'BUSINESS'` and, when `identityId` is given, `reference` (the organization's URN).
-  No `test` member. Time zone, country, address, trade and `billingId` are left out, also when `billingId` is not
-  null; `WIRE_NOTES` lists them. The answer's id comes from `x-restli-id`, as `accountId`.
+- `createAccount`: `POST /rest/adAccounts` with `name` (through `fitName`), `currency` (one of LinkedIn's 31, listed
+  by TADLS01, else `TypeError`), `type: 'BUSINESS'` and, when `identityId` is given, `reference` (the organization's
+  URN). No `test` member. Time zone, country, address, trade and `billingId` are left out, also when `billingId` is
+  not null; `WIRE_NOTES` lists them, and that LinkedIn bills an account in BRL in USD (question 10 has the 31
+  currencies). The answer's id comes from `x-restli-id` of a 201, as `accountId`; no page names the status of a single
+  create: `confirmed: false`.
 - `findAccounts`: the request and the reading of `listAccounts` (`src/accounts.ts`; do not write it twice); with a
   marker `parse` keeps the names that end with ` [<marker>]` and passes the cursor on, also from an empty page.
-- `requestIdentity`: `PUT /rest/organizationAcls/(organization:<encoded URN>,role:DIRECT_SPONSORED_CONTENT_POSTER,roleAssignee:<encoded member URN>)`
+- `requestIdentity`:
+  `PUT /rest/organizationAcls/(organization:<encoded URN>,role:DIRECT_SPONSORED_CONTENT_POSTER,roleAssignee:<encoded member URN>)`
   with the same key fields and state `REQUESTED` in the body, as the page shows, for the member itself. The key is
-  written with `record`.
-- `identityState`: `GET /rest/organizationAcls?q=roleAssignee&role=DIRECT_SPONSORED_CONTENT_POSTER`, `count=500`, without a
-  state filter. `APPROVED` is `granted`, `REQUESTED` `pending`, everything else `none`; several rows for the page: the
-  best one counts. When the page is missing from an answer with 500 rows, class `unknown`, code `truncated`, never
-  `none`. Both URN forms of an organization are read (`src/identities.ts`).
+  written with `record`. Only 204 is `ok`. `WIRE_NOTES` says that this page answers 401 "Malformed requests" for wrong
+  fields too (the table of errors keeps it `auth`), and that a second request is not described.
+- `identityState`: `GET /rest/organizationAcls?q=roleAssignee&role=DIRECT_SPONSORED_CONTENT_POSTER`, `count=500`,
+  `start=0`, without a state filter. `APPROVED` is `granted`, `REQUESTED` `pending`, everything else `none`; several
+  rows for the page: the best one counts. When the page is missing from a **full** answer, class `unknown`, code
+  `truncated`, never `none`. Full is when `nextStart` is not null, not only at 500 rows: 500 is a guess, LinkedIn may
+  allow less (tests with 500 rows, with 100 rows and `paging.count` 100, and with a `next` link); `confirmed: false`.
+  Both URN forms of an organization are read (`src/identities.ts`).
 - `closeAccount`: `PARTIAL_UPDATE` of `/rest/adAccounts/{input.accountId}` to status `PENDING_DELETION`; only 204 is `ok`.
+  `WIRE_NOTES` says that only the billing admin may do it.
 
 ## Done when
 

@@ -35,9 +35,10 @@ status; list the pages opened in the review report under `Pages opened:`.
   `dateRange=(start:(year:…,month:…,day:…),end:(…))`, `fields` with plain commas: `dateRange`, `pivotValues`,
   `costInLocalCurrency`, `impressions`, `clicks`, `oneClickLeads`, `conversionValueInLocalCurrency`.
   `maxResponseBytes` 8,388,608. Level `keyword` throws.
-- No pages: the wire cuts by time, 31 days for `account`, 7 for `campaign` and `ad_group`, 1 for `ad`. The cursor
-  is the first day of the next window (`YYYY-MM-DD`); null is `from`. A cursor outside `from` to `to`, or `from` after
-  `to`, throws. `nextCursor` is computed from the input, also when the answer has no rows, and is null after `to`.
+- No pages: an answer's `paging` (its `count` is 10 in LinkedIn's sample) means nothing and is not read. The wire cuts
+  by time, 31 days for `account`, 7 for `campaign` and `ad_group`, 1 for `ad`. The cursor is the first day of the next
+  window (`YYYY-MM-DD`); null is `from`. A cursor outside `from` to `to`, or `from` after `to`, throws. `nextCursor`
+  is computed from the input, also when the answer has no rows, and is null after `to`.
 - 15,000 rows or more: class `unknown`, code `truncated`. A row whose day is not a single day, lies outside the
   window, or whose pivot is not a URN of the level makes the answer class `unknown`, code `unreadable`; so does a
   row with a cost that is no decimal text or number.
@@ -46,7 +47,8 @@ status; list the pages opened in the review report under `Pages opened:`.
   rounded down, so a result is never overstated: write that as a `- TADLS10:` line in `docs/DECISIONS.md`.
   A metric that is missing is 0, except `costInLocalCurrency`, which must be there. Negative counts are refused.
 - `leads` is `oneClickLeads`; `spendMinor` the cost; the day is UTC. `WIRE_NOTES.readFigures` says that an empty
-  answer can also mean that the member may not read the account.
+  answer can also mean that the member may not read the account, that days without activity may have no row, and that
+  LinkedIn keeps daily figures for 6 months.
 
 ## Done when
 

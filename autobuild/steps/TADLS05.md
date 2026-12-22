@@ -33,20 +33,23 @@ Fixtures first for `listIdentities` (contract, section 5).
 Review: open the vendor page named in each fixture and compare method, address, field names, enum words and success
 status; list the pages opened in the review report under `Pages opened:`.
 
-- `listAccounts`: `GET /rest/adAccounts?q=search`, `search=(type:(values:List(BUSINESS)),status:(values:List(ACTIVE,CANCELED)))`,
-  `pageSize=100`, the cursor as `pageToken`; `metadata.nextPageToken` is `nextCursor`, absent or empty is null.
+- `listAccounts`: `GET /rest/adAccounts?q=search`,
+  `search=(type:(values:List(BUSINESS)),status:(values:List(ACTIVE,CANCELED)))`, `pageSize=100`, the cursor as
+  `pageToken`; `metadata.nextPageToken` is `nextCursor`, absent, null or empty is null.
 - `getAccount`: `GET /rest/adAccounts/{id}`. One function reads an account for both, and for
   `manager.findAccounts` (TADLS13): export it, and the request builder with it.
 - Reading: `managerId` null; `timeZone` `'UTC'`; `cap` null; `usable` only for status `ACTIVE` without
   `RESTRICTED_HOLD` or `INTERNAL_HOLD` among the serving statuses; `payable` false with `BILLING_HOLD`, true
   with `RUNNABLE`, else null. An account without id, name or currency makes the answer class `unknown`:
   nothing is dropped silently.
-- `listIdentities`: `GET /rest/organizationAcls?q=roleAssignee&state=APPROVED`, `count=100`, `start` from the
-  cursor (digits only, else `TypeError`). Keeps `ADMINISTRATOR` and `DIRECT_SPONSORED_CONTENT_POSTER`; each
-  organization once per answer; `kind: 'organization'`; `name` is the id. The next cursor is `start` plus 100
-  when the page was full by its raw elements, before the roles are filtered, else null. The organization is
-  read from `organization` or `organizationTarget`, as `urn:li:organization:<id>` or in the older form, whose
-  prefix (`urn:li:company:`) stands only in `src/vendor/words.json` under `legacyOrganizationPrefix`.
+- `listIdentities`: `GET /rest/organizationAcls?q=roleAssignee&state=APPROVED`, `count=100`, `start` from the cursor
+  (digits only, else `TypeError`). Keeps `ADMINISTRATOR` and `DIRECT_SPONSORED_CONTENT_POSTER`; each organization once
+  per answer; `kind: 'organization'`; `name` is the id. The next cursor comes from `nextStart` over the raw elements,
+  before the roles are filtered (LinkedIn names no greatest `count`, so 100 rows are not promised; `WIRE_NOTES` says
+  so). The organization is read from `organization` or `organizationTarget`, as `urn:li:organization:<id>` or in the
+  older form, whose prefix (`urn:li:company:`) stands only in `src/vendor/words.json` under `legacyOrganizationPrefix`
+  (no page shows it for page roles, question 15; it is read all the same). An entry of a brand page
+  (`urn:li:organizationBrand:<id>`) is left out: we send `urn:li:organization` only, and `WIRE_NOTES` says so.
 - `test/vendor-words.test.ts` proves for every entry of `words.json` that the check's word rule refuses its
   value and that a file of `src` uses `words.<key>`; it passes when the file does not exist.
 

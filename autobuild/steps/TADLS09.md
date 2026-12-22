@@ -39,29 +39,41 @@ Your report has the line `Fable owed: TADLS09: second look at setStatus, setBudg
 
 - All are `POST` with `X-RestLi-Method: PARTIAL_UPDATE` and `{"patch":{"$set":{…}}}` to the object under
   `/rest/adAccounts/{a}/` (`adCampaignGroups/{id}`, `adCampaigns/{id}`, `creatives/{encoded URN}`). Only 204 is
-  `ok`, with the input's id.
+  `ok`, with the input's id (a batch: see `setEndDay`). 408 and 5xx have `outcome: 'unknown'` (question 22).
 - `setStatus`: `active` is `ACTIVE`, `paused` `PAUSED`, `removed` `PENDING_DELETION`; for an ad the field is
-  `intendedStatus`. Kind `keyword` throws.
+  `intendedStatus`. Kind `keyword` throws. The input does not say whether the object is a draft, so the words never
+  change; `WIRE_NOTES.setStatus` names the cases LinkedIn refuses, with nothing changed:
+  - `removed` on a draft, or on an ad in a draft LinkedIn campaign: LinkedIn's pages want `DELETE` there, which the
+    wire cannot choose (the spec's decision 3); `PENDING_DELETION` is likely a 400, not confirmed. An error stays an
+    error; the draft that is left spends nothing.
+  - `paused` or `active` on an ad group inside a draft campaign: 400 (question 17). It does not run there. The order
+    to start is the campaign, then its ad groups, then the ads.
+  - `paused` on an ad that LinkedIn still reviews: 400. Its ad group can be paused instead.
 - `setBudget`: `dailyBudget` of an ad group. Kind `campaign`, or an amount of zero or less, throws.
 - `setBid`: `optimizationTargetType`, `costType`, `unitCost` together from `src/bids.ts`; the input has no goal, so
-  `max_clicks` takes the column "other goals", `max_conversions` and `target_cost` the column `leads`. A limit or target
-  that does not belong to the strategy throws, as in TADLS07b. Kind `campaign` throws. `WIRE_NOTES.setBid` says that the goal is guessed and that a wrong guess is a 400 with
-  nothing changed.
-- `setEndDay`: on the ad groups; the end is 00:00 UTC of the day after `endDay`; an end not after `ctx.now`
-  throws. The patch is nested, `{"patch":{"runSchedule":{"$set":{"end":…}}}}`, because `start` may not change and
-  the input has none. One id is a `PARTIAL_UPDATE`; several are one `BATCH_PARTIAL_UPDATE` to
-  `adCampaigns?ids=List(…)` with one entity per id. No id, or the same id twice, throws. The answer's id is
-  `campaignId`. In a batch answer every id must be there with a success status: one failed or missing id makes
-  the whole answer an error with `outcome: 'unknown'`, the class and code of the first failure, and `field` the ad
-  group's id. `confirmed` is false unless TADLS01 found the form for `runSchedule`.
+  `max_clicks` takes the column "other goals", `max_conversions` and `target_cost` the column `leads`. A limit or
+  target that does not belong to the strategy throws, as in TADLS07b. Kind `campaign` throws. `WIRE_NOTES.setBid` says
+  that the goal is guessed and that a wrong guess is a 400 with nothing changed; it has `confirmed: false`, because no
+  page shows a patch of `costType`.
+- `setEndDay`: on the ad groups; the end is 00:00 UTC of the day after `endDay`; an end not after `ctx.now` throws.
+  The patch is nested, `{"patch":{"runSchedule":{"$set":{"end":…}}}}`, because `start` may not change and the input
+  has none. One id is a `PARTIAL_UPDATE`; several are one `BATCH_PARTIAL_UPDATE` to `adCampaigns?ids=List(…)` with one
+  entity per id. No id, or the same id twice, throws. The answer's id is `campaignId`. A batch answers **200** with
+  `results` (`{ "<id>": { "status": 204 } }`) and `errors` (`{}`, missing, or the full error form per id); its keys
+  are bare numbers. Every id must be there with a success status: one failed or missing id makes the whole answer an
+  error with `outcome: 'unknown'`, the class and code of the first failure, and `field` the ad group's id. A 204 to a
+  batch names no id, so it is class `unknown`, not `ok` (question 7; a fixture with `confirmed: false`).
+  `WIRE_NOTES.setEndDay` has `confirmed: false`: the nested form is shown on this endpoint for another member, not for
+  `runSchedule` (question 8). It also says that no page shows a new end alone starting a `COMPLETED` one again.
 - `src/adapter.ts`: `export const wire: AdsWire`; the type `Unfinished` goes.
 
 ## Done when
 
 - `node autobuild/steps/tadl-checks.mjs fixtures setStatus setBudget setBid setEndDay` and
   `notes setStatus setBudget setBid setEndDay` pass
-- `node autobuild/steps/tadl-checks.mjs tests conformance.test.ts changes.test.ts surface.test.ts` passes; a test holds
-  that no answer but 204 (or a complete batch answer) is `ok`, and that a 5xx or a cut body has `outcome: 'unknown'`
+- `node autobuild/steps/tadl-checks.mjs tests conformance.test.ts changes.test.ts surface.test.ts` passes; a test
+  holds that no answer but 204 (or a complete batch answer) is `ok`, and that a 408, a 5xx or a cut body has
+  `outcome: 'unknown'`
 - `grep -q 'wire: AdsWire' packages/ads-wire-linkedin/src/adapter.ts`
 - `node autobuild/steps/tadl-checks.mjs scope` and `contract` pass; the report has `Fixtures first:` and `Fable owed:`
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0

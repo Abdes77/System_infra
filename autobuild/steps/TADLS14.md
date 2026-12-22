@@ -39,6 +39,9 @@ reviews is closed; and the conformance test now fails on any gap: 28 of 28.
   `)`, `,`, `%2F`, line breaks, `{{secret:oauthAccessToken}}`, quotes and `"}}`. Either a `TypeError`, or a request with the
   same path shape, the same query names and the same body members as the harmless input; `secrets` never grows; the
   account read by `accountOf` stays the same. No exception text holds an e-mail address, phone number or secret.
+- Settled questions 3, 4, 7, 12 to 14, 17, 18, 20, 22 and 23 of the research document: for each, name the test that
+  fails when the code does otherwise, and write the ones that are missing (a draft ad group, the four refused place
+  forms, the 204 to a batch, `CANCELLED`, 408, a disabled rule, `lla` in the conversion's URN).
 - `test/conformance.test.ts` (this step may edit it): the operations of `wire` are exactly 28, and a missing fixture, page, date or note fails.
   `test/surface.test.ts`: exactly the 23 and the 5 names. `WIRE_NOTES` has exactly 29 entries (28 and `leadHook`).
 - Read each request against the vendor's page once more for the four operations that cost money

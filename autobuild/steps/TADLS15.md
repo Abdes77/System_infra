@@ -48,12 +48,15 @@ without reading its code, and the owner knows what a person must still do. Work 
    `docs/DECISIONS.md` (`autobuild/CHAIN_C.md`, differences 5 and 8; no limit raised, no test removed).
 6. The documents, in plain English:
    - docs/ARCHITECTURE.md, a last section `## LinkedIn ads wire (track TADL)`: what `@erp/ads-wire-linkedin` is; its
-     rule (builds and reads, sends nothing, one dependency); `wire.ts` as the shared copy; `wire`, `WIRE_NOTES`;
-     where a helper lives; and what others must know: ids are bare numbers, `ctx.accountId` is our member's id for
-     manager operations, `accountOf` and its null operations, a campaign is created `DRAFT`, `maxResults` and how it was
-     measured, `setBid` guesses the goal, `setEndDay`'s nested patch, `createConversion` covers existing LinkedIn
-     campaigns only, empty pages with a cursor, a batch with nothing to send, 401 as `permission`, `truncated`, and
-     that TADL2 adds `src/group-budget.ts` beside `wire`.
+     rule (builds and reads, sends nothing, one dependency); `wire.ts` as the shared copy; `wire`, `WIRE_NOTES`; where
+     a helper lives; and what others must know: ids are bare numbers, `ctx.accountId` is our member's id for manager
+     operations, `accountOf` and its null operations, a campaign and a paused ad group are created `DRAFT`, the order
+     to start (campaign, ad groups, ads), a draft that cannot be deleted through the contract, 408 as `unknown`, job
+     functions, seniorities and firm sizes filtered by the wire, places only as `urn:li:geo`, a lead form sent as
+     `PUBLISHED` unconfirmed, disabled conversion rules left out, `maxResults` and how it was measured, `setBid`
+     guesses the goal, `setEndDay`'s nested patch, `createConversion` covers existing LinkedIn campaigns only, empty
+     pages with a cursor, a batch with nothing to send, 401 as `permission`, `truncated`, and that TADL2 adds
+     `src/group-budget.ts` beside `wire`.
    - docs/ARCHITECTURE.md also gets the package's row in the table of `## 1. Components`
      (``| `packages/ads-wire-linkedin` | … | pure (browser and server) |``) and in the list of `## 2. Dependency rules` the line
      `ads-wire-linkedin -> (none)`.
@@ -63,10 +66,11 @@ without reading its code, and the owner knows what a person must still do. Work 
      text after the formatter; `DRAFT`; the nested patch of `setEndDay`; `maxResults`, with the measured number), unless a
      step wrote the line already.
    - docs/HUMAN_TODO.md, inside `## Advertising (part 41): applications with the platforms`, two added lines:
-     `- **41-TADL-1**` every shape with `confirmed: false`, checked with `node tools/ads/live-linkedin.mjs`, which TADL2
-     builds; `- **41-TADL-2**` the version ends on 16 November 2027 (HOWTO section), and the access rights to ask for:
-     `rw_ads`, `r_ads_reporting`, `rw_organization_admin`, `w_organization_social`, `rw_conversions`,
-     `r_marketing_leadgen_automation`; it belongs to the LinkedIn line **41-9** (the spec says 41-6, which is Meta's today).
+     `- **41-TADL-1**` every shape with `confirmed: false`, checked with `node tools/ads/live-linkedin.mjs`, which
+     TADL2 builds; `- **41-TADL-2**` the version ends on 16 November 2027 (HOWTO section), and the access rights to
+     ask for: `rw_ads`, `r_ads_reporting`, `rw_organization_admin`, `w_organization_social`, `rw_conversions` (its
+     page also asks for `r_ads`), `r_marketing_leadgen_automation` (a product to ask for separately); it belongs to
+     the LinkedIn line **41-9** (the spec says 41-6, which is Meta's today).
    - docs/BUILD_REPORT.md, a last section `## Final build, track TADL`: what was built and that nothing changes for people
      yet; all steps TADLS01 to TADLS15 (with 03b and 07b) with status; commands and results; the four KPIs with target, reading and
      verdict; `Not verified` (no call to LinkedIn was made; the unconfirmed shapes; `pnpm test:e2e`, run at closing);

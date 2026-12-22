@@ -32,20 +32,24 @@ and an unreadable amount as null, never the other way round.
   `GET /rest/adAccounts/{a}/adCampaigns?q=search`, by campaign group when `parentId` is given. `ad`:
   `GET /rest/adAccounts/{a}/creatives?q=criteria` with `X-RestLi-Method: FINDER`, by LinkedIn campaign when
   given. 100 a page, cursor `pageToken`. A `parentId` for `campaign` is not used in the request. The request
-  names every status except `REMOVED`, so nothing that could spend is hidden. Kind `keyword` throws a
+  names every status of its kind except `REMOVED`, so nothing that could spend is hidden: `ACTIVE`, `PAUSED`, `ARCHIVED`,
+  `CANCELED`, `DRAFT`, `PENDING_DELETION`, for LinkedIn campaigns also `COMPLETED`; in `search=(…status:(values:List(…)))`
+  for the first two, in `intendedStatuses=List(…)` for creatives. Kind `keyword` throws a
   `TypeError` in all three operations.
 - `getObject`: by id; a creative by its encoded URN with `fields` that include `metadata`; 404 is `ok` with null.
-- Status: `PAUSED`, `DRAFT`, `ARCHIVED` are `paused`; `CANCELED`, `REMOVED`, `PENDING_DELETION` are `removed`;
+- Status: `PAUSED`, `DRAFT`, `ARCHIVED` are `paused`; `CANCELED`, `CANCELLED` (LinkedIn's second
+  spelling for campaign groups; the spec does not name it, question 20), `REMOVED`, `PENDING_DELETION` are `removed`;
   `ACTIVE`, `COMPLETED` and every unknown word are `active`. For a creative the word is `intendedStatus`.
 - Review of an ad: `PENDING`, `NEEDS_REVIEW` are `pending`; `APPROVED` is `approved`; `REJECTED` is `rejected` with
-  its `rejectionReasons`; else `unknown`. Campaign groups and LinkedIn campaigns: `unknown`, their serving hold
-  reasons in `reviewReasons`.
+  its `rejectionReasons`; else `unknown`. Campaign groups and LinkedIn campaigns: `unknown`, their
+  `servingStatuses` without `RUNNABLE` in `reviewReasons`. A draft creative has no `review`: `unknown`.
 - `dailyMinor` from `dailyBudget`, `lifetimeMinor` from `totalBudget`, with `minorExact`; null when the amount
   does not fit the currency's digits or the currency is not `ctx.currency`.
 - `endDay`: the UTC day of `runSchedule.end` less one millisecond, or null. `sharedBudgetId` null. `parentId`
   from the object's campaign group or LinkedIn campaign. `finalUrl` from `metadata.landingPage` in `getObject`,
   null in lists. A missing `name` is `''`; a missing id makes the answer class `unknown`.
-- `findByMarker`: the request of `listObjects`, newest first where the finder has an order. Keeps objects
+- `findByMarker`: the request of `listObjects` with `sortOrder=DESCENDING`: all three finders sort by id, newest first
+  (question 5). LinkedIn's search by name is not used. Keeps objects
   whose name ends with ` [<marker>]`, or whose landing address holds the marker when the answer has one.
   `nextCursor` is passed on also when nothing matched. An empty marker throws.
 

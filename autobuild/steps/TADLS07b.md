@@ -40,30 +40,40 @@ request the code builds, field by field; list the pages opened under `Pages open
 
 - `createCampaign`: `POST /rest/adAccounts/{a}/adCampaignGroups` with `account`, `name`, `runSchedule.start` and
   `status: 'DRAFT'`, never `ACTIVE`. `kind` other than `feed`, `dailyMinor` not null or `localServices` true: `TypeError`.
-  Answer: the id from `x-restli-id`.
+  `runSchedule.end` and `objectiveType` are not sent. Answer: 201, the id from `x-restli-id`, a bare number or a URN; the
+  page names neither, so `WIRE_NOTES.createCampaign` has `confirmed: false`.
 - `createAdGroup`: `POST /rest/adAccounts/{a}/adCampaigns`, always with `account`, `campaignGroup`,
   `associatedEntity` (`urn:li:organization:<ctx.identityId>`; null throws), `type: 'SPONSORED_UPDATES'`,
-  `format: 'STANDARD_UPDATE'`, `name`, `locale`, `status` (`ACTIVE` or `PAUSED` from the input), `objectiveType`,
+  `format: 'STANDARD_UPDATE'`, `name`, `locale`, `status`, `objectiveType`,
   `dailyBudget` (zero, less or null throws), `runSchedule` with `start` and `end`, `offsiteDeliveryEnabled`,
   `audienceExpansionEnabled` and `connectedTelevisionOnly` false, `creativeSelection: 'OPTIMIZED'`,
   `politicalIntent` (`POLITICAL` when `categories` holds `political`, else `NOT_POLITICAL`), the bid and the
   targeting. `campaignKind` other than `feed` throws.
-- `locale` is the entry of the **first** language in `src/vendor/locales.json`, `en_US` when there is none; a test has a
-  case with two languages (`interfaceLocales` holds both).
+- **`status` of `createAdGroup`** (question 17; the spec's decision 3 left it open): `paused` is sent as **`DRAFT`**,
+  never `PAUSED` and never `ACTIVE`; `active` as `ACTIVE`. LinkedIn takes only drafts in a draft campaign group (400
+  `ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS`), and `createCampaign` always makes a draft. `DRAFT` cannot
+  spend, is read back as `paused` and is accepted in a draft and in an active group. `WIRE_NOTES` of `createCampaign`
+  and `createAdGroup` name the order to start: `setStatus` `active` for the campaign, then its ad groups, then the
+  ads.
+- `locale` (`{ country, language }`) is the entry of the **first** language in `src/vendor/locales.json`, `en_US` when
+  there is none; a test has a case with two languages (`interfaceLocales` holds both).
 - End: 00:00 UTC of the day after `endDay`. Start: the later of `startDay` 00:00 UTC and `ctx.now`. An end not
   after the start throws. In `createCampaign` the start is computed the same way.
 - Goal `leads` is `LEAD_GENERATION`; `visits`, `calls`, `sales` are `WEBSITE_VISIT`.
-- `src/bids.ts` returns `optimizationTargetType`, `costType` and `unitCost` together, by the table of Q41.1017,
-  given the column (`leads` or other): `max_clicks` without a click limit `MAX_LEAD`/`MAX_CLICK`, `CPM`, 0; with
+- `src/bids.ts` returns `optimizationTargetType`, `costType` and `unitCost` together, by the table of Q41.1017, given
+  the column (`leads` or other): `max_clicks` without a click limit `MAX_LEAD`/`MAX_CLICK`, `CPM`, 0; with
   `maxClickMinor` `NONE`, `CPC`, the limit; `max_conversions` `MAX_LEAD`/`MAX_CLICK`, `CPM`, 0; `target_cost`
   `CAP_COST_AND_MAXIMIZE_LEADS`, `CPM`, the target, or `TARGET_COST_PER_CLICK`, `CPC`, the target. `target_cost`
   without `targetMinor` throws; a limit or target of zero or less throws. TADLS09 uses the same function.
-  A `maxClickMinor` with any strategy but `max_clicks`, and a `targetMinor` with any but `target_cost`, throws: a limit that
-  LinkedIn would not honour is never dropped silently.
+  `CAP_COST_AND_MAXIMIZE_LEADS` stays as in the spec, unconfirmed for `LEAD_GENERATION` (question 9):
+  `WIRE_NOTES.createAdGroup` has `confirmed: false` and says that a refusal is a 400 that creates nothing. A
+  `maxClickMinor` with any strategy but `max_clicks`, and a `targetMinor` with any but `target_cost`, throws: a limit
+  that LinkedIn would not honour is never dropped silently.
 - `test/create-generated.test.ts`: a seeded generator (`mulberry32`, as in packages/stock/test/generate.ts)
   builds 2,000 inputs, right and wrong. Each either throws a `TypeError` or gives a request with an end after
   the start, a daily budget above zero in `ctx.currency`, `politicalIntent`, a place, and a name that ends
-  with its marker; `accountOf` gives the account. No campaign request is ever `ACTIVE`.
+  with its marker; `accountOf` gives the account. No campaign request is ever `ACTIVE`;
+  no ad group request ever holds `PAUSED`, and one from a `paused` input is always `DRAFT`.
   The generator also makes bids with a limit or target that does not belong to the strategy: they throw.
 
 ## Done when
