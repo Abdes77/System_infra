@@ -98,8 +98,8 @@ export interface PublishCheckInput {
   /**
    * The ids of `ids` under which no version of the tenant holds an entry, in its document or in a
    * template layer it pinned. Read in the write's transaction, from the versions written so far.
-   * Records of a record type among them may still exist: a preview with live actions (§8.3) writes
-   * them under a type that only the draft has.
+   * Records of a record type among them may still exist: a preview could write them under a type
+   * only the draft had until §8.3 gave previews the published types.
    */
   neverHeld(ids: readonly string[]): Promise<string[]>;
 }

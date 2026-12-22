@@ -528,9 +528,9 @@ export function publishCheck(
     if (userId !== null || !staff) {
       let exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds });
       // A record type this write creates had no role on it and holds no record of anyone else:
-      // judged once more with those types, and only then is the history of the tenant read. A
-      // preview with live actions (configuration.md §8.3) writes records of a type only the draft
-      // has, and they outlive a discarded draft, so `neverHeld` alone does not show it is empty.
+      // judged once more with those types, and only then is the history of the tenant read. Until
+      // configuration.md §8.3 gave previews the published types, a preview could write records of a
+      // type only the draft has, and they stay, so `neverHeld` alone does not show it is empty.
       const added = exceeding.length > 0 && userId !== null ? addedTypeIds(was, now) : [];
       if (added.length > 0 && userId !== null) {
         const fresh = await neverHeld(added);
