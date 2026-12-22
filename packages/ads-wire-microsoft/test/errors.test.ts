@@ -320,6 +320,8 @@ describe('what the attack of TADBS13b found', () => {
 
   it('cuts a short token out by its name, and leaves a sentence about tokens', () => {
     expect(messageOf('Bad DeveloperToken: BBD37VB98XYZ, sorry.')).toBe('Bad , sorry.');
+    expect(messageOf(String.raw`Bad \"DeveloperToken\":\"BBD37VB98XYZ\"`)).not.toContain('BBD37');
+    expect(messageOf("The developer token 'BBD37VB98XYZ' is bad.")).not.toContain('BBD37');
     expect(messageOf('The developer token is not valid.')).toBe(
       'The developer token is not valid.',
     );
@@ -333,6 +335,11 @@ describe('what the attack of TADBS13b found', () => {
       );
       expect(faultOf(answer(200, { PartialErrors: [], [name]: [null] }))).toBeNull();
     }
+    // `null`: the operation reads no list of errors, so an entry in any of them is unreadable.
+    expect(faultOf(answer(200, { PartialErrors: [entry] }), null)).toEqual(
+      unreadable('PartialErrors'),
+    );
+    expect(faultOf(answer(200, { PartialErrors: [] }), null)).toBeNull();
     const both = answer(200, { NestedPartialErrors: [entry], PartialErrors: [entry] });
     expect(faultOf(both, 'NestedPartialErrors')).toEqual(unreadable('PartialErrors'));
   });

@@ -176,9 +176,12 @@ const FAULT_LISTS = ['Errors', 'OperationErrors', 'BatchErrors', 'EditorialError
 const BEARER = /Bearer(?:[\s\p{Cc}:="'\\]|%20)+[\w+/=.~*!$%\p{Cc}\u2028\u2029-]+/giu;
 const LONG_WORD = /[\w+/=.~%\p{Cc}\u2028\u2029-]{40,}/gu;
 const CONTROL = /[\p{Cc}\u2028\u2029]/gu;
-/** A short secret has no form of its own: it is known by the name in front of it. */
+/**
+ * A short secret has no form of its own: it is known by the name in front of it. Between them stands
+ * a sign, also URL-encoded or in JSON inside a text (`\"`), or at least a quotation mark.
+ */
 const NAMED_TOKEN =
-  /(?:developer|authentication|access|refresh)[\s_-]?token["'\s]*[:=>]["'\s]*[^\s"'<>&,;]+/giu;
+  /(?:developer|authentication|access|refresh)(?:[\s_-]|%20)?token(?:(?:["'\s\\]|%2[02])*(?:[:=>]|%3[ade])(?:["'\s\\]|%2[02])*|\s+\\?["'])[^\s"'<>&,;]+/giu;
 /** Far more than is kept. On a text of megabytes the patterns above run out of stack and throw. */
 const MAX_READ = 65_536;
 
@@ -327,18 +330,18 @@ export const holdsNothing = (list: unknown): boolean =>
   (Array.isArray(list) && list.every((entry) => entry === null));
 
 /** Where an error could stand in a good answer although nobody looks there; null when none does. */
-function strayList(body: Row, member: ErrorList): string | null {
+function strayList(body: Row, member: ErrorList | null): string | null {
   const places = [...FAULT_LISTS, 'ApplicationFault', 'PartialErrors', 'NestedPartialErrors'];
   return places.find((name) => name !== member && !holdsNothing(body[name])) ?? null;
 }
 
 /**
  * The error of an answer that refuses the whole request; null for a readable 2xx without one.
- * `member`: the list of errors that this operation reads itself.
+ * `member`: the list of errors that this operation reads itself; null when it reads none.
  */
 export function faultOf(
   response: WireResponse,
-  member: ErrorList = 'PartialErrors',
+  member: ErrorList | null = 'PartialErrors',
 ): WireError | null {
   const { status } = response;
   const success = status >= 200 && status < 300;

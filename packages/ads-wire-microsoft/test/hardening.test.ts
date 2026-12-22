@@ -386,6 +386,35 @@ describe('1. answers', () => {
     }
   });
 
+  it('takes an error in PartialErrors for no answer where no list of errors is read', () => {
+    // "No account with this marker" beside an error leads to a second one that can never be unlinked.
+    const Account = { Id: '9000000101', CurrencyCode: 'USD', AccountLifeCycleStatus: 'Active' };
+    const answers: [string, unknown, Row][] = [
+      ['findAccounts', { cursor: null, marker: 'AB12CD34EF56' }, { Accounts: [] }],
+      ['createAccount', buildInput('createAccount'), { AccountId: '9000000901' }],
+      ['getAccount', {}, { Account }],
+      ['listAccounts', { cursor: null }, { User: { Id: '9000000001' } }],
+      ['listAccounts', { cursor: '9000000001:0' }, { Accounts: [] }],
+      ['submitReport', REPORT, { ReportRequestId: '30000000001' }],
+      ['pollReport', { reportId: '1' }, { ReportRequestStatus: { Status: 'Success' } }],
+      [
+        'placesFileUrl',
+        { language: 'en' },
+        {
+          FileUrl: 'https://a.blob.core.windows.net/x',
+          LastModifiedTimeUtc: '2027-01-01T00:00:00',
+        },
+      ],
+    ];
+    for (const [name, input, body] of answers) {
+      for (const list of ['PartialErrors', 'NestedPartialErrors']) {
+        expect(parse(name, input, respond({ ...body, [list]: [] })).ok, name).toBe(true);
+        const answer = parse(name, input, respond({ ...body, [list]: [REFUSED] }));
+        expect(errorOf(answer), name).toMatchObject({ class: 'unknown', outcome: 'unknown' });
+      }
+    }
+  });
+
   it('does not take one of two ids for the one object that was sent', () => {
     for (const [name, member] of [
       ['createCampaign', 'CampaignIds'],
@@ -550,6 +579,26 @@ describe('2. files', () => {
       const text = `${PLACES_HEAD}1,${label},City,Active\n2,${label},City,Active\n`;
       expect(places(strToU8(text.replaceAll('\n', end)))).toMatchObject({ ok: true });
     }
+  });
+
+  it('counts a row as the reader does: line breaks that end none do not hide its length', () => {
+    // A lone return in a file of line feeds, or a line break between quotation marks, started the
+    // count anew: 64 MiB of such commas in one row took 8 s and 2.5 GB.
+    const commas = ','.repeat(60_000);
+    const pushed = vi.spyOn(Array.prototype, 'push');
+    const answers = [`${commas}\r`, `${commas}"\n"`, `${commas}"\r\n"`].flatMap((part) => [
+      places(strToU8(PLACES_HEAD + part.repeat(5))),
+      report(zipped(REPORT_HEAD + part.repeat(5))),
+    ]);
+    const count = pushed.mock.calls.length;
+    vi.restoreAllMocks();
+    for (const answer of answers) expect(errorOf(answer).code).toMatch(/_unreadable$/);
+    // One row of a file may still be handed over, never all five.
+    expect(count).toBeLessThan(300_000);
+    // Line breaks of two kinds in one file all end a row, so none is lost.
+    const row = REPORT_ROW.trimEnd();
+    const mixed = report(zipped(`${REPORT_HEAD}${row}\r\n${row}\r${row}\n`));
+    expect(mixed).toMatchObject({ ok: true, value: [{ spendMinor: 3750 }] });
   });
 
   it('reads a GZip of several members whole or not at all', () => {
@@ -950,6 +999,9 @@ describe('6. personal data and tokens', () => {
       'https://example.com/?access_token=BBD37VB98XYZ&a=b',
       'refresh_token : BBD37VB98XYZ',
       'Authorization: Bearer BBD37VB98XYZ',
+      "The developer token 'BBD37VB98XYZ' is not valid.",
+      String.raw`{\"DeveloperToken\":\"BBD37VB98XYZ\"}`,
+      'https://example.com/?DeveloperToken%3DBBD37VB98XYZ',
     ]) {
       const answer = parse('setStatus', PAUSE, respond({ Errors: [{ Code: 105, Message }] }, 400));
       expect(errorOf(answer).message, Message).not.toContain('BBD37');

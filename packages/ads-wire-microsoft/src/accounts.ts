@@ -92,7 +92,7 @@ export function readAccounts(
   response: WireResponse,
   cursor: string | null,
 ): WireAnswer<Paged<WireAccount>> {
-  const fault = faultOf(response);
+  const fault = faultOf(response, null);
   if (fault !== null) return { ok: false, error: fault };
   const body = readJson(response);
   const rows = isObject(body) ? body.Accounts : undefined;
@@ -122,7 +122,7 @@ export const listAccounts: WireOperations['listAccounts'] = {
   },
   parse(_ctx, { cursor }, response) {
     if (cursor === null) {
-      const fault = faultOf(response);
+      const fault = faultOf(response, null);
       if (fault !== null) return { ok: false, error: fault };
       const body = readJson(response);
       const user = isObject(body) && isObject(body.User) ? idFrom(body.User.Id) : null;
@@ -149,7 +149,7 @@ export const getAccount: WireOperations['getAccount'] = {
       ...ASKED,
     }),
   parse(ctx, _input, response) {
-    const fault = faultOf(response);
+    const fault = faultOf(response, null);
     if (fault !== null) return { ok: false, error: fault };
     const body = readJson(response);
     const account = isObject(body) ? readAccount(body.Account) : null;

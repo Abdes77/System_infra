@@ -165,14 +165,21 @@ const withoutMark = (csv: Uint8Array) =>
 /** Our rows have about 100 bytes. A longer one costs the reader time that grows with its square. */
 const MAX_ROW_BYTES = 65_536;
 
+/** What ends a row. Left to itself the reader takes the first it meets, and the others for text. */
+const ROW_ENDS = ['\r\n', '\n', '\r'];
+
 /**
- * Is there a line longer than a row may be? The reader's own limit counts the text in the columns
- * and not the commas: 64 MiB of commas, 64 KiB packed, would keep it busy for a minute.
+ * Is there a row longer than one may be? The reader's own limit counts the text in the columns and
+ * not the commas: 64 MiB of commas, 64 KiB packed, would keep it busy for a minute. As for the
+ * reader, a line break between quotation marks ends no row.
  */
-function hasLongLine(csv: Uint8Array): boolean {
+function hasLongRow(csv: Uint8Array): boolean {
   let start = 0;
+  let isQuoted = false;
   for (let at = 0; at < csv.length; at += 1) {
-    if (csv[at] === 0x0a || csv[at] === 0x0d) start = at + 1;
+    const byte = csv[at];
+    if (byte === 0x22) isQuoted = !isQuoted;
+    if (!isQuoted && (byte === 0x0a || byte === 0x0d)) start = at + 1;
     else if (at - start >= MAX_ROW_BYTES) return true;
   }
   return false;
@@ -188,7 +195,7 @@ export function readTable(
   columns: readonly string[],
   take: (value: (column: string) => string) => string | null,
 ): { ok: true } | { ok: false; field: string | null } {
-  if (hasLongLine(csv)) return { ok: false, field: null };
+  if (hasLongRow(csv)) return { ok: false, field: null };
   let field: string | null = null;
   let hasHead = false;
   const stopAt = (column: string | null) => {
@@ -198,6 +205,7 @@ export function readTable(
   try {
     parse<Record<string, string>>(withoutMark(csv), {
       skip_empty_lines: true,
+      record_delimiter: ROW_ENDS,
       max_record_size: MAX_ROW_BYTES,
       columns: (head: string[]) => {
         hasHead = true;

@@ -62,7 +62,7 @@ export const placesFileUrl: WireOperation<PlacesFileUrlInput, PlacesFileUrlOutpu
     });
   },
   parse(_ctx, _input, response) {
-    const fault = faultOf(response);
+    const fault = faultOf(response, null);
     if (fault !== null) return { ok: false, error: fault };
     const { FileUrl: url, LastModifiedTimeUtc } = readJson(response) as Record<string, unknown>;
     const modified = utcFrom(LastModifiedTimeUtc);

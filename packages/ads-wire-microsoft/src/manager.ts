@@ -130,7 +130,7 @@ export const createAccount: NonNullable<WireManager['createAccount']> = {
   parse(_ctx, _input, response) {
     const body = readJson(response);
     const accountId = isObject(body) ? idFrom(body.AccountId) : null;
-    const fault = faultOf(response);
+    const fault = faultOf(response, null);
     if (fault !== null) {
       // An error beside an account: "not applied" would lead to a second one.
       if (accountId !== null) return { ok: false, error: unreadable('AccountId') };

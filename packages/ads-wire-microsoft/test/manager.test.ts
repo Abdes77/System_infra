@@ -223,3 +223,17 @@ it('what is no currency is refused, and an id beside an error leaves the outcome
   expect(outcome({ AccountId: 'x' })).toBe('unknown');
   expect(outcome({ CustomerId: 0, AccountId: '0' })).toBe('not_applied');
 });
+
+it('an error in a list that nobody reads here is neither "no account" nor an account that was made', () => {
+  const PartialErrors = [{ Code: 1001, Message: 'No.' }];
+  const found = reply(200, JSON.stringify({ Accounts: [], PartialErrors }));
+  expect(findAccounts.parse(CTX, { cursor: null, marker: 'AB12CD34EF56' }, found)).toMatchObject({
+    ok: false,
+    error: { field: 'PartialErrors', outcome: 'unknown' },
+  });
+  const made = reply(200, JSON.stringify({ AccountId: '9000000901', PartialErrors }));
+  expect(createAccount.parse(CTX, INPUT, made)).toMatchObject({
+    ok: false,
+    error: { outcome: 'unknown' },
+  });
+});

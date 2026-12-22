@@ -302,3 +302,11 @@ it('a line of commas alone is as long as its bytes, and refused before it is rea
   expect(readReportFile(zip(commas), CTX, INPUT)).toMatchObject(unreadable(null));
   expect(read(`${commas}\n`)).toMatchObject(unreadable(null));
 });
+
+it('a row goes on over a line break between quotation marks, and is as long as all its lines', () => {
+  const part = `${','.repeat(60_000)}"\n"`;
+  // `TimePeriod` would be named if this head had been read.
+  expect(readReportFile(zip(`${part.repeat(3)}\n`), CTX, INPUT)).toMatchObject(unreadable(null));
+  const short = `"Note\nof two lines",${HEAD}"x\ny",${row()}`;
+  expect(readReportFile(zip(short), CTX, INPUT)).toMatchObject({ value: [{ spendMinor: 1250 }] });
+});

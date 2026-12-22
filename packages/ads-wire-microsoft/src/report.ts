@@ -53,7 +53,7 @@ export const submitReport: NonNullable<WireOperations['submitReport']> = {
     });
   },
   parse(_ctx, _input, response) {
-    const fault = faultOf(response);
+    const fault = faultOf(response, null);
     if (fault !== null) return { ok: false, error: fault };
     const body = readJson(response);
     const id = isObject(body) ? body.ReportRequestId : undefined;
@@ -75,7 +75,7 @@ export const pollReport: NonNullable<WireOperations['pollReport']> = {
     return reportingRequest(ctx, 'POST', 'GenerateReport/Poll', { ReportRequestId: reportId });
   },
   parse(_ctx, _input, response) {
-    const fault = faultOf(response);
+    const fault = faultOf(response, null);
     if (fault !== null) return { ok: false, error: fault };
     const body = readJson(response);
     const status = isObject(body) ? body.ReportRequestStatus : undefined;
