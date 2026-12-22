@@ -77,6 +77,21 @@ describe('createMemoryRateLimiter', () => {
     expect(limiter.hit('flooder')).toMatchObject({ allowed: false, count: 5 });
   });
 
+  it('a flood of fresh keys does not wipe a key that is only peeked at once it is used up', () => {
+    const limiter = createMemoryRateLimiter({
+      max: 2,
+      windowSeconds: 60,
+      maxKeys: 100,
+      now: () => 0,
+    });
+    // As `failedAuthLimiter` counts: a key at the limit is refused and not hit again.
+    for (let index = 0; index < 2; index += 1) limiter.hit('guesser');
+    expect(limiter.peek('guesser').allowed).toBe(false);
+    for (let index = 0; index < 1000; index += 1) limiter.hit(`fresh-${index}`);
+    expect(limiter.size()).toBeLessThanOrEqual(100);
+    expect(limiter.peek('guesser').allowed).toBe(false);
+  });
+
   it('forgets expired windows first when the map is full', () => {
     let now = 0;
     const limiter = createMemoryRateLimiter({

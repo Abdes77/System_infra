@@ -56,10 +56,11 @@ export function createMemoryRateLimiter({
       if (entry.start + windowMs <= current) windows.delete(key);
     }
     // Still too many live windows: forget the oldest (a Map keeps insertion order), first those
-    // still under the limit, so a flood of fresh keys does not wipe a refused key's count.
+    // still under the limit, so a flood of fresh keys does not wipe a refused key's count. A key at
+    // the limit is refused by `peek` already, and never hit again (`failedAuthLimiter`).
     for (const [key, entry] of windows) {
       if (windows.size <= pruneTo) return;
-      if (entry.count <= max) windows.delete(key);
+      if (entry.count < max) windows.delete(key);
     }
     for (const key of windows.keys()) {
       if (windows.size <= pruneTo) return;

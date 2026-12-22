@@ -3,7 +3,8 @@
 // holds `signin.scim`. The design's `/scim/v2` lives under `/api`, where every stage of the app is.
 //
 // Every path, discovery included, passes `gate` first, in this order:
-// 1. an address with too many `401` answers on this host is refused (`429`), before any database read;
+// 1. an address with too many `401` answers on this host is refused (`429`), before any
+//    database read of this route (the app's host stage has found the tenant);
 // 2. no tenant of this host, or one without the feature: `404`, as for a path that does not exist;
 // 3. a bearer token of this tenant that is not revoked, else `401`; its use is noted;
 // 4. the tenant's budget of requests a minute (`429`). Only requests with a valid token reach it, so a

@@ -24,7 +24,7 @@ import { newId } from '@erp/db/id';
 import type { ClientAuth } from '../auth/index.ts';
 import { plausibleAddress } from '../emails/index.ts';
 import { isText } from '../sso/connections.ts';
-import { isVerifiedAddress } from '../sso/domains.ts';
+import { domainOfAddress, isVerifiedAddress } from '../sso/domains.ts';
 import { findOrCreatePerson } from '../sso/identity.ts';
 import { invalidPath, invalidValue, notFound, ScimError, uniqueness } from './errors.ts';
 import { parseFilter } from './filter.ts';
@@ -235,7 +235,9 @@ function textOf(name: string, value: unknown): string | null {
 }
 
 function userNameOf(value: unknown): string {
-  if (!plausibleAddress(value) || !isText(value)) {
+  // The domain is judged as it was sent: `toLowerCase` turns a look-alike into the real one
+  // (`domainOfAddress`), which `isVerifiedAddress` would then accept.
+  if (!plausibleAddress(value) || !isText(value) || domainOfAddress(value) === null) {
     throw invalidValue('userName must be the email address of the person');
   }
   return value.toLowerCase();

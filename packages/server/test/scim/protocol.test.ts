@@ -287,6 +287,19 @@ describe('create, get and delete', () => {
     expect(await directoryRows(a)).toEqual([]);
   });
 
+  it('refuses a look-alike of a verified domain, which lower case would turn into it', async () => {
+    const domain = `${unique('k')}.example`;
+    await verifyDomain(a, domain);
+    // U+212A, the Kelvin sign: its lower case is the letter k.
+    const alike = `anna@${domain.replace('k', '\u212a')}`;
+    await refused(a, 'POST', '/Users', 400, 'invalidValue', { body: entraUser(alike) });
+    const { id } = await create(a, entraUser(`bo@${domain.toUpperCase()}`));
+    await refused(a, 'PATCH', `/Users/${id}`, 400, 'invalidValue', {
+      body: patchOf({ op: 'replace', path: 'userName', value: alike }),
+    });
+    expect(await userOf(`anna@${domain}`)).toBeUndefined();
+  });
+
   it('refuses a userName another user has, in any case, also when both come at once', async () => {
     const userName = address(a);
     const both = await Promise.all(
