@@ -1,0 +1,46 @@
+{
+  "page": "https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/ad-accounts",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows the request with ids and allows UNFOUND for each. The Page in the input is not sent: once end_advertiser names one, it can never be changed. TZ_AMERICA_NEW_YORK is 7 in the table of zones. Meta asks for no address.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "name": "Example Plumbing [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Plumbing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "plumber",
+      "street": "1 Example Street",
+      "city": "New York",
+      "region": "NY",
+      "postalCode": "10001",
+      "phone": null
+    },
+    "identityId": "3001",
+    "billingId": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/2001/adaccount?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Example Plumbing [k3x9m2p7q4wd]",
+      "currency": "USD",
+      "timezone_id": 7,
+      "end_advertiser": "UNFOUND",
+      "media_agency": "UNFOUND",
+      "partner": "NONE"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

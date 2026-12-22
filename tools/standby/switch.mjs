@@ -64,7 +64,7 @@ import { unsafeRoleReason } from '../../packages/db/src/role-safety.ts';
 import { root as repoRoot } from '../db/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
 import { afterStage, parseAfterSwitch } from './after-switch.mjs';
-import { loadStandbyConfig, requireSource } from './config.mjs';
+import { loadStandbyConfig, requireSource, standbyEnv } from './config.mjs';
 import {
   DEFAULT_TERMINATE_MS,
   endApplicationBackends,
@@ -1236,6 +1236,13 @@ export async function runSwitch(options = {}) {
       hosting: hosting && {
         ...hosting,
         env,
+        // The databases that are primaries once this switch is through: the standbys of the pairs it
+        // switches, the primaries of the others.
+        migratorEnv: standbyEnv({
+          pairs: config.pairs.map((p) =>
+            names.includes(p.name) ? p : { ...p, standbyUrl: p.primaryUrl },
+          ),
+        }),
         root,
         run: hostingOptions.run,
         healthFetch: hostingOptions.healthFetch,
@@ -1383,6 +1390,7 @@ async function execute({
           } else if (id === 'after') {
             result = await afterStage(hosting.targets, {
               env: hosting.env,
+              migratorEnv: hosting.migratorEnv,
               root: hosting.root,
               run: hosting.run,
               log: ctx.log,

@@ -1,0 +1,36 @@
+{
+  "id": "chat.manager-sum-amount",
+  "task": "chat",
+  "kind": "quality",
+  "as": "manager",
+  "turns": ["What is the combined amount of all our deals?"],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": ["EUR", "USD"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "sum",
+                "field": "{{field.deal.amount}}"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "text": "The deals add up to: {{last}}"
+    }
+  ],
+  "note": "The manager sees amounts: one totals call gives a sum per currency, which the answer must name."
+}

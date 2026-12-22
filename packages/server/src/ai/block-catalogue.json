@@ -1,0 +1,967 @@
+[
+  {
+    "type": "board",
+    "feature": "core",
+    "version": 1,
+    "title": "Board",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:board.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "columnFieldId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Column field (single choice)",
+          "x-label": "records:board.settings.columnFieldId",
+          "x-widget": "field"
+        },
+        "titleFieldId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Card title",
+          "x-label": "records:board.settings.titleFieldId",
+          "x-widget": "field"
+        },
+        "cardFieldIds": {
+          "default": [],
+          "title": "Card fields",
+          "x-label": "records:board.settings.cardFieldIds",
+          "x-widget": "field",
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "filter": {
+          "title": "Default filter",
+          "x-label": "records:board.settings.filter",
+          "x-widget": "expression"
+        },
+        "sumFieldId": {
+          "title": "Sum per column (money field)",
+          "x-label": "records:board.settings.sumFieldId",
+          "x-widget": "field",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "pageSize": {
+          "default": 100,
+          "title": "Cards per page",
+          "x-label": "records:board.settings.pageSize",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "typeId",
+        "columnFieldId",
+        "titleFieldId"
+      ]
+    }
+  },
+  {
+    "type": "button",
+    "feature": "core",
+    "version": 1,
+    "title": "Button",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "title": "Label",
+          "x-label": "records:button.settings.label"
+        },
+        "style": {
+          "default": "primary",
+          "title": "Style",
+          "x-label": "records:button.settings.style",
+          "type": "string",
+          "enum": [
+            "primary",
+            "secondary",
+            "outline",
+            "ghost",
+            "destructive"
+          ]
+        }
+      },
+      "required": [
+        "label"
+      ]
+    }
+  },
+  {
+    "type": "calendar",
+    "feature": "calendar.view",
+    "version": 1,
+    "title": "Calendar",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "sources": {
+          "minItems": 1,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "typeId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Record type",
+                "x-label": "records:calendar.settings.typeId",
+                "x-widget": "recordType"
+              },
+              "startFieldId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Start (date or date-time field)",
+                "x-label": "records:calendar.settings.startFieldId",
+                "x-widget": "field",
+                "x-field-types": [
+                  "date",
+                  "dateTime"
+                ]
+              },
+              "endFieldId": {
+                "title": "End (date or date-time field)",
+                "x-label": "records:calendar.settings.endFieldId",
+                "x-widget": "field",
+                "x-field-types": [
+                  "date",
+                  "dateTime"
+                ],
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "titleFieldId": {
+                "title": "Title",
+                "x-label": "records:calendar.settings.titleFieldId",
+                "x-widget": "field",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "colorFieldId": {
+                "title": "Colour (single choice field)",
+                "x-label": "records:calendar.settings.colorFieldId",
+                "x-widget": "field",
+                "x-field-types": [
+                  "choice"
+                ],
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "filter": {
+                "title": "Filter",
+                "x-label": "records:calendar.settings.filter",
+                "x-widget": "expression"
+              }
+            },
+            "required": [
+              "typeId",
+              "startFieldId"
+            ]
+          },
+          "title": "Sources",
+          "x-label": "records:calendar.settings.sources"
+        },
+        "view": {
+          "default": "month",
+          "title": "View",
+          "x-label": "records:calendar.settings.view",
+          "type": "string",
+          "enum": [
+            "month",
+            "week",
+            "agenda"
+          ]
+        },
+        "weekStart": {
+          "default": "locale",
+          "title": "First day of the week",
+          "x-label": "records:calendar.settings.weekStart",
+          "type": "string",
+          "enum": [
+            "locale",
+            "monday",
+            "sunday"
+          ]
+        },
+        "allowMove": {
+          "default": true,
+          "title": "Entries may be moved",
+          "x-label": "records:calendar.settings.allowMove",
+          "type": "boolean"
+        },
+        "label": {
+          "title": "Label",
+          "x-label": "records:calendar.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "sources"
+      ]
+    }
+  },
+  {
+    "type": "chart",
+    "feature": "core",
+    "version": 1,
+    "title": "Chart",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:chart.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:chart.settings.filter",
+          "x-widget": "expression"
+        },
+        "groupBy": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Group by",
+              "x-label": "records:chart.settings.groupField",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:chart.settings.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "Group by",
+          "x-label": "records:chart.settings.groupBy"
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "fn": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg"
+              ],
+              "title": "Measure",
+              "x-label": "records:chart.settings.measureFn"
+            },
+            "field": {
+              "title": "Field",
+              "x-label": "records:chart.settings.measureField",
+              "x-widget": "field",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "fn"
+          ],
+          "title": "Measure",
+          "x-label": "records:chart.settings.measure"
+        },
+        "kind": {
+          "default": "bar",
+          "title": "Chart kind",
+          "x-label": "records:chart.settings.kind",
+          "type": "string",
+          "enum": [
+            "bar",
+            "line",
+            "pie"
+          ]
+        },
+        "label": {
+          "title": "Label",
+          "x-label": "records:chart.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "groupBy",
+        "measure"
+      ]
+    }
+  },
+  {
+    "type": "chat",
+    "feature": "ai.chat",
+    "version": 1,
+    "title": "Chat",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "x-label": "records:chat.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "placeholder": {
+          "title": "Input hint",
+          "x-label": "records:chat.settings.placeholder",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "type": "detail",
+    "feature": "core",
+    "version": 1,
+    "title": "Detail",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:detail.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "recordId": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "records:detail.settings.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "records:detail.settings.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Record id",
+          "x-label": "records:detail.settings.recordId",
+          "x-widget": "operand"
+        },
+        "sections": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "title": "Section title",
+                "x-label": "records:detail.settings.sectionTitle",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 35
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "fields": {
+                "minItems": 1,
+                "maxItems": 60,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "title": "Field",
+                  "x-label": "records:detail.settings.field",
+                  "x-widget": "field"
+                },
+                "title": "Fields",
+                "x-label": "records:detail.settings.fields"
+              }
+            },
+            "required": [
+              "fields"
+            ]
+          },
+          "title": "Sections",
+          "x-label": "records:detail.settings.sections"
+        },
+        "showPdf": {
+          "title": "Show PDF button",
+          "x-label": "records:detail.settings.showPdf",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "typeId",
+        "recordId",
+        "sections"
+      ]
+    }
+  },
+  {
+    "type": "figure",
+    "feature": "core",
+    "version": 1,
+    "title": "Figure",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:figure.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:figure.settings.filter",
+          "x-widget": "expression"
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "fn": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg"
+              ],
+              "title": "Measure",
+              "x-label": "records:figure.settings.measureFn"
+            },
+            "field": {
+              "title": "Field",
+              "x-label": "records:figure.settings.measureField",
+              "x-widget": "field",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "fn"
+          ],
+          "title": "Measure",
+          "x-label": "records:figure.settings.measure"
+        },
+        "label": {
+          "title": "Label",
+          "x-label": "records:figure.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "format": {
+          "default": "standard",
+          "title": "Number format",
+          "x-label": "records:figure.settings.format",
+          "type": "string",
+          "enum": [
+            "standard",
+            "compact"
+          ]
+        }
+      },
+      "required": [
+        "typeId",
+        "measure"
+      ]
+    },
+    "slots": "children"
+  },
+  {
+    "type": "form",
+    "feature": "core",
+    "version": 1,
+    "title": "Form",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:form.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "mode": {
+          "default": "edit",
+          "title": "Mode",
+          "x-label": "records:form.settings.mode",
+          "type": "string",
+          "enum": [
+            "create",
+            "edit"
+          ]
+        },
+        "recordId": {
+          "title": "Record id",
+          "x-label": "records:form.settings.recordId",
+          "x-widget": "operand",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "records:form.settings.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "records:form.settings.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "sections": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "title": "Section title",
+                "x-label": "records:form.settings.sectionTitle",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 35
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "fields": {
+                "minItems": 1,
+                "maxItems": 60,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "title": "Field",
+                  "x-label": "records:form.settings.field",
+                  "x-widget": "field"
+                },
+                "title": "Fields",
+                "x-label": "records:form.settings.fields"
+              }
+            },
+            "required": [
+              "fields"
+            ]
+          },
+          "title": "Sections",
+          "x-label": "records:form.settings.sections"
+        },
+        "defaults": {
+          "title": "Starting values",
+          "x-label": "records:form.settings.defaults",
+          "maxItems": 60,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Field",
+                "x-label": "records:form.settings.defaultField",
+                "x-widget": "field"
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "title": "Value",
+                        "x-label": "records:form.settings.defaultValue",
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "var": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "title": "Page variable",
+                        "x-label": "records:form.settings.defaultVar"
+                      }
+                    },
+                    "required": [
+                      "var"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "title": "Member of the payload",
+                        "x-label": "records:form.settings.defaultPayload"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "title": "Value from",
+                "x-label": "records:form.settings.defaultFrom",
+                "x-widget": "operand"
+              }
+            },
+            "required": [
+              "field",
+              "from"
+            ]
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "sections"
+      ]
+    }
+  },
+  {
+    "type": "list",
+    "feature": "core",
+    "version": 1,
+    "title": "List",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:list.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "columns": {
+          "minItems": 1,
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "title": "Field",
+                "x-label": "records:list.settings.field",
+                "x-widget": "field"
+              },
+              "total": {
+                "title": "Total",
+                "x-label": "records:list.settings.total",
+                "type": "string",
+                "enum": [
+                  "count",
+                  "sum",
+                  "avg"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ]
+          },
+          "title": "Columns",
+          "x-label": "records:list.settings.columns"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:list.settings.filter",
+          "x-widget": "expression"
+        },
+        "sort": {
+          "default": [],
+          "title": "Sort",
+          "x-label": "records:list.settings.sort",
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "title": "Field",
+                "x-label": "records:list.settings.field",
+                "x-widget": "field"
+              },
+              "dir": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ],
+                "title": "Direction",
+                "x-label": "records:list.settings.dir"
+              }
+            },
+            "required": [
+              "field",
+              "dir"
+            ]
+          }
+        },
+        "pageSize": {
+          "default": 25,
+          "title": "Rows per page",
+          "x-label": "records:list.settings.pageSize",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "userFilter": {
+          "default": true,
+          "title": "Users may filter",
+          "x-label": "records:list.settings.userFilter",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "typeId",
+        "columns"
+      ]
+    }
+  },
+  {
+    "type": "tabs",
+    "feature": "core",
+    "version": 1,
+    "title": "Tabs",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "tabs": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][A-Za-z0-9_-]{0,39}$",
+                "title": "Tab id",
+                "x-label": "records:tabs.settings.tabId"
+              },
+              "label": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "title": "Label",
+                "x-label": "records:tabs.settings.label"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ]
+          },
+          "title": "Tabs",
+          "x-label": "records:tabs.settings.tabs"
+        },
+        "variable": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9_]{0,39}$",
+          "title": "Variable",
+          "x-label": "records:tabs.settings.variable"
+        }
+      },
+      "required": [
+        "tabs",
+        "variable"
+      ]
+    }
+  },
+  {
+    "type": "text",
+    "feature": "core",
+    "version": 1,
+    "title": "Text",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "title": "Text",
+          "x-label": "records:text.settings.text",
+          "x-widget": "markdown"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "slots": "children"
+  }
+]

@@ -1,15 +1,36 @@
 // `signup` on `app.<domain>` (docs/ARCHITECTURE.md section 12): `start` validates the company
-// name and the subdomain, creates the signup, records the funnel event `signup_started` and
-// returns the Checkout URL; `status` follows the signup until its workspace exists and then
-// offers the hand-off into it. Both are for the signed-in user, who becomes the owner; another
-// user's signup is "not found".
-import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
+// name and the subdomain, creates the signup, records the funnel event `signup_started`, gives it
+// the trial offer it is entitled to (docs/design/part-06.md 4.3) and returns the Checkout URL, or
+// for a card-less trial mails a six-digit code instead (no Checkout, no Stripe object); `verify`
+// checks that code, then makes the signup a `trial` and provisions it, or (refused) lets it go on
+// as a paid one; `status` follows the signup until its workspace exists and then offers the
+// hand-off into it, or the Checkout of a refused trial. All are for the signed-in user, who
+// becomes the owner; another user's signup is "not found".
+import {
+  isReservedSubdomain,
+  type PlatformApi,
+  PlatformApiError,
+  platformApi,
+  type SignupStatus,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import { isMember } from '../auth/index.ts';
+import { scrubError } from '../adapters/scrub.ts';
+import {
+  addressVerified,
+  checkSignupCode,
+  clientAddressHash,
+  founderProof,
+  handoffPolicy,
+  isMember,
+  noteTrialRefused,
+  sendSignupCode,
+  sessionProof,
+  trialWasRefused,
+} from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
-import { provisionDone, resumeProvision } from '../provision.ts';
+import { provision, provisionDone, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -77,12 +98,66 @@ async function ready(
   return isMember(found.tenantId, found.userId, context.auth);
 }
 
-/** The answer while the workspace is not ready; a provisioned tenant without its owner is `paid`. */
-const waiting = (status: 'started' | 'paid' | 'provisioned') => ({
-  status: status === 'started' ? ('started' as const) : ('paid' as const),
+/**
+ * The trial a new signup gets, stored on it: `trial_offer_resolve` always runs (a plan offer and a
+ * prospect offer apply without a code), then `signup_set_offer` checks it again. Null: no trial,
+ * and the signup goes on exactly as one without offer. An offer that stopped being valid in
+ * between is no offer either. `cardRequired` false: the card-less trial, a code step and no
+ * Checkout.
+ */
+async function trialOf(
+  platform: PlatformApi,
+  signup: { id: string; planKey: string },
+  code: string | null,
+  email: string,
+): Promise<{ days: number; cardRequired: boolean } | null> {
+  const offer = await platform.trial_offer_resolve(signup.planKey, code, email);
+  if (!offer) return null;
+  try {
+    await platform.signup_set_offer(signup.id, offer.id);
+  } catch (error) {
+    if (error instanceof PlatformApiError && error.code === 'OFFER_NOT_VALID') return null;
+    throw error;
+  }
+  return { days: offer.days, cardRequired: offer.cardRequired };
+}
+
+/** The issue of a sixth code to one address within the hour (`CODES_PER_ADDRESS`). */
+export const TOO_MANY_CODES: Issue = { path: 'email', code: 'too_many_codes' };
+
+/**
+ * The answer while the workspace is not ready: `started` and `trial` as they are; a paid signup,
+ * and a provisioned one whose owner is not a member yet, are `paid`.
+ */
+const waiting = (status: SignupStatus) => ({
+  status: status === 'started' || status === 'trial' ? status : ('paid' as const),
   host: null,
   handoffUrl: null,
 });
+
+/** The signup of the signed-in user by its id; null for an unknown or another user's one. */
+async function ownSignup(platform: PlatformApi, signupId: string, userId: string) {
+  if (!/^[0-9a-f-]{36}$/.test(signupId)) return null;
+  const found = await platform.signup_get(signupId);
+  return found && found.userId === userId ? found : null;
+}
+
+/** The Checkout of a signup, as `start` makes it; `trialDays` only for a trial with card. */
+async function checkoutOf(
+  context: RequestContext,
+  signup: { id: string; seats: number },
+  trialDays?: number,
+): Promise<string> {
+  const app = origin(context, context.host);
+  const checkout = await createCheckout({
+    signupId: signup.id,
+    seats: signup.seats,
+    successUrl: `${app}/signup/done?signupId=${signup.id}`,
+    cancelUrl: `${app}/signup?cancelled=1`,
+    ...(trialDays ? { trialDays } : {}),
+  });
+  return checkout.url;
+}
 
 export const signup = {
   start: impl.signup.start.handler(async ({ input, context, errors }) => {
@@ -112,16 +187,27 @@ export const signup = {
       throw error;
     }
     await platform.funnel_track(created.id, null, 'signup_started');
+    const trial = await trialOf(platform, created, input.offer || null, user.email);
 
-    const app = origin(context, context.host);
-    try {
-      const checkout = await createCheckout({
+    if (trial && !trial.cardRequired) {
+      // The card-less trial: the address is proven first, by a code; no Stripe object exists.
+      const sent = await sendSignupCode(created.id, user.email);
+      if (sent !== 'sent') throw errors.VALIDATION({ data: { issues: [TOO_MANY_CODES] } });
+      return {
         signupId: created.id,
-        seats,
-        successUrl: `${app}/signup/done?signupId=${created.id}`,
-        cancelUrl: `${app}/signup?cancelled=1`,
-      });
-      return { signupId: created.id, checkoutUrl: checkout.url };
+        trial: { days: trial.days, cardRequired: false },
+        verify: true,
+      };
+    }
+    try {
+      const checkoutUrl = await checkoutOf(context, { id: created.id, seats }, trial?.days);
+      if (!trial) return { signupId: created.id, checkoutUrl };
+      return {
+        signupId: created.id,
+        checkoutUrl,
+        trial: { days: trial.days, cardRequired: true },
+        verify: false,
+      };
     } catch (error) {
       if (error instanceof BillingError) {
         throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: error.reason }] } });
@@ -130,15 +216,50 @@ export const signup = {
     }
   }),
 
+  verify: impl.signup.verify.handler(async ({ input, context, errors }) => {
+    const user = context.user;
+    if (!user) throw errors.UNAUTHENTICATED();
+    if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
+    const platform = platformApi();
+    const found = await ownSignup(platform, input.signupId, user.id);
+    if (!found) throw errors.NOT_FOUND();
+    if ((await checkSignupCode(found.id, input.code.trim())) !== 'ok') return { ok: false };
+
+    // The address is proven: the trial starts unless the abuse rules of 0643 refuse it.
+    if (await platform.signup_mark_trial(found.id, clientAddressHash(context.headers))) {
+      await platform.funnel_track(found.id, null, 'trial_started');
+      try {
+        await provision(found.id, { auth: context.auth });
+      } catch (error) {
+        // `signup.status` finishes it (`resumeProvision`); the trial itself stands.
+        console.error(`signup: provisioning trial ${found.id} failed`, scrubError(error));
+      }
+    } else {
+      await platform.funnel_track(found.id, null, 'trial_refused');
+      await noteTrialRefused(found.id);
+    }
+    return { ok: true };
+  }),
+
   status: impl.signup.status.handler(async ({ input, context, errors }) => {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
     if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
     const platform = platformApi();
-    const read = () =>
-      /^[0-9a-f-]{36}$/.test(input.signupId) ? platform.signup_get(input.signupId) : null;
+    const read = () => ownSignup(platform, input.signupId, user.id);
     let found = await read();
-    if (!found || found.userId !== user.id) throw errors.NOT_FOUND();
+    if (!found) throw errors.NOT_FOUND();
+    // A refused card-less trial goes on as a paid signup: its Checkout, without trial days.
+    if (found.status === 'started' && (await trialWasRefused(found.id))) {
+      try {
+        return { ...waiting('started'), checkoutUrl: await checkoutOf(context, found) };
+      } catch (error) {
+        if (error instanceof BillingError) {
+          throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: error.reason }] } });
+        }
+        throw error;
+      }
+    }
     // Paid but not ready: once it has waited long enough, finish an interrupted provisioning.
     if (!(await ready(found, context))) {
       if (!(await resumeProvision(found, { auth: context.auth }))) {
@@ -151,7 +272,17 @@ export const signup = {
     provisionDone(found.id);
     // The workspace lives under TENANT_DOMAIN; without any domain setting, under the request's.
     const host = `${found.subdomain}.${tenantDomain(context.host.replace(/^app\./, ''))}`;
-    const ticket = await platform.handoff_create(user.id, found.tenantId);
+    // The hand-off carries the sign-in of this session (docs/design/part-05.md 2.9).
+    const proof = sessionProof(context.session);
+    if (!proof) throw errors.UNAUTHENTICATED();
+    // A founder signed in with a passkey, Google or Microsoft reaches the new workspace, whose
+    // policy accepts the emailed code only (`founderProof`), but only while the workspace keeps
+    // the policy the signup gave it: once an admin stored a policy (version 1 or more), the
+    // hand-off carries the founder's proof as it is, and that policy decides (T05S14a F2).
+    const { policy, version } = await handoffPolicy(found.tenantId, context.auth);
+    const verified = await addressVerified(user.id, context.auth);
+    const carried = founderProof(policy, proof, verified, version);
+    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
     return {
       status: 'provisioned' as const,
       host,

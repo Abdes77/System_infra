@@ -34,6 +34,10 @@
 //      one per conversation and hour (`dedupeKey`).
 // Every write before step 5 uses `commitChange(ctx.db, …)`: the runner records an event-triggered
 // run done at its first `ctx.commit`, so a retry after an earlier `ctx.commit` would stop there.
+// TINB3S07 (QINB.48): a text message that consists of a stop word of the tenant's
+// `settings.optOut` (read before step 5, defaults when none) opts its identity out in step 5's
+// change, and a start word lifts it (`applyOptOutWord` of `handoff/opt-out.ts`), whatever the AI's
+// feature key; the reply job answers the change once.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
 // the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
@@ -58,8 +62,10 @@ import {
 import { INBOX_MESSAGE_RECEIVED } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
+import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { CHANNEL_KINDS, type ChannelKind, NormalizedInbound } from './channels/contract.ts';
+import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
 import {
   type LeadKey,
   leadLockKeys,
@@ -229,9 +235,15 @@ async function ingestOnce(
     (options.now ?? (() => new Date()))(),
   );
 
+  // The opt-out word the message consists of, if any (read before step 5).
+  const word =
+    message.kind === 'text'
+      ? optOutWordOf(message.text, (await readAiSettings(ctx.db)).settings.optOut)
+      : null;
+
   // 5. The run's one `ctx.commit`.
   checkCut(ctx);
-  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at, notice);
+  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at, notice, word);
 }
 
 /** The member to notify of a received message, and the key that keeps it to one an hour. */
@@ -578,6 +590,7 @@ async function finish(
   leadTypeId: string,
   at: string,
   notice: ReceivedNotice | null,
+  word: 'stop' | 'start' | null = null,
 ): Promise<void> {
   try {
     await ctx.commit({
@@ -625,13 +638,19 @@ async function finish(
             dedupeKey: notice.dedupeKey,
           });
         }
+        // The identity's own message opts it out or back in (after `message_seq` moved).
+        return word ? await applyOptOutWord(tx, conversationId, word) : null;
       },
-      audit: () => ({ conversationId, leadId }),
-      events: () => [
+      audit: (optOut): Json =>
+        optOut
+          ? { conversationId, leadId, optOut: optOut.change.answer }
+          : { conversationId, leadId },
+      events: (optOut) => [
         {
           topic: INBOX_MESSAGE_STORED,
           payload: { conversationId, messageId, direction: 'in', author: 'customer' },
         },
+        ...(optOut?.events ?? []),
       ],
     });
   } catch (error) {

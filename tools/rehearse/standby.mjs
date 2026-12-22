@@ -11,8 +11,8 @@
 //     the watcher (`standbyWatch`) every 2 seconds, its lag samples are KSB1.
 //  3. `A.kill()` while the load still runs (the load then stops); `runSwitch --disaster --confirm main --driver local` over the targets `client` and
 //     `admin` of tools/standby/targets.json: the driver `local` re-points this process's CLIENT_* and
-//     ADMIN_* URLs at B (`@erp/db` keeps one pool per URL), stage `after` runs `pnpm jobs:rebuild`
-//     against B, stage `health` asks `/api/health` of the in-process client and staff APIs. KSB2: the
+//     ADMIN_* URLs at B (`@erp/db` keeps one pool per URL), stage `after` runs its default commands
+//     (`pnpm jobs:rebuild`, `pnpm feed:reset -- --all`) against B, stage `health` asks `/api/health` of the in-process client and staff APIs. KSB2: the
 //     scripted stages' time from the state file; sign-in and the known record on B; acknowledged
 //     creations missing on B, older or newer than the switch's `dataUpTo` (none older may be lost).
 //  4. `A.restart()`; `standby:cleanup --old-primary main`; `standby:init --rebuild` with A the standby
@@ -33,6 +33,7 @@ import { checkOptions } from '../backup/args.mjs';
 import { LOCAL_ADMIN_AUTH_SECRET, root } from '../dev/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
 import { gateExit, writeReading } from '../kpi/lib.mjs';
+import { DEFAULT_AFTER_SWITCH } from '../standby/after-switch.mjs';
 import { runCleanup } from '../standby/cleanup.mjs';
 import { loadStandbyConfig } from '../standby/config.mjs';
 import { readTargets } from '../standby/hosting.mjs';
@@ -366,6 +367,17 @@ async function presentIds(cluster, ids) {
   return present;
 }
 
+/** The lowest epoch of the change feed among the active tenants of `cluster`, and how many there are. */
+async function feedEpochs(cluster) {
+  const [row] = await cluster.query(
+    'erp',
+    `select min(coalesce(e.epoch, 1))::int as min, count(*)::int as tenants
+       from platform.tenants t left join tenant.change_feed_epoch e on e.tenant_id = t.id
+      where t.status = 'active'`,
+  );
+  return row;
+}
+
 function runSeed(env) {
   const r = spawnSync('pnpm', ['seed', '--urls-from-env'], {
     cwd: root,
@@ -556,7 +568,7 @@ async function run(ctx) {
       ...forward,
       ...switchVars(b),
       APP_DOMAIN,
-      STANDBY_AFTER_SWITCH: 'jobs:rebuild',
+      STANDBY_AFTER_SWITCH: DEFAULT_AFTER_SWITCH,
     },
     statePath: join(WORK, 'disaster.json'),
     hosting: { local: repointer(), healthFetch },
@@ -568,11 +580,12 @@ async function run(ctx) {
   let clientB = null;
   let lost1 = { older: acked1.map((x) => x.id), newer: [] };
   if (disaster.code === 0) {
-    const afterRan = disaster.state.stages.find((s) => s.id === 'after')?.result?.['jobs:rebuild'];
+    const afterRan = disaster.state.stages.find((s) => s.id === 'after')?.result ?? {};
+    const epochsB = await feedEpochs(b);
     check(
-      'stage after ran pnpm jobs:rebuild against B',
-      afterRan?.result === 'ran',
-      afterRan?.result,
+      'stage after ran pnpm jobs:rebuild and pnpm feed:reset against B',
+      Object.values(afterRan).filter((r) => r.result === 'ran').length === 2 && epochsB.min === 2,
+      `${Object.entries(afterRan).map(([entry, r]) => `${entry}: ${r.result}`)}; feed epoch ${epochsB.min} of ${epochsB.tenants} tenant(s)`,
     );
     check(
       'the driver local pointed the API at B',
@@ -669,7 +682,7 @@ async function run(ctx) {
       ...back,
       ...switchVars(a),
       APP_DOMAIN,
-      STANDBY_AFTER_SWITCH: 'jobs:rebuild',
+      STANDBY_AFTER_SWITCH: DEFAULT_AFTER_SWITCH,
     },
     statePath: join(WORK, 'planned.json'),
     hosting: { local: repointer(), healthFetch },
@@ -688,6 +701,12 @@ async function run(ctx) {
     'the write load on B ran through the switch back',
     planned.code !== 0 || (around.before > 0 && around.after > 0),
     `${stats2.total} requests, ${stats2.failed} failed (the pause), ${acked2.length} records created and acknowledged, ${around.before} before the pause and ${around.after} after it`,
+  );
+  const epochsA = await feedEpochs(a);
+  check(
+    'pnpm feed:reset raised every feed epoch again on A',
+    planned.code !== 0 || (epochsA.min === 3 && epochsA.tenants > 0),
+    `feed epoch ${epochsA.min} of ${epochsA.tenants} tenant(s)`,
   );
   check('the watcher ran during the switch back', watched2 === 0, `${watch2.lines.length} line(s)`);
   const onA2 = await presentIds(

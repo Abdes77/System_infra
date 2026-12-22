@@ -4,7 +4,17 @@
 // packages/server/src/auth, packages/server/src/billing and packages/server-admin/src/auth may
 // import it (`pnpm check`, auth-imports). Only the admin role has any privilege on these tables.
 
-import { boolean, index, integer, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  pgSchema,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 export const staffSchema = pgSchema('staff');
 
@@ -114,5 +124,29 @@ export const twoFactor = staffSchema.table(
   (t) => [
     index('two_factor_secret_idx').on(t.secret),
     index('two_factor_user_id_idx').on(t.userId),
+  ],
+);
+
+/** The passkey plugin's credentials of staff (migration 0500); `credentialID` is `credential_id`. */
+export const passkey = staffSchema.table(
+  'passkey',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name'),
+    publicKey: text('public_key').notNull(),
+    credentialId: text('credential_id').notNull(),
+    counter: bigint('counter', { mode: 'number' }).notNull(),
+    deviceType: text('device_type').notNull(),
+    backedUp: boolean('backed_up').notNull(),
+    transports: text('transports'),
+    aaguid: text('aaguid'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('passkey_credential_id_key').on(t.credentialId),
+    index('passkey_user_id_idx').on(t.userId),
   ],
 );

@@ -14,12 +14,19 @@
 // - A session counts only when the authenticator code was verified in it: verify-totp marks the
 //   session it leaves (a `verification` row `staff-second-factor-<session id>` that expires with
 //   the session), and `getStaffSession` accepts nothing else.
+// - A passkey (docs/design/part-05.md 2.14) replaces both steps: `POST
+//   /passkey/verify-authentication` creates the session, and the after-hook below marks it, since
+//   user verification is required at registration and sign-in. A passkey is added, listed or
+//   removed only in a marked session, registration and removal only in one no older than 15
+//   minutes: the staff router checks that before the library sees the request (./router.ts).
 
+import { passkey } from '@better-auth/passkey';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubSecrets, sendEmail } from '@erp/server/adapters';
 import { authAdapter } from '@erp/server/auth/adapter';
 import { limitCodeRequests, rateLimitStorage } from '@erp/server/auth/rate-limit';
+import { widenTwoFactorAfter } from '@erp/server/auth/two-factor';
 import { notingAuthDb, surfacingUnavailable } from '@erp/server/auth/unavailable';
 import { adminHost, deployModeTest } from '@erp/server/domain';
 import { signInCodeMessage } from '@erp/server/emails';
@@ -37,6 +44,7 @@ const CODE_ATTEMPTS = 3;
 export const STAFF_COOKIE_PREFIX = 'erp_admin';
 export const SIGN_IN_PATH = '/sign-in/email-otp';
 export const VERIFY_TOTP_PATH = '/two-factor/verify-totp';
+export const PASSKEY_SIGN_IN_PATH = '/passkey/verify-authentication';
 
 /** The `verification` identifier that marks a session as having passed the second factor. */
 export const secondFactorKey = (sessionId: string): string => `staff-second-factor-${sessionId}`;
@@ -60,6 +68,22 @@ function secureCookies(): boolean {
 export function staffFallbackBaseUrl(): string {
   if (deployModeTest()) return `https://${adminHost()}`;
   return `${secureCookies() ? 'https' : 'http'}://admin.${appDomain()}`;
+}
+
+/**
+ * The origin of the admin host with the port `APP_DOMAIN` names (a local stack sets
+ * `localhost:<port>`): the origin staff passkey ceremonies are bound to (design 2.14).
+ */
+export function staffPasskeyOrigin(): string {
+  const base = staffFallbackBaseUrl();
+  if (deployModeTest()) return base;
+  const port = /:(\d+)\.?$/.exec((process.env.APP_DOMAIN ?? '').trim())?.[1];
+  return `${base}${port ? `:${port}` : ''}`;
+}
+
+/** The staff passkey relying party: the host of the admin address without its port (design 2.14). */
+export function staffPasskeyRpId(): string {
+  return new URL(staffFallbackBaseUrl()).hostname;
 }
 
 /** The parts of the library's context the hooks below use. */
@@ -111,22 +135,6 @@ async function markSecondFactor(
   });
 }
 
-/** The two-factor plugin, its sign-in challenge also run after the email-code sign-in. */
-function twoFactorAfterEmailCode() {
-  const plugin = twoFactor({
-    issuer: 'ERP admin',
-    // Staff have no passwords: enrolment is guarded by the email-code session instead.
-    allowPasswordless: true,
-    totpOptions: { digits: 6, period: 30 },
-  });
-  const after = plugin.hooks.after.map((hook) => ({
-    ...hook,
-    matcher: (context: { path?: string }) =>
-      context.path === SIGN_IN_PATH || hook.matcher(context as never),
-  }));
-  return { ...plugin, hooks: { ...plugin.hooks, after } };
-}
-
 function build(deps: StaffAuthDeps) {
   const sendCode =
     deps.sendCode ??
@@ -170,6 +178,7 @@ function build(deps: StaffAuthDeps) {
       customRules: {
         '/email-otp/send-verification-otp': { window: 600, max: 5 },
         '/sign-in/email-otp': { window: 600, max: 10 },
+        [PASSKEY_SIGN_IN_PATH]: { window: 60, max: 20 },
       },
       customStorage: rateLimitStorage('staff', db),
     },
@@ -222,10 +231,17 @@ function build(deps: StaffAuthDeps) {
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== VERIFY_TOTP_PATH) return;
+        if (ctx.path !== VERIFY_TOTP_PATH && ctx.path !== PASSKEY_SIGN_IN_PATH) return;
         const returned = ctx.context.returned as { token?: unknown } | Error | undefined;
         if (!returned || returned instanceof Error || typeof returned !== 'object') return;
         const library = ctx.context as unknown as HookLibrary;
+        // A passkey sign-in (user verified, design 2.14) passes both steps: the session it created
+        // is marked. A refused one created none and is not marked.
+        if (ctx.path === PASSKEY_SIGN_IN_PATH) {
+          const created = ctx.context.newSession?.session;
+          if (created) await markSecondFactor(library, created);
+          return;
+        }
         // The session the code was given for: the one it created (sign-in, enrolment), else the
         // request's own.
         const created = ctx.context.newSession?.session;
@@ -251,7 +267,26 @@ function build(deps: StaffAuthDeps) {
           await sendCode({ email, code: otp });
         },
       }),
-      twoFactorAfterEmailCode(),
+      // The authenticator; its sign-in challenge also runs after the email-code sign-in.
+      widenTwoFactorAfter(
+        twoFactor({
+          issuer: 'ERP admin',
+          // Staff have no passwords: enrolment is guarded by the email-code session instead.
+          allowPasswordless: true,
+          totpOptions: { digits: 6, period: 30 },
+        }),
+        SIGN_IN_PATH,
+      ),
+      // Design 2.14: staff passkeys on the admin host. `rpID` and `origin` are fixed because the
+      // instance answers any host, and user verification is required at registration and sign-in,
+      // so a passkey counts as both steps. Table `staff.passkey`; the adapter maps the field
+      // `credentialID` to the column `credential_id`.
+      passkey({
+        rpID: staffPasskeyRpId(),
+        rpName: 'ERP admin',
+        origin: staffPasskeyOrigin(),
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      }),
       admin(),
     ],
   });

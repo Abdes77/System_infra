@@ -15,7 +15,7 @@
 // "Now" is `clockNow()` of `./clock.ts`; the time-zone arithmetic is `nextRunAt` of
 // `@erp/workflow`.
 import type { EffectiveConfig } from '@erp/config';
-import type { TenantDb, TenantWriteTx } from '@erp/db';
+import { OUTBOX_SOURCE, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { cancelJob, enqueueJob } from '@erp/jobs';
 import { canonicalJson, nextRunAt, type Trigger } from '@erp/workflow';
 import type { RuntimeReader } from '../middleware/tenant-state.ts';
@@ -105,7 +105,7 @@ export async function armSchedules(
   const wanted = new Map(scheduledWorkflows(effective).map((w) => [w.workflowId, w]));
   const rows = await tx.query<ScheduleRow>(
     `select s.workflow_id::text as workflow_id, s.rev, s.spec, s.outbox_id::text as outbox_id,
-            exists (select 1 from tenant.outbox o
+            exists (select 1 from ${OUTBOX_SOURCE} o
                      where o.tenant_id = s.tenant_id and o.id = s.outbox_id
                        and o.processed_at is null) as job_pending
        from tenant.workflow_schedules s where s.tenant_id = $1::uuid

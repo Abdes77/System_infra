@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-09T11:27:50Z",
+  "runner": "01Mqro98JgfL8kDtVgL3SSt3",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T14ES01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T12:46:52Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T14:36:45Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T14ES03": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T16:16:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T17:11:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES05": {
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-09T19:54:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T21:31:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES07": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T14ES08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T06:03:38Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T07:34:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T09:04:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T10:10:00Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T13:51:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES13": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T14ES14": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T14ES13b, which was not built"
+    },
+    "T14ES07a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T04:45:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES13a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T16:14:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T14ES13b": {
+      "status": "blocked",
+      "attempts": 1,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T14ES13b.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. Blocked on one \"Done when\" item only: `node tools/accept/run.mjs --check` exits 1 (\"no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai\"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds.",
+      "blocked_at": "2026-12-21T17:43:39Z"
+    },
+    "T14ES14a": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T14ES14b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T21:03:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T14ES01",
+    "T14ES02",
+    "T14ES03",
+    "T14ES04",
+    "T14ES05",
+    "T14ES06",
+    "T14ES07a",
+    "T14ES08",
+    "T14ES09",
+    "T14ES10",
+    "T14ES11",
+    "T14ES12",
+    "T14ES13a",
+    "T14ES13b",
+    "T14ES14",
+    "T14ES14b"
+  ],
+  "watchdog": "trig_0116zngr1CudUvkVxwhS4uD5",
+  "runner_started_at": "2026-12-09T11:27:56Z",
+  "taken_over_at": "2026-12-20T23:07:04Z",
+  "last_failure": {
+    "id": "T14ES14a",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… the records out of scope 954ms\n   ✓ statements and rows of a scoped read on table storage (3)\n     ✓ a scoped lookup finds its entries through the v_id index, as many whatever the records out of scope 701ms\n ✓ |node-isolated| packages/config/test/server/resolve-cache.test.ts (11 tests) 3467ms\n   ✓ the resolved-configuration cache (9)\n     ✓ entry 501 pushes out the least recently used 1802ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/schedule/calendly-connect.test.ts (13 tests) 3901ms\n   ✓ calendly connect (10)\n     ✓ claims the route before any call, subscribes with the URL and the key, writes one row 532ms\n     ✓ refuses a second connect with schedule_calendly_connected and calls nothing 320ms\n     ✓ another tenant's connection id is NOT_FOUND, and nothing is claimed or called 351ms\n   ✓ calendly disconnect (3)\n     ✓ deletes the subscription, releases the route and deletes the row 392ms\n     ✓ a transient failure of the delete changes nothing; a lasting one disconnects anyway 327ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/crm-template-reach.test.ts (5 tests) 4101ms\n   ✓ the quote, quote line and interaction as each role reaches them (5)\n     ✓ records.get, list, totals and search give the viewer no money field of quote or quote_line 1101ms",
+    "log": "autobuild/logs/T14ES14a.build.4.log",
+    "at": "2026-12-21T19:47:51Z"
+  },
+  "finished_at": "2026-12-21T21:03:21Z"
+}

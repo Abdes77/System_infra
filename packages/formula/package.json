@@ -10,7 +10,8 @@
     "./eval": "./src/eval/index.ts",
     "./print": "./src/print.ts",
     "./expr": "./src/expr.ts",
-    "./functions": "./src/functions/index.ts"
+    "./functions": "./src/functions/index.ts",
+    "./dates": "./src/dates.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -9,6 +9,7 @@ import {
   ReferencedError,
 } from '@erp/records';
 import { tenantContext } from '../middleware/context.ts';
+import { convertedTotals } from '../money/convert-totals.ts';
 import { impl } from './base.ts';
 
 /** Runs a store call and raises the contract error for what the store refused. */
@@ -54,7 +55,14 @@ export const records = {
     mapped(errors, () => tenantContext(context).store.get(input.typeId, input.id)),
   ),
   totals: impl.records.totals.handler(({ input, context, errors }) =>
-    mapped(errors, () => tenantContext(context).store.totals(input)),
+    mapped(errors, () => {
+      // With `convert`: the caller's own store sums per currency, then the sums are converted
+      // (docs/design/part-14.md 4.2, `../money/convert-totals.ts`).
+      const { fresh, convert, ...query } = input;
+      const t = tenantContext(context);
+      if (convert !== undefined) return convertedTotals(t, { ...query, convert, fresh });
+      return t.store.totals(query, fresh === undefined ? {} : { fresh });
+    }),
   ),
   labels: impl.records.labels.handler(({ input, context, errors }) =>
     mapped(errors, () => tenantContext(context).store.labels(input.typeId, input.ids)),
@@ -77,6 +85,11 @@ export const records = {
       await tenantContext(context).store.remove(typeId, id, rest);
       return { id: input.id };
     }),
+  ),
+  computed: impl.records.computed.handler(({ input, context, errors }) =>
+    mapped(errors, () =>
+      tenantContext(context).store.computed(input.typeId, input.ids, input.fieldIds),
+    ),
   ),
   history: impl.records.history.handler(({ input, context, errors }) =>
     mapped(errors, () => {

@@ -8,9 +8,8 @@
 // An endpoint's URL is `https://<subdomain>.<tenantDomain()>/api/hooks/<id>` (docs/HOWTO.md "Build
 // a workspace host"): the host the route resolves the tenant from. The subdomain is the tenant's
 // registered one (`email_tenant_info` of the platform), not the request's host, which may be a
-// custom domain.
-import { platformApi } from '@erp/db';
-import { tenantDomain } from '../domain.ts';
+// custom domain: `tenantOrigin` of ../domain.ts, which the schedule's Calendly URL uses too.
+import { tenantOrigin } from '../domain.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { createHook, listHooks, removeHook, rotateHook } from '../workflows/hooks.ts';
 import { publishedConfig } from '../workflows/principal.ts';
@@ -21,8 +20,7 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
 /** The base of the tenant's endpoint URLs: `https://<subdomain>.<tenantDomain()>/api/hooks/`. */
 async function hooksBase(tenantId: string): Promise<string> {
-  const { subdomain } = await platformApi().email_tenant_info(tenantId);
-  return `https://${subdomain}.${tenantDomain()}/api/hooks/`;
+  return `${await tenantOrigin(tenantId)}/api/hooks/`;
 }
 
 /** Whether `workflowId` is a workflow of the published configuration with a webhook trigger. */

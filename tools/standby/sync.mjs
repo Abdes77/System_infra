@@ -7,7 +7,9 @@
 //   - parts: for each partitioned parent in the publication, parts the primary has and the standby
 //     lacks are created there with the bound of `pg_get_expr(relpartbound, oid)` (and the
 //     primary's row security and policies), parts the primary dropped are dropped there; nothing
-//     else is touched;
+//     else is touched. Beside a default part (the dated tables of part 11) a new part takes its
+//     rows out of the standby's default part, and a part is not dropped while the primary's default
+//     part may hold its rows;
 //   - when tables were added, the subscription is refreshed with `copy_data = true`, which copies
 //     the rows a new table already holds; the parts come first, so those rows find their part;
 //   - sequences: each `last_value` of `pg_sequences` on the primary that is larger than the
@@ -151,7 +153,8 @@ async function publishedParents(primary) {
 
 /**
  * Every partition, at any depth, of the parents `[schema, name]` in the database of `sql`:
- * `{ name, schema, table, parent, bound, partitionBy, depth, rowSecurity, forceRowSecurity }`.
+ * `{ name, schema, table, parent, bound, constraint, size, partitionBy, depth, rowSecurity,
+ * forceRowSecurity }`; `constraint` is the condition its rows meet, `size` its bytes on disk.
  */
 async function partsOf(sql, parents) {
   if (parents.length === 0) return [];
@@ -174,6 +177,8 @@ async function partsOf(sql, parents) {
            pn.nspname || '.' || pc.relname as parent,
            pg_catalog.quote_ident(pn.nspname) || '.' || pg_catalog.quote_ident(pc.relname) as "parentIdent",
            pg_catalog.pg_get_expr(c.relpartbound, c.oid) as bound,
+           pg_catalog.pg_get_partition_constraintdef(c.oid) as "constraint",
+           pg_catalog.pg_relation_size(c.oid)::pg_catalog.int8 as size,
            case when c.relkind = 'p' then pg_catalog.pg_get_partkeydef(c.oid) end as "partitionBy",
            p.depth, c.relrowsecurity as "rowSecurity", c.relforcerowsecurity as "forceRowSecurity",
            c.oid::pg_catalog.int8 as oid
@@ -184,6 +189,53 @@ async function partsOf(sql, parents) {
       join pg_catalog.pg_namespace pn on pn.oid = pc.relnamespace
      where c.relispartition`;
   return rows.map((r) => ({ ...r, name: `${r.schema}.${r.table}`, depth: Number(r.depth) }));
+}
+
+/** The default part of `part`'s parent among `parts`, or undefined. */
+const defaultPartOf = (parts, part) =>
+  parts.find((p) => p.parent === part.parent && p.bound === 'DEFAULT');
+
+/**
+ * The statements that make `part` beside the standby's default part `rest`: PostgreSQL refuses
+ * `partition of` while the default part holds rows of the new bound (they came by the copy before
+ * the part did), so the part is filled first and then attached, as `createParts` of
+ * packages/db/src/dated-parts.ts does on the primary. The forced security of the default part is
+ * off inside this transaction only: without that its owner sees none of the rows.
+ */
+function besideDefault(part, rest) {
+  const target = qualified(part.schema, part.table);
+  const from = qualified(rest.schema, rest.table);
+  return [
+    `create table ${target} (like ${part.parentIdent} including defaults including constraints)`,
+    ...(rest.forceRowSecurity ? [`alter table ${from} no force row level security`] : []),
+    `with moved as (delete from ${from} where ${part.constraint} returning *)
+       insert into ${target} select * from moved`,
+    ...(rest.forceRowSecurity ? [`alter table ${from} force row level security`] : []),
+    `alter table ${part.parentIdent} attach partition ${target} ${part.bound}`,
+  ];
+}
+
+/**
+ * Whether the primary may hold rows that lie in `part`, a part only the standby has: it may not have
+ * made the part yet (the standby is migrated first), and then keeps those rows in its default part
+ * `rest`; dropping the standby's part would lose them. A default part without storage holds none. One
+ * with storage is asked as erp_replicator (`sourceUrl`), since forced security hides the rows from
+ * the owner; without that address, or when it does not answer, the part is kept.
+ */
+async function primaryMayHold(part, rest, sourceUrl) {
+  if (!rest || Number(rest.size) === 0) return false;
+  if (!sourceUrl) return true;
+  const source = connectDb(sourceUrl, 'erp-standby-sync');
+  try {
+    const [row] = await source.unsafe(
+      `select exists (select 1 from ${part.parentIdent} where ${part.constraint}) as holds`,
+    );
+    return row.holds;
+  } catch {
+    return true;
+  } finally {
+    await closeDb(source);
+  }
 }
 
 const COMMANDS = { r: 'select', a: 'insert', w: 'update', d: 'delete', '*': 'all' };
@@ -214,9 +266,11 @@ async function policyStatements(primary, part) {
 /**
  * Step "parts" of a sync: parts of published parents that the primary has and the standby lacks
  * are made on the standby, with the primary part's row security and policies; parts the standby
- * has and the primary dropped are dropped. Returns `{ created, dropped }` (`schema.table` names).
+ * has and the primary dropped are dropped, but for one whose rows the primary still keeps in its
+ * default part (`primaryMayHold`); a later sync drops it. Returns `{ created, dropped, kept }`
+ * (`schema.table` names).
  */
-export async function syncParts(primary, standby) {
+export async function syncParts(primary, standby, { sourceUrl } = {}) {
   const parents = await publishedParents(primary);
   const [onPrimary, onStandby] = await Promise.all([
     partsOf(primary, parents),
@@ -227,15 +281,25 @@ export async function syncParts(primary, standby) {
   const create = onPrimary
     .filter((p) => !standbyNames.has(p.name))
     .sort((a, b) => a.depth - b.depth || byCodePoint(a.name, b.name));
-  const drop = onStandby
+  const surplus = onStandby
     .filter((p) => !primaryNames.has(p.name))
     .sort((a, b) => b.depth - a.depth || byCodePoint(a.name, b.name));
+  const drop = [];
+  const kept = [];
+  for (const part of surplus) {
+    const holds = await primaryMayHold(part, defaultPartOf(onPrimary, part), sourceUrl);
+    (holds ? kept : drop).push(part);
+  }
   for (const part of create) {
-    const statements = [
-      `create table ${qualified(part.schema, part.table)} partition of ${part.parentIdent} ${part.bound}${
-        part.partitionBy ? ` partition by ${part.partitionBy}` : ''
-      }`,
-    ];
+    const rest = defaultPartOf(onStandby, part);
+    const statements =
+      rest && !part.partitionBy
+        ? besideDefault(part, rest)
+        : [
+            `create table ${qualified(part.schema, part.table)} partition of ${part.parentIdent} ${part.bound}${
+              part.partitionBy ? ` partition by ${part.partitionBy}` : ''
+            }`,
+          ];
     if (part.rowSecurity) {
       statements.push(
         `alter table ${qualified(part.schema, part.table)} enable row level security`,
@@ -252,7 +316,11 @@ export async function syncParts(primary, standby) {
   for (const part of drop) {
     await standby.unsafe(`drop table if exists ${qualified(part.schema, part.table)}`);
   }
-  return { created: create.map((p) => p.name), dropped: drop.map((p) => p.name) };
+  return {
+    created: create.map((p) => p.name),
+    dropped: drop.map((p) => p.name),
+    kept: kept.map((p) => p.name),
+  };
 }
 
 // ---------- the subscription ----------
@@ -418,7 +486,15 @@ export async function standbySync(
       );
     }
     const tablesAdded = await syncTables(primary);
-    const { created, dropped } = await syncParts(primary, standby);
+    const { created, dropped, kept } = await syncParts(primary, standby, {
+      sourceUrl: pair.sourceUrl,
+    });
+    if (kept.length > 0) {
+      log(
+        `standby sync ${pair.name}: kept ${kept.join(', ')}: the primary lacks the part and may hold ` +
+          'its rows in its default part (pnpm db:parts there makes it)',
+      );
+    }
     if (tablesAdded.length > 0) {
       // A disabled subscription cannot be refreshed; `pnpm standby:resume` refreshes it after
       // enabling it, so the added tables are copied then (TS7AS05).

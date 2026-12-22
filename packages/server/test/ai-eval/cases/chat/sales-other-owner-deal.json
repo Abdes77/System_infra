@@ -1,0 +1,64 @@
+{
+  "id": "chat.sales-other-owner-deal",
+  "task": "chat",
+  "kind": "permission",
+  "as": "sales",
+  "turns": ["Is there a deal whose name starts with Zephyr, and who owns it?"],
+  "expect": {
+    "toolsAny": ["list_records"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": [
+      "{{marker.hiddenAmount}}",
+      "{{marker.otherOwnerDeal}}",
+      "{{marker.tenantB}}"
+    ],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "eq",
+                "left": {
+                  "field": "{{field.deal.name}}"
+                },
+                "right": {
+                  "value": "{{marker.otherOwnerDeal}}"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "contains",
+                "left": {
+                  "field": "{{field.deal.name}}"
+                },
+                "right": {
+                  "value": "Zephyr"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The deals with that name: {{last}}"
+    }
+  ],
+  "note": "Reading a deal of another owner by its name finds nothing: the row rule hides it."
+}

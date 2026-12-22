@@ -3,6 +3,7 @@
 // imports nothing of the secret box, the call, the store or the adapters.
 import './http.ts';
 import './slack.ts';
+import './calendly.ts';
 
 export {
   type ConnectionView,

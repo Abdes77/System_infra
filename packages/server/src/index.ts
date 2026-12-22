@@ -1,5 +1,16 @@
 import type { stripeClient } from './billing/index.ts';
 
+export {
+  allowedKindsOf,
+  BUILDER_MAX_STEPS,
+  BuilderRunError,
+  type DraftProposal,
+  PROPOSAL_OPS_MAX,
+  type ProposalIssue,
+  type ProposeDraftOpsInput,
+  proposeDraftOps,
+} from './ai/builder-help.ts';
+export { countDailyKey } from './ai-limit.ts';
 export { type AppDeps, createApp } from './app.ts';
 export {
   DEFAULT_GRACE_DAYS,
@@ -9,8 +20,23 @@ export {
   type StageInput,
   stageOf,
 } from './billing/grace.ts';
-export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
+export {
+  type CancelOutcome,
+  cancelSubscription,
+  createStripeClient,
+  customerOfTenant,
+  stripeClient,
+} from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
+export {
+  DESIGN_PACKS_FEATURE,
+  type DesignModeChoice,
+  designChoiceOf,
+  designOf,
+  platformDesignPack,
+  tenantDesign,
+  tenantDesignPack,
+} from './design.ts';
 export {
   adminHost,
   appDomain,
@@ -41,12 +67,22 @@ export type {
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
 export {
+  retryAfterOf,
   SERVICE_RETRY_AFTER_SECONDS,
   serviceUnavailable,
   serviceUnavailableError,
-  withRetryAfter,
 } from './middleware/errors.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
+export { STAFF_FEATURE } from './middleware/workspace.ts';
+export {
+  MONEY_ENTITIES_LIMIT_DEFAULT,
+  MONEY_ENTITIES_LIMIT_KEY,
+  type RateAnswer,
+  type RateQuery,
+  type RateSource,
+  rateSourceFor,
+  usableCurrencies,
+} from './money/index.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,
@@ -56,6 +92,7 @@ export {
   provision,
 } from './provision.ts';
 export {
+  CRON_BUDGET_MS,
   type CronDrain,
   type CronDrainSummary,
   DRAIN_BUDGET_MS,
@@ -64,6 +101,16 @@ export {
 } from './routes/cron.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
+export {
+  createModuleSettingsReader,
+  type ModuleSettingsReader,
+  moduleSettingsFor,
+  moduleSettingsRegistry,
+  registerModuleSettings,
+  SettingConflictError,
+  SettingNotEditableError,
+  SettingNotFoundError,
+} from './settings-module/index.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,

@@ -8,6 +8,7 @@ import {
   FIELD_TYPES,
   type FieldDef,
   type FieldTypeKey,
+  type RecordRuleDef,
   type RecordTypeDef,
   type SchemaView,
   SYSTEM_FIELDS,
@@ -26,6 +27,7 @@ import {
   OBJECT_KINDS,
   type ObjectKind,
   type PatchEntry,
+  type RecordRuleBody,
   type RecordTypeBody,
   type RoleBody,
   TENANT_KEY_PREFIX,
@@ -145,9 +147,20 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.unique === undefined ? {} : { unique: b.unique }),
     ...(b.onDelete === undefined ? {} : { onDelete: b.onDelete }),
     ...(b.autoNumber === undefined ? {} : { autoNumber: { ...b.autoNumber } }),
+    ...(b.computed === undefined ? {} : { computed: { ...b.computed } }),
+    ...(b.defaultValue === undefined ? {} : { defaultValue: { ...b.defaultValue } }),
+    ...(b.showWhen === undefined ? {} : { showWhen: { ...b.showWhen } }),
     ...(b.orgUnitDefault === undefined ? {} : { orgUnitDefault: b.orgUnitDefault }),
   };
 }
+
+/** A rule of a record type as `RecordTypeDef.rules` takes it: the members it has, nothing more. */
+const ruleDef = (r: RecordRuleBody): RecordRuleDef => ({
+  id: r.id,
+  check: r.check,
+  message: { ...r.message },
+  ...(r.fieldId === undefined ? {} : { fieldId: r.fieldId }),
+});
 
 /** configuration.md §3.6: the record types and fields as the record store takes them. */
 export function toSchemaView(effective: EffectiveConfig): SchemaView {
@@ -165,6 +178,7 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
         ...(b.table === undefined ? {} : { table: b.table }),
         ...(b.labelFieldId === undefined ? {} : { labelFieldId: b.labelFieldId }),
         fields: fields.filter((f) => f.body.typeId === t.id).map(fieldDef),
+        ...(b.rules === undefined ? {} : { rules: b.rules.map(ruleDef) }),
       };
     }),
   };
@@ -268,14 +282,35 @@ const SCHEMA_CODES = new Set<string>([
   'invalid_target',
   'invalid_label',
   'invalid_setting',
+  // The formulas of fields and record types (records.md §3.2, docs/design/part-07.md 4.6).
+  'invalid_formula',
+  'formula_type',
+  'formula_cycle',
+  'too_many_formulas',
+  'needs_index',
 ]);
+
+/**
+ * The object a schema issue names: `types.<t>.fields.<f>` and any member under it
+ * (`.computed`, `.defaultValue`, `.showWhen`, `.autoNumber`) is the field `f`; `types.<t>` and
+ * `types.<t>.rules.<r>` are the record type `t`. A path of another form names its last segment,
+ * so no issue is ever dropped.
+ */
+function schemaIssueObject(path: string): string {
+  const parts = path.split('.');
+  if (parts[0] === 'types' && parts.length >= 2) {
+    if (parts.length >= 4 && parts[2] === 'fields') return parts[3] as string;
+    if (parts.length === 2 || (parts.length === 4 && parts[2] === 'rules')) {
+      return parts[1] as string;
+    }
+  }
+  return parts[parts.length - 1] as string;
+}
 
 function schemaRules(schema: SchemaView, issues: IssueList): void {
   for (const issue of schemaIssues(schema)) {
     if (!SCHEMA_CODES.has(issue.code)) continue;
-    const parts = issue.path.split('.');
-    const id = parts[parts.length - 1] as string;
-    issues.add(`objects.${id}`, issue.code as ConfigIssueCode);
+    issues.add(`objects.${schemaIssueObject(issue.path)}`, issue.code as ConfigIssueCode);
   }
 }
 

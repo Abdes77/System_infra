@@ -59,6 +59,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  module_settings: { restore: 'restore' },
+  // TKNW: the knowledge sources and facts are the tenant's configuration and data; the crawl's
+  // frontier is derived from them (a restored page with a stale hash is only read again).
+  knowledge_sources: { restore: 'restore' },
+  knowledge_items: { restore: 'restore' },
+  knowledge_crawl_pages: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
@@ -69,10 +75,30 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_approvals: { restore: 'restore' },
   workflow_approval_assignees: { restore: 'restore' },
   workflow_schedules: { restore: 'restore' },
+  // T07D: the state of each stored computed field and the record each source row of a stored
+  // rollup last counted for, derived from the configuration and the records they go back with
+  // (as `record_index_fields`); the republished configuration's `config.published` starts
+  // `formula.reconcile`, which compares each field's formula hash anew.
+  computed_fields: { restore: 'restore' },
+  formula_links: { restore: 'restore' },
+  // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
+  // holds of the booking records, restored with those records.
+  schedule_settings: { restore: 'restore' },
+  schedule_holds: { restore: 'restore' },
+  // T14E: the legal entities, the enabled currencies and the manual exchange rates are the
+  // tenant's configuration and data; records name an entity id and amounts are converted with the
+  // rates, so they go back together (the swap's owner functions write them, so the missing
+  // `DELETE` of `legal_entities` for the app roles does not matter, as for `file_objects`).
+  legal_entities: { restore: 'restore' },
+  currencies: { restore: 'restore' },
+  exchange_rates: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
   outbox: { restore: 'keep' },
+  // T11A: the dated twins of the audit log and the outbox (docs/design/part-11.md 2.2).
+  audit_log_v2: { restore: 'keep' },
+  outbox_v2: { restore: 'keep' },
   jobs_done: { restore: 'keep' },
   command_log: { restore: 'keep' },
   staff_access: { restore: 'keep' },
@@ -81,9 +107,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   email_senders: { restore: 'keep' },
   email_settings: { restore: 'keep' },
   integration_connections: { restore: 'keep' },
+  // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
+  integration_oauth: { restore: 'keep' },
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // T05: the sign-in policy, a security setting a restore must never weaken.
+  signin_policy: { restore: 'keep' },
+  // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
+  design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
   offline_working_sets: { restore: 'keep' },
   offline_devices: { restore: 'keep' },
@@ -92,13 +124,35 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_identity_keys: { restore: 'keep' },
   inbox_messages: { restore: 'keep' },
   inbox_message_parts: { restore: 'keep' },
+  // T19A: a run records what was done outside the database and holds a run token hash; never
+  // rewound.
+  script_invocations: { restore: 'keep' },
+  // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
+  inbox_ai_turns: { restore: 'keep' },
+  // T20A: the portal's settings (on/off, session limits: a security setting), its users (personal
+  // data; a disabled or removed portal user must not come back), their codes and sessions.
+  portal_settings: { restore: 'keep' },
+  portal_users: { restore: 'keep' },
+  portal_codes: { restore: 'keep' },
+  portal_sessions: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
   // usage that the limits count (runs started, calls made and mails sent stay done).
   workflow_hooks: { restore: 'keep' },
   workflow_hook_receipts: { restore: 'keep' },
   workflow_usage: { restore: 'keep' },
+  // T06A: the change log is evidence of what changed (and the feed's readers count on it moving
+  // only forward); a feed epoch never goes back, or a cursor of the earlier numbers would pass.
+  change_log: { restore: 'keep' },
+  change_feed_epoch: { restore: 'keep' },
+  // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
+  // not undo them.
+  schedule_calendly: { restore: 'keep' },
+  imports: { restore: 'restore' },
+  import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
+  // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
+  record_counter_scopes: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
   storage_state: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no

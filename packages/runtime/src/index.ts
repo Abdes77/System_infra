@@ -9,10 +9,20 @@ export {
   runAction,
 } from './actions.ts';
 export * from './data/index.ts';
+// Named here as well: the change feed's listeners for other parts (docs/design/part-06.md 4.1).
+export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
+export {
+  loadPage,
+  type PageSource,
+  PREFETCH_STALE_MS,
+  type PrefetchMe,
+  prefetchPage,
+} from './nav/prefetch.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
+export * from './offline/index.ts';
 export * from './print/index.ts';
 export { BlockTree, isVisible } from './render/BlockTree.tsx';
 export { useOpenPage, useRuntime } from './render/context.tsx';

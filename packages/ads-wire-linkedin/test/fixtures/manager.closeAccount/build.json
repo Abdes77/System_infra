@@ -1,0 +1,31 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page's sample for an account that is no draft. The account is that of the input, not of the context.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "accountId": "510000002"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000002",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "PARTIAL_UPDATE"
+    },
+    "body": {
+      "patch": {
+        "$set": {
+          "status": "PENDING_DELETION"
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

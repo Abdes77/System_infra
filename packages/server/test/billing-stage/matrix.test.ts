@@ -129,7 +129,7 @@ describe('the classification of the contract', () => {
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
       branding.get signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
-      connections.calls emailDomains.list emailSenders.list emailSettings.get emailLog.list
+      connections.calls connections.oauth.status emailDomains.list emailSenders.list emailSettings.get emailLog.list
       emailSuppressions.check device.open device.settingsGet offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
@@ -137,12 +137,28 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline offline.policy offline.devices
-      offline.devicesAll`.split(/\s+/);
+      inbox.leads.list inbox.leads.timeline records.importStatus limits.status billing.plans
+      billing.preview records.computed formulas.check formulas.functions formulas.plans
+      formulas.status offline.policy offline.devices offline.devicesAll settings.module.get
+      design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
+      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+      changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+      signin.devices money.context money.entities.list money.currencies.list
+      money.rates.list money.rates.table`.split(/\s+/);
+    // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+    // 4.3), and a crawl of a website (it reads pages and asks the model).
+    const spends = [
+      'ai.ask',
+      'aiBuilder.propose',
+      'billing.change',
+      'billing.checkout',
+      'knowledge.sources.add',
+      'knowledge.sources.crawl',
+    ];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
-    expect(effectOf['ai.ask']).toBe('spend');
+    for (const name of spends) expect(effectOf[name], name).toBe('spend');
     for (const p of all) {
-      if (!reads.includes(p.name) && p.name !== 'ai.ask')
+      if (!reads.includes(p.name) && !spends.includes(p.name))
         expect(p.meta.effect, p.name).toBe('change');
     }
   });
@@ -249,16 +265,31 @@ describe('the read-only stage', () => {
 });
 
 describe('app-scope procedures', () => {
-  it("signup.*, tenants.mine and tenants.handoff follow no tenant's stage", async () => {
+  it("signup.*, tenants.mine, tenants.handoff and the account and devices procedures follow no tenant's stage", async () => {
     expect(appScope.map((p) => p.name).sort()).toEqual(
-      ['signup.start', 'signup.status', 'tenants.handoff', 'tenants.mine'].sort(),
+      [
+        'signup.start',
+        'signup.status',
+        'signup.verify',
+        'tenants.handoff',
+        'tenants.mine',
+        'signin.account',
+        'signin.devices',
+        'signin.deviceEnd',
+        'signin.devicesEndOthers',
+      ].sort(),
     );
-    const session = await signInAs(ws.members.admin.email, APP_HOST);
+    // The mover, whom no other case here uses: `signin.devicesEndOthers` ends their other sessions.
+    const session = await signInAs(ws.mover.email, APP_HOST);
+    const inputs: Record<string, unknown> = {
+      'tenants.handoff': { tenantId: ws.tenantId },
+      'signin.deviceEnd': { sessionId: newId() },
+    };
     for (const stage of BILLING_STAGES) {
       await setStage(ws.tenantId, stage);
       const app = testApp();
       for (const p of appScope) {
-        const input = p.name === 'tenants.handoff' ? { tenantId: ws.tenantId } : undefined;
+        const input = inputs[p.name];
         const res = await app.as(session, APP_HOST).call(p.name, input);
         expect(STAGE_CODES, `${stage} ${p.name}`).not.toContain(codeOf(res.data));
         expect(res.status, `${stage} ${p.name}`).not.toBe(402);

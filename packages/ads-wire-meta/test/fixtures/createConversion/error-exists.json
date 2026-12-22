@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 6200 with this text is in the page's list. No page names the HTTP status.",
+  "input": {
+    "name": "Example results",
+    "kind": "won"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "A pixel already exists for this account",
+        "code": 6200,
+        "fbtrace_id": "Aexample33"
+      }
+    }
+  },
+  "error": {
+    "class": "conflict",
+    "code": "6200",
+    "message": "A pixel already exists for this account",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

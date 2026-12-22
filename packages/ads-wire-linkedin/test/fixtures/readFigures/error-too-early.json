@@ -1,0 +1,49 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A day LinkedIn does not keep any more. The word, the status and the form are those of the page; not confirmed: the path it names for figures.",
+  "ctx": {},
+  "input": {
+    "cursor": null,
+    "level": "account",
+    "from": "2026-01-01",
+    "to": "2026-01-31"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 400,
+    "body": {
+      "status": 400,
+      "code": "DATE_TOO_EARLY",
+      "message": "/dateRange/start value 2026-01-01 must be no earlier than 2026-06-22",
+      "errorDetailType": "com.linkedin.common.error.BadRequest",
+      "errorDetails": {
+        "inputErrors": [
+          {
+            "code": "DATE_TOO_EARLY",
+            "description": "/dateRange/start value 2026-01-01 must be no earlier than 2026-06-22",
+            "input": {
+              "inputPath": {
+                "fieldPath": "/dateRange/start"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "retryAfterMs": null,
+      "field": "/dateRange/start",
+      "outcome": "not_applied",
+      "class": "invalid",
+      "code": "DATE_TOO_EARLY",
+      "message": "/dateRange/start value 2026-01-01 must be no earlier than 2026-06-22"
+    }
+  }
+}

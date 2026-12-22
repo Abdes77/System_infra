@@ -1,0 +1,971 @@
+{
+  "version": 1,
+  "project": "erp-final-TKNW",
+  "branch": "claude/final-build-tknw",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmma3avvqpNFZM22Zaw",
+  "requirements": {
+    "Q37.1": "Pure package @erp/knowledge (robots, frontier, html, extract checks, text, rank), no @erp/server import, no network; the source's crawl.test.ts cases for these pass",
+    "Q37.2": "Tenant tables 3700_knowledge_sources, 3701_knowledge_items (stored simple tsvector search with GIN), 3702_knowledge_crawl_pages: protected, Drizzle, row factories, client-role extras, restore manifest",
+    "Q37.3": "Feature keys knowledge.core and knowledge.crawl (off) and catalog namespace knowledge (categories, errors)",
+    "Q37.4": "Items: create, update, archive, pin, order; at most 500 active per tenant; every write through commitChange; a person's edit or archive is never changed by a crawl",
+    "Q37.5": "Job knowledge.crawl (bulk): slices of 8 pages or 15 s, every page through egress() with the site policy, robots.txt honoured, frontier and page states in knowledge_crawl_pages, changed pages extracted again, source host checked when added",
+    "Q37.6": "Job knowledge.extract (bulk): page text to the model as data through the knowledge/model.ts seam over askModel (one forced record_facts tool), pure checks keep only quoted facts, source store rules, ai_requests and ai_tokens counted, stops at limits.aiRequests",
+    "Q37.7": "retrieve.ts: coreFacts(tenantId) (pinned and core categories, stable, at most 60) and retrieveKnowledge(tenantId, query, { limit }) (full text plus pure ranking, at most 20), through getTenantDb",
+    "Q37.8": "Procedures knowledge.sources.list/add/remove/crawl (3 crawls per source per day), knowledge.items.list/create/update/archive/pin (grant customize), knowledge.search (members): contract, handlers, effect, isolation inputs",
+    "Q37.9": "Isolation and safety: the attack cases of the spec (private address, IP literal, platform host, off-site redirect, instruction page, jobs and search of A touch nothing of B or C)",
+    "Q37.10": "No screen, page, block or browser test; every copied file has its THIRD_PARTY.md row; screens recorded in autobuild/UI_DEFERRED.md"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; 3 tables, 10 procedures, 2 jobs covered",
+      "how": "pnpm kpi:k1 --gate (also through pnpm accept:run --strict)",
+      "step": "TKNWS12"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "passes with 3700-3702",
+      "how": "pnpm kpi:k4 --gate (also through pnpm accept:run --strict)",
+      "step": "TKNWS12"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7 not worse than main",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+      "step": "TKNWS12"
+    },
+    {
+      "id": "KK1",
+      "name": "Crawl",
+      "target": "40-page fixture site: every allowed page read once, 0 calls outside its host, robots kept; re-crawl of an unchanged site makes 0 model calls",
+      "how": "pnpm test packages/server/test/knowledge/crawl.test.ts",
+      "step": "TKNWS05"
+    },
+    {
+      "id": "KK2",
+      "name": "Extraction",
+      "target": "on the source's fixture pages (scripted model): 0 facts without a quote on the page, 0 invented money figures",
+      "how": "pnpm test packages/server/test/knowledge/extract.test.ts",
+      "step": "TKNWS07"
+    },
+    {
+      "id": "KK3",
+      "name": "Retrieval",
+      "target": "expected fact in the first 5 for >= 90% of the set's questions; p95 <= 30 ms over 500 facts",
+      "how": "pnpm test packages/server/test/knowledge/retrieve.test.ts (share); KNOWLEDGE_KPI=1 for the p95 target",
+      "step": "TKNWS08"
+    },
+    {
+      "id": "KB",
+      "name": "Browser suite",
+      "target": "0 new tests",
+      "how": "git diff --stat origin/main -- e2e is empty",
+      "step": "TKNWS12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Pure package and tables"
+    },
+    {
+      "id": "M2",
+      "title": "Items store and crawl"
+    },
+    {
+      "id": "M3",
+      "title": "Extraction and retrieval"
+    },
+    {
+      "id": "M4",
+      "title": "API and hardening"
+    },
+    {
+      "id": "M5",
+      "title": "Independent review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TKNWS01",
+      "title": "Package @erp/knowledge: wiring, robots, page reading, frontier, categories, ranking",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A port of the owner's pure code plus package wiring against exact names in the brief; tests and an opus review at high catch what sonnet would get wrong, and the security-relevant checks are split off to TKNWS02.",
+      "depends_on": [],
+      "covers": [
+        "Q37.1"
+      ],
+      "checks": [
+        "pnpm test packages/knowledge",
+        "node tools/checks/layout.mjs",
+        "pnpm check:imports",
+        "node tools/checks/pins.mjs",
+        "pnpm check:licences",
+        "pnpm check:no-crm-code",
+        "pnpm install --frozen-lockfile",
+        "node -e \"const p=require('./packages/knowledge/package.json');const d=p.dependencies||{};if(p.name!=='@erp/knowledge'||d['robots-parser']!=='catalog:'||d.htmlparser2!=='catalog:'||d.zod!=='catalog:'||Object.keys(d).some(k=>k.startsWith('@erp/'))||!p.exports||p.exports['./categories']!=='./src/categories.ts'){console.error('package.json of @erp/knowledge');process.exit(1)}\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS02",
+      "title": "Text helpers and the pure fact checks",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The quote, instruction and money checks are what keeps invented facts out (KK2) and need judgment on Unicode and money forms; opus at high with an opus review at high.",
+      "depends_on": [
+        "TKNWS01"
+      ],
+      "covers": [
+        "Q37.1"
+      ],
+      "checks": [
+        "pnpm test packages/knowledge",
+        "pnpm check:no-crm-code",
+        "pnpm check:licences"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS03",
+      "title": "Tables 3700-3702",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "New tenant tables; the shapes are fixed in the brief but isolation mistakes are costly, and the change needs the independent isolation review on opus at high (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q37.2"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/knowledge-tables.test.ts packages/db/test/tenant-tables.test.ts",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts packages/db/test/contract/rls-catalog.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS04",
+      "title": "Feature keys, catalog, items store",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The store every later step writes through, with a concurrency-safe cap and the person-edit rule; opus at high, reviewed on opus at high.",
+      "depends_on": [
+        "TKNWS01",
+        "TKNWS02",
+        "TKNWS03"
+      ],
+      "covers": [
+        "Q37.3",
+        "Q37.4"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/knowledge/items.test.ts",
+        "pnpm check",
+        "node -e \"const c=require('./packages/i18n/locales/en.json').knowledge;const e=(c&&c.error)||{};if(!c||!c.category||Object.keys(c.category).length!==14||!['knowledge_extract_failed','knowledge_spend_paused','off_site','http_error','not_html','address_not_public'].every(k=>e[k])){console.error('catalog namespace knowledge');process.exit(1)}\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS05",
+      "title": "Site policy, sources store and crawl job through the gate",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A sliced, resumable crawler that follows redirects hop by hop under robots and the gate within the runner's time limit needs real judgment; the gate needs the independent review on opus at high (Fable owed).",
+      "depends_on": [
+        "TKNWS01",
+        "TKNWS04"
+      ],
+      "covers": [
+        "Q37.5"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/knowledge/sources.test.ts packages/server/test/knowledge/crawl.test.ts",
+        "pnpm test packages/server/test/isolation/jobs.test.ts",
+        "node tools/checks/egress-only.mjs",
+        "pnpm check:licences",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge",
+        "packages/egress"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS06",
+      "title": "Model seam: adapter options and the extraction prompt",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes the shared model adapter and writes the prompt-as-data boundary; opus at high, reviewed on opus at high, with the adapter's existing tests protected.",
+      "depends_on": [
+        "TKNWS02"
+      ],
+      "covers": [
+        "Q37.6"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/knowledge/model.test.ts packages/server/test/ai",
+        "pnpm check:no-crm-code",
+        "pnpm check:licences"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge",
+        "packages/server/test/ai"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS07",
+      "title": "Extraction job, store rules, AI allowance",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Store rules, the billing stage, the allowance and the time bound of one run decide KK2 and safety; opus at high with an opus review at high.",
+      "depends_on": [
+        "TKNWS04",
+        "TKNWS05",
+        "TKNWS06"
+      ],
+      "covers": [
+        "Q37.6"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/knowledge/extract.test.ts packages/server/test/knowledge/crawl.test.ts",
+        "pnpm test packages/server/test/isolation/jobs.test.ts",
+        "pnpm check:licences",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge",
+        "packages/server/test/ai",
+        "packages/egress",
+        "packages/server/src/adapters/model.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS08",
+      "title": "Retrieval",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Ported queries over a fixed table with a measured KPI; opus at high (plan review) so the query and the honest timing test are right the first time.",
+      "depends_on": [
+        "TKNWS01",
+        "TKNWS04"
+      ],
+      "covers": [
+        "Q37.7"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/knowledge/retrieve.test.ts",
+        "KNOWLEDGE_KPI=1 pnpm test packages/server/test/knowledge/retrieve.test.ts",
+        "pnpm check:licences"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS09",
+      "title": "Procedures",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Ten procedures with grants, effects, a daily crawl cap, a narrow contract dependency and isolation inputs; permissions need the independent review on opus at high (Fable owed).",
+      "depends_on": [
+        "TKNWS05",
+        "TKNWS07",
+        "TKNWS08"
+      ],
+      "covers": [
+        "Q37.5",
+        "Q37.8"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/knowledge.test.ts packages/api-contract/test/contract.test.ts",
+        "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        "pnpm check:imports",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge",
+        "packages/egress"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS10",
+      "title": "Hardening: the attack cases",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what the earlier steps missed across crawl, extraction and API is judgment work and doubles as the integration step; its reviewer is the independent review of any repair.",
+      "depends_on": [
+        "TKNWS09"
+      ],
+      "covers": [
+        "Q37.9"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation/knowledge.test.ts packages/server/test/knowledge",
+        "test $(grep -c 'TKNW attack' packages/server/test/isolation/knowledge.test.ts) -ge 12",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "node tools/checks/egress-only.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/egress",
+        "tools/kpi",
+        "tools/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS11",
+      "title": "Independent review of the whole track",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The rules require an independent review of isolation, permissions and the gate before the merge; Fable is not used (owner), so a fresh agent on opus at high, and its repairs get their own independent review.",
+      "depends_on": [
+        "TKNWS10"
+      ],
+      "covers": [
+        "Q37.9"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TKNWS11",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "pnpm test packages/server/test/isolation/knowledge.test.ts packages/server/test/knowledge",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '| TKNW | TKNWS11 |' autobuild/FABLE_OWED.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/egress",
+        "tools/kpi",
+        "tools/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS12",
+      "title": "Acceptance",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs every measurement and reports, repairing nothing of the track's code (protected); sonnet at medium with an opus review at high that checks every reading.",
+      "depends_on": [
+        "TKNWS11"
+      ],
+      "covers": [
+        "Q37.1",
+        "Q37.2",
+        "Q37.3",
+        "Q37.4",
+        "Q37.5",
+        "Q37.6",
+        "Q37.7",
+        "Q37.8",
+        "Q37.9",
+        "Q37.10"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        "pnpm test packages/server/test/knowledge/crawl.test.ts packages/server/test/knowledge/extract.test.ts",
+        "KNOWLEDGE_KPI=1 pnpm test packages/server/test/knowledge/retrieve.test.ts",
+        "test -z \"$(git diff --stat origin/main -- e2e)\"",
+        "test -z \"$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "for i in 03 05 09 10 11; do test -s autobuild/reports/TKNWS$i.review.md || { echo \"missing review report of TKNWS$i\"; exit 1; }; done",
+        "for r in 'TKNWS03 |' 'TKNWS05 |' 'TKNWS09 |' 'TKNWS11 |' 'TKNWS11 (review) |'; do grep -qF \"| TKNW | $r\" autobuild/FABLE_OWED.md || { echo \"missing FABLE_OWED row $r\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge",
+        "packages/egress",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/server/src/knowledge",
+        "packages/server/src/procedures/knowledge.ts",
+        "packages/api-contract/src/contract/knowledge.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/isolation/knowledge.test.ts",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS13",
+      "title": "Documents, screens for later, port record",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in shared documents from code that exists, the screen rows and a check of the THIRD_PARTY rows; sonnet at medium with an opus review at high.",
+      "depends_on": [
+        "TKNWS12"
+      ],
+      "covers": [
+        "Q37.10"
+      ],
+      "checks": [
+        "grep -q '^## Read a tenant.s website into facts' docs/HOWTO.md && grep -q '^## Use the knowledge base from a module' docs/HOWTO.md",
+        "grep -q '^## Final build, track TKNW' docs/BUILD_REPORT.md && grep -q 'retrieveKnowledge' docs/ARCHITECTURE.md",
+        "test $(grep -c '| TKNW | TKNWS13 |' autobuild/UI_DEFERRED.md) -ge 3 && grep -q 'knowledge.search' autobuild/UI_DEFERRED.md",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "pnpm check:licences",
+        "for f in items sources crawl model extract retrieve; do grep -q \"packages/server/src/knowledge/$f.ts\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f.ts\"; exit 1; }; done",
+        "test $(grep -c 'Abdes77/customer-support.*packages/knowledge' THIRD_PARTY.md) -ge 6",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS12b",
+      "title": "Acceptance (replaces TKNWS12; diff checks against the merge base)",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Replaces TKNWS12, blocked only by two checks that compared with a moving origin/main; the same acceptance with those checks against the merge base. Runs every measurement and reports, repairing nothing of the track's code (protected); sonnet at medium with an opus review at high that checks every reading.",
+      "depends_on": [
+        "TKNWS11"
+      ],
+      "covers": [
+        "Q37.1",
+        "Q37.2",
+        "Q37.3",
+        "Q37.4",
+        "Q37.5",
+        "Q37.6",
+        "Q37.7",
+        "Q37.8",
+        "Q37.9",
+        "Q37.10"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        "pnpm test packages/server/test/knowledge/crawl.test.ts packages/server/test/knowledge/extract.test.ts",
+        "KNOWLEDGE_KPI=1 pnpm test packages/server/test/knowledge/retrieve.test.ts",
+        "test -z \"$(git diff --stat $(git merge-base HEAD origin/main) -- e2e)\"",
+        "test -z \"$(git diff --stat $(git merge-base HEAD origin/main) -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "for i in 03 05 09 10 11; do test -s autobuild/reports/TKNWS$i.review.md || { echo \"missing review report of TKNWS$i\"; exit 1; }; done",
+        "for r in 'TKNWS03 |' 'TKNWS05 |' 'TKNWS09 |' 'TKNWS11 |' 'TKNWS11 (review) |'; do grep -qF \"| TKNW | $r\" autobuild/FABLE_OWED.md || { echo \"missing FABLE_OWED row $r\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge",
+        "packages/egress",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/server/src/knowledge",
+        "packages/server/src/procedures/knowledge.ts",
+        "packages/api-contract/src/contract/knowledge.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/isolation/knowledge.test.ts",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS13b",
+      "title": "Documents, screens for later, port record (replaces TKNWS13)",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in shared documents from code that exists, the screen rows and a check of the THIRD_PARTY rows; sonnet at medium with an opus review at high.",
+      "depends_on": [
+        "TKNWS12b"
+      ],
+      "covers": [
+        "Q37.10"
+      ],
+      "checks": [
+        "grep -q '^## Read a tenant.s website into facts' docs/HOWTO.md && grep -q '^## Use the knowledge base from a module' docs/HOWTO.md",
+        "grep -q '^## Final build, track TKNW' docs/BUILD_REPORT.md && grep -q 'retrieveKnowledge' docs/ARCHITECTURE.md",
+        "test $(grep -c '| TKNW | TKNWS13b |' autobuild/UI_DEFERRED.md) -ge 3 && grep -q 'knowledge.search' autobuild/UI_DEFERRED.md",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "pnpm check:licences",
+        "for f in items sources crawl model extract retrieve; do grep -q \"packages/server/src/knowledge/$f.ts\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f.ts\"; exit 1; }; done",
+        "test $(grep -c 'Abdes77/customer-support.*packages/knowledge' THIRD_PARTY.md) -ge 6",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    }
+  ]
+}

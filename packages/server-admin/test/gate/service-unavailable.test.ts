@@ -102,8 +102,8 @@ describe('SERVICE_UNAVAILABLE when the staff sign-in library loses the database 
   }
 
   /** Sends `request` through the app; 503 with the driver's error reported once. */
-  async function expectFenced(request: Request): Promise<void> {
-    const relay = await fence();
+  async function expectFenced(request: Request, fenced?: (text: string) => boolean): Promise<void> {
+    const relay = await fence(fenced);
     const reported: { code?: string }[] = [];
     const app = staffApp({ reportError: (error) => void reported.push(error as never) });
     const res = await app.fetch(request);
@@ -157,6 +157,32 @@ describe('SERVICE_UNAVAILABLE when the staff sign-in library loses the database 
       200,
     );
     expect((await staffApp().call('staff.me', undefined, cookie)).status).toBe(401);
+  });
+
+  it('the passkey routes of part 5 (merge of main)', async () => {
+    const asking = () => staffAuthRequest('GET /passkey/generate-authenticate-options');
+    await expectFenced(asking());
+    const asked = await staffApp(quiet).fetch(asking());
+    expect(asked.status).toBe(200);
+    const challenge = asked.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    // The library takes the challenge in a transaction, which cannot begin.
+    await expectFenced(
+      staffAuthRequest('POST /passkey/verify-authentication', { response: { id: 'x' } }, challenge),
+      (text) => /\bbegin\b/i.test(text),
+    );
+    const { cookie } = await signInStaff('owner');
+    for (const [route, body] of [
+      ['GET /passkey/generate-register-options', undefined],
+      ['POST /passkey/verify-registration', { response: {} }],
+      ['GET /passkey/list-user-passkeys', undefined],
+      ['POST /passkey/delete-passkey', { id: '01900000-0000-7000-8000-000000000001' }],
+    ] as const) {
+      await expectFenced(staffAuthRequest(route, body, cookie));
+    }
+    expect((await staffApp().call('staff.me', undefined, cookie)).status).toBe(200);
   });
 
   it('a sign-in that used up its code stays a 500', async () => {

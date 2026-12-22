@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import {
   exprSchema,
+  fieldValueSchema,
   historyPageSchema,
   listQuerySchema,
   listResultSchema,
@@ -19,26 +20,68 @@ const search = { feature: 'records.search', scope: 'tenant' } as const;
 const history = { feature: 'records.history', scope: 'tenant' } as const;
 const customize = { feature: 'builder', scope: 'tenant', grant: 'customize' } as const;
 
+/** One row error of an import: `row` counts the header as row 1, `field` is a short key. */
+const importErrorSchema = z.object({
+  row: z.number().int(),
+  field: z.string().nullable(),
+  message: z.string(),
+});
+const importStatusSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
+
 export const records = {
-  list: procedure({ ...tenant, effect: 'read' })
+  list: procedure({ ...tenant, effect: 'read', publicApi: true })
     .input(listQuerySchema)
     .output(listResultSchema),
   /** `null` when no readable record of the type has the id. */
-  get: procedure({ ...tenant, effect: 'read' })
+  get: procedure({ ...tenant, effect: 'read', publicApi: true })
     .input(z.object({ typeId: z.string(), id: z.string() }))
     .output(recordRowSchema.nullable()),
-  totals: procedure({ ...tenant, effect: 'read' })
-    .input(totalsQuerySchema)
+  /**
+   * `fresh: true` computes the total now, never from the totals memory (design part-06 2.6, 4.1);
+   * it is no part of the query (`TotalsQuery` of `@erp/records`).
+   */
+  totals: procedure({ ...tenant, effect: 'read', publicApi: true })
+    .input(totalsQuerySchema.extend({ fresh: z.boolean().optional() }))
     .output(totalsResultSchema),
   /** Record id to label, for the ids of existing records. */
-  labels: procedure({ ...tenant, effect: 'read' })
+  labels: procedure({ ...tenant, effect: 'read', publicApi: true })
     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
     .output(z.record(z.string(), z.string())),
+  /**
+   * For the records among `ids` (1 to 200) that the user may read: the values of the type's
+   * fields computed on read, and of its stored (`job`) fields being recalculated (their stored
+   * value with `stale: true`), all of them or those among `fieldIds` (at most 100), computed under
+   * the user's permissions (docs/design/part-07.md 2.21, 4.7). An id the user may not read is
+   * absent; a field hidden from the user is never answered. `partial`: something the user may not
+   * see was left out of the inputs; `error`: the formula's evaluation error (the value is empty).
+   */
+  computed: procedure({ ...tenant, effect: 'read' })
+    .input(
+      z.object({
+        typeId: z.string(),
+        ids: z.array(z.string()).min(1).max(200),
+        fieldIds: z.array(z.string()).max(100).optional(),
+      }),
+    )
+    .output(
+      z.record(
+        z.string(),
+        z.record(
+          z.string(),
+          z.object({
+            value: fieldValueSchema.nullable(),
+            partial: z.boolean(),
+            error: z.string().optional(),
+            stale: z.boolean().optional(),
+          }),
+        ),
+      ),
+    ),
   /**
    * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
    */
-  create: procedure({ ...tenant, effect: 'change' })
+  create: procedure({ ...tenant, effect: 'change', quota: 'records.count', publicApi: true })
     .input(
       z.object({
         typeId: z.string(),
@@ -48,7 +91,7 @@ export const records = {
       }),
     )
     .output(recordRowSchema),
-  update: procedure({ ...tenant, effect: 'change' })
+  update: procedure({ ...tenant, effect: 'change', publicApi: true })
     .input(
       z.object({
         typeId: z.string(),
@@ -60,7 +103,7 @@ export const records = {
     )
     .output(recordRowSchema),
   /** Soft delete. */
-  remove: procedure({ ...tenant, effect: 'change' })
+  remove: procedure({ ...tenant, effect: 'change', publicApi: true })
     .input(
       z.object({
         typeId: z.string(),
@@ -87,6 +130,8 @@ export const records = {
    * Creates or updates records from CSV text (at most 5,000 rows and 5 MB), each row through the
    * record store. `dryRun` validates without writing. `errors` holds the first 100 row errors:
    * `row` counts the header as row 1, `field` is a short key and `message` a reason code.
+   * `notices` (absent when empty) names by short key each column the import did not take:
+   * `computed`, the column of a computed field, whose value the store gives.
    */
   importCsv: procedure({ ...csv, effect: 'change' })
     .input(
@@ -104,11 +149,45 @@ export const records = {
         created: z.number().int(),
         updated: z.number().int(),
         failed: z.number().int(),
-        errors: z.array(
-          z.object({ row: z.number().int(), field: z.string().nullable(), message: z.string() }),
-        ),
+        errors: z.array(importErrorSchema),
+        notices: z.array(z.object({ field: z.string(), code: z.enum(['computed']) })).optional(),
       }),
     ),
+  /**
+   * Stores a CSV file for the job `records.import` (design part 6, 2.11) and answers at once.
+   * The same refusals as `importCsv` (a role that may not write the type, `too_large`, a header
+   * with a duplicate or unknown column: `VALIDATION` with path `csv.header.<column>`), and
+   * `too_many_rows` above the tenant's `import.rows` (default 5,000). The quota `records.count`
+   * is checked with the rows that would create a record.
+   */
+  importStart: procedure({ ...csv, effect: 'change', quota: 'records.count' })
+    .input(z.object({ typeId: z.string(), mode: z.enum(['create', 'upsert']), csv: z.string() }))
+    .output(z.object({ importId: z.string(), rows: z.number().int() })),
+  /**
+   * The progress of the caller's own import: `done` rows of `rows`, the counts, the first 100
+   * row errors in the form of `importCsv`. Another user's import, or an unknown id, is `NOT_FOUND`.
+   */
+  importStatus: procedure({ ...csv, effect: 'read' })
+    .input(z.object({ importId: z.string() }))
+    .output(
+      z.object({
+        status: importStatusSchema,
+        rows: z.number().int(),
+        done: z.number().int(),
+        created: z.number().int(),
+        updated: z.number().int(),
+        failed: z.number().int(),
+        errors: z.array(importErrorSchema),
+        finishedAt: z.string().nullable(),
+      }),
+    ),
+  /**
+   * Cancels the caller's own import that is not finished; its stored rows are deleted. A finished
+   * import keeps its status. Another user's import, or an unknown id, is `NOT_FOUND`.
+   */
+  importCancel: procedure({ ...csv, effect: 'change' })
+    .input(z.object({ importId: z.string() }))
+    .output(z.object({ status: importStatusSchema })),
   /**
    * The records of every readable type (or of `typeIds`) whose indexed text fields (text, long
    * text, email, phone, URL) hold every word of `query`, each word as a prefix, best match first.
@@ -116,7 +195,7 @@ export const records = {
    * and a record that matches only through a hidden field is left out. At most 50 rows; `limit`
    * defaults to 50.
    */
-  search: procedure({ ...search, effect: 'read' })
+  search: procedure({ ...search, effect: 'read', publicApi: true })
     .input(
       z.object({
         query: z.string().max(200),

@@ -356,12 +356,18 @@ describe('the driver vercel against the stand-in', () => {
       'https://admin.example.test/api/health',
       'https://app.example.test/api/health',
     ]);
-    // jobs:rebuild ran with the new settings; feed:reset is not a script yet.
+    // jobs:rebuild ran with the new settings; the folder's package.json has no feed:reset.
     expect(cmd.ran.map((c) => [c.command, ...c.args].join(' '))).toEqual(['pnpm jobs:rebuild']);
     const runEnv = cmd.ran[0]?.env ?? {};
     expect(runEnv.CLIENT_PLATFORM_DATABASE_URL).toBe(newUrl('erp_client', 'sp'));
     expect(runEnv.ADMIN_TENANT_DATABASE_URL_B).toBe(newUrl('erp_admin', 'sb'));
     expect(runEnv.PLATFORM_DATABASE_URL).toBe(newUrl('erp_client', 'sp'));
+    // A command that writes as erp_migrator (feed:reset) reaches the new primaries too.
+    expect(runEnv).toMatchObject({
+      MIGRATOR_PLATFORM_DATABASE_URL: url('erp_migrator', 2, 'sp'),
+      MIGRATOR_TENANT_DATABASE_URL: url('erp_migrator', 2, 'st'),
+      MIGRATOR_TENANT_DATABASE_URL_B: url('erp_migrator', 2, 'sb'),
+    });
     expect(cmd.ran[0]?.cwd).toBe(root);
     expect(stageOf(cwd, 'after')?.result).toEqual({
       'jobs:rebuild': { result: 'ran', seconds: expect.any(Number) },
@@ -821,6 +827,10 @@ describe('the after-commands', () => {
     ]);
     expect(() => parseAfterSwitch('$(true)')).toThrow(/not a package script name/);
     expect(afterEnv(prepared, {}).PLATFORM_DATABASE_URL).toBe('postgres://c@new/p');
+    // The operator's own migrator URL still names the old primary.
+    const old = { MIGRATOR_PLATFORM_DATABASE_URL: 'postgres://m@old/p' };
+    const now = { MIGRATOR_PLATFORM_DATABASE_URL: 'postgres://m@new/p' };
+    expect(afterEnv(prepared, old, now)).toMatchObject(now);
   });
 });
 

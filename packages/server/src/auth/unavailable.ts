@@ -1,7 +1,8 @@
 // `SERVICE_UNAVAILABLE` for the sign-in library (docs/design/part-31.md 2.10). The library answers a
 // lost database connection itself: it wraps the driver's error in its own 500, turns a session it
-// could not read into "no session" (401), and answers sign-out with success although nothing was
-// deleted; `isDbUnavailable` never sees the driver's error. So the connection its adapters use, and
+// could not read into "no session" (401), answers sign-out with success although nothing was
+// deleted, and sends the browser of a Google or Microsoft callback whose state it could not read
+// to the sign-in page with an error; `isDbUnavailable` never sees the driver's error. So the connection its adapters use, and
 // the reads of our own hooks (`noting`), note that error in the scope of the call, and the call
 // throws it instead of the library's answer: the app's `onError` (or the oRPC handler) then maps it
 // to 503 and reports it once. Both instances (client and staff) use this file.
@@ -22,6 +23,8 @@ interface CallScope {
 const scope = new AsyncLocalStorage<CallScope>();
 
 const SIGN_OUT = '/sign-out';
+/** The return from Google or Microsoft (`/callback/<provider>`): it answers with a redirect. */
+const CALLBACK = '/callback/';
 
 /**
  * Whether a statement of the adapters writes: a keyed function `platform_api.auth_…` named for a
@@ -30,7 +33,7 @@ const SIGN_OUT = '/sign-out';
 export function writes(statement: string): boolean {
   return (
     !/^\s*select\b/i.test(statement) ||
-    /\bauth_\w+?_(insert|update|delete|save)(?![a-z])/.test(statement)
+    /\bauth_\w+?_(insert|update|delete|save|increment)(?![a-z])/.test(statement)
   );
 }
 
@@ -77,6 +80,8 @@ export function notingAuthDb(db: AuthDb, use: 'adapter' | 'counters' = 'adapter'
 /** Whether the library's answer to `path` hides a noted failure. */
 function hides(answer: unknown, path: string | undefined): boolean {
   if (path === SIGN_OUT) return !(answer instanceof Response) || answer.ok || answer.status >= 500;
+  // A callback that signed somebody in has written; one that has not redirects with an error.
+  if (path === CALLBACK && answer instanceof Response && answer.status >= 300) return true;
   return answer instanceof Response && (answer.status >= 500 || answer.status === 401);
 }
 
@@ -122,7 +127,11 @@ export function surfacingUnavailable<I extends Instance>(instance: I): I {
     api,
     handler: (request: Request) => {
       const { pathname } = new URL(request.url);
-      const path = pathname.endsWith(SIGN_OUT) ? SIGN_OUT : undefined;
+      const path = pathname.endsWith(SIGN_OUT)
+        ? SIGN_OUT
+        : pathname.includes(CALLBACK)
+          ? CALLBACK
+          : undefined;
       return surfacing(path, () => instance.handler(request));
     },
   };

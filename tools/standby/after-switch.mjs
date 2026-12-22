@@ -5,8 +5,10 @@
 // package.json has the script (`jobs:rebuild` is part 2's, `feed:reset` part 6's), so the list works
 // before and after those tracks merge. They run with the new database settings: every variable of
 // every target as `<TARGET>_<VARIABLE>` (`CLIENT_PLATFORM_DATABASE_URL`, the role's own form that
-// `loadDbEnv` prefers) and the plain `<VARIABLE>` from the first target that lists it. A command that
-// fails stops the stage; `--resume` runs the stage again.
+// `loadDbEnv` prefers) and the plain `<VARIABLE>` from the first target that lists it, and the
+// migrator's variables of the databases that are primaries now: `feed:reset` writes as erp_migrator,
+// and the operator's own `MIGRATOR_*` still name the old primary. A command that fails stops the
+// stage; `--resume` runs the stage again.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCommand } from './hosting.mjs';
@@ -35,9 +37,12 @@ export function parseAfterSwitch(text) {
     });
 }
 
-/** The environment of the after-commands: `env` with the new values of the targets. */
-export function afterEnv(prepared, env = process.env) {
-  const out = { ...env };
+/**
+ * The environment of the after-commands: `env` with the migrator's variables of the new primaries
+ * (`migratorEnv`) and the new values of the targets.
+ */
+export function afterEnv(prepared, env = process.env, migratorEnv = {}) {
+  const out = { ...env, ...migratorEnv };
   const plain = new Set();
   for (const target of prepared) {
     const prefix = target.name.toUpperCase().replaceAll('-', '_');
@@ -64,14 +69,17 @@ function scriptsOf(root) {
 }
 
 /**
- * Stage `after`: each command of STANDBY_AFTER_SWITCH in order. `options`: `env`, `root` (whose
- * package.json and folder), `run` (`runCommand`), `log`. Returns the outcome by entry: `ran` or
+ * Stage `after`: each command of STANDBY_AFTER_SWITCH in order. `options`: `env`, `migratorEnv` (see
+ * `afterEnv`), `root` (whose package.json and folder), `run` (`runCommand`), `log`. Returns the outcome by entry: `ran` or
  * `skipped` (no such script); throws a StandbyError at the first failing command.
  */
-export async function afterStage(prepared, { env = process.env, root, run = runCommand, log }) {
+export async function afterStage(
+  prepared,
+  { env = process.env, migratorEnv, root, run = runCommand, log },
+) {
   const commands = parseAfterSwitch(env.STANDBY_AFTER_SWITCH);
   const scripts = scriptsOf(root);
-  const commandEnv = afterEnv(prepared, env);
+  const commandEnv = afterEnv(prepared, env, migratorEnv);
   const result = {};
   for (const { entry, script, args } of commands) {
     if (typeof scripts[script] !== 'string') {

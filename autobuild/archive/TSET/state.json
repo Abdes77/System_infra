@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:04:50Z",
+  "runner": "016VpDmoYUPZtG4grciuTzdK",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TSETS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T13:42:31Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSETS02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T14:57:42Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSETS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:12:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSETS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:26:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSETS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:53:55Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSETS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:25:32Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSETS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T21:22:23Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSETS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:07:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TSETS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:27:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSETS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:14:05Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TSETS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:11:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TSETS01",
+    "TSETS02",
+    "TSETS03",
+    "TSETS04",
+    "TSETS05",
+    "TSETS06",
+    "TSETS07",
+    "TSETS08",
+    "TSETS09",
+    "TSETS10",
+    "TSETS11"
+  ],
+  "watchdog": "trig_01Uqa5a7ejDTh3L3xnsVop2x",
+  "runner_started_at": "2026-12-17T11:04:55Z",
+  "finished_at": "2026-12-18T01:11:45Z"
+}

@@ -1,0 +1,358 @@
+// The fleet tick (track T11D, docs/design/part-11.md section 2.9, autobuild/steps/T11D-contract.md
+// section 3): the platform-level work of part 11 in bounded ticks. The admin cron route runs one
+// after its drain (at most FLEET_CRON_BUDGET_MS) and the staff worker runs one every 30 seconds
+// (`startFleetTicks`). A tick runs its parts in order; no unit of work (a part, a page, a rule)
+// starts with less than FLEET_STOP_MARGIN_MS of the budget left, and a part checks the time it
+// needs before it claims its slot, so a claimed slot is never skipped. Every claim is one
+// statement on `platform.job_cursors` (`cursors.ts`), so two processes never take the same unit.
+// A part that throws is reported by a code and the tick goes on with the next part.
+//
+// This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
+// `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
+// `health.ts` (T11DS02), `rules` in `alert-rules.ts` and `isolation` in `isolation.ts` (T11DS03b).
+import { authDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
+import { reportError } from '@erp/server';
+import { runMonthlyCredits } from '../credits/run.ts';
+import { rulesPart } from './alert-rules.ts';
+import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
+import { healthPart } from './health.ts';
+import { isolationPart } from './isolation.ts';
+
+export type FleetPartName = 'isolation' | 'rules' | 'credits' | 'health' | 'sweep';
+
+export interface FleetContext {
+  /** Every "is it due" decision uses this clock. */
+  now: Date;
+  /** Milliseconds of the budget still free (from `clock`). */
+  left(): number;
+  cursorPrefix: string;
+  /** Seam: only these tenants. */
+  tenantIds?: readonly string[];
+}
+
+export interface FleetPartReport {
+  ran: boolean;
+  units: number;
+  /**
+   * Counts and codes only. `stopped: 'budget'` says the part left due work because the budget
+   * ran short (the tick then reports `stoppedEarly`).
+   */
+  detail?: Record<string, number | string>;
+}
+
+export interface FleetPart {
+  name: FleetPartName;
+  run(ctx: FleetContext): Promise<FleetPartReport>;
+}
+
+export interface FleetTickOptions {
+  budgetMs: number;
+  /** Default `new Date()`. */
+  now?: Date;
+  /** Milliseconds for the budget; default `performance.now`. */
+  clock?: () => number;
+  /** Default `fleet`. */
+  cursorPrefix?: string;
+  tenantIds?: readonly string[];
+  /** Default `defaultFleetParts()`. */
+  parts?: readonly FleetPart[];
+}
+
+export interface FleetTickSummary {
+  parts: Record<string, FleetPartReport>;
+  /** Work was left because less than FLEET_STOP_MARGIN_MS was free. */
+  stoppedEarly: boolean;
+  elapsedMs: number;
+  /** Codes only, never a message or a tenant value. */
+  errors: string[];
+}
+
+export const FLEET_STOP_MARGIN_MS = 2_000;
+/** The most the admin cron route gives the fleet tick. */
+export const FLEET_CRON_BUDGET_MS = 12_000;
+export const FLEET_WORKER_EVERY_MS = 30_000;
+export const FLEET_WORKER_BUDGET_MS = 20_000;
+/** The credits part starts only with this much left: the margin plus a second of work. */
+export const CREDITS_MIN_LEFT_MS = FLEET_STOP_MARGIN_MS + 1_000;
+/** `isolation_checks` rows older than this many days are deleted by the sweep. */
+export const ISOLATION_CHECKS_KEEP_DAYS = 90;
+/** The report of a part that left due work for want of time. */
+export const STOPPED_FOR_BUDGET = 'budget';
+
+const CODE = /^[A-Za-z][A-Za-z0-9_.-]{0,59}$/;
+
+/** A code for an error: its `code` or its `name` when they look like one, else `error`. */
+export function fleetErrorCode(error: unknown): string {
+  try {
+    const e = error as { code?: unknown; name?: unknown } | null | undefined;
+    if (typeof e?.code === 'string' && CODE.test(e.code)) return e.code;
+    if (typeof e?.name === 'string' && CODE.test(e.name)) return e.name;
+  } catch {
+    // An error whose fields throw gets the plain code.
+  }
+  return 'error';
+}
+
+/** The UTC day `YYYY-MM-DD` of `now`. */
+export const dayOf = (now: Date): string => now.toISOString().slice(0, 10);
+
+// ---- credits: once a day ----
+
+/** The cursor `<prefix>.credits`: the day, the `resume` of that day, and the lease of a run. */
+interface CreditsState extends Record<string, unknown> {
+  day: string;
+  resume: string | null;
+  done: boolean;
+  holder: string | null;
+  until: string | null;
+}
+
+function creditsStateOf(old: Record<string, unknown> | null): CreditsState | null {
+  if (!old) return null;
+  const { day, resume, done, holder, until } = old;
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  if (!(resume === null || typeof resume === 'string')) return null;
+  if (typeof done !== 'boolean') return null;
+  return {
+    day,
+    resume,
+    done,
+    holder: typeof holder === 'string' ? holder : null,
+    until: typeof until === 'string' ? until : null,
+  };
+}
+
+const leaseHeld = (state: CreditsState, now: Date): boolean =>
+  state.holder !== null &&
+  state.until !== null &&
+  Number.isFinite(Date.parse(state.until)) &&
+  Date.parse(state.until) > now.getTime();
+
+/**
+ * The daily call of `runMonthlyCredits` (Q11.47): once a day, carrying the `resume` of the day
+ * across ticks until the run answers `done`. The claim takes the day's run with a lease in the
+ * same cursor, so two processes never run it at once.
+ */
+export function creditsPart(
+  deps: { run?: typeof runMonthlyCredits } & CursorDbOption = {},
+): FleetPart {
+  const run = deps.run ?? runMonthlyCredits;
+  return {
+    name: 'credits',
+    async run(ctx) {
+      const name = `${ctx.cursorPrefix}.credits`;
+      const day = dayOf(ctx.now);
+      const before = creditsStateOf(await readCursor(name, deps));
+      if (before && before.day >= day && before.done) return { ran: false, units: 0 };
+      // The time it needs is checked before the claim.
+      if (ctx.left() < CREDITS_MIN_LEFT_MS) {
+        return { ran: false, units: 0, detail: { stopped: STOPPED_FOR_BUDGET } };
+      }
+      const holder = newId();
+      const leaseMs = Math.max(0, ctx.left()) + 60_000;
+      const claimed = await updateCursor<CreditsState>(
+        name,
+        (old) => {
+          const state = creditsStateOf(old);
+          const same = state !== null && state.day >= day ? state : null;
+          if (same && (same.done || same.day > day || leaseHeld(same, ctx.now))) return null;
+          return {
+            day,
+            resume: same ? same.resume : null,
+            done: false,
+            holder,
+            until: new Date(ctx.now.getTime() + leaseMs).toISOString(),
+          };
+        },
+        deps,
+      );
+      if (!claimed) return { ran: false, units: 0 };
+      const release = (resume: string | null, done: boolean) =>
+        updateCursor<CreditsState>(
+          name,
+          (old) => {
+            const state = creditsStateOf(old);
+            return state?.holder === holder && state.day === day
+              ? { day, resume, done, holder: null, until: null }
+              : null;
+          },
+          deps,
+        );
+      let answer: Awaited<ReturnType<typeof runMonthlyCredits>>;
+      try {
+        answer = await run(ctx.now, {
+          budgetMs: ctx.left() - FLEET_STOP_MARGIN_MS,
+          resume: claimed.value.resume,
+        });
+      } catch (error) {
+        // The resume of the day stays; the next tick tries again.
+        await release(claimed.value.resume, false);
+        throw error;
+      }
+      await release(answer.done ? null : answer.resume, answer.done);
+      return {
+        ran: true,
+        units: 1,
+        detail: {
+          computed: answer.computed,
+          applied: answer.applied,
+          failed: answer.failed.length,
+          done: answer.done ? 1 : 0,
+          ...(answer.done ? {} : { stopped: STOPPED_FOR_BUDGET }),
+        },
+      };
+    },
+  };
+}
+
+// ---- sweep: once a day ----
+
+/** The daily delete of `platform.isolation_checks` rows older than 90 days (Q11.41). */
+export function sweepPart(deps: CursorDbOption = {}): FleetPart {
+  return {
+    name: 'sweep',
+    async run(ctx) {
+      if (!(await claimSlot(`${ctx.cursorPrefix}.sweep`, dayOf(ctx.now), deps))) {
+        return { ran: false, units: 0 };
+      }
+      const rows = await (deps.db ?? authDb('admin')).query<{ id: string }>(
+        `delete from platform.isolation_checks
+          where checked_at < $1::timestamptz - make_interval(days => $2::int)
+          returning id::text as id`,
+        [ctx.now.toISOString(), ISOLATION_CHECKS_KEEP_DAYS],
+      );
+      return { ran: true, units: 1, detail: { deleted: rows.length } };
+    },
+  };
+}
+
+// ---- the tick ----
+
+/** The parts of a product tick, in their order. */
+export function defaultFleetParts(): FleetPart[] {
+  return [isolationPart(), rulesPart(), creditsPart(), healthPart(), sweepPart()];
+}
+
+const reportFleetError = (error: unknown, info: { requestId: string }) =>
+  Promise.resolve(reportError(error, info)).then(() => undefined);
+
+/** One tick: the parts in order within `budgetMs`; see the top of this file. */
+export async function runFleetTick(options: FleetTickOptions): Promise<FleetTickSummary> {
+  const clock = options.clock ?? (() => performance.now());
+  const started = clock();
+  const budget = Number.isFinite(options.budgetMs) ? Math.max(0, options.budgetMs) : 0;
+  const ctx: FleetContext = {
+    now: options.now ?? new Date(),
+    left: () => budget - (clock() - started),
+    cursorPrefix: options.cursorPrefix ?? 'fleet',
+    ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
+  };
+  const parts = options.parts ?? defaultFleetParts();
+  const summary: FleetTickSummary = { parts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
+  for (const part of parts) {
+    if (ctx.left() < FLEET_STOP_MARGIN_MS) {
+      summary.parts[part.name] = { ran: false, units: 0, detail: { stopped: STOPPED_FOR_BUDGET } };
+      summary.stoppedEarly = true;
+      continue;
+    }
+    try {
+      const report = await part.run(ctx);
+      summary.parts[part.name] = report;
+      if (report.detail?.stopped === STOPPED_FOR_BUDGET) summary.stoppedEarly = true;
+    } catch (error) {
+      const code = `${part.name}:${fleetErrorCode(error)}`;
+      summary.errors.push(code);
+      summary.parts[part.name] = { ran: false, units: 0, detail: { error: code } };
+      console.error(`fleet tick: part failed ${code}`);
+      throttledReport(
+        reportFleetError,
+        `fleet:${part.name}`,
+        reportableError(error, `fleet tick: ${part.name} failed`),
+        { requestId: 'fleet' },
+      );
+    }
+  }
+  summary.elapsedMs = Math.max(0, clock() - started);
+  return summary;
+}
+
+/** A loop of ticks `startFleetTicks` started: the fleet tick's, the rollout tick's (T11ES01b). */
+export interface TickLoop {
+  stop(): Promise<void>;
+}
+
+/**
+ * The one stop handle of the staff worker and its loops of ticks, for `stopOnSignal`. The worker's
+ * `stop()` is called first, before anything is awaited, so it takes no new job at once (what
+ * `stopOnSignal` expects on an uncaught exception); the loops stop beside it, and the handle
+ * resolves when all ended. Stopping them one after the other would let the worker claim jobs for
+ * as long as the running tick takes, then add the worker's grace on top. `ticks` is one loop, a
+ * list of loops, or null (none, as under FLEET_TICKS=off).
+ */
+export function withFleetTicks(
+  worker: WorkerHandle,
+  ticks: TickLoop | readonly TickLoop[] | null,
+): WorkerHandle {
+  const loops: readonly TickLoop[] = ticks === null ? [] : 'stop' in ticks ? [ticks] : ticks;
+  return {
+    id: worker.id,
+    async stop() {
+      const stopping = [worker.stop(), ...loops.map((loop) => loop.stop())];
+      const results = await Promise.allSettled(stopping);
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
+    },
+  };
+}
+
+/**
+ * The staff worker's ticks: one tick of `budgetMs` every `everyMs`, never two at once in this
+ * process (the next one starts `everyMs` after the start of the last, or at once when the last
+ * took longer). `stop()` ends the timer and waits for
+ * a running tick; it is safe to call again. `tick` is any budgeted tick (default `runFleetTick`;
+ * the staff worker's second loop runs `runRolloutTick`).
+ */
+export function startFleetTicks(
+  opts: {
+    everyMs?: number;
+    budgetMs?: number;
+    tick?: (options: { budgetMs: number }) => Promise<unknown>;
+  } = {},
+): TickLoop {
+  const everyMs = opts.everyMs ?? FLEET_WORKER_EVERY_MS;
+  const budgetMs = opts.budgetMs ?? FLEET_WORKER_BUDGET_MS;
+  const tick = opts.tick ?? runFleetTick;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let running: Promise<void> | null = null;
+
+  const schedule = (delayMs: number): void => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      timer = null;
+      const startedAt = Date.now();
+      running = (async () => {
+        try {
+          await tick({ budgetMs });
+        } catch (error) {
+          console.error(`fleet tick: failed ${fleetErrorCode(error)}`);
+        }
+      })().finally(() => {
+        running = null;
+        schedule(Math.max(0, everyMs - (Date.now() - startedAt)));
+      });
+    }, delayMs);
+  };
+  schedule(everyMs);
+
+  return {
+    async stop() {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (running) await running;
+    },
+  };
+}

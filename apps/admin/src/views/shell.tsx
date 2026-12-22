@@ -1,9 +1,9 @@
 // The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email, Connectors,
-// Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
+// Plans and Design for roles that hold `tenants.read`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
 // Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
 // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppShell } from '@erp/ui';
+import { AppShell, BrandWordmark, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { meQuery, signOut } from '../api';
@@ -11,6 +11,8 @@ import { meQuery, signOut } from '../api';
 export function StaffShell() {
   const { t, i18n } = useTranslation('admin');
   const router = useRouter();
+  // The layout of the design pack `Root` applies (the platform default); a new pack changes it in place.
+  const { layout, sidebarVariant } = useDesign();
   const me = useQuery(meQuery());
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (!me.data) return null;
@@ -19,11 +21,24 @@ export function StaffShell() {
   return (
     <AppShell
       lang={i18n.language}
+      layout={layout}
+      sidebarVariant={sidebarVariant}
       toggleLabel={t('shell.toggleSidebar')}
       sidebarTitle={t('common:sidebarTitle')}
       sidebarDescription={t('common:sidebarDescription')}
       closeLabel={t('common:close')}
-      brand={<span className="truncate px-2 py-1 font-semibold">{t('shell.brand')}</span>}
+      // The platform's lockup and a badge that says this is the staff console (mockup 27).
+      brand={
+        <div className="flex min-w-0 items-center gap-2 px-2 py-1">
+          <BrandWordmark name={t('common:brand')} className="text-xl" />
+          <span
+            data-slot="staff-badge"
+            className="ms-auto shrink-0 rounded-full bg-sidebar-primary px-2 py-0.5 text-xs font-semibold text-sidebar-primary-foreground"
+          >
+            {t('shell.brand')}
+          </span>
+        </div>
+      }
       nav={[
         {
           key: 'main',
@@ -48,6 +63,12 @@ export function StaffShell() {
               href: '/connectors',
               active: section('/connectors'),
             },
+            ...(me.data.permissions.includes('tenants.read')
+              ? [{ key: 'plans', label: t('plans'), href: '/plans', active: section('/plans') }]
+              : []),
+            ...(me.data.permissions.includes('tenants.read')
+              ? [{ key: 'design', label: t('design'), href: '/design', active: section('/design') }]
+              : []),
             ...(me.data.permissions.includes('jobs.read')
               ? [
                   {

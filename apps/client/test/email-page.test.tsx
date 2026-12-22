@@ -35,6 +35,10 @@ vi.mock('../src/api', async () => {
   return {
     errorCode: (e: unknown) => (e as { code?: string } | null)?.code,
     meQuery: () => queryOptions({ queryKey: ['me'], queryFn: async () => stub.me }),
+    // Read when the device module loads (`src/page-data.ts` imports it since TDSNS14a).
+    configQuery: () => queryOptions({ queryKey: ['config'], queryFn: async () => null }),
+    brandingQuery: () => queryOptions({ queryKey: ['branding'], queryFn: async () => null }),
+    onAppEvent: () => () => {},
     api: {
       emailSettings: { get: stub.settings, set: stub.settingsSet, sendTest: vi.fn() },
       emailDomains: {

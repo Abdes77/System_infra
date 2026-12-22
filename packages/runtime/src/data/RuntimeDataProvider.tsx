@@ -4,10 +4,13 @@
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
-// `print.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
+// `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
+// `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
 // ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
+// With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
+// (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
 
 import type { TenantContract } from '@erp/api-contract';
 import {
@@ -17,6 +20,8 @@ import {
   BlockRuntimeContext,
   type CsvTransfer,
   type LabelsState,
+  type MoneyRates,
+  type MoneyState,
   type PageScope,
   type PeopleLookup,
   type PeopleState,
@@ -55,9 +60,22 @@ import {
   useState,
 } from 'react';
 import type { DeviceBoot } from '../device/boot.ts';
-import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
-import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import {
+  clearClient,
+  createRuntimeQueryClient,
+  FEED_ME_POLL_MS,
+  feedPolling,
+  gateFeedPolling,
+  markFresh,
+  POLL_MS,
+  registerRuntimeClient,
+  setFeedPolling,
+} from './cache.ts';
+import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { startFeed } from './feed.ts';
+import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
+import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
   changeRow,
@@ -70,7 +88,15 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
-import { listOptions, recordOptions, totalsOptions } from './queries.ts';
+import {
+  CURRENCIES_FEATURE,
+  listOptions,
+  moneyContextOptions,
+  moneyRatesOptions,
+  recordOptions,
+  totalsOptions,
+} from './queries.ts';
+import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
   type TimelineData,
@@ -80,8 +106,16 @@ import {
 } from './timeline.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
+type RecordsClient = ContractRouterClient<TenantContract>['records'];
+/**
+ * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
+ * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ */
+type JobImport = 'importStart' | 'importStatus' | 'importCancel';
+
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
+export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+  records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
   /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
   ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
@@ -98,7 +132,30 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
   >;
   /** Print templates and files (`print.*`); a client without it offers no printing. */
   print?: PrintApi;
+  /** Exports of a report page (`reports.export`); a client without it offers none. */
+  reports?: ReportsApi;
+  /**
+   * The change feed (`changes.since`); with the feature `changes.feed` it replaces the 30-second
+   * polling. A client without it polls as before.
+   */
+  changes?: Pick<ContractRouterClient<TenantContract>['changes'], 'since'>;
+  /**
+   * The published formula plans (`formulas.plans`, feature `core`); with it and `records.computed`
+   * the runtime offers `formulas`, a client without it offers none.
+   */
+  formulas?: Pick<ContractRouterClient<TenantContract>['formulas'], 'plans'>;
+  /**
+   * The money context (`money.context`, feature `core`) and the day's rates (`money.rates.table`,
+   * feature `money.currencies`); with them the runtime offers `useMoney`, a client without it
+   * offers none. The shell asks neither: a block that calls `useMoney` does.
+   */
+  money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
+    rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
+  };
 };
+
+/** The feature key of the change feed. */
+const FEED_FEATURE = 'changes.feed';
 
 /** What the page runtime (S049) adds: the actions and the page scope. */
 export interface RuntimeExtension {
@@ -140,6 +197,11 @@ export interface RuntimeDataProviderProps {
    */
   device?: DeviceBoot;
   /**
+   * The types whose data on screen shows data of `typeId` (`dependentsFromTypes` of the
+   * configuration); the change feed re-reads them with it. Without it only the named type is.
+   */
+  dependentsOf?: (typeId: string) => readonly string[];
+  /**
    * The views of the configuration (`ResolvedConfig.views`): a read with a `viewId` reads only a
    * view listed here; without them every view read is `view_unavailable`.
    */
@@ -150,6 +212,8 @@ interface DataContext {
   api: RuntimeApi;
   tenantId: string;
   userId: string;
+  /** The tenant's feature keys, as `me.get` answered. */
+  features: readonly string[];
 }
 const DataCtx = createContext<DataContext | null>(null);
 
@@ -276,10 +340,10 @@ function useTotalsImpl(
   views?: readonly ResolvedView[],
   scope: Scope | null = null,
 ): TotalsState {
-  const { api, tenantId } = useData();
+  const { api, tenantId, features } = useData();
   const read = useExpanded<TotalsQuery>(query, 'totals', views, scope);
   const q = useQuery({
-    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS),
+    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS, features),
     enabled: read.error === null,
   });
   if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
@@ -288,7 +352,45 @@ function useTotalsImpl(
     groups: q.data?.groups ?? [],
     truncated: q.data?.truncated ?? false,
     ...(q.data?.capped ? { capped: true as const } : {}),
+    ...(q.data?.conversion ? { conversion: q.data.conversion } : {}),
     error: q.error ? toDataError(q.error) : null,
+  };
+}
+
+/**
+ * The money context, asked the first time a block calls this, and with `rates: true` and the
+ * feature `money.currencies` the day's rates. Both are read again after a `money.*` change made
+ * in this browser (`watchMoneyChanges`).
+ */
+function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
+  const { api, tenantId, features } = useData();
+  const context = useQuery(moneyContextOptions(api, tenantId));
+  const wantRates =
+    opts?.rates === true && features.includes(CURRENCIES_FEATURE) && api.money?.rates !== undefined;
+  const rates = useQuery({ ...moneyRatesOptions(api, tenantId), enabled: wantRates });
+  const table = rates.data;
+  const mapped = useMemo<MoneyRates | null>(
+    () =>
+      table
+        ? {
+            base: table.base,
+            day: table.day,
+            rates: Object.fromEntries(
+              Object.entries(table.rates).map(([code, r]) => [
+                code,
+                { rate: r.rate, stale: r.stale },
+              ]),
+            ),
+          }
+        : null,
+    [table],
+  );
+  const failed = context.isError || (wantRates && rates.isError);
+  const waiting = context.isPending || (wantRates && rates.isPending);
+  return {
+    status: failed ? 'error' : waiting ? 'loading' : 'ready',
+    context: context.data ?? null,
+    rates: wantRates ? mapped : null,
   };
 }
 
@@ -379,8 +481,10 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
     },
     enabled: missing.length > 0,
     // An answered call is not repeated (its ids are known from then on); a failed one is, so
-    // that one lost request does not leave the names out until the page is opened again.
-    refetchInterval: (query) => (query.state.status === 'error' ? POLL_MS : false),
+    // that one lost request does not leave the names out until the page is opened again: every
+    // 30 s, or every 300 s while the change feed runs.
+    refetchInterval: (query) =>
+      query.state.status === 'error' ? (feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS) : false,
     refetchOnWindowFocus: false,
     // A remembered name leaves the cache after a few minutes and is asked again: until the
     // answer is here the names of the last answer stay (never those of another tenant).
@@ -445,20 +549,6 @@ function applyConflict(client: QueryClient, tenantId: string, error: unknown): v
 /** A write is repeated at most this often, and only when no HTTP answer came. */
 export const MAX_WRITE_RETRIES = 2;
 
-const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
-
-/**
- * True when the request ended without an HTTP answer: `fetch` rejects with a `TypeError` on a
- * network failure and with an `AbortError` (or `TimeoutError`) on an abort. An API error (it has a
- * `code` or a `status`) is an answer and is never repeated.
- */
-export function endedWithoutAnswer(error: unknown): boolean {
-  if (error === null || typeof error !== 'object') return false;
-  const e = error as { code?: unknown; status?: unknown; name?: unknown };
-  if (typeof e.code === 'string' || typeof e.status === 'number') return false;
-  return error instanceof TypeError || (typeof e.name === 'string' && NO_ANSWER_NAMES.has(e.name));
-}
-
 // TanStack Query repeats the mutation function with the same variables, so the `commandId` made
 // for the action stays the same on each repeat.
 const writeRetry = (failureCount: number, error: unknown): boolean =>
@@ -474,8 +564,11 @@ export function useRecordChanges(): RecordChanges {
   const { api, tenantId, userId } = useData();
   const client = useQueryClient();
 
-  const settle = (typeId: string) =>
+  // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read.
+  const settle = (typeId: string) => {
+    markFresh(client, tenantId, typeId);
     void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  };
   const begin = async (typeId: string): Promise<MutationContext> => {
     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     return { snapshot: snapshotType(client, tenantId, typeId) };
@@ -605,7 +698,8 @@ function notProvided(what: string): never {
 /**
  * Supplies `BlockRuntimeContext`. It reads `me.get` first (every 30 s, and on focus): the tenant
  * and user it names key the cache, the feature keys it lists go to the blocks, and a new tenant or
- * `permissionsVersion` empties the cache.
+ * `permissionsVersion` empties the cache. With the change feed `me.get` is read every 300 s, when
+ * an answer of the feed carries other versions, and at once when a poll is refused.
  */
 export function RuntimeDataProvider({
   api,
@@ -614,10 +708,13 @@ export function RuntimeDataProvider({
   extension,
   queryClient,
   device,
+  dependentsOf,
   views,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
+    // Before anything is mounted, so every query follows the feed's polling switch.
+    gateFeedPolling(client);
     // Before the first render, so the first page is drawn from the confirmed copy.
     device?.hydrate(client);
     return client;
@@ -629,7 +726,14 @@ export function RuntimeDataProvider({
   useEffect(() => device?.attach(owned), [device, owned]);
   return (
     <QueryClientProvider client={owned}>
-      <MeGate api={api} fallback={fallback} extension={extension} device={device} views={views}>
+      <MeGate
+        api={api}
+        fallback={fallback}
+        extension={extension}
+        device={device}
+        dependentsOf={dependentsOf}
+        views={views}
+      >
         {children}
       </MeGate>
     </QueryClientProvider>
@@ -642,6 +746,7 @@ function MeGate({
   fallback,
   extension,
   device,
+  dependentsOf,
   views,
 }: {
   api: RuntimeApi;
@@ -649,14 +754,63 @@ function MeGate({
   fallback: ReactNode;
   extension: RuntimeExtension | undefined;
   device: DeviceBoot | undefined;
+  dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
 }) {
   const client = useQueryClient();
   const me = useQuery({
     queryKey: ME_KEY,
     queryFn: () => api.me.get(),
-    refetchInterval: POLL_MS,
+    // Features, the billing stage and the tenant's status follow `me.get`: every 300 s while the
+    // feed runs (and on its versions and refusals), else every 30 s.
+    refetchInterval: () => (feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS),
   });
+
+  // The change feed: for a tenant with the feature, when the client can call `changes.since`.
+  const meTenant = me.data?.tenant.id;
+  // The user keys the one poller of the profile's tabs (`erp.feed.<tenant id>.<user id>`).
+  const meUser = me.data?.user.id;
+  const hasFeedKey = me.data?.features.includes(FEED_FEATURE) ?? false;
+  const feedRuns = hasFeedKey && api.changes !== undefined && meTenant !== undefined;
+  const meKnown = me.data !== undefined;
+  // The polling switch: off while the feed runs, back as it was when it stops or on unmount.
+  useEffect(() => {
+    if (!meKnown) return;
+    return setFeedPolling(client, feedRuns);
+  }, [client, meKnown, feedRuns]);
+  const held = useRef<{ permissionsVersion: number; configVersion: number } | null>(null);
+  held.current = me.data
+    ? { permissionsVersion: me.data.permissionsVersion, configVersion: me.data.configVersion }
+    : null;
+  const dependents = useRef(dependentsOf);
+  dependents.current = dependentsOf;
+  const hasDependents = dependentsOf !== undefined;
+  useEffect(() => {
+    const changes = api.changes;
+    if (!feedRuns || meTenant === undefined || !changes) return;
+    const rereadMe = (): void => {
+      void client.refetchQueries({ queryKey: ME_KEY, exact: true }, { cancelRefetch: false });
+    };
+    return startFeed({
+      api: { changes },
+      client,
+      tenantId: meTenant,
+      ...(meUser !== undefined ? { userId: meUser } : {}),
+      onVersions(permissionsVersion, configVersion) {
+        const now = held.current;
+        if (
+          now &&
+          (now.permissionsVersion !== permissionsVersion || now.configVersion !== configVersion)
+        ) {
+          rereadMe();
+        }
+      },
+      // A refused poll (key taken away, session ended): `me.get` at once, so the feed stops
+      // within one poll when the key is gone.
+      onRefused: rereadMe,
+      ...(hasDependents ? { dependentsOf: (typeId) => dependents.current?.(typeId) ?? [] } : {}),
+    });
+  }, [api, client, feedRuns, meTenant, meUser, hasDependents]);
 
   const tenantId = me.data?.tenant.id;
   const permissionsVersion = me.data?.permissionsVersion;
@@ -691,8 +845,8 @@ function MeGate({
   const userName = me.data?.user.name ?? '';
   const features = me.data?.features;
   const data = useMemo(
-    () => (tenantId && userId ? { api, tenantId, userId } : null),
-    [api, tenantId, userId],
+    () => (tenantId && userId && features ? { api, tenantId, userId, features } : null),
+    [api, tenantId, userId, features],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   const hasCsv = features?.includes('records.csv') ?? false;
@@ -714,6 +868,7 @@ function MeGate({
                 throw toDataError(error);
               } finally {
                 if (!request.dryRun && tenantId) {
+                  markFresh(client, tenantId, request.typeId);
                   void client.invalidateQueries({ queryKey: typeKey(tenantId, request.typeId) });
                 }
               }
@@ -751,7 +906,18 @@ function MeGate({
     hasPrint &&
     (features?.includes('print.emails') ?? false) &&
     api.print?.emailPreview !== undefined;
+  // Exports exist for a tenant with `reports.export` whose client has `reports.export`; they
+  // send the language `PrintLanguage` keeps (the memo hangs on `api` for the reason above).
+  const hasReports =
+    (features?.includes('reports.export') ?? false) && api.reports?.export !== undefined;
   const printLang = useRef<string | null>(null);
+  const reporter = useMemo(
+    () =>
+      hasReports && api.reports
+        ? createReportsRuntime(api.reports, { language: () => printLang.current })
+        : undefined,
+    [hasReports, api],
+  );
   const printer = useMemo(
     () =>
       hasPrint && api.print
@@ -782,6 +948,30 @@ function MeGate({
         : undefined,
     [hasTimeline, comments, client, tenantId, userId, userName],
   );
+  // Plans and computed values exist when the client can call `formulas.plans` and
+  // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
+  // not asked. The memo hangs on `api` (an oRPC client answers each property read with a new proxy).
+  const hasFormulas = api.formulas?.plans !== undefined && api.records.computed !== undefined;
+  const configVersion = me.data?.configVersion;
+  const formulasAccess = useMemo<BlockRuntime['formulas'] | undefined>(
+    () =>
+      hasFormulas && api.formulas && tenantId && configVersion !== undefined
+        ? createFormulasAccess({
+            formulas: api.formulas as FormulasApi,
+            records: api.records,
+            tenantId,
+            configVersion,
+          })
+        : undefined,
+    [hasFormulas, api, tenantId, configVersion],
+  );
+  // Money exists when the client can call `money.context` (feature `core`); nothing is asked
+  // until a block calls `useMoney`. A change of `money.*` made in this browser reads it again.
+  const hasMoney = api.money?.context !== undefined;
+  useEffect(() => {
+    if (!hasMoney || !tenantId) return;
+    return watchMoneyChanges(client, tenantId);
+  }, [hasMoney, client, tenantId]);
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -792,6 +982,9 @@ function MeGate({
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(timeline ? { timeline } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(reporter ? { reports: reporter } : {}),
+            ...(formulasAccess ? { formulas: formulasAccess } : {}),
+            ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -827,18 +1020,31 @@ function MeGate({
             },
           }
         : null,
-    [features, views, extension, csv, hasChat, asker, hasPeopleList, timeline, printer],
+    [
+      features,
+      views,
+      extension,
+      csv,
+      hasChat,
+      asker,
+      hasPeopleList,
+      timeline,
+      printer,
+      formulasAccess,
+      reporter,
+      hasMoney,
+    ],
   );
 
   if (!data || !runtime) return <>{fallback}</>;
   return (
     <DataCtx.Provider value={data}>
       <BlockRuntimeContext.Provider value={runtime}>
-        {printer ? <PrintLanguage into={printLang} /> : null}
+        {printer || reporter ? <PrintLanguage into={printLang} /> : null}
         {children}
       </BlockRuntimeContext.Provider>
     </DataCtx.Provider>
   );
 }
 
-export { RuntimeDataError };
+export { endedWithoutAnswer, RuntimeDataError };

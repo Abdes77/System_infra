@@ -126,19 +126,23 @@ afterAll(async () => {
 }, SCRATCH_MS);
 
 describe('the skip list', () => {
-  it('names design 2.2 exactly, each entry with a reason', () => {
+  it('names design 2.2 and the change feed of part 6 exactly, each entry with a reason', () => {
     expect(STANDBY_SKIP.map((s) => s.name)).toEqual([
       'meta.schema_migrations',
       'standby.state',
       'pgboss.*',
       'jobs.due',
       'jobs.workers',
+      'feed.ticks',
+      'tenant.change_log',
     ]);
     for (const s of STANDBY_SKIP) expect(s.reason.trim().length, s.name).toBeGreaterThan(10);
     expect(skipEntryOf('pgboss.job')?.name).toBe('pgboss.*');
     expect(skipEntryOf('pgboss_t_1_ab.job')).toBeUndefined();
     expect(skipEntryOf('standby.heartbeat')).toBeUndefined();
     expect(skipEntryOf('jobs.queue')).toBeUndefined();
+    // The epoch that makes every browser read again after a switch is copied.
+    expect(skipEntryOf('tenant.change_feed_epoch')).toBeUndefined();
   });
 });
 

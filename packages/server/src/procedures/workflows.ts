@@ -26,8 +26,8 @@
 // roles and store in the published configuration. T08ES15: a preview never starts a run when it
 // is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`; a preview as roles
 // is read-only, `live` or not), and in a `live` preview the record is read with the clicker's
-// published rights, never the draft's. T08E merge-check L2: such a preview retries and cancels
-// nothing either (`FORBIDDEN`, `readOnlyPreview` of `preview-guard.ts`).
+// published rights, as in every preview (configuration.md §8.3). T08E merge-check L2: such a
+// preview retries and cancels nothing either (`FORBIDDEN`, `readOnlyPreview` of `preview-guard.ts`).
 import { isDeepStrictEqual } from 'node:util';
 import {
   type ConfigStack,
@@ -42,7 +42,7 @@ import { ForbiddenError, type Json, type TenantDb, ValidationError } from '@erp/
 import { grantsOf } from '@erp/permissions';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
-import type { SchemaView } from '@erp/records/model';
+import { effectivePolicy, type SchemaView } from '@erp/records/model';
 import {
   type LocalizedText,
   type WorkflowBody,
@@ -175,7 +175,10 @@ export function workflowCheck(input: WorkflowCheckInput): {
   const effective = effectiveConfig(draft);
   const whole = toSchemaView(effective);
   const exempt = holder === null || unchangedTemplate(draft, effective, id, body);
-  const hidden = hiddenFor(holder ?? NOBODY);
+  // The holder's policy as the record store and the publish check apply it on this schema
+  // (permissions.md §3.10): a computed field over a field hidden from the holder is hidden too.
+  const seen = holder ?? NOBODY;
+  const hidden = hiddenFor({ policy: effectivePolicy(seen.policy, whole) });
   const schema = exempt ? whole : visibleSchema(whole, hidden);
   const issues: WorkflowIssue[] = workflowFormulaIssues(schema, body, exempt ? {} : { hidden });
 
@@ -514,8 +517,8 @@ async function startableButton(t: TenantContext, workflowId: string): Promise<Wo
 
 /**
  * The clicker's record store in the **published** configuration: the request's own unless the
- * request is a preview, whose store a draft may widen (T08ES15). The roles are read now, as the
- * trigger's role check reads them.
+ * request is a preview, whose store may be read-only or narrowed to the roles it names (T08ES15).
+ * The roles are read now, as the trigger's role check reads them.
  */
 async function publishedStore(t: TenantContext) {
   if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants) === null) return t.store;
@@ -743,7 +746,7 @@ export const workflows = {
     }
     if (input.recordId !== undefined) {
       // The clicker must read the record (also for a run as a service role), of the trigger's
-      // type, with their published rights (a `live` preview's draft may widen the request's).
+      // type, with their published rights.
       if (trigger.typeId === undefined) throw raise.FORBIDDEN?.();
       let readable = false;
       try {

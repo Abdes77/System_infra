@@ -32,6 +32,16 @@ export const STANDBY_SKIP = Object.freeze([
     name: 'jobs.workers',
     reason: 'worker heartbeats, rewritten by the workers after a switch (part 2, 2.12)',
   },
+  {
+    name: 'feed.ticks',
+    reason:
+      "pointers of the change feed (part 6, 2.3) by the primary's own transaction numbers, which mean nothing on another server; emptied part by part with truncate, which a publication by the root does not send, so a copy would only grow",
+  },
+  {
+    name: 'tenant.change_log',
+    reason:
+      'the change feed itself (part 6, 2.2), for the same two reasons; after a switch feed:reset raises the epoch, which is copied, and every browser reads again',
+  },
 ]);
 
 /** The skip entry that matches `table` (`schema.table`), or undefined. */

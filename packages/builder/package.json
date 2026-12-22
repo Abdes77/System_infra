@@ -18,6 +18,7 @@
     "@erp/records": "workspace:*",
     "@erp/runtime": "workspace:*",
     "@erp/ui": "workspace:*",
+    "@erp/workflow": "workspace:*",
     "@orpc/contract": "catalog:",
     "@puckeditor/core": "catalog:",
     "react": "catalog:",

@@ -14,6 +14,8 @@
 // thread's message ids (RFC 5322 §3.6.4), the subject "Re: …" of what it answers. An address on
 // the tenant's suppression list (T09C, `checkEmailSuppression`) ends the plan here, before any
 // SMTP connection is opened. Nothing of a message's text reaches an error or a code.
+// TINB3S07: the plan carries the record's `author_user` (a member who approved an AI draft), for
+// the send-time withhold of `job.ts` (the takeover and opt-out checks the source made here).
 import type { TenantDb } from '@erp/db';
 import type { RecordStore } from '@erp/records';
 import { checkEmailSuppression, EmailLogRefused } from '../../email/log.ts';
@@ -57,6 +59,8 @@ export type SendPlan =
       readonly leadId: string | null;
       readonly leadTypeId: string | null;
       readonly author: SendAuthor;
+      /** The member the record names as its writer (`author_user`); null when none. */
+      readonly authorUser: string | null;
       /** The whole text, for the conversation's and the lead's preview. */
       readonly text: string;
       /** When the message was queued (the paused channel's give-up time counts from it). */
@@ -174,6 +178,9 @@ export async function prepareSend(
   const author: SendAuthor =
     authorValue === 'member' || authorValue === 'ai' ? authorValue : 'system';
   if (text.length === 0) return { kind: 'fail', code: 'empty' };
+  const authorUserValue = record.values[f.author_user];
+  const authorUser =
+    typeof authorUserValue === 'string' && authorUserValue.length > 0 ? authorUserValue : null;
 
   const thread = await readThread(db, message.conversation_id);
   if (!thread) return { kind: 'fail', code: 'message_gone' };
@@ -222,6 +229,7 @@ export async function prepareSend(
     leadId: thread.leadId,
     leadTypeId: thread.leadTypeId,
     author,
+    authorUser,
     text,
     queuedAt: message.queued_at ? new Date(message.queued_at).toISOString() : null,
     parts,
@@ -239,7 +247,8 @@ export async function prepareSend(
   };
 }
 
-async function readChannel(db: TenantDb, channelId: string): Promise<SendChannel | null> {
+/** The channel row of `channelId` in `db`'s tenant (also read by the reply job's presence). */
+export async function readChannel(db: TenantDb, channelId: string): Promise<SendChannel | null> {
   const [row] = await db.read((tx) =>
     tx.query<{
       kind: ChannelKind;

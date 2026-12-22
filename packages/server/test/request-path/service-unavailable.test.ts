@@ -18,13 +18,17 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer, type Server, type Socket } from 'node:net';
+import { ERRORS } from '@erp/api-contract';
 import { authDb, getTenantDb } from '@erp/db';
 import { createFromScratchTemplate, dbUrlEnv, withConn } from '@erp/db/testing';
+import { ORPCError } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { createAuth, inviteMember } from '../../src/auth/index.ts';
 import { authFunctions } from '../../src/auth/keys.ts';
 import { notingAuthDb, surfacingUnavailable, writes } from '../../src/auth/unavailable.ts';
+import { OAUTH_CALLBACK_PATH } from '../../src/connectors/oauth/redirect.ts';
+import { platformAppHost } from '../../src/domain.ts';
 import { tenantOf } from '../../src/middleware/context.ts';
 import { impl } from '../../src/procedures/base.ts';
 import { procedures } from '../../src/procedures/index.ts';
@@ -210,6 +214,22 @@ describe('SERVICE_UNAVAILABLE for a connection failure inside a procedure', () =
 });
 
 describe('no SERVICE_UNAVAILABLE for what is not a connection failure', () => {
+  it('another 503 of the contract (AI_UNAVAILABLE) stays itself, without Retry-After', async () => {
+    const { status, message } = ERRORS.AI_UNAVAILABLE;
+    const router = {
+      ...procedures,
+      branding: {
+        get: impl.branding.get.handler(() => {
+          const data = { reason: 'route' as const };
+          throw new ORPCError('AI_UNAVAILABLE', { defined: true, status, message, data });
+        }),
+      },
+    };
+    const res = await brandingCall(testApp({ ...quiet, router: router as never }), tenant.host);
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, null]);
+    expect(await res.json()).toMatchObject({ json: { code: 'AI_UNAVAILABLE' } });
+  });
+
   /** `branding.get` running `sql` in a read transaction of the host's tenant. */
   const reading = (sql: string) => ({
     ...procedures,
@@ -243,6 +263,21 @@ describe('SERVICE_UNAVAILABLE for a connection failure before the procedure', ()
     );
     const host = `${unique('gone')}.${tenant.host.slice(tenant.host.indexOf('.') + 1)}`;
     await expectUnavailable(await brandingCall(testApp(quiet), host));
+  });
+
+  it('the return of a connection from its vendor, whose state is only peeked at', async () => {
+    const relay = await fencingRelay('client', (text) => text.includes('oauth_state_peek'));
+    try {
+      stubDb(relay.env);
+      const url = `https://${platformAppHost('localhost')}${OAUTH_CALLBACK_PATH}?state=${'A'.repeat(43)}&code=c`;
+      const res = await testApp(quiet).fetch(new Request(url));
+      expect(relay.ended()).toBe(1);
+      expect([res.status, res.headers.get('retry-after')]).toEqual([503, '60']);
+      expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(await res.json()).toMatchObject({ json: { code: 'SERVICE_UNAVAILABLE' } });
+    } finally {
+      await relay.stop();
+    }
   });
 });
 
@@ -437,7 +472,7 @@ describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS
       const written = authFunctions().filter((fn) => writes(call(fn)));
       expect(written).toEqual(
         authFunctions().filter((fn) =>
-          /_(insert|update|delete|save|delete_by_user|delete_expired)$/.test(fn),
+          /_(insert|update|delete|save|increment|delete_by_user|delete_expired)$/.test(fn),
         ),
       );
       expect(written).toContain('auth_session_delete_by_user');

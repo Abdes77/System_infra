@@ -2,6 +2,16 @@
 // their own files and are re-exported from here.
 
 export {
+  bumpFeedEpoch,
+  expireFeed,
+  FEED_ROW_LIMIT,
+  type FeedRead,
+  type FeedRow,
+  readChanges,
+  readFeedHeads,
+  tenantDatabaseIds,
+} from './change-feed.ts';
+export {
   type ClaimResult,
   COMMAND_ID,
   COMMAND_LOG_DAYS,
@@ -15,7 +25,15 @@ export {
 } from './command-log.ts';
 export { isDbUnavailable } from './connection-failure.ts';
 export * from './contract.ts';
-
+// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
+// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a).
+export {
+  type DatedPartAction,
+  type DatedPartStatus,
+  type DatedPartsOptions,
+  datedPartsDatabaseIds,
+  datedPartsStatus,
+} from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
 export {
   type IsolationDefect,
@@ -24,10 +42,49 @@ export {
   type IsolationReport,
   probeIsolation,
 } from './isolation-probe.ts';
+// The switch of the audit log (`switchLogs` of `./logs-switch.ts`, T11AS07) is not exported either:
+// it runs as the migrator from the online step `1150_logs_switch` and `pnpm db:logs` only.
+// T11AS03 (part 11, 4.1): the one seam that knows the four log tables; the test seams of the
+// flag (`forceLogFlag`, `setLogFlagClock`) are reached through `@erp/db/testing` only.
+export {
+  AUDIT_LOG_SOURCE,
+  AUDIT_TABLES,
+  type AuditTable,
+  type DatedPartsReport,
+  type DatedPartsTableReport,
+  type DatedPartsWarning,
+  datedPartsReport,
+  LOG_FLAG_CACHE_MS,
+  type LogFlag,
+  type LogSweepCounts,
+  type LogSweepOptions,
+  type LogTables,
+  type LogTx,
+  logTables,
+  OUTBOX_SOURCE,
+  OUTBOX_TABLES,
+  type OutboxRow,
+  type OutboxRowSet,
+  type OutboxTable,
+  outboxRow,
+  resetLogFlagCache,
+  SWEEP_JOBS_DONE_DAYS,
+  SWEEP_OUTBOX_DAYS,
+  settleOutboxRows,
+  sweepOldLogs,
+  updateOutboxRow,
+} from './logs.ts';
 export { processOutbox } from './outbox.ts';
-export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
+export {
+  type AuthDb,
+  authDb,
+  hostChanges,
+  noteHostChange,
+  pingDb,
+  platformApi,
+} from './platform-api.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
-export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
+export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
 export {
@@ -52,6 +109,16 @@ export {
   TRANSIENT_TABLES,
   tenantTableIssues,
 } from './tenant-tables.ts';
+export {
+  setTenantWorkLimit,
+  TENANT_WORK_DEFAULT,
+  TENANT_WORK_WAIT_MS,
+  TenantBusyError,
+  type TenantWorkSettings,
+  takeTenantWorkOver,
+  tenantWorkInUse,
+  tenantWorkSettingsOf,
+} from './tenant-work.ts';
 export {
   commitChange,
   type EventDoneOptions,

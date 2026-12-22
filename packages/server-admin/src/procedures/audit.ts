@@ -1,8 +1,10 @@
-// `audit.list` (docs/ARCHITECTURE.md section 13): one tenant's `tenant.audit_log`, newest first,
-// read through `getTenantDb(id, 'admin')` with keyset paging on (at, id). Only export may return
+// `audit.list` (docs/ARCHITECTURE.md section 13): one tenant's audit log, newest first, read
+// through `getTenantDb(id, 'admin')` with keyset paging on (at, id). The log is read from both of
+// its tables through `AUDIT_LOG_SOURCE` (part 11, 2.3 and 4.1): every row once, also a row the
+// switch copied into the new table. Only export may return
 // record data, so the detail of a row is cleaned (`cleanDetail`) before it leaves: ids, keys,
 // actors, the action and the ids of changed fields stay, every other value is hidden.
-import { authDb, getTenantDb } from '@erp/db';
+import { AUDIT_LOG_SOURCE, authDb, getTenantDb } from '@erp/db';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,6 +78,84 @@ function decodeCursor(cursor: string): { at: string; id: string } | null {
   }
 }
 
+/** The filter of `audit.list` as the procedure received it (dates checked already). */
+export interface AuditListFilter {
+  action?: string;
+  objectKind?: string;
+  actor?: string;
+  from?: string;
+  to?: string;
+}
+
+const COLUMNS = `a.id::text as id, a.at, a.at::text as at_text,
+  a.actor_user_id::text as actor_user_id, a.actor_staff_id::text as actor_staff_id, a.action,
+  a.object_kind, a.object_id, a.detail, a.request_id`;
+/** True for an id that is no UUID version 7: its version digit (the 15th character) is not 7. */
+const NOT_UUID7 = `substr(a.id::text, 15, 1) <> '7'`;
+
+/**
+ * The statement of one page of `audit.list`: the rows of `tenantId` in `AUDIT_LOG_SOURCE` that
+ * match `filter`, before `cursor`, newest first (`at`, then `id`), `limit + 1` of them.
+ *
+ * With `from` or `to`, the ids are also kept to the window `[uuid7_floor(from - 1 day),
+ * uuid7_floor(to + 1 day))`, so the new table, split by id into months, reads only the months
+ * concerned. A row whose id is no UUID version 7 (a row the switch copied from the old table,
+ * held in the default part) is not tied to its time: a second branch reads the rows outside the
+ * window whose id is not version 7, with the same filters, so a date filter still finds them.
+ * The window and its outside do not overlap, so each row comes once.
+ */
+export function auditListQuery(
+  tenantId: string,
+  filter: AuditListFilter,
+  cursor: { at: string; id: string } | null,
+  limit: number,
+): { text: string; params: unknown[] } {
+  const params: unknown[] = [];
+  const param = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  // The tenant is named, as row-level security does too; the index (tenant_id, at, id) serves it.
+  const where = [`a.tenant_id = ${param(tenantId)}::uuid`];
+  if (filter.action) where.push(`a.action = ${param(filter.action)}`);
+  if (filter.objectKind) where.push(`a.object_kind = ${param(filter.objectKind)}`);
+  if (filter.actor) {
+    const actor = param(filter.actor);
+    where.push(`(a.actor_user_id::text = ${actor} or a.actor_staff_id::text = ${actor})`);
+  }
+  const inside: string[] = [];
+  const outside: string[] = [];
+  if (filter.from) {
+    const from = param(filter.from);
+    where.push(`a.at >= ${from}::timestamptz`);
+    const floor = `tenant_fn.uuid7_floor(${from}::timestamptz - interval '1 day')`;
+    inside.push(`a.id >= ${floor}`);
+    outside.push(`a.id < ${floor}`);
+  }
+  if (filter.to) {
+    const to = param(filter.to);
+    where.push(`a.at <= ${to}::timestamptz`);
+    const ceiling = `tenant_fn.uuid7_floor(${to}::timestamptz + interval '1 day')`;
+    inside.push(`a.id < ${ceiling}`);
+    outside.push(`a.id >= ${ceiling}`);
+  }
+  if (cursor) {
+    where.push(`(a.at, a.id) < (${param(cursor.at)}::timestamptz, ${param(cursor.id)}::uuid)`);
+  }
+  const branch = (extra: string[]) =>
+    `select a.* from ${AUDIT_LOG_SOURCE} a where ${[...where, ...extra].join(' and ')}`;
+  const source =
+    inside.length === 0
+      ? branch([])
+      : `${branch(inside)}
+         union all
+         ${branch([`(${outside.join(' or ')})`, NOT_UUID7])}`;
+  return {
+    text: `select ${COLUMNS} from (${source}) a order by a.at desc, a.id desc limit ${limit + 1}`,
+    params,
+  };
+}
+
 const validDate = (v: string | undefined): boolean =>
   v === undefined || !Number.isNaN(Date.parse(v));
 
@@ -97,33 +177,10 @@ export const auditList = impl.audit.list.handler(async ({ input, errors }) => {
   );
   if (!tenant) throw errors.NOT_FOUND();
 
-  const where: string[] = [];
-  const params: unknown[] = [];
-  const add = (sql: string, value: unknown): void => {
-    params.push(value);
-    where.push(sql.replaceAll('?', `$${params.length}`));
-  };
-  if (filter.action) add('action = ?', filter.action);
-  if (filter.objectKind) add('object_kind = ?', filter.objectKind);
-  if (filter.actor) add('(actor_user_id::text = ? or actor_staff_id::text = ?)', filter.actor);
-  if (filter.from) add('at >= ?::timestamptz', filter.from);
-  if (filter.to) add('at <= ?::timestamptz', filter.to);
-  if (cursor) {
-    params.push(cursor.at, cursor.id);
-    where.push(`(at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
-  }
   const limit = input.limit ?? DEFAULT_LIMIT;
+  const query = auditListQuery(input.tenantId, filter, cursor, limit);
   const rows = await getTenantDb(input.tenantId, 'admin').read((tx) =>
-    tx.query<Row>(
-      `select id::text as id, at, at::text as at_text, actor_user_id::text as actor_user_id,
-              actor_staff_id::text as actor_staff_id, action, object_kind, object_id, detail,
-              request_id
-         from tenant.audit_log
-        ${where.length > 0 ? `where ${where.join(' and ')}` : ''}
-        order by at desc, id desc
-        limit ${limit + 1}`,
-      params,
-    ),
+    tx.query<Row>(query.text, query.params),
   );
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];

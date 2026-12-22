@@ -4,9 +4,11 @@
 // standby after a sync, with the primary part's row security, and a part the primary dropped
 // disappears; a sequence advanced on the primary is at least as far on the standby after a sync;
 // a table that cannot be published stops the sync before the publication changes; a sync with
-// nothing to do changes nothing.
+// nothing to do changes nothing. The dated tables of part 11 keep every row through the owner run of
+// their parts on either side, and the change feed of part 6 is not copied.
 import postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { maintainDatedPartsOn } from '../../../packages/db/src/dated-parts.ts';
 import { loadStandbyConfig } from '../config.mjs';
 import { standbyMigrate } from '../migrate.mjs';
 import { waitFor } from '../pg-local.mjs';
@@ -243,6 +245,143 @@ describe('standbySync', () => {
       const result = await standbySync(p, { clean });
       expect(result.partsCreated).toEqual(['synth.events_2026_03']);
       expect(result.partsDropped).toEqual(['synth.events_2026_02']);
+    },
+    CASE_MS,
+  );
+});
+
+describe('the dated tables of part 11, which have a default part (merge of main)', () => {
+  /** A day the owner run of part 11 makes a part for, far enough from today for no other row. */
+  const DAY = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  const PART = `tenant_time.outbox_v2_d${DAY.replaceAll('-', '')}`;
+  const REST = 'tenant_time.outbox_v2_default';
+  const TABLE = 'tenant.outbox_v2';
+
+  /** The topics of the rows of `outbox_v2` by the part they lie in, read past row security. */
+  async function rowsByPart(side: 'a' | 'b') {
+    const rows = await pair()[side].query(
+      'erp',
+      `select tableoid::regclass::text as part, array_agg(topic order by topic) as topics
+         from ${TABLE} group by 1 order by 1`,
+    );
+    return Object.fromEntries(rows.map((r) => [r.part, r.topics]));
+  }
+  const copied = async (label: string) => {
+    await waitFor(
+      async () =>
+        JSON.stringify(await digestOf('b', TABLE)) === JSON.stringify(await digestOf('a', TABLE)),
+      { timeoutMs: 20_000, label },
+    );
+  };
+  /** Rows of that day on the primary, one per topic. */
+  const insert = (topics: string[]) =>
+    pair().a.query(
+      'erp',
+      `insert into ${TABLE} (tenant_id, id, topic, payload)
+         select gen_random_uuid(),
+                (substr(tenant_fn.uuid7_floor('${DAY} 12:00+00')::text, 1, 24)
+                 || substr(md5(t), 1, 12))::uuid, t, '{}'
+           from unnest(array['${topics.join("','")}']) t`,
+    );
+  /** The owner run as `pnpm db:migrate` and `pnpm db:parts` make it. */
+  const ownerRun = (side: 'a' | 'b') =>
+    withSql(pair()[side].url('erp', 'migrator'), (sql) => maintainDatedPartsOn(sql));
+  const forced = async (side: 'a' | 'b') =>
+    (
+      await pair()[side].query(
+        'erp',
+        `select bool_and(relrowsecurity and relforcerowsecurity) as all from pg_class
+          where oid in ('${TABLE}'::regclass, '${PART}'::regclass, '${REST}'::regclass)`,
+      )
+    )[0]?.all;
+
+  it(
+    'takes the rows of a part the primary made out of the default part, and none is lost',
+    async () => {
+      const { p, clean } = mainPair();
+      await Promise.all([
+        asMigrator('a', `drop table ${PART}`),
+        asMigrator('b', `drop table ${PART}`),
+      ]);
+      await insert(['one', 'two']);
+      await copied('the rows in the default part');
+      expect(await rowsByPart('b')).toEqual({ [REST]: ['one', 'two'] });
+      expect((await ownerRun('a')).map((x) => x.action)).toEqual(['created', 'moved']);
+      await copied('the rows the primary moved');
+      const result = await standbySync(p, { clean });
+      expect(result.partsCreated).toEqual([PART]);
+      expect(await rowsByPart('a')).toEqual({ [PART]: ['one', 'two'] });
+      expect(await rowsByPart('b')).toEqual({ [PART]: ['one', 'two'] });
+      expect([await forced('a'), await forced('b')]).toEqual([true, true]);
+      await insert(['three']);
+      await copied('a row of the new part');
+      expect(await rowsByPart('b')).toEqual({ [PART]: ['one', 'three', 'two'] });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'keeps a part whose rows the primary still has in its default part, and drops an expired one',
+    async () => {
+      const { p, clean } = mainPair();
+      // The primary drops the part (expired) with its rows: it goes here too.
+      await asMigrator('a', `drop table ${PART}`);
+      expect((await standbySync(p, { clean })).partsDropped).toEqual([PART]);
+      expect(await rowsByPart('b')).toEqual({});
+
+      // The standby was migrated first and has the part; the primary does not have it yet.
+      await insert(['four', 'five']);
+      await copied('the new rows in the default part');
+      await ownerRun('b');
+      const lines: string[] = [];
+      const kept = await standbySync(p, { clean, log: (l: string) => lines.push(l) });
+      expect(kept.partsDropped).toEqual([]);
+      expect(lines[0]).toContain(`kept ${PART}: the primary lacks the part`);
+      // Without the address of the primary as the standby reaches it, the part is kept as well.
+      const { sourceUrl: _, ...blind } = p;
+      expect((await standbySync(blind, { clean })).partsDropped).toEqual([]);
+      expect(await rowsByPart('b')).toEqual({ [PART]: ['five', 'four'] });
+
+      // The primary makes it too: the moved rows arrive again, and both sides are alike.
+      await ownerRun('a');
+      await insert(['six']);
+      await copied('the rows the primary moved');
+      const same = await standbySync(p, { clean });
+      expect([same.partsCreated, same.partsDropped]).toEqual([[], []]);
+      expect(await rowsByPart('b')).toEqual({ [PART]: ['five', 'four', 'six'] });
+      expect(await rowsByPart('a')).toEqual(await rowsByPart('b'));
+    },
+    CASE_MS,
+  );
+});
+
+describe('the change feed of part 6 (merge of main)', () => {
+  it(
+    'is not copied, because a truncate of one part is not sent; its epoch is copied',
+    async () => {
+      const listed = await withSql(mainPair().p.primaryUrl, (sql) => publishedTables(sql));
+      expect(listed).toContain('tenant.change_feed_epoch');
+      expect(listed.filter((t) => t === 'tenant.change_log' || t.startsWith('feed.'))).toEqual([]);
+      // What `feed.expire()` does, on a copied table: the standby keeps the rows.
+      const { a, b } = pair();
+      const count = async (side: typeof a) =>
+        (await side.query('erp', 'select count(*)::int as n from synth.events'))[0]?.n;
+      const march = async (note: string) => {
+        await asMigrator(
+          'a',
+          `insert into synth.events (tenant_id, at, note)
+             values (gen_random_uuid(), '2026-03-20 00:00+00', '${note}')`,
+        );
+        await waitFor(
+          async () =>
+            (await b.query('erp', `select 1 from synth.events where note = '${note}'`))[0],
+          { timeoutMs: COPY_MS, label: `the row "${note}"` },
+        );
+      };
+      await march('before');
+      await asMigrator('a', 'truncate synth.events_2026_03');
+      await march('after');
+      expect([await count(a), await count(b)]).toEqual([1, 2]);
     },
     CASE_MS,
   );

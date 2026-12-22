@@ -4,34 +4,59 @@
 // `platform.staff_audit` row. The client server reads a tenant's state with a 30 s cache and this
 // process cannot reset it, so a change reaches the client server within that time.
 // `overrides.get` computes the lock date and the days left (`lockAtOf`, `daysLeft`) from the
-// `grace_days` and `grace_until` overrides and `past_due_since`: `tenant_runtime` has no
-// `grace_days`. The stage and both dates come from `platform_api.billing_stage`; `shutDays` and
-// `shutUntil` are written like the grace fields.
+// `grace_days` and `grace_until` overrides (else the day counts of the policy the tenant follows,
+// design 2.14) and `past_due_since`: `tenant_runtime` has no `grace_days`. The state, the stage and
+// both dates come from `platform_api.billing_state`; `shutDays` and `shutUntil` are written like the
+// grace fields. `overrides.setStage` (design 4.3) sets the policy, the day counts and the dates of
+// a tenant with the reason, the staff id and the time.
 import type { Overrides } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
-import { DEFAULT_GRACE_DAYS, DEFAULT_SHUT_DAYS, daysLeft, lockAtOf } from '@erp/server';
-import { impl } from './base.ts';
+import { daysLeft, lockAtOf } from '@erp/server';
+import { storableText } from '../audit.ts';
+import { type AdminContext, impl } from './base.ts';
+import { LIMIT_KEY } from './limit-key.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/**
- * A limit key: segments separated by dots, each starting with a lower-case letter and holding
- * letters, digits and `_`, at most 64 characters in all. Capital letters inside a segment are part
- * of the fair-use and workflow keys (`roles.perUser`, `config.rolesPerItem`, `org.unitsPerUser`,
- * `email.perDay`, `workflows.runsPerMonth`).
- */
-const LIMIT_KEY = /^(?=.{1,64}$)[a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*$/;
 /** The feature of the staff API; a tenant never has it. */
 const STAFF_FEATURE = 'admin.core';
+/** The pattern of a billing policy key (design 3.3). */
+const POLICY_KEY = /^[a-z][a-z0-9_-]{0,39}$/;
 const GRACE_DAYS_MAX = 3650;
+const REASON_MAX = 500;
+/** The day counts of the migration's `default` policy, for a database without that row. */
+const FALLBACK_GRACE_DAYS = 14;
+const FALLBACK_SHUT_DAYS = 30;
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
 const invalid = (errors: unknown, path: string, code: string): never => {
   throw (errors as Raise).VALIDATION?.({ data: { issues: [{ path, code }] } });
 };
+/** Throws `VALIDATION` with every issue found. */
+const refuseAll = (errors: unknown, issues: { path: string; code: string }[]): void => {
+  if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });
+};
 const checkId = (errors: unknown, tenantId: string): void => {
   if (!UUID.test(tenantId)) invalid(errors, 'tenantId', 'invalid_id');
 };
+
+/** The reason as stored: NUL characters out, trimmed; `null` when empty. */
+export const cleanReason = (text: string): string =>
+  storableText(text.replaceAll('\u0000', '')).trim();
+
+/** The issues of a reason that is required: `required` when empty, `too_long` over 500 characters. */
+export function reasonIssues(reason: string | undefined): { path: string; code: string }[] {
+  const text = reason === undefined ? '' : cleanReason(reason);
+  if (text === '') return [{ path: 'reason', code: 'required' }];
+  return text.length > REASON_MAX ? [{ path: 'reason', code: 'too_long' }] : [];
+}
+
+/** An ISO time as a Date, or the issue code (`invalid_date`; `not_future` when not after `now`). */
+export function futureTime(text: string, now: Date): Date | 'invalid_date' | 'not_future' {
+  const at = new Date(text);
+  if (Number.isNaN(at.getTime())) return 'invalid_date';
+  return at.getTime() > now.getTime() ? at : 'not_future';
+}
 
 const json = <T>(value: unknown, fallback: T): T => {
   if (value === null || value === undefined) return fallback;
@@ -39,6 +64,25 @@ const json = <T>(value: unknown, fallback: T): T => {
 };
 const iso = (value: unknown): string | null =>
   value === null || value === undefined ? null : new Date(value as string | Date).toISOString();
+
+/**
+ * The grace and shut day counts a tenant follows: its own override, else those of the policy it
+ * follows (`billing_state.policy_key`, design 2.14).
+ */
+export async function effectiveDays(
+  policyKey: string,
+  override: { graceDays: number | null; shutDays: number | null },
+  conn: SqlRunner = authDb('admin'),
+): Promise<{ graceDays: number; shutDays: number }> {
+  const [policy] = await conn.query<{ grace_days: number; shut_days: number }>(
+    'select grace_days, shut_days from platform.billing_policy where key = $1',
+    [policyKey],
+  );
+  return {
+    graceDays: override.graceDays ?? policy?.grace_days ?? FALLBACK_GRACE_DAYS,
+    shutDays: override.shutDays ?? policy?.shut_days ?? FALLBACK_SHUT_DAYS,
+  };
+}
 
 /** What the plan and billing tabs show; null for an unknown tenant. */
 export async function readOverrides(tenantId: string, now = new Date()): Promise<Overrides | null> {
@@ -54,9 +98,15 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
     shut_days: number | null;
     shut_until: Date | null;
     past_due_since: Date | null;
+    billing_policy: string | null;
+    override_reason: string | null;
+    override_by: string | null;
+    override_at: Date | null;
   }>(
     `select t.plan_key, p.name as plan_name, p.limits as plan_limits, o.features, o.limits,
-            o.grace_days, o.grace_until, o.shut_days, o.shut_until, b.past_due_since
+            o.grace_days, o.grace_until, o.shut_days, o.shut_until, b.past_due_since,
+            o.billing_policy, o.override_reason, o.override_by::text as override_by,
+            o.override_at
        from platform.tenants t
        join platform.plans p on p.key = t.plan_key
        left join platform.tenant_overrides o on o.tenant_id = t.id
@@ -110,12 +160,15 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
       effective: overrideLimits[key] ?? planLimits[key] ?? 0,
     }));
 
-  const graceDays = row.grace_days ?? DEFAULT_GRACE_DAYS;
+  const stage = await platformApi('admin').billing_state(tenantId);
+  const { graceDays, shutDays } = await effectiveDays(stage.policyKey, {
+    graceDays: row.grace_days,
+    shutDays: row.shut_days,
+  });
   const lockAt = lockAtOf(
     { pastDueSince: row.past_due_since, graceUntil: row.grace_until },
     graceDays,
   );
-  const stage = await platformApi('admin').billing_stage(tenantId);
   const state =
     stage.stage === 'ok'
       ? 'ok'
@@ -142,11 +195,18 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
           : daysLeft(lockAt, now)
         : null,
       locked: stage.stage === 'shut',
-      shutDays: row.shut_days ?? DEFAULT_SHUT_DAYS,
+      shutDays,
       shutUntil: iso(row.shut_until),
       stage: stage.stage,
       restrictedAt: iso(stage.restrictedAt),
       shutAt: iso(stage.shutAt),
+      billingState: stage.state,
+      trialEndsAt: iso(stage.trialEndsAt),
+      policy: row.billing_policy,
+      effectivePolicy: stage.policyKey,
+      override: row.override_at
+        ? { reason: row.override_reason, by: row.override_by, at: iso(row.override_at) as string }
+        : null,
     },
   };
 }
@@ -163,10 +223,11 @@ async function current(errors: unknown, tenantId: string): Promise<Overrides> {
  * audit row in it, and answers with the overrides after the change.
  */
 async function changing(
-  context: { audit: { record(conn?: SqlRunner): Promise<void> } },
+  context: Pick<AdminContext, 'audit'>,
   errors: unknown,
   tenantId: string,
   change: (tx: SqlRunner) => Promise<void>,
+  detail?: Record<string, unknown>,
 ): Promise<Overrides> {
   checkId(errors, tenantId);
   await authDb('admin').transaction(async (tx) => {
@@ -179,7 +240,7 @@ async function changing(
       [tenantId],
     );
     await change(tx);
-    await context.audit.record(tx);
+    await context.audit.record(tx, detail ? { detail } : undefined);
   });
   return current(errors, tenantId);
 }
@@ -238,7 +299,7 @@ export const overridesSetLimit = impl.overrides.setLimit.handler(
         input.value === null
           ? 'update platform.tenant_overrides set limits = limits - $2::text where tenant_id = $1::uuid'
           : `update platform.tenant_overrides
-                set limits = limits || jsonb_build_object($2::text, $3::int)
+                set limits = limits || jsonb_build_object($2::text, $3::bigint)
               where tenant_id = $1::uuid`,
         input.value === null
           ? [input.tenantId, input.key]
@@ -296,5 +357,100 @@ export const overridesSetGrace = impl.overrides.setGrace.handler(
         ],
       );
     });
+  },
+);
+
+/**
+ * `overrides.setStage`: the stage rules of one tenant with the reason (design 4.3). An omitted
+ * field is left as it is; null returns a field to the policy (`policy`: the plan's; day counts:
+ * the policy's) or clears a date. A date needs a reason and lies in the future. The reason, the
+ * staff id and the time are stored with the change (`override_reason`, `override_by`,
+ * `override_at`); an omitted reason is stored as null.
+ */
+export const overridesSetStage = impl.overrides.setStage.handler(
+  async ({ input, context, errors }) => {
+    checkId(errors, input.tenantId);
+    const now = new Date();
+    const issues: { path: string; code: string }[] = [];
+    if (
+      input.policy === undefined &&
+      input.graceDays === undefined &&
+      input.shutDays === undefined &&
+      input.graceUntil === undefined &&
+      input.shutUntil === undefined
+    ) {
+      issues.push({ path: 'policy', code: 'required' });
+    }
+    if (typeof input.policy === 'string' && !POLICY_KEY.test(input.policy)) {
+      issues.push({ path: 'policy', code: 'unknown_policy' });
+    }
+    for (const field of ['graceDays', 'shutDays'] as const) {
+      const value = input[field];
+      if (typeof value === 'number' && (value < 0 || value > GRACE_DAYS_MAX)) {
+        issues.push({ path: field, code: 'out_of_range' });
+      }
+    }
+    const times: Record<'graceUntil' | 'shutUntil', Date | null | undefined> = {
+      graceUntil: undefined,
+      shutUntil: undefined,
+    };
+    for (const field of ['graceUntil', 'shutUntil'] as const) {
+      const value = input[field];
+      if (value === undefined) continue;
+      if (value === null) {
+        times[field] = null;
+        continue;
+      }
+      const at = futureTime(value, now);
+      if (typeof at === 'string') issues.push({ path: field, code: at });
+      else times[field] = at;
+    }
+    const untilSet = typeof input.graceUntil === 'string' || typeof input.shutUntil === 'string';
+    if (untilSet || input.reason !== undefined) issues.push(...reasonIssues(input.reason));
+    refuseAll(errors, issues);
+    const reason = input.reason === undefined ? null : cleanReason(input.reason);
+
+    return changing(
+      context,
+      errors,
+      input.tenantId,
+      async (tx) => {
+        if (typeof input.policy === 'string') {
+          const [policy] = await tx.query(
+            'select 1 from platform.billing_policy where key = $1 for key share',
+            [input.policy],
+          );
+          if (!policy) refuseAll(errors, [{ path: 'policy', code: 'unknown_policy' }]);
+        }
+        await tx.query(
+          `update platform.tenant_overrides
+              set billing_policy = case when $2::boolean then $3::text else billing_policy end,
+                  grace_days = case when $4::boolean then $5::int else grace_days end,
+                  shut_days = case when $6::boolean then $7::int else shut_days end,
+                  grace_until = case when $8::boolean then $9::timestamptz else grace_until end,
+                  shut_until = case when $10::boolean then $11::timestamptz else shut_until end,
+                  override_reason = $12::text,
+                  override_by = $13::uuid,
+                  override_at = now()
+            where tenant_id = $1::uuid`,
+          [
+            input.tenantId,
+            input.policy !== undefined,
+            input.policy ?? null,
+            input.graceDays !== undefined,
+            input.graceDays ?? null,
+            input.shutDays !== undefined,
+            input.shutDays ?? null,
+            input.graceUntil !== undefined,
+            times.graceUntil?.toISOString() ?? null,
+            input.shutUntil !== undefined,
+            times.shutUntil?.toISOString() ?? null,
+            reason,
+            context.staff.staffId,
+          ],
+        );
+      },
+      { reason },
+    );
   },
 );

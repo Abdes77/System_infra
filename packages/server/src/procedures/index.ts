@@ -1,29 +1,43 @@
 // The handlers of the tenant API. A later step adds its procedures here, next to these.
 import { ai } from './ai.ts';
+import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
+import { changes } from './changes.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
 import { csvProcedures } from './csv.ts';
+import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
+import { knowledge } from './knowledge.ts';
+import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalDomains } from './portal-domains.ts';
+import { portalSettings } from './portal-settings.ts';
+import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
+import { reports } from './reports.ts';
+import { schedule } from './schedule.ts';
 import { searchProcedures } from './search.ts';
+import { settings } from './settings.ts';
+import { signin } from './signin.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -33,11 +47,13 @@ import { workflows } from './workflows.ts';
 export { impl } from './base.ts';
 export const procedures = {
   ai,
+  aiBuilder,
   approvals,
   me,
   billing,
   branding,
   builder,
+  changes,
   comments,
   config,
   connections,
@@ -48,16 +64,28 @@ export const procedures = {
   emailLog,
   emailSuppressions,
   device,
+  design,
   offline,
   files,
+  formulas,
   inbox,
+  limits,
+  schedule,
+  knowledge,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
+  money,
   org,
   people,
+  portalDomains,
+  portalSettings,
+  portalUsers,
   print,
+  reports,
+  settings,
   notifications,
   push,
+  signin,
   signup,
   staffAccess,
   tenants,

@@ -87,6 +87,30 @@ export const connectorCallSchema = z.object({
 
 const idInput = z.object({ id: z.string() });
 
+/** The OAuth procedures: the feature `connectors.oauth` (off), the same grant. */
+const oauthManage = {
+  feature: 'connectors.oauth',
+  scope: 'tenant',
+  grant: 'config.edit.workflows',
+} as const;
+
+const connectionIdInput = z.object({ connectionId: z.string() });
+
+/** What may be shown of a connection's OAuth sign-in; never a token. */
+export const connectionOAuthStatusSchema = z.object({
+  /** Whether the connection's connector signs in with OAuth 2. */
+  oauth: z.boolean(),
+  flow: z.enum(['code', 'client_credentials']).nullable(),
+  /** A sign-in stored a token and the connection's box holds the access token. */
+  connected: z.boolean(),
+  expiresAt: z.string().nullable(),
+  scopes: z.array(z.string()),
+  connectedAt: z.string().nullable(),
+  refreshedAt: z.string().nullable(),
+  refreshFailedAt: z.string().nullable(),
+  refreshFailedCode: z.string().nullable(),
+});
+
 export const connections = {
   /** The registered connector types; labels are catalog keys of the namespace `connectors`. */
   types: procedure({ ...manage, effect: 'read' }).output(
@@ -159,4 +183,20 @@ export const connections = {
       }),
     )
     .output(z.object({ items: z.array(connectorCallSchema), nextCursor: z.string().nullable() })),
+  /** OAuth 2 sign-in of a connection (autobuild/SPEC.md Q37.62, Q37.65). */
+  oauth: {
+    /**
+     * Starts the authorization code flow: answers the vendor's URL the browser opens (PKCE S256,
+     * a one-time state). `NOT_FOUND` for no connection of the tenant. `VALIDATION` codes at
+     * `connectionId`: `oauth_off`, `oauth_flow`, `connector_off`, `connection_disabled`,
+     * `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`.
+     */
+    start: procedure({ ...oauthManage, effect: 'change' })
+      .input(connectionIdInput)
+      .output(z.object({ url: z.string() })),
+    /** The connection's OAuth state: connected, expiry, scopes, the last refresh failure. */
+    status: procedure({ ...oauthManage, effect: 'read' })
+      .input(connectionIdInput)
+      .output(connectionOAuthStatusSchema),
+  },
 };

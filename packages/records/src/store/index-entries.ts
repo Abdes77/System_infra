@@ -105,6 +105,38 @@ export async function maintainIndex(
   type: RecordTypeDef,
   recordId: string,
 ): Promise<void> {
+  await keepEntries(tx, type, recordId, false);
+}
+
+/**
+ * `maintainIndex` for several records of one type at once (the recalculation of computed values,
+ * step T07DS14a): afterwards each record of `recordIds` has the entries `maintainIndex` would
+ * leave it, in at most two statements for all of them. `recordIds` are distinct.
+ */
+export async function maintainIndexMany(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  recordIds: readonly string[],
+): Promise<void> {
+  if (recordIds.length === 0) return;
+  if (recordIds.length === 1) {
+    await keepEntries(tx, type, recordIds[0] as string, false);
+    return;
+  }
+  await keepEntries(tx, type, [...recordIds], true);
+}
+
+/**
+ * The statements of `maintainIndex` (`many` false, `ids` one record id) and of
+ * `maintainIndexMany` (`many` true, `ids` distinct record ids): the same statement over `= $3`
+ * or `= any($3)`, where each entry of `vals`, `kept` and the deletion is matched by its record.
+ */
+async function keepEntries(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  ids: string | string[],
+  many: boolean,
+): Promise<void> {
   const fields = type.fields.filter((f) => indexColumnOf(f) !== null);
   if (fields.length === 0) return;
   const flagged = fields.filter((f) => f.indexed === true).map((f) => f.id);
@@ -117,7 +149,7 @@ export async function maintainIndex(
     );
   }
 
-  const params: unknown[] = [tx.tenantId, type.id, recordId, flagged, fields.map((f) => f.id)];
+  const params: unknown[] = [tx.tenantId, type.id, ids, flagged, fields.map((f) => f.id)];
   const rows = fields.map((field) => {
     params.push(field.id);
     const own = indexColumnOf(field) as IndexColumn;
@@ -128,8 +160,9 @@ export async function maintainIndex(
   });
   const list = COLUMNS.join(', ');
   const index = indexTableOf();
-  await tx.query(
-    `with vals as (
+  if (!many) {
+    await tx.query(
+      `with vals as (
        select v.field_id, ${COLUMNS.map((c) => `v.${c}`).join(', ')}
          from ${tableOf(type)} r
         cross join lateral (values ${rows.join(', ')}) as v(field_id, ${list})
@@ -152,6 +185,39 @@ export async function maintainIndex(
      )
      insert into ${index} (tenant_id, type_id, record_id, field_id, ${list})
      select $1::uuid, $2::uuid, $3::uuid, kept.field_id, ${COLUMNS.map((c) => `kept.${c}`).join(', ')}
+       from kept
+     on conflict (tenant_id, type_id, record_id, field_id)
+     do update set ${COLUMNS.map((c) => `${c} = excluded.${c}`).join(', ')}`,
+      params,
+    );
+    return;
+  }
+  await tx.query(
+    `with vals as (
+       select r.id as record_id, v.field_id, ${COLUMNS.map((c) => `v.${c}`).join(', ')}
+         from ${tableOf(type)} r
+        cross join lateral (values ${rows.join(', ')}) as v(field_id, ${list})
+        where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.id = any($3::uuid[])
+          and r.deleted_at is null
+     ),
+     kept as (
+       select vals.* from vals
+        where num_nonnulls(${COLUMNS.map((c) => `vals.${c}`).join(', ')}) > 0
+          and (vals.field_id = any($4::uuid[])
+               or exists (select 1 from tenant.record_index_fields s
+                           where s.tenant_id = $1::uuid and s.type_id = $2::uuid
+                             and s.field_id = vals.field_id))
+     ),
+     gone as (
+       delete from ${index} i
+        where i.tenant_id = $1::uuid and i.type_id = $2::uuid and i.record_id = any($3::uuid[])
+          and not exists (select 1 from kept
+                           where kept.record_id = i.record_id and kept.field_id = i.field_id)
+          and (i.field_id = any($5::uuid[])
+               or not exists (select 1 from vals where vals.record_id = i.record_id))
+     )
+     insert into ${index} (tenant_id, type_id, record_id, field_id, ${list})
+     select $1::uuid, $2::uuid, kept.record_id, kept.field_id, ${COLUMNS.map((c) => `kept.${c}`).join(', ')}
        from kept
      on conflict (tenant_id, type_id, record_id, field_id)
      do update set ${COLUMNS.map((c) => `${c} = excluded.${c}`).join(', ')}`,

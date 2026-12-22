@@ -1,0 +1,105 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/payload-specification",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows an event of this shape with a lead id of 16 digits as a bare number and allows 15 to 17; event_id stands on the page of event fields. The names are ours: the page takes any. The three ids are invented and too long for a JavaScript number. Whether a dataset made with createConversion uses such events is not confirmed.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:q1",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": "12345678901234567",
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:w1",
+        "kind": "won",
+        "at": "2026-12-21T09:15:30.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": "23456789012345679",
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:l1",
+        "kind": "lost",
+        "at": "2026-12-22T08:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": "34567890123456781",
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/7700001/events?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "data": [
+        {
+          "event_name": "qualified",
+          "event_time": 1797780600,
+          "event_id": "result:q1",
+          "action_source": "system_generated",
+          "user_data": {
+            "lead_id": {
+              "$int": "12345678901234567"
+            }
+          },
+          "custom_data": {
+            "event_source": "crm",
+            "lead_event_source": "ERP"
+          }
+        },
+        {
+          "event_name": "converted",
+          "event_time": 1797844530,
+          "event_id": "result:w1",
+          "action_source": "system_generated",
+          "user_data": {
+            "lead_id": {
+              "$int": "23456789012345679"
+            }
+          },
+          "custom_data": {
+            "event_source": "crm",
+            "lead_event_source": "ERP"
+          }
+        },
+        {
+          "event_name": "lost",
+          "event_time": 1797926400,
+          "event_id": "result:l1",
+          "action_source": "system_generated",
+          "user_data": {
+            "lead_id": {
+              "$int": "34567890123456781"
+            }
+          },
+          "custom_data": {
+            "event_source": "crm",
+            "lead_event_source": "ERP"
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
