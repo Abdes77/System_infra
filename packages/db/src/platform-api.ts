@@ -839,6 +839,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return ((r as Row).preset as string | null) ?? null;
     },
+    async knowledge_playbook_published(segment) {
+      const r = await first(
+        'select version, document from platform_api.knowledge_playbook_published($1::text)',
+        [segment],
+      );
+      return r ? { version: Number(r.version), document: r.document as Json } : null;
+    },
     async schedule_route_claim(tenantId, kind, externalId, connectionId) {
       await rows(
         'select platform_api.schedule_route_claim($1::uuid, $2::text, $3::text, $4::uuid)',

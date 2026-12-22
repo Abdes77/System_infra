@@ -1738,6 +1738,39 @@ export const knowledgeCrawlPages = tenantSchema.table(
   ],
 );
 
+/**
+ * The tenant's own list for one section of the industry playbook (track TKNW2, migration 3710):
+ * it replaces that section of the published playbook. `baseVersion` is the published version it
+ * was written against.
+ */
+export const knowledgePlaybookOverrides = tenantSchema.table(
+  'knowledge_playbook_overrides',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    section: text('section').notNull(),
+    content: jsonb('content').notNull(),
+    baseVersion: integer('base_version'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.section] }),
+    check(
+      'knowledge_playbook_overrides_section_check',
+      sql`${t.section} in ('commonJobs', 'customerLanguage', 'urgencySignals', 'qualificationQuestions', 'objections', 'seasonalPatterns', 'priceNorms', 'permitsAndRegulations', 'vocabulary')`,
+    ),
+    check('knowledge_playbook_overrides_content_check', sql`jsonb_typeof(${t.content}) = 'array'`),
+    check(
+      'knowledge_playbook_overrides_content_size',
+      sql`octet_length(${t.content}::text) <= 65536`,
+    ),
+    check('knowledge_playbook_overrides_base_version_check', sql`${t.baseVersion} >= 1`),
+    check('knowledge_playbook_overrides_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
 // Customer portal (track T20A, docs/design/part-20.md 3.1; migration 2000). Constraint names are
 // PostgreSQL's defaults for the unnamed checks and foreign keys of the migration.
 

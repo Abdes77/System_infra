@@ -203,6 +203,9 @@ const SURFACE: Record<string, Surface> = {
   // platform data of no tenant read by name, and the tenant's assigned preset name by tenant id.
   module_setting_presets_of: at('CF-8'),
   module_setting_preset_name: at('CF-8'),
+  // CF-8 too: the industry playbooks of track TKNW2 (migration 3711; pg_temp last): the published
+  // version and document of a segment, platform data of no tenant.
+  knowledge_playbook_published: at('CF-8'),
   // CF-8 too: the Calendly routes of track TSCH (migration 3722; pg_temp last), claimed and
   // released by the tenant id the server passes; found by the route key alone.
   schedule_route_claim: at('CF-8'),
