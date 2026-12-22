@@ -64,6 +64,7 @@
     "@simplewebauthn/server": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "fast-check": "catalog:",
     "fflate": "catalog:",
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
