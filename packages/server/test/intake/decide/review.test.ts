@@ -24,17 +24,23 @@ describe('TIMPD1S05 two people never have one key', () => {
   });
 
   it('a web address with a page after its # has none', () => {
-    for (const page of ['#/people/17', '#!/people/17', '#!anna']) {
+    for (const page of [
+      ...['#/people/17', '#!/people/17', '#!anna'],
+      ...['#people/17', '#anna/', '#person=17', '#tab=people&id=17'],
+    ]) {
       expect(matchKey('url', `https://app.example.com/${page}`), page).toBeNull();
     }
     // A place on a page, or no page at all.
-    for (const place of ['#top', '#/', '#!', '#']) {
+    for (const place of ['#top', '#/', '#!', '#', '#a?b=1']) {
       expect(matchKey('url', `https://app.example.com/${place}`), place).toBe('app.example.com');
     }
   });
 
   it('a web address without a name after www. has none', () => {
-    for (const value of ['http://www.', 'https://www./', 'http://www', 'http://www.:8443/']) {
+    for (const value of [
+      ...['http://www.', 'https://www./', 'http://www', 'http://www.:8443/'],
+      ...['http://...', 'http://www...', 'https://-/', 'https://---'],
+    ]) {
       expect(matchKey('url', value), value).toBeNull();
     }
     expect(matchKey('url', 'http://www.example')).toBe('example');

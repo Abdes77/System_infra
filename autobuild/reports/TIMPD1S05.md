@@ -8,7 +8,7 @@ No report, review report or commit body of S01 to S04 was opened, before or afte
 
 Verify: exit 0
 
-Verify time: 1674 s, 1442 files passed (26 skipped), 52421 tests passed (48 skipped). One full run, no red test. Q40.614 in that run: 1425 ms of CPU. The copy `.tmp/timpd1/verify-TIMPD1S05.json` and `.exit` (10:35:08) are newer than every file of the track (the newest, `keys.ts`, is of 10:07:14), so no new full verify was run in the second attempt.
+Verify time: 1708 s, 1442 files passed (26 skipped), 52421 tests passed (48 skipped). This is the reviewer's full run, made after the repairs in `autobuild/reports/TIMPD1S05.review.md`; the builder's run before them took 1674 s and exited 0 too. Q40.614 in the reviewer's run: 1164 ms of CPU. The copy `.tmp/timpd1/verify-TIMPD1S05.json` and `.exit` (11:16:55) are newer than every file of the track.
 
 ## Done when
 

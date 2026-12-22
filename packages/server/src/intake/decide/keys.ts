@@ -63,8 +63,11 @@ function telephoneKey(value: string): string | null {
   return EXTENSION.test(value.normalize('NFKC')) ? null : normalizePhoneKey(value);
 }
 
-/** `#/people/17` and `#!people/17`: the page of a site that keeps its addresses after the `#`. */
-const PAGE_IN_FRAGMENT = /^#[/!]./;
+/**
+ * The page of a site that keeps its addresses after the `#`: `#/people/17`, `#!people/17`,
+ * `#people/17`, `#person=17`. A single word (`#team`) is a place on a page.
+ */
+const PAGE_IN_FRAGMENT = /^#(?:[/!].|[^/?]+[/=])/;
 
 /**
  * Host and path. The path stays because two businesses whose web address is a page of the same
@@ -79,8 +82,9 @@ function webAddressKey(value: string): string | null {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
   if (url.search !== '' || PAGE_IN_FRAGMENT.test(url.hash)) return null;
-  // `http://www.` is what a form shows before anybody types: it is nobody's address.
-  if (/^www\.?$/.test(url.hostname)) return null;
+  // `http://www.` is what a form shows before anybody types, `http://...` what stands for nothing:
+  // they are nobody's address.
+  if (!/[a-z\d]/.test(url.hostname.replace(/^www\.?/, ''))) return null;
   return url.host.replace(/^www\./, '') + url.pathname.replace(/\/$/, '');
 }
 
