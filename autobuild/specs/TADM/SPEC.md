@@ -206,6 +206,14 @@ managed.ts`, `tools/kpi/ads-managed.mjs` and `ads-managed-run.ts`.
 
 **Beside this track:** TADP, TADA, TADI, TADV. **After it:** the five bindings and TADO.
 
+**The folder `advertising/accounts/` is shared with TADI. This track makes no file in it** and
+edits two places: the file of `accounts.identity` (one call of `registerIdentityTaker`), and, only
+if TADS's `registerManagedAccount` takes no id, that optional member. TADI edits the closing of an
+account and the change of an identity there. Whoever is merged second keeps both.
+
+**Alarm codes:** this track adds none; what staff must do is a task. The closed list of
+`ads_alarm_note` is not touched.
+
 **Never edited:** `packages/ads`, `packages/ads-signals`, `packages/ads-text`, every wire but the
 one file of Q41.1212, `advertising/transport/` but the rows of Q41.1212, `advertising/funds/`,
 `features.ts`, `roles.ts`, `connectors/**`, `templates/crm/**`, `tools/checks/no-crm-code.mjs`.
@@ -274,11 +282,12 @@ app reads them directly.
   `(state, "for", opened_at)`. `platform.ads_invoice_lines` (`platform, month, external_id`):
   `tenant_id`, `account_id`, `invoiced_minor`, `tax_minor`, `currency`, `ledger_minor`, `ok`,
   `compared_at`, `set_by`. The kinds of `platform.ads_due` grow by `accounts` and `deposits`. That
-  is a closed list which TADP's `4132` and TADA's `4142` rewrite in full, and on a fresh database
-  those run after this file. So the kinds belong into TADS's `4115`, which was not built when this
-  was written (asked of the chain session). When they are not there, 4122 adds them, and step
-  TADMS05 looks at `4132` and `4142` if they are in `main`: when one of them leaves these two out,
-  the list is written once more in a file with a number above both, which the chain session gives.
+  is a closed list which TADP's `4132`, TADA's `4142` and TADI's `4152` (kind `leads`) rewrite, and
+  on a fresh database those run after this file. So the kinds belong into TADS's `4115`, which was
+  not built when this was written (asked of the chain session). When they are not there, 4122 adds
+  them, and step TADMS05 looks at those of the three that are in `main`: when one of them leaves
+  these two out, the list is written once more in a file with a number above them, which the chain
+  session gives.
 - Functions for one tenant, each writing only rows of the tenant it is given:
   `ads_slot_take(platform, tenant_id, by_hand)` → `taken`, `wait`, `shut` (Q41.1227);
   `ads_slot_used(platform, tenant_id, external_id)` → boolean, false when **any other slot row** has
@@ -781,7 +790,8 @@ null, cause })`: by staff (`accounts.close`), or by the job when the tenant has 
 `leaveAfterDays`; a stop alone is not leaving. In this order, each step only after the one before
 is true: (1) our campaigns are confirmed paused; (2) spending is settled: last figures complete for
 every day up to the stop, TADS booked them; (3) TikTok: money back until the balance is 0 or
-`deposit_stuck` is open; (4) the platform's own way; (5) the row is `closed` with
+`deposit_stuck` is open; (4) the platform's own way; (5) TADI's `beforeClose`, when it is in
+`main`, says that the last leads are read (it waits at most 1 hour); the row is `closed` with
 `setAccountStatus`, `ads_slot_free`, `left`, the event.
 
 **Q41.1251 The platform's own way.** `closes` of Q41.1203. `api` (TikTok): `closeAccount` at least
@@ -792,8 +802,11 @@ back by itself is written as a deposit back by the last look at the list. `staff
 task `close_by_hand`; at Google the text says that the account can go to the customer with its
 history ("Change who pays"), at Meta that it stays with us. `leave` (Microsoft, LinkedIn): nothing
 is sent; the account stays paused with us. Where we have access to a Page: task `page_release` for
-staff and a line for the tenant how to remove us. **The routes `account` and `page` are not given
-back**: `account` never, `page` when staff end `page_release`.
+staff and a line for the tenant how to remove us. **The route `account` is never given back**, and
+the slot remembers the id besides. The route `page` goes back when the account closes, as TADI does
+it for every account (its Q41.1613: the last read of leads first, then the routes): our access may
+still exist then, so whoever brings this Page next finds it `granted` before we asked, and
+`page_check` (Q41.1231) decides, unless its own sign-in proves it.
 
 **Q41.1252 A tenant that comes back.** `wantAccount` or `start` after `left`: a new round, a new
 account. Before `left` the running leaving is cancelled only while step (4) was not sent.
@@ -812,11 +825,12 @@ needs a platform must be over before.
   sent for it.
 - `deleteTenant` refuses while `managedIdle` answers a code. After such a closing it answers null.
 - **The way out that always works:** `accounts.close { force: true, note }` (`advertising.money`)
-  does all its writes in the staff transaction and sends nothing: also for a closed tenant, with
-  the key off, and from `unknown`. The row becomes `closed`, the request `left`, an open deposit
-  stays counted as its worst case and is written off, the slot stays `used`, with its id if it has
-  one, and loses its `tenant_id`, as after a deletion, so that the tenant can come back; the marker
-  stays in the daily look. The task `close_by_hand` stays open for the platform.
+  does all its writes in the staff transaction and sends nothing and waits for nothing (no
+  `beforeClose`): also for a closed tenant, with the key off, and from `unknown`. The row becomes
+  `closed`, the request `left`, an open deposit stays counted as its worst case and is written off,
+  the slot stays `used`, with its id if it has one, and loses its `tenant_id`, as after a deletion,
+  so that the tenant can come back; the marker stays in the daily look. The task `close_by_hand`
+  stays open for the platform.
 
 ### Tasks, checks, invoices
 
@@ -910,7 +924,7 @@ platform, with the number of waiting, not one per tenant.
 **Q41.1271 Killed or run twice.** Every job can be killed at any point and run twice at once: state
 changes happen in transactions under the tenant's lock, a row says `sending` before a call leaves,
 and nothing in doubt is sent again before it was looked for, and money in doubt never. Proof: KAD17
-and KAD18.
+and KAD22.
 
 **Q41.1272 The app's normal pages cost nothing.** No page, no session answer and no record list asks
 this track anything; no code of it is in the browser bundle. Only `advertising.status` asks its two
@@ -945,7 +959,7 @@ manager. At the end: accounts with one marker 0 above one, accounts of two tenan
 the limit 0, requests without an end 0. Planted faults, each of which must be found:
 `resend_after_lost`, `list_page_is_end`, `slot_after_send`, `marker_per_attempt`.
 
-**Q41.1282 KAD18: money moved once and never too much.** `--only KAD18`: 1,000 histories of 60 days
+**Q41.1282 KAD22: money moved once and never too much.** `--only KAD22`: 1,000 histories of 60 days
 over a month's turn, with TikTok **and a second managed platform**, random limits, funds, refunds,
 disputes, spending, figures up to 24 hours late, tax taken from the balance, transfers made by
 hand, kills and lost answers. Counted: claims after which I1 does not hold 0; raises elsewhere that
@@ -957,14 +971,14 @@ answer `deposit_unclear` after 1 to 3 days. Planted faults: `trust_balance`, `re
 `forget_unknown`, `back_counts_early`, `no_held_funds`, `held_counts_itself`, `old_gap_again`. A
 sample of 40 runs is in `pnpm test`.
 
-**Q41.1283 KAD19, KAD20, KAD21.** `--only KAD19`: 5,000 tenants with 2 accounts each on a scratch
+**Q41.1283 KAD23, KAD24, KAD25.** `--only KAD23`: 5,000 tenants with 2 accounts each on a scratch
 database, simulated platforms answering in 300 ms. TADH's `setFakeWire` leaves the pacing out, so
 the simulator calls TADH's `takeSlot` itself, with the real rates (requests a second for our whole
 app: TikTok 8, Google 8, Microsoft 5, LinkedIn 5, Meta 20; one tenant at most a fifth), and TADS's
 daily reads of figures run beside it. 5,000 TikTok accounts × 4 calls at 8 a second are 42 minutes
 at best. A second part runs the queue for 30 simulated days: 5,000 tenants ask for 50 places, 10 %
-of the waiting stop being ready. `--only KAD20`: the home page and `records.list` beside the first
-part. `--only KAD21`: the switches of Q41.1273 while 200 tenants are being opened and paid in, and
+of the waiting stop being ready. `--only KAD24`: the home page and `records.list` beside the first
+part. `--only KAD25`: the switches of Q41.1273 while 200 tenants are being opened and paid in, and
 a seal of 48 hours in the middle. The set clock makes days short; each command runs its parts at
 the same time where they do not share a database.
 
@@ -974,8 +988,9 @@ the same time where they do not share a database.
    payload: "not found", nothing sent.
 2. A hand-entered account of another tenant, with another tenant's marker, with none, outside our
    manager, entered by two tenants at once.
-3. A Page of another tenant: claimed first by the wrong one, granted before we asked, entered by
-   staff for the wrong tenant; a TikTok account of another tenant in the list.
+3. A Page of another tenant: claimed first by the wrong one, granted before we asked, left over
+   from a customer who went and entered for the next one, entered by staff for the wrong tenant; a
+   TikTok account of another tenant in the list.
 4. A transfer and a closing whose id is swapped in the input, the request or the answer.
 5. A platform that lies: another account's id for our marker, our marker in a foreign account, an
    endless list, a negative balance, 10^15.
@@ -1005,15 +1020,15 @@ named, not repeated.
 | KPI | Target | How it is measured |
 | --- | --- | --- |
 | KAD17 accounts created twice, or one account for two tenants | 0 of 1,000 killed runs; each planted fault found | `node tools/kpi/ads-managed.mjs --only KAD17 --gate`; `… --only KAD17 --plant all --gate` |
-| KAD18 transfers made twice; money in although I1 would not hold; I2 without an end; an account starved | 0 each, in 1,000 histories with kills; each planted fault found | `… --only KAD18 --gate`; `… --plant all --gate` |
-| KAD19 5,000 tenants | The daily work of all is done at most 4 hours after it is due, with one worker and the real pacing (calls per platform and the busiest second are reported; the largest number the cron alone carries goes to `docs/RUNBOOK.md`); a minute with nothing due starts 0 jobs and costs at most 50 ms; `tasks.list` and `accounts.list` p95 at most 200 ms with 20,000 tasks; `ads_slot_take` p95 at most 20 ms with 5,000 slots; a place free while somebody ready waits: 0 longer than 48 hours, and 0 longer than 12 hours when nobody ahead stopped being ready; order broken: 0 | `… --only KAD19 --gate` |
-| KAD20 the app's normal pages | p95 of the home page and `records.list` at most 1.05 × while KAD19's work runs; 0 queries of this track in both; no file of `managed/` in the browser bundle, K6 not worse | `… --only KAD20 --gate`; `pnpm kpi:k6 --gate` |
-| KAD21 switching off | From 60 seconds after the switch: 0 new accounts and 0 money out, for one tenant and for all (calls already under way are counted apart, at most one per worker); money back still arrives after `deposits.on` is false; after a seal of 48 hours 0 requests stuck and 0 sent twice | `… --only KAD21 --gate` |
+| KAD22 transfers made twice; money in although I1 would not hold; I2 without an end; an account starved | 0 each, in 1,000 histories with kills; each planted fault found | `… --only KAD22 --gate`; `… --plant all --gate` |
+| KAD23 5,000 tenants | The daily work of all is done at most 4 hours after it is due, with one worker and the real pacing (calls per platform and the busiest second are reported; the largest number the cron alone carries goes to `docs/RUNBOOK.md`); a minute with nothing due starts 0 jobs and costs at most 50 ms; `tasks.list` and `accounts.list` p95 at most 200 ms with 20,000 tasks; `ads_slot_take` p95 at most 20 ms with 5,000 slots; a place free while somebody ready waits: 0 longer than 48 hours, and 0 longer than 12 hours when nobody ahead stopped being ready; order broken: 0 | `… --only KAD23 --gate` |
+| KAD24 the app's normal pages | p95 of the home page and `records.list` at most 1.05 × while KAD23's work runs; 0 queries of this track in both; no file of `managed/` in the browser bundle, K6 not worse | `… --only KAD24 --gate`; `pnpm kpi:k6 --gate` |
+| KAD25 switching off | From 60 seconds after the switch: 0 new accounts and 0 money out, for one tenant and for all (calls already under way are counted apart, at most one per worker); money back still arrives after `deposits.on` is false; after a seal of 48 hours 0 requests stuck and 0 sent twice | `… --only KAD25 --gate` |
 | KAD2 of TADS, because the guard's input gets a port | 0 violations, as before | `node tools/kpi/ads-server.mjs --only KAD2 --gate` |
 | KAD13 leaks | 0 | `pnpm verify` |
 | K1, K2, K4 | pass, not worse than at the start | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate` |
 
-KAD18 to KAD21 are new ids: no document used them on 22 December 2026. Each result goes to
+KAD22 to KAD25 are new ids: TADI took KAD18 and KAD19, TADV KAD20 and KAD21. Each result goes to
 `autobuild/kpi.json` and `docs/KPI_LOG.md` with its seed.
 
 ## What changes for people using the app
@@ -1090,6 +1105,7 @@ read it again:
 | TADP, TADA: held trades in a table of this track, no waiting for `ads_defaults` | Q41.1204 (`heldTrades`) |
 | TADA: `wanted`, `accounts[].state` | Q41.1217 |
 | TADP, TADA: new alarm codes (`rule_note`, `rule_last_ad`, `brief_incomplete`, `plan_invalid`, `plan_waiting`) | They become tasks like every code (Q41.1260) |
+| TADI, TADV: `accounts/` is shared; the others' alarm codes stay; `beforeClose`; routes of a closed account | "Where the track starts"; none is added; Q41.1250, Q41.1251 |
 | TADG: new refusal codes (`gender_not_supported` …), `maxResults` | Out: TADG2, TADC |
 | Part 44: versions of rules, the planner's instruction | Out: TADP, TADA |
 
@@ -1202,9 +1218,9 @@ Fixtures and expected results are written before the code. No step calls a platf
 | TADMS26 | Staff procedures: accounts, Pages, tasks, settings | build | Contract, handlers, audit list, matrix rows first, exports. Proven by `pnpm test packages/server-admin packages/api-contract-admin`, `pnpm kpi:k2 --gate` | `opus` high | `opus` high | Q41.1266, Q41.1267 |
 | TADMS27 | Staff procedures: money | build | `deposits.*`, `invoices.*` (these move to TADMS25 when that step waits), their matrix rows first. Proven by the same commands | `opus` high | `opus` high | Q41.1266 |
 | TADMS28 | Look for what breaks it | harden | By an agent that did not see the work: isolation inputs and jobs, all attack cases, leaks. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `T` | `opus` high | `opus` high | Q41.1284 |
-| TADMS29 | KAD17 and KAD18 | test | `tools/kpi/ads-managed.mjs`, `ads-managed-run.ts`, planted faults; defects fixed at the cause. Proven by both commands with `--gate` | `opus` high | `opus` high | Q41.1271, Q41.1281, Q41.1282 |
-| TADMS30 | Size, normal pages, switching off | test | KAD19, KAD20, KAD21. Proven by the three commands with `--gate` | `opus` high | `opus` high | Q41.1270, Q41.1272, Q41.1273, Q41.1283 |
-| TADMS31 | **Fable review 4: permissions, leaving, the proof** | review | Steps 23 to 30, **and every change to `deposit-*.ts` and the guard's port since TADMS22**; the reviewer plants a fault of their own. Proven by `T`, KAD17, KAD18 | – | **`fable` high** | Q41.1240 to Q41.1273, Q41.1281, Q41.1282 |
+| TADMS29 | KAD17 and KAD22 | test | `tools/kpi/ads-managed.mjs`, `ads-managed-run.ts`, planted faults; defects fixed at the cause. Proven by both commands with `--gate` | `opus` high | `opus` high | Q41.1271, Q41.1281, Q41.1282 |
+| TADMS30 | Size, normal pages, switching off | test | KAD23, KAD24, KAD25. Proven by the three commands with `--gate` | `opus` high | `opus` high | Q41.1270, Q41.1272, Q41.1273, Q41.1283 |
+| TADMS31 | **Fable review 4: permissions, leaving, the proof** | review | Steps 23 to 30, **and every change to `deposit-*.ts` and the guard's port since TADMS22**; the reviewer plants a fault of their own. Proven by `T`, KAD17, KAD22 | – | **`fable` high** | Q41.1240 to Q41.1273, Q41.1281, Q41.1282 |
 | TADMS32 | Licences and acceptance | accept | `THIRD_PARTY.md` when anything was copied; `pnpm check:licences`; `pnpm accept:run --only verify,check:selftest --strict`; K1, K2, K4, K6 against the start | `opus` high | none | all |
 | TADMS33 | Documents | docs | Q41.1285. Proven by `node tools/verify.mjs --only check` | `sonnet` medium | none | Q41.1285 |
 
