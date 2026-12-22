@@ -5313,3 +5313,10 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADNS02b: `test/reference.ts` checks more of `splitBudget` than the contract asks, for up to 4 unlocked items: items at a bound must lie on the right side of factor × share, items left out must have the smallest shares and none may be left out without need. Items with a share of 0 get more than their lower bound only when all others are at their upper one, in even parts.
 - TADNS02b: a bound of step 4 may fall on either side of a whole number by the last digit of a double (for large amounts); the reference then accepts both.
 - TADNS02b: in `test/cases-run.ts` the test "wrong by one unit or one state" changes at most 12 entries of a longer list (six at each end) and tries at most 4 other texts per text. Verdicts and states have at most 5 values, so nothing changes for them; a split of 1,000 items would otherwise need a million checks.
+- TADNS03: a quotient that is not finite (a fraction such as 5e-324 leads) is `null` in `rates`, as for a divisor of 0, and `smoothedRate` refuses it at `tries` (contract section 2, point 1).
+- TADNS03: `pacing.ratio` is spent / expected with the unrounded expected value, and a limit of 0 never divides (contract section 2, point 8).
+- TADNS03: a limit of 0 gives a ratio of spent + 1, state `on_course` when nothing was spent, else `over`: a ratio of 0 would read `under`, and a policy would raise a budget nobody may spend.
+- TADNS03: `Totals.days` counts the rows found, not the calendar days, so that a missing day can be seen.
+- TADNS03: `expectedMinor` keeps 6 decimals: it is a figure to compare with, never an amount to pay.
+- TADNS03: the Poisson sum of `waste` counts whole leads (3.9 leads are at most 3); fractions stay in all rates.
+- TADNS03: `waste` uses no `Math.exp`, whose last digit may differ between machines: the sum is made from ratios of neighbouring terms, from the most likely count on, divided by the sum of all. `simple-statistics` stays the check in the tests.
