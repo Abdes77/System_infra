@@ -1,0 +1,49 @@
+# TS9CS09 · Independent review of the whole track
+
+## Outcome
+
+An agent that did not see the work has read the whole change of this track as an attacker and as a person whose report is wrong, repaired what it found, and
+written down what it could not check. This is the review `docs/REQUIREMENTS.md` section 12 asks for: the track changes what a person gets from stored totals (two keys), the handle an export reads
+through, and what staff may ask.
+
+## Read
+
+- autobuild/steps/TS9C-common.md; autobuild/SPEC.md, "Requirements"
+- the diff of the track's product code, without the merge of main: for each step `git log --format=%h --grep='^TS9CS0[1-8]'`, then `git show <commit> -- packages tools docs/contracts`
+- docs/contracts/permissions.md §3, §5.2 and §6; docs/contracts/tenancy.md §4.1; docs/contracts/records.md §6.7
+- the `Deviations:` of autobuild/reports/TS9CS01.md to TS9CS08.md and their `.review.md`
+
+## Owns
+
+- any file of the track, only to repair a finding, each with a test
+
+## Do not change
+
+- contract tests, limits, `minPassed`, another track's behaviour
+
+## Attack, and say for each what you did and saw
+
+1. **The wrong policy.** Does all code that reads a policy directly (`buildPrint` and its loader, the CSV columns) get the effective one? Is there a way in which `storeDeps` differs from what `store` was built with (hidden and computed fields, a preview, a member who lost a role)? Does anything but `exportReport` and the CSV export build a store on a reporting handle?
+2. **Another tenant.** Pools, the reporting handle's tenant setting, stored rows of a tenant with the same type ids and definition hash, the job with another tenant's output id.
+3. **Two keys.** A hidden or unknown second key, a second key that is a dimension only because of another role's rule, equal keys, null keys, the limit of pairs, a time zone with half hours, a rollup switched off between plan and answer.
+4. **Time.** "Figures as of" and "Data as of" never say a later time than the data has: a copy that is behind, a fall-back in the middle of an export, a block that mixes stored and live results.
+5. **Writes** through a reporting handle; an export that fails because the copy fails.
+6. **Staff.** What `reporting.status` tells about hosts, tenants or errors; who may call it.
+7. **Starting.** No new variable, check or import that can stop a hosted app from starting.
+8. **Honest tests.** Could the matrix and the store tests pass with everything answered live? Is a test weaker than before this track (`git log -p` of changed existing tests)? A second implementation of something that existed?
+
+## Done when
+
+- each finding is in the report with its weight, the repair and the test, or why it stays open; a finding of weight high is repaired
+- `pnpm test:rollups`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` pass
+- `pnpm test packages/print packages/server/test/reports packages/server/test/totals packages/server/test/csv packages/server-admin/test/reporting-status.test.ts tools/kpi/test` passes
+- `node tools/checks/frozen.mjs`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass
+- the report has `Findings:`, `Duplicates:`, `Not checked:`, `Changed code:` (files, or none), and after a change of code the line `Verify: exit 0` of a full run
+
+## Out of scope
+
+- New features, taste, documents.
+
+## For the reviewer
+
+This step may have changed isolation or permission code that no second agent has seen. Read its repairs as new code: `Changed code:` in the report and the step's diff. Name each changed frozen file by its full path (the record line needs your report). When the report says `Changed code: none`, check that each answer under `Findings:` holds in the code, and stop. If **you** change code: run the full `pnpm verify` as the common file shows, and put the line `Verify: exit 0` and the files into autobuild/reports/TS9CS09.review.md.

@@ -352,3 +352,14 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+
+## Track TS9C: report pages on stored totals, exports from the reporting copy
+
+Subjects of `autobuild/COORDINATION.md` section 13, point 1 (permissions, tenant isolation). Written when the
+track was planned; at closing a row is struck if the Fable review ran before the merge.
+
+| Track | Step | What Fable is to do | Commits / where |
+| --- | --- | --- | --- |
+| TS9C | TS9CS04 (review) | independent review of who gets a two-key answer from stored totals (permissions) | see archive |
+| TS9C | TS9CS05 (review) | independent review of the policy and the database handle a report export reads with (permissions, tenant isolation) | see archive |
+| TS9C | TS9CS09 | independent review of the whole track diff by an agent that did not see the work (`docs/REQUIREMENTS.md` section 12) | see archive |

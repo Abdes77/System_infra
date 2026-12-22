@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T21:41:51Z",
+  "runner": "016VpDmm7AaKKh4xNvH4m5vT",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TS9CS01",
+    "TS9CS02",
+    "TS9CS03",
+    "TS9CS04",
+    "TS9CS05",
+    "TS9CS06",
+    "TS9CS07",
+    "TS9CS08",
+    "TS9CS09",
+    "TS9CS10",
+    "TS9CS11",
+    "TS9CS12"
+  ],
+  "watchdog": null
+}
