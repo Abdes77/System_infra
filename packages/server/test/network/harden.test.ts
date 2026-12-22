@@ -7,13 +7,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { base32 } from '@better-auth/utils/base32';
 import { contract, contractToJson } from '@erp/api-contract';
-import type { Change, TenantDb, TenantReadTx } from '@erp/db';
+import { type Change, platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
 import { createApp } from '../../src/app.ts';
 import { AUTH_ALLOWED, AUTH_PLATFORM_ONLY, AUTH_ROUTE_METHOD } from '../../src/auth/allow-list.ts';
 import { authRouter, createAuth } from '../../src/auth/index.ts';
+import { OAUTH_FINISH_PATH } from '../../src/connectors/oauth/redirect.ts';
+import { newState, stateHash } from '../../src/connectors/oauth/state.ts';
 import { OPEN_ROUTE_LIMITS } from '../../src/middleware/route-limiter.ts';
 import { FEATURE_SIGNIN_NETWORK, NETWORK_POLICY_TTL_MS } from '../../src/network-policy.ts';
 import { portalRoutes } from '../../src/portal/routes/index.ts';
@@ -363,8 +366,19 @@ describe('a later way in cannot be forgotten', () => {
     const redeemed = await get(`/api/handoff/redeem?token=${token}`, session);
     expect(redeemed.status).toBe(403);
     expect(redeemed.headers.getSetCookie()).toEqual([]);
-    const finish = await get(`/api/connections/oauth/finish?state=${'s'.repeat(43)}&code=c`, null);
-    expect(finish.headers.get('location') ?? '').not.toContain('oauth=ok');
+    // A real state of this tenant: an unknown one is refused before anyone looks at the session.
+    // Its box does not open, so from inside the flow ends at the step after the session.
+    const state = newState();
+    await platformApi().oauth_state_put(stateHash(state), w.tenantId, newId(), { v: 1 });
+    const finish = `${OAUTH_FINISH_PATH}?state=${state}&code=c`;
+    const refused = await get(finish, session);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ json: { code: CODE } });
+    expect(await platformApi().oauth_state_peek(stateHash(state))).not.toBeNull();
+    const passed = await get(finish, session, net.inside);
+    expect(passed.headers.get('location')).toBe(
+      '/settings/connections?oauth=failed&code=secrets_unavailable',
+    );
 
     // The sign-in page's data: the same as for a stranger, but for that one word.
     const options = async (who: TestSession | null) =>
