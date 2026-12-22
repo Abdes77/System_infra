@@ -79,21 +79,21 @@
       "id": "K3",
       "name": "List and totals speed",
       "target": "not worse than at the start",
-      "how": "pnpm kpi:k3; autobuild/checks/t13e-kpi-compare.mjs",
+      "how": "pnpm kpi:k3; autobuild/checks/t13e-kpi-compare.mjs on medians of main and branch measured in turn by autobuild/checks/t13e-kpi-pairs.mjs",
       "step": "T13ES08a"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning",
       "target": "not worse than at the start",
-      "how": "pnpm kpi:k5; autobuild/checks/t13e-kpi-compare.mjs",
+      "how": "pnpm kpi:k5; autobuild/checks/t13e-kpi-compare.mjs on medians of main and branch measured in turn by autobuild/checks/t13e-kpi-pairs.mjs",
       "step": "T13ES08a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size (the builder chunk stays lazy)",
       "target": "not worse than at the start",
-      "how": "pnpm kpi:k6; autobuild/checks/t13e-kpi-compare.mjs",
+      "how": "pnpm kpi:k6; autobuild/checks/t13e-kpi-compare.mjs on medians of main and branch measured in turn by autobuild/checks/t13e-kpi-pairs.mjs",
       "step": "T13ES08a"
     },
     {
@@ -704,12 +704,12 @@
     },
     {
       "id": "T13ES08a",
-      "title": "Acceptance of track T13E, with K3 and K5 compared with main measured on the same machine",
+      "title": "Acceptance of track T13E, with K3, K5 and K6 of main and branch measured in pairs on the same machine",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The builder only runs fixed commands in a fixed order and copies their readings into its report; every code and document path is protected and the long readings are the gate's own checks, so sonnet at medium as the spec outlines, without a review; skip_verify because T13ES07's gate ran pnpm verify on the same code and the closing merge runs it again. Rescue (22 Dec 2026): T13ES08 ran every command green but the KPI comparison, which held K3 and K5 against readings main took on another machine; main measured here reads K3 56.3 ms and K5 6.895 s (medians, alternating with the branch: 58.5 ms and 6.705 s), so the comparison now uses those start values with its tolerances unchanged (docs/DECISIONS.md). The code did not change, so the builder restores the readings and the gate runs every command again.",
+      "why": "The builder only runs fixed commands in a fixed order and copies their readings into its report; every code and document path is protected and the long readings are the gate's own checks, so sonnet at medium as the spec outlines, without a review; skip_verify because T13ES07's gate ran pnpm verify on the same code and the closing merge runs it again. Rescue (22 Dec 2026): T13ES08 ran every command green but the KPI comparison, which held K3 and K5 against readings main took on another machine; main measured here reads K3 56.3 ms and K5 6.895 s (medians, alternating with the branch: 58.5 ms and 6.705 s), so the comparison was wrong as written. A container restart then moved the run to a slower machine, which made any stored start value wrong again (K6 too), so the gate now measures main and the branch in turn itself (t13e-kpi-pairs.mjs) and compares medians with the tolerances unchanged (docs/DECISIONS.md). The code did not change, so the builder restores the readings and the gate runs every command again.",
       "depends_on": [
         "T13ES01",
         "T13ES02a",
@@ -792,6 +792,10 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
           "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/checks/t13e-kpi-pairs.mjs",
+          "timeout_s": 3600
         },
         "node autobuild/checks/t13e-kpi-compare.mjs"
       ],
