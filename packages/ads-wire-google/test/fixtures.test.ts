@@ -124,8 +124,22 @@ describe('the fixtures of sendResults', () => {
     return build === undefined ? [] : [{ file, build, answer }];
   });
 
-  it('refuse in each way', () => {
-    expect(refused.length).toBeGreaterThanOrEqual(8);
+  it('refuse in each way of Q41.624, alone and with nothing left to send', () => {
+    const codes = refused.flatMap(({ answer }) =>
+      (answer.answer as { value: SendResultsOutput }).value.flatMap(({ error }) =>
+        error === null ? [] : [error.code],
+      ),
+    );
+    expect([...new Set(codes)].sort()).toEqual([
+      'click_id_too_long',
+      'currency_not_valid',
+      'in_future',
+      'key_too_long',
+      'no_match_key',
+      'not_supported',
+      'too_old',
+    ]);
+    expect(refused.map(({ file }) => file)).toContain('sendResults/build-none-sent.json');
   });
 
   it.each(refused)('$file leaves out what is refused', ({ build, answer }) => {
