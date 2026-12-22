@@ -6,7 +6,7 @@
 // `Run <n>, failed: <why> | log .tmp/tvsp2/s06-run-<n>.log`; at least 2 `Run <n>:` lines; each log
 // starts clean (`clean-db: erp_test rebuilt` before its first `verify:` line) and its seconds match
 // the report within 1 s (`verify: pnpm test ok in` for test, `verify: ok in` for verify). Then the
-// report lines of report-lines.mjs: CPU before and after, the levers, Changed …, For the chain session.
+// report lines of report-lines.mjs: CPU before and after, the levers, the whole split run (`test:split: <s> s`), Changed …, For the chain session.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { readLog, runLogs } from './runs-lib.mjs';
@@ -39,7 +39,7 @@ for (const l of runs) {
 }
 for (const x of logs)
   if (![...runs, ...failed].some((l) => l.includes(`| log ${x}`))) bad.push(`${x} is cited by no "Run <n>:" or "Run <n>, failed:" line`);
-const r = spawnSync('node', ['autobuild/checks/report-lines.mjs', step, 'CPU before:', 'CPU after:', 'Lever ', 'For the chain session:'], { encoding: 'utf8' });
+const r = spawnSync('node', ['autobuild/checks/report-lines.mjs', step, 'CPU before:', 'CPU after:', 'Lever ', 'test:split: ', 'For the chain session:'], { encoding: 'utf8' });
 if (r.status !== 0) bad.push(`${r.stdout}${r.stderr}`.trim());
 if (bad.length) {
   console.error(`report ${step}:\n  ${bad.join('\n  ')}`);

@@ -2,18 +2,19 @@
 // From autobuild/archive/TVSP/checks/s05-report.mjs, adapted after plan review round 1.
 // node autobuild/checks/s07-report.mjs [<step>]   (default TVSP2S07; a rescue step passes its id)
 // Whole runs are the logs `.tmp/tvsp2/s07-verify-*.log`, counted across attempts (a retry continues
-// the numbering), at most 8. Each log starts with `clean-db: erp_test rebuilt` and a `tree: <hash>`
+// the numbering), at most 6. Each log starts with `clean-db: erp_test rebuilt` and a `tree: <hash>`
 // line (`node autobuild/checks/tree-id.mjs`) before its first `verify:` line, and is cited by one
 // line, in run order:
 //   `Verify run <n>: <s> s | log .tmp/tvsp2/s07-verify-<n>.log | tenants <t> | db <mb> MB | cold|warm`
-//   (passed, under 1,000 s, within 1 s of its `verify: ok in` line), or
-//   `Full run <n>, failed: <why> | log .tmp/tvsp2/s07-verify-<n>.log` (failed, or at or over 1,000 s).
+//   (every test passed, within 1 s of its `verify: ok in` line; a run of 1,000 s or more is a true
+//   reading over the limit and is reported as one), or
+//   `Full run <n>, failed: <why> | log .tmp/tvsp2/s07-verify-<n>.log` (a phase or a test failed).
 // The last two lines are the final pair: `Verify run` lines, one cold (typecheck 10 s or more:
 // TURBO_FORCE=true) and one warm, both on the final tree: the tree of the step's build commit
 // (`<step>: …`) when it exists (a review fix needs no new runs), else the working tree now.
 // Every earlier run follows a changed tree (its tree differs from the run before it), or is the one
 // rerun of a failed run. KVSP1's target (at most 850 s each) is reported, not forced: `Target: met …`
-// when both are at most 850 s, else `Target: missed …` and the bound used up (8 runs, or 10 repaired
+// when both are at most 850 s, else `Target: missed …` and the bound used up (6 runs, or 10 repaired
 // files). Then report-lines.mjs (at most 10 `Repaired:` lines, Changed …, For the chain session).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -26,7 +27,7 @@ const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
 const bad = [];
 if (!lines.length) bad.push(`${file} not found`);
 const logs = runLogs('s07-verify-');
-if (logs.length > 8) bad.push(`${logs.length} whole-run logs .tmp/tvsp2/s07-verify-*.log; the bound is 8 across all attempts`);
+if (logs.length > 6) bad.push(`${logs.length} whole-run logs .tmp/tvsp2/s07-verify-*.log; the bound is 6 across all attempts`);
 
 const entries = [];
 for (const l of lines) {
@@ -55,7 +56,6 @@ for (const e of entries) {
   if (!g.cleanFirst) bad.push(`${e.log}: no "clean-db: erp_test rebuilt" line before the run`);
   if (!g.tree) bad.push(`${e.log}: no "tree: <hash>" line (node autobuild/checks/tree-id.mjs >> <log>)`);
   if (e.ok) {
-    if (!(e.s < 1000)) bad.push(`at or over 1,000 s, so a failed run: ${e.line}`);
     if (g.ok === undefined) bad.push(`${e.log} has no "verify: ok in <s> s" line`);
     else if (Math.abs(Number(g.ok) - e.s) > 1) bad.push(`${e.log} says ${g.ok} s, the report ${e.s} s`);
   }
@@ -82,13 +82,15 @@ if (!target) bad.push('no line "Target: met …" or "Target: missed …"');
 else if (target.startsWith('Target: met') !== met) bad.push(`"${target.slice(0, 40)}…" but the final pair is ${pair.map((e) => e.s).join(' s and ')} s (target at most 850 s each)`);
 if (!met) {
   const repaired = lines.filter((l) => l.startsWith('Repaired: ') && !l.startsWith('Repaired: none')).length;
-  if (logs.length < 8 && repaired < 10)
-    bad.push(`the target is missed but the bound is not used up (${logs.length} of 8 runs, ${repaired} of 10 repaired files): keep repairing by cause`);
+  if (logs.length < 6 && repaired < 10)
+    bad.push(`the target is missed but the bound is not used up (${logs.length} of 6 runs, ${repaired} of 10 repaired files): keep repairing by cause`);
 }
 const r = spawnSync('node', ['autobuild/checks/report-lines.mjs', step, '--repaired', '10', 'test:split:', 'test:legacy:', 'For the chain session:'], { encoding: 'utf8' });
+const over = pair.filter((e) => e.ok && e.s >= 1000);
+if (over.length && !/over the 1,000 s limit/.test(target ?? '')) bad.push('a run of the final pair is 1,000 s or more: the "Target: missed" line says "over the 1,000 s limit"');
 if (r.status !== 0) bad.push(`${r.stdout}${r.stderr}`.trim());
 if (bad.length) {
   console.error(`report ${step}:\n  ${bad.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`report ${step} ok: ${entries.length} runs (${logs.length} of 8), final pair ${pair.map((e) => `${e.s} s ${e.kind}`).join(', ')}: target ${met ? 'met' : 'missed'}`);
+console.log(`report ${step} ok: ${entries.length} runs (${logs.length} of 6), final pair ${pair.map((e) => `${e.s} s ${e.kind}`).join(', ')}: target ${met ? 'met' : 'missed'}`);

@@ -5,8 +5,13 @@
 //   (`clean-db: erp_test rebuilt` first) and says `verify: ok in <s> s` within 1 s of the line;
 // - in docs/KPI_LOG.md, section `## Track TVSP2`, exactly 3 KVSP1 rows of the step whose reading
 //   starts `run <n>: <s> s (cold|warm), met|missed`, <s> equal to its report line and the verdict
-//   `met` exactly when <s> is at most 850.
-import { existsSync, readFileSync } from 'node:fs';
+//   `met` exactly when <s> is at most 850 (a run of 1,000 s or more says `missed, over the 1,000 s
+//   limit`);
+// - `test:split: <s> s of 960 s, met|missed | log .tmp/tvsp2/s08-split.log` and `test:legacy: <s> s of
+//   250 s, met|missed`, the verdict as the seconds say;
+// - six `under-load: …: 20/20 passed, …` lines (KVSP3), each the last line of a log
+//   `.tmp/tvsp2/s08-load-*.log`.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { readLog } from './runs-lib.mjs';
 
 const step = process.argv[2] || 'TVSP2S08';
@@ -48,6 +53,22 @@ for (const c of rows) {
   const s = Number(m[2]);
   if (seconds[m[1]] === undefined || Math.abs(seconds[m[1]] - s) > 0.05) bad.push(`KVSP1 row of run ${m[1]} says ${s} s, the report ${seconds[m[1]]} s`);
   if ((m[4] === 'met') !== s <= 850) bad.push(`KVSP1 row of run ${m[1]}: ${s} s is "${m[4]}" (met exactly when at most 850 s)`);
+}
+for (const c of rows) {
+  const s = Number(/: (\d+(?:\.\d+)?) s/.exec(c[3] ?? '')?.[1]);
+  if (s >= 1000 && !/over the 1,000 s limit/.test(c[3])) bad.push(`KVSP1 row ${c[3]}: say "missed, over the 1,000 s limit"`);
+}
+for (const [id, limit] of [['test:split', 960], ['test:legacy', 250]]) {
+  const m = new RegExp(`^${id}: (\\d+(?:\\.\\d+)?) s of ${limit} s, (met|missed)`, 'm').exec(lines.join('\n'));
+  if (!m) bad.push(`no line "${id}: <s> s of ${limit} s, met|missed"`);
+  else if ((m[2] === 'met') !== Number(m[1]) <= limit) bad.push(`${id}: ${m[1]} s is "${m[2]}" of ${limit} s`);
+}
+const loads = lines.filter((l) => l.startsWith('under-load: '));
+const logs = existsSync('.tmp/tvsp2') ? readdirSync('.tmp/tvsp2').filter((x) => /^s08-load-.*\.log$/.test(x)).map((x) => readFileSync(`.tmp/tvsp2/${x}`, 'utf8')) : [];
+if (new Set(loads.map((l) => l.split('":')[0])).size !== 6) bad.push(`${loads.length} "under-load:" lines, want one for each of the six tests of KVSP3`);
+for (const l of loads) {
+  if (!/: 20\/20 passed, /.test(l)) bad.push(`not 20 of 20: ${l}`);
+  if (!logs.some((t) => t.includes(l.trim()))) bad.push(`no log .tmp/tvsp2/s08-load-*.log holds: ${l}`);
 }
 if (bad.length) {
   console.error(`report ${step}:\n  ${bad.join('\n  ')}`);

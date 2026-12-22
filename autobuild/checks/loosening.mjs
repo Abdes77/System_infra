@@ -1,7 +1,7 @@
 // Track TVSP2, planner's check (not a builder file; protected in every step). Copied from
 // autobuild/archive/TVSP/checks/loosening.mjs; TVSP2 watches every file in a test folder too.
 // node autobuild/checks/loosening.mjs [--base <rev>]
-// Fails when, compared with <rev> (default: the plan commit, `base.mjs`), a test file or test helper
+// Fails when, compared with <rev> (default: the last merged main, `base.mjs`), a test file or test helper
 // (TVSP2: any file in a test folder, and src/testing helpers) got more skip/only/todo markers, more or larger timeout
 // or retry settings, fewer property-test runs or smaller literal loop bounds; or when
 // package.json or tools/verify*.mjs got more timeout/retry/bail flags.

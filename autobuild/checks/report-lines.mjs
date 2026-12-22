@@ -9,14 +9,13 @@
 // - has `Changed sensitive files:` naming every file this step changed that tenant isolation,
 //   sign-in or permissions lean on (product source; isolation, permission, records, database,
 //   request-path and sign-in tests and helpers; vitest.config.ts), or `none`.
-// "This step changed": since the parent of the step's first commit (`<step>: …`), or HEAD before it
-// has one, working tree and untracked files included. A file named in the step's review report
+// "This step changed": the files of the step's own commits (`<step>: …`), and while it runs the
+// working tree against HEAD with untracked files (`stepChanged` of base.mjs), so a merge of main
+// between its build and its review is not counted as its change. A file named in the step's review report
 // (`<step>.review.md`) counts as named too, since a reviewer may not edit the builder's report.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { changedSince } from './base.mjs';
+import { stepChanged } from './base.mjs';
 
-const git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 26 });
 const argv = process.argv.slice(2);
 const step = argv.shift();
 if (!step || !/^TVSP2S\d+[a-z]*$/.test(step)) {
@@ -36,9 +35,7 @@ const lines = text.split('\n');
 const bad = [];
 if (!text) bad.push(`${file} not found`);
 
-const firstCommit = git(['log', '--reverse', '--format=%H', `--grep=^${step}: `]).split('\n').filter(Boolean)[0];
-const start = firstCommit ? git(['rev-parse', `${firstCommit}^`]).trim() : git(['rev-parse', 'HEAD']).trim();
-const changed = changedSince(start, ['**']).filter((f) => !f.startsWith('autobuild/') && !f.startsWith('.tmp/'));
+const changed = stepChanged(step);
 
 for (const p of [...prefixes, 'Changed product files:', 'Changed sensitive files:'])
   if (!lines.some((l) => l.startsWith(p))) bad.push(`no line starting "${p}"`);
@@ -69,4 +66,4 @@ if (bad.length) {
   console.error(`report ${step}:\n  ${bad.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`report ${step} ok: ${changed.length} files changed since ${start.slice(0, 12)}, ${product.length} product, ${sensitive.length} sensitive`);
+console.log(`report ${step} ok: ${changed.length} files changed by the step, ${product.length} product, ${sensitive.length} sensitive`);

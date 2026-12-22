@@ -1,12 +1,14 @@
-# TVSP2S07 · What is left, by cause, until two whole verify runs on a clean database end at most 850 s
+# TVSP2S07 · What is left, by cause, towards two whole verify runs on a clean database of at most 850 s
 
 ## Outcome
 
 Two whole `pnpm verify` runs in a row, each started on a clean test database, the first cold
 (`TURBO_FORCE=true`) and the second warm, end in **at most 850 s** on this 4-CPU container (KPI
-KVSP1's target; QVSP2.3 and QVSP2.5 of `autobuild/SPEC.md`), never by doing less. TVSP2S03, TVSP2S05
-and TVSP2S06 repaired the GitHub flakes, the first batch of slow files and the layout; this step
-takes what their reports leave, largest first. If the target is already met, take the final pair
+KVSP1's target; QVSP2.3 and QVSP2.5 of `autobuild/SPEC.md`), never by doing less. The steps
+before repaired main's red tests, the test databases and the layout; this step takes the slowest files
+that are left (TVSP2S05b's `Slowest files:` as TVSP2S06's last run shows them), largest first. The suite
+grew by two thirds since the target was set: when 850 s cannot be reached by cause, the reading says so
+and the target stays. If the target is already met, take the final pair
 and report `Repaired: none: verify at <s> s (cold) and <s> s (warm) before any change`.
 
 **Runs, bounded across attempts.** Each whole run is one background script into
@@ -14,11 +16,12 @@ and report `Repaired: none: verify at <s> s (cold) and <s> s (warm) before any c
 `node autobuild/checks/tree-id.mjs >> <log>` (the `tree: <hash>` of the code it runs on), the
 tenants and `pg_database_size('erp_test')`, then `pnpm verify >> <log> 2>&1` (with
 `TURBO_FORCE=true` for a cold run); nothing else running; blocking waits of at most 4.5 minutes,
-or one read at the end. At most **8 such logs in all**, counted by the gate over every
+or one read at the end. At most **6 such logs in all**, counted by the gate over every
 `.tmp/tvsp2/s07-verify-*.log` across attempts: a retry continues the numbering and never deletes
 a log (your earlier report may be gone; the logs are not). Each log is cited by one line, in run
 order: `Verify run <n>: <s> s | log .tmp/tvsp2/s07-verify-<n>.log | tenants <t> | db <mb> MB | cold|warm`
-(`<s>` as the log's `verify: ok in <s> s` says), or, for a run that failed or took 1,000 s or more,
+(`<s>` as the log's `verify: ok in <s> s` says; no limit stops a run, and one of 1,000 s or more is a
+true reading), or, for a run in which a phase or a test failed,
 `Full run <n>, failed: <why> | log .tmp/tvsp2/s07-verify-<n>.log`. Every run except the final pair
 follows a changed tree (a new repair or layout change since the run before), or is the one rerun of
 a failed run. The last two lines are the final pair, cold then warm (or warm then cold), both on the
@@ -40,9 +43,10 @@ of TVSP2S06's lever 1; never `workersFor`, the pool, the sequencer, the lanes or
 
 **Stop at the target or at the bound, not before:** the report says
 `Target: met, <s> s cold and <s> s warm` or `Target: missed, <s> s cold and <s> s warm; left: …`
-(what is left, by cause and seconds). A missed target is reported, not hidden, and does not block
+(what is left, by cause and seconds; with the words `over the 1,000 s limit` when a run of the pair
+took 1,000 s or more). A missed target is reported, not hidden, and does not block
 the step (`autobuild/PLANNING.md`, section 11); the gate refuses a missed target while the bound
-(8 runs or 10 repaired files) is not used up. Run `node autobuild/checks/clean-db.mjs` last.
+(6 runs or 10 repaired files) is not used up. Run `node autobuild/checks/clean-db.mjs` last.
 
 ## Owner's rules (verbatim)
 
@@ -59,8 +63,8 @@ justify goes under `For the chain session:` as well.
 ## Read
 
 - `autobuild/steps/TVSP2S05.md` (the sections named above)
-- `autobuild/reports/TVSP2S01.md` (`Causes:`, `Limits:`), `TVSP2S05.md` (`Slowest after:`,
-  `For the chain session:`), `TVSP2S06.md` (levers, `Run` lines); then only the files you repair
+- `autobuild/reports/TVSP2S05b.md` (`Causes:`, `Limits:`, `Slowest files:`), `TVSP2S05.md` (`Not
+  repaired`), `TVSP2S06.md` (levers, `Run` lines, `test:split:`); then only the files you repair
 
 ## Owns
 
@@ -84,17 +88,19 @@ verify runner, `tools/db/*.mjs`, the harness, the count tool and its baseline, `
 
 ## Done when
 
-- `node autobuild/checks/s07-report.mjs` passes: every `.tmp/tvsp2/s07-verify-*.log` (at most 8)
+- `node autobuild/checks/s07-report.mjs` passes: every `.tmp/tvsp2/s07-verify-*.log` (at most 6)
   cited by one line in the forms above, each with its `clean-db` and `tree:` lines before the run,
-  each `Verify run` under 1,000 s and within 1 s of its log; earlier runs each on a changed tree or
+  each `Verify run` within 1 s of its log; earlier runs each on a changed tree or
   the one rerun of a failed run; the final pair one cold (typecheck 10 s or more) and one warm, on
   the final tree; `Target: met …` or `Target: missed …` with the bound used up; 1 to 10
   `Repaired:` lines in TVSP2S05's form (or `Repaired: none: …`), each file changed by this step;
   `test:split: <s> s`; `test:legacy: <s> s`; `Changed product files:`; `Changed sensitive files:`;
   `For the chain session:`.
-- The gate then runs guards, loosening, scripts, `layout-frozen.mjs`, clean-db, `pnpm verify`
-  (1,000 s), the count compare on `.tmp/verify`, K1/K2 (`sensitive-k.mjs`), test:legacy (250 s),
-  test:split (960 s), the three harness runs and clean-db; run test:legacy and test:split yourself.
+- The gate then runs guards, loosening, scripts, `layout-frozen.mjs`, typecheck, lint, check, every
+  test file in three shards (1,000 s each) with the count compare, the split suite in three shards
+  (960 s each), test:legacy in two (250 s each), K1/K2 and clean-db; the whole split and legacy
+  readings (`test:split:`, `test:legacy:` against 960 s and 250 s) are yours, taken once at the end.
+  When split is over 960 s, its slowest files count among the 10 you repair.
 - `docs/DECISIONS.md` ends with your `- TVSP2S07:` lines; you ran `node autobuild/checks/clean-db.mjs` last.
 
 Review focus (for the reviewer): TVSP2S05's review focus for every changed file (the isolation and

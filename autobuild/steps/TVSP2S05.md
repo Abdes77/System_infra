@@ -58,6 +58,44 @@ rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assert
 renamed to `*.slow.test.ts` or moved out of the vitest projects or into `tools/contract-pending.json`;
 shared setup that lets one case see another's changes.
 
+## On the merged tree (22 December 2026; for the reviewer, it wins over the older text)
+
+The step was built on 18 December; its review gate was cut off, and `origin/main` (6befe96f) is
+merged since. The suite is now about 1,520 files and 57,600 tests. Check:
+- **The repairs of TVSP2S03 to TVSP2S05 still hold on today's main**: the seven files above;
+  `implies.test.ts`, `ready-route.test.ts` and `request-path.test.ts`. The cause named in
+  `docs/DECISIONS.md` (`- TVSP2S03:`, `- TVSP2S05:`) is still the cause, the repaired place still
+  runs, and no case main added since falls outside it (for example a new sleep past an expiry
+  beside `scratch.age`, or a new worker started without `scheduleEveryMs`).
+- **A test main repaired itself keeps main's version.** `tools/tenant-restore/test/cli.test.ts` is
+  main's (`captureCli`); the scratch copy of TVSP2S03 is gone. If you find another file where both
+  repaired one cause, main's stays and you take the track's out.
+- **`implies`**: main runs the file alone after the rest (`ALONE_FILES`), TVSP2S03 removed the cost
+  (each rule's Zod check remembered: 2.5 s to 0.8 s). Of the two the remembered check stays,
+  because it repairs the cause; the `ALONE_FILES` line goes, in TVSP2S06, which owns
+  `vitest.config.ts`. Change neither here.
+- **`apps/client/server/index.ts` goes back to main's version**, unless it already is
+  (`git diff $(node autobuild/checks/base.mjs) -- apps/client/server/index.ts` is empty): `git checkout
+  <that commit> -- apps/client/server/index.ts`. TVSP2S03 made it load `@erp/server` with `await import`
+  so that "the server entry refuses to start" ends sooner. Main has repaired that test itself (it
+  waits as long as its child, 70 s), and since main's server now loads `packages/db/src/migrate.ts`
+  (through `dated-parts.ts`), which awaits at its top level, the dynamic import makes the built hosted client function
+  hang at its start: the check `deploy-build` (part of `pnpm check`) fails with "unsettled top-level
+  await" and passes with main's file. Name the file in your report's `Changed product files:` and
+  `Changed sensitive files:` lines, and add to the TVSP2S04 row of `autobuild/FABLE_OWED.md`: "withdrawn
+  22 December 2026: the file is main's version again".
+- `autobuild/checks/reworded.txt` holds two assertions this track wrote differently from main's
+  version. Confirm in your report that each checks the same thing.
+
+The gate now runs guards, loosening, scripts, the report check, typecheck, lint and check
+(`node tools/verify.mjs --only …`), these eleven files in the ordinary and in the split mode
+(`node autobuild/checks/step-files.mjs TVSP2S05 [--split] <files>`: every test passes, and none of
+main's titles or assertions and none of the baseline's names is gone), K1/K2, clean-db. The
+shards, `test:legacy` and `test:split` are not this gate's any more: they are red or over their
+limit on main itself, and TVSP2S05e, TVSP2S06, TVSP2S07 and TVSP2S08 run them. "Plan commit" in this brief now means the merged
+main (`node autobuild/checks/base.mjs`). A single-file `count.mjs --compare` reads the baseline of
+18 December: a name main has renamed since is not a loss.
+
 ## Owner's rules (verbatim)
 
 Owner's rules for this track (they override anything else): repair by cause only; never drop, skip, merge away or loosen a test or an assertion (no fewer property-test runs, no smaller loops, no raised per-test timeouts); never raise any limit (verify 1,000 s, step gates 1,000 s, acceptance caps 12,600 s / 16,200 s, test timeouts); the test-count baseline (`tools/test/count.mjs --compare`) shows no test lost; reuse TVSP's tools (count.mjs, under-load.mjs, verify-run/verify.mjs) rather than writing new ones; no new browser tests or screens; no product behaviour change, no frozen contract change unless unavoidable (then the record-line step of CHAIN.md); no CI job change beyond what the measurement justifies. Fable is paused: no step and no review on `fable`; `plan.models` without fable; reviews on `opus` at `high`. Any change to tenant isolation, sign-in or permissions sources needs an independent review (a review step by an agent that did not see the work) and K1/K2 gates. Timings and flakes outside the track go to `autobuild/FINDINGS.md`-bound notes in step reports, not repairs.
@@ -112,7 +150,7 @@ the harness, the count tool and its baseline, `package.json`, `.env.test*`, froz
 - `docs/DECISIONS.md` ends with your `- TVSP2S05:` lines; you ran `node autobuild/checks/clean-db.mjs` last.
 
 Review focus (for the reviewer): compare every changed test file and helper with its version at the
-plan commit (`node autobuild/checks/base.mjs`): each assertion, case, round, row and table entry is
+merged main (`node autobuild/checks/base.mjs`): each assertion, case, round, row and table entry is
 still there and checks the same thing; no case's work moved into a hook to get under its limit;
 each `vi.waitFor`/`expect.poll` deadline is at most what it replaced and listed; shared setup does
 not let one case see another's changes; every product change is behaviour-identical, outside the

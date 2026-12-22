@@ -22,3 +22,32 @@ Steps (the plan may refine):
 4. Acceptance: three local runs and GitHub's runs, KPI_LOG rows, DECISIONS lines.
 
 KPIs: KVSP1 again (verify wall time, target ≤ 850 s local), KVSP2 (no test lost).
+
+## On the merged tree (22 December 2026)
+
+The track passed to chain B, the keeper of main, and `origin/main` (6befe96f) is merged. The suite
+grew from 1,007 files and 34,822 tests to about 1,520 files and 57,600 tests; GitHub's `pnpm test`
+took 1,210 to 2,220 s in the last two days and main's `verify` is red there on time limits only.
+Goal, targets, limits and rules above stay as they are: at most 850 s, never over 1,000 s. If the
+size of the suite makes 850 s unreachable, the readings say `missed` with what is left, by cause;
+no limit is raised and no test removed, loosened, merged away or skipped to hide it.
+
+Added to the track (`autobuild/plan.json`, QVSP2.9 and QVSP2.10):
+- the tests that make main red on time limits are repaired first, by cause, the frozen
+  `packages/db/test/contract/sql-isolation.test.ts` among them (record line, independent review);
+- `pnpm test:split` passes: its failing cases, idle database pools and its time against 960 s;
+- old rows no longer pile up in the local test databases;
+- `apps/client/server/index.ts` is main's version again: main repaired the test TVSP2S03 changed it for,
+  and joined with main's code the change kept the hosted client function from starting.
+
+Not this track's: `tools/autobuild/coord.test.ts` (pull request 115) and the isolation case that
+fails now and then by an assertion (chain A names it).
+
+**What the checks compare with.** The last merged main (`autobuild/checks/base.mjs`), so only the
+track's own changes are judged. **The count baseline** is written once, by TVSP2S05b. After a later
+merge of main it is refreshed, never by a build step: run every test file, `node
+tools/test/count.mjs --write tools/test/count-baseline.json <reports>`, then `node
+autobuild/checks/baseline-refresh.mjs --old HEAD`, which refuses the new baseline when it lacks a
+test main did not itself remove or rename, then commit as `TVSP2: count baseline refreshed after
+merge of main <sha>`. A merge that changes `sql-isolation.test.ts` after TVSP2S05d makes `guards.mjs`
+fail: the file then owes its independent review once more.

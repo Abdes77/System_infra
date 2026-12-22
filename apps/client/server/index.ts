@@ -1,33 +1,18 @@
 import type { Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
-import type { RouteModule } from '@erp/server';
+import {
+  brandingOf,
+  createApp,
+  designChoiceOf,
+  platformDesignPack,
+  type RouteModule,
+  routes,
+} from '@erp/server';
+import { assertEgressConfig } from '@erp/server/adapters';
+import { assertSigninConfig } from '@erp/server/auth';
 import { shutdown } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
-
-/** Refuses to run with a database role that could see across tenants (tenancy.md §4.3). */
-async function refuseUnsafeDbRole(): Promise<void> {
-  try {
-    await assertSafeDbRole('client');
-  } catch (error) {
-    const reason = error instanceof UnsafeDbRoleError ? error.reason : String(error);
-    console.error(`client API refuses to start: unsafe database role (${reason})`);
-    process.exit(1);
-  }
-}
-
-/** True when this file is the process's entry, not a module another file imports. */
-const isEntry =
-  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
-
-// Run as the entry, the role is checked before the server is loaded and its app built, so a
-// refused start never loads `@erp/server` (track TVSP2, step TVSP2S03).
-if (isEntry) await refuseUnsafeDbRole();
-
-const serverModule = await import('@erp/server');
-const { brandingOf, createApp, designChoiceOf, platformDesignPack, routes } = serverModule;
-const { assertEgressConfig } = await import('@erp/server/adapters');
-const { assertSigninConfig } = await import('@erp/server/auth');
 
 /**
  * `GET /api/branding/colors`: the colours of the workspace's host, before anyone is signed in:
@@ -75,12 +60,13 @@ export const app = createApp({ routes: [...routes, brandingColors, designDefault
 
 /** Refuses to run with a database role that could see across tenants (tenancy.md §4.3). */
 export async function start(port: number): Promise<void> {
-  await refuseUnsafeDbRole();
-  listen(port);
-}
-
-/** Starts serving once the role is known to be safe: the egress check, then the server. */
-function listen(port: number): void {
+  try {
+    await assertSafeDbRole('client');
+  } catch (error) {
+    const reason = error instanceof UnsafeDbRoleError ? error.reason : String(error);
+    console.error(`client API refuses to start: unsafe database role (${reason})`);
+    process.exit(1);
+  }
   try {
     assertEgressConfig();
   } catch (error) {
@@ -106,5 +92,6 @@ function listen(port: number): void {
   }
 }
 
-// The role was checked above, before the server was loaded.
-if (isEntry) listen(Number(process.env.PORT ?? 3001));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await start(Number(process.env.PORT ?? 3001));
+}

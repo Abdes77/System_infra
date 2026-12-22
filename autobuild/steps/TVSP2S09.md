@@ -8,13 +8,13 @@ What this track found and changed is written where the chain session and the nex
 fails on any removed line). This step changes no code: it writes from the step reports
 `autobuild/reports/TVSP2S01.md` to `TVSP2S08.md` (and any rescue step's report) and from the TVSP2
 rows of `docs/KPI_LOG.md`. It runs one suite: `node tools/checks/report.mjs` (the gate's check)
-fails today with "no row for suite views-resolve", so run `pnpm accept:run --only views-resolve
+may fail with "no row for suite views-resolve", so run `pnpm accept:run --only views-resolve
 --strict` and give that reading its row inside your own section (below).
 
 **Write:**
 - `docs/BUILD_REPORT.md`: a new last section `## Final build, track TVSP2`, modelled on the
   section `## Final build, track TVSP` there: a table `| Requirement | Result | Evidence |` with one
-  row per requirement `QVSP2.1` to `QVSP2.8` of `autobuild/plan.json` (rows start `| QVSP2.<n> |`).
+  row per requirement `QVSP2.1` to `QVSP2.10` of `autobuild/plan.json` (rows start `| QVSP2.<n> |`).
   QVSP2.5's row gives the three readings of TVSP2S08 against 850 s and reads **partly**: "on
   GitHub's runner under 1,000 s and not slower than main's last verify job" is read on the pull
   request's verify job at the closing. Then the KPI readings (KVSP1 to KVSP3, target, reading,
@@ -30,14 +30,14 @@ fails today with "no row for suite views-resolve", so run `pnpm accept:run --onl
   `Changed sensitive files:` lines of the reports TVSP2S03 to TVSP2S07 (rescue steps included) with
   its step, or exactly `Owed reviews: none` (TVSP2S04 already wrote the client entry's
   `autobuild/FABLE_OWED.md` line; the track session copies the rest at the closing).
-- Only if the test layout or the verify tooling changed since the plan commit (any of
+- Only if the test layout or the verify tooling differs from the merged main (any of
   `vitest.config.ts`, `tools/verify.mjs`, `tools/verify-run.mjs`, `tools/db/global-setup.mjs`,
   `tools/db/lib.mjs`, `tools/db/prune-test-tenants.mjs`, `tools/test/under-load.mjs`,
   `package.json`, `turbo.json`, `packages/*/src/testing.ts`; list them with
   `git diff --name-only $(node autobuild/checks/base.mjs) -- <those paths>`):
   - `docs/ARCHITECTURE.md`: a new last section
     `## pnpm verify under its limit, second pass (track TVSP2)`: what changed and why, naming each
-    changed file of that list; say that the section `## pnpm verify under its limit (track TVSP)`
+    changed file of that list, the clean-up of old rows and the split-mode repairs; say that the section `## pnpm verify under its limit (track TVSP)`
     still describes the rest (do not edit it);
   - `docs/HOWTO.md`: a new section `## Keep pnpm verify under its limit: second pass (track TVSP2)`:
     the 1,000 s limit (never raised) and the 850 s room this track aimed for; measuring on a clean
@@ -92,7 +92,7 @@ frozen contracts, `.github/`, `autobuild/checks/`.
   "partly", the views-resolve row, `Not verified:`, `For the chain session:` with the closing
   instruction, `Owed reviews:`, the `- TVSP2S08:` and `- TVSP2S09:` lines).
 - No line was removed from `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/KPI_LOG.md`,
-  `docs/BUILD_REPORT.md` or `docs/DECISIONS.md` since the plan commit (the gate's `git diff --numstat` check).
+  `docs/BUILD_REPORT.md` or `docs/DECISIONS.md` against the merged main (the gate's `git diff --numstat` check).
 - `node tools/checks/report.mjs` and `pnpm check` pass.
 
 ## Out of scope

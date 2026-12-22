@@ -1,7 +1,7 @@
 // Track TVSP2, planner's check of TVSP2S09's documents (not a builder file; protected in every
 // step). Copied from autobuild/archive/TVSP/checks/s06-docs.mjs and adapted.
 // - KPI_LOG: the section `## Track TVSP2` has KVSP1, KVSP2 and KVSP3 rows.
-// - When the test layout or the verify tooling changed since the plan commit (LAYOUT below):
+// - When the test layout or the verify tooling changed against the last merged main (LAYOUT below):
 //   ARCHITECTURE has the section `## pnpm verify under its limit, second pass (track TVSP2)` naming
 //   every changed layout file, and HOWTO the section `## Keep pnpm verify under its limit: second
 //   pass (track TVSP2)` with the words below. When nothing of it changed, DECISIONS has a

@@ -1,5 +1,5 @@
 // Track TVSP2, planner's check (not a builder file; protected in every step).
-// Every script of package.json other than `test` and `verify` is the plan commit's, none added or
+// Every script of package.json other than `test` and `verify` is the last merged main's (`base.mjs`), none added or
 // removed: `test:split`, `test:legacy`, `test:contract`, `test:collect`, `check*`, `kpi*` and the
 // rest keep their exact command, so no gate or acceptance suite can be made to do less.
 import { execFileSync } from 'node:child_process';
