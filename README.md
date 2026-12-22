@@ -62,6 +62,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADB: chain e, since 2026-12-22T14:06Z
 - TADG: chain e, since 2026-12-22T14:06Z
 - TADH: chain e, since 2026-12-22T14:06Z
+- TADI: chain e, since 2026-12-22T22:39Z
 - TADK: chain e, since 2026-12-22T14:07Z
 - TADM: chain e, since 2026-12-22T22:33Z
 - TADP: chain e, since 2026-12-22T22:33Z
@@ -110,7 +111,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 20; 10 places
 - c: last heard from 2026-12-22T21:25Z, orders read 17 of 20; 14 places
 - d: last heard from 2026-12-22T22:29Z, orders read 19 of 20; 16 places
-- e: last heard from 2026-12-22T22:37Z, orders read 19 of 20; 16 places
+- e: last heard from 2026-12-22T22:39Z, orders read 19 of 20; 16 places
 
 ## Held by the owner
 
