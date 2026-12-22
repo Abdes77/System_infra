@@ -302,6 +302,15 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   (`autobuild/specs/part-44/DESIGN_REVIEW.md`) found 19 points, three of them blockers; the
   design session corrects them, the reviewer looks at the three again, then the pull request.
   Fable usage of the account before the review: 9 % of the week.
+- 22 December 2026, 21:50 UTC: chain B's session and its tracks T12G and T13D answered that
+  their own permission check refuses the resume because it reached them from another session;
+  only the owner's word typed in each of the three lifts it. Written to the board for him as
+  **order 18** (`NEEDS THE OWNER`), with the three sentences. Nothing was done for them and
+  nothing of theirs is claimed. Consequence for the lane: pull request 115 is at the head, needs
+  `main` merged in, and its keeper is chain B; 117 and 124 wait behind it. Chain E skips the head
+  only as `autobuild/COORDINATION.md` section 3 allows (a head not landed in 3 hours).
+- 22 December 2026, 21:55 UTC: **TADG reported "ready"**; pull request 124 opened and put in the
+  lane; TADT asked to merge `main` `7cdb2546`, with which pull request 117 conflicts.
 
 ## Where chain E is
 
@@ -312,7 +321,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADW | Ad text | nothing | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 18 of 24 steps closed, step TADWS10a open, head `95f90272` at the pause order; `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door | nothing | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 13 of 21 steps closed, head `64b52686` at the pause order; `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
 | TADY | The money | nothing | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 10 of 25 steps closed, TADYS08 open and not begun, head `66478de2` (confirmed 17:25 UTC); `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
-| TADG | Wire: Google Ads | merged only | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 21 of 23 steps closed, head `4ba06aed` at the pause order; `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
+| TADG | Wire: Google | merged only | closed, 24 of 24 steps; **pull request 124**, head `215d74dd` (contains `main` `7cdb2546`), number 8 in the lane on 22 December 2026, 21:55 UTC |
 | TADF | Wire: Meta (`@erp/ads-wire-meta`) | merged only | **merged** on 22 December 2026, 15:05 UTC (pull request 114, merge commit `6befe96f`; `verify` and `e2e` green on the first run); Meta was never called, live checks `docs/HUMAN_TODO.md` TADF-1 and TADF-2 |
 | TADB | Wire: Microsoft Advertising | merged only | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 15 of 17 planned steps closed (the plan counts 23 with the replaced ids), head `bff3b13d` at the pause order; `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
 | TADT | Wire: TikTok | merged only | closed, 17 of 17 steps; pull request 117 on head `fa36c895`, number 3 in the lane; not merged: waits for pull request 115, which chain B lands first; `session_01LiNex1EhHMYJobptab1jmU` (first session `session_01LiNex2W1Jh3JbmuBrW9tF6`), branch `claude/final-build-tadt` |
