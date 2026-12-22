@@ -18,8 +18,7 @@ import { type JobContext, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { registerServerJobs } from '../../src/jobs/index.ts';
-import { fanoutJobHooks } from '../../src/jobs/webhooks-fanout.ts';
+import { fanoutJobHooks, registerWebhooksFanoutJob } from '../../src/jobs/webhooks-fanout.ts';
 import { type RuntimeReader, runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { testApp } from '../../src/testing.ts';
 import {
@@ -54,7 +53,8 @@ beforeAll(async () => {
   [on, off] = await Promise.all([crmWorkspace(), crmWorkspace()]);
   await grantFeatures(on.tenantId, ['webhooks.core']);
   resetJobs();
-  registerServerJobs();
+  // Its own job only: `webhooks.deliver` would send or end the rows these cases read.
+  registerWebhooksFanoutJob();
   states = runtimeReader();
   fanoutJobHooks.runtime = states;
   const storeOf = async (ws: Workspace) =>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the ten keys of the design with their defaults', () => {
+  it('names the eleven keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -12,6 +12,7 @@ describe('fairUseOf', () => {
       ['records.count', null],
       ['storage.bytes', null],
       ['ai.tokens_month', null],
+      ['webhooks.deliveries_month', 50_000],
       ['import.rows', 5000],
       ['limits.enforce', null],
     ]);
@@ -27,6 +28,7 @@ describe('fairUseOf', () => {
       recordsCount: null,
       storageBytes: null,
       aiTokensMonth: null,
+      webhooksDeliveriesMonth: 50_000,
       importRows: 5000,
       limitsEnforce: null,
     });

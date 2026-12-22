@@ -21,6 +21,8 @@ export const FAIR_USE = {
   storageBytes: { key: 'storage.bytes', default: null },
   /** AI tokens per calendar month (UTC); no quota without a value. */
   aiTokensMonth: { key: 'ai.tokens_month', default: null },
+  /** Calls of the outgoing webhooks per calendar month (UTC). */
+  webhooksDeliveriesMonth: { key: 'webhooks.deliveries_month', default: 50_000 },
   /** Rows in one import. */
   importRows: { key: 'import.rows', default: 5000 },
   /** 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE`. */
@@ -37,6 +39,7 @@ export interface FairUse {
   recordsCount: number | null;
   storageBytes: number | null;
   aiTokensMonth: number | null;
+  webhooksDeliveriesMonth: number;
   importRows: number;
   /** 1 enforce, 0 observe, `null` absent. */
   limitsEnforce: 0 | 1 | null;
@@ -50,7 +53,14 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
   const read = (member: keyof typeof FAIR_USE): unknown =>
     Object.hasOwn(limits, FAIR_USE[member].key) ? limits[FAIR_USE[member].key] : undefined;
   const orDefault = (
-    member: 'rateTenant' | 'rateUser' | 'rateKey' | 'ratePortal' | 'dbConcurrent' | 'importRows',
+    member:
+      | 'rateTenant'
+      | 'rateUser'
+      | 'rateKey'
+      | 'ratePortal'
+      | 'dbConcurrent'
+      | 'webhooksDeliveriesMonth'
+      | 'importRows',
   ): number => {
     const v = read(member);
     return positive(v) ? v : FAIR_USE[member].default;
@@ -69,6 +79,7 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     recordsCount: quota('recordsCount'),
     storageBytes: quota('storageBytes'),
     aiTokensMonth: quota('aiTokensMonth'),
+    webhooksDeliveriesMonth: orDefault('webhooksDeliveriesMonth'),
     importRows: orDefault('importRows'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,
   };
