@@ -216,6 +216,10 @@ Where a head here differs from the tables above, this one (after the PAUSE commi
   - At pause: T20CS02 (ceilings) build, attempt 1; the work is in the PAUSE commit.
   - Resume: `resume`, `start`.
 - **T06D** `3bd5e3d5f`, 1 of 8 done. Its home is chain B; chain E claimed it at 14:36.
-- **TADK, TADG, TADY, TADW**: see chain E's list above (14 of 23, 21 of 23, 9 of 25, 18 of 24).
+- **TADK** `0dc971e34`, 14 of 23 done.
+  - At pause: TADKS13 (watchSpend) build, attempt 1. Code and tests are written, and the package tests (3,239), typecheck, lint and check pass. There is no report, gate or review yet.
+  - Resume: `resume`, `next`, and the builder checks the work in the tree, runs one full verify and writes the report. Then come the gate and the review. TADS waits for this track.
+  - Notes: autobuild/PLAN_REVIEW.md, "Pause of 22 December 2026".
+- **TADG, TADY, TADW**: see chain E's list above (21 of 23, 9 of 25, 18 of 24).
 
-Still to report: T12D, T12E, T12F, T06D, TADK, TADG, TADY, TADW. Their state on the branch is in sections 4 and 7.
+Still to report: T12D, T12E, T12F, T06D, TADG, TADY, TADW. Their state on the branch is in sections 4 and 7.
