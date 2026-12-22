@@ -21,8 +21,8 @@ No code was written. Nothing in this report was checked against the live service
 | Runner | `openSource`, `askSource`, `readPage`, `readSlice`, `nextWait`; `defineIntakeSource` wants `account()` and `pace.maxCalls` x `timeoutMs` at most 12,000 | `intake/sources/run.ts`, `wait.ts`, `define.ts` | S07, S08 |
 | Kit and its OAuth stand-in | `sourceCases`, `SourceFake`; for an OAuth connector the kit signs in against `startFakeVendor` and passes other requests to the fake | `packages/server/test/intake/sources/kit.ts`, `packages/server/test/connectors/oauth-fake.ts` | S02, S03, S07, S08 |
 | Local time to UTC | `zonedInstant(date, 'HH:MM', zone)`, `isValidTimeZone` (`@erp/scheduling`, a dependency of `@erp/server`); seconds are added by the caller. It throws when the UTC result leaves the years 1 to 9999, and it does not know `GMT-07:00` (both tried here) | `packages/scheduling/src/time.ts` | S06 |
-| A1 ranges | nothing in the repository. Own lines (`columnLetters`, quoting). Searched npm ("a1-notation", "a1 range spreadsheet column letters", "spreadsheet column name"): `@flighter/a1-notation` and `@segment/a1-notation` (MIT, "work with A1 notation"), `excel-column-name` (MIT, 2022), `@shogo82148/a1notation` (MIT, source read: quotes a tab name only when it judges it needed; the plan quotes every name). None taken: two tiny functions | to be written in `connectors/types/google.ts` | S04 |
-| Sheet serial numbers to dates | no reader of serials; `packages/print/src/xlsx.ts` line 202 does the reverse from 30 December 1899. Searched npm ("excel serial date"): `excel-date-to-js` (MIT, 2022), `ssf` (Apache-2.0, 2022); both are made for Excel, whose serials count a 29 February 1900 (from memory). `read-excel-file` (MIT, planned by part 40 for TIMPR) reads files, not API numbers. Own lines: days added to 1899-12-30 | to be written in `google-sheets-cells.ts` | S06 |
+| A1 ranges | nothing in the repository. Own lines (`columnLetters`, quoting). Searched npm ("a1-notation", "a1 range spreadsheet column letters", "spreadsheet column name"): `@flighter/a1-notation` and `@segment/a1-notation` (MIT, "work with A1 notation"), `excel-column-name` (MIT, last release 2019), `@shogo82148/a1notation` (MIT, source read: quotes a tab name only when it judges it needed; the plan quotes every name). None taken: two tiny functions | to be written in `connectors/types/google.ts` | S04 |
+| Sheet serial numbers to dates | no reader of serials; `packages/print/src/xlsx.ts` line 202 does the reverse from 30 December 1899. Searched npm ("excel serial date"): `excel-date-to-js` (MIT, last release 2022), `ssf` (Apache-2.0, last release 2020); both are made for Excel, whose serials count a 29 February 1900 (from memory). `read-excel-file` (MIT, planned by part 40 for TIMPR) reads files, not API numbers. Own lines: days added to 1899-12-30 | to be written in `google-sheets-cells.ts` | S06 |
 | Phone numbers | `libphonenumber-js` 1.13.17 (MIT, installed), `normalizePhoneKey`. This track parses none: a source hands on the shown text or Google's `canonicalForm` | `packages/server/src/inbox/leads-resolve.ts` | later intake tracks |
 
 ## Google Sheets facts
@@ -44,7 +44,8 @@ No code was written. Nothing in this report was checked against the live service
 | Order of `sheets[]` | tab order | memory | S02, S04 |
 | Order of `data[]` | one block per range, in the order asked | not confirmed | S02, S07 |
 | `GridData` place | `startRow`, `startColumn` zero-based (`@googleapis/sheets`) | note | S04 |
-| Values 0 left out | `startRow`, `startColumn`, `sheetId` absent when 0; read as 0 | memory | S02, S04 |
+| Values 0 and false left out | `startRow`, `startColumn`, `sheetId`, `index` absent when 0, `hidden` when false; read as 0 and false. An object left empty by it (`properties` of tab 0 when only `sheetId` is asked) may be absent too | memory | S02, S04 |
+| 0 and false as a cell's value | written: `effectiveValue` is `{ numberValue: 0 }` or `{ boolValue: false }`, so a cell with 0 is not an empty cell | memory | S02, S04 |
 | Trailing empty cells and rows | left out of `rowData`; an empty row between others is `{}` | memory | S02, S07 |
 | Default format | `effectiveFormat` not written when it equals the spreadsheet's default (`@googleapis/sheets`); read as a plain cell | note | S02, S06 |
 | `numberFormat.type` values | `TEXT`, `NUMBER`, `PERCENT`, `CURRENCY`, `DATE`, `TIME`, `DATE_TIME`, `SCIENTIFIC` (note 3.6; the package types it as `string`) | note | S06 |
@@ -67,6 +68,7 @@ No code was written. Nothing in this report was checked against the live service
 | Reads per person | 60 a minute | memory | S07 |
 | Reads per project | 300 a minute, shared by all our customers | memory | S07 |
 | Refusal at the limit | 429; no `Retry-After` or remaining-quota header known | memory | S04, S07 |
+| Does revoking one connection's token end the person's whole grant | expected yes, for the other Google connections too ("Not confirmed" 1) | not confirmed | S04, S05, S11 |
 | Largest answer advised | about 2 MB advised, no hard size limit, 180 s; our cap is 4,194,304 bytes and 20,000 cells | memory | S04, S07 |
 
 ## Google Contacts facts
@@ -82,7 +84,7 @@ No code was written. Nothing in this report was checked against the live service
 | Class of `contacts.readonly` | sensitive, no security assessment | memory | S05, S11 |
 | Page size of connections | 1 to 1000, default 100 (`@googleapis/people`); we ask 200 | note | S05, S08 |
 | Page size of groups | 1 to 1000, default 30 (`@googleapis/people`) | note | S05, S08 |
-| Parameters with a page token or sync token | all other parameters must match the first call (`@googleapis/people`) | note | S03, S05, S08 |
+| Parameters with a page token or sync token | `connections.list`: all other parameters must match the first call (`@googleapis/people`). For `contactGroups.list` the types say nothing; we keep them the same there too | note | S03, S05, S08 |
 | Does `pageSize` count among them | unknown; we keep the first size in cursor and mark, and only lower it after `too_large` | not confirmed | S03, S08 |
 | Length and signs of the two tokens | unknown; we take `^[A-Za-z0-9+/=_.~:-]{1,16384}$` | not confirmed | S05 |
 | Where the tokens are | `nextPageToken` absent on the last page; `nextSyncToken` only on the last page and only with `requestSyncToken=true` (`@googleapis/people`) | note | S03, S05 |
@@ -103,9 +105,10 @@ No code was written. Nothing in this report was checked against the live service
 | Count | `totalItems` (`@googleapis/people`) | note | S05 |
 | Reads a minute | 90 per person (an error log of 2022, second-hand) | memory | S08 |
 | First page of a full read | an extra fixed quota, 429 above it (`@googleapis/people`) | note | S08 |
-| Refusal at the limit | 429 `RESOURCE_EXHAUSTED`, reason `RATE_LIMIT_EXCEEDED` | memory | S03, S05 |
+| Refusal at the limit | 429 `RESOURCE_EXHAUSTED`, reason `RATE_LIMIT_EXCEEDED` (note 3.9) | note | S03, S05 |
 | 403 for overuse | some Google APIs answer 403 "rate limit exceeded"; our code reads every 403 as `not_allowed` | memory | S05, S08 |
-| System groups | `groupType` `SYSTEM_CONTACT_GROUP`; `myContacts`, `starred` in use, `friends`, `family`, `coworkers`, `chatBusy`, `blocked`, `all` old | memory | S03, S08 |
+| Kinds of group | `groupType` is `USER_CONTACT_GROUP` or `SYSTEM_CONTACT_GROUP`; `contactGroups/myContacts` and `contactGroups/starred` are system groups in use (note 3.6) | note | S03, S08 |
+| Old system groups | `friends`, `family`, `coworkers`, `chatBusy`, `blocked`, `all`: nobody can be added any more | memory | S03, S08 |
 | Group fields | `resourceName`, `name`, `groupType`, `memberCount`, `metadata.updateTime`; members not listed (`@googleapis/people`) | note | S05, S08 |
 
 ## Not confirmed
@@ -115,7 +118,7 @@ A live check (TIMPVGS10) has to settle these. Each says what our code does if it
 1. Revoking the token of one connection ends the person's whole grant to our app (from memory it does). Then removing one Google connection also ends the person's other Google connections, Sheets and Contacts, in this workspace and in any other. Our code: `connections.remove` revokes; the others answer `signed_out` and are connected again. The heads of the connector file (S04, S05) and TIMPVGS11's documents should say it.
 2. Google's revoke address accepts our form (token, `token_type_hint`, client id and secret). If not, removal still goes through and the outcome is a code.
 3. The order of `data[]` is the order asked, and two equal ranges give two blocks (the header asked twice when it is also the last filled row). If not: `bad_answer`, nothing is guessed.
-4. Values 0, trailing empty cells and rows are left out as assumed. Missing ones are read as 0 or empty either way. An empty `properties` object may be left out for tab 0; S04 should read a missing `properties` as `{}`.
+4. Values 0, trailing empty cells and rows are left out as assumed. Missing ones are read as 0 or empty either way. A missing `properties` is read as `{}`, so as tab 0 (plan change 2). If a cell's 0 or false were left out of `effectiveValue`, the cell would be read as empty: look at one cell with 0 and one with `FALSE` in the live check.
 5. A range ending outside the grid. We never ask one; no effect.
 6. 404 for the made-up id of `check_access`. If Google answers 400 or 403, the connection test of Sheets fails and the predicate is changed.
 7. 400 for an Excel file, an unknown tab and a range outside; 403 and 404 as assumed. If other: the notice or code is less exact (`refused`, `not_found`).
@@ -130,15 +133,17 @@ A live check (TIMPVGS10) has to settle these. Each says what our code does if it
 
 ## Plan changes needed
 
-1. `autobuild/steps/TIMPVGS04.md` line 83. "the type if it is one of the names in Google's types" cannot be done: `@googleapis/sheets` types it as `string`. Put: "the type if it is one of `ERROR`, `NULL_VALUE`, `DIVIDE_BY_ZERO`, `VALUE`, `REF`, `NAME`, `NUM`, `N_A`, `LOADING`, else `ERROR`".
-2. `autobuild/steps/TIMPVGS06.md` line 72 (with line 45, "none throws"). "Ask `isValidTimeZone` first and never catch the error of `zonedInstant`" is not enough: `zonedInstant` also throws in a known zone when the UTC result leaves the years 1 to 9999 (0001-01-01 00:00 in `Europe/Stockholm`, 9999-12-31 23:59 in `America/New_York`). Add to the row: "A `DATE_TIME` whose local date is before 0001-01-02 or after 9999-12-30 is the decimal; `zonedInstant` is never called for it."
-3. `autobuild/steps/TIMPVGS07.md` line 51. "rows 1 to 20 and at most 500 columns" must stay inside the grid, which the fake of TIMPVGS02 refuses to leave and which has 26 columns by default. Put: "`import_heads` with, for each tab, `to` = min(20, the tab's rows) and `columns` = min(500, the tab's columns); a tab with 0 rows or 0 columns is `tab_not_a_table` and is not asked".
-4. `autobuild/steps/TIMPVGS07.md` line 54. A 400 means an Excel file only where the first call gave it; `import_heads` can give 400 for a tab renamed or shrunk between the two calls. Put: "400 of `import_spreadsheet` is `not_a_google_sheet`; a 400 of `import_heads` is the failure `refused` of that link, never `not_a_google_sheet`".
-5. `autobuild/steps/TIMPVGS08.md` line 75. Add after "gives the digits as hexadecimal": "through `BigInt`, never `Number` (the id passes 2^53)".
+1. `autobuild/steps/TIMPVGS02.md` lines 47 to 49, from "`sheets[]` in tab order" to "is `{}`.". The list of what is left out misses the values 0 and false of a tab, so the fake would never show that TIMPVGS04 reads tab 0 (`Kunder`) rightly. Put: "`sheets[]` in tab order, with `ranges` only the tabs asked for, `data[]` in the order asked. Left out as Google does: `sheetId`, `index`, `startRow`, `startColumn` when 0, `hidden` when false, a `properties` that is empty by that, trailing empty cells, trailing empty rows (`rowData` when all are), `effectiveFormat` for a plain cell; an empty row between others is `{}`; a cell's `numberValue` 0 and `boolValue` false are always written."
+2. `autobuild/steps/TIMPVGS04.md` line 79. The mask of `import_heads` asks only `sheetId` of `properties`, so for tab 0 `properties` may be `{}` or missing. Put: "a missing `properties` is `{}`; a missing `sheetId`, `startRow` or `startColumn` is 0".
+3. `autobuild/steps/TIMPVGS04.md` line 83. "the type if it is one of the names in Google's types" cannot be done: `@googleapis/sheets` types it as `string`. Put: "the type if it is one of `ERROR`, `NULL_VALUE`, `DIVIDE_BY_ZERO`, `VALUE`, `REF`, `NAME`, `NUM`, `N_A`, `LOADING`, else `ERROR`".
+4. `autobuild/steps/TIMPVGS06.md` line 72 (with line 45, "none throws"). "Ask `isValidTimeZone` first and never catch the error of `zonedInstant`" is not enough: `zonedInstant` also throws in a known zone when the UTC result leaves the years 1 to 9999 (0001-01-01 00:00 in `Europe/Stockholm`, 9999-12-31 23:59 in `America/New_York`). Add to the row: "A `DATE_TIME` whose local date, after rounding, is before 0001-01-02 or after 9999-12-30 is the decimal; `zonedInstant` is never called for it."
+5. `autobuild/steps/TIMPVGS07.md` line 51. "rows 1 to 20 and at most 500 columns" must stay inside the grid, which the fake of TIMPVGS02 refuses to leave and which has 26 columns by default. Put: "`import_heads` with, for each tab, `to` = min(20, the tab's rows) and `columns` = min(500, the tab's columns); a tab with 0 rows or 0 columns is `tab_not_a_table` and is not asked".
+6. `autobuild/steps/TIMPVGS07.md` line 54. A 400 means an Excel file only where the first call gave it; `import_heads` can give 400 for a tab renamed or shrunk between the two calls. Put: "400 of `import_spreadsheet` is `not_a_google_sheet`; a 400 of `import_heads` is returned as it is (`refused`, like the other codes), never `not_a_google_sheet`".
+7. `autobuild/steps/TIMPVGS08.md` line 75. Add after "gives the digits as hexadecimal": "through `BigInt`, never `Number` (the id passes 2^53)".
 
 ## Deviations
 
-- Three facts go beyond the two notes because the package types say more: the scopes `people.get` accepts (so `people/me` with `contacts.readonly` is likelier than TIMPVGS05 and S08 suppose; their fallback stays right), the 7-day token life and the extra quota of a first page.
+- None from the brief. One remark: the note (3.3) and the types both list `contacts.readonly` among the scopes of `people.get`, so `people/me` with that scope alone is likelier to answer than TIMPVGS05 and TIMPVGS08 suppose; their fallback stays right.
 - `packages/server/test/intake/sources/kit.ts` has no `fixedFields` today; TIMPVGS08 already says what to do then.
 - Decisions: two `TIMPVGS01` lines at the end of `docs/DECISIONS.md`.
 
