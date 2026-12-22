@@ -223,7 +223,12 @@ async function serviceLimit(response: Response, origin: string, max: number): Pr
 async function ok(response: Response, origin: string, what: string): Promise<unknown> {
   equal(response.status, 200, `the status of ${what}`);
   readable(response, origin);
-  return response.json();
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fail(`a JSON body for ${what}`, text.slice(0, 200));
+  }
 }
 
 // ---- calls ----
@@ -421,6 +426,10 @@ async function resumeCase(t: ContractTarget): Promise<void> {
   lifeFromNow(t, second.expiresAt);
   equal((await list(t, second.token)).ids, [id], 'the conversation after the resume');
   equal((await list(t, first.token)).ids, [id], 'the list with the older token');
+  // Each token to its own end: five minutes past the first one's, the second still works.
+  advance(t, TOKEN_TTL_MS - 55 * 60_000);
+  await deadToken(t, first.token);
+  equal((await list(t, second.token)).ids, [id], 'the list after the end of the older token');
 }
 
 async function expiryCase(t: ContractTarget): Promise<void> {
@@ -462,6 +471,8 @@ async function forgedCase(t: ContractTarget): Promise<void> {
 }
 
 async function refusalCase(t: ContractTarget): Promise<void> {
+  const expired = await session(t);
+  advance(t, TOKEN_TTL_MS + 60_000);
   const s = await session(t);
   const unknownKey = `wpk_${t.key.endsWith('0') ? '1'.repeat(24) : '0'.repeat(24)}`;
   const start = { key: t.key };
@@ -474,19 +485,26 @@ async function refusalCase(t: ContractTarget): Promise<void> {
     ['another member', { body: { ...start, extra: 1 } }],
     ['a body that is no JSON', { raw: '{' }],
     ['a body that is no object', { body: [start] }],
+    ['a start with a name that does not fit', { body: { ...start, name: '' } }],
     ['a start from a stranger site', { body: start, origin: t.strangerSite }],
     ['a start without an origin', { body: start, origin: null }],
     ['a start from the origin null', { body: start, origin: 'null' }],
     ['a list without a bearer', { method: 'GET', path: MESSAGES_PATH }],
     ['a list with another scheme', { ...get, authorization: `Basic ${s.token}` }],
     ['a list with a forged token', { ...get, token: 'a.b' }],
+    ['a list with an expired token', { ...get, token: expired.token }],
+    ['a list with a foreign parameter', { ...get, path: listPath('?other=1') }],
     ['a list from a stranger site', { ...get, origin: t.strangerSite }],
     ['a list from another allowed site', { ...get, origin: t.otherSite }],
     ['a list without an origin', { ...get, origin: null }],
     ['a list from the origin null', { ...get, origin: 'null' }],
     ['a message without a bearer', { path: MESSAGES_PATH, body: { text: 'hi' } }],
     ['a message from a stranger site', { ...message, origin: t.strangerSite }],
+    ['a message from another allowed site', { ...message, origin: t.otherSite }],
+    ['a message with an expired token', { ...message, token: expired.token }],
     ['a message without an origin', { ...message, origin: null }],
+    ['a message from the origin null', { ...message, origin: 'null' }],
+    ['an empty text', { ...message, body: { text: '' } }],
     ['a text that is no text', { ...message, body: { text: 5 } }],
     ['a message body that is no JSON', { path: MESSAGES_PATH, token: s.token, raw: 'hi' }],
   ];
@@ -712,32 +730,38 @@ async function tooLargeCase(t: ContractTarget): Promise<void> {
 async function addressLimitCase(t: ContractTarget): Promise<void> {
   const { token } = await session(t);
   const most = 2 * SESSION_PATH_CALLS_PER_MINUTE;
-  await twice(async () => {
-    const address = newAddress();
-    const preflight = () => send(t, { method: 'OPTIONS', address });
-    const resume = () => send(t, { address, body: { key: t.key, token } });
-    let passed = 0;
-    let response = await preflight();
-    while (response.status !== 429) {
-      equal(response.status, passed % 2 === 0 ? 204 : 200, 'the status under the limit');
+  await twice(
+    async () => {
+      const address = newAddress();
+      const preflight = () => send(t, { method: 'OPTIONS', address });
+      const resume = () => send(t, { address, body: { key: t.key, token } });
+      let passed = 0;
+      let response = await preflight();
+      while (response.status !== 429) {
+        equal(response.status, passed % 2 === 0 ? 204 : 200, 'the status under the limit');
+        await response.text();
+        passed++;
+        check(passed <= most, `429 after at most ${most} calls`, passed);
+        response = await (passed % 2 === 0 ? preflight() : resume());
+      }
+      check(
+        passed >= SESSION_PATH_CALLS_PER_MINUTE,
+        `429 after at least ${SESSION_PATH_CALLS_PER_MINUTE} calls`,
+        passed,
+      );
+      noCors(response);
       await response.text();
-      passed++;
-      check(passed <= most, `429 after at most ${most} calls`, passed);
-      response = await (passed % 2 === 0 ? preflight() : resume());
-    }
-    check(
-      passed >= SESSION_PATH_CALLS_PER_MINUTE,
-      `429 after at least ${SESSION_PATH_CALLS_PER_MINUTE} calls`,
-      passed,
-    );
-    noCors(response);
-    await response.text();
-    const next = [await preflight(), await resume()];
-    if (next.some((r) => r.status !== 429)) return false;
-    for (const r of next) noCors(r);
-    equal((await session(t, { token })).resumed, true, 'another address');
-    return true;
-  }, 'a preflight and a call refused after the first 429');
+      const next = [await preflight(), await resume()];
+      if (next.some((r) => r.status !== 429)) return false;
+      for (const r of next) noCors(r);
+      // More calls than the limit pass only when the minute turned over in between, and that cannot
+      // happen in two runs in a row. A higher limit, or a count per method, does it every time.
+      if (passed > SESSION_PATH_CALLS_PER_MINUTE) return false;
+      equal((await session(t, { token })).resumed, true, 'another address');
+      return true;
+    },
+    `429 for call ${SESSION_PATH_CALLS_PER_MINUTE + 1} of a minute, preflights counted, and for each call after it`,
+  );
 }
 
 async function closedCase(t: ContractTarget): Promise<void> {

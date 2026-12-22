@@ -90,7 +90,7 @@ const onRefusal =
   };
 
 const limiterOf =
-  (max: number): Mutant =>
+  (max: number, perMethod = false): Mutant =>
   (inner) => {
     const counts = new Map<string, number>();
     let fresh = 0;
@@ -101,8 +101,10 @@ const limiterOf =
         request.method === 'POST' && 'token' in ((await request.clone().json()) as Body);
       // A preflight or a resume is counted here and no longer by the fake's own limiter.
       if (request.method !== 'OPTIONS' && !resume) return inner(request);
-      counts.set(address, (counts.get(address) ?? 0) + 1);
-      if ((counts.get(address) ?? 0) > max) return new Response('{}', { status: 429 });
+      const counted = perMethod ? `${address} ${request.method}` : address;
+      const count = (counts.get(counted) ?? 0) + 1;
+      counts.set(counted, count);
+      if (count > max) return new Response('{}', { status: 429 });
       const headers = new Headers(request.headers);
       headers.set('x-forwarded-for', `192.0.2.${fresh++}`);
       return inner(new Request(request, { headers }));
@@ -185,6 +187,72 @@ const MUTANTS: [string, string, Mutant][] = [
   ],
   ['a limiter of 5 calls', 'W18', limiterOf(5)],
   ['a limiter of 100 calls', 'W18', limiterOf(100)],
+  ['a limiter of 30 calls', 'W18', limiterOf(30)],
+  ['a limiter that counts each method on its own', 'W18', limiterOf(20, true)],
+  [
+    'a resumed token that ends with the first one',
+    'W02',
+    (inner) => {
+      const firstOf = new Map<string, string>();
+      return async (request) => {
+        if (pathOf(request) === MESSAGES_PATH) {
+          const token = (request.headers.get('authorization') ?? '').replace('Bearer ', '');
+          const headers = new Headers(request.headers);
+          headers.set('authorization', `Bearer ${firstOf.get(token) ?? token}`);
+          return inner(new Request(request, { headers }));
+        }
+        const given = ((await request.clone().json()) as { token?: string }).token;
+        const response = await inner(request);
+        const body = (await response.clone().json()) as { token: string; resumed: boolean };
+        if (body.resumed && given !== undefined) {
+          firstOf.set(body.token, firstOf.get(given) ?? given);
+        }
+        return response;
+      };
+    },
+  ],
+  [
+    'a refused parameter that says so',
+    'W05',
+    onRefusal(async (response, request) =>
+      new URL(request.url).search === ''
+        ? response
+        : new Response('{"json":{"code":"UNAUTHENTICATED","message":"unknown parameter"}}', {
+            status: 401,
+          }),
+    ),
+  ],
+  [
+    'an expired token that is told apart from a forged one',
+    'W05',
+    (inner) => {
+      const issued = new Set<string>();
+      return async (request) => {
+        const response = await inner(request);
+        if (pathOf(request) === SESSION_PATH && response.status === 200) {
+          const { token } = (await response.clone().json()) as { token: string };
+          issued.add(`Bearer ${token} ${request.headers.get('origin')}`);
+        }
+        const from = `${request.headers.get('authorization')} ${request.headers.get('origin')}`;
+        const expired =
+          response.status === 401 &&
+          request.method === 'GET' &&
+          new URL(request.url).search === '' &&
+          issued.has(from);
+        return expired
+          ? new Response('{"json":{"code":"UNAUTHENTICATED","message":"expired"}}', { status: 401 })
+          : response;
+      };
+    },
+  ],
+  [
+    'a 200 that is no JSON',
+    'W01',
+    (inner) => async (request) => {
+      const { status, headers } = await inner(request);
+      return new Response('<html>', { status, headers });
+    },
+  ],
   [
     'a list that joins closed and open conversations',
     'W19',
@@ -227,6 +295,24 @@ describe('the cases bite', () => {
       await runAgainst(id, (inner) => (request) => inner(request));
     },
   );
+});
+
+describe('the counters of a correct server', () => {
+  it.each([
+    ['W14', 5],
+    ['W15', 2],
+    ['W18', 12],
+  ])('%s passes when the window turns over after %i calls', async (id, turn) => {
+    let now = 0;
+    let calls = 0;
+    const fake = createFakeWidgetServer({ now: () => now });
+    const handle: Handle = async (request) => {
+      if (++calls === turn + 1) now += 3_600_000;
+      return fake.handle(request);
+    };
+    await CONTRACT_CASES.find((c) => c.id === id)?.run({ ...fake, handle });
+    expect(calls).toBeGreaterThan(turn);
+  });
 });
 
 describe('the switches of the fake', () => {

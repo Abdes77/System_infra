@@ -5946,3 +5946,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TWEMS02: `W01` and `W02` take the server's now as this process's `Date.now()`, with or without the time the cases moved the target (5 minutes of slack): `ContractTarget` gives no clock to read.
 - TWEMS02: `W14`, `W15` and `W18` try a second time with a new address or session before they fail, so a fixed window turning over in the middle does not fail a correct server.
 - TWEMS02: `W15` sends two messages, counts 28 with `fillMessages` and expects the 31st refused with a `retry-after` of at most 60 s (the window is a minute).
+- TWEMS02 (review): `W18` still takes 20 to 40 calls in one run, but a run that lets more than 20 through is run once more with a new address: only a minute turning over explains it once, and a limit of 30 or a count per method would otherwise pass.
+- TWEMS02 (review): `W02` also moves 5 minutes past the first token's end (that one is dead, the resumed one works), and `W05` moves past 24 hours for an expired token, so its one body is compared for a dead token, a parameter, a text and a start form too.
