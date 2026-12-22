@@ -22,6 +22,7 @@ export {
   usePackAppliersForTests,
 } from './apply.ts';
 export { packRegistry, usePackRegistryForTests } from './registry.ts';
+export { publishedSchemaIn } from './schema.ts';
 
 /** The sections a pack must hold for an area. */
 const AREA_NEEDS: Record<PackArea, readonly ('tax' | 'invoice' | 'chart')[]> = {

@@ -45,7 +45,10 @@ export type PackApplierAnswer = void | readonly OutboxEvent[] | 'skipped';
  * Installs one part of a pack as the entity's own starting rows. The contract:
  *
  * - it writes only through `tx`, the caller's transaction; a throw rolls the whole apply back and
- *   reaches the caller unchanged;
+ *   reaches the caller unchanged. Nothing at run time stops platform code that opens a transaction
+ *   of its own, ends this one or changes its tenant, so no file that calls `definePackApplier` may
+ *   name `getTenantDb`, `commitChange`, a `.db`, `set_config`, `app.tenant_id` or `commit` and its
+ *   like as a statement (`test/packs/hardening.test.ts` reads every such file);
  * - it changes nothing when `ctx.appliedVersion` equals `pack.version` (it is called all the same:
  *   another part may be the reason of this apply);
  * - it answers nothing, or the events of what it wrote. A record written here reaches the change
@@ -53,7 +56,9 @@ export type PackApplierAnswer = void | readonly OutboxEvent[] | 'skipped';
  *   change's own events;
  * - it answers `'skipped'`, having written nothing, when it cannot install now (a record type it
  *   needs is not published): the part then stays as it was and the entity `outdated`;
- * - it takes the tenant's schema from `publishedSchema(ctx.tenant.id)` (`../binding/by-keys.ts`).
+ * - it takes the tenant's schema from `publishedSchemaIn(tx)` (`./schema.ts`), never from
+ *   `publishedSchema`, which takes a second connection while this one holds the entity lock;
+ * - `ctx` and `entity` are its own copies: changing them changes nothing of the apply.
  */
 export interface PackApplier {
   /** The part's name, `^[a-z][a-z0-9_]{0,39}$`: the key in `AppliedPack.parts`. */
@@ -199,12 +204,13 @@ export async function applyPack(
           const answer = await applier.apply(
             tx,
             {
-              actor: ctx.actor,
+              // Copies: the audit row and the row below name `ctx.actor` after the appliers ran.
+              actor: { ...ctx.actor },
               tenant: { id: tx.tenantId, name: ctx.tenant.name },
-              limits: ctx.limits,
+              limits: { ...ctx.limits },
               appliedVersion,
             },
-            entity,
+            structuredClone(entity),
             pack,
           );
           if (answer === 'skipped') continue;
