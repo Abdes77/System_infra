@@ -85,16 +85,16 @@ function seenIn(bytes: Uint8Array, limits: DocLimits, found: Found): Piece[] {
   const chunks = new Set(keysOfType(relations, 'aFChunk'));
   for (const kind of ['header', 'footer'] as const) {
     // One that no page shows is hidden text.
-    const isShown = (type: string | undefined) =>
-      type === 'first' ? story.hasFirstPage : type === 'even' ? hasEvenPages : type !== undefined;
-    const types = kind === 'header' ? story.headers : story.footers;
+    const named = kind === 'header' ? story.headers : story.footers;
+    const isShown = (id: string) =>
+      [...(named.get(id) ?? [])].some((pages) => pages !== 'even' || hasEvenPages);
     const parts = [...relations].filter(([, { type }]) => type === kind);
-    const order = [...types.keys()];
-    const placeOf = (id: string) => (types.has(id) ? order.indexOf(id) : order.length);
+    const order = new Map([...named.keys()].map((id, i) => [id, i]));
+    const placeOf = (id: string) => order.get(id) ?? order.size;
     parts.sort(([a], [b]) => placeOf(a) - placeOf(b));
     for (const isHidden of [false, true]) {
       for (const [id, { target }] of parts) {
-        if (done.has(target) || isShown(types.get(id)) === isHidden) continue;
+        if (done.has(target) || isShown(id) === isHidden) continue;
         done.add(target);
         const part = file.part(target);
         if (part) edges[kind].push(...read(part, { isHidden }).finish());

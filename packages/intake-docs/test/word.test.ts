@@ -190,6 +190,12 @@ const HIDDEN: Record<string, Uint8Array> = {
   'a text box in a hidden run': docx(
     seen + p(`<w:r><w:rPr>${VANISH}</w:rPr>${box(text(SECRET))}</w:r>`),
   ),
+  'an old text box in a hidden group': docx(
+    seen +
+      p(
+        `<w:r><w:pict><v:group style="width:9pt;visibility:hidden"><v:shape><v:textbox><w:txbxContent>${text(SECRET)}</w:txbxContent></v:textbox></v:shape></v:group></w:pict></w:r>`,
+      ),
+  ),
   'white in a text box': docx(seen + p(`<w:r>${box(p(run(SECRET, WHITE)), '<a:noFill/>')}</w:r>`)),
   'text in the instruction of a field': docx(
     seen + p(field('begin') + run(SECRET) + field('separate') + run('seen') + field('end')),
@@ -215,6 +221,11 @@ const HIDDEN: Record<string, Uint8Array> = {
   ),
   'a header of even pages that are like the others': docx(
     `${seen}<w:sectPr>${refs('header', [['header', 'even']])}</w:sectPr>`,
+    { header: edge('hdr', text(SECRET)) },
+  ),
+  'a header of a first page, where only another section has one': docx(
+    p(run('seen'), '<w:sectPr><w:titlePg/></w:sectPr>') +
+      `<w:sectPr>${refs('header', [['header', 'first']])}</w:sectPr>`,
     { header: edge('hdr', text(SECRET)) },
   ),
   'a header no section names': docx(seen, { header: edge('hdr', text(SECRET)) }),
@@ -296,6 +307,16 @@ const SHOWN: Record<string, Uint8Array> = {
         `<mc:AlternateContent><mc:Choice Requires="x">${run('no')}</mc:Choice><mc:Fallback>${run('word')}</mc:Fallback></mc:AlternateContent>`,
       ),
   ),
+  'a header of all pages that is the first of another section': docx(
+    p(run('word'), `<w:sectPr>${refs('header', [['header', 'default']])}</w:sectPr>`) +
+      `<w:sectPr>${refs('header', [['header', 'first']])}</w:sectPr>`,
+    { header: edge('hdr', seen) },
+  ),
+  'a first page whose header is that of the section before': docx(
+    p(run('word'), `<w:sectPr>${refs('header', [['header', 'first']])}</w:sectPr>`) +
+      '<w:sectPr><w:titlePg/></w:sectPr>',
+    { header: edge('hdr', seen) },
+  ),
   'the result of a field': docx(
     seen +
       p(
@@ -363,6 +384,10 @@ const PAGES: Record<string, Uint8Array> = {
       text(' \u200b ') +
       p('<w:r><w:t>co</w:t><w:noBreakHyphen/><w:t>op</w:t><w:softHyphen/></w:r>') +
       p('<w:r><w:t>5 </w:t></w:r><w:r><w:sym w:font="Symbol" w:char="F06D"/><w:t>g</w:t></w:r>') +
+      p('<w:r><w:t> 5\u00a0</w:t></w:r><w:r><w:t>kg\n</w:t></w:r>') +
+      p(
+        `${run('5')}<w:r><w:sym w:font="Symbol" w:char="F024"/><w:sym w:font="Symbol" w:char="F02B"/></w:r>`,
+      ) +
       p(
         `<w:r><mc:AlternateContent><mc:Choice Requires="w16se"><w16se:symEx w16se:font="x" w16se:char="1F33F"/></mc:Choice><mc:Fallback><w:t>no</w:t></mc:Fallback></mc:AlternateContent></w:r>${run('herbs')}`,
       ) +
@@ -763,6 +788,8 @@ describe('a Word file', () => {
       'a b\u200b',
       'co-op',
       '5μg',
+      '5 kg',
+      '5 +',
       '\u{1F33F}herbs',
       'white space',
       'linked',

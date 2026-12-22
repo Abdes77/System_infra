@@ -122,16 +122,24 @@ const spanOf = (element: XmlElement): number =>
 const escapeXml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** Without the white space of XML at its ends. A hard space there is text of the file. */
+function trimXml(text: string): string {
+  const isSpace = (at: number) => /[\t\n\r ]/.test(text.charAt(at));
+  let [from, to] = [0, text.length];
+  while (from < to && isSpace(from)) from++;
+  while (to > from && isSpace(to - 1)) to--;
+  return text.slice(from, to);
+}
+
 export class Story implements Visitor {
   readonly #pieces: Piece[] = [];
-  /** The parts that a section shows, by the ids of their relations, in their order. */
-  readonly headers = new Map<string, string>();
-  readonly footers = new Map<string, string>();
+  /** The parts that sections name, by the ids of their relations, in their order, each with the
+   * pages it stands on: `first` only when a section with another first page has it. */
+  readonly headers = new Map<string, Set<string>>();
+  readonly footers = new Map<string, Set<string>>();
   /** The notes that a person finds a mark of. */
   readonly footnotes = new Set<string>();
   readonly endnotes = new Set<string>();
-  /** A section has another first page. */
-  hasFirstPage = false;
 
   readonly #styles: Styles;
   readonly #found: Found;
@@ -147,6 +155,10 @@ export class Story implements Visitor {
   #chars = 0;
   /** Characters seen so far. */
   #seen = 0;
+  /** The header and the footer of a first page; a section that names none has those before it. */
+  readonly #first = new Map<string, Set<string>>();
+  /** The open section has another first page. */
+  #hasFirstPage = false;
   /** In the body, or in a note that is read. */
   #isOpen = false;
   /** In how many things nobody sees, and in how many that are not there any more. */
@@ -247,6 +259,7 @@ export class Story implements Visitor {
       case 'w:drawing':
       case 'w:pict':
       case 'wps:wsp':
+      case 'v:group':
       case 'v:shape':
       case 'v:rect':
       case 'v:roundrect':
@@ -342,12 +355,26 @@ export class Story implements Visitor {
   }
 
   #openSection(element: XmlElement): Open {
-    if (element.name === 'w:titlePg') this.hasFirstPage ||= isOn(element);
-    const parts = element.name === 'w:headerReference' ? this.headers : this.footers;
-    const id = element.get('r:id');
-    if (element.name.endsWith('Reference') && id !== undefined) {
-      parts.set(id, element.get('w:type') ?? 'default');
+    const { name } = element;
+    if (name === 'w:sectPr') {
+      this.#hasFirstPage = false;
+      return () => {
+        if (this.#hasFirstPage) for (const pages of this.#first.values()) pages.add('first');
+      };
     }
+    if (name === 'w:titlePg') {
+      this.#hasFirstPage = isOn(element);
+      return undefined;
+    }
+    const id = element.get('r:id');
+    if (id === undefined) return undefined;
+    const parts = name === 'w:headerReference' ? this.headers : this.footers;
+    const pages = parts.get(id) ?? new Set();
+    parts.set(id, pages);
+    const type = element.get('w:type') ?? 'default';
+    // One part can stand on the first page of one section and on all pages of another.
+    if (type === 'first') this.#first.set(name, pages);
+    else pages.add(type);
     return undefined;
   }
 
@@ -446,7 +473,8 @@ export class Story implements Visitor {
     }
     return () => {
       const { value = '', isKept } = this.#text ?? {};
-      if (this.#paragraph) this.#paragraph.text += isKept ? value : value.trim();
+      const text = isKept ? value : trimXml(value);
+      if (this.#paragraph) this.#paragraph.text += text.replace(/[^\S\t]+/g, ' ');
       this.#isText = false;
       this.#text = null;
     };
@@ -458,12 +486,12 @@ export class Story implements Visitor {
     else if (this.#gone === 0) this.#found.hidden += text.replace(UNSEEN, '').length;
   }
 
-  /** White space other than a tab becomes one space, and what XML cannot hold goes. */
+  /** Spaces and line ends become one space, and what XML cannot hold goes. */
   #clean(text: string): string {
     // The collector has cut the document before this: that something is here is all it counts.
     if (this.#seen > this.#maxChars) return SEEN.test(text) ? 'x' : '';
     this.#seen += text.replace(UNSEEN, '').length;
-    return text.replace(/[^\S\t]+/g, ' ').replace(/[^\P{Cc}\t]|[\p{Cs}\uFFFE\uFFFF]/gu, '');
+    return text.replace(/[\n\r ]+/g, ' ').replace(/[^\P{Cc}\s]|[\p{Cs}\uFFFE\uFFFF]/gu, '');
   }
 
   #addSign(sign: string): void {
@@ -753,7 +781,7 @@ function symbolOf(element: XmlElement): string {
   const isOwn = code >= 0xf000 && code <= 0xf0ff;
   if (/^symbol$/i.test(element.get('w:font') ?? '') && (isOwn || code < 256)) {
     const letter = String.fromCharCode(code & 255);
-    return SYMBOLS.get(letter) ?? (/[0-9 -/:-?]/.test(letter) ? letter : ' ');
+    return SYMBOLS.get(letter) ?? (/[ !#%&(-?]/.test(letter) ? letter : ' ');
   }
   return isOwn ? ' ' : String.fromCodePoint(code);
 }
