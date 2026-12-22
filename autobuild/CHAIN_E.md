@@ -55,6 +55,16 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
    the repository's formatter leaves them. Where a spec says "byte for byte with the design", it
    means this file, and the copy test compares with it. A track that finds a mistake in the
    contract stops that step and reports it; it does not change its copy.
+10. **A new package in the catalog.** A track that adds a line to the catalog of
+    `pnpm-workspace.yaml` also adds the package with its major version to `allowedMajor` in
+    `tools/checks/pins.mjs`, among the companions, in the same step; without it `pnpm check` fails
+    ("not in the SPEC section 4 list"). Two tracks that add the same package write the same two
+    lines (`csv-parse` 7: TADB and TADT; `fast-check` 5: TADK and TADY). The licence is one of
+    those `CLAUDE.md` allows, and `pnpm check:licences` passes.
+11. **How many results one request carries.** A wire's `maxResults` is the largest round number
+    of full entries that fits the gate's request body of 262,144 bytes, measured by a test of the
+    wire with every optional field filled, not the number the design or the spec first gave. The
+    measured number goes into `WIRE_NOTES` with the test's name.
 
 ## The chain session
 
