@@ -1,0 +1,57 @@
+{
+ "about": "The tracks of part 45, websites and the shared knowledge base (docs/REQUIREMENTS.md section 19; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain D. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-45.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TWS1",
+   "part": 45,
+   "name": "Website engine: a site is data (texts, design, parts switched on), served fast and accessible on a subdomain or custom domain, any number of sites",
+   "needs": [],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tws1",
+   "priority": 3
+  },
+  {
+   "id": "TWS2",
+   "part": 45,
+   "name": "Parts of a site: presentation, forms that create leads in the CRM, bookings, selling online",
+   "needs": [
+    "TWS1"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tws2",
+   "priority": 3
+  },
+  {
+   "id": "TWS3",
+   "part": 45,
+   "name": "Tracking and consent: which visit from which advertisement became which lead and customer; feeds tests and advertising",
+   "needs": [
+    "TWS1"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tws3",
+   "priority": 3
+  },
+  {
+   "id": "TWS4",
+   "part": 45,
+   "name": "The automation that builds a tenant's site from its knowledge base; the tenant says yes or gives feedback; nothing online before the yes",
+   "needs": [
+    "TWS2",
+    "TWS5"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tws4",
+   "priority": 3
+  },
+  {
+   "id": "TWS5",
+   "part": 45,
+   "name": "One knowledge base per tenant for every automation: previous website, public information, what the tenant gives; one way to read it",
+   "needs": [],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tws5",
+   "priority": 3
+  }
+ ]
+}

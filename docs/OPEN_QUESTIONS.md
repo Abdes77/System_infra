@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Four owner questions are open**: C10, D10 and D12 below, and C14 about advertising (part 41). C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Seven owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and C15 to C17 at the end of this file (added 22 December 2026). C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -34,3 +34,12 @@ The platform keeps the stack the MVP was built on (`docs/plan/STACK.md`). These 
 | E3 | The database host (Neon): more than 1,000 projects when dedicated databases approach that number. Checked 7 December 2026: the Scale plan commits to 99.95 % uptime, and US regions exist (`docs/plan/STACK.md`). | Place further dedicated databases at another PostgreSQL host. | S6, S7 |
 | E4 | The hosting provider (Vercel): whether traffic can be kept inside the EU (accepted for now, B1). Checked 7 December 2026: the Pro plan runs the every-minute cron, and a project takes up to 100,000 custom domains (a soft limit) (`docs/plan/STACK.md`). | Put a front door (for example Cloudflare) in front of the hosting provider. | When a customer requires EU-only traffic |
 | E5 | The AI provider: can prompts and answers be excluded from retention entirely ("zero data retention") on the plan used? Checked 7 December 2026: it is arranged through Anthropic's sales team, content flagged by its safety systems may be kept up to 2 years, and requests are not processed inside the EU (`docs/plan/STACK.md`). Claude Fable 5.2, which the owner wants where a task needs it (`docs/REQUIREMENTS.md` section 10), requires Anthropic's 30-day retention and is not available under zero data retention unless Anthropic expressly authorizes it. | Assume the standard retention period and say so in the data-processing agreement. | Before AI chat is switched on |
+
+## Added 22 December 2026 (the owner's plan of that day)
+
+Recorded for when the owner is back; each has the default that is built until he answers.
+
+- **C15. Who keeps an old price when a plan's price changes?** Default: a company that already pays keeps its price until staff move it.
+- **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Default: it stays paused until he says so; the tracks that need it (TCH) wait.
+- **C17. Which company provides voice for the assistant** (speech to text and back)? Default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
+

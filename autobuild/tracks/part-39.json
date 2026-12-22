@@ -1,0 +1,14 @@
+{
+ "about": "The tracks of part 39, lead finding, redesigned with advertising (docs/REQUIREMENTS.md section 15; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain E. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-39.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TLFR",
+   "part": 39,
+   "name": "Redesign of lead finding together with advertising, run by staff (replaces the design of pull request 50; cuts the part into tracks)",
+   "needs": [],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tlfr",
+   "priority": 3
+  }
+ ]
+}

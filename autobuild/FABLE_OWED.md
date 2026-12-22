@@ -1,6 +1,8 @@
 # Fable reviews owed (one list for the whole build)
 
 The owner decided on 9 December 2026 (docs/DECISIONS.md) that Fable reviews wait for the very
+
+**Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 end. Every review that would have run on Fable is listed here; the reviews the rules require
 before a merge were done on Opus at high effort by an agent that did not see the work. The Fable
 pass over this list runs only when the owner says so. Each track adds its lines at closing.

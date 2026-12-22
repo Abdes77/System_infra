@@ -1,0 +1,62 @@
+{
+ "about": "The tracks of part 44, automations that improve themselves (docs/REQUIREMENTS.md section 18; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain E. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-44.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TSI1",
+   "part": 44,
+   "name": "Every automation as numbered versions with one version in use, the previous one kept ready",
+   "needs": [],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tsi1",
+   "priority": 3
+  },
+  {
+   "id": "TSI2",
+   "part": 44,
+   "name": "Safe first: a new version runs on recorded and stand-in cases and against the hard limits before any real customer",
+   "needs": [
+    "TSI1",
+    "TAB3"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tsi2",
+   "priority": 3
+  },
+  {
+   "id": "TSI3",
+   "part": 44,
+   "name": "A growing share of real customers, watching by the AI, and automatic return to the previous version when a problem is detected",
+   "needs": [
+    "TSI2",
+    "TAB2"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tsi3",
+   "priority": 3
+  },
+  {
+   "id": "TSI4",
+   "part": 44,
+   "name": "The improver: writes a new version or a fork of an automation and enters it",
+   "needs": [
+    "TSI3"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tsi4",
+   "priority": 3
+  },
+  {
+   "id": "TSI5",
+   "part": 44,
+   "name": "Connected to the automations that exist: advertising rules, planner and texts, inbox qualification and replies",
+   "needs": [
+    "TSI3",
+    "TADP",
+    "TADA"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tsi5",
+   "priority": 3
+  }
+ ]
+}
