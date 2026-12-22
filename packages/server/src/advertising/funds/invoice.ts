@@ -36,6 +36,14 @@ const SETTLE_READS = 3;
 
 export type PayOutcome = { paid: true } | { paid: false; reason: 'no_card' | 'not_open' };
 
+/** The tenant has no customer of its own, or the invoice is of another one. */
+export class NotChargeable extends Error {
+  constructor(what: string) {
+    super(`advertising funds: ${what}`);
+    this.name = 'NotChargeable';
+  }
+}
+
 // ---- Stripe's answers ----
 
 /** Stripe refused the request as it stands: also what the state of the object does not allow. */
@@ -281,7 +289,7 @@ export async function ensureInvoice(
   if (invoice === null || invoice.status === 'draft') {
     if (row.state === 'paid') throw new Error('advertising funds: a paid charge needs no invoice');
     const customer = await fundsCustomer(db.tenantId, deps);
-    if (!customer) throw new Error('advertising funds: the tenant has no customer to charge');
+    if (!customer) throw new NotChargeable('the tenant has no customer to charge');
     const attempt = { customer, tries: charge.tries, at };
     if (id === null) {
       id = await findOrDraft(stripe, db, row, attempt);
@@ -330,7 +338,7 @@ export async function payInvoice(
 
   const customer = await fundsCustomer(db.tenantId, deps);
   if (!customer || customer !== customerIdOf(invoice)) {
-    throw new Error('advertising funds: the invoice is not of the customer to charge');
+    throw new NotChargeable('the invoice is not of the customer to charge');
   }
   const card = await cardOf(customer, db.tenantId, deps);
   if (!card) return { paid: false, reason: 'no_card' };

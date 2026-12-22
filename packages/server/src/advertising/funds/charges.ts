@@ -88,6 +88,10 @@ const COLUMNS: Columns<ChargeRow> = {
   errorCode: ['error_code', 'text'],
   createdAt: ['created_at', 'timestamptz'],
 };
+/** Whether the charge can still be paid, tried or voided. */
+export const isUnpaid = ({ state }: Pick<ChargeRow, 'state'>): boolean =>
+  state !== 'paid' && state !== 'void';
+
 const CHARGES = `select ${selectOf(COLUMNS)} from tenant.ads_charges where tenant_id = $1::uuid`;
 
 /** The month (`YYYY-MM`, UTC) of a moment. */
@@ -137,6 +141,15 @@ export async function unpaidCharges(db: Reader, purpose?: ChargePurpose): Promis
     `${CHARGES} and state in ('draft', 'open', 'failed') and purpose = coalesce($2::text, purpose)
       order by created_at, id`,
     [db.tenantId, purpose ?? null],
+  );
+  return rows.map((row) => readRow(COLUMNS, row));
+}
+
+/** The void charges Stripe has not been told of yet, oldest first; while there is one, none is tried. */
+export async function unsettledVoids(db: Reader): Promise<ChargeRow[]> {
+  const rows = await db.query(
+    `${CHARGES} and state = 'void' and next_at is not null order by created_at, id`,
+    [db.tenantId],
   );
   return rows.map((row) => readRow(COLUMNS, row));
 }

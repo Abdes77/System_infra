@@ -35,6 +35,7 @@ import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
 import { createAuth, findOrCreateUser, provisionOrganization } from '../../../src/auth/index.ts';
 import { createStripeClient, subscriptionFields } from '../../../src/billing/index.ts';
 import { saveSubscription } from '../../../src/billing/store.ts';
+import { type RenderRow, renderWithAccess } from '../../../src/notifications/render.ts';
 import { testApp } from '../../../src/testing.ts';
 import { APP_HOST, seedPlan, unique } from '../../request-path/support.ts';
 
@@ -314,13 +315,13 @@ export async function claim(db: TenantDb, chargeId: string, now: Date): Promise<
   });
 }
 
-/** A `first` charge of the tenant for this month, claimed for its first try. */
-export async function claimedCharge(
+/** A charge of the tenant, by default a `first` one for this month, due at once and not tried yet. */
+export async function dueCharge(
   { db, currency }: Pick<FundsTenant, 'db' | 'currency'>,
   now: Date,
   more: Partial<NewCharge> = {},
 ): Promise<ChargeRow> {
-  const month = monthOf(now);
+  const month = more.month ?? monthOf(now);
   const made = await change(
     db,
     (tx) =>
@@ -340,7 +341,74 @@ export async function claimedCharge(
       ),
     ({ events }) => events,
   );
-  return claim(db, made.charge.id, now);
+  return made.charge;
+}
+
+/** The same, claimed for its first try. */
+export async function claimedCharge(
+  tenant: Pick<FundsTenant, 'db' | 'currency'>,
+  now: Date,
+  more: Partial<NewCharge> = {},
+): Promise<ChargeRow> {
+  return claim(tenant.db, (await dueCharge(tenant, now, more)).id, now);
+}
+
+/**
+ * A tenant that can be charged by itself: its owner agreed to 1,000.00 a month and 15%, is the one
+ * administrator, and gets notifications.
+ */
+export async function agreedTenant(
+  rig: FundsRig,
+  options: FundsTenantOptions = {},
+): Promise<FundsTenant> {
+  const tenant = await rig.tenant(options);
+  await grantTenantFeature(tenant.tenantId, 'notifications.inbox');
+  await setAdmin(tenant.tenantId, tenant.userId);
+  await fund(tenant.db, {
+    renew: true,
+    agreedAt: rig.now(),
+    agreedBy: tenant.userId,
+    agreedFeeBp: 1_500,
+    agreedBudgetMinor: 100_000,
+  });
+  return tenant;
+}
+
+/** Makes this member the one `tenantAdmins` answers: no role of these tenants manages members. */
+export async function setAdmin(tenantId: string, userId: string): Promise<void> {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
+        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
+      [tenantId, userId],
+    ),
+  );
+}
+
+/** A stored notification, with the title and body its reader gets. */
+export interface Message {
+  kind: string;
+  userId: string;
+  subject: unknown;
+  key: string;
+  title: string;
+  body: string | null;
+}
+
+/** The notifications of the tenant in the order written. */
+export async function messagesOf(db: TenantDb): Promise<Message[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ kind: string; userId: string; subject: unknown; text: unknown; key: string }>(
+      `select kind, user_id as "userId", subject, text, dedupe_key as key
+        from tenant.notifications where tenant_id = $1::uuid order by id`,
+      [db.tenantId],
+    ),
+  );
+  return rows.map(({ kind, userId, subject, text, key }) => {
+    const row = { kind, actorUserId: null, typeId: null, recordId: null, subject, text };
+    const { title, body } = renderWithAccess(row as RenderRow, undefined, 'en', new Map());
+    return { kind, userId, subject, key, title, body };
+  });
 }
 
 type Call = (...args: unknown[]) => Promise<unknown>;

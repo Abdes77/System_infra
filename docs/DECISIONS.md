@@ -5656,6 +5656,16 @@ Choices of the steps:
 - TADYS07b: our own credit note makes Stripe send `credit_note.created`, which syncs the invoice again and raises `paid_without_money` a second time. Left so: an alarm kept back because the row is void already could be lost with a process that died before raising it.
 - TADYS07b: `@erp/server` exports `FUNDS_INVOICE_KIND` for the filter of the service credits, instead of the same text written twice.
 - TADYS07b (review): once the row is void and settled, no sync makes the restoring credit note any more. It is settled only after the note was made or refused; after a refusal staff put the balance right by hand, and a later event would else give the credit twice when Stripe has forgotten the key.
+- TADYS08: an agreement needs a user id and no staff id: staff who are in a workspace through support access carry both ids, and they cannot agree to charges for the tenant. `recordAgreement` answers the values before and after; the caller puts them in the audit row of its change.
+- TADYS08: after every failure but `action_needed` `next_at` is the next date of the plan, also after trouble at Stripe ("keeps the plan"): the job does not try again every 15 minutes, and a person may ask at any time. A try that ends as `stripe`, or without an answer, on a charge that had no plan any more gets none, so that a card is not tried by itself after the bank asked for confirmation.
+- TADYS08: `card_declined` and `stripe` tell `payment_failed`; `action_needed`, `no_card` and `tax_location` tell `action_needed`, since a person has to do something first. Both kinds have a fixed text that names the possible causes; the code is in `subject`.
+- TADYS08: event, state, plan and message of a failure are written in one transaction, so none is lost or doubled when the process dies.
+- TADYS08: `renewed` is told in the transaction of `syncInvoice` that books the payment, not by `attemptCharge`: a renewal can also be paid on the page of Stripe, where only the webhook sees it. A renewal of 0 has no invoice and is told by its maker with `tellFunds` (S10).
+- TADYS08: after an answer `stripe` the invoice is synced before the failure is written, because the outcome of a call without an answer is unknown (Stripe's page `error-low-level`). A payment that was made but not yet booked, or that Stripe took without having the money, is no failure: nothing is told and the charge is synced again later.
+- TADYS08: only errors of Stripe, and a tenant without a customer of its own (`NotChargeable`), end a try as a failure. Any other error is a fault of ours: it is thrown on, and the lease runs out after 10 minutes.
+- TADYS08: `authentication_required` (as code or decline code) counts as `action_needed`, `invalid_tax_location` as `tax_location`, and a card that disappeared before the payment (`resource_missing` for `payment_method`) as `no_card`; every other card error is `card_declined`.
+- TADYS08: an attempt that dies after the bank asked for confirmation and before that is stored is tried once more by the job: nothing on our side knows the answer. No money moves twice; the bank asks again.
+- TADYS08: at most 200 administrators are told (the limit of `notify`); more would undo the booking of the payment.
 
 ## Preview repair for main
 

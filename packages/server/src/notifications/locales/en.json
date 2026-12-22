@@ -45,6 +45,18 @@
   "report.failed.title": "Your report could not be made",
   "report.failed.title.noRecord": "Your report could not be made",
   "report.failed.label": "Report exports that could not be made",
+  "advertising.funds.renewed.title": "Your advertising budget is ready for the next month",
+  "advertising.funds.renewed.title.noRecord": "Your advertising budget is ready for the next month",
+  "advertising.funds.renewed.body": "The payment for your advertising was made. Advertising stops when the money runs out, and nothing is owed.",
+  "advertising.funds.renewed.label": "Advertising budget renewed",
+  "advertising.funds.payment_failed.title": "A payment for your advertising did not go through",
+  "advertising.funds.payment_failed.title.noRecord": "A payment for your advertising did not go through",
+  "advertising.funds.payment_failed.body": "The card was declined, or the payment service could not take the payment. You owe nothing. Advertising goes on with the money already paid in and stops when it runs out. If you want it to continue, you can use another card or try again; later tries may also follow by themselves.",
+  "advertising.funds.payment_failed.label": "Advertising payment did not go through",
+  "advertising.funds.action_needed.title": "A payment for your advertising is waiting for you",
+  "advertising.funds.action_needed.title.noRecord": "A payment for your advertising is waiting for you",
+  "advertising.funds.action_needed.body": "The payment could not be made without you: your bank asks you to confirm it, no card is saved, or the billing address is not complete enough to work out the tax. You owe nothing. Advertising goes on with the money already paid in and stops when it runs out. If you want it to continue, open your advertising budget.",
+  "advertising.funds.action_needed.label": "Advertising payment waits for you",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone"
 }

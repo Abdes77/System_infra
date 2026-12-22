@@ -22,12 +22,14 @@ import {
   chargeOfInvoice,
   inForce,
   insertCharge,
+  isUnpaid,
   saveCharge,
   unpaidCharges,
 } from './charges.ts';
-import { changeFunds, type FundsDeps, fundsActor } from './deps.ts';
+import { changeFunds, type FundsDeps, fundsActor, fundsOn } from './deps.ts';
 import { customerIdOf, INVOICE_KIND, invoiceAt, isRefusal, isRight, markVoid } from './invoice.ts';
 import { inDays, windDown } from './stop.ts';
+import { fundsRecipients, tellFundsIn } from './tell.ts';
 import type { LedgerEntry } from './types.ts';
 
 export interface SyncResult {
@@ -56,7 +58,6 @@ interface Stage {
 }
 const NOTHING: Stage = { booked: 0, events: [], alarm: null };
 
-const isUnpaid = ({ state }: ChargeRow): boolean => state !== 'paid' && state !== 'void';
 /** The charge is over and so is this invoice of it: an earlier sync, or the void, has decided. */
 const isSettled = ({ state, nextAt, stripeInvoiceId }: ChargeRow, invoiceId: string): boolean =>
   state === 'void' && nextAt === null && stripeInvoiceId === invoiceId;
@@ -346,6 +347,10 @@ export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Prom
   }
 
   const chargeId = found.id;
+  // Only the payment of a renewal is told: at every other one the person is in front of the page.
+  const mayRenew = found.purpose === 'renewal' && isUnpaid(found) && invoice.status === 'paid';
+  const userIds =
+    mayRenew && (await fundsOn(db.tenantId, deps)) ? await fundsRecipients(db.tenantId, deps) : [];
   const now = deps.now?.() ?? new Date();
   const { stage, state } = await changeFunds(db, fundsActor(), {
     action: 'advertising.funds.synced',
@@ -353,7 +358,9 @@ export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Prom
       const funding = await lockFunding(tx);
       const stage = await syncReceived(tx, facts, await chargeOf(tx, chargeId), funding, now);
       await saveCharge(tx, chargeId, { syncedAt: now });
-      return { stage, state: (await chargeOf(tx, chargeId)).state };
+      const after = await chargeOf(tx, chargeId);
+      if (mayRenew && after.state === 'paid') await tellFundsIn(tx, 'renewed', after, userIds);
+      return { stage, state: after.state };
     },
     audit: ({ stage: { booked, alarm }, state }) => ({ chargeId, invoiceId, booked, alarm, state }),
     events: ({ stage }) => stage.events,

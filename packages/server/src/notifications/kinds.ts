@@ -241,3 +241,34 @@ export const REPORT_FAILED = defineNotificationKind({
   titleKey: 'report.failed.title',
   link: outputsLink,
 });
+
+// The kinds of prepaid advertising money (track TADY, Q41.525), for the tenant's administrators:
+// once per try or month. The notification holds the charge's id and a code, never a payment page.
+
+/** The payment for another month was made; media, fee and tax apart are author text. */
+export const ADVERTISING_FUNDS_RENEWED = defineNotificationKind({
+  key: 'advertising.funds.renewed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.renewed.title',
+  bodyKey: 'advertising.funds.renewed.body',
+  authorText: true,
+});
+
+/** A payment was refused, or the payment service had trouble. */
+export const ADVERTISING_FUNDS_PAYMENT_FAILED = defineNotificationKind({
+  key: 'advertising.funds.payment_failed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.payment_failed.title',
+  bodyKey: 'advertising.funds.payment_failed.body',
+});
+
+/** A payment needs a person first: to confirm it, to save a card or to complete the address. */
+export const ADVERTISING_FUNDS_ACTION_NEEDED = defineNotificationKind({
+  key: 'advertising.funds.action_needed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.action_needed.title',
+  bodyKey: 'advertising.funds.action_needed.body',
+});
