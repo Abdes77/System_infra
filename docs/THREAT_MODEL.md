@@ -699,6 +699,18 @@ What it protects and what it does not:
   something they cannot see, and that a condition on a field they cannot see exists; never which.
 - An attached file belongs to the record it is attached to and follows that record's rights, no
   longer those of the record it was printed from.
+Added by T12DS13, what changed after T12DS09 (T12DS11; the role writes are in the list above):
+
+- To keep the list page as fast as before, a process keeps one frozen schema view per tenant and
+  published version for stacks with tags and computed fields (`requestSchemaOf`,
+  `packages/config/src/server/loader.ts`). It depends on no user and no role, and the policy, which
+  `covers` and every check use, is still built per request
+  (`packages/config/test/tag-expansion-cache.test.ts`). With it the store keeps its "computed field
+  ready" answers as long as the view: after a rollback, a recalculation of the replaced version that
+  commits late can leave stored values shown as ready until the new recalculation ends (accepted in
+  the T12DS11 review; it gives nobody a record or a field).
+- `covers` (above) replaces the "delegation rule" named as not covered yet in an earlier section.
+
 ## Builder help proposes within the caller's grants (track T13E)
 
 `aiBuilder.propose` and `templates.aiPropose` send a person's description and parts of a draft to

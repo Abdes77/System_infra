@@ -1863,6 +1863,70 @@ short form of this subsection.
   `packages/server/test/procedures/access-scopes.test.ts`. The role editor's scope picker is not built yet
   (`autobuild/UI_DEFERRED.md`); until then a scoped role arrives through a template or `builder.draftApply`.
 
+### Tags, named actions and the delegation rule (track T12D)
+
+Pinned by `docs/contracts/permissions.md` §1.3, §1.4, §2.12, §2.13, §2.14, §3.11 and §7.3,
+`docs/contracts/records.md` §3.1, §3.4, §6.2 and §6.16, and `docs/contracts/configuration.md` §2.3,
+§2.8, §3.6, §5.8, §7.14 and §8.3. No migration and no online step.
+
+The first bullets of this section name four actions and three files of the store that enforce them.
+Since this track there are also named actions, and a fourth file,
+`packages/records/src/store/actions.ts`.
+
+- **Tags.** A field body may carry `tags` (at most 20, `TAG_PATTERN`; `personal`, `financial` and
+  `secret` are built in). `toSchemaView` gives a computed field its own tags and those of every field
+  its formula reads (`withComputedTags`, `packages/records/src/formula/classify.ts`); a formula that
+  cannot be planned gets every tag.
+- **Tag rules.** A role may carry `tagRules` (all types) and `TypeRule.tags` (one type), each
+  `hidden` or `readonly` per tag. `expandTagRules` (`packages/permissions/src/tags.ts`, pure) turns
+  them into `fields` entries before the policy is built, the stricter winning, so the policy, the
+  store and a later tagged field need nothing more. It runs in `rolesOf`
+  (`packages/config/src/format/stack.ts`) on the request path (`roleDefOf` keeps the two members of a
+  stored role) and in the publish and upgrade checks. It fails closed: a role that still carries tag
+  rules allows nothing in `buildAccessPolicy` and is covered by nobody (`covers`).
+- **The caches.** `heldRolesOf` (`packages/config/src/server/loader.ts`, T12DS02a) keeps the expanded
+  roles per loaded stack and role set (at most 500 sets). `requestSchemaOf` (same file, T12DS11) keeps
+  one frozen schema view per published version for stacks with tags and computed fields, so the
+  computed-tag union is planned once. The view depends on no user and no role.
+- **Previews.** Policy, schema and attributes come from the published version, in a preview too
+  (configuration.md §8.3).
+- **Named actions.** `TypeRule.actions` holds finer rights per type (at most 20 keys,
+  `NAMED_ACTION_PATTERN`, none of the four), `TypePolicy.actions` their union over the roles. An
+  absent `export` is the role's `read`; any other absent key allows nothing.
+  `store.allows(typeId, action, recordId?)` and the `action` of the store's `list` answer them with the
+  same conditions and branches as the four actions; a named action always needs `read` too.
+- **Where `export` is checked.** `records.exportCsv`; `print.render`, `print.outputDownload`,
+  `print.outputAttach` and the render job; report files (`packages/server/src/reports/export.ts`). The
+  render job and report files build their store with `exportAccess` under `actionPolicy` (§2.13).
+  `print.preview` is a read. The browser PDF reads `access.export` of `config.resolved` and prints no
+  record where it is refused or opaque; the server cannot tell it from a read.
+- **`covers`** (`packages/permissions/src/delegation.ts`, permissions.md §2.14, pure): may the holder
+  of these roles hand out that role. Grants, each action and named action, and the visible and writable
+  fields after tag expansion; conditions and branches are compared as written, never by meaning. Each
+  refusal is a reason `exceeds_own_rights` with a path (`grants.*`, `rules.<type>.<action>`,
+  `.fields.<id>`, `.actions.<key>` or `tagRules`).
+- **Where it is checked.** `members.invite`, `members.setRoles` and `members.remove`: every role added
+  and every role removed, against the published roles (`exceeds_own_rights` at `roleIds.<id>`; a
+  removed role that is no longer live is free; a support session is judged as its member). Publish and
+  rollback: every new or changed role (`roleDelegationIssues`,
+  `packages/config/src/delegation-check.ts`, at `objects.<id>`), not for the staff API. On a record
+  type that the same publish creates, that no version ever held and nobody else wrote a record of
+  (`neverHeld`, `typesWrittenByOthers`), `config.edit.data` counts as the four actions.
+- **`last_admin`.** Nobody may leave a workspace without a member who holds `manageMembers`: decided on
+  assignment, removal and publish under one lock per tenant (`lockRoleAssignments`,
+  `membersHolding`). Under the same lock roles are written only for a membership that exists
+  (`packages/server/src/auth/left-roles.ts`).
+- **`access.explain`** (`packages/server/src/access-explain.ts`): grant `manageMembers`, feature key
+  `access.explain`, which starts off. It answers from the member's own `loadAccess` and stores, per
+  role and in total. It never names what the asking admin cannot see: such a field is `field: null`,
+  an unseen record's id in a condition is `null`, and `holds` and `record.visible` are `null` when
+  something the admin cannot see decides them.
+- **Proof.** The three matrices `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts` and
+  `delegation.test.ts` (read by K2), `packages/config/test/field-tags.test.ts`, `tag-rules.test.ts` and
+  `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
+  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The screens
+  (tag and action editors, "Check access") are not built (`autobuild/UI_DEFERRED.md`).
+
 ## 8. Configuration
 
 Pinned by `docs/contracts/configuration.md`.

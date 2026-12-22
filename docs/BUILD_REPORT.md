@@ -4373,3 +4373,72 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
+
+## Final build, track T12D
+
+Track T12D (part 12, work group F10) added tags on fields and tag rules in roles (a tagged field, and every computed field that reads one, is hidden or locked at once), named actions per record type with `export` as the first (CSV export, server PDFs, report files and the browser PDF now ask for it), the delegation rule `covers` on member role changes, invitations, publish and rollback with `last_admin`, and the procedure `access.explain` (feature key `access.explain`, off), which says why a member sees a record (`docs/ARCHITECTURE.md` section 7, "Tags, named actions and the delegation rule (track T12D)"; how-to "Add a named action"). No migration and no online step. What people notice (design section 7): admins can no longer hand out or take away rights they do not hold, nor publish a role wider than their own; nothing else changes until a plan holds the key, and existing roles keep exporting what they can read. The screens (tag and action editors, "Check access") are deferred to `autobuild/UI_DEFERRED.md`.
+
+| Step | What | State | Review |
+| --- | --- | --- | --- |
+| T12DS01 | Tags in the field body and the schema | done | applied (`T12DS01.review.md`) |
+| T12DS02 | Tag rules | done | applied |
+| T12DS02a | Tag rules in configuration and the role cache | done | applied |
+| T12DS03 | Named actions in the policy | done | applied |
+| T12DS03a | Named actions in configuration | done | applied |
+| T12DS03b | `store.allows`, CSV export and server PDFs | done | applied |
+| T12DS03c | The browser PDF needs `export` | done | applied |
+| T12DS03d | Totals guards (QT12D-TK3.1 to .4) | done | applied |
+| T12DS04 | `covers` | done | applied |
+| T12DS05 | Delegation on assignment, `last_admin` | done | applied |
+| T12DS06 | Delegation on publish and rollback | done, closed for verify timing only | applied, and a second review |
+| T12DS06a | A preview never gives more than the live roles (then replaced by main's preview repair at a merge) | done | applied, and a second review |
+| T12DS07a | The delegation matrix | done, closed with a failure outside the track noted | applied |
+| T12DS07b | The tags and named-actions matrices | done, closed with a failure outside the track noted | applied |
+| T12DS08 | `access.explain` | done | applied |
+| T12DS09 | Harden and threat model | done, closed with a failure outside the track noted | applied |
+| T12DS10 | Integration | done | applied |
+| T12DS11 | K3 not worse | done | applied |
+| T12DS12 | Acceptance | done | none (by the plan) |
+| T12DS13 | Documents | this section | by the plan, after this step |
+
+The reviews of the merges of main and of the role writes are `autobuild/reports/T12DmergeMain*.review.md` and `T12Dleftroles*.review.md`. They were done on Opus at `high`; Fable second looks are owed (`autobuild/FABLE_OWED.md`).
+
+| Requirement | Subject | Where it is proven |
+| --- | --- | --- |
+| Q12.35 | Tags on fields, computed union | `packages/config/test/field-tags.test.ts`, `packages/permissions/test/matrix/tags.test.ts` |
+| Q12.36 | Tag rules | `packages/permissions/test/tags.test.ts`, `packages/config/test/tag-rules.test.ts`, `tag-expansion-cache.test.ts`, the tags matrix |
+| Q12.37 | Named actions, `export` | `packages/permissions/test/actions.test.ts`, `packages/permissions/test/matrix/actions.test.ts`, `packages/records/test/named-actions`, `packages/server/test/csv/csv-export-action.test.ts`, `packages/server/test/print/export-action.test.ts`, `packages/server/test/reports/export-action.test.ts` |
+| Q12.38 | `covers` | `packages/permissions/test/delegation.test.ts`, `packages/permissions/test/matrix/delegation.test.ts` |
+| Q12.39 | Delegation on assignment, `last_admin` | `packages/server/test/procedures/members-delegation.test.ts` |
+| Q12.40 | Delegation on publish | `packages/server/test/procedures/publish-delegation.test.ts`, `publish-delegation-rows.test.ts`, `packages/config/test/publish-delegation.test.ts` |
+| Q12.41 | `access.explain` | `packages/server/test/procedures/access-explain.test.ts`, `access-t12d-flow.test.ts` |
+| Q12.42 | Builder screens | deferred to `autobuild/UI_DEFERRED.md`; existing already: field `tags`, `tagRules` and `actions` through `builder.draftApply` and the draft issues; the key `access.tags` does not exist yet |
+| Q12.43 | The matrix grows | `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts`, `delegation.test.ts`, `pnpm kpi:k2` |
+| Q12.44 | Isolation | `packages/server/test/isolation/access-explain.test.ts`, `packages/server/test/permissions/harden-t12d.test.ts`, `packages/permissions/test/harden-t12d.test.ts`, `pnpm kpi:k1` |
+| Q12.45 | Explain screen | deferred to `autobuild/UI_DEFERRED.md`; existing already: the procedure `access.explain` |
+| Q12.46 | Frozen clauses | record lines in `docs/DECISIONS.md`, `node tools/checks/frozen.mjs --reviewed` |
+| Q12.47 | Documents | this section, `docs/ARCHITECTURE.md` section 7, `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/HUMAN_TODO.md` item 11.T12D-1 |
+| QT12D-TK3.1 to .4 | Totals guards | `packages/records/test/totals-tenant-parallel.test.ts`, `totals-access.test.ts`, the reset checks in `totals-one-pass.test.ts` and `totals-parallel.test.ts`, `totals-k3-repair.test.ts` (T12DS03d) |
+
+Readings of the acceptance step (T12DS12, 22 December 2026, on 2cdbe1a86):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 leaks, 2519 cases; tables 96/96, procedures 226/226, jobs 49/49 | pass |
+| K2 permissions | 100 % | 18774 of 18774 | pass |
+| K3 list page | not worse than at the start | T12DS11 against ce9e5f39: grouped total 824.8 ms against 860 ms (ratio 0.959), list p95 68.7 ms against 71.9 ms; not measured again after the last merge of main | pass |
+| K6 shell size | not worse; 350 kB, 150 ms | 320 kB (base 319.67 kB), navigation p95 87.7 ms (base 86 ms) | pass |
+| KA browser suite | all pass | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
+| KB accessibility | 0 serious findings | 29 passed, 0 failed, 0 serious findings | pass |
+
+`pnpm verify` exit 0 in 1573 s (61707 tests passed, 48 skipped), run before the suites.
+
+Frozen files the track changed: `docs/contracts/configuration.md`, `docs/contracts/permissions.md`, `docs/contracts/records.md` (hashes in `tools/contract-frozen.json`); no frozen test.
+
+Suites of `docs/acceptance/suites.json` not listed elsewhere in this report:
+
+| Suite | Result |
+| --- | --- |
+| access-delegation | pass |
+| kpi:ai | pass |
+| views-resolve | pass |
