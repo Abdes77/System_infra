@@ -226,8 +226,8 @@ export const scimBaseUrls = (hosts: readonly string[]): string[] =>
 
 // ---------- the rules ----------
 
-/** Text that can be stored: not empty and without control characters. */
-const isText = (value: string): boolean => value !== '' && !/\p{Cc}/u.test(value);
+/** Text that can be stored: not empty, without control characters and lone surrogates. */
+const isText = (value: string): boolean => value !== '' && !/[\p{Cc}\p{Cs}]/u.test(value);
 
 /** An `https` address with a hostname and without user info, or null. */
 function httpsUrl(value: string): URL | null {
@@ -510,8 +510,14 @@ export async function saveSsoConnection(
 }
 
 /** Removes a connection with its identities and link codes; `SsoConnectionNotFound` for none. */
-export async function removeSsoConnection(db: TenantDb, actor: Actor, id: string): Promise<void> {
-  if (!UUID.test(id)) throw new SsoConnectionNotFound();
+export async function removeSsoConnection(
+  db: TenantDb,
+  actor: Actor,
+  connectionId: string,
+): Promise<void> {
+  if (!UUID.test(connectionId)) throw new SsoConnectionNotFound();
+  // As the database writes it: the audit row and the events name the id the connection was saved under.
+  const id = connectionId.toLowerCase();
   await commitChange(db, {
     actor,
     action: 'sso.connection.remove',

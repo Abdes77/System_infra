@@ -362,6 +362,7 @@ describe('the checks', () => {
     ['an empty name', oidc({ name: '  ' }), ['name:name']],
     ['a name of 101 characters', oidc({ name: 'x'.repeat(101) }), ['name:name']],
     ['a name with a control character', oidc({ name: 'a\u0000b' }), ['name:name']],
+    ['a name with half a character', oidc({ name: 'a\ud800b' }), ['name:name']],
     [
       'an http issuer',
       oidc({}, { issuer: 'http://idp.test/oidc/acme' }),
@@ -430,6 +431,11 @@ describe('the checks', () => {
     ],
     ['an unknown claim key', oidc({ claimMap: { phone: 'tel' } }), ['claimMap:claim_map_key']],
     ['an empty claim value', oidc({ claimMap: { email: ' ' } }), ['claimMap:claim_map_key']],
+    [
+      'a claim value with half a character',
+      oidc({ claimMap: { email: 'a\udc00' } }),
+      ['claimMap:claim_map_key'],
+    ],
     [
       'a role the tenant does not have',
       oidc({ defaultRoleIds: [newId()] }),
@@ -577,6 +583,7 @@ describe('discovery, through the gate', () => {
     ['a name with one private address', 'https://mixed.test/oidc/acme', ['address_not_public']],
     ['an issuer whose document names another', 'https://other.test/oidc/acme', []],
     ['the address of the document itself', `${ISSUER}/.well-known/openid-configuration`, []],
+    ['that address with backslashes', `${ISSUER}\\.well-known\\openid-configuration`, []],
   ])('refuses %s: oidc_discovery_failed, nothing stored', async (_name, issuer, codes) => {
     const before = await rowsOf(a);
     const r = await save(a, oidc({ status: 'active' }, { issuer }));
@@ -780,6 +787,15 @@ describe('the events', () => {
     expect(await left()).toEqual([...kept].sort());
     // The admin who switched it off is still signed in.
     expect((await call(a, 'signin.ssoRemove', { id: c.id })).status).toBe(200);
+  });
+});
+
+describe('an id in capitals', () => {
+  it('is the same connection: the events and the audit row name it as it is stored', async () => {
+    const c = await saved(a, saml({ status: 'active' }));
+    expect((await remove(a, c.id.toUpperCase())).status).toBe(200);
+    expect((await topics(a, c.id)).sort()).toEqual(['activated', 'disabled', 'remove', 'save']);
+    expect((await auditOf(a, c.id)).at(-1)?.action).toBe('sso.connection.remove');
   });
 });
 

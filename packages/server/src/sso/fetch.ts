@@ -108,9 +108,11 @@ const isHttps = (value: unknown): boolean =>
  * (a tenant's admin must not learn what the network of the platform answers).
  */
 export async function discoveryWorks(issuer: string, clientId: string): Promise<boolean> {
-  if (issuer.includes('/.well-known/')) return false;
   try {
-    const config = await client.discovery(new URL(issuer), clientId, undefined, client.None(), {
+    const server = new URL(issuer);
+    // The parsed address, as the library looks at it: a backslash in `issuer` is a slash there.
+    if (server.href.includes('/.well-known/')) return false;
+    const config = await client.discovery(server, clientId, undefined, client.None(), {
       [client.customFetch]: ssoFetch(issuer),
       timeout: SSO_FETCH_TIMEOUT_MS / 1000,
     });
