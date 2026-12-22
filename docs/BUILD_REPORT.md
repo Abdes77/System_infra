@@ -4399,9 +4399,9 @@ Track T12D (part 12, work group F10) added tags on fields and tag rules in roles
 | T12DS10 | Integration | done | applied |
 | T12DS11 | K3 not worse | done | applied |
 | T12DS12 | Acceptance | done | none (by the plan) |
-| T12DS13 | Documents | this section | by the plan, after this step |
+| T12DS13 | Documents | done | applied |
 
-The reviews of the merges of main and of the role writes are `autobuild/reports/T12DmergeMain*.review.md` and `T12Dleftroles*.review.md`. They were done on Opus at `high`; Fable second looks are owed (`autobuild/FABLE_OWED.md`).
+The reviews of the merges of main and of the role writes are `autobuild/archive/T12D/reports/T12DmergeMain*.review.md` and `T12Dleftroles*.review.md`. They were done on Opus at `high`; Fable second looks are owed (`autobuild/FABLE_OWED.md`).
 
 | Requirement | Subject | Where it is proven |
 | --- | --- | --- |
