@@ -24,6 +24,7 @@ import {
   startRollout,
   type TargetState,
 } from '../fleet/rollouts/index.ts';
+import { MICRO_TIME, microTimeExists } from '../keyset.ts';
 import { type AdminContext, impl } from './base.ts';
 
 type Issue = { path: string; code: string };
@@ -79,15 +80,6 @@ async function guarded<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 
 // ---- cursors (the scheme of `fleet/alerts.ts`: base64url JSON, refused when not ours) ----
 
-const CREATED_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
-
-/** True when the cursor's time exists (no month 13, no 30 February), so the query can read it. */
-const timeExists = (key: string): boolean => {
-  const ms = key.slice(0, 23);
-  const at = new Date(`${ms}Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 23) === ms;
-};
-
 const encode = (value: unknown): string =>
   Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
@@ -108,8 +100,8 @@ function listCursor(text: string): { c: string; i: string } | null {
   if (
     c &&
     typeof c.c === 'string' &&
-    CREATED_KEY.test(c.c) &&
-    timeExists(c.c) &&
+    MICRO_TIME.test(c.c) &&
+    microTimeExists(c.c) &&
     typeof c.i === 'string' &&
     UUID.test(c.i)
   ) {
