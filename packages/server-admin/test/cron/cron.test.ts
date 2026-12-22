@@ -136,6 +136,7 @@ describe('the cron route of the admin API', () => {
       const app = adminTestApp({
         session: null,
         fleetTick,
+        rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -150,6 +151,7 @@ describe('the cron route of the admin API', () => {
       const app = adminTestApp({
         session: null,
         fleetTick,
+        rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -167,7 +169,12 @@ describe('the cron route of the admin API', () => {
     });
 
     it('a valid staff session without the secret is refused, and no session is read', async () => {
-      const staff = staffApp({ fleetTick, cronPartsSeams: NO_PARTS, cronDrainSeams: seams() });
+      const staff = staffApp({
+        fleetTick,
+        rolloutTick: false,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
       // The cookie is a valid owner session.
       expect((await staff.call('staff.me', undefined, owner.cookie)).status).toBe(200);
       await expect401(await staff.fetch(cronRequest({ cookie: owner.cookie }, 'GET')));
@@ -181,6 +188,7 @@ describe('the cron route of the admin API', () => {
       const app = createAdminApp({
         getStaffSession: reader,
         fleetTick,
+        rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -196,12 +204,17 @@ describe('the cron route of the admin API', () => {
     const app = createAdminApp({
       getStaffSession: reader,
       fleetTick,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
     const res = await app.fetch(cronRequest({ authorization: `Bearer ${SECRET}` }, 'GET'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+    expect(await res.json()).toEqual({
+      drain: { ran: true, jobs: 1, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     // The fleet tick ran once, after the drain, within the cron route's share.
     expect(ranBeforeTick.at(-1)).toEqual([`staff:${t.tenantId}`]);
@@ -229,21 +242,31 @@ describe('the cron route of the admin API', () => {
     const live = await adminTestApp({
       session: null,
       fleetTick,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
     expect(live.status).toBe(200);
-    expect(await live.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: FLEET });
+    expect(await live.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([]);
 
     const workerBeat = await beat('worker');
     const res = await adminTestApp({
       session: null,
       fleetTick,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+    expect(await res.json()).toEqual({
+      drain: { ran: true, jobs: 1, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
   }, 30_000);
 
@@ -256,6 +279,7 @@ describe('the cron route of the admin API', () => {
     const app = createAdminApp({
       getStaffSession: reader,
       fleetTick,
+      rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
@@ -316,7 +340,11 @@ describe('the cron route of the admin API', () => {
     // Control: the same headers on the path itself run it.
     const res = await app.fetch(cronRequest(secret, 'GET'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+    expect(await res.json()).toEqual({
+      drain: { ran: true, jobs: 1, failed: 0 },
+      fleet: FLEET,
+      rollouts: null,
+    });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     expect(await state()).toEqual([{ state: 'completed' }]);
   }, 30_000);

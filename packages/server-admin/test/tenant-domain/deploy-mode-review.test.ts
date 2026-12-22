@@ -39,7 +39,7 @@ const optionsOf = () =>
   (staffInstanceOf(createStaffAuthInstance()) as unknown as { options: StaffOptions }).options;
 
 describe('the staff API in test hosting widens nothing', () => {
-  const app = createAdminApp({ fleetTick: false });
+  const app = createAdminApp({ fleetTick: false, rolloutTick: false });
 
   it('F-08: a state-changing call from the app host or a workspace is refused on the admin host', async () => {
     honour();

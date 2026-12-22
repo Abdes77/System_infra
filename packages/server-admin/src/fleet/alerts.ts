@@ -54,6 +54,8 @@ export interface AlertRuleContext {
   tenantIds?: readonly string[];
   databaseIds?: readonly string[];
   workerIds?: readonly string[];
+  /** Only these rollouts (rules of subject kind `rollout`, T11ES02a). */
+  rolloutIds?: readonly string[];
   queueOf?: (databaseId: string) => Promise<Queue>;
 }
 
@@ -96,6 +98,8 @@ export interface EvaluateRulesOptions {
   tenantIds?: readonly string[];
   databaseIds?: readonly string[];
   workerIds?: readonly string[];
+  /** Restricts the evaluation to these rollouts: `rollout` rules run and reconcile only them. */
+  rolloutIds?: readonly string[];
   includePlatform?: boolean;
   /** Passed on to the rules (`AlertRuleContext.queueOf`). */
   queueOf?: (databaseId: string) => Promise<Queue>;
@@ -648,7 +652,10 @@ function scopeOf(
   opts: EvaluateRulesOptions,
 ): { runs: boolean; subjects: readonly string[] | null } {
   const restricted =
-    opts.tenantIds !== undefined || opts.databaseIds !== undefined || opts.workerIds !== undefined;
+    opts.tenantIds !== undefined ||
+    opts.databaseIds !== undefined ||
+    opts.workerIds !== undefined ||
+    opts.rolloutIds !== undefined;
   if (!restricted) return { runs: true, subjects: null };
   switch (rule.subjectKind) {
     case 'tenant':
@@ -661,6 +668,10 @@ function scopeOf(
         : { runs: false, subjects: null };
     case 'platform':
       return { runs: opts.includePlatform === true, subjects: null };
+    case 'rollout':
+      return opts.rolloutIds !== undefined
+        ? { runs: true, subjects: opts.rolloutIds }
+        : { runs: false, subjects: null };
     default:
       return { runs: false, subjects: null };
   }
@@ -670,10 +681,11 @@ function scopeOf(
  * Evaluates `rules` and reconciles their alerts (design 2.21): each condition returned is opened
  * or updated, and the open alerts of the rule (within the restriction) whose key it did not return
  * are resolved. A rule that throws, or returns a condition that does not fit it, writes nothing and
- * resolves nothing. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`), a `tenant` rule
- * runs only with `tenantIds` and reconciles only alerts about those tenants, a `database` rule only
- * with `databaseIds` and those databases, a `platform` rule only with `includePlatform`, and any
- * other rule not at all. Then newly opened critical and warning alerts not yet notified are
+ * resolves nothing. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
+ * `tenant` rule runs only with `tenantIds` and reconciles only alerts about those tenants, a
+ * `database` rule only with `databaseIds` and those databases, a `rollout` rule only with
+ * `rolloutIds` and those rollouts, a `platform` rule only with `includePlatform`, and any other
+ * rule not at all. Then newly opened critical and warning alerts not yet notified are
  * emailed to `ALERT_EMAILS`.
  */
 export async function evaluateRules(opts: EvaluateRulesOptions): Promise<EvaluateRulesResult> {
@@ -684,6 +696,7 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
     ...(opts.tenantIds !== undefined ? { tenantIds: opts.tenantIds } : {}),
     ...(opts.databaseIds !== undefined ? { databaseIds: opts.databaseIds } : {}),
     ...(opts.workerIds !== undefined ? { workerIds: opts.workerIds } : {}),
+    ...(opts.rolloutIds !== undefined ? { rolloutIds: opts.rolloutIds } : {}),
     ...(opts.queueOf ? { queueOf: opts.queueOf } : {}),
   };
   for (const rule of opts.rules) {
