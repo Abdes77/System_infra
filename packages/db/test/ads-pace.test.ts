@@ -497,6 +497,49 @@ describe('ads_pace_take', () => {
     });
   });
 
+  // The calls that name their row have the choice too: an index on the window alone serves
+  // `window_start = ...`, and looks as good as the primary key when the statistics know each window
+  // once. It then reads every bucket, and every tenant, of the window to find one. Long names make
+  // the primary key the taller, so the dearer, of the two.
+  it.each(['force_custom_plan', 'force_generic_plan'])(
+    'reads its own rows alone when many share the window and the statistics know each window once (%s)',
+    async (mode) => {
+      const ROWS = 5000;
+      // One transaction, rolled back: no other file sees the rows, and the counts are its own.
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        try {
+          const [bucket, tenant] = [own('mine'), { id: newTenantId(), max: 8 }];
+          const crowd = async (at: string, label: string) => {
+            await c.query(
+              `insert into platform.ads_pace (platform, bucket, window_start)
+               select 'meta', rpad($1 || i || '-', 120, 'x'), ${at} from generate_series(1, ${ROWS}) i`,
+              [own(label)],
+            );
+            await c.query(
+              `insert into platform.ads_pace_tenants (platform, window_start, tenant_id)
+               select 'meta', ${at}, gen_random_uuid() from generate_series(1, ${ROWS}) i`,
+            );
+          };
+          await crowd(`now() + i * interval '1 s'`, 'once');
+          await c.query('analyze platform.ads_pace, platform.ads_pace_tenants');
+          await c.query(`set local plan_cache_mode = ${mode}`);
+          // The hour's window, as the function counts it.
+          await crowd(
+            `to_timestamp(floor(extract(epoch from clock_timestamp()) / 3600) * 3600)`,
+            'crowd',
+          );
+          const before = await rowsRead(c, ['ads_pace', 'ads_pace_tenants']);
+          expect(await takeOn(c, { bucket, tenant })).toBe(0);
+          const read = await rowsRead(c, ['ads_pace', 'ads_pace_tenants']);
+          for (const [i, n] of read.entries()) expect(n - (before[i] ?? 0)).toBeLessThan(ROWS / 2);
+        } finally {
+          await c.query('rollback');
+        }
+      });
+    },
+  );
+
   it('keeps a window that is not an hour old, and never waits for an old one that is locked', async () => {
     const [young, old] = [own('young'), own('old')];
     const [youngBy, oldBy] = [newTenantId(), newTenantId()];
@@ -703,6 +746,29 @@ describe('ads_hold_get, ads_hold_put and ads_hold_clear', () => {
     expect(await pa().ads_hold_get('meta', account)).toEqual(FREE);
   });
 
+  it('does not read the stops of other accounts while it holds its own, also when the index looks dearer than the table', async () => {
+    const ROWS = 5000;
+    // One transaction, rolled back: no other file sees the rows, and the counts are its own.
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(
+          `insert into platform.ads_holds (platform, account, until, safety_until)
+           select 'meta', $1 || i, now(), now() from generate_series(1, ${ROWS}) i`,
+          [own('crowd')],
+        );
+        await c.query('set local random_page_cost = 100000');
+        const [before] = await rowsRead(c, ['ads_holds']);
+        await c.query(`select platform_api.ads_hold_put('meta', $1, null)`, [own('mine')]);
+        const [after] = await rowsRead(c, ['ads_holds']);
+        expect(Number(after) - Number(before)).toBeLessThan(ROWS / 2);
+        expect(await plannerSettings(c)).toEqual({ seqscan: 'on', sort: 'on' });
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
   it('refuses an empty account and one of more than 100 characters', async () => {
     expect(await failure(pa().ads_hold_put('meta', '', null))).toBe(CHECK);
     expect(await failure(pa().ads_hold_put('meta', 'a'.repeat(101), null))).toBe(CHECK);
@@ -818,6 +884,38 @@ describe('ads_alarm_note', () => {
         );
         expect(left).toEqual([{ platform: 'meta' }]);
         expect(await plannerSettings(c)).toEqual({ seqscan: 'on', sort: 'on' });
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
+  it('does not read the other tenants to lock its own, also when the index looks dearer than the table', async () => {
+    const ROWS = 5000;
+    const { tenantId } = await createTestTenant();
+    // One transaction, rolled back: no other file sees the rows, and the counts are its own.
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(
+          `insert into platform.tenants (id, name, subdomain, region, database_id, plan_key)
+           select gen_random_uuid(), 'Crowd', 'crowd-' || $2 || '-' || i, t.region, t.database_id,
+                  t.plan_key
+             from platform.tenants t cross join generate_series(1, ${ROWS}) i
+            where t.id = $1::uuid`,
+          [tenantId, RUN],
+        );
+        await c.query('set local random_page_cost = 100000');
+        // An id that names no tenant ends early: the caller's settings are back then too.
+        for (const id of [tenantId, newTenantId()]) {
+          const [before] = await rowsRead(c, ['tenants']);
+          await c.query(`select platform_api.ads_alarm_note('meta', $1::uuid, 'wrong_account')`, [
+            id,
+          ]);
+          const [after] = await rowsRead(c, ['tenants']);
+          expect(Number(after) - Number(before)).toBeLessThan(ROWS / 2);
+          expect(await plannerSettings(c)).toEqual({ seqscan: 'on', sort: 'on' });
+        }
       } finally {
         await c.query('rollback');
       }

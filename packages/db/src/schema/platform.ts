@@ -541,7 +541,8 @@ export const adsPace = platformSchema.table(
     check('ads_pace_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
     check('ads_pace_bucket_check', sql`char_length(${t.bucket}) between 1 and 120`),
     check('ads_pace_used_check', sql`${t.used} >= 0`),
-    index('ads_pace_window_idx').on(t.windowStart),
+    // On the expression: the clean-up alone uses it, never a statement that names a row.
+    index('ads_pace_window_idx').on(sql`(${t.windowStart} at time zone 'UTC')`),
   ],
 );
 
@@ -560,7 +561,7 @@ export const adsPaceTenants = platformSchema.table(
     primaryKey({ columns: [t.platform, t.windowStart, t.tenantId] }),
     check('ads_pace_tenants_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
     check('ads_pace_tenants_used_check', sql`${t.used} >= 0`),
-    index('ads_pace_tenants_window_idx').on(t.windowStart),
+    index('ads_pace_tenants_window_idx').on(sql`(${t.windowStart} at time zone 'UTC')`),
   ],
 );
 

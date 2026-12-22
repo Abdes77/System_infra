@@ -23,7 +23,10 @@ create table platform.ads_pace (
   constraint ads_pace_bucket_check check (char_length(bucket) between 1 and 120),
   constraint ads_pace_used_check check (used >= 0)
 );
-create index ads_pace_window_idx on platform.ads_pace (window_start);
+-- For the clean-up of `ads_pace_take` only. On the expression, not on the column: with the column the
+-- planner may take this index for `window_start = ...` too, when the statistics know each window once,
+-- and then reads every bucket of the window to find one.
+create index ads_pace_window_idx on platform.ads_pace ((window_start at time zone 'UTC'));
 
 create table platform.ads_pace_tenants (
   platform text not null,
@@ -37,7 +40,9 @@ create table platform.ads_pace_tenants (
     check (platform in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')),
   constraint ads_pace_tenants_used_check check (used >= 0)
 );
-create index ads_pace_tenants_window_idx on platform.ads_pace_tenants (window_start);
+-- On the expression, as ads_pace_window_idx.
+create index ads_pace_tenants_window_idx
+  on platform.ads_pace_tenants ((window_start at time zone 'UTC'));
 
 create table platform.ads_holds (
   platform text not null,
@@ -105,22 +110,22 @@ declare
   v_tenant_used pg_catalog.int4;
   v_free pg_catalog.bool;
   v_wait pg_catalog.int4;
-  v_before pg_catalog.timestamptz;
+  v_before pg_catalog.timestamp;
   v_old pg_catalog.int4 := 0;
   v_seqscan pg_catalog.text := pg_catalog.current_setting('enable_seqscan');
   v_sort pg_catalog.text := pg_catalog.current_setting('enable_sort');
   c_old cursor for
     select b.window_start
       from platform.ads_pace b
-     where b.window_start < v_before
-     order by b.window_start
+     where (b.window_start at time zone 'UTC') < v_before
+     order by (b.window_start at time zone 'UTC')
      limit 100
        for update skip locked;
   c_old_tenants cursor for
     select s.window_start
       from platform.ads_pace_tenants s
-     where s.window_start < v_before
-     order by s.window_start
+     where (s.window_start at time zone 'UTC') < v_before
+     order by (s.window_start at time zone 'UTC')
      limit 100 - v_old
        for update skip locked;
 begin
@@ -135,11 +140,14 @@ begin
   );
   v_end := v_start + pg_catalog.make_interval(secs => p_window_seconds);
 
-  -- Every read below is by an index, whatever the planner believes: a swollen index beside a table
-  -- of few rows looks dearer than a scan of the whole table, and that belief is old news once the
-  -- table has filled. Set for this call only and put back at its end (an error puts them back too):
-  -- a `set` clause of the function would do the same, but a function of erp_client has
-  -- `search_path` as its only setting (client-functions.test.ts).
+  -- Every read below is by one index, whatever the planner believes and whenever it planned:
+  -- - Never a scan of the whole table: a swollen index beside a table of few rows looks dearer than
+  --   that, and the belief is old news once the table has filled. Set for this call only and put
+  --   back at its end (an error puts them back too): a `set` clause of the function would do the
+  --   same, but a function of erp_client has `search_path` as its only setting
+  --   (client-functions.test.ts).
+  -- - Never the wrong index: a statement that names a row can use the primary key only, the clean-up
+  --   the window index only. An index that serves both needs brings the choice back.
   perform pg_catalog.set_config('enable_seqscan', 'off', true);
   perform pg_catalog.set_config('enable_sort', 'off', true);
 
@@ -189,9 +197,10 @@ begin
   -- - The limit is a variable: a comparison with the volatile clock_timestamp() itself cannot bound
   --   the index scan.
   -- - The old rows come from a cursor in the order of the index, which is planned for its first rows.
+  --   It names the index's expression, word for word.
   -- - Each is deleted as the cursor's current row, by its address. A delete that joins the old rows,
   --   or names their addresses in an array, can be planned as a scan of the whole table.
-  v_before := pg_catalog.clock_timestamp() - '1 hour'::pg_catalog.interval;
+  v_before := (pg_catalog.clock_timestamp() - '1 hour'::pg_catalog.interval) at time zone 'UTC';
   for r in c_old loop
     delete from platform.ads_pace b where current of c_old;
     v_old := v_old + 1;
@@ -265,7 +274,11 @@ declare
   v_streak pg_catalog.int4;
   v_seconds pg_catalog.float8;
   v_safety_seconds pg_catalog.float8;
+  v_seqscan pg_catalog.text := pg_catalog.current_setting('enable_seqscan');
 begin
+  -- By the primary key only, as in ads_pace_take: the stops of other accounts are not read while
+  -- the row of this one is locked.
+  perform pg_catalog.set_config('enable_seqscan', 'off', true);
   insert into platform.ads_holds (platform, account, until, safety_until)
   values (p_platform, p_account, '-infinity', '-infinity')
   on conflict (platform, account) do nothing;
@@ -293,6 +306,7 @@ begin
          streak = v_streak,
          updated_at = v_now
    where h.platform = p_platform and h.account = p_account;
+  perform pg_catalog.set_config('enable_seqscan', v_seqscan, true);
 end
 $fn$;
 
@@ -338,8 +352,14 @@ declare
      order by a.day
        for update;
 begin
+  -- By an index only, as in ads_pace_take: the tenant's row is locked, and neither the other tenants
+  -- nor their alarms are read.
+  perform pg_catalog.set_config('enable_seqscan', 'off', true);
+  perform pg_catalog.set_config('enable_sort', 'off', true);
   perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
   if not found then
+    perform pg_catalog.set_config('enable_seqscan', v_seqscan, true);
+    perform pg_catalog.set_config('enable_sort', v_sort, true);
     return;
   end if;
   v_today := (pg_catalog.clock_timestamp() at time zone 'UTC')::pg_catalog.date;
@@ -347,10 +367,6 @@ begin
   values (p_platform, p_tenant_id, v_today, p_code)
   on conflict (platform, tenant_id, day, code)
     do update set count = a.count + 1, updated_at = pg_catalog.now();
-  -- By a cursor and by the index only, as in ads_pace_take: the tenant's row is locked, and the rows
-  -- of other tenants are not read.
-  perform pg_catalog.set_config('enable_seqscan', 'off', true);
-  perform pg_catalog.set_config('enable_sort', 'off', true);
   for r in c_old loop
     delete from platform.ads_alarms a where current of c_old;
   end loop;
