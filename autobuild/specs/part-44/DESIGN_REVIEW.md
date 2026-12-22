@@ -130,3 +130,101 @@ Reviewed: the worktree at `/tmp/claude-0/s/628264993050/scratchpad/wt-d44`, head
 - Part 43, which has no design.
 
 cut into tracks: after the blockers
+
+---
+
+<!-- The same reviewer's second look, at head c7ca3003c, 22 December 2026. -->
+
+# Second look at part 44, head `c7ca3003c`
+
+The three blockers of the first review are closed as written, but the correction of the second one opened two holes of the same kind, so the cut still waits. Nothing was edited, built or run in the repository. My simulations are `/tmp/claude-0/s/628264993050/scratchpad/review-d44/sim3.mjs` and `/tmp/claude-0/s/628264993050/scratchpad/review-d44/sim4.mjs`.
+
+## A. The three blockers
+
+| First-review blocker | Closed? | New hole |
+| --- | --- | --- |
+| 1. Counting of both arms | Yes | None |
+| 2. `never` limits on model output | Yes, for output checks | Two: findings 1 and 2 |
+| 3. Growth as figures hold | Yes | One, about getting stuck: finding 3 |
+
+**Blocker 1, re-run against the rule as now written.** The draw closes for both arms at the cap, with 30 of the rarer outcome.
+
+| Case | Sent back, one figure | Sent back, four figures |
+| --- | --- | --- |
+| Equal versions, rates 10 to 90 % | 0.1 to 0.9 % | 0.5 to 4.0 % |
+| Equal versions at 20 %, day mean 2 points higher / lower | 0.9 % / 0.7 % | 4.1 % / 3.7 % |
+| Worse versions (20→10, 20→15, 80→70, 18→10 with `m` 20) | 98.6 to 100 % | not run |
+
+These agree with the design's own table. Stopping at the cap depends on the arms only, so it adds no bias. Diluting a unit that later runs the other version is on the safe side.
+
+## Findings
+
+**1. Blocker. Design 5.4 ("the usual number", `burst_least`), TSI3 Q44.405, TSI0 Q44.109: the burst rule now fires on an ordinary working day.**
+- What is wrong: `output` refusals are failures now, which is right, so failures are common. The KPIs themselves assume 2 % of units. The burst threshold is still an absolute count, `max(10, 5 · usual)`, where "usual" is the mean per 10 minutes over 7 whole days, nights and weekends included.
+- Failure: this covers about 7,000 to 50,000 units a day, a usual of 1 to 7 failing units per 10 minutes. Chance alone passes the threshold on some days:
+
+  | Usual | All traffic in 10 working hours | Peak hour of four times the mean |
+  | --- | --- | --- |
+  | 1 | 1 % of days | 5 % of days |
+  | 2 | 78 % | 86 % |
+  | 4 | 12 % | 71 % |
+  | 7 | 0.4 % | 51 % |
+
+  The version in use goes back within the 14 days of stage 4 in 16 to 100 % of cases. The previous one then goes the same way, and the base raises the critical alert. No customer is harmed, but nothing stays won.
+- KSI 2 and KSI 3 would not see it: their traffic has no hours.
+- Correction: compare a rate, or compare with the same hour of the week, or take `burst_least` from the highest 10-minute count of the last 7 days times a factor (still a whole number for SQL). Add working-hours traffic to KSI 2 and KSI 3.
+
+**2. Blocker. Design 5.2 (the `never` row, the 28-day rule), TSI5 Q44.605 `after_stop_word`, TSI0 Q44.104 (`why`): a `never` limit that a sound version touches.**
+- What is wrong: "computed by code, independently of what the model wrote" is not enough. The fact can change while the run is under way. The inbox already codes for this race: `packages/server/src/inbox/ai/reply/job.ts:185` ("the customer opted out") and `send/job.ts:417-426` (`opted_out`). The spec puts `mayAct` before those checks and again in `withhold`.
+- Failure: a customer who writes "stop" while a reply is being made causes a touch, for any version. One touch returns a candidate. One touch by the version in use blocks every trial of `inbox.reply` for 28 days. At 5,000 tenants that is permanent, and anybody can cause it on purpose.
+- Correction: a `never` fact must also not depend on anything that can change after the run began. State that can change (stop word, a person took over) is checked by the automation's own code first and ends the run quietly, or is a kind that is counted and compared.
+- Also: `status_won_or_lost` needs its `why`. If the model's answer sets the status, it is `output`.
+
+**3. Should. Design 5.4 ("Grades are taken in pairs"), 5.5 (stage 1: 75 units for a grade), TSI3 Q44.409: stage 1 may never get its figure.**
+- What is wrong: a pair needs a new and an old unit of the same tenant, day and stage, and `enough` needs 50 graded on each side. So 50 of at most 75 new units must have such a partner among about 1,500 drawn units.
+- Failure: with units spread over many small tenants (0.3 drawn units per tenant), about a quarter have a partner. The early figure never comes, the trial sits in stage 1 for 90 days and ends `undecided`. This is my estimate, not a measurement; skewed traffic does better.
+- Correction: for a grade, close the draw on pairs available (with the 360 ceiling), or raise the cap to 360. Pick the graded units by hash, not by the job's order.
+
+**4. Should. Design 5.4 ("The mean `m` exists before the trial"), TSI3 Q44.402 and Q44.413, decision D44: the mean is demanded of the version in use.**
+- What is wrong: 30 finished units of the winner's figure of that exact version, and a trial restarts with new means whenever the version in use changes.
+- Failure: for `inbox.reply` (720 hours) the base text must stand still for about 65 days (31 for the mean, 34 for stages 1 to 3), and for advertising about 157. While developers still change those prompts, the automation is never tried.
+- Correction: take `m` from the automation's units of the 28 days before, whichever version in use ran them. The bound does not need the exact mean (the design's own rows "2 points higher / lower", and my run).
+
+**5. Should. Design 5.5 ("Tenants as units"), decision D42, `docs/OPEN_QUESTIONS.md`: moving tenants from old to new.**
+- Allowed by the wording: yes. Both lines are marked "(default)". For a unit that is a company, 18's "a share … which grows" cannot hold beside 17's "keeps the version it first saw" unless only new companies join. The design keeps the stronger half: nobody goes from new to old except by a return, which 18 demands.
+- Safe: yes. The first k of one random order fixed beforehand is a random subset, `before` lies before the trial, and tenant number one is left out.
+- Caution: a tenant that leaves or stops advertising on the new side drops out of the comparison, which hides harm. Count such a tenant as a result.
+- Open question: yes, add C44.6 with the default taken. REQUIREMENTS wins over a design, and D42 itself calls this an exception. It delays nothing, because advertising trials wait for the release anyway.
+
+**6. Should. Design 5.6 and 5.7 rule 1, TSI1 Q44.203, decision D29: the last resort can be a version that was returned.**
+- What is wrong: when the state cannot be read within a second, the process runs its own base. If that base was itself returned, the process does not know it, because `returnedBases` is in the state it could not read. Rule 1 got a parenthesis that allows this.
+- Failure: a slow platform makes all tenants run a returned text, uncounted.
+- Correction: keep the last state read in memory and use it for some minutes. With no memory, use the own base.
+
+**7. Should, one line on finding 8 of the first review.** TSI1 Q44.202 still acts on new content only. After a rolled-back deployment the process runs its own base (now right), but the platform's version in use is not moved to the stored version with that hash. Units run under number 0, `drawOpen` is false, and no trial begins until the next forward deployment.
+
+**8. Note. Decision D46, TSI4 Q44.503.** No untried version acts by itself: only `apply` by staff with a reason does that. Nothing is stranded for ever by D46 alone. But the improver writes a new version every 120 days for an automation whose obstacle still holds (too few tenants, not released). It should check the obstacle before picking.
+
+**9. Note. TSI3 Q44.403 and Q44.405.** `automation_draw` locks the trial's row for every new unit, in stages 3 and 4 too. Fix one lock order (automation, then trial) between it, `automation_problem` and the tick.
+
+## B. The three additions
+
+- **Grades in pairs (D43): confirmed.** With the draw's share and graded units half and half, equal versions on days graded 0.3 lower went back in 100 % of my 3,000 runs (the design says 85 %). In pairs, 0.3 to 0.4 % went back, for days lower, higher or differing. A version 0.3 worse was found in all runs after a median of 138 pairs (the design says 122). The catch is finding 3.
+- **Tenants moving (D42):** finding 5.
+- **Mean before the trial, and the 30 and 90 days (D44, D46):** findings 4 and 8.
+
+## C. The guards after the corrections
+
+**Checked and found right:**
+- A version still has no field for limits, tools, model, cases, stages or money rules. `held` and `must` cases now come from code or staff only, and case data has no patterns, so the improver cannot reach its evaluation.
+- The return is still one transaction under the automation's row lock. Every move is compare-and-set on `rev`, repeating changes nothing, and it does not depend on part 43.
+- The SQL side compares whole numbers only. I recomputed the split table: 3, 3, 4, 7; 4, 5, 7, 13; 10, 13, 22, 46; 66, 88, 154, 352. All sixteen values are right.
+- Above 200 failing units of the old version the tick's second line decides.
+- Failures are counted by different units of the present stage, counted units only.
+- Stage ends: least time plus the early figure's time, a figure of this stage on both sides, nothing worse. Tenants: 7 days, then comparisons of 15 on each side. Results are read hourly.
+- The 134 tenants (21 new in stage 2, 20 old in stage 4) and the limits staying incomplete below stage 3 are consistent.
+- The one monthly amount gives grading the last room, which is the right order.
+
+**Not checked:** part 43's side of the draw (no design yet), and the judge's real day-to-day drift.
+
+cut into tracks: after the blockers
