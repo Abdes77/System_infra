@@ -5,6 +5,7 @@
 // run in a process of its own also searches the process list and all files of its home.
 import { fork, spawnSync } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { connect, type Socket } from 'node:net';
@@ -36,6 +37,7 @@ import {
   LOOPBACK_PORT,
   main,
   openLoopback,
+  stopSignal,
   terminalPrompt,
 } from '../ads/manager-sign-in.mjs';
 
@@ -529,6 +531,18 @@ describe('the answer of the platform', () => {
     },
   );
 
+  it('google: a sign-in that grants one scope of two is not stored', async () => {
+    const [adwords, datamanager] = adsConnector('google_ads').oauth?.scopes ?? [];
+    for (const scope of [adwords, datamanager]) {
+      const result = await run('google', { answer: change((body) => ({ ...body, scope })) });
+      await expectRefused(result, 'scope_missing');
+    }
+    const both = await run('google', {
+      answer: change((body) => ({ ...body, scope: `openid ${datamanager} ${adwords}` })),
+    });
+    expect(both).toMatchObject({ status: 0, err: [] });
+  });
+
   it('meta: a token that ends is not stored', async () => {
     vendors.meta.mode.expiresIn = 5_183_944;
     await expectRefused(await run('meta'), 'token_has_end');
@@ -675,11 +689,13 @@ describe('the prompt', () => {
     const raw: boolean[] = [];
     const input = Object.assign(new PassThrough(), {
       isTTY: true,
-      setRawMode: (on: boolean) => raw.push(on),
+      setRawMode: (on: boolean): unknown => raw.push(on),
     });
     const shown: string[] = [];
-    const output = { write: (text: string) => shown.push(text) };
-    return { input, raw, shown, ask: terminalPrompt(input, output) };
+    const output = Object.assign(new EventEmitter(), {
+      write: (text: string) => shown.push(text),
+    });
+    return { input, output, raw, shown, ask: terminalPrompt(input, output) };
   };
 
   it('shows nothing of a hidden answer, however long, and drops what follows the line', async () => {
@@ -711,6 +727,41 @@ describe('the prompt', () => {
       if (end === 'signal') stopped.abort();
       await expect(answer, end).rejects.toMatchObject({ code: 'cancelled' });
       expect(raw, end).toEqual([true, false]);
+    }
+  });
+
+  it('a terminal that is gone ends the run through the sign-out', async () => {
+    // As node's: a terminal that hung up refuses the raw mode with an `error` of the stream, which
+    // throws when nobody listens.
+    for (const gone of ['at the question', 'while it waits']) {
+      const user = await createStaffUser('owner');
+      const { input, output, ask } = terminal();
+      const stdout = new PassThrough();
+      const machine = Object.assign(new EventEmitter(), { stdin: input, stdout, stderr: output });
+      const signal = stopSignal(machine);
+      const result = await run('linkedin', {
+        deps: {
+          signal,
+          prompt: async (question: string, options: { hidden: boolean }) => {
+            if (question.includes('email address')) return user.email;
+            if (question.includes('from the email')) return staffCode(user.email);
+            if (question.includes('authenticator')) return totpCode(user.totpSecret as string);
+            const hangUp = () => {
+              input.setRawMode = () => input.emit('error', new Error('setRawMode EIO'));
+            };
+            if (gone === 'at the question') hangUp();
+            const answer = ask(question, { ...options, signal });
+            if (gone === 'while it waits') {
+              hangUp();
+              machine.emit('SIGHUP');
+            }
+            return answer;
+          },
+        },
+        user,
+      });
+      await expectRefused(result, 'cancelled');
+      expect(result.paths.at(-1), gone).toBe(SIGN_OUT);
     }
   });
 

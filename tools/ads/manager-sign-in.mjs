@@ -61,6 +61,12 @@ const LOOPBACK_HOST = { google: '127.0.0.1', microsoft: 'localhost' };
 const ENDLESS = new Set(['meta', 'tiktok']);
 /** The platform whose token can be made by hand, for a system user, and pasted. */
 const TOKEN_BY_HAND = 'meta';
+/**
+ * The platform whose page lets a person grant some of the scopes only and whose answer then names
+ * those (docs/research/advertising-sign-in.md, "Differs from the spec" 7). The answers of the
+ * others say nothing sure about scopes.
+ */
+const SCOPES_BY_CHOICE = 'google';
 
 /** What the tool says beside a code. A code without a line here stands alone. */
 const HINTS = {
@@ -78,6 +84,8 @@ const HINTS = {
   wrong_state: 'that address belongs to another sign-in',
   oauth_bad_code: 'the address holds no usable code',
   no_refresh_token: 'the platform gave no refresh token; nothing was stored',
+  scope_missing:
+    'the platform gave fewer rights than asked for; sign in again and tick every one; nothing was stored',
   token_has_end: 'the platform gave a token that ends, it must never expire; nothing was stored',
   bad_token: 'that cannot be a token; nothing was stored',
   admin_not_configured:
@@ -214,14 +222,28 @@ export function terminalPrompt(input, output) {
         failed(new SignInError('cancelled'));
         return;
       }
-      output.write(question);
-      input.setEncoding('utf8');
-      input.setRawMode(true);
       input.on('data', onData);
       input.on('end', cancel);
       signal?.addEventListener('abort', cancel);
+      output.write(question);
+      input.setEncoding('utf8');
       input.resume();
+      // Last: on a terminal that is gone this ends the prompt at once, through the signal.
+      input.setRawMode(true);
     });
+}
+
+/**
+ * The signal that ends a run through its sign-out: Ctrl-C and the stop signals, and a terminal that
+ * is gone. Node reports the last one as an `error` of a standard stream, which ends the process at
+ * once, with the staff session still open, when nobody listens.
+ */
+export function stopSignal(machine) {
+  const stopped = new AbortController();
+  const stop = () => stopped.abort();
+  for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) machine.on(name, stop);
+  for (const stream of [machine.stdin, machine.stdout, machine.stderr]) stream.on('error', stop);
+  return stopped.signal;
 }
 
 // ---- the loopback server ----
@@ -544,7 +566,10 @@ async function exchange(code, verifier, plan, client, lib, send, clock) {
   if (!answer.ok) {
     stop(answer.code, answer.vendorCode && `number ${answer.vendorCode} of the platform`);
   }
-  const { accessToken, refreshToken, expiresAt } = answer.tokens;
+  const { accessToken, refreshToken, expiresAt, scopes } = answer.tokens;
+  if (platform === SCOPES_BY_CHOICE && !def.oauth.scopes.every((s) => scopes.includes(s))) {
+    stop('scope_missing');
+  }
   if (!ENDLESS.has(platform)) return refreshToken ?? stop('no_refresh_token');
   if (expiresAt !== null) stop('token_has_end');
   return accessToken;
@@ -671,7 +696,5 @@ export async function main(argv, given = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   // tsx would keep its compiled files in the temporary folder.
   process.env.TSX_DISABLE_CACHE = '1';
-  const stopped = new AbortController();
-  for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(name, () => stopped.abort());
-  process.exitCode = await main(process.argv.slice(2), { signal: stopped.signal });
+  process.exitCode = await main(process.argv.slice(2), { signal: stopSignal(process) });
 }
