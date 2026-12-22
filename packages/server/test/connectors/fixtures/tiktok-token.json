@@ -24,7 +24,7 @@
     "status": 200,
     "body": {
       "code": 40101,
-      "message": "Invalid auth_code. Not able to get long-term access_token with an old auth_code.",
+      "message": "Invalid auth_code. Not able to get long-term access_token with an old auth_code. Please retry with the old auth_code.",
       "request_id": "2022110918305001025108614416C7CC00"
     }
   },
