@@ -86,6 +86,8 @@ const app = testApp({
 
 let ws: Workspace;
 let offAnswer: { status: number; data: Refusal };
+let offList: { status: number; data: Refusal };
+let offRemove: { status: number; data: Refusal };
 const dealIds: string[] = [];
 
 const converse = (
@@ -102,6 +104,31 @@ const ok = async (m: Member, input: Parameters<typeof converse>[1]) => {
   return res.data;
 };
 const issueOf = (data: Refusal) => data.data?.issues?.[0]?.code;
+
+interface Listed {
+  items: { id: string; title: string; updatedAt: string; closed: boolean }[];
+  nextCursor: string | null;
+}
+const list = (m: Member, input: { cursor?: string; limit?: number } = {}) =>
+  answer<Listed & Refusal>(app.as(m.session, ws.host).call('ai.conversationList', input));
+const remove = (m: Member, id: string) =>
+  answer<{ ok?: boolean } & Refusal>(
+    app.as(m.session, ws.host).call('ai.conversationRemove', { id }),
+  );
+/** Every page of the caller's list with the page size `limit`, and the pages' sizes. */
+const listAll = async (m: Member, limit: number) => {
+  const items: Listed['items'] = [];
+  const sizes: number[] = [];
+  let cursor: string | undefined;
+  do {
+    const res = await list(m, cursor === undefined ? { limit } : { limit, cursor });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    items.push(...res.data.items);
+    sizes.push(res.data.items.length);
+    cursor = res.data.nextCursor ?? undefined;
+  } while (cursor !== undefined);
+  return { items, sizes };
+};
 
 /** The rows of the tenant's conversations and messages, read as the tenant. */
 const conversationRow = async (id: string) => {
@@ -187,6 +214,9 @@ beforeAll(async () => {
       .as(ws.members.admin.session, ws.host)
       .call('ai.converse', { conversationId: null, messageId: newId(), text: 'Hello' }),
   );
+  const offApp = testApp().as(ws.members.admin.session, ws.host);
+  offList = await answer<Refusal>(offApp.call('ai.conversationList', {}));
+  offRemove = await answer<Refusal>(offApp.call('ai.conversationRemove', { id: newId() }));
   await grant(ws.tenantId, { 'ai.chat': true, 'ai.history': true }, { 'ai.conversationDays': 7 });
   await setUserRoles(
     ws.db,
@@ -455,6 +485,10 @@ describe('ai.converse stores a conversation', () => {
   it('refuses without ai.chat (feature_off)', () => {
     expect(offAnswer.status).toBe(422);
     expect(issueOf(offAnswer.data)).toBe('feature_off');
+    for (const off of [offList, offRemove]) {
+      expect(off.status).toBe(422);
+      expect(issueOf(off.data)).toBe('feature_off');
+    }
   });
 });
 
@@ -546,6 +580,208 @@ describe('T13D case 7: a support session and a preview request', () => {
     }
     expect(turns).not.toHaveBeenCalled();
     expect(await countRows()).toEqual(before);
+  });
+
+  it('refuses the list and the removal and changes nothing', async () => {
+    const mine = await ok(ws.members.admin, { conversationId: null, text: 'Count for case 7' });
+    const before = await countRows();
+    const audits = () =>
+      asTenant<{ n: number }>(
+        `select count(*)::int as n from tenant.audit_log where tenant_id = $1 and action like 'ai.%'`,
+        [ws.tenantId],
+      );
+    const auditsBefore = await audits();
+    const support = await supportSession(app, ws.members.admin.userId, ws);
+    const asSupport = app.as(support, ws.host);
+    const bySupport = [
+      await answer<Refusal>(asSupport.call('ai.conversationList', {})),
+      await answer<Refusal>(asSupport.call('ai.conversationRemove', { id: mine.conversationId })),
+    ];
+    for (const res of bySupport) {
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(issueOf(res.data)).toBe('support_session');
+    }
+    const preview = (path: string, json: unknown, value: string) =>
+      app.fetch(
+        new Request(`https://${ws.host}/api/rpc/ai/${path}`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${ws.host}`,
+            cookie: ws.members.admin.session.cookie,
+            'content-type': 'application/json',
+            [PREVIEW_HEADER]: value,
+          },
+          body: JSON.stringify({ json }),
+        }),
+      );
+    for (const value of ['1', 'live']) {
+      for (const [path, json] of [
+        ['conversationList', {}],
+        ['conversationRemove', { id: mine.conversationId }],
+      ] as const) {
+        const res = await preview(path, json, value);
+        const body = (await res.json()) as { json: Refusal };
+        expect(res.status, JSON.stringify(body)).toBe(422);
+        expect(issueOf(body.json)).toBe('preview');
+      }
+    }
+    expect(await countRows()).toEqual(before);
+    expect(await audits()).toEqual(auditsBefore);
+    expect(await conversationRow(mine.conversationId)).toBeDefined();
+  });
+});
+
+describe('T13D case 1: another user of the same tenant', () => {
+  it('cannot converse in, remove or list a conversation that is not theirs', async () => {
+    const mine = await ok(ws.members.admin, { conversationId: null, text: 'Count for case 1' });
+    const before = await countRows();
+    turns.mockClear();
+    const talk = await converse(ws.members.sales, {
+      conversationId: mine.conversationId,
+      text: 'Count',
+    });
+    expect(talk.status).toBe(404);
+    const removed = await remove(ws.members.sales, mine.conversationId);
+    expect(removed.status).toBe(404);
+    expect(turns).not.toHaveBeenCalled();
+    const theirs = await listAll(ws.members.sales, 50);
+    expect(theirs.items.map((i) => i.id)).not.toContain(mine.conversationId);
+    expect(await countRows()).toEqual(before);
+    // The owner still has it, and lists it.
+    const own = await listAll(ws.members.admin, 50);
+    expect(own.items.map((i) => i.id)).toContain(mine.conversationId);
+    expect((await messagesOf(mine.conversationId)).length).toBe(2);
+  });
+});
+
+describe('ai.conversationList', () => {
+  it('lists the caller own conversations newest first, closed as stored', async () => {
+    const older = await ok(ws.members.limited, { conversationId: null, text: 'Older question' });
+    const newer = await ok(ws.members.limited, { conversationId: null, text: 'Newer question' });
+    const closed = await ok(ws.members.limited, { conversationId: null, text: 'Closed question' });
+    await setConversation(older.conversationId, `updated_at = now() - interval '3 hours'`);
+    await setConversation(closed.conversationId, `updated_at = now() - interval '1 hour'`);
+    await setConversation(
+      closed.conversationId,
+      `closed_at = now(), closed_reason = 'access_changed'`,
+    );
+    const res = await list(ws.members.limited);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const mineOnly = res.data.items.filter((i) =>
+      [older, newer, closed].some((c) => c.conversationId === i.id),
+    );
+    expect(mineOnly.map((i) => [i.id, i.title, i.closed])).toEqual([
+      [newer.conversationId, 'Newer question', false],
+      [closed.conversationId, 'Closed question', true],
+      [older.conversationId, 'Older question', false],
+    ]);
+    for (const item of res.data.items) {
+      expect(item.updatedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    }
+    const times = res.data.items.map((i) => i.updatedAt);
+    expect(times).toEqual([...times].sort().reverse());
+    // Nobody else's conversation is in it.
+    const others = await listAll(ws.members.sales, 50);
+    expect(others.items.some((i) => mineOnly.some((m) => m.id === i.id))).toBe(false);
+    expect(res.data.nextCursor).toBeNull();
+  });
+
+  it('pages across three pages with equal updated_at, by id', async () => {
+    const made = [];
+    for (const text of ['Paged one', 'Paged two', 'Paged three']) {
+      made.push(await ok(ws.mover, { conversationId: null, text }));
+    }
+    const stamp = `'2030-01-02T03:04:05.123456Z'`;
+    for (const c of made) await setConversation(c.conversationId, `updated_at = ${stamp}`);
+    // A fourth, newer by one microsecond, and a fifth older by one.
+    const newest = await ok(ws.mover, { conversationId: null, text: 'Paged newest' });
+    await setConversation(newest.conversationId, `updated_at = '2030-01-02T03:04:05.123457Z'`);
+    const oldest = await ok(ws.mover, { conversationId: null, text: 'Paged oldest' });
+    await setConversation(oldest.conversationId, `updated_at = '2030-01-02T03:04:05.123455Z'`);
+
+    const ids = made
+      .map((c) => c.conversationId)
+      .sort()
+      .reverse();
+    const expected = [newest.conversationId, ...ids, oldest.conversationId];
+    const one = await listAll(ws.mover, 1);
+    expect(one.items.map((i) => i.id).slice(0, 5)).toEqual(expected);
+    // Pages of two: no row twice, none missed.
+    const two = await listAll(ws.mover, 2);
+    expect(two.items.map((i) => i.id)).toEqual(one.items.map((i) => i.id));
+    expect(new Set(two.items.map((i) => i.id)).size).toBe(two.items.length);
+    // The three of equal time are cut across three pages of one.
+    const first = await list(ws.mover, { limit: 2 });
+    expect(first.data.items.map((i) => i.id)).toEqual([newest.conversationId, ids[0]]);
+    const cursor = first.data.nextCursor;
+    expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+    const second = await list(ws.mover, { limit: 2, cursor: cursor ?? '' });
+    expect(second.data.items.map((i) => i.id)).toEqual([ids[1], ids[2]]);
+    const third = await list(ws.mover, { limit: 2, cursor: second.data.nextCursor ?? '' });
+    expect(third.data.items.map((i) => i.id)[0]).toBe(oldest.conversationId);
+    expect(third.data.nextCursor).toBeNull();
+  });
+
+  it('gives 20 by default and accepts a limit of 1 to 50 only', async () => {
+    const res = await list(ws.members.admin);
+    expect(res.status).toBe(200);
+    expect(res.data.items.length).toBeLessThanOrEqual(20);
+    for (const limit of [1, 50]) {
+      const ok = await list(ws.members.admin, { limit });
+      expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+      expect(ok.data.items.length).toBeLessThanOrEqual(limit);
+    }
+    expect((await list(ws.members.admin, { limit: 1 })).data.items.length).toBe(1);
+    for (const limit of [0, 51, -1, 1.5]) {
+      const bad = await list(ws.members.admin, { limit });
+      expect(bad.status, `limit ${limit}`).toBeGreaterThanOrEqual(400);
+      expect(bad.status, `limit ${limit}`).toBeLessThan(500);
+    }
+  });
+
+  it('refuses a cursor that was not given as VALIDATION invalid_cursor', async () => {
+    const shaped = Buffer.from(JSON.stringify(['yesterday', 'x']), 'utf8').toString('base64url');
+    const sql = Buffer.from(JSON.stringify(["2030-01-01T00:00:00.000000Z'; --", newId()])).toString(
+      'base64url',
+    );
+    for (const cursor of ['not a cursor!', 'AAAA', shaped, sql]) {
+      const res = await list(ws.members.admin, { cursor });
+      expect(res.status, cursor).toBe(422);
+      expect(res.data.data?.issues?.[0]).toEqual({ path: 'cursor', code: 'invalid_cursor' });
+    }
+  });
+});
+
+describe('ai.conversationRemove', () => {
+  it('removes the conversation with its messages and writes an audit row without text', async () => {
+    const first = await ok(ws.members.admin, { conversationId: null, text: 'Secret remove text' });
+    await ok(ws.members.admin, { conversationId: first.conversationId, text: 'Second one' });
+    const other = await ok(ws.members.admin, { conversationId: null, text: 'Stays' });
+    expect((await messagesOf(first.conversationId)).length).toBe(4);
+    const res = await remove(ws.members.admin, first.conversationId);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({ ok: true });
+    expect(await conversationRow(first.conversationId)).toBeUndefined();
+    expect(await messagesOf(first.conversationId)).toEqual([]);
+    const audit = await asTenant<{ action: string; detail: Record<string, unknown> }>(
+      'select action, detail from tenant.audit_log where tenant_id = $1 and object_id = $2 order by at, id',
+      [ws.tenantId, first.conversationId],
+    );
+    expect(audit.map((a) => a.action)).toEqual([
+      'ai.conversation_create',
+      'ai.message_add',
+      'ai.conversation_remove',
+    ]);
+    expect(audit[2]?.detail).toEqual({ id: first.conversationId, messages: 4 });
+    expect(JSON.stringify(audit[2])).not.toContain('Secret');
+    // Gone from the list; the other conversation is untouched.
+    const listed = (await listAll(ws.members.admin, 50)).items.map((i) => i.id);
+    expect(listed).not.toContain(first.conversationId);
+    expect(listed).toContain(other.conversationId);
+    expect((await messagesOf(other.conversationId)).length).toBe(2);
+    // Removing it again, or an unknown id, is NOT_FOUND.
+    expect((await remove(ws.members.admin, first.conversationId)).status).toBe(404);
+    expect((await remove(ws.members.admin, newId())).status).toBe(404);
   });
 });
 

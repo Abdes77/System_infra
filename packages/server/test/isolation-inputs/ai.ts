@@ -6,6 +6,10 @@
 // from what is stored. B's conversation id in its place is `NOT_FOUND` (no conversation of this
 // user in A); B's message id in its place is a new question in A's conversation, answered from A's
 // records alone (no message of A carries that id, and B's stays B's).
+// `ai.conversationList` (T13DS03b) carries no id: it lists the caller's conversations only, and the
+// world's sentinel of B must not appear in A's answer. `ai.conversationRemove` names the owner's
+// spare conversation (so the valid call leaves the other one in place); B's id in its place is
+// `NOT_FOUND`.
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
@@ -20,5 +24,13 @@ export const procedures: ProcedureInputs = {
       text: 'How many records are there?',
     }),
     swap: { aiConversationId: 'aiConversationId', aiMessageId: 'aiMessageId' },
+  },
+  'ai.conversationList': {
+    input: () => ({}),
+    swap: {},
+  },
+  'ai.conversationRemove': {
+    input: (t) => ({ id: t.aiSpareConversationId }),
+    swap: { aiSpareConversationId: 'aiSpareConversationId' },
   },
 };

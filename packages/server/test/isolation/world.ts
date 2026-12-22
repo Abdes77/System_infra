@@ -1145,6 +1145,18 @@ async function buildTenant(
     throw new Error(`world: ai.converse answered ${asked.status} ${JSON.stringify(asked.data)}`);
   }
   const aiConversationId = (asked.data as { conversationId: string }).conversationId;
+  // A second one for `ai.conversationRemove` (T13DS03b): removing it leaves the first in place.
+  const askedSpare = await as.call('ai.converse', {
+    conversationId: null,
+    messageId: newId(),
+    text: `${sentinel} spare question: how many records are there?`,
+  });
+  if (askedSpare.status !== 200) {
+    throw new Error(
+      `world: ai.converse answered ${askedSpare.status} ${JSON.stringify(askedSpare.data)}`,
+    );
+  }
+  const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1220,6 +1232,7 @@ async function buildTenant(
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
     aiConversationId,
     aiMessageId,
+    aiSpareConversationId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1289,6 +1302,7 @@ async function buildTenant(
       ids.scheduleCalendlyConnectionId,
       ids.aiConversationId,
       ids.aiMessageId,
+      ids.aiSpareConversationId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.

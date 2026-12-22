@@ -19,6 +19,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
+import { decodeCursor, encodeCursor } from '../email/log.ts';
 import { collectGrounds, type Grounds } from './grounds.ts';
 import { MAX_CONVERSATION_MESSAGES, MAX_GROUNDS } from './history.ts';
 import type { AnswerPart } from './parts.ts';
@@ -149,6 +150,100 @@ export async function findAsked(
         },
       },
     };
+  });
+}
+
+/** The conversations one page of the list carries when the caller gives no `limit`. */
+export const CONVERSATION_LIST_DEFAULT = 20;
+
+/** A conversation as the list shows it; `closed` is as stored (decided at `Get` and `converse`). */
+export interface ConversationItem {
+  id: string;
+  title: string;
+  updatedAt: string;
+  closed: boolean;
+}
+
+/**
+ * One page of the caller's conversations, newest first by `(updated_at desc, id desc)`. The cursor
+ * is the one of `email/log.ts` (the time to the microsecond and the id); `refused` makes the error
+ * thrown for a cursor that does not decode. Only rows of `userId` are read.
+ */
+export async function listConversations(
+  db: TenantDb,
+  userId: string,
+  page: { cursor?: string | undefined; limit?: number | undefined },
+  refused: () => Error,
+): Promise<{ items: ConversationItem[]; nextCursor: string | null }> {
+  const position = page.cursor === undefined ? null : decodeCursor(page.cursor, refused);
+  const limit = page.limit ?? CONVERSATION_LIST_DEFAULT;
+  const rows = await db.read((tx) => {
+    const params: unknown[] = [tx.tenantId, userId];
+    let after = '';
+    if (position) {
+      params.push(position.at, position.id);
+      after = `and (updated_at, id) < ($3::timestamptz, $4::uuid)`;
+    }
+    params.push(limit + 1);
+    return tx.query<{ id: string; title: string; closed: boolean; at: string; stamp: string }>(
+      `select id::text as id, title, closed_at is not null as closed,
+              to_char(updated_at at time zone 'UTC', ${MS_TEXT}) as at,
+              to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as stamp
+         from tenant.ai_conversations
+        where tenant_id = $1::uuid and user_id = $2::uuid ${after}
+        order by updated_at desc, id desc
+        limit $${params.length}`,
+      params,
+    );
+  });
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return {
+    items: items.map((r) => ({ id: r.id, title: r.title, updatedAt: r.at, closed: r.closed })),
+    nextCursor: rows.length > limit && last ? encodeCursor({ at: last.stamp, id: last.id }) : null,
+  };
+}
+
+/**
+ * Removes the actor's conversation `id` with its messages (the foreign key cascades) in one
+ * `commitChange`: `NotFoundError` when it is not theirs. The audit row holds the id and the
+ * number of messages, never text.
+ */
+export async function removeConversation(
+  db: TenantDb,
+  actor: Actor & { userId: string },
+  id: string,
+): Promise<{ id: string; messages: number }> {
+  return commitChange(db, {
+    actor,
+    action: 'ai.conversation_remove',
+    object: { kind: 'ai_conversation', id },
+    authorize: async () => {},
+    validate: async (tx) => {
+      const [row] = await tx.query<{ id: string }>(
+        `select id from tenant.ai_conversations
+          where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
+          for update`,
+        [tx.tenantId, id, actor.userId],
+      );
+      if (!row) throw new NotFoundError('no conversation of this user with that id');
+    },
+    apply: async (tx) => {
+      const [counted] = await tx.query<{ n: number }>(
+        `select count(*)::int as n from tenant.ai_messages
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [tx.tenantId, id],
+      );
+      await tx.query(
+        `delete from tenant.ai_conversations where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id],
+      );
+      return { id, messages: counted?.n ?? 0 };
+    },
+    audit: (r) => ({ id: r.id, messages: r.messages }),
+    events: (r) => [
+      { topic: 'ai.conversation_removed', payload: { conversationId: r.id, userId: actor.userId } },
+    ],
   });
 }
 

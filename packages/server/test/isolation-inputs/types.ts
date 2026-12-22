@@ -194,6 +194,11 @@ export interface TenantIds {
   aiConversationId: string;
   /** The message id of the owner's question in `aiConversationId` (a retry answers it again). */
   aiMessageId: string;
+  /**
+   * A second stored conversation of the owner (T13DS03b), so `ai.conversationRemove` has one to
+   * name in each tenant without removing the one the other procedures use.
+   */
+  aiSpareConversationId: string;
 }
 export type IdKind = keyof TenantIds;
 

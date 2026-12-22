@@ -26,7 +26,9 @@ import {
   findConversation,
   groundsWithHistory,
   type HistoryMessage,
+  listConversations,
   readHistory,
+  removeConversation,
 } from '../ai/conversations.ts';
 import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
 import { runAsk } from '../ai/loop.ts';
@@ -70,6 +72,16 @@ function storeExchange(
     ...exchange,
     accessDigest: accessDigest(ctx.config.heldRoleIds, ctx.policy),
   });
+}
+
+/**
+ * The refusals both conversation procedures give before anything is read, as `ai.converse` does:
+ * no `ai.chat`, a support session, a preview request.
+ */
+function refuseUnlessOwn(ctx: TenantContext, refuse: (path: string, code: string) => Error): void {
+  if (!ctx.features.includes('ai.chat')) throw refuse('', 'feature_off');
+  if (ctx.session.supportStaffId) throw refuse('', 'support_session');
+  if (previewAsked(ctx.headers)) throw refuse('', 'preview');
 }
 
 export const ai = {
@@ -190,5 +202,24 @@ export const ai = {
       }
       throw error;
     }
+  }),
+  conversationList: impl.ai.conversationList.handler(async ({ input, context, errors }) => {
+    const ctx = tenantContext(context);
+    const refuse = (path: string, code: string) =>
+      errors.VALIDATION({ data: { issues: [{ path, code }] } });
+    refuseUnlessOwn(ctx, refuse);
+    return listConversations(ctx.db, ctx.user.id, input, () => refuse('cursor', 'invalid_cursor'));
+  }),
+
+  conversationRemove: impl.ai.conversationRemove.handler(async ({ input, context, errors }) => {
+    const ctx = tenantContext(context);
+    refuseUnlessOwn(ctx, (path, code) => errors.VALIDATION({ data: { issues: [{ path, code }] } }));
+    try {
+      await removeConversation(ctx.db, { ...ctx.actor, userId: ctx.user.id }, input.id);
+    } catch (error) {
+      if (error instanceof NotFoundError) throw errors.NOT_FOUND();
+      throw error;
+    }
+    return { ok: true as const };
   }),
 };

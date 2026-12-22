@@ -12,6 +12,8 @@ const history = { feature: 'ai.history', scope: 'tenant' } as const;
 /** The most messages and characters one call carries. */
 export const ASK_MAX_MESSAGES = 40;
 export const ASK_MAX_CHARS = 4000;
+/** The most conversations one page of `conversationList` carries. */
+export const CONVERSATION_LIST_MAX = 50;
 
 export const askMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
@@ -65,4 +67,34 @@ export const ai = {
         }),
       }),
     ),
+  /**
+   * The caller's own stored conversations, newest first by `updatedAt`, page by page (`limit`
+   * 1 to 50, default 20; `nextCursor` is null on the last page). `closed` is as stored: a
+   * conversation whose access changed is closed at `conversationGet` and `converse`. Refusals:
+   * `VALIDATION` `invalid_cursor` (a cursor this procedure did not give), `feature_off`,
+   * `support_session`, `preview`.
+   */
+  conversationList: procedure({ ...history, effect: 'read' })
+    .input(
+      z.object({
+        cursor: z.string().min(1).max(512).optional(),
+        limit: z.number().int().min(1).max(CONVERSATION_LIST_MAX).optional(),
+      }),
+    )
+    .output(
+      z.object({
+        items: z.array(
+          z.object({ id: z.uuid(), title: z.string(), updatedAt: z.string(), closed: z.boolean() }),
+        ),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+
+  /**
+   * Deletes one of the caller's conversations with its messages. `NOT_FOUND` for another user's
+   * conversation or an unknown id; `VALIDATION` as for `conversationList`.
+   */
+  conversationRemove: procedure({ ...history, effect: 'change' })
+    .input(z.object({ id: z.uuid() }))
+    .output(z.object({ ok: z.literal(true) })),
 };
