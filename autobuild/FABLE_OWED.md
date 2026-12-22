@@ -270,6 +270,7 @@ code).
 | T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
+| T12E | T12ES03 | independent review of migrations 1204/1210, the four sign-in definer functions and the frozen allow-list and tenancy §1.3 change, done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 
 ## T05
 

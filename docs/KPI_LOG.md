@@ -1528,3 +1528,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S081 | K6 | navigation p95 91.1 ms; shell 317.25 kB gzip | target met; visited p95 91.1 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 76.2 ms; shell 317.25 kB gzip | target met; visited p95 76.2 ms, hovered p95 47.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 41 ms, p95 3660 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 6368; old session worked; jobs 1911 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 21477 ms, p95 22655 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole, JsonObject } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
+import { platformApi } from '../src/index.ts';
 import { createTestTenant, purgeTenant, withConn } from '../src/testing.ts';
 import { DENIED, insertSql, inTenant, tbl } from './contract/support.ts';
 import { tenantRows } from './tenant-rows.ts';
@@ -505,6 +506,50 @@ describe('the sign-in functions of migration 1204, as erp_client', () => {
         (await ssoRequired(t, { ...second, dry: false }));
       expect(real).toBe(dry);
       for (const s of [expired, kept, strong]) expect(await exists(s.id)).toBe(false);
+      await purgeTenant(t);
+    });
+  });
+
+  describe('through platformApi() as erp_client', () => {
+    it('signin_sessions_end_method and signin_sessions_sso_required pass every argument in its place', async () => {
+      const api = platformApi('client');
+      const t = (await createTestTenant()).tenantId;
+      const dom = `p${RUN}.test`;
+      const u = await insertUser('pa1', `x.${RUN}@${dom.toUpperCase()}`);
+      const exempt = await insertUser('pa1e', `e.${RUN}@${dom}`);
+      const target = await insertSession(u, { tenantId: t, methods: ['email-code'] });
+      const keep = await insertSession(u, { tenantId: t, methods: ['email-code'] });
+      const exemptSession = await insertSession(exempt, { tenantId: t, methods: ['email-code'] });
+      const viaSso = await insertSession(u, { tenantId: t, methods: ['sso'] });
+      const strong = await insertSession(u, { tenantId: t, methods: ['email-code', 'passkey'] });
+      const otherTenant = await insertSession(u, { tenantId: tenantB, methods: ['email-code'] });
+      const input = {
+        tenantId: t,
+        domains: [dom],
+        exemptUserId: exempt,
+        methods: ['email-code', 'passkey', 'sso'],
+        secondFactor: true,
+        idleSeconds: 3600,
+        rememberIdleSeconds: null,
+        absoluteSeconds: 2592000,
+        keepToken: keep.token,
+        dryRun: true,
+      };
+      // A second factor required: `target` is apply_policy's, `strong` is sso_required's.
+      expect(await api.signin_sessions_sso_required(input)).toBe(1);
+      expect(await api.signin_sessions_sso_required({ ...input, secondFactor: false })).toBe(2);
+      expect(await api.signin_sessions_sso_required({ ...input, domains: [] })).toBe(0);
+      expect(await api.signin_sessions_sso_required({ ...input, domains: ['other.test'] })).toBe(0);
+      expect(await exists(strong.id)).toBe(true);
+      expect(await api.signin_sessions_sso_required({ ...input, dryRun: false })).toBe(1);
+      expect(await exists(strong.id)).toBe(false);
+      for (const s of [target, keep, exemptSession, viaSso, otherTenant]) {
+        expect(await exists(s.id)).toBe(true);
+      }
+      expect(await api.signin_sessions_end_method(t, 'sso')).toBe(1);
+      expect(await exists(viaSso.id)).toBe(false);
+      expect(await exists(otherTenant.id)).toBe(true);
+      expect(await api.signin_sessions_end_method(t, '')).toBe(0);
       await purgeTenant(t);
     });
   });
