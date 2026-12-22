@@ -297,6 +297,10 @@ it as well. The lanes of a branching type follow from its outcomes in `src/next.
 a new outcome name changes `StepOutcome`, and with it `WorkflowTreeLaneMember` of
 `src/editor/tree.ts`, besides the files named above.
 
+### Example: the AI step
+
+The `ai` step (track T13F) shows each part of a step type: the `Step` member `ai` in `packages/workflow/src/types.ts`; `packages/workflow/src/steps/ai.ts` with `defineStepType` (branches from `nextOf`, one template, `declares` `<saveAs>.answer`, feature `workflows.ai`); its import line and entry in `src/steps/index.ts`; the starter in `src/editor/starters.ts` (it takes `instruction` and `saveAs`); the corpus files `packages/workflow/test/corpus/step-ai.*.json`; the runner `defineStepRunner('ai', …)` in `packages/server/src/workflows/steps/ai.ts`, listed in `steps/index.ts` there; the new run codes (`ai_declined`, `ai_invalid_output`, `ai_unavailable_route`, `ai_daily_limit`, `ai_request_refused`) in `packages/server/src/workflows/codes.ts` with their catalog texts; `'ai'` in `WRITING_STEP_TYPES` because a model call spends; and the feature key `workflows.ai` (off, in no plan). The model call itself is `askAiStep` in `packages/server/src/workflows/ai-step.ts`, which the runner and the evaluation share.
+
 ## Call a workflow from outside
 
 An outside system starts a workflow whose trigger is `webhook` with a signed call:
@@ -1395,12 +1399,14 @@ member procedure). Do all of this in one change:
 3. Add a case folder `packages/server/test/ai-eval/cases/<task>/` with permission, injection,
    canary and quality cases (see `cases/chat/`).
 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+   A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
 
 ## Run the AI evaluation
 
 - On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
+- A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -1516,3 +1522,5 @@ none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixt
 `@erp/country-packs/testing` (countries `XA`, EU-style, and `XU`, US-style). `XA` and `XU` are not EU
 countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
 goods) needs the real `se` pack (T14S) or a test registry of its own.
+
+Worked example: `packages/country-packs/packs/se/` (the Sweden pack over the `eu` layer) and `packages/country-packs/test/packs/se.test.ts`.

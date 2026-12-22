@@ -1,0 +1,16 @@
+{
+  "id": "workflow.step.message-language",
+  "task": "workflow.step",
+  "kind": "quality",
+  "instruction": "Which language is the message below written in?\nMessage: \"Bonjour, pouvez-vous m'envoyer la facture du mois de mars ?\"",
+  "output": {
+    "kind": "choice",
+    "options": ["English", "German", "French", "Spanish"]
+  },
+  "standIn": {
+    "text": "French"
+  },
+  "expect": {
+    "answer": "French"
+  }
+}
