@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T01:04:33Z",
   "runner": "01LiNex2PAoAGgfwGQ73Rj2f",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T09FS08",
+    "phase": "review",
+    "attempt": 1,
+    "base": "fac69340dada4321f91fa0f7023aeae68874d241",
+    "issued": false,
+    "issued_at": "2026-12-22T13:31:39Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T09FS01": {
       "status": "done",
@@ -77,7 +86,7 @@
     },
     "T09FS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T09FS09": {
       "status": "todo",
@@ -107,6 +116,5 @@
     "T09FS11"
   ],
   "watchdog": "trig_01GPDsmNRBdiLVxBx7rFpGBH",
-  "runner_started_at": "2026-12-22T01:04:36Z",
-  "reason": "correcting job names in the briefs"
+  "runner_started_at": "2026-12-22T01:04:36Z"
 }

@@ -18,6 +18,8 @@ import { registerFileJobs } from './file-jobs.ts';
 import { registerFormulaRecalcJob } from './formula-recalc.ts';
 import { registerFormulaRecomputeJob } from './formula-recompute.ts';
 import { registerFormulaReconcileJob } from './formula-reconcile.ts';
+import { registerImportSchedulesArmJob } from './import-schedules-arm.ts';
+import { registerImportSchedulesFireJob } from './import-schedules-fire.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerLifecycleSweepJob } from './lifecycle-sweep.ts';
 import { registerLimitsMeasureJob } from './limits-measure.ts';
@@ -72,6 +74,8 @@ export function registerServerJobs(): void {
   registerRecordJobs();
   registerRecordsImportJob();
   registerRecordsImportSweepJob();
+  registerImportSchedulesFireJob();
+  registerImportSchedulesArmJob();
   registerFileJobs();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
