@@ -44,7 +44,7 @@ Nothing waits for a whole part. Once released, these need no other track: TOF1, 
 - AI that changes records (T13B) comes before the assistant's core (TAS1);
 - the shared knowledge base (TWS5) comes before the automation that builds a site (TWS4).
 
-The owner orders the parts after reading the estimates; his order becomes the `priority` of their tracks. It says which track is started first when two are free, never that a session waits.
+Asked for an order of the parts after reading the estimates, the owner answered: "just do everything at once [...] regardless of what gets built first". So no part has priority.
 
 ### How a new part starts
 
@@ -86,6 +86,5 @@ Sorted on 22 December 2026 against the new requirements, from the specs and desi
 
 ## What the owner still decides
 
-- The order of the parts (asked on 22 December 2026 with the table above).
 - `docs/OPEN_QUESTIONS.md`: C15 (who keeps an old price), C16 (export stays paused?), C17 (voice provider), C18 (plain screens before the mock-ups), beside C10, C14, D10 and D12.
 - The screens: every part is built behind plain working screens or none until his mock-ups (`docs/REQUIREMENTS.md` section 23).

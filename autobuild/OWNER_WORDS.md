@@ -183,3 +183,11 @@ My reading (mine): listening mode is over. Correct docs/REQUIREMENTS.md and docs
 "Make sure that everything is built according to the requirement, which is that it should be scalable and reliable, and that it should be developed in an efficient way, but with every session having just the context it needs and on the right model and effort level. And when you finish, give me an estimate of ultra-weekly usage for each part, and have me prioritize which parts I want first. Which doesn't mean you have to finish a part first, but that you prioritize this by keeping all sessions that are available busy."
 
 My reading (mine): (1) the new parts are held to the same bar as the rest: scalable, reliable (REQUIREMENTS sections 1 and 8); (2) each session gets only the context it needs, on the right model and effort; (3) when the plan is written, give him the weekly usage each part costs ("ultra-weekly" read as weekly usage, in weeks of one account) and let him order the parts; (4) his order sets which part's tracks start first, but no session stays idle waiting for a part to finish.
+
+## Message 22 (verbatim) — his answer on the order of the parts
+Question put: the weekly usage each part costs (table), and which parts he wants first.
+
+"just do everything at once, if an account reaches it's limit only give it's tracks to other accounts if they need more work to keep all their available sessions busy, regardless of what gets built first, and let's keep going to add build parts and correct or upgrade existing things"
+
+My reading (mine): no part comes first; every part is worked at once. When an account is at its weekly limit, its tracks are taken by another account only when that account has idle places and nothing of its own to fill them with. He wants to go on in this conversation: more parts to add, and corrections or upgrades of what exists.
+

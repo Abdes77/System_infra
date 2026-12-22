@@ -113,6 +113,11 @@ the rule works from what can be seen:
 - **Its work waits for it when the reset is near.** If the account's reset is 12 hours away or
   less, or lies less than 6 hours behind, nothing the chain left is taken: it is back before a
   copy of its half-built track would be finished, and the same work would be done twice.
+- **Only to keep places busy** (the owner, 22 December 2026: "only give it's tracks to other
+  accounts if they need more work to keep all their available sessions busy"): a chain that works
+  fills its places with its own free tracks first and takes an away chain's work only for a
+  place that would otherwise stay idle. Where `next` still lists an away chain's half-done work
+  above the chain's own, the chain follows this rule; the keeper brings `next` into line.
 - **Otherwise the chains that work take what it left**, in the order of `next`: its free tracks,
   and its claimed tracks once their branch has been quiet for 6 hours. So a chain stopped on
   Wednesday with a reset on Tuesday loses nothing but time: the other accounts carry its tracks
@@ -330,6 +335,9 @@ figures. It needs no chain and changes nothing.
   has used his reset, the account is never out between 20:00 and 10:00 GMT; after that, never
   before its weekly reset on Tuesday 16:00 GMT.
 - **No account runs out of Fable usage** (section 13).
+
+- **No part comes first** (the owner, 22 December 2026: "just do everything at once [...] regardless
+  of what gets built first"). `priority` in the catalog only breaks a tie between two free tracks.
 
 ## 13. Which model does what
 
