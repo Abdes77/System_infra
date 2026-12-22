@@ -243,4 +243,4 @@ Where a head here differs from the tables above, this one (after the PAUSE commi
 
 **Chain E has its own brief:** autobuild/PAUSE_BRIEF_E.md on `claude/friendly-knuth-ssi1kl`. It lists every chain E track with its session, its head after the pause, its steps and its first act on resume. For chain E, it wins over this file. TADW's head after the pause is `93769bd8`.
 
-Still to report at 17:02: TADY (session_01LiNex15go1CQAPNbHyPUEa, head 4369b2bc, 9 of 25). It was still inside its review turn for TADYS07b and has the pause order from both chains. Chain E updates its brief when TADY answers.
+TADY paused at 17:25 with head `66478de29`, 10 of 25 done. Its open step, TADYS08, was stopped before any file was written, so nothing is lost. Resume: `resume`, `next`, start the TADYS08 builder. **Every session on this account has now confirmed the pause.**
