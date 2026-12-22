@@ -1,0 +1,52 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/negativecampaigncriterion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "hasPlace is the caller's word that readTargets has just shown a wanted place in force. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "43000002",
+          "label": "Holyoke, Massachusetts, United States"
+        }
+      ],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": true
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/CampaignCriterions",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "CriterionType": "Targets",
+      "CampaignCriterions": [
+        {
+          "Type": "NegativeCampaignCriterion",
+          "CampaignId": "9000000301",
+          "Criterion": {
+            "Type": "LocationCriterion",
+            "LocationId": "43000002"
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

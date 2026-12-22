@@ -1,0 +1,43 @@
+{
+  "operation": "setBudget",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigns?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "dailyMinor": 800
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1159,
+          "ErrorCode": "CampaignServiceCannotUpdateSharedBudget",
+          "Message": "You cannot update shared budget through Campaign Entity, please use Budget entity to update shared budget.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "1159",
+      "message": "You cannot update shared budget through Campaign Entity, please use Budget entity to update shared budget.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

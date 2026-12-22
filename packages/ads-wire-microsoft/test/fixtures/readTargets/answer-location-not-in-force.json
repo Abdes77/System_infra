@@ -1,0 +1,86 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaigncriterionstatus?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Only Active is in force. The rows stay in the list, but they do not limit the campaign.",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Location"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [
+        {
+          "Id": "9000001001",
+          "CampaignId": "9000000301",
+          "Type": "BiddableCampaignCriterion",
+          "Status": "Paused",
+          "Criterion": {
+            "Type": "LocationCriterion",
+            "LocationId": "43000001",
+            "DisplayName": "Springfield, Massachusetts, United States",
+            "LocationType": "City",
+            "EnclosedLocationIds": null
+          },
+          "CriterionBid": {
+            "Type": "BidMultiplier",
+            "Multiplier": 0
+          }
+        },
+        {
+          "Id": "9000001003",
+          "CampaignId": "9000000301",
+          "Type": "BiddableCampaignCriterion",
+          "Status": "Deleted",
+          "Criterion": {
+            "Type": "LocationCriterion",
+            "LocationId": "43000003",
+            "DisplayName": "Chicopee, Massachusetts, United States",
+            "LocationType": "City",
+            "EnclosedLocationIds": null
+          },
+          "CriterionBid": {
+            "Type": "BidMultiplier",
+            "Multiplier": 0
+          }
+        }
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "type": "Location",
+      "places": [
+        {
+          "criterionId": "9000001001",
+          "place": {
+            "kind": "platform",
+            "id": "43000001",
+            "label": "Springfield, Massachusetts, United States"
+          },
+          "excluded": false,
+          "inForce": false
+        },
+        {
+          "criterionId": "9000001003",
+          "place": {
+            "kind": "platform",
+            "id": "43000003",
+            "label": "Chicopee, Massachusetts, United States"
+          },
+          "excluded": false,
+          "inForce": false
+        }
+      ],
+      "intent": null
+    }
+  }
+}

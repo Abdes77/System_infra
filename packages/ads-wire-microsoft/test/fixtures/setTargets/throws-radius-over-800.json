@@ -1,0 +1,28 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/radiuscriterion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [
+        {
+          "kind": "radius",
+          "latitude": 42.1015,
+          "longitude": -72.5898,
+          "km": 800.1
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": false
+  },
+  "code": "bad_place",
+  "field": "targeting.places"
+}

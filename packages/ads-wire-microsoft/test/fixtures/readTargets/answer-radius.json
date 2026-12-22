@@ -1,0 +1,60 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/radiuscriterion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Radius"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [
+        {
+          "Id": "9000001011",
+          "CampaignId": "9000000301",
+          "Type": "BiddableCampaignCriterion",
+          "Status": "Active",
+          "Criterion": {
+            "Type": "RadiusCriterion",
+            "LatitudeDegrees": 42.1015,
+            "LongitudeDegrees": -72.5898,
+            "Name": null,
+            "Radius": "2",
+            "RadiusUnit": "Kilometers"
+          },
+          "CriterionBid": {
+            "Type": "BidMultiplier",
+            "Multiplier": 0
+          }
+        }
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "type": "Radius",
+      "places": [
+        {
+          "criterionId": "9000001011",
+          "place": {
+            "kind": "radius",
+            "latitude": 42.1015,
+            "longitude": -72.5898,
+            "km": 2
+          },
+          "excluded": false,
+          "inForce": true
+        }
+      ],
+      "intent": null
+    }
+  }
+}

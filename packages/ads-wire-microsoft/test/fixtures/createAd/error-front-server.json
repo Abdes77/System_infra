@@ -1,0 +1,47 @@
+{
+  "operation": "createAd",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addads?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows the body of an answer that never reached the service. The ad may exist all the same, and a repeat would make a second one.",
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56",
+    "businessName": "",
+    "headlines": ["Repairs today", "Fair prices", "Call an expert"],
+    "longHeadlines": [],
+    "descriptions": ["We come the same day.", "Ask for a free offer."],
+    "primaryTexts": [],
+    "paths": ["repairs"],
+    "callToAction": "learn_more",
+    "images": [],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "content-type": "text/html"
+    },
+    "text": "<html><body>Service Unavailable</body></html>"
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "http_503",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

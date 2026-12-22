@@ -1,0 +1,67 @@
+{
+  "operation": "createAdGroup",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroup?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Whether Microsoft takes an end on the day of the start: the text of code 1204 asks for a later one.",
+  "input": {
+    "campaignId": "9000000301",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-04",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "CampaignId": "9000000301",
+      "AdGroups": [
+        {
+          "Name": "Repairs [AB12CD34EF56]",
+          "Status": "Active",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "Network": "OwnedAndOperatedOnly"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

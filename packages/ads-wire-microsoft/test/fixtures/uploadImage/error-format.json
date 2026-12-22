@@ -1,0 +1,45 @@
+{
+  "operation": "uploadImage",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/apifaultdetail?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A refusal is a fault here. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "name": "van",
+    "mime": "image/jpeg",
+    "bytes": { "$base64": "/9j/4AAQSkZJRg==" },
+    "url": null,
+    "uploadUrl": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFaultDetail",
+      "BatchErrors": [],
+      "OperationErrors": [
+        {
+          "Code": 4003,
+          "Details": null,
+          "ErrorCode": "CampaignServiceImageMimeTypeInvalid",
+          "Message": "The image's MIME type is not supported."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "4003",
+      "message": "The image's MIME type is not supported.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

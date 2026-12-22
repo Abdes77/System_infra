@@ -5319,3 +5319,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS03a: `getObject` sets no `maxResponseBytes`: it reads one object, and only the unpaged lists (`listObjects`, `findByMarker`) can pass the normal limit of 1 MiB.
 - TADBS03a: every fixture with a fault has `confirmed: false`, because no page ties a code to an HTTP status (research document, "Open: status of refusals"); its note says that this is the open part.
 - TADBS03a: a nested partial error that names no error at all reads as `unreadable` with the field `NestedPartialErrors`: the brief of TADBS04 gives only its class, `unknown`.
+- TADBS03b: refusal codes the briefs left open: `bad_amount` (an amount or target of 0), `too_few` and `too_many` (texts, keywords, rows, ad groups), `placeholder` (`{` or `}`), `bad_url`, `bad_place` (radius or degrees out of range), `bad_phone`, `too_large` (a picture); an empty list of keywords, words or ad groups, an empty picture and a missing amount are `missing_field`.
+- TADBS03b: `field` of a refusal names the member of the input without a place in a list (`headlines`, `bid.targetMinor`, `targeting.excludedPlaces`); a wrong number of rows in `setTargets` stands at `targeting.places`.
+- TADBS03b: an entry of `createKeywords` with an id and an error has `id: null` in our answer: an id there always means "done", and the outcome `unknown` already sends the caller to read the ad group.
+- TADBS03b: `readTargets` asks for up to 8,388,608 bytes, like the other unpaged lists: a campaign can have 10,000 places.
+- TADBS03b: a create whose id is there while the list of errors is `null` or missing is done, because the id decides; after a change the missing list means `unknown`.

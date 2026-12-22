@@ -1,0 +1,44 @@
+{
+  "operation": "createPhone",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadextensions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "country": "US",
+    "phone": "+12025550155"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdExtensionIdentities": [null],
+      "NestedPartialErrors": [
+        {
+          "Index": 0,
+          "Code": 3857,
+          "ErrorCode": "CampaignServiceCallAdExtensionPilotNotEnabledForCustomer",
+          "Message": "To add or get call extensions, the customer must be a member of the Call Ad Extension v2 pilot program.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": []
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "3857",
+      "message": "To add or get call extensions, the customer must be a member of the Call Ad Extension v2 pilot program.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

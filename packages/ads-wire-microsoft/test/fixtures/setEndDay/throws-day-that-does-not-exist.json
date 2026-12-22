@@ -1,0 +1,14 @@
+{
+  "operation": "setEndDay",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroup?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupIds": ["9000000401", "9000000402", "9000000403"],
+    "endDay": "2027-02-29"
+  },
+  "code": "bad_day",
+  "field": "endDay"
+}

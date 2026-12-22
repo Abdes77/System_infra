@@ -1,0 +1,44 @@
+{
+  "operation": "setStatus",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateadgroups?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "kind": "ad_group",
+    "id": "9000000401",
+    "parentId": "9000000301",
+    "status": "active"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1231,
+          "ErrorCode": "CampaignServiceAdGroupExpired",
+          "Message": "The operation is not valid for an ad group that is expired.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "1231",
+      "message": "The operation is not valid for an ad group that is expired.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
