@@ -1,0 +1,95 @@
+# Spec of track TLFP: the planner
+
+Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
+this spec and, of `docs/design/part-39.md`, only: 4.2, 9.1, 9.2, 9.7 (staff rows `plans`, `planner`). Where this spec and section 9 of the design disagree,
+section 9 wins. Branch `claude/final-build-tlfp`. Needs: TLFS, TADA. Step ids `TLFPS01` and on.
+
+Rules quoted from other documents, so that you need not open them:
+
+- A step is built by one agent and reviewed by another that did not see the work. No test, check or limit is weakened.
+- Per step: its own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. The last step and the
+  closing run the full `pnpm verify` and `pnpm test:e2e`, with the current `main` merged in.
+- A step has at most about 770 lines of code and tests; a longer one is split, not cut.
+- Tests use stand-ins only: no real mailbox, website, model, or account. Nobody is asked anything: take the default, write one
+  line in `docs/DECISIONS.md` under "Final build, track TLFP".
+- `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
+  `approach`, `business`.
+
+## Where the track starts
+
+- TADA (part 41): `gatherBrief(db)` → `AdBrief { what, where, customers, goal, language, websiteUrl, offer, phone, proven, brands, otherBrands, categories, fileIds,
+  sources }`, from the knowledge base, the organisation's settings and counts of the CRM. If its form differs when this track starts, the code wins.
+- `coreFacts(tenantId)` and `retrieveKnowledge(tenantId, query, { limit })` in `packages/server/src/knowledge/retrieve.ts` give items with ids. When TWS5 (part 45) is in
+  `main`, its one way to read is used instead.
+- `saveFinderPlan`, `launchFinderPlan` and `checkFinderPlan` exist (TLFS, TLFK); the catalogue's `count` and the list of categories (TLFC).
+
+## Requirements
+
+**Q39.701 Whom does it sell to.** The first question of the task `finder.plan`: `businesses`, `households` or `both`, each with the id of the knowledge item it rests on. Without
+a basis: `households`, because then no stranger gets a letter. The answer is written at once, so that the share can be decided (it is pending for at
+most 24 hours).
+
+**Q39.702 The plan.** For `businesses` and `both`: the AI gives at most 20 searches (categories from the list only; places from where the tenant works), exclusions, at most 5
+questions a website can answer, the offer in two sentences with ids of facts. Code sets the rest: the line (500), radius, language, limits.
+
+**Q39.703 Check and repair.** `checkFinderPlan` with the catalogue's counts. Problems go back at most twice. Under 200 places: once wider (next larger area), then
+`too_few`. Still invalid: staff task, no plan.
+
+**Q39.704 Launch.** Valid in mode `automatic`: launched. `approve` and `suggest`: waits for staff.
+
+**Q39.705 Again.** New or changed knowledge about services or area (at most once a week), monthly, and by staff `planner.run`. The new plan gets the figures of the
+old one per search: approached, answered, leads; searches with 60 approaches and no answer are not proposed again. Same input, same prompt: the plan is
+not made anew.
+
+**Q39.706 Untrusted text.** The website's and the CRM's words go in as data; the task has no tool; other tenants' data is never in it.
+
+**Q39.707 Staff.** `planner.run`, and `plans.get` shows for each value where it came from.
+
+## KPIs of this track
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| KLF5 | ≥ 19 of 20 businesses: right side, and a valid plan where it applies | `node tools/kpi/finder-plan.mjs` |
+| Plans with an error that were launched, 200 fed in | 0 | `node tools/kpi/finder-plan.mjs --only broken` |
+
+Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
+
+## What changes for people using the app
+
+Nothing.
+
+## Frozen clauses changed
+
+None.
+
+## Out of scope
+
+Choosing platforms or their budgets (TADA). Letters. Learning by a new version of the prompt (TLFV, part 44).
+
+## Decisions taken by default
+
+1. In doubt `households`. A tenant wrongly left out keeps its whole budget in advertising; staff can set `sellsTo`.
+2. Migration 3930 only for the input hash and the attempts (`tenant.finder_plan_runs`).
+3. Twenty descriptions: ten of TADA's twenty that sell to businesses, or its own if there are fewer.
+
+## Screens for later
+
+Staff: the plan with its sources and problems.
+
+## Step outline
+
+"Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
+database, on concurrency, or after one failure. Reviews: Opus high. No Fable step.
+
+| Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TLFPS01 | 20 businesses with the right side, expected searches and traps | test | `test/ai-eval/cases/finder.plan/` | Opus high | Opus high | KLF5 |
+| TLFPS02 | Migration 3930; gathering | build | `planner/gather.ts` | Sonnet medium | Opus high | Q39.701, Q39.706 |
+| TLFPS03 | The task: prompt and output shape | design | prompt, settings, cases | Opus high | Opus high | Q39.701, Q39.702 |
+| TLFPS04 | From answer to plan | build | `planner/build.ts` | Sonnet medium | Opus high | Q39.702 |
+| TLFPS05 | Check, repair, wider | build | `planner/repair.ts` | Opus high | Opus high | Q39.703 |
+| TLFPS06 | The job: first start, launch, modes | build | `planner/job.ts`; killed at each boundary | Opus high | Opus high | Q39.704 |
+| TLFPS07 | Planning again with figures | build | `planner/again.ts` | Opus high | Opus high | Q39.705 |
+| TLFPS08 | Staff procedures | build | contract, handlers, permission cases | Sonnet medium | Opus high | Q39.707 |
+| TLFPS09 | KLF5, broken plans, injection | test | `tools/kpi/finder-plan.mjs` | Opus high | Opus high | KPIs |
+| TLFPS10 | Acceptance and documents | accept | full verify | Opus high | Opus high | all |

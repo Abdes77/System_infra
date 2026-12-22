@@ -1,0 +1,127 @@
+# Spec of track TLFS: the server core
+
+Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
+this spec and, of `docs/design/part-39.md`, only: 3, 4.1, 4.4, 4.6, 8 (rows 3910 to 3913), 9.1, 9.2, 9.6, 9.7, 9.8, 10, 15. Where this spec and section 9 of the design disagree,
+section 9 wins. Branch `claude/final-build-tlfs`. Needs: TLFK, TLFC. Step ids `TLFSS01` and on.
+
+Rules quoted from other documents, so that you need not open them:
+
+- A step is built by one agent and reviewed by another that did not see the work. No test, check or limit is weakened.
+- Per step: its own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. The last step and the
+  closing run the full `pnpm verify` and `pnpm test:e2e`, with the current `main` merged in.
+- A step has at most about 770 lines of code and tests; a longer one is split, not cut.
+- Tests use stand-ins only: no real mailbox, website, model, or account. Nobody is asked anything: take the default, write one
+  line in `docs/DECISIONS.md` under "Final build, track TLFS".
+- `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
+  `approach`, `business`.
+
+## Where the track starts
+
+- `@erp/finder` (TLFK) and `packages/server/src/finder/catalogue/` (TLFC) are in `main`. TLFG runs beside this track in `…/finder/guard/`.
+- Jobs: `defineJob({ name, queue, feature, handler })`, `defineSchedule({ name, job, everySeconds })` (one run per active tenant with the feature; TADS adds
+  `due`, use it if it is there), `onEvent`. A run ends at 20 s. `ctx.commit` marks the event done, so a job of several slices writes with
+  `commitChange(ctx.db, …)`; patterns: `knowledge/crawl-job.ts`, `jobs/records-import.ts`. An event for a feature that is off is dropped.
+- Queues: `bulk` 2 workers, 1 per tenant; `automation` 4 and 1. Without a worker the cron runs one job at a time, 20 s a minute.
+- Records: `principalOf(db, { kind: 'role', roleId }, requestId)` gives store and policy; `binding/by-keys.ts` binds types by key; no upsert and no
+  search by value: use `list` with a filter; from 50,000 rows a filter needs an indexed field (2 s guard).
+- Staff: `adminProcedure(permission)`, handlers in `packages/server-admin/src/procedures/`, `staffTenantContext`, `platform.staff_audit`. The permissions
+  `advertising.read`, `.manage`, `.money` come from TADH, TADY, TADS; add the same lines if they are not in `main` yet.
+
+## Requirements
+
+**Q39.401 Tables.** Migrations 3910 to 3913 as in the design; `TENANT_TABLES`, row factories, grants, restore class `keep`.
+
+**Q39.402 Settings and state.** `off → starting → on → stopping → off`. The state follows the order: `advertising.started` → `starting`, `advertising.stopped` →
+`stopping`; with neither (part 41 not in `main`), only staff start it, and without a money port nothing is approached. `finder.core` is a new
+key, off.
+
+**Q39.403 Plans.** `saveFinderPlan`, `launchFinderPlan`, versions insert-only, `checkFinderPlan` before each launch. One running plan per tenant. A new version
+keeps the prospects; those not chosen yet are scored again.
+
+**Q39.404 The day** (design 4.1, 4.6). `finder.day`: one row per tenant and day, `step` in `may`, `count`, `follow_ups`, `find`, `read`, `fit`, `choose`, `done`. Lease two
+minutes; each slice at most 14 s; the cursor is written with the work. The tenant's day is UTC; working days are counted by `days.ts`.
+
+**Q39.405 Finding.** Stock wanted: five days' worth. Searches in the plan's order; pages of the catalogue with the plan's salt. A place becomes a prospect once
+per tenant (`key_hash` unique). Dropped without a row: excluded by the plan, no website and channel e-mail, no telephone and channel call.
+
+**Q39.406 Known in the CRM.** `knownInCrm(db, prospect)` asks by domain of `website`, by `email` and by `phone` on the bound types (`lead`, and optional the
+types for people, organisations and sales, from `templates/crm/finder/known.json`), as the role `run_role_id`. Slow or not answerable: the
+day ends with `known_check_slow` and a staff task. Never a guess.
+
+**Q39.407 Ports** (design 9.6): `registerFinderMoney`, `registerFinderChannel`, `registerFinderReader`, with stand-ins in `test/finder/standins.ts` for the
+later tracks. No port: the day ends and says which is missing.
+
+**Q39.408 Fitting and choosing.** `scoreOf`, `orderOf`; `fit` or `unfit` with reasons; the best go to the channel adapter; e-mail before call; one channel per prospect.
+Mode `suggest`: stays `chosen`. Mode `approve`: the adapter leaves it `waiting`; `waiting.decide { ids, decision }`.
+
+**Q39.409 Journal and undo** (design 9.8). `noteJournal(tx, …)` in the same transaction as the change. `undoJournal(id)` for the kinds that can be undone; refuses
+`changed_since`. Letters and calls: `not_undoable`.
+
+**Q39.410 Tenant procedures.** `finder.status` (states and needs, never a prospect). The other three are added by TLFE, TLFL, TLFN in the same module.
+
+**Q39.411 Staff procedures.** `admin.finder.tenant.*`, `plans.*`, `prospects.list`, `waiting.*`, `journal.*` as in design 9.7. Lists have cursors, at most 100 a page.
+
+**Q39.412 Stop.** The order's stop, `tenant.stop`, a switch: the running slice ends before its next prospect; `chosen` and `waiting` go back to `fit`; what was
+sent stays sent.
+
+**Q39.413 Retention.** `finder.purge` for the tables of this track; 28 days for prospects never approached, by `expires_at` set at the first write.
+
+**Q39.414 Scale.** No query without tenant and index; `explain` cases with 100,000 prospects of one tenant; the sweep reads only tenants that are due.
+
+## KPIs of this track
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| KLF14 | 0 of 1,000 differ | `node tools/kpi/finder-run.mjs --only KLF14` |
+| A day killed at every boundary | 0 prospects twice, 0 steps left out, in 1,000 runs | `node tools/kpi/finder-run.mjs --only kills` |
+| KLF11, K1, K2 | 0 leaks | `pnpm verify`, `pnpm kpi:k1`, `pnpm kpi:k2` |
+
+Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
+
+## What changes for people using the app
+
+Nothing until `finder.core` is on for a tenant; then `finder.status` answers.
+
+## Frozen clauses changed
+
+None. Lists grow: tenant tables, keys, procedures, staff procedures.
+
+## Out of scope
+
+Money, letters, calls, reading websites, planning, results.
+
+## Decisions taken by default
+
+1. Own tables for prospects, not records: a tenant orders customers, not a list of thousands of strangers; and they are deleted after 28 days.
+2. Queue `bulk` and no new queue: a new one changes `packages/db/src/queue.ts` for everybody. TLFZ measures; if other tenants wait longer than
+   the target of `kpi:jobs`, TLFZ adds a queue.
+3. The order's stop is heard by event and also read before each approach.
+
+## Screens for later
+
+Staff: a tenant's page (state, mode, plan, prospects, letters waiting, journal). Tenant: the state beside advertising.
+
+## Step outline
+
+"Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
+database, on concurrency, or after one failure. Reviews: Opus high. Fable: S16 once, before the merge: permissions and isolation (COORDINATION section 13, point 1).
+
+| Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TLFSS01 | Migrations 3910 to 3913, lists, key | build | tables; tenant rows | Opus high | Opus high | Q39.401 |
+| TLFSS02 | Attack cases and a list of which test runs which | test | `test/finder/attacks/*.json` | Opus high | Opus high | Q39.402 to Q39.412 |
+| TLFSS03 | Settings, state, binding | build | `core/settings.ts`, `core/state.ts` | Opus high | Opus high | Q39.402 |
+| TLFSS04 | Plans and versions | build | `plans/*` | Sonnet medium | Opus high | Q39.403 |
+| TLFSS05 | Ports and stand-ins | build | `core/ports.ts`, `test/finder/standins.ts` | Sonnet medium | Opus high | Q39.407 |
+| TLFSS06 | The day: row, lease, cursor | build | `run/day.ts`; two workers, one day | Opus high | Opus high | Q39.404 |
+| TLFSS07 | Finding | build | `run/find.ts` with the invented catalogue | Opus high | Opus high | Q39.405 |
+| TLFSS08 | Known in the CRM | build | `run/known.ts`, `templates/crm/finder/known.json` | Opus high | Opus high | Q39.406 |
+| TLFSS09 | Fitting and choosing, modes | build | `run/choose.ts` | Opus high | Opus high | Q39.408 |
+| TLFSS10 | Journal and undo | build | `core/journal.ts` | Opus high | Opus high | Q39.409 |
+| TLFSS11 | Stop and start | build | `core/stop.ts`; stop at every step | Opus high | Opus high | Q39.412 |
+| TLFSS12 | Tenant procedure `finder.status` | build | contract, handler, permission cases | Sonnet medium | Opus high | Q39.410 |
+| TLFSS13 | Staff procedures | build | contract, handlers, audit, permission cases | Sonnet medium | Opus high | Q39.411 |
+| TLFSS14 | Retention and sweep | build | `run/purge.ts`; plans of the queries | Sonnet medium | Opus high | Q39.413, Q39.414 |
+| TLFSS15 | Kills and same results | test | `tools/kpi/finder-run.mjs` | Opus high | Opus high | KPIs |
+| TLFSS16 | Independent review: isolation and permissions | harden | findings as named tests, repaired | Opus high | **Fable high** | all |
+| TLFSS17 | Acceptance and documents | accept | K1, K2, full verify; architecture, how-to | Opus high | Opus high | all |

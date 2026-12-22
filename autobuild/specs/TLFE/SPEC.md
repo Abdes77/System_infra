@@ -1,0 +1,125 @@
+# Spec of track TLFE: the letters
+
+Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
+this spec and, of `docs/design/part-39.md`, only: 4.1, 4.5, 4.6, 5, 6.3, 6.4, 8 (row 3935), 9.4, 9.5, 9.6, 9.7, 11 (last paragraph). Where this spec and section 9 of the design disagree,
+section 9 wins. Branch `claude/final-build-tlfe`. Needs: TLFG, TLFW, TINB2. Step ids `TLFES01` and on.
+
+Rules quoted from other documents, so that you need not open them:
+
+- A step is built by one agent and reviewed by another that did not see the work. No test, check or limit is weakened.
+- Per step: its own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. The last step and the
+  closing run the full `pnpm verify` and `pnpm test:e2e`, with the current `main` merged in.
+- A step has at most about 770 lines of code and tests; a longer one is split, not cut.
+- Tests use stand-ins only: no real mailbox, website, model, or account. Nobody is asked anything: take the default, write one
+  line in `docs/DECISIONS.md` under "Final build, track TLFE".
+- `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
+  `approach`, `business`.
+
+## Where the track starts
+
+- The inbox has connected mailboxes in `main`: `inbox/channels/*` (up to 20 a tenant, passwords sealed), the adapter `inbox/email/adapter.ts` over `adapters/mail-socket.ts`, `inbox/email/mime/build.ts`
+  (`buildEmail`; its headers are fixed today), `inbox/send/job.ts` (60 an hour and 400 a day per mailbox for mail nobody typed), `inbox/email/poll.ts` (once a
+  minute). `inbox/email/classify.ts` recognises a returned letter (`bounce { failed, candidates, recipients, diagnostic }`) and out-of-office mail; `processEmail` stores both as
+  `skipped` and throws the details away.
+- `checkEmailSuppression` is asked by the inbox before each send. Ask it here too.
+- An answer to a `Message-ID` the inbox does not know opens a new conversation with the key `mid:<that id>` and makes a lead for an unknown sender. TLFN uses
+  that. So this track makes **no** conversation and **no** lead when it writes.
+- **Never use `sendEmail`** (`adapters/email.ts`): its provider forbids "unsolicited messages of any kind, including cold outreach"
+  (resend.com/legal/acceptable-use, read 22 December 2026), and all tenants' invoices go through it.
+- TINB2 changes files beside these. This track starts when it is in `main`, and reads the files again.
+
+## Requirements
+
+**Q39.801 The channel.** `registerFinderChannel({ channel: 'email', … })`. `ready`: `finder.email` on, `FINDER_TERMS_READY` in production, a mailbox chosen, active and not paused, sender's name and postal
+address present. `capacity`: `mailboxAllowance` less what is out today.
+
+**Q39.802 The mailbox.** `finder.mailbox.choose { channelId, sender }` (tenant admin): an active e-mail channel of this tenant. `mailbox_since` starts the slow growth; another mailbox
+starts again. Missing: a need `mailbox`, shown by `finder.status` and through `registerNeeds` of part 41.
+
+**Q39.803 The task `finder.letter`.** Input: the offer, the facts by id, one verified quote of the prospect, the language. Output `LetterDraft`. Then `checkLetter`; problems go back once;
+again: `dropped` with `letter_refused`. The second letter is at most 60 words and adds one new fact.
+
+**Q39.804 The fixed part.** `finishLetter` with the duties of the guard, the tenant's sender data, the page and day where the address was found, the stop link. The text that is
+sent is stored.
+
+**Q39.805 States and claim.** `draft → ready → sending → sent`, and `waiting`, `failed`, `unsure`, `cancelled`. The claim is one transaction: guard (`claimApproach`, or `stillAllowed` for number 2),
+`advertisingStopped`, the hold, `Message-ID`, `sending`. Then one send. Then `sent` and `charge` in one transaction.
+
+**Q39.806 What an answer of the mail server means.** 2xx after the data: `sent`. 4xx before the data: `ready` again, at most 3 times in 24 hours. 5xx: `failed`, hold released; an unknown
+recipient also `bounced`. A lost connection after the data began, or a dead job: `unsure`, hold `lost`, never again.
+
+**Q39.807 Headers.** `List-Unsubscribe` with the link and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`; no header that says "bulk". `buildEmail` gets an optional list of headers;
+only these two names pass. Every existing mail stays byte for byte the same.
+
+**Q39.808 Text only.** Plain text and the HTML made from it, no picture, no counted link, no attachment.
+
+**Q39.809 Second letter.** Five working days after `sent`, only without an answer, a stop, a return, and with the order still running; `In-Reply-To` and `References` name the
+first. After ten more working days: `silent`.
+
+**Q39.810 Returned letters.** A hook `registerReturnedMail((tx, { channelId, messageIds, recipients, permanent }) => …)` where `processEmail` finds a bounce. Ours: `bounced`; permanent: the address is
+not used again by anybody. Out-of-office: nothing; the second letter waits five more days.
+
+**Q39.811 Brakes** (design 4.5): 5 % of the last 100 returned (from 40 on), 5 % of the last 200 stopped, two refusals for reputation: `mailbox_paused`, a notification and a staff task.
+Staff end the pause; the growth starts again at half.
+
+**Q39.812 Approval.** Mode `approve`: letters stay `waiting` for staff, at most 7 days, then `cancelled`.
+
+**Q39.813 A stop on the way.** A stop, a switch or the end of the order cancels every letter that is not `sending`.
+
+## KPIs of this track
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| KLF3 | 0 letters twice, 0 charged twice or without a letter, 0 answers lost, in 1,000 killed runs | `node tools/kpi/finder-letters.mjs --only KLF3` |
+| KLF7 | ≥ 95 % pass at the first try; 0 refused ones sent; 0 without a duty; 200 prospects in five languages | `… --only KLF7` |
+| KLF12, with letters | ≤ 60 s, at most the one going out | `… --only KLF12` |
+| Existing mail unchanged | 100 % of the inbox's stored mails, byte for byte | `pnpm test packages/server/test/inbox` |
+
+Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
+
+## What changes for people using the app
+
+Nothing until everything is on. Then letters stand in the tenant's own "sent" folder where its mail host keeps one, and a paused mailbox is notified.
+
+## Frozen clauses changed
+
+None. The inbox's message type gets an optional field.
+
+## Out of scope
+
+Linking answers (TLFN). A mailbox bought by us (C20). Gmail's or Microsoft's own interfaces: mailbox access as it exists is enough.
+
+## Decisions taken by default
+
+1. Not through the inbox's queue: it needs a conversation, and a conversation needs a lead. Hundreds of strangers would stand in the CRM.
+2. The inbox's own caps stay above ours. Our letters count in the same hourly and daily figure.
+3. An unknown fate is final: better one letter less than one twice.
+4. One mailbox per tenant. A second one is a second release.
+
+## Screens for later
+
+Tenant: "connect a mailbox". Staff: letters waiting, paused mailboxes.
+
+## Step outline
+
+"Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
+database, on concurrency, or after one failure. Reviews: Opus high. No Fable step: the money (TLFM) and the guard (TLFG) were reviewed there and are only called here.
+
+| Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TLFES01 | Attack and accident cases | test | what the mail server can answer, at every point; headers with line breaks; forged returns | Opus high | Opus high | Q39.805, Q39.806, Q39.810 |
+| TLFES02 | Migration 3935, letters | build | table, states | Opus high | Opus high | Q39.805 |
+| TLFES03 | Headers in the inbox's builder | build | two names only; everything else byte for byte the same | Opus high | Opus high | Q39.807 |
+| TLFES04 | Sending one letter through a channel | build | `letters/send.ts`; the check `finder-guard` knows it | Opus high | Opus high | Q39.806, Q39.808 |
+| TLFES05 | The mailbox: choosing, needs | build | procedure, permission cases | Sonnet medium | Opus high | Q39.801, Q39.802 |
+| TLFES06 | The task `finder.letter`: prompt | design | prompt, cases in five languages | Opus high | Opus high | Q39.803 |
+| TLFES07 | Write, check, repair, fixed part | build | `letters/write.ts` | Opus high | Opus high | Q39.803, Q39.804 |
+| TLFES08 | The claim | build | `letters/claim.ts`; 20 workers, one letter | Opus high | Opus high | Q39.805 |
+| TLFES09 | Record, unsure, hold | build | `letters/record.ts`; killed at each boundary | Opus high | Opus high | Q39.805, Q39.806 |
+| TLFES10 | When: hours, pauses, the queue of a day | build | `letters/when.ts` | Sonnet medium | Opus high | Q39.801 |
+| TLFES11 | Second letter, silence | build | `letters/second.ts` | Sonnet medium | Opus high | Q39.809 |
+| TLFES12 | Returned letters | build | the hook in the inbox, `letters/returned.ts` | Opus high | Opus high | Q39.810 |
+| TLFES13 | Brakes, approval, stop on the way | build | `letters/brakes.ts` | Opus high | Opus high | Q39.811 to Q39.813 |
+| TLFES14 | KLF3, KLF7, KLF12 | test | `tools/kpi/finder-letters.mjs` | Opus high | Opus high | KPIs |
+| TLFES15 | Harden: an agent that did not see the work tries to send twice, to the wrong one, or without a yes | harden | findings as named tests | Opus high | Opus high | all |
+| TLFES16 | Acceptance, live check command, documents | accept | `tools/finder/live-letter.mjs`; full verify | Opus high | Opus high | all |

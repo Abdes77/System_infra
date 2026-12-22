@@ -1,0 +1,95 @@
+# Spec of track TLFN: what it brought, and the monthly share
+
+Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
+this spec and, of `docs/design/part-39.md`, only: 4.2 (last part), 4.6, 5, 8 (row 3945), 9.7, 10 (end), 15. Where this spec and section 9 of the design disagree,
+section 9 wins. Branch `claude/final-build-tlfn`. Needs: TLFE, TLFM, TADI. Step ids `TLFNS01` and on.
+
+Rules quoted from other documents, so that you need not open them:
+
+- A step is built by one agent and reviewed by another that did not see the work. No test, check or limit is weakened.
+- Per step: its own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. The last step and the
+  closing run the full `pnpm verify` and `pnpm test:e2e`, with the current `main` merged in.
+- A step has at most about 770 lines of code and tests; a longer one is split, not cut.
+- Tests use stand-ins only: no real mailbox, website, model, or account. Nobody is asked anything: take the default, write one
+  line in `docs/DECISIONS.md` under "Final build, track TLFN".
+- `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
+  `approach`, `business`.
+
+## Where the track starts
+
+- The inbox (in `main`) turns an answer into a conversation and a `lead`: events `inbox.message.stored { conversationId, messageId, direction, author }`, `inbox.identity.opted_out { conversationId, identityId }`.
+  For an answer to our letter `inbox_threads.external_thread_id` is `mid:<our Message-ID>`, or the ids stand in the message's `In-Reply-To` and `References`.
+- Every letter's `Message-ID` is in `finder_letters` with an index.
+- TADI (part 41): origins of leads (`ads_origins`), asked to take the origin `finder` (`HANDOVER.md`); TADC (results) defines when a lead is won. If the origin is not there, step 2 adds it with an additive
+  migration in block 3945.
+- `splitBudget(items, totalMinor, params)` in `@erp/ads-signals`: items with free ids, `dailyMinor`, `minMinor`, `maxMinor`, `locked`, `clicks`, `leads`, `customers`, `spendMinor`.
+
+## Requirements
+
+**Q39.1001 Linking.** `finder.link` on `inbox.message.stored` (inbound): finds the letter by thread key or header ids, **only of the same mailbox and tenant**. Found: prospect `answered`, result `answered`, the lead's id
+after the record store let the role read it. An answer from another address of the same business links too. Once a day it looks for answers of the last three days that the event missed.
+
+**Q39.1002 An answer ends our letters**, whatever it says. Words that mean stop (the inbox's `opted_out`) also call `recordStop(keys, 'answer')`.
+
+**Q39.1003 Origin.** One origin per lead, `finder`, never over an existing one.
+
+**Q39.1004 Qualified and won.** `qualified` when TINB4's `status` says so, if it exists; `customer` by the same rule TADC uses (bound sales type, field `stage`, option `won`, reached through the lead), with its value.
+Read once a day by record history.
+
+**Q39.1005 Results.** `finder.results` (design 9.7). No price per lead under 5 leads: shown as "too few". Money is what was charged, before fee, with the fee beside it as part 41 does.
+
+**Q39.1006 The share by results.** Monthly, after 28 days: two items for `splitBudget`, `advertising` and `finder`; `spendMinor` = the allotted money, `clicks` = the same in whole units of the currency, `leads` and
+`customers` = the tenant's CRM by origin. **No figure of any platform.** At most a fifth moves; capacity limits it. Ships off (`share_by_results`, staff default) until HUMAN_TODO 41-6 is answered.
+
+**Q39.1007 Monthly summary** to the tenant's admins, one text with advertising's when TADS sends one.
+
+**Q39.1008 Retention** of results 25 months; they go when their record is erased.
+
+## KPIs of this track
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| KLF8 | p95 ≤ 5 min from arrival to lead with origin | `node tools/kpi/finder-results.mjs --only KLF8` |
+| Answers linked to the wrong prospect, tenant or mailbox, with forged headers | 0 of 10,000 | `… --only link` |
+| Results counted twice or lost, killed and repeated | 0 of 10,000 | `… --only counts` |
+
+Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
+
+## What changes for people using the app
+
+Leads found this way show where they came from. `finder.results` answers.
+
+## Frozen clauses changed
+
+None.
+
+## Out of scope
+
+Judging an answer (TINB4). Sending results to platforms (TADC).
+
+## Decisions taken by default
+
+1. Every answer counts as an answer, also a "no". The tenant sees answers and qualified leads apart.
+2. If TADI is late, the origin is written later for all linked prospects by one job.
+
+## Screens for later
+
+Tenant: "found for you" with the figures, beside advertising.
+
+## Step outline
+
+"Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
+database, on concurrency, or after one failure. Reviews: Opus high. No Fable step: a share by results passes through TLFM's granting, which was reviewed.
+
+| Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TLFNS01 | Cases: answers of all kinds, forged ones, other address, other mailbox | test | `test/finder/results/answers.cases.ts` | Opus high | Opus high | Q39.1001 |
+| TLFNS02 | Migration 3945; origin | build | table; `results/origin.ts` | Opus high | Opus high | Q39.1003 |
+| TLFNS03 | Linking | build | `results/link.ts`, daily search | Opus high | Opus high | Q39.1001 |
+| TLFNS04 | An answer ends and stops | build | `results/end.ts`; at the same second as a second letter | Opus high | Opus high | Q39.1002 |
+| TLFNS05 | Qualified and won | build | `results/won.ts` | Opus high | Opus high | Q39.1004 |
+| TLFNS06 | `finder.results`, summary | build | procedure, text | Sonnet medium | Opus high | Q39.1005, Q39.1007 |
+| TLFNS07 | The share by results | build | `results/share.ts`; a test that no platform figure can come in | Opus high | Opus high | Q39.1006 |
+| TLFNS08 | Retention, erasure | build | `results/purge.ts` | Sonnet medium | Opus high | Q39.1008 |
+| TLFNS09 | Measures | test | `tools/kpi/finder-results.mjs` | Opus high | Opus high | KPIs |
+| TLFNS10 | Acceptance and documents | accept | full verify | Opus high | Opus high | all |

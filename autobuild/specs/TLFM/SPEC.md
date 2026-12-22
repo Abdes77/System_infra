@@ -1,0 +1,115 @@
+# Spec of track TLFM: the money: the share, holds and booking
+
+Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
+this spec and, of `docs/design/part-39.md`, only: 4.2, 4.3, 8 (rows 3920, 3921), 9.3, 9.6, 9.7 (staff rows of TLFM), 11; and `autobuild/specs/part-39/HANDOVER.md`. Where this spec and section 9 of the design disagree,
+section 9 wins. Branch `claude/final-build-tlfm`. Needs: TLFS, TADS, TADY. Step ids `TLFMS01` and on.
+
+Rules quoted from other documents, so that you need not open them:
+
+- A step is built by one agent and reviewed by another that did not see the work. No test, check or limit is weakened.
+- Per step: its own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. The last step and the
+  closing run the full `pnpm verify` and `pnpm test:e2e`, with the current `main` merged in.
+- A step has at most about 770 lines of code and tests; a longer one is split, not cut.
+- Tests use stand-ins only: no real mailbox, website, model, or account. Nobody is asked anything: take the default, write one
+  line in `docs/DECISIONS.md` under "Final build, track TLFM".
+- `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
+  `approach`, `business`.
+
+## Where the track starts
+
+- TADY: `packages/server/src/advertising/funds/` with the ledger `tenant.ads_funds`, `bookEntry(tx, entry)`, `lockFunding(tx)`, `ledgerOf(db)`, the port `FundsPort`.
+  `receivedMinor` counts every kind except `spent` and `corrected`. TADS: `limits/guard-input.ts` (the only builder of the guard's input), `limits/split.ts`,
+  `limits/budget.ts`, the lock order `ads_settings`, `ads_months`, `ads_funding`, then accounts, changes, objects.
+- What `HANDOVER.md` asked of both may be there or not. Step 1 finds out and does what is missing: the kind `shared` (an additive migration that widens the
+  check), `BudgetSharePort`, `advertisingStopped`, `fundsNeeded` in a transaction.
+- `@erp/finder`: `shareOf`, `shareStep`, `guardView`. `@erp/ads/simulate` is the hostile platform of TADK's measures.
+
+## Requirements
+
+**Q39.501 Tables.** Migrations 3920 (tenant) and 3921 (platform) as in the design, with the checks in the database: `reserved + charged ≤ granted`,
+`booked ≤ charged`, nothing negative.
+
+**Q39.502 What advertising sees.** `view(tx, months)` returns `grantedMinor` per month and `openMinor` = granted − booked of every month not closed. No row for next month: this
+month's amount. State `pending`: 40 % of the budget in force counts as granted, for at most 24 hours.
+
+**Q39.503 Deciding the share.** `finder.share`, at order events and daily: collects `ShareFacts` and calls `shareOf`. The rule number and the facts go to the journal. A
+new share starts on the first of the next month; a first start, a lowering and a staff order at once.
+
+**Q39.504 Granting.** In one transaction with the locks: `ads_settings`, `ads_months`, `ads_funding` (`for update`), `finder_shares`. A raise is granted up to the smaller of
+budget − sum of account limits, and received − open − `fundsNeeded`. The rest stays wanted and is tried again daily. After each change `budgetShareChanged(tx)`.
+
+**Q39.505 The port** (design 9.6). `hold`: price from `finder_prices` for plan and currency; row lock; refused with `share_used`, `price_not_set`, `not_running`. One hold
+per prospect: again gives the same. `charge`, `release(lost)`; a lost letter is never charged.
+
+**Q39.506 Booking.** Once a day, and at a stop, `charged − booked` becomes one `shared` row, negative, key `finder:<day>:<n>`, and `booked` rises in the same
+transaction.
+
+**Q39.507 End of a month.** After the last day in UTC and when no hold is open: booked, `granted = charged`, `closed`. An open hold older than a day is settled by the
+letter's state first.
+
+**Q39.508 Stop.** At `advertising.stopped`: no new holds; open ones settle; booked; `granted = charged` in all months; before the refund is planned (it waits
+seven days; with "refund now" this job runs first, in the same request).
+
+**Q39.509 Money falls.** At `advertising.funds.lowered`: `granted` becomes the larger of charged + reserved and what is free.
+
+**Q39.510 Price and rule by staff.** `prices.*`, `rule.*`, `share.set { tenantId, shareBp | null }` with `advertising.money`, journal and staff audit. A price is at
+least 1 minor unit. A new price holds for new approaches only. No price: share 0 with `price_not_set`.
+
+**Q39.511 What AI costs us.** `mayCost(micros)` reserves in `finder_days.cost_micros`; the month's sum stays under `cost_share_bp` (default 4,000) of the granted share, in US
+dollars at the frozen rate of the month; `settle` puts the real amount. Used up: reading and writing end for the month, with a staff task.
+
+**Q39.512 Tenant number one.** Staff put money in with TADY's `funds.adjust`; a test runs an order that has never seen an invoice.
+
+## KPIs of this track
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| KLF1 | 0 in 100,000 (model), 0 in 1,000 (database, killed jobs, 20 at once) | `node tools/kpi/finder-money.mjs` |
+| KAD1, KAD2 again with a share present | 0 | the commands of part 41, with `--share` |
+| KAD16 again | 0 minor units between ledger and payment stand-in | `node tools/kpi/ads-funds.mjs --only KAD16` |
+
+Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
+
+## What changes for people using the app
+
+Nothing until a price and `finder.core` are set. Then advertising has the budget less the share.
+
+## Frozen clauses changed
+
+None, unless the check on kinds needs widening (additive; recorded).
+
+## Out of scope
+
+The invoice, fee, tax, refund (TADY). Moving the share by results (TLFN).
+
+## Decisions taken by default
+
+1. The fee stays a percentage of the whole budget: one agreement, one figure on the invoice.
+2. The price is per business approached, follow-up included, not per answer: an answer cannot be promised, and the tenant can check an approach.
+3. A letter whose fate is unknown is not charged.
+4. No change of any advertising limit by this track except through part 41's own functions.
+
+## Screens for later
+
+Staff: price list, share rule, a tenant's share.
+
+## Step outline
+
+"Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
+database, on concurrency, or after one failure. Reviews: Opus high. Fable: S12 once, before the merge: code that moves and limits money (COORDINATION section 13, point 2).
+
+| Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TLFMS01 | What of the hand-over is there; do the rest | build | port, kind, functions; part 41's own tests unchanged and green | Opus high | Opus high | Q39.502 |
+| TLFMS02 | Expected histories by hand, both sides together | test | `test/finder/money/histories.cases.ts` (at least 40) | Opus high | Opus high | Q39.502 to Q39.509 |
+| TLFMS03 | Migrations 3920, 3921 | build | tables with their checks | Opus high | Opus high | Q39.501 |
+| TLFMS04 | What advertising sees | build | `money/share-port.ts`; missing row, pending | Opus high | Opus high | Q39.502 |
+| TLFMS05 | Granting | build | `money/grant.ts`; lock order test | Opus high | Opus high | Q39.504 |
+| TLFMS06 | Deciding | build | `money/decide.ts`, the job | Opus high | Opus high | Q39.503 |
+| TLFMS07 | Hold, charge, release | build | `money/hold.ts`; 20 at once | Opus high | Opus high | Q39.505 |
+| TLFMS08 | Booking and end of month | build | `money/book.ts`, `money/close.ts` | Opus high | Opus high | Q39.506, Q39.507 |
+| TLFMS09 | Stop and money that falls | build | `money/stop.ts`; with refund now | Opus high | Opus high | Q39.508, Q39.509 |
+| TLFMS10 | Staff: price, rule, share | build | procedures, permissions, audit | Sonnet medium | Opus high | Q39.510 |
+| TLFMS11 | The brake on AI cost; tenant number one | build | `money/cost.ts` | Opus high | Opus high | Q39.511, Q39.512 |
+| TLFMS12 | KLF1 with kills, and KAD1, KAD2, KAD16 again; independent review of all money code | harden | `tools/kpi/finder-money.mjs`; findings as named tests | Opus high | **Fable high** | all |
+| TLFMS13 | Acceptance and documents | accept | full verify; documents | Opus high | Opus high | all |

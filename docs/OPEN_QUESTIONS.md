@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Eight owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and C15 to C18 at the end of this file (added 22 December 2026). C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Thirteen owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C15 to C18 and C19 to C23 (both added 22 December 2026; C19 to C23 are about lead finding, part 39). C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -43,3 +43,14 @@ Recorded for when the owner is back; each has the default that is built until he
 - **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Default: it stays paused until he says so; the tracks that need it (TCH) wait.
 - **C17. Which company provides voice for the assistant** (speech to text and back)? Default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
 - **C18. May a plain working screen be built before the mock-ups, where a part cannot be tried without one** (the assistant's button and panel, the staff pages for offers and plans)? Default: yes, from the existing design system, replaced when the mock-up comes (`docs/REQUIREMENTS.md` section 23).
+
+## Added 22 December 2026 (part 39, lead finding together with advertising)
+
+From the design of part 39 (`docs/design/part-39.md`, section 13). Each has the default that is built until he answers.
+
+- **C19. What does a customer pay for each business that lead finding writes to or gives to a caller?** The price covers finding it, reading its website, the letter and one reminder. Our own cost is roughly 8 US cents (an estimate). Default: no price is set, and without a price lead finding does not start; staff type it in the admin app.
+- **C20. Whose mailbox do the letters come from?** Default: the customer connects one mailbox of its own, once; we advise one on a second domain, because complaints can harm a mailbox. The other way is that we buy a domain and a mailbox for each customer: then it has to do nothing, but it costs money for each customer and we answer for the mailboxes. If he wants that, it is one more track.
+- **C21. May the letters go out by themselves once a lawyer has agreed to the texts and the list of countries?** Default: yes, as with advertising (section 16, "Fully automatic"); until the lawyer has agreed nothing goes out at all. Staff can make every letter wait for their yes.
+- **C22. Who makes the calls when a business is better called than written to?** Default: people of the customer, and only where staff have named them; otherwise there is no call list. The other way is the owner's own staff.
+- **C23. Is it right to leave out Google Maps?** On 16 December he accepted paying for it through Apify. Google's terms forbid reading it by machine, and section 16 says "only the front door". Default: it is left out; the businesses come from open data (Overture Maps), which may hold fewer telephone numbers and websites in some countries. The first step of track TLFC counts them.
+

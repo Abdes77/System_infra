@@ -1,0 +1,132 @@
+# Spec of track TLFK: the kernel (`@erp/finder`)
+
+Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
+this spec and, of `docs/design/part-39.md`, only: 3 (words), 4.2, 4.3, 4.5, 5, 6, 9.1, 9.3, 9.4, 9.5. Where this spec and section 9 of the design disagree,
+section 9 wins. Branch `claude/final-build-tlfk`. Needs: nothing; it starts on `main`. Step ids `TLFKS01` and on.
+
+Rules quoted from other documents, so that you need not open them:
+
+- A step is built by one agent and reviewed by another that did not see the work. No test, check or limit is weakened.
+- Per step: its own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. The last step and the
+  closing run the full `pnpm verify` and `pnpm test:e2e`, with the current `main` merged in.
+- A step has at most about 770 lines of code and tests; a longer one is split, not cut.
+- Tests use stand-ins only: no real mailbox, website, model, or account. Nobody is asked anything: take the default, write one
+  line in `docs/DECISIONS.md` under "Final build, track TLFK".
+- `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
+  `approach`, `business`.
+
+## Where the track starts
+
+- No package `packages/finder` exists on `main` or any branch. Shape of a package without workspace imports: `packages/ads-signals`
+  (in `main`): `package.json` with `"sideEffects": false`, one entry `src/index.ts`, `test/imports.test.ts`, `test/surface.test.ts`,
+  and one test body that runs in happy-dom and in node.
+- `packages/tax/test/calc-generate.ts` holds `mulberry32`, the repository's seeded generator. `fast-check` 5 comes into the
+  catalog with TADK (its branch); add the same line if it is not there yet.
+- Shared files, one entry each: `tools/checks/layout.mjs` (`expected.packages`), `.dependency-cruiser.cjs` (`folders`, `allowed`:
+  `'packages/finder': []`), `pnpm-workspace.yaml` (`tldts`), `pnpm-lock.yaml`.
+- Beside it runs TLFC. Touch nothing under `packages/server`.
+
+## Requirements
+
+**Q39.101 The package.** `packages/finder`, pure: no Node module, no clock, no randomness, no network. Only `tldts` and
+`libphonenumber-js` are imported. Every function gets the day or the salt it needs.
+
+**Q39.102 The plan** (design 9.1). `checkFinderPlan` never throws; a plan with an `error` is never used. It checks shape, counts, lengths,
+at most 64 KiB, that every country is open for a channel in use, that `offer.url` is on a domain of the tenant, that categories
+are in the list it is given, and `question_personal` (words for persons, health, belief, origin, money troubles, in the languages
+sv, fi, nb, fr, en). `trade_refused`: gambling, adult, weapons, tobacco, loans to consumers, as offered by the tenant.
+`finderPlanHash` is over canonical JSON.
+
+**Q39.103 Same business.** `keysOf({ site, phone, name, postalCode, country, email })` gives 0 to 3 keys in fixed order: registered domain
+(`tldts`; not for shared domains: a list of free mail, marketplaces, social networks, site builders), telephone in E.164, and folded
+name with postal code. Folding: lower case, NFKC, legal ending removed. Two businesses are the same when one key is equal.
+
+**Q39.104 Legal form.** `legalFormOf({ name, country, registerForm, numbers })`. Endings per open country, matched as whole words at the end or the
+start. Sweden: a number whose third digit is 2 or higher is a company number, else a personal number, which gives `sole_trader`.
+The function returns no number. Nothing found: `unknown`. Contradiction: `unknown`.
+
+**Q39.105 Address kind.** `addressKindOf(email, siteDomain)`: `general` only when the local part is on the list for general addresses (per
+language, exact match) and the registered domain equals the site's. Everything else is `personal`.
+
+**Q39.106 The law table** (design 6.1, 6.2, 9.4). `LAW` is data: one row per country and channel, with its sources. **Its rows open are exactly
+those of the design**; e-mail: SE, FI, NO, FR, IE, GB (`legal_person`), US, CA (all three forms); calls: SE, FI, NO, FR, US (`legal_person`).
+This track reads each source again and records page, section and day. It may close a row; it may not open one. An open row whose source is
+only `search` fails the tests. No row: closed.
+
+**Q39.107 The approach guard.** `mayApproach` answers in the order of design section 5 for what it can know (`said_no`, `country_unknown`,
+`country_closed`, `legal_form`, `address_kind`, `no_evidence`). More than one country: every one must allow, and the duties add up.
+Evidence is needed for every e-mail, at most 30 days old. Duties: always `who`, `where_found`, `stop_link`, `postal_address`; US also
+`is_advertising`.
+
+**Q39.108 The share.** `shareOf` is the table of design 4.2 with `ShareRule` as data (defaults: 4,000 and 2,000 basis points, 200 places, 40
+approaches). Rounded down. Capacity and `too_small` are applied last. It never returns more than the budget.
+
+**Q39.109 The money model.** `shareStep(state, event)` with events `grant`, `hold`, `charge`, `release`, `lose`, `book`, `close`, `stop`, `funds_fell`.
+Invariants, checked after each event: `0 ≤ booked ≤ charged`; `charged + reserved ≤ granted`; a refused event changes nothing. It also
+gives `guardView(states)` = granted per month and `open`. This model is what TLFM's database code is compared with.
+
+**Q39.110 Score and order.** `scoreOf` as design 9.3; `orderOf(planId, key)` is a stable hash for equal scores (FNV-1a over UTF-8, 53 bits).
+
+**Q39.111 Days and mailbox.** `mailboxAllowance`: 5 for working days 0 to 4, plus 5 for each five more, at most 30. `sendAt(country, longitude, after, seed)`:
+Monday to Friday, 08:00 to 17:00 there, 3 to 12 minutes after the one before; zones per country, for US and CA by longitude; a short list
+of public holidays per country and year, for three years.
+
+**Q39.112 Letters.** `checkLetter` and `finishLetter` (design 9.5). At most 120 words; subject 3 to 60 characters, no `Re:` or `Fwd:`, not all
+capitals; every number, price or claim word (first, best, guaranteed and the like, per language) needs a fact id that holds it; at most
+one link, on the tenant's domain; no greeting with a person's name; no urgency phrases. `finishLetter` writes the fixed part from
+catalog texts in sv, fi, nb, fr, en. A duty without its text throws: a letter without it cannot be made.
+
+## KPIs of this track
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| KLF1, model half | 0 of 100,000 histories break an invariant | `node tools/kpi/finder-money.mjs --only model` |
+| KLF2, pure half | 0 of 100,000 generated cases allowed against a second, independently written table in the test | `pnpm test packages/finder` |
+| Same input, same output, in node and happy-dom | 100 % | `pnpm test packages/finder` |
+
+Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
+
+## What changes for people using the app
+
+Nothing. Nobody imports the package yet.
+
+## Frozen clauses changed
+
+None.
+
+## Out of scope
+
+Any database, job, AI call, procedure. The list of categories itself (TLFC gives it). Opening further countries.
+
+## Decisions taken by default
+
+1. No fuzzy names: a doubtful match would need a person. Two entries of one business with nothing in common can both be approached;
+   the 14 days and one stop per key limit the harm.
+2. Named work addresses are closed everywhere, also where the law would allow them (Ireland, United Kingdom, France, United States).
+3. The languages are those of the open countries. French for Canada's Quebec comes with `fr`.
+
+## Screens for later
+
+None.
+
+## Step outline
+
+"Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
+database, on concurrency, or after one failure. Reviews: Opus high. Fable: S09 once, because it limits money (COORDINATION section 13, point 2).
+
+| Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TLFKS01 | Package, types, the lists of shared files | build | package with surface and import tests | Sonnet medium | Opus high | Q39.101 |
+| TLFKS02 | Expected cases of the guard and the money, by hand, before the code | test | `test/law.cases.ts` (at least 120), `test/money.cases.ts` (at least 60) | Opus high | Opus high | Q39.106, Q39.107, Q39.109 |
+| TLFKS03 | Plan and its check | build | `src/plan.ts`; a case per problem code | Sonnet medium | Opus high | Q39.102 |
+| TLFKS04 | Same business | build | `src/same.ts`; 200 pairs | Sonnet medium | Opus high | Q39.103 |
+| TLFKS05 | Legal form and address kind | build | `src/form.ts`, `src/address.ts`; lists per country and language | Opus high | Opus high | Q39.104, Q39.105 |
+| TLFKS06 | The sources of the law read again; the table | design | `src/law.ts`; a page and a day for each row; report of what differs from the design | Opus high | Opus high | Q39.106 |
+| TLFKS07 | The approach guard | build | `src/guard.ts` against S02, which it may not edit | Opus high | Opus high | Q39.107 |
+| TLFKS08 | The share | build | `src/share.ts`; every line of the table, both edges | Sonnet medium | Opus high | Q39.108 |
+| TLFKS09 | The money model | build | `src/money.ts` against S02; property tests | Opus high | **Fable high** | Q39.109 |
+| TLFKS10 | Score and order | build | `src/score.ts` | Sonnet medium | Opus high | Q39.110 |
+| TLFKS11 | Days, hours, mailbox | build | `src/days.ts`; daylight saving, holidays, longitudes | Sonnet medium | Opus high | Q39.111 |
+| TLFKS12 | Letter checker | build | `src/letter.ts`; 150 good and bad letters in five languages | Opus high | Opus high | Q39.112 |
+| TLFKS13 | Fixed part of the letter | build | `src/fixed.ts`, catalog texts; each duty in each language | Sonnet medium | Opus high | Q39.112 |
+| TLFKS14 | Measures and acceptance | accept | KLF1 and KLF2 halves; `docs/ARCHITECTURE.md`; full verify | Opus high | Opus high | all |
