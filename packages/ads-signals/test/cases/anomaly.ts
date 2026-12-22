@@ -122,6 +122,13 @@ export const CASES: Case[] = [
     -3.3725,
     MANY,
   ]),
+  // The median is MANY + STEP, MAD one step, and x three steps above the median, so 0.6745 × 3. The small
+  // point has a digit below the last one of the others, so nothing may be counted from it.
+  gives(
+    'very many leads beside a day with a small part of one',
+    few('leads', [STEP / 2, MANY, MANY + STEP, MANY + 2 * STEP, MANY + 3 * STEP], MANY + 4 * STEP),
+    ['normal', 2.0235, MANY + STEP],
+  ),
 
   // the five metrics, and days without a value
   gives(

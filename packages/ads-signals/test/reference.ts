@@ -375,15 +375,16 @@ function valuesOf(rows: readonly Row[], metric: string): number[] {
 
 /** The right scores: one, or more where a rounding tie decides which rule holds. */
 function scores(x: number, points: number[], threshold: number): Exact[] {
-  // Counted from the lowest point, or the mean of two large values with parts would be rounded.
-  const lowest = Math.min(...points);
-  const above = points.map((point) => point - lowest);
-  const mad = medianAbsoluteDeviation(above);
-  const away = read(x - lowest - median(above));
+  // Counted from the median as a double, then from what its rounding left out. Points near it lose no
+  // digit that way; counted from the lowest point, one small value would round all the others.
+  const middle = median(points);
+  const beside = points.map((point) => point - middle);
+  const mad = medianAbsoluteDeviation(beside);
+  const away = read(x - middle - median(beside));
   return thresholds(mad).flatMap((roundedMad) => {
     if (roundedMad.n !== 0n) return [over(times(read(0.6745), away), read(mad))];
     return rounded(exact(size(away.n), away.d)).flatMap((distance) =>
-      thresholds(median(points) / 2).map((half) => {
+      thresholds(middle / 2).map((half) => {
         if (!isBelow(half, distance)) return ZERO;
         return read(away.n < 0n ? -threshold : threshold);
       }),
