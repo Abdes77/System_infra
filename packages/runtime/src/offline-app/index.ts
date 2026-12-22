@@ -27,6 +27,17 @@ export type {
   OfflineWrites,
   SubmitAnswer,
 } from './runtime.ts';
+export {
+  createWorkingSets,
+  type WorkingSet,
+  type WorkingSetApi,
+  type WorkingSetManifest,
+  type WorkingSetPolicy,
+  type WorkingSetSync,
+  type WorkingSets,
+  type WorkingSetsOptions,
+  type WorkingSetType,
+} from './workset.ts';
 
 /** Loads the code of the binding: `startOffline`. */
 export async function loadStartOffline(): Promise<typeof import('./binding.ts').startOffline> {

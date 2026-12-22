@@ -92,7 +92,7 @@ function isPage(value: unknown): value is Page {
 }
 
 /** The row without the values of `off` (the row is stored without them). */
-function stripRow(row: Row, off: readonly string[]): Row {
+export function stripRow(row: Row, off: readonly string[]): Row {
   const values = row.values;
   if (off.length === 0 || typeof values !== 'object' || values === null) return row;
   const kept: Record<string, unknown> = {};
