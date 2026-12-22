@@ -303,7 +303,13 @@ describe('the answer', () => {
       creative_auto_enhancement_strategy_list: [],
       dark_post_status: 'ON',
     };
-    for (const configuration of [off, {}, null, { tracking_info: {} }]) {
+    // Neither adds anything by itself.
+    const rule = {
+      own_content_auto_add_toggle: 'DISABLE_AUTO_ADD',
+      aigc_auto_add_toggle: 'APPROVAL_REQUIRED',
+    };
+    const others = [{ auto_add_rule: rule }, { auto_add_rule: null }, { tracking_info: {} }];
+    for (const configuration of [off, {}, null, ...others]) {
       expect(parse(configured(configuration))).toEqual(success);
     }
     // With a custom identity the ads-only mode is not ours to set.
@@ -318,6 +324,10 @@ describe('the answer', () => {
     ['a status of null', { ...made, operation_status: null }],
     ['new assets of TikTok', configured({ creative_auto_add_toggle: true })],
     ['enhancements', configured({ creative_auto_enhancement_strategy_list: ['MUSIC_REFRESH'] })],
+    ...['own_content', 'creator_content', 'aigc'].map((group): [string, unknown] => [
+      `a rule that adds ${group}`,
+      configured({ auto_add_rule: { [`${group}_auto_add_toggle`]: 'ENABLE_AUTO_ADD' } }),
+    ]),
     ['a post on the profile', configured({ dark_post_status: 'OFF' })],
   ])('is unknown with %s', (_what, data, changes) => {
     const answer = parse(data, changes);

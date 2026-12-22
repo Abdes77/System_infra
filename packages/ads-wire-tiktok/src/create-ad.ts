@@ -23,6 +23,12 @@ const WITHOUT_FIELD = [
   'logos',
   'productIds',
 ] as const;
+/** The kinds of material that `auto_add_rule` can let TikTok add to a running ad. */
+const AUTO_ADD_GROUPS = [
+  'own_content_auto_add_toggle',
+  'creator_content_auto_add_toggle',
+  'aigc_auto_add_toggle',
+] as const;
 
 /** An ad shows one identity: a linked one stands with each video, a custom one with the ad. */
 function identityFields(ctx: WireContext): { ofVideo: Body; ofAd: Body } {
@@ -33,7 +39,8 @@ function identityFields(ctx: WireContext): { ofVideo: Body; ofAd: Body } {
   const center = identity.type === 'BC_AUTH_TT' ? identity.bcId : undefined;
   return {
     ofVideo: { ...fields, identity_authorized_bc_id: center },
-    // Else the video would also be posted on the profile. TikTok knows it for linked ones only.
+    // TikTok's own default, but said: OFF would also post the video on the profile. TikTok knows it
+    // for linked ones only.
     ofAd: { dark_post_status: 'ON' },
   };
 }
@@ -112,7 +119,12 @@ function hasOwnChanges(sent: Body, data: unknown): boolean {
   const isPosted =
     at(sent.ad_configuration, 'dark_post_status') === 'ON' &&
     textAt(made, 'dark_post_status') === 'OFF';
-  return at(made, 'creative_auto_add_toggle') === true || enhancements.length > 0 || isPosted;
+  // Cannot be sent beside `creative_auto_add_toggle`, so only the answer tells when it is on.
+  const rule = at(made, 'auto_add_rule');
+  const isAdding = AUTO_ADD_GROUPS.some((group) => at(rule, group) === 'ENABLE_AUTO_ADD');
+  return (
+    at(made, 'creative_auto_add_toggle') === true || isAdding || enhancements.length > 0 || isPosted
+  );
 }
 
 export const createAd = operation<CreateAdInput, { id: string }>({

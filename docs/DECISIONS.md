@@ -5439,6 +5439,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS08: the length of a file name is counted in UTF-16 units, and emoji in it are not refused. Why: the pages name 1 to 100 characters and no way to count; TikTok cuts a longer picture name without an error.
 - TADTS08: the length of an ad text, emoji in it, and the ratio of a video are not checked. Why: the page of this path names no limit for the text (its neighbours say 100 characters without emoji), and texts belong to track TADW; `WIRE_NOTES` names the ratios TikTok takes.
 - TADTS08: `videoState` reads `null` in place of the list as an empty list (`running`), and an answer without `list` as an error. Why: the page shows no answer for a video that is left out; without a list nothing at all was said.
+- TADTS08 review: an ad that TikTok returns with an `auto_add_rule` that holds `ENABLE_AUTO_ADD` is `unknown` as well. Why: the rule cannot be sent beside `creative_auto_add_toggle`, so it cannot be switched off, and only the answer would show that TikTok adds material without asking.
 
 ## Final build, track T11E
 
