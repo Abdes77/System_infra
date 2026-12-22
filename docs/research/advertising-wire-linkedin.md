@@ -315,7 +315,8 @@ confirmed: no, the page names neither the success status nor the header of the i
   exclusive and optional for LinkedIn, never for us. `objectiveType` cannot change later.
 - `locale` has `country` and `language`; facet values use one word (`urn:li:locale:en_US`).
 - `status`: `ACTIVE`, `PAUSED`, `ARCHIVED`, `COMPLETED`, `CANCELED`, `DRAFT`, `PENDING_DELETION`, `REMOVED`. In a draft group only `DRAFT` (question 17).
-- LinkedIn may charge up to 150 % of a day's budget on one day; with an end, in total not more than days times budget.
+- LinkedIn may charge up to 150 % of a day's budget on one day. "In total no more than" days times budget stands under "Lifetime Pacing", which needs
+  `pacingStrategy: LIFETIME`. We do not send it (without it: "paced based on the forecast for the day"), so that total is not promised to us.
 - `format` for `LEAD_GENERATION`: this page's table of validations lists `STANDARD_UPDATE`, and so does the sent request. The
   objectives page writes `LEAD_GENERATION_FORM_SPONSORED_CONTENT` in its column `campaign.format`; the page of campaign formats
   (https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/campaign-formats?view=li-lms-2026-11) does not know that word: not sent.

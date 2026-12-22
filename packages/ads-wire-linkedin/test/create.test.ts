@@ -268,5 +268,8 @@ describe('the notes', () => {
       );
     }
     expect(WIRE_NOTES.createAdGroup?.note).toContain('A refusal is a 400 that creates nothing');
+    // The page promises a total only under a pacing that the request does not ask for.
+    expect(bodyOf(adGroup([{}, {}]))).not.toHaveProperty('pacingStrategy');
+    expect(WIRE_NOTES.createAdGroup?.note).toContain('only under lifetime pacing');
   });
 });
