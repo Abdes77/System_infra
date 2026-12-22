@@ -323,3 +323,18 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - Bindings: `set_end_day` is one change per campaign, looped over ad groups where needed; partly applied counts as in flight. Google joins the Performance Max ad group and ad. Microsoft's places are read back before any start.
 - `checkPlan` agrees with the refusals of the five wire specs; `sales` at Meta and TikTok gives a warning. TADY counts months in UTC, the guard in each account's zone.
 - Shared catalog lines, identical in every track: `fast-check` 5.0.1, `get-east-asian-width` 1.7.0.
+
+### From TADS (the server core), for the specs of the tracks after it
+
+- Migrations: 4110 to 4114 tenant, 4115 platform, 4116 the grant of `advertising.manage` to `owner`; 4117 to 4119 are free. Tables beside design 7: `ads_assets`, `platform.ads_due`, `platform.ads_failures`. One additive edit in `packages/jobs`: a schedule may name its due tenants with `due`.
+- TADS refuses `tenants.close` while advertisements may run (jobs of closed tenants are skipped), and advertising stops from read-only billing on. `start` answers `terms_not_ready` in production until `ADVERTISING_TERMS_READY=1`; the app starts without that variable.
+- `registerPlatformStop` of TADH blocks every request, pauses too: TADS uses it only for "sealed" (send nothing); the normal stop switch is in the claim.
+- Bindings: `AdsBinding` gains optional `nextStep` (pure: the next request from those done), `joins` (Google Performance Max), `checksBeforeStart` (Microsoft's places), `sameId` (Google's ids), `namesAlways`, `figureDays`, `capAvailable`. The raising request is always last. `applyChange` can also answer `again`.
+- Sending: `applyChange` is not exported. Later tracks use `readWire`, or `callWire` for `sendResults`, `createConversion` and `subscribeLeads` only. `noteAsset` makes Meta's datasets and leads known to `owned` (TADF2, TADI).
+- TADM: managed rows only through `registerManagedAccount`; its task list connects with `setAdsAlarm` and `registerNeeds`; `requestIdentity` and balances stay on `sendManager`; it reacts to `advertising.started`. A new account's limit is 0 until the budget is split.
+- TADP: changes only through `proposeChanges` (at most 200, keys checked again); limits through `setAccountLimits` (never over the budget). TADP owns the slow start and the 48-hour rule for raises. After refused cuts the runner itself lowers to `largestBudget` or pauses.
+- TADA: `savePlan` (with `facts` for the text check), `previewPlan`, `launchPlan`, `setAccountLimits`. An unclear place fails the campaign and is never dropped. No launch without `@erp/ads-text`; ad domains come from custom domains, knowledge sources and `ads_settings.domains`.
+- TADI: `ads_settings.bindings` and `run_role_id` exist for it; the routes `page` and `form` are claimed by TADS. TADI and TADC feed the report through `registerOutcomeFigures`.
+- TADV: uses `adsReport`, `figuresOf` and the events `advertising.started`, `.stopped`, `.change.applied`, `.limit.near` (ids and codes only).
+- TADO: the procedures for exposure, breaker, seal and platform stop are TADO's; until then `tools/ads/platform-switch.mjs` (made by TADS). No exposure ceiling set means no managed spending.
+- TADY: TADS calls `setBudget` only for the managed part, by a person, after the terms; funds are locked third, after `ads_settings` and `ads_months`.
