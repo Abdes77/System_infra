@@ -27,6 +27,7 @@ Empty.
 - TADF: chain e, since 2026-12-22T14:06Z
 - TADG: chain e, since 2026-12-22T14:06Z
 - TADH: chain e, since 2026-12-22T14:06Z
+- TADK: chain e, since 2026-12-22T14:07Z
 - TADL: chain e, since 2026-12-22T14:06Z
 - TADT: chain e, since 2026-12-22T14:06Z
 - TADW: chain e, since 2026-12-22T14:06Z
@@ -35,7 +36,7 @@ Empty.
 ## Chains
 
 - b: last heard from 2026-12-22T14:07Z, orders read 0 of 3; 10 places
-- e: last heard from 2026-12-22T14:06Z, orders read 3 of 3; 10 places
+- e: last heard from 2026-12-22T14:07Z, orders read 3 of 3; 10 places
 
 ## Part numbers given out
 
