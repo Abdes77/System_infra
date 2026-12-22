@@ -1,4 +1,4 @@
-# TADPS12b · [after TADS] Staff procedures and the switches
+# TADPS12b · [after TADS] Staff procedures and the switches [REVIEW ON FABLE, see PLAN_NOTES]
 Mark: after TADS. It needs of TADS the staff permission `advertising.manage` (4116), `advertising.read` of TADH, and the routers
 `admin.advertising` in both staff packages.
 
@@ -29,6 +29,7 @@ change has its audit row.
 ## Do not change
 
 - Another permission or role; packages/server-admin/src outside the named files
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -53,9 +54,10 @@ change has its audit row.
 - `move_between_platforms` on before `clearPlatformRule`: refused, for the set and for a tenant
 - `node autobuild/steps/tadp-checks.mjs tests packages/server-admin/test/advertising/policies.test.ts
   packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test/contract.test.ts` passes, and so do `pnpm test
-  packages/server-admin packages/api-contract-admin`, `pnpm kpi:k2 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS12b` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  packages/server-admin packages/api-contract-admin`, `node autobuild/steps/tadp-checks.mjs proof K1`, `node
+  autobuild/steps/tadp-checks.mjs proof K2`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS12b` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS12b` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 
@@ -66,5 +68,5 @@ change has its audit row.
 ## Review
 
 Review on Fable at high effort, by an agent that did not see the work: independent, required for a change to permissions. Look at:
-permissions: who of the staff may read, set and switch the rules, for one tenant and for all. The review report has the line
-`Reviewed on:` (contract section 2). A reviewer does not run the full `pnpm verify` (contract section 1).
+permissions: who of the staff may read, set and switch the rules, for one tenant and for all. Both report files and the line
+`Reviewed on:`: contract section 2. A reviewer does not run the full `pnpm verify` (contract section 1).

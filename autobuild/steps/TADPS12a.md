@@ -25,6 +25,7 @@ may use are exported, and no others.
 ## Do not change
 
 - packages/server/src/advertising/policies/{decide,store}.ts
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -43,9 +44,9 @@ may use are exported, and no others.
 - an account too large to finish: `too_large` within 6 seconds, with an injected clock
 - pages of decisions with rows of one day across a page's end
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/preview.test.ts
-  packages/server/test/advertising/policies/exports.test.ts` passes, and so do `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS12a` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  packages/server/test/advertising/policies/exports.test.ts` passes
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS12a` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS12a` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

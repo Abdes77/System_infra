@@ -28,6 +28,7 @@ tenant or account.
 ## Do not change
 
 - Files of TADS. `day.ts` but for an added member.
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -37,7 +38,7 @@ tenant or account.
   `settleHours`; `rules` from `rulesOfDay`.
 - `fullDailyMinor` by `fullDaily`; `smallestMinor` from `minDailyUsdCents` by campaign kind, converted, rounded up;
   `minorPerUsdCent` as exact decimal text from the rate and the digits of the currency (`currencyDigits` of `@erp/money`); no
-  rate: figures missing.
+  rate: figures missing. A budget that is unknown or for a lifetime is `dailyMinor: null`, never 0.
 - The account's rows where the platform has the level `account` (TikTok), else the sum of its campaigns (Q41.1314, 5).
 - `openChange`: any change of the object that is not finished, but a raise waiting for `pace`. `startWaits`: a start waiting for
   `pace`. `pausedByCourse`: the last finished change is a pause with basis `policy`, key `keep_course`.
@@ -52,10 +53,9 @@ tenant or account.
   from the plan)
 - accounts in Kiritimati, Pago Pago and `UTC` around midnight and the 1st; currencies with 0, 2 and 3 digits
 - another account of the tenant and another tenant with the same external ids change no byte
-- `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/read.test.ts` passes, and so do `pnpm
-  kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS07c` exit 0; the report has the lines `Rule 14:`, `Provides:`
+- `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/read.test.ts` passes
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS07c` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS07c` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

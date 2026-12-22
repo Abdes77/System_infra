@@ -19,7 +19,8 @@ has tried to get past the pace, the guard and the tenant's border.
 
 ## Owns
 
-- packages/server/test/isolation-inputs/advertising-tadp.ts, packages/server/test/isolation-jobs/advertising-tadp.ts
+- packages/server/test/isolation-inputs/advertising-tadp.ts; packages/server/test/isolation-jobs/advertising-tadp.ts (made by
+  TADPS10b: added to)
 - packages/server/test/advertising/policies/attack.test.ts, packages/server/test/advertising/policies/cases/attacks.json (added
   cases only)
 - docs/THREAT_MODEL.md: a section of this track
@@ -28,7 +29,7 @@ has tried to get past the pace, the guard and the tenant's border.
 
 ## Do not change
 
-- A gate, a bound or a test, made weaker.
+- A gate, a bound or a test, made weaker; a present case.
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -38,7 +39,10 @@ has tried to get past the pace, the guard and the tenant's border.
   figures of 10^12, of 0, with holes; a job payload with another tenant's id; text in ids and words.
 - Q41.1301: a test reads the names of all parameters, columns, procedure inputs and variables of the track and finds none for the
   pace.
-- Q41.1330: a test proves that no procedure of a tenant page, no block, no bundle and no middleware changed since the plan commit.
+- Q41.1330, "no procedure of a tenant page, no block, no bundle and no middleware changes": the gate's `scope` proves it from git;
+  name the changed files of the track in the report. No test may read git history.
+- The report ends with `Plan changes needed:` for TADPS15 to TADPS16b, or "none": the orchestrator stops here to have the owed
+  Fable reviews done.
 - A defect is mended at its cause, with the attack as a test; one in TADS's or TADK's own code is a finding in
   `autobuild/FINDINGS.md` and, when money can be lost, `STATUS: BLOCKED`.
 
@@ -46,12 +50,12 @@ has tried to get past the pace, the guard and the tenant's border.
 
 - `attacks --all` passes: every case is run
 - the report lists each new attack with what happened
-- `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and KAD6a pass
+- `proof K1` and `proof K2` pass
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/attack.test.ts
-  packages/server/test/advertising packages/server/test/isolation/jobs.test.ts` passes, and so do `pnpm kpi:k1 --gate`, `pnpm
-  kpi:k2 --gate`, `node autobuild/steps/tadp-checks.mjs proof KAD6a`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --all` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  packages/server/test/advertising packages/server/test/isolation/jobs.test.ts` passes, and so do `node
+  autobuild/steps/tadp-checks.mjs proof K1`, `node autobuild/steps/tadp-checks.mjs proof K2`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --all` exit 0; the report has the lines `Rule 14:`, `Provides:`, `Plan changes needed:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS14` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

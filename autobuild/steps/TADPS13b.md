@@ -29,6 +29,7 @@ fault we plant is found.
 ## Do not change
 
 - packages/ads*/**; tools/kpi/ads-server.mjs
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -37,13 +38,17 @@ fault we plant is found.
   autobuild/kpi.json and a row of docs/KPI_LOG.md with the seed. TADPS13c adds KAD6b to KAD6e to the same tool: leave the place.
 - KAD6: 10,000 generated account days, each decided three times with rows in another order; 200 of them through the database
   (`readDay`, `decideAccountDay`).
-- KAD6a: the pure half (rules, pace, guard, simulated platform) for all 10,000 histories, and 200 of them through the real claim
-  and launch in a scratch database; the report says which is which. What is counted, the two shares (raises allowed in at least 50
-  %, held back by pace in at least 30 %) and the eight planted faults are the row of the KPI table, word for word.
+- KAD6a: all 10,000 histories through the product's own pure functions (`decideDay`, `paceState`, `judgePace`, `judgeLaunch`,
+  `withSum`) with the guard and the simulated platform; **at least 1,000 of them, and all eight planted faults, through the real
+  job, claim, record and launch** in scratch databases; the report says which is which. What is counted, the two shares (raises
+  allowed in at least 50 %, held back by pace in at least 30 %) and the eight planted faults are the row of the KPI table, word
+  for word.
+- **Undo** (Q41.1304 frees it from gap and step): "a raise above 20 %" and "two raises in 48 hours" leave out changes with basis
+  `undo`; the account's sum counts them always; an undo still sets `lastRaiseAt`, so the raise after it waits.
 - The truth is kept by the measure itself: it sums what the simulated platform runs and never asks `sumAgo`, `noteSum` or
   `mostAccount`.
-- A planted fault is a seam in the tool's own wiring, never a switch in product code. At most 45 minutes on 4 processors; planted
-  runs stop at the first finding.
+- Faults are planted with `setPolicyPartsForTests`, never by a switch in product code. At most 90 minutes on 4 processors; a
+  planted run has at most 100 histories and stops at the first finding.
 - A failing history is shrunk, printed and kept in `histories/`, which `pnpm test` runs together with 200 seeds. A defect is
   mended in the product, never in the measure.
 
@@ -55,8 +60,8 @@ fault we plant is found.
 - `node autobuild/steps/tadp-checks.mjs tests tools/kpi/test/ads-policies.test.ts
   packages/server/test/advertising/policies/histories.test.ts` passes, and so do `node autobuild/steps/tadp-checks.mjs proof
   KAD6`, `node autobuild/steps/tadp-checks.mjs proof KAD6a`, `node autobuild/steps/tadp-checks.mjs proof KAD6a-planted`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS13b` exit 0; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS13b` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

@@ -16,7 +16,7 @@ it, and old rows go away in small steps.
 - autobuild/SPEC.md, with `req`: Q41.1313, Q41.1324, Q41.1325, Q41.1327, Q41.1329, Q41.1330
 - packages/server/src/advertising/policies/{store,rules}.ts, packages/server/src/advertising/jobs.ts,
   packages/server/src/advertising/sync/figures.ts, and one job of TADS that uses `due`
-- packages/config/src/features.ts; docs/HOWTO.md "Add a feature key", "Add a job", "Add a schedule", "Do bulk work in slices"
+- docs/HOWTO.md "Add a job", "Add a schedule", "Do bulk work in slices"
 - packages/server/test/isolation-jobs/README.md
 
 ## Owns
@@ -24,20 +24,20 @@ it, and old rows go away in small steps.
 - packages/server/src/advertising/policies/job.ts, packages/server/test/advertising/policies/job.test.ts,
   packages/server/test/advertising/policies/kill.test.ts (and its child file)
 - one line each: packages/server/src/advertising/jobs.ts, packages/server/src/advertising/sync/figures.ts (`decide` is due after a
-  complete daily read), packages/config/src/features.ts (`advertising.policies`)
+  complete daily read)
 - packages/server/test/isolation-jobs/advertising-tadp.ts: this job
 - docs/DECISIONS.md: lines at the end (contract section 4)
 
 ## Do not change
 
 - packages/jobs/src/**; more than one line in the files of TADS
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
 
-- `advertising.decide`: queue `automation`, feature `advertising.policies` (new, off, a line saying what it does; no feature that
-  TADS wants on is switched here). One job per tenant, accounts one after another in order of id, at most 4 seconds before
-  `again`.
+- `advertising.decide`: queue `automation`, feature `advertising.policies` (TADPS06b made it). One job per tenant, accounts one
+  after another in order of id, at most 4 seconds before `again`.
 - Due, as TADS runs it: `ads_due_begin` is the first act, `ads_due_done` the last, with 26 hours ahead; a tenant without the key
   is moved 26 hours ahead by the schedule's `due` function and gets no job. At most 200 tenants a minute.
 - `figures_missing`: due again in one hour, for that day only; no row.
@@ -56,9 +56,10 @@ it, and old rows go away in small steps.
 - the case of the job in `isolation-jobs`
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/job.test.ts
   packages/server/test/advertising/policies/kill.test.ts packages/jobs/test/schedules.test.ts
-  packages/server/test/isolation/jobs.test.ts` passes, and so do `pnpm test packages/jobs`, `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS10b` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  packages/server/test/isolation/jobs.test.ts` passes, and so do `pnpm test packages/jobs`, `node autobuild/steps/tadp-checks.mjs
+  proof K1`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS10b` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS10b` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

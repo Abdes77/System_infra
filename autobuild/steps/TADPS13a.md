@@ -20,7 +20,7 @@ half is one coherent piece, and the briefs of the waiting steps match it.
   packages/server/src/advertising/policies/*.ts
 - packages/server/test/advertising/policies/cases/days.ts
 - packages/ads-signals/test/random.ts
-- the briefs TADPS04b, TADPS05b to TADPS05d, TADPS07c, TADPS10a, TADPS11b, TADPS13b
+- the briefs TADPS05b to TADPS05d, TADPS07c, TADPS10a, TADPS11b, TADPS13b
 
 ## Owns
 
@@ -56,7 +56,7 @@ half is one coherent piece, and the briefs of the waiting steps match it.
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/determinism.test.ts
   packages/server/test/advertising` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `free`, `attacks --step TADPS13a` exit 0; the report has the lines `Rule 14:`, `Provides:`, `Plan changes needed:`
+  `free`, `frozen` exit 0; the report has the lines `Rule 14:`, `Provides:`, `Plan changes needed:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS13a` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

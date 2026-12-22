@@ -1,4 +1,4 @@
-# TADPS05d · [after TADS] A launch passes the pace whole, or is not begun
+# TADPS05d · [after TADS] A launch passes the pace whole, or is not begun [REVIEW ON FABLE, see PLAN_NOTES]
 Mark: after TADS. It needs of TADS `plans/launch.ts` and the preview of a plan, whose answers this step extends.
 
 **For the reviewer: look first at Q41.1304 and Q41.1306.** The pace of 20 % in 48 hours holds for each campaign and for the sum of
@@ -29,6 +29,7 @@ answer names the largest budgets that pass now and when more will.
 ## Do not change
 
 - packages/server/src/advertising/policies/pace-*.ts
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -50,8 +51,8 @@ answer names the largest budgets that pass now and when more will.
 - a launch and a raise at the same time, both orders
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/plans/pace.test.ts
   packages/server/test/advertising/plans` passes, and so do `node autobuild/steps/tadp-checks.mjs proof KAD2`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS05d` exit 0; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS05d` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS05d` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 
@@ -62,5 +63,5 @@ answer names the largest budgets that pass now and when more will.
 ## Review
 
 Review on Fable at high effort, by an agent that did not see the work: independent, required because this code limits money. Look
-at: the last part of Q41.1304: `launchPlan` all or nothing. The review report has the line `Reviewed on:` (contract section 2). A
+at: the last part of Q41.1304: `launchPlan` all or nothing. Both report files and the line `Reviewed on:`: contract section 2. A
 reviewer does not run the full `pnpm verify` (contract section 1).

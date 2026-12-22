@@ -21,13 +21,15 @@ same changes and no others.
 
 ## Owns
 
-- packages/server/src/advertising/policies/to-change.ts, packages/server/src/advertising/policies/store.ts
+- packages/server/src/advertising/policies/to-change.ts, packages/server/src/advertising/policies/store.ts,
+  packages/server/src/advertising/policies/parts.ts (one member)
 - packages/server/test/advertising/policies/to-change.test.ts, packages/server/test/advertising/policies/store.test.ts
 - docs/DECISIONS.md: lines at the end (contract section 4)
 
 ## Do not change
 
 - packages/server/src/advertising/policies/decide.ts and what it calls
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -44,7 +46,8 @@ same changes and no others.
   the row is written as `asked` when a refresher is registered at the time of deciding. A repeat after a kill calls it again: the
   receiver knows the pair of ad and day.
 - Alarms after the commit, only by the run that wrote `_day`, at most one: `rule_last_ad` before `rule_note`.
-- Seams for the kill points as TADS's tests have them (a stop that throws), none that a setting could reach.
+- Seams for the kill points as TADS's tests have them (a stop that throws), none that a setting could reach. `decideDay` is called
+  through `policyParts()` (added to `parts.ts`).
 
 ## Done when
 
@@ -55,9 +58,9 @@ same changes and no others.
 - the mode `suggest` and `approve`: the journal holds proposals; this track reads no mode
 - `toChange` of every proposal passes the check of keys in `proposeChanges`
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/to-change.test.ts
-  packages/server/test/advertising/policies/store.test.ts` passes, and so do `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS10a` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  packages/server/test/advertising/policies/store.test.ts` passes
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS10a` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS10a` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

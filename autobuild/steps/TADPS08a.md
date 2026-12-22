@@ -3,7 +3,7 @@ Mark: free. It needs nothing that is missing: findings and the tree of an accoun
 
 Requirements: Q41.1317. Print them: `node autobuild/steps/tadp-checks.mjs req Q41.1317`
 
-Beside: TADPS07b, TADPS09 and TADPS11a (disjoint files).
+Beside: TADPS09 and TADPS11a (disjoint files).
 
 ## Outcome
 
@@ -46,7 +46,7 @@ be shown.
   on the tree after the first day never takes the last one either
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/pause.test.ts` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `free`, `attacks --step TADPS08a` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  `free`, `frozen`, `attacks --step TADPS08a` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS08a` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

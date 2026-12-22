@@ -6,18 +6,17 @@ Requirements: Q41.1302, Q41.1309, Q41.1319. Print them: `node autobuild/steps/ta
 
 ## Outcome
 
-Every name the waiting steps use is known to exist in the merged code, or its replacement is written down. The briefs that follow
-can be corrected before anybody builds on a wrong name.
+Every name the waiting steps use is known to exist in the merged code, or its replacement is written down, and each later brief
+can be given the exact places in TADS's code its builder must read.
 
 ## Read
 
 - autobuild/steps/TADP-contract.md, all of it (gate, free and waiting steps, rules of the track)
-- autobuild/SPEC.md: "Where the track starts", "Points of NOTES.md section 8", and Q41.1304 to Q41.1324 with `req`
-- autobuild/specs/part-41/NOTES.md section 8 as it is in `origin/main`
-- packages/ads/src/index.ts and the files it exports from; packages/server/src/advertising/{index,jobs}.ts,
-  changes/{claim,journal,record}.ts, sync/{structure,figures}.ts, plans/, accounts/rows.ts
-- packages/db/migrations/{tenant,platform}/41*.sql; packages/db/src/ads-lists.ts; packages/jobs/src/registry.ts
-- every brief of a step after this one
+- autobuild/SPEC.md: "Where the track starts" and "Points of NOTES.md section 8"
+- autobuild/specs/part-41/NOTES.md section 8, only lines that are new since `git show 25db34e23:autobuild/specs/part-41/NOTES.md`
+- the export lists packages/ads/src/index.ts and packages/server/src/advertising/index.ts, then only the declarations of the names
+  below (find them with `grep -n`)
+- the sections "Read", "Owns" and "Interfaces" of each later brief, one brief at a time
 
 ## Owns
 
@@ -35,35 +34,43 @@ can be corrected before anybody builds on a wrong name.
 ## Interfaces and what is settled
 
 - Check by a script that imports each name and by reading each type, not by its spelling alone: `CAPABILITIES`, `changeKey`,
-  `guardChanges`, `largestMovableDaily`, `AdsPlatform`, `Change`; `proposeChanges`, `setAccountLimits`, `figuresOf`, `mirrorOf`,
-  `readWire`, `adsAlarm`, `adsNow`, `registerOutcomeFigures`; the claim, the journal's states and wait reasons, `record.ts`,
-  `launchPlan`, `previewPlan`; `advertising.manage`; `due` of a schedule and `ads_due_put`, `ads_due_begin`, `ads_due_done`; the
-  KAD2 tool and its histories.
+  `guardChanges`, `largestDaily`, `largestMovableDaily`, `AdsPlatform`, `Change`; `proposeChanges`, `setAccountLimits`,
+  `figuresOf`, `mirrorOf`, `readWire`, `adsAlarm`, `adsNow`, `registerOutcomeFigures`; `budgetShare` and `BudgetSharePort` of
+  `share-port.ts`, `shareMonths(tx, now)`, and that `setAccountLimits` refuses above min(budget, ceiling) less the claim
+  (TADSS12a; what part 39 asks: `git show 6ff2da947:autobuild/specs/part-39/HANDOVER.md`); the claim (its lock order, what it
+  reads before and after its locks), the journal's states and wait reasons, `record.ts`; `advertising.manage`; `due` of a schedule
+  and `ads_due_put`, `ads_due_begin`, `ads_due_done`; the KAD2 tool, its histories, its shares and how it plants a fault.
+- **What becomes of a waiting start when its plan ends**: read `endPlan`, `launchPlan` and the stop. TADPS05c cancels it in the
+  claim (`overtaken`) in any case; say whether TADS cancels it earlier, how the running version of a plan is found, and how the
+  claim can see that a version no longer names a campaign.
+- How the claim reads the platform side (stops, features) beside its tenant transaction: `rulesInUse` of TADPS06b is read in the
+  same way.
 - Read on TADS's branch on 22 December 2026 and to be confirmed: `4110` already has `ads_accounts.first_active_at` and `record.ts`
   sets it (TADSS03a, TADSS16); `ads_reads.kind` already allows `terms` (TADSS04); `ADS_DUE_KINDS` and `ADS_ALARM_CODES` already
   hold our entries (TADSS05a, TADSS05d); a due kind is run as "put wakes, begin takes, done moves later". What is there is not
   made again: Q41.1307 and Q41.1309 shrink.
 - Which levels of figures a daily read stores (ad group, ad, keyword) and from which day on; which currency rate `ads_months`
-  holds and how it is written; how a campaign tells its kind, its plan's goal and its target cost.
-- A name differs: the merged code wins, with a line. Nothing does what a brief needs: the report says so under `Plan changes
-  needed:` and, when a step cannot be built at all, the first line is `STATUS: BLOCKED`.
-- Where `main` moved a shared list or the line for `@erp/ads-signals`, repair the merge only.
+  holds and how it is written; how a campaign tells its kind, its plan's goal and its target cost; how an unknown or lifetime
+  budget is stored.
+- **`Plan changes needed:`** has one entry per later brief: the lines to correct, and for its "Read" the exact files **with line
+  ranges** in the merged code; then the list `TADS_FILES` as `tadp-checks.mjs` must hold it. A name differs: the merged code wins,
+  with a line. When a step cannot be built at all, the first line of the report is `STATUS: BLOCKED`.
 
 ## Done when
 
-- a table in the report: name, where it is, equal or different, which brief it changes
-- `Plan changes needed:` lists for each later brief the exact lines to correct, or "none"
+- a table in the report: name, file and line, equal or different, which brief it changes
+- `Plan changes needed:` has an entry for each later brief, "none" included
 - the free half still passes with `main` merged in
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies
   packages/server/test/advertising/pace.test.ts` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs` exit 0; the report has the lines `Rule 14:`, `Provides:`, `Plan changes needed:`
+  `needs`, `frozen` exit 0; the report has the lines `Rule 14:`, `Provides:`, `Plan changes needed:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS01` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 
 ## Out of scope
 
-- Changing a brief: the orchestrator does it from the report.
+- Changing a brief or `tadp-checks.mjs`: the orchestrator does it from the report.
 
 ## Review
 

@@ -4,7 +4,7 @@ that let `packages/server` import `@erp/ads-signals` are this step's.
 
 Requirements: Q41.1301, Q41.1310, Q41.1311. Print them: `node autobuild/steps/tadp-checks.mjs req Q41.1301 Q41.1310 Q41.1311`
 
-Beside: TADPS04a (disjoint files).
+Beside: TADPS05a (disjoint files).
 
 ## Outcome
 
@@ -66,7 +66,7 @@ constant with its hash.
   packages/server/test/advertising/policies/defaults.test.ts` passes, and so do `pnpm check:imports`, `pnpm install
   --frozen-lockfile`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `free`, `attacks --step TADPS06a` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  `free`, `frozen`, `attacks --step TADPS06a` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS06a` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

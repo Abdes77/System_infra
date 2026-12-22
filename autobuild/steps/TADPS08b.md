@@ -1,5 +1,5 @@
 # TADPS08b · [free] The whole decision of a day
-Mark: free. It needs nothing that is missing: it joins the pure parts of TADPS07a to TADPS11a.
+Mark: free. It needs nothing that is missing: it joins the pure parts of TADPS07b to TADPS11a.
 
 Requirements: Q41.1315, Q41.1321, Q41.1322, Q41.1323, Q41.1326. Print them: `node autobuild/steps/tadp-checks.mjs req Q41.1315
 Q41.1321 Q41.1322 Q41.1323 Q41.1326`
@@ -23,12 +23,15 @@ to understand it. The same day always gives the same bytes.
 
 - packages/server/src/advertising/policies/decide.ts
 - packages/server/test/advertising/policies/decide.test.ts
+- a file of an earlier free step, only for a defect that a frozen case proves: with a test, and a line in the report that names
+  file and case
 - docs/DECISIONS.md: lines at the end (contract section 4)
 
 ## Do not change
 
-- packages/server/src/advertising/pace.ts, packages/server/src/advertising/policies/*.ts of the steps before; a defect there is
-  reported as BLOCKED with the case
+- packages/server/src/advertising/pace.ts, and
+  packages/server/src/advertising/policies/{budget,pace-state,pace-sums,pace-verdict}.ts but for a proven defect: a Fable review
+  has read them, so the reviewer adds the line of contract section 2
 - packages/server/test/advertising/policies/cases/** — the specification for this step
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
@@ -55,7 +58,7 @@ to understand it. The same day always gives the same bytes.
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/decide.test.ts
   packages/server/test/advertising/policies` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `free`, `attacks --step TADPS08b` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  `free`, `frozen`, `attacks --step TADPS08b` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS08b` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

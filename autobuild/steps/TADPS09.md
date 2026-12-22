@@ -1,10 +1,10 @@
-# TADPS09 · [free] Budgets: one step per account and day
+# TADPS09 · [free] Budgets: one step per account and day [REVIEW ON FABLE, see PLAN_NOTES]
 Mark: free. It needs nothing that is missing: `splitBudget` is in `main`, the pace is ours, and `fullDaily`, the smallest budgets
 and the account's limit are numbers of the input. The tenant's budget is not read.
 
 Requirements: Q41.1316, Q41.1322. Print them: `node autobuild/steps/tadp-checks.mjs req Q41.1316 Q41.1322`
 
-Beside: TADPS07b, TADPS08a and TADPS11a (disjoint files).
+Beside: TADPS08a and TADPS11a (disjoint files).
 
 ## Outcome
 
@@ -37,7 +37,8 @@ What does not fit is paused, weakest first, and started again when there is room
 - `planBudgets(input, findings)` is lines 1 to 6 of Q41.1316, `findings` those of `keep_course` and `move_budget`; it is called on
   every account day, also without a finding. `fitChanges(input, decisions, room)` is the last sentence of line 6: cuts first, then
   raises and starts only as far as the cuts taken pay for them, at most `room` in all.
-- Points 8 to 10, 12 and 14 of section 5 of TADP-types.md settle what the spec leaves open.
+- Points 8 to 10, 12, 14 and 15 of section 5 of TADP-types.md settle what the spec leaves open. **What line 5 pauses or starts
+  carries `keep_course`, on a Monday too**; else nobody starts it again.
 - Locked: a person's campaign, one younger than `minAgeDays` of its rule, one with an open change. Their sum comes off the total
   before `splitBudget` or any share is computed; a call that would throw is a defect.
 - The total for what is ours is also at most the higher of `mostAccount(input.pace)` and what ours have now: the pace holds raises
@@ -57,7 +58,7 @@ What does not fit is paused, weakest first, and started again when there is room
   raises
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/budget.test.ts` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `free`, `attacks --step TADPS09` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  `free`, `frozen`, `attacks --step TADPS09` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS09` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 
@@ -69,5 +70,5 @@ What does not fit is paused, weakest first, and started again when there is room
 
 Review on Fable at high effort, by an agent that did not see the work: independent, required because this code moves money. Look
 for a day on which the sum rises although the state is `over`, and for two days that undo each other. Look at: the arithmetic that
-raises, cuts, pauses and starts by budget (Q41.1316). The review report has the line `Reviewed on:` (contract section 2). A
+raises, cuts, pauses and starts by budget (Q41.1316). Both report files and the line `Reviewed on:`: contract section 2. A
 reviewer does not run the full `pnpm verify` (contract section 1).

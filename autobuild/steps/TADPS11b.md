@@ -28,6 +28,7 @@ blocked. No other word is kept anywhere.
 ## Do not change
 
 - packages/server/src/advertising/policies/terms.ts; packages/server/src/advertising/transport/**
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -35,9 +36,11 @@ blocked. No other word is kept anywhere.
 - Only where the binding has both operations; else `terms` stays null and nothing is asked. Only on a Monday of the account's
   zone, before the account is decided.
 - All pages with the helper of TADS (`readPages`), one page per slice, at most 10,000 rows, the cursor in `ads_reads` with kind
-  `terms`. **No text is kept between slices.** First reading: only sums per campaign and `termId` are staged. When the end was
-  reached, `wastefulTerms` names the candidates; a second reading of the same days takes the texts of those only, and
-  `input.terms.rows` holds just them. A candidate the second reading does not find again is left out.
+  `terms`. Page and cursor are one transaction, so a page is added once.
+- **No text is kept between slices.** First reading: only sums per campaign and `termId`, in `tenant.ads_term_sums`. When the end
+  was reached, `wastefulTerms` names the candidates; a second reading of the same days takes the texts of those only, and
+  `input.terms.rows` holds just them. A candidate the second reading does not find again is left out. The rows of the account are
+  deleted when the reading ends, however it ends, and before a new one begins.
 - The end was not reached (10,000 rows, an error, the same cursor twice, the day is over): `complete: false`, so nothing is
   blocked. The account is decided all the same.
 - No word in a log line, an error, an alarm, an audit row or an event but the blocked ones in their own change.
@@ -47,11 +50,11 @@ blocked. No other word is kept anywhere.
 - on the simulated Google: three pages, stopped after each and resumed; the blocked words arrive as `add_negative_keywords` once
 - 10,001 rows, an error on page 2, a repeated cursor: `list_incomplete`, no change, the budgets of the day are decided
 - a platform without the operation is not asked; on a Tuesday neither
-- a search of all tables, logs and events of the test after a run finds no word that was not blocked
+- a search of all tables, logs and events of the test after a run finds no word that was not blocked, and `ads_term_sums` is empty
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/read-terms.test.ts
-  packages/server/test/advertising/policies` passes, and so do `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS11b` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  packages/server/test/advertising/policies` passes
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS11b` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS11b` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

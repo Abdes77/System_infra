@@ -21,8 +21,8 @@ the **builder** made:
   that file alone; when it passes alone, write it at the end of `autobuild/FINDINGS.md` (id `TADP-F<n>`, file, test, how many runs) and in
   the report, and run `save` again. A step never closes on a red run.
 - A full run has the container to itself: no second test run, server or browser beside it.
-- Long measures run through `node autobuild/steps/tadp-checks.mjs proof <name>`, which records a run with a hash of all code; on exactly
-  the same code the gate takes the record.
+- Long measures run through `node autobuild/steps/tadp-checks.mjs proof <name>`, which records a run with a hash of the code; on the same code the
+  gate takes the record. Run them before `save`.
 - Never raise a limit, loosen, skip or remove a test, or add a retry or a timeout. A test ends in under 5 s.
 
 **A reviewer never runs the full `pnpm verify`**, whatever its prompt says about keeping it passing: it runs the step's own checks and the
@@ -31,14 +31,18 @@ path; the gate then accepts the older run, and the next step's full run covers t
 
 ## 2. Reviews on Fable
 
-Some briefs say `Review on Fable`. Fable never builds: the plan's `models` do not name it, so the tool prints `opus` for those reviews
-and the orchestrator starts them on `fable` at `high` (`autobuild/PLAN_NOTES.md`, "Models"). For the reviewer of such a step:
+A title with `[REVIEW ON FABLE, see PLAN_NOTES]` says so. Fable never builds: the plan's `models` do not name it, so the tool prints `opus` for
+those reviews and the orchestrator starts them on `fable` at `high`. For the reviewer of such a step:
 
-- The review report has the line `Reviewed on: <the model you run on>`. The gate reads it.
-- When you do not run on Fable (the account's Fable usage of the week is 70 % or more, or Fable is at its limit), also add one line at
-  the end of `autobuild/FABLE_OWED.md`:
-  `| TADP | <step id> | second look at <what the brief names> (review done on Opus at high) | git log --oneline --grep '^<step id>' |`.
-  The review is done again on Fable after the reset, before the track closes.
+- You run on Fable: write `autobuild/reports/<step id>.fable.md` first (first line `Reviewed on: Fable`, then what you found and changed), then the
+  usual review report with the same line. The first file stays when a later agent repairs a failed check.
+- You do not run on Fable: the review report has `Reviewed on: <model>`, and `autobuild/FABLE_OWED.md` gets one line at its end, **with the
+  reason**, a usage reading or a reset time:
+  `| TADP | <step id> | second look at <what the brief names> (review done on Opus at high; Fable at 74 % of the week) | git log --oneline --grep '^<step id>' |`.
+- You only repair checks that failed after a Fable review: leave `<step id>.fable.md` as it is and write the review report.
+
+**A file that a Fable review has read is changed later** (by a mend in another step): the reviewer of that later step, when it is not itself reviewed
+on Fable, adds the same kind of line for its own step, reason `changed after its Fable review: <file>`. The gate (`touched`) finds such files.
 
 ## 3. Free steps and waiting steps
 
@@ -50,9 +54,9 @@ and the orchestrator starts them on `fable` at `high` (`autobuild/PLAN_NOTES.md`
   TADPS01, checks every name again and writes the differences to `docs/DECISIONS.md`, "TADP: names that differ from the spec": **read
   those lines before you use a name of `@erp/ads` or TADS**. The names in the waiting briefs were read from TADS's plan and TADK's
   branch on 22 December 2026; the merged code wins.
-- **After TADS and the list for Q41.1320 from the chain session**: only TADPS11c. Part 39 (lead finding) will ask that the split uses the
-  tenant's budget less lead finding's share. No other step reads the tenant's budget; Q41.1316 reads the account's limit.
-- Never edited by any step: `packages/ads*/**`, `advertising/{transport,funds,planner,limits}/**`, `autobuild/specs/**`, `docs/design/**`,
+- **The tenant's budget** is read by one step only, TADPS11c, and always less what lead finding claims (part 39; `share-port.ts` of TADS). Every
+  other step reads the account's limit (Q41.1316), which TADS keeps inside the same figure.
+- Never edited by any step: `packages/ads*/**`, `advertising/{transport,funds,planner,limits}/**`, `advertising/share-port.ts`, `autobuild/specs/**`, `docs/design/**`,
   `docs/plan/**`, an applied migration of another track. A need there: `STATUS: BLOCKED` with the exact need.
 
 ## 4. Rules of the track
@@ -68,12 +72,16 @@ and the orchestrator starts them on `fable` at `high` (`autobuild/PLAN_NOTES.md`
   the two tracks merges second takes the file from `main`.
 - **Writes** (waiting steps) only through `commitChange` with audit row and event; the platform's own tables as the setting presets do
   it. Tenant rows only through `getTenantDb`. Ids from `newId()`. An id from outside is looked up in this tenant's rows before use.
-- **Cases are the specification.** `test/advertising/policies/cases/*.json` were worked out by hand before the code. A step that has them
-  under "Do not change" makes the code satisfy them. A case that contradicts the spec or `TADP-types.md`: `STATUS: BLOCKED`, with the
-  case, the rule and your arithmetic.
+- **Cases are the specification.** `test/advertising/policies/cases/` was worked out by hand before the code. The code satisfies them. New cases may
+  be added where a brief says so; a present one, and the helpers `cases.ts` and `days.ts`, stay as they are for builder **and reviewer**: the gate
+  (`frozen`) compares each with the commit before the step.
+- **A case that is wrong** (it contradicts the spec or `TADP-types.md`): do not stop at the first one. Finish everything else, run all cases, then
+  report `STATUS: BLOCKED` with **all** disputed cases in one list: id, the rule, your arithmetic, the value you expect. The orchestrator puts a small
+  reviewed step on opus before yours that corrects the named ids only, each with a line in docs/DECISIONS.md, and yours starts again; what you
+  built is in `autobuild/failed/<step id>.patch`, and your brief then says so (`git apply` it first).
 - **Attack cases**: `cases/attacks.json` names the step that runs each. Yours:
   `grep -n '"step": "<step id>"' packages/server/test/advertising/policies/cases/attacks.json`. Each is run in a test as
-  `attackCase('<id>')`, that literal form; the gate runs `attacks --step <step id>`.
+  `attackCase('<id>')`, that literal form, in a test file your step's gate names; the gate runs `attacks --step <step id>`.
 - **Size**: aim at about 770 changed lines with tests, cases not counted. More is no failure: report it (`Size:`).
 - **Use what exists** (builder rules 14 and 15): the brief names it; no new package. The words deal, contact, company are not allowed in
   `packages/*/src`.

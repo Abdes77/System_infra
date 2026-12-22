@@ -1,4 +1,4 @@
-# TADPS03a · [after TADS] Platform tables: rule sets, defaults, lists
+# TADPS03a · [after TADS] Platform tables: rule sets, defaults, lists [REVIEW ON FABLE, see PLAN_NOTES]
 Mark: after TADS. It needs of TADS the lists `ADS_DUE_KINDS` and `ADS_ALARM_CODES` with their checks (4115, 4118) and its lines in
 the shared lists of `packages/db`; the two new tables alone would need nothing, but a migration is no pure code of our own folder.
 
@@ -12,7 +12,6 @@ nothing else.
 ## Read
 
 - autobuild/steps/TADP-contract.md, all of it (gate, free and waiting steps, rules of the track)
-- autobuild/steps/TADP-contract.md section 5
 - autobuild/SPEC.md, with `req`: Q41.1308, Q41.1309, Q41.1311, Q41.1312
 - packages/db/migrations/platform/3791_module_setting_presets.sql and every place that names it (`grep -rl module_setting_presets
   packages`)
@@ -32,6 +31,7 @@ nothing else.
 ## Do not change
 
 - Any applied migration; 4115, 4118.
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -49,12 +49,12 @@ nothing else.
 - both `db:migrate` commands run twice without a change
 - an update and a delete of a rule set are refused for each role; two inserts of one number: one wins
 - the client role reads through the functions and gets "permission denied" on both tables
-- `pnpm test packages/db/test/security` and `pnpm kpi:k1 --gate` pass
+- `pnpm test packages/db/test/security` and `proof K1` pass
 - `node autobuild/steps/tadp-checks.mjs tests packages/db/test/ads-rule-sets.test.ts packages/db/test/ads-lists.test.ts
   packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts` passes, and so do
-  `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS03a` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  `pnpm db:migrate`, `pnpm test packages/db`, `node autobuild/steps/tadp-checks.mjs proof K1`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen`, `attacks --step TADPS03a` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS03a` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 
@@ -65,5 +65,5 @@ nothing else.
 ## Review
 
 Review on Fable at high effort, by an agent that did not see the work: independent, required for a change to isolation. Look at:
-isolation: two platform tables and the definer functions a tenant's process may call. The review report has the line `Reviewed
-on:` (contract section 2). A reviewer does not run the full `pnpm verify` (contract section 1).
+isolation: two platform tables and the definer functions a tenant's process may call. Both report files and the line `Reviewed
+on:`: contract section 2. A reviewer does not run the full `pnpm verify` (contract section 1).

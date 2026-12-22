@@ -25,6 +25,7 @@ to do when the question about Meta's data rule is answered.
 ## Do not change
 
 - What other tracks wrote; code.
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -41,8 +42,8 @@ to do when the question about Meta's data rule is answered.
 - a list in the report: every item above with its file and heading (`Places:`)
 - `node tools/verify.mjs --only check` passes
 - `node autobuild/steps/tadp-checks.mjs clean` pass
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs` exit 0; the report has the lines `Rule 14:`, `Provides:`, `Places:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen` exit 0; the report has the lines `Rule 14:`, `Provides:`, `Places:`
 
 ## Out of scope
 

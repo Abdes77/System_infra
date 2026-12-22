@@ -4,7 +4,7 @@ Reading the words with `readWire` of TADS is TADPS11b.
 
 Requirements: Q41.1318, Q41.1319. Print them: `node autobuild/steps/tadp-checks.mjs req Q41.1318 Q41.1319`
 
-Beside: TADPS07b, TADPS08a and TADPS09 (disjoint files).
+Beside: TADPS08a and TADPS09 (disjoint files).
 
 ## Outcome
 
@@ -58,7 +58,7 @@ can register the function that writes a fresh text.
 - `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/terms.test.ts
   packages/server/test/advertising/refresh-port.test.ts` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `free`, `attacks --step TADPS11a` exit 0; the report has the lines `Rule 14:`, `Provides:`
+  `free`, `frozen`, `attacks --step TADPS11a` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS11a` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 

@@ -40,9 +40,52 @@ export interface RulesInForce {
 export interface SumEntry { at: string; minor: number }
 ```
 
-## 2. `policies/pace-sums.ts` and `policies/pace-verdict.ts` (TADPS05a)
+## 2. The pace, pure: `policies/{pace-state,pace-sums,pace-verdict}.ts` (TADPS05a)
 
 ```ts
+/** One campaign as the mirror holds it: what is confirmed. */
+export interface PaceCampaign {
+  id: string;
+  ours: boolean;
+  active: boolean;
+  /** Paused by a safety change, and named by the plan version that runs. */
+  heldBySafety: boolean;
+  /** Null: unknown. */
+  dailyMinor: number | null;
+  /** Null: none. */
+  endDay: string | null;
+}
+/** One change of a campaign; `in_flight`: sent, its end not known. Changes that were not sent are not passed. */
+export interface PaceChange {
+  campaignId: string;
+  to: { active: boolean } | { dailyMinor: number } | { endDay: string | null };
+  state: 'in_flight' | 'applied';
+  sentAt: string;
+  /** A budget above the one the mirror held when it was claimed. */
+  raise: boolean;
+}
+export interface PaceRows {
+  now: string;
+  /** Today in the account's zone. */
+  today: string;
+  fullDailyMinor: number;
+  firstActiveAt: string | null;
+  campaigns: readonly PaceCampaign[];
+  /** In flight, and applied raises of the last 48 hours. */
+  changes: readonly PaceChange[];
+  sums: readonly SumEntry[];
+}
+export function paceState(rows: PaceRows): {
+  /** False: a campaign of ours that runs has no known budget. The guard refuses every raise then, and no sum is noted. */
+  known: boolean;
+  /** What is in flight at the higher amount: a start, a raise, an end day that lets a campaign run again count; a pause or a cut does not yet. */
+  pace: PaceInput;
+  /** The same items once everything in flight has ended at the lower amount. */
+  settled: PaceItem[];
+  /** The sum to note: confirmed state only. A pause or cut in flight still runs as before; a start, raise or end day in flight does not count. */
+  runningMinor: number;
+};
+
 /** What ran 48 hours ago (Q41.1306). No entry above 0: `{ sumAgoMinor: 0, idle: true }`. */
 export function sumAgo(entries: readonly SumEntry[], now: string): { sumAgoMinor: number; idle: boolean };
 /** The list after the sum became `minor` at `at`: never before the last entry, unchanged sum: no entry, old ones dropped, at most 200. */
@@ -66,7 +109,10 @@ export interface PaceQuestion {
   /** The same items as they are once everything in flight has ended at the lower amount. */
   settled: readonly PaceItem[];
   sums: readonly SumEntry[];
-  /** A cut or pause of this campaign was made after this raise. */
+  /**
+   * A raise: a cut or pause of this campaign was made after it. A start: a pause of this campaign was made after it, or its plan does not run any
+   * more, or the plan version that runs does not name the campaign.
+   */
   overtaken: boolean;
   /** Basis `policy` only, else null. `ageDays`: today in the account's zone less the account day. */
   rule: {
@@ -98,6 +144,11 @@ export function judgeLaunch(input: LaunchPace): PaceTooLarge | null;
 - Order of `judgePace`: basis `safety` and what lowers go on; then `overtaken` and the lines for basis `policy` (`rules_off`,
   `rules_changed`, `stale_decision`, `overtaken`, in that order; `overtaken` for every basis); then gap, step, `mostAccount`. `undo` skips
   gap and step. A raise to at most the present budget is a lowering.
+- A campaign counts as running when it is ours, its end day is not past, and it is active, held by safety, or has a start or a pause in flight. **An
+  end day in flight counts like a start in flight, with the later end day** (a correction of Q41.1306, which names only starts and pauses: two of
+  850 with past end days would both pass beside a half of 857).
+- **The sum is noted over confirmed state only** (`runningMinor`): a start or raise that is in flight may fail, and a sum that never ran must not
+  open room 48 hours later.
 - "Blocked by a change in flight" is: it passes with `settled` in place of `pace.items`. Then `until` is `now` plus one minute.
 - "Would fit later" is tried at two instants with `paceAt`: 48 hours after the last entry of `sums`, and the end of the slow start; the
   earlier one that passes. For a raise, and never `refused` for it by the account's sum: neither passes, the later of the two instants.
@@ -129,7 +180,8 @@ export interface DayGroup extends DayObject { ads: readonly DayAd[]; keywords: r
 export interface DayCampaign extends DayObject {
   /** Search campaigns need an active keyword beside an active ad. */
   search: boolean;
-  dailyMinor: number;
+  /** Null: unknown, or a budget for the whole life of the campaign. */
+  dailyMinor: number | null;
   /** The platform's smallest daily budget for this kind, converted, rounded up. */
   smallestMinor: number;
   /** The plan's target cost for a lead; null: none. */
@@ -215,7 +267,7 @@ export interface Finding {
 | --- | --- | --- |
 | TADPS06a | `policies/format.ts` | `checkRuleSet`, `checkRule` (Q41.1310), `paramsOf(rule): { signal, own }` (complete), `varsOf(signal, level): Record<string, 'text' \| 'number' \| 'boolean'>`, `hashRuleSet(set)`; re-exports the types of 1 |
 | TADPS06a | `policies/defaults.ts` | `RULE_SET_1`, `RULE_SET_1_HASH` |
-| TADPS07a | `policies/series.ts` | `figuresMissing(input): boolean`, `seriesOf(id, days, input, from?): Series`, `ageDays(since, day)`, `judgeable(input, level, minAgeDays)`, `isMonday(day)`, `usdToMinor(cents, minorPerUsdCent)`, `targetOf(input, campaign, rule)`, `resultsCount(input, window)`, `monthSoFar(input): { spentMinor, dayOfMonth, daysInMonth } \| null` |
+| TADPS07b | `policies/series.ts` | `figuresMissing(input): boolean`, `seriesOf(id, days, input, from?): Series`, `ageDays(since, day)`, `judgeable(input, level, minAgeDays)`, `isMonday(day)`, `usdToMinor(cents, minorPerUsdCent)`, `targetOf(input, campaign, rule)`, `resultsCount(input, window)`, `monthSoFar(input): { spentMinor, dayOfMonth, daysInMonth } \| null` |
 | TADPS07b | `policies/findings.ts` | `findingsOf(input, key): { findings: Finding[]; refused: DayDecision[] }` |
 | TADPS08a | `policies/pause.ts` | `planPauses(input, findings): DayDecision[]` |
 | TADPS09 | `policies/budget.ts` | `planBudgets(input, findings): DayDecision[]`, `fitChanges(input, decisions, room): DayDecision[]` |
@@ -244,7 +296,10 @@ export interface Finding {
    (Q41.1303, 3), so one row and one change are enough; it is proposed only when `mayRun` says yes.
 10. **A start that waits** holds room only when it fits now or, by `paceAt`, 48 hours after the last entry of `sums`.
 11. **A pause covers what is below it**: when an ad group is paused today, its keywords are not judged.
-12. **A pause and a budget** on one campaign and day: a campaign paused by step 5 gets no `set_budget`.
+12. **What line 5 of Q41.1316 pauses or starts always carries `keep_course`**, on a Monday too, when the budgets of the day carry `move_budget`: only
+    so `pausedByCourse` is true later and somebody starts the campaign again. A campaign it pauses gets no `set_budget` that day.
 13. **One alarm per account and day**: `rule_last_ad` goes before `rule_note`; the rows keep both, the job raises one (TADPS10b).
 14. **Our sums.** `T` counts every active campaign of the account, also of a person; the pace counts ours only. Where the two bounds
     differ, each holds for its own sum.
+15. **An unknown budget** (`dailyMinor` null) on any active campaign of the account, also of a person: the total cannot be known. That day has cuts
+    in state `over` for the campaigns whose budget is known, and pauses; no raise and no start; `_day` counts it (`budget_unknown`).

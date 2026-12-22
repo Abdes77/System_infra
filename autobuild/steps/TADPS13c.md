@@ -25,6 +25,7 @@ switch works within a minute.
 ## Do not change
 
 - tools/kpi/ads-server.mjs; the pages and their procedures
+- packages/server/test/advertising/policies/cases/** — the specification
 - What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -46,8 +47,8 @@ switch works within a minute.
 - `node autobuild/steps/tadp-checks.mjs tests tools/kpi/test/ads-policies.test.ts packages/server/test/advertising/policies`
   passes, and so do `node autobuild/steps/tadp-checks.mjs proof KAD6b`, `node autobuild/steps/tadp-checks.mjs proof KAD6c`, `node
   autobuild/steps/tadp-checks.mjs proof KAD6d`, `node autobuild/steps/tadp-checks.mjs proof KAD6e`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
-  `needs`, `attacks --step TADPS13c` exit 0; the report has the lines `Rule 14:`, `Provides:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`, `needs
+  files`, `frozen` exit 0; the report has the lines `Rule 14:`, `Provides:`
 - last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS13c` (a full `pnpm verify` to its end; contract section
   1) prints `Verify: exit 0 in <s> s`, and the report has that line
 
