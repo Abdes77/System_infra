@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T02:40:31Z",
+  "runner": "01Mqro97y8AxoRG6GdPWfC89",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPS1S01",
+    "TIMPS1S02",
+    "TIMPS1S03",
+    "TIMPS1S04",
+    "TIMPS1S05",
+    "TIMPS1S06a",
+    "TIMPS1S09a",
+    "TIMPS1S09b",
+    "TIMPS1S10a",
+    "TIMPS1S10b",
+    "TIMPS1S06b",
+    "TIMPS1S06c",
+    "TIMPS1S06d",
+    "TIMPS1S07",
+    "TIMPS1S08",
+    "TIMPS1S10c",
+    "TIMPS1S11",
+    "TIMPS1S12"
+  ],
+  "watchdog": null
+}
