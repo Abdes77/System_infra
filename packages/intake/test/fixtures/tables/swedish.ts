@@ -230,7 +230,7 @@ birk.bjorkmyra@example.com¦Birk¦Björkmyra¦Tyska¦Kund¦Sverige¦ja¦Kurser¦
       },
       {
         kind: 'money',
-        format: { decimal: '.', thousands: ' ', currency: 'kr' },
+        format: { decimal: ',', thousands: ' ', currency: 'kr' },
         field: 'turnover',
       },
       { kind: 'url', field: 'website' },

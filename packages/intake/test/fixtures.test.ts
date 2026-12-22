@@ -174,8 +174,9 @@ function checkNumber({ where, expected }: Case, numbers: string[]): void {
   const grouped = new RegExp(`^\\d{1,3}(?:${sign}\\d{3})*${fraction}$`);
   expect(mostly(bare, matching(grouped)), where).toBe(true);
   expect(bare.some(matching(new RegExp(sign))), where).toBe(true);
-  // No cell shows a decimal sign: `.`, as for whole numbers without grouping.
-  if (thousands === ' ' && !bare.some(matching(/[.,]/))) expect(decimal, where).toBe('.');
+  // No cell shows a decimal sign: `,`, the sign that goes with grouping by a space. A later cell
+  // with decimals (`125 000,50`) would be lost under `.`.
+  if (thousands === ' ' && !bare.some(matching(/[.,]/))) expect(decimal, where).toBe(',');
   // Something settles which sign is which.
   const settled = new RegExp(`${sign}\\d{3}(?:${sign}|\\${decimal})\\d`);
   expect(thousands === ' ' || bare.some(matching(settled)), where).toBe(true);
@@ -253,6 +254,10 @@ describe('the fixture tables', () => {
 
   it('count: columns', () => {
     expect(CASES.length).toBeGreaterThanOrEqual(480);
+    for (const { id, columns } of FIXTURES) {
+      expect(columns.length, id).toBeGreaterThanOrEqual(5);
+      expect(columns.length, id).toBeLessThanOrEqual(16);
+    }
   });
 
   it('count: columns with a field', () => {

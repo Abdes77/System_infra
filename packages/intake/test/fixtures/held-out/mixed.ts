@@ -151,7 +151,7 @@ Greta¦Åbrant¦greta.abrant@example.com¦abrant@norrskaret-bageri.example.com¦
       { kind: 'number', format: { decimal: '.' }, field: 'employees' },
       {
         kind: 'money',
-        format: { decimal: '.', thousands: ' ', currency: 'kr' },
+        format: { decimal: ',', thousands: ' ', currency: 'kr' },
         field: 'turnover',
       },
       { kind: 'url', field: 'website' },
@@ -262,7 +262,7 @@ Larkfield Textiles¦00103¦kontakt@larkfield-textiles.example.com¦01632 960681�
       { kind: 'identifier', field: null, note: "the source's own id" },
       { kind: 'text', field: 'name' },
       { kind: 'text', field: null, note: 'fills a reference' },
-      { kind: 'money', format: { decimal: '.', thousands: ' ', currency: 'kr' }, field: 'amount' },
+      { kind: 'money', format: { decimal: ',', thousands: ' ', currency: 'kr' }, field: 'amount' },
       { kind: 'choice', field: 'stage' },
       {
         kind: 'date',
