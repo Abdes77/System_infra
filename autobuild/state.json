@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01LiNewynApN6q64Yceo1WrK",
   "lean": true,
-  "current": {
-    "id": "TADKS11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5fa27bd4917597d1b74d6c72fcebb0316bcbf21c",
-    "issued": false,
-    "issued_at": "2026-12-22T12:51:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -104,8 +95,12 @@
       "review": "applied"
     },
     "TADKS11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:40:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADKS12": {
       "status": "todo",
@@ -182,5 +177,6 @@
     "TADKS19"
   ],
   "watchdog": "trig_01QLy9gB7zxwWGPs5rVPaVtF",
-  "runner_started_at": "2026-12-22T00:43:19Z"
+  "runner_started_at": "2026-12-22T00:43:19Z",
+  "reason": "brief of TADKS12 and 13"
 }

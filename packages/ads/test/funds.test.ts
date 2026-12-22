@@ -96,6 +96,20 @@ describe('the funds needed', () => {
     expect(needOf(inputOf([]))).toBe('none');
   });
 
+  it('are unknown when the sum is outside the safe integers, though no account is by itself', () => {
+    // Microsoft, 10^11 a day up to 31 December 2099: 16 January 2 x, at most the 31 days of January, and
+    // from February 2027 to the end 26,632 days: 26,663 x 10^11 = 2.6663 x 10^15 an account. Three are
+    // 7.9989 x 10^15, four 1.06652 x 10^16, and 2^53 - 1 is 9.007 x 10^15.
+    const large = (id: string): GuardAccount => ({
+      ...(plain('microsoft', NOW, { dailyMinor: 100_000_000_000, endDay: '2099-12-31' })
+        .accounts[0] as GuardAccount),
+      id,
+      origin: 'managed',
+    });
+    expect(needOf(inputOf(['a', 'b', 'c'].map(large)))).toBe(7_998_900_000_000_000);
+    expect(needOf(inputOf(['a', 'b', 'c', 'd'].map(large)))).toBe('unknown');
+  });
+
   it.each<[string, Input]>([
     ['there are no funds', inputOf([running], { funds: null })],
     ['the account has another currency', inputOf([running, { ...closed, currency: 'EUR' }])],

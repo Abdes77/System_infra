@@ -99,7 +99,8 @@ export function monthTotal(
 /**
  * All advertising money the managed accounts have spent and can still spend up to their end days, in minor
  * units of the funds. `none`: there is no managed account, so no funds are needed. `unknown`: there are no
- * funds, or a managed account has no figures or another currency than the funds.
+ * funds, a managed account has no figures or another currency than the funds, or the sum is outside the
+ * safe integers.
  */
 export function fundsNeeded(
   { accounts, funds }: Pick<GuardInput, 'accounts' | 'funds'>,
