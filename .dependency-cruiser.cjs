@@ -21,6 +21,7 @@ const folders = [
   'packages/einvoice',
   'packages/formula',
   'packages/i18n',
+  'packages/intake',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
@@ -80,6 +81,8 @@ const allowed = {
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
+  // Understanding tables (TIMPKS01): browser-safe; only the currency and zone helpers of money.
+  'packages/intake': [T('money')],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -246,6 +249,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
+  if (f === 'packages/intake') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
