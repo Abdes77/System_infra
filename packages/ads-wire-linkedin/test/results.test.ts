@@ -424,6 +424,19 @@ describe('the answer of LinkedIn', () => {
     }
   });
 
+  it.each([
+    ['the type', '{field=f, batchIndex=0, type=jane@example.com, message=Bad.}'],
+    ['the type at the end', '{batchIndex=0, message=Bad., type=jane@example.com}'],
+    ['the field', '{field="jane,doe"@example.com, batchIndex=0, type=BAD, message=Bad.}'],
+    ['the field in brackets', '{field={jane}@example.com, batchIndex=0, type=BAD, message=Bad.}'],
+    ['a text of two lines', '{batchIndex=0, type=BAD, message=Bad.\u2028jane@example.com}'],
+  ])('leaves no part of an address that stands in %s', (_, said) => {
+    const read = parse(batch, refusal(said));
+    expect(read).toMatchObject({ value: [{}, { error: { class: 'invalid' } }, {}, {}, {}] });
+    expect(read.ok && read.value[1]?.error?.message).toMatch(/^Bad\./);
+    expect(JSON.stringify(read)).not.toMatch(/jane|doe|example/);
+  });
+
   it('a batch of nothing gives an empty answer', () => {
     expect(elements(inputOf())).toEqual([]);
     expect(parse(inputOf(), response(200))).toEqual({ ok: true, value: [] });

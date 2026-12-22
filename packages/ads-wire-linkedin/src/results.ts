@@ -181,6 +181,11 @@ const answerFor = (
   return { ok: true, value: own };
 };
 
+// A value goes on to the next member or the end, not to the first odd sign: cut before its `@`, the
+// rest of an address would not be known as one, and not be masked.
+const TYPE = /\btype=(.+?)(?=[,\s]\s?(?:field|batchIndex|type|message)\s*[=:]|\}?\]?$)/s;
+const FIELD = /\bfield=(.+?)(?=[,\s]\s?(?:field|batchIndex|type|message)\s*[=:]|\}?\]?$)/s;
+
 /**
  * What LinkedIn says of the elements it names, by their index: `… because [{field=…, batchIndex=0,
  * type=…, message=…}, {…}]`. LinkedIn's words can repeat what we sent, so they are masked.
@@ -192,9 +197,9 @@ function namedErrors(body: Uint8Array): Map<number, WireError> {
   for (const part of clean(said, Number.POSITIVE_INFINITY).split(/\}\s*,\s*(?=\{)/)) {
     const indexes = [...part.matchAll(/\bbatchIndex\s*[=:]\s*(-?[0-9]+)/g)];
     if (indexes.length === 0) continue;
-    const word = /\btype=([A-Za-z0-9_]+)/.exec(part)?.[1] ?? '400';
-    const text = /\bmessage=(.+)$/.exec(part)?.[1] ?? part;
-    const field = /\bfield=([^,{}]+)/.exec(part)?.[1];
+    const word = TYPE.exec(part)?.[1] ?? '400';
+    const text = /\bmessage=(.+)$/s.exec(part)?.[1] ?? part;
+    const field = FIELD.exec(part)?.[1];
     const error = errorOf(
       'invalid',
       masked(clean(word, MAX_CODE), MAX_CODE),
