@@ -107,6 +107,40 @@ describe('an amount or a list that cannot be read', () => {
     expect(answers(inputOf(both, two))).toEqual(PASSES_A_PAUSE_ONLY);
   });
 
+  describe('in an amount of next month only, on 31 January', () => {
+    const other = (at: string, changed: Partial<GuardItem>, rates: Record<string, string>) => {
+      const euros = { id: 'x', currency: 'EUR', limitMinor: null, items: [item(changed)] };
+      return inputOf(both, {
+        now: at,
+        total: { limitMinor: Number.MAX_SAFE_INTEGER, currency: 'USD', rates },
+        accounts: [account({ figuresReadAt: at }), account({ ...euros, figuresReadAt: at })],
+      });
+    };
+
+    it('a sum that is too large', () => {
+      // one day of 2 x 10^11 euro cents x 10,000 = 2 x 10^15 is safe, 30.4 x 10^11 x 10,000 is not
+      const running = { status: 'active', dailyMinor: 100_000_000_000 } as const;
+      const at = '2027-01-31T12:00:00Z';
+      expect(answers(other(at, running, { EUR: '10000' }))).toEqual(PASSES_A_PAUSE_ONLY);
+      expect(answers(other(at, running, { EUR: '1000' }))).toEqual(['allowed', 'allowed']);
+    });
+
+    it('a rate that is missing', () => {
+      // paused ten minutes before midnight: only 1 February can still cost something
+      const paused = { days: [{ day: '2027-02-01', maxMinor: 1000 }] };
+      const at = '2027-01-31T23:50:00Z';
+      expect(answers(other(at, paused, {}))).toEqual(['refused no_rate', 'allowed']);
+      expect(answers(other(at, {}, {}))).toEqual(['allowed', 'allowed']);
+    });
+  });
+
+  it('a field of the account: its figures are not called old, the cause gives its own reason', () => {
+    for (const broken of [{ timeZone: 'nowhere' }, { figuresReadAt: 'x' }, { from: 'x' }]) {
+      const accounts = [account(broken)];
+      expect(answers(inputOf(both, { accounts }))).toEqual(PASSES_A_PAUSE_ONLY);
+    }
+  });
+
   it.each([-1, 0.5, Number.NaN, 1e12])('a new budget of %d, also when it is lower', (minor) => {
     const safety = { kind: 'safety', cause: 'limit', at: '2027-01-16T12:00:00Z' } as const;
     const changes = [
@@ -147,6 +181,14 @@ describe('what may have worked already', () => {
     expect(answers(cut(32_549))).toEqual(['refused month_cap']);
   });
 
+  it('an end day in flight too far ahead holds back a later end day that is near', () => {
+    // 35 days after 16 January is 20 February
+    const later = (toDay: string) =>
+      inputOf([endDay('2027-02-12')], { inFlight: [changeOf('acc', endDay(toDay))] });
+    expect(answers(later('2027-02-20'))).toEqual(['allowed']);
+    expect(answers(later('2027-02-21'))).toEqual(['refused no_end_day']);
+  });
+
   it('two moved end days in the last minutes of a month count one on the other', () => {
     // 31 January, 23:50, 1,000 a day. A move works on 1 February: `previousMaxMinor` 1,000 + 1.2 x 1,000
     // = 2,200, so 2 x 2,200 + 28 x 1,000 = 32,400. The second one adds 1,200 to it: 34,800.
@@ -169,8 +211,10 @@ describe('what may have worked already', () => {
     expect(answers(twice(34_799))).toEqual(['allowed', 'refused next_month_cap']);
   });
 
+  const cutsOf = (length: number) => Array.from({ length }, (_, n) => budget(990 - 10 * n));
+
   it('a list with too many budgets for one item ends in refusals, never in a pause held back', () => {
-    const cuts = Array.from({ length: 30 }, (_, n) => budget(990 - 10 * n));
+    const cuts = cutsOf(30);
     const input = inputOf([...cuts, status('paused'), status('active')], {
       now: '2027-01-31T23:50:00Z',
       accounts: [
@@ -182,7 +226,50 @@ describe('what may have worked already', () => {
     });
     const got = answers(input);
     expect(got[0]).toBe('allowed');
-    expect(got.slice(29)).toEqual(['refused unknown_budget', 'allowed', expect.any(String)]);
+    // the pause is counted though it was not worked out, so nothing is known of the start after it
+    expect(got.slice(29)).toEqual(['refused unknown_budget', 'allowed', 'refused unknown_budget']);
+  });
+
+  it('a change that was counted without being worked out leaves nothing known of the item', () => {
+    // Meta, eight cuts of which each may work before or after midnight: the pause passes 256 looks
+    const got = guardChanges(
+      inputOf([...cutsOf(8), status('paused'), status('active')], {
+        now: '2027-01-31T23:50:00Z',
+        accounts: [
+          account({
+            platform: 'meta',
+            figuresReadAt: '2027-01-31T23:50:00Z',
+            items: [item({ status: 'active', days: [{ day: '2027-01-31', maxMinor: 1000 }] })],
+          }),
+        ],
+      }),
+    ).map(({ verdict, reasons, worstCase: costs }) => [verdict, ...reasons, costs === null]);
+    expect(got.slice(0, 8)).toEqual(Array(8).fill(['allowed', false]));
+    expect(got.slice(8)).toEqual([
+      ['allowed', true],
+      ['refused', 'unknown_budget', true],
+    ]);
+  });
+
+  it('the order of the days changes nothing where a list just reaches the most it may have', () => {
+    // the start changes nothing; after nine cuts the item has 256 looks, all there may be
+    const days = ['2027-01-30', '2027-01-31', '2027-02-01'].map((day) => ({ day, maxMinor: 1000 }));
+    const ordered = (rows: GuardItem['days']) =>
+      guardChanges(
+        inputOf([status('active'), ...cutsOf(10)], {
+          now: '2027-01-31T23:50:00Z',
+          accounts: [
+            account({
+              figuresReadAt: '2027-01-31T23:50:00Z',
+              items: [item({ status: 'active', days: rows })],
+            }),
+          ],
+        }),
+      );
+    const got = ordered(days);
+    expect(got.slice(0, 10).every(({ verdict }) => verdict === 'allowed')).toBe(true);
+    expect(got[10]?.reasons).toEqual(['unknown_budget']);
+    expect(JSON.stringify(ordered(days.toReversed()))).toBe(JSON.stringify(got));
   });
 });
 

@@ -5967,3 +5967,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADKS12: `below_minimum` for a start looks at the lowest budget the item may have now; `no_end_day` for a new end day looks at it and at those in flight or allowed, for every other raise also at the item's own.
 - TADKS12: two accounts with one id are judged by the stricter of the two in every rule (stopped, mode, limit, origin), so that their order says nothing.
 - TADKS12: `tooOld` answers true for an account that cannot be read; the guard then gives `unknown_budget` and not `no_figures`, because the cause gives its own reason.
+- TADKS12 (review): the looks of an item are made with its days in order. Before, days given in another order made one look more, so a list that just reached 256 gave other bytes (Q41.121).
+- TADKS12 (review): a change that is counted although it passed 256 looks (only a pause can be) leaves the item not computable for the rest of the list, as the line of TADKS12 on the 256 looks says. Before, the next change could be worked out without it, and a start was allowed. The stricter reading.

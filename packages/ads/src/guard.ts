@@ -432,7 +432,9 @@ function withApplied(
     const { status, dailyMinor, endDay, days, since } = item;
     all.set(JSON.stringify([status, dailyMinor, endDay, days, since]), { ...item, edits: [] });
   };
-  for (const item of variants) add(item);
+  // in the order `itemAfter` keeps, or the number of looks would hang on the order of the input
+  const inOrder = (a: { day: string }, b: { day: string }) => (a.day < b.day ? -1 : 1);
+  for (const item of variants) add({ ...item, days: [...item.days].sort(inOrder) });
   for (const item of variants) {
     add(itemAfter(item, action, at));
     if (mayRun) add(itemAfter({ ...item, status: 'active' }, action, at));
@@ -450,6 +452,10 @@ function stepOf(ledger: Ledger, change: Change, target: Target | null): Weighed[
   const id = isCreate ? createdId(accountId, action.planKey) : (target as Target).id;
   const variants = book.variants.get(id) ?? [];
   const sent = named(change);
+  // a change that could not be worked out was counted, so what follows on it cannot be either
+  if (book.figures.get(id) === MALFORMED) {
+    return { id, variants, flying: [...book.flying, sent], figures: MALFORMED };
+  }
 
   // amounts and days that are none
   const bare = onlyWith(book, '', []);

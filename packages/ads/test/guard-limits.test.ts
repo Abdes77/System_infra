@@ -1,11 +1,11 @@
 // @vitest-environment node
 // Two allowed changes never pass a limit together (Q41.119): whichever of the allowed changes of a list
 // work and whichever do not, every account is within its limit, and all of them within the total and the
-// funds. What an account then costs is asked of `worstCase`, not of the guard.
+// funds. What an account then costs is asked of `funds.ts`, not of the guard.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { convertUp } from '../src/convert.ts';
-import { worstCase } from '../src/funds.ts';
+import { accountCosts, fundsNeeded } from '../src/funds.ts';
 import {
   count,
   type GuardAccount,
@@ -107,21 +107,24 @@ describe('no selection of the allowed changes passes a limit', () => {
             input,
             chosen.map((n) => input.changes[n] as GuardInput['changes'][number]),
           );
-          const costs = worstCase(state);
-          let [month, next, open] = [0, 0, 0];
+          const costs = accountCosts(state);
+          let [month, next] = [0, 0];
           for (const account of input.accounts) {
-            const cost = costs[account.id];
+            const cost = costs.get(account.id)?.figures;
             if (!cost) throw new Error('a raise was allowed while an account has no figures');
             month += inTotal(input, account, cost.minor);
             next += inTotal(input, account, cost.nextMinor);
-            if (account.origin === 'managed') open += cost.untilEndMinor;
             if (!raisedIn.some((n) => accountOf(n) === account)) continue;
             expect(cost.minor).toBeLessThanOrEqual(account.limitMinor as number);
             expect(cost.nextMinor).toBeLessThanOrEqual(account.limitMinor as number);
           }
           expect(month).toBeLessThanOrEqual(Math.min(totalLimit, end?.totalMinor as number));
           expect(next).toBeLessThanOrEqual(Math.min(totalLimit, end?.totalNextMinor as number));
-          if (isFunded) expect(open).toBeLessThanOrEqual(received);
+          // what was spent before counts too: that the days to come are paid is not enough
+          const need = fundsNeeded(state, costs);
+          if (need === 'none') continue;
+          expect(need).toBeLessThanOrEqual(end?.fundsNeededMinor as number);
+          if (isFunded) expect(need).toBeLessThanOrEqual(received);
         }
       }),
       { numRuns: 500, seed },
