@@ -147,7 +147,8 @@
     },
     "T21CS06a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T21CS07a": {
       "status": "todo",
@@ -192,6 +193,16 @@
     "T21CS16a": {
       "status": "todo",
       "attempts": 0
+    },
+    "T21CS06b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T21CS06c": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -200,7 +211,8 @@
     "T21CS03a",
     "T21CS04a",
     "T21CS05a",
-    "T21CS06a",
+    "T21CS06b",
+    "T21CS06c",
     "T21CS07a",
     "T21CS08a",
     "T21CS09d",
@@ -216,5 +228,13 @@
   ],
   "watchdog": "trig_016ibyDz9d2Gatvig7gAyqk1",
   "runner_started_at": "2026-12-19T03:15:48Z",
-  "taken_over_at": "2026-12-21T23:40:51Z"
+  "taken_over_at": "2026-12-21T23:40:51Z",
+  "last_failure": {
+    "id": "T21CS06a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T21CS06a.md) says:\n# T21CS06a: Replay in the app, the binding of the queue\n\nThe step is built and all its own tests pass. One \"Done when\" item does not hold: there is no full `pnpm verify` with exit 0 on the final tree. The only failures are in one server test file outside this track, which this step may not change.\n\n## What blocks\n\n`packages/server/test/isolation/print.test.ts`, \"T10A case 8: tenant job print.render\", ends in `Test timed out in 5000ms`. In some runs the next case (\"print.outputs.cleanup\") fails too with \"what of tenant B changed\", probably because the timed-out body is still writing.\n\n- Alone the case takes 4.1 to 4.8 s in the four runs I timed here, against its 5 s limit, and the file passes 17 of 17.\n- It is on record before this step: `autobuild/FINDINGS.md` line 111 (2 of 3 runs alone failed on an unchanged branch), DECISIONS T10B, T10DS01, T10DS03, and `autobuild/reports/T21CS03a.md`.\n- Nothing in `packages/server/src` or its isolation and print tests imports `@erp/runtime`.\n\nAll full runs of `pnpm verify`, in order:\n\n| Run | Tree | Result | Failed |\n| --- | --- | --- | --- |\n| 1 | before the last fix | exit 1 in 1712 s | print.render (timeout), print.outputs.cleanup |\n| 2 | sa",
+    "log": null,
+    "at": "2026-12-22T06:49:43Z"
+  }
 }
