@@ -1,0 +1,119 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: a 400 names the element by `batchIndex`, and all records fail. The index counts what was sent, and the first result was not.",
+  "ctx": {},
+  "input": {
+    "conversionId": "104012",
+    "results": [
+      {
+        "key": "res_lost",
+        "kind": "lost",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "res_04",
+        "kind": "qualified",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "res_05",
+        "kind": "qualified",
+        "at": "2026-09-22T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "res_06",
+        "kind": "qualified",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": 400,
+      "message": "Validation failed because [{field=Invalid Conversion time, batchIndex=1, type=INVALID_CONVERSION_TIME_FIELD_VALUE, message=Conversion time should be within 90 days.}]"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": [
+      {
+        "key": "res_lost",
+        "error": {
+          "class": "invalid",
+          "code": "not_supported",
+          "message": "LinkedIn takes no lost results",
+          "retryAfterMs": null,
+          "field": "kind",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "res_04",
+        "error": {
+          "class": "conflict",
+          "code": "batch_rejected",
+          "message": "LinkedIn refused the whole batch because of another result",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "res_05",
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_CONVERSION_TIME_FIELD_VALUE",
+          "message": "Conversion time should be within 90 days.",
+          "retryAfterMs": null,
+          "field": "Invalid Conversion time",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "res_06",
+        "error": {
+          "class": "conflict",
+          "code": "batch_rejected",
+          "message": "LinkedIn refused the whole batch because of another result",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

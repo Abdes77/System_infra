@@ -1,0 +1,55 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A row without its cost is never read as a cost of 0.",
+  "ctx": {},
+  "input": {
+    "cursor": null,
+    "level": "account",
+    "from": "2026-01-01",
+    "to": "2026-01-31"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200,
+    "body": {
+      "elements": [
+        {
+          "pivotValues": ["urn:li:sponsoredAccount:510000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 1,
+              "day": 2
+            },
+            "end": {
+              "year": 2026,
+              "month": 1,
+              "day": 2
+            }
+          },
+          "impressions": 6
+        }
+      ],
+      "paging": {
+        "count": 10,
+        "links": [],
+        "start": 0
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown",
+      "class": "unknown",
+      "code": "unreadable",
+      "message": "A row of figures has no single day, no object, no cost or a wrong number"
+    }
+  }
+}

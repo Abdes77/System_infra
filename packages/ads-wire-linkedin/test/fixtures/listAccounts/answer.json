@@ -1,0 +1,63 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An account held for payment can be changed but not paid from; a closed one cannot be used.",
+  "ctx": {},
+  "input": { "cursor": null },
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "elements": [
+        {
+          "id": 510000001,
+          "name": "Example Roofing [ab12]",
+          "currency": "USD",
+          "type": "BUSINESS",
+          "status": "ACTIVE",
+          "servingStatuses": ["BILLING_HOLD"],
+          "test": false
+        },
+        {
+          "id": 510000002,
+          "name": "Example Gutters",
+          "currency": "USD",
+          "type": "BUSINESS",
+          "status": "CANCELED",
+          "servingStatuses": ["STOPPED"],
+          "test": false
+        }
+      ],
+      "metadata": { "nextPageToken": "DgExampleToken_2" }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "510000001",
+          "managerId": null,
+          "name": "Example Roofing [ab12]",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "usable": true,
+          "payable": false,
+          "cap": null
+        },
+        {
+          "accountId": "510000002",
+          "managerId": null,
+          "name": "Example Gutters",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "usable": false,
+          "payable": null,
+          "cap": null
+        }
+      ],
+      "nextCursor": "DgExampleToken_2"
+    }
+  }
+}
