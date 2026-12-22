@@ -28,7 +28,7 @@ webhook and no integration rule) unless the project asks for it.
 
 Out, with the track that has it: new fields, types and choices, inviting people (TIMPC);
 attachments (TIMPF); connected platforms (TIMPV*); matching rows to existing records by a field,
-scheduled changes, cut-over (TIMPD, on T09F); documents (TIMPU); staff runs and learned profiles
+scheduled changes, cut-over (TIMPD2, TIMPD); documents (TIMPU); staff runs and learned profiles
 (TIMPL); every screen (builder rule 16, section 7).
 
 ## 2. Decisions
@@ -964,8 +964,11 @@ intake.test.ts`, `packages/records/test/links-pointed.test.ts`.
   `SourceBundle.kind` gains `'document'` in TIMPU2; staging does not store it. The state of a reading,
   the lines of the document and the estimate stand in TIMPU's own table `tenant.intake_documents`
   (`4050`), because they hold text; `intake_rows.places` is in `4002` and leaves `4050`.
-- **TIMPD**: runs of kind `changes`; `match.by = 'field'` becomes valid by removing one check and
-  passing T09F's `match_field_id` in `hand-over.ts`.
+- **TIMPD2, TIMPD** (`docs/design/part-40-changes.md`): `match.by = 'field'` becomes valid by removing
+  one check; the preview finds the record and `hand-over.ts` passes its id. `match_field_id` of
+  `tenant.imports` stays null, and T09F is not needed. Runs of kind `changes` have several jobs, so for
+  that kind the sweep and `runs.cancel` ask `topicOf(run)`, which TIMPD adds with the column
+  `intake_runs.stage` (`4041`).
 - **TIMPL**: `ownProject` is the one place that says whose project it is.
 - **T09E**: `isQuiet(db, w, 'webhooks')` at the start of `webhooks.fanout`. **TINT**: `isQuiet(db,
   w, 'integrations')` at the start of `integrations.plan`, and `linkOf(db, typeId, recordId)` of
