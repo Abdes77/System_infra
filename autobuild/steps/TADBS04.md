@@ -34,45 +34,71 @@ exact money, time zones and languages. A mistake here would be in every operatio
 
 Names later steps rely on:
 
-- `request.ts`: `campaignRequest(ctx, method, path, body, limits?)`, `reportingRequest` (the same),
-  `customerRequest(ctx, method, path, body)`, `downloadRequest(url, maxResponseBytes)`,
+- `request.ts`: `campaignRequest(ctx, method, path, body, maxResponseBytes?)`, `reportingRequest` (the same),
+  `customerRequest(ctx, method, path, body, maxResponseBytes?)`, `downloadRequest(url, maxResponseBytes)`,
   `refuse(code, field, message): never`, `idText(value, field)` (1 to 19 digits, else refused, so no id can
-  break out of a header or an address), `readJson(response)` (undefined when unreadable).
+  break out of a header or an address), `readJson(response)` (undefined when unreadable), `idFrom(value): string |
+  null` (an id in an answer: 1 to 19 digits as text, or a safe whole number above 0; anything else null),
+  `flags(values): string` (joined with `, `), `boolFrom(value): boolean | null` (`true`, `false` and these words in any case).
+  Days: `dayObject('2027-01-31', field)` gives `{ Day, Month, Year }` (a day that does not exist: refused, `bad_day`),
+  `dayFrom(value): string | null` the way back.
 - `errors.ts`: `ERROR_CLASSES` (data), `faultOf(response): WireError | null` (null for a readable 2xx
-  without a fault), `partialErrors(list, count): (WireError | null)[]` by `Index` (an error without a
-  usable index stands on every entry), `unreadable(field): WireError` (class and outcome `unknown`),
-  `changeResult(response): { done: true; errors: (WireError | null)[] } | { done: false; error: WireError }`.
+  without a fault), `partialErrors(list, count): (WireError | null)[]` by `Index`, `nestedErrors(list, count)`
+  (the same for `NestedPartialErrors`), `unreadable(field): WireError` (code `unreadable`, class and outcome `unknown`),
+  `changeResult(response, member: 'PartialErrors' | 'NestedPartialErrors', count): { ok: true; errors:
+  (WireError | null)[] } | { ok: false; error: WireError }`.
 - `account-of.ts`: `accountOf(request)`. `money.ts`: `toVendor(minor, digits, field): number`,
-  `fromVendor(value, digits): number | null`. `time-zones.ts`: `toVendorZone(iana)` (unknown: refused),
+  `fromVendor(value, digits): number | null` (a number or a decimal text without separators).
+  `time-zones.ts`: `toVendorZone(iana, use: 'campaign' | 'account' | 'report')` (unknown: refused, `unknown_time_zone`),
   `fromVendorZone(name): string | null`. `languages.ts`: `toVendorLanguages(tags, field): string[]`.
 
 Settled (do it so):
 
-- **When a change is done.** `PUT` and `DELETE` answer only with `PartialErrors`. `changeResult` lists the
-  bodies that mean "done": a 2xx whose body is a JSON object with `PartialErrors` as an array or
-  `null`; or an object without that member when the answer has Microsoft's header `trackingid`.
-  Everything else (empty, HTML, cut, another type) is `unreadable`. Every later step uses it, so a
-  good pause is never reported as doubtful and a foreign answer never as done.
-- **Languages.** The contract gives BCP 47, Microsoft wants names. The most exact tag wins, then its
-  language (`es-US`, `es`: `Spanish`; `zh-Hant`: `TraditionalChinese`). Unknown: refused, `unknown_language`.
+- **When a change is done.** `PUT` and `DELETE` answer only with a list of errors. `changeResult` gives `ok: true`
+  for a 2xx whose body is a JSON object that **has** the member, and it is a list or `null`; `errors` then has
+  `count` places, `null` where nothing was refused. A fault gives `ok: false` with it. Everything else is
+  `ok: false` with `unreadable`: an empty body, HTML, a cut one, **`{}` without the member, whatever its headers**, and a list
+  with an entry that is neither an object nor `null`. A pause wrongly believed costs money, one wrongly doubted costs
+  a read. No page and not Microsoft's client settle this shape: it is unconfirmed, and one function holds it.
+- **The place of an error.** By `Index`, never by the place in the list; `null` entries are skipped. No `Index`, or one outside
+  `count`: the error stands on every entry. A nested entry: its own `Code` above 0 or its `ErrorCode` is the error; else the first
+  of its `BatchErrors`; else class `unknown`.
+- **Faults.** The bare object, or the same inside `ApplicationFault`. The first **known** code decides, in the order `Errors`, `OperationErrors`,
+  `BatchErrors`, `EditorialErrors`; without a known one the first entry. A 2xx body is a fault too when it has an object `ApplicationFault`, a filled `Errors` or
+  `OperationErrors`, or a `Type` that ends in `Fault` or `FaultDetail`: no answer of ours has these. The fault kinds without a list (`AdCenter…Fault`): as the
+  research document's table says. An error `Code` 0 in a fault or a partial error is `transient`.
+- **Two meanings of a number.** `ErrorCode` goes before `Code`. 207 is `rate` only with `ConcurrentRequestOverLimit`; 205, 207 and 209
+  without a name are address lines, `invalid`; 1410 is `invalid` with `CampaignServiceDuplicateMetroAreaLocationTarget`, else `conflict`.
+  5613 is `permission`, 5612 `transient`. All other rows, limits of numbers of objects (`invalid`) included: the research document's tables as they stand.
+- **Languages.** The contract gives BCP 47, Microsoft wants names. Tags are compared without regard to case. The most exact tag wins, then its
+  language (`es-US`, `es`: `Spanish`; `zh-Hant`: `TraditionalChinese`). Unknown, or not offered for search campaigns: refused, `unknown_language`.
   An empty list: `['All']`. No duplicates.
+- **Time zones.** `time-zones.json` holds for each row the three spellings, the IANA name it is read as and the names also sent for it,
+  copied from the research document. Reading accepts any of the three spellings; `AlmatyNovosibirsk` and `Greenland` give null. Old
+  names accepted in a request, each like its present name: `US/Eastern`, `US/Central`, `US/Mountain`, `US/Pacific`, `US/Alaska`,
+  `US/Hawaii`, `US/Arizona`, `US/Michigan`, `US/East-Indiana`, `America/Indianapolis`, `America/Louisville`, `Asia/Calcutta`,
+  `Asia/Rangoon`, `Europe/Kiev`. All others, `America/Adak`, `America/Winnipeg`, `America/Edmonton` and `America/Vancouver` among them: refused.
 - **Downloads.** `downloadRequest` sets no header, always `secrets: []`, and refuses every address that is not
   https on a host below `blob.core.windows.net`, default port, no user part (`unexpected_host`), or that
   holds `{{` in any form, also URL-encoded: the gate would fill our token in. The link itself gives
   access, so no message, `cause` or error quotes it.
 - **Status or code.** Design 14.2 says "first the HTTP status, then the code" and gives all 5xx to
-  `transient`; it also asks for corrections. So: 401, 403 and 429 decide alone. Otherwise a readable
-  listed code decides, also under a 5xx, because Microsoft answers refusals that way; code 0 and an
-  unlisted code under a 5xx are `transient`, an unlisted code under another status is `invalid`. If the
-  research document found that no refusal comes with a 5xx, all 5xx are `transient` as the design says.
+  `transient`; it also asks for corrections. So: 401, 403 and 429 decide the class alone (`code` and `message` still from the
+  body where it can be read, else `http_<status>`). Otherwise a readable
+  listed code decides, also under a 5xx: Microsoft's own client expects a fault body under 400, 401, 403 and 500.
+  Code 0 and an unlisted code under a 5xx are `transient`, an unlisted code under another status is `invalid`. Without a
+  readable error: 408 and 5xx `transient`, any other status of 400 and above `unknown`, code `http_<status>`.
+- **`retryAfterMs`**: for class `rate` the header `retry-after` when it is whole seconds from 1 to 3,600, else 60,000. For all other classes null.
+- **`field`**: `FieldPath`, else `Location`, else null. The message of an `EditorialError` ends with `: ` and its `DisapprovedText`.
 - `outcome` is `unknown` for `transient` and `unknown`, else `not_applied`; TADBS07 and TADBS08 have one exception.
-- 105 and 109 come from the design, 120 and 122 from the spec: keep all that TADBS01a confirmed.
 - **`accountOf`** reads the header names without regard to case, and every `AccountId` and `AccountIds`
-  at any depth of the JSON body; `ParentCustomerId` counts only for `clientcenter.` and only when no
+  at any depth of the JSON body (a number like its text); `ParentCustomerId` counts only for `clientcenter.` and only when no
   account is named. Two different values throw; so does an unreadable JSON body.
-- **Size.** A body over 262,144 bytes is refused (`too_large`), except where the caller passes
-  `maxRequestBytes` (only `uploadImage`, at most 6,291,456, design 14.1). `secrets` is worked out from
+- **Size.** A body over 262,144 bytes is refused (`too_large`). No operation sets `maxRequestBytes`: the largest picture Microsoft
+  surely takes fits (76,800 bytes, 102,400 in base64). `secrets` is worked out from
   the finished address and headers, so it cannot differ from them.
+- **Headers** are exactly `Authorization`, `DeveloperToken`, `Content-Type: application/json` and, for `campaign.` and `reporting.`,
+  `CustomerId` and `CustomerAccountId`. `Api-Revision` and `Accept` are not sent.
 - **Money** in: a whole, safe, non-negative number of minor units, else refused. The decimal text is
   built from digits and must survive `Number()` unchanged, else refused. Out: from the shortest text of
   the number, half up at the currency's digits, null for an exponent, a sign or no number.
@@ -121,10 +147,11 @@ changes the address, a second account that `accountOf` misses, an amount off by 
 
 ## Done when
 
+- `{}` with and without `trackingid` is `unreadable`; every code of the research document's error tables has the class given there
 - all cases of `test/fixtures/{errors,changes,accountOf}` pass, unchanged or with their row
 - money is tested for 0, 2 and 3 digits both ways for every amount from 0 to 100,000 and at
-  `Number.MAX_SAFE_INTEGER`; every zone maps back to itself or to its named main zone; all US zones and
-  every language Microsoft names for search campaigns exist
+  `Number.MAX_SAFE_INTEGER`; every zone maps back to itself or to its named main zone, in each of the three spellings; all US zones but
+  `America/Adak` and every language Microsoft names for search campaigns exist
 - `node autobuild/checks/tadb-checks.mjs tests …` (the six files), `changed`, `wire` and `scope` pass; the report has `Rule 14:`
 - the report has the line `Verify: exit 0` ("Full verify" below)
 

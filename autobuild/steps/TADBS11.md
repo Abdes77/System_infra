@@ -44,7 +44,7 @@ Settled (do it so):
   request fits 262,144 bytes. Full means every optional field filled at the longest value this wire
   accepts: a goal name of 100 characters that take 3 bytes each, both hashes, the longest click id, the
   longest amount. So the wire has limits: `conversionId` over 100 characters is refused (`too_long`), a click
-  id over the length you set from Microsoft's page (at least 64, plain ASCII) counts as absent. The test
+  id is 1 to 64 letters, digits, `-` or `_` (Microsoft's has 32), and any other counts as absent. The test
   is named `maxResults is measured: the longest entries fit, 50 more do not` and checks both halves with the
   finished request. The note gives the number, that name, and how many plain-ASCII entries would fit.
 - More than `MAX_RESULTS` entries are refused (`too_many`). Since every accepted entry fits, nothing is
@@ -52,23 +52,32 @@ Settled (do it so):
 - **`build` and `parse` share one pure function** `plan(ctx, input)` that decides which entries go. The note
   says that a caller passes the same `ctx` (its `now`) to both, else errors land on the wrong entry.
 - Only `msclkid` is a click id here: a `gclid` alone gives `no_match_key`.
-- `id` of a goal is its **name**, for `createConversion` and `listConversions`, because results name it so.
-- Refused per entry, never by throwing: `no_consent`, `not_supported` (`lost`), `too_old`, `in_future`,
-  `no_match_key`, in this order. Exactly 90 days old is sent. An e-mail or phone that cannot be read
-  counts as absent. An unreadable `at` is `invalid`, `bad_time`.
+- `id` of a goal is its **name**, for `createConversion` and `listConversions`, because results name it so. **A name must be unique in the whole customer**, not only in the
+  account: with several accounts under one customer the second gets 5317 (`conflict`). The note says so; the caller chooses names that differ. A name over 100 characters or empty is refused.
+- `createConversion` sends the fields of the document's table, all of them, `IsEnhancedConversionsEnabled: true` among them: without it a result with only a hash counts nothing.
+  `listConversions` gives only goals with the `Type` `OfflineConversion` (or `OfflineConversionGoal`) and the `Status` `Active`; a `null` entry is passed over; a partial error or a list that is missing is an error.
+- Refused per entry, never by throwing, in this order: `no_consent`, `not_supported` (`lost`), `bad_time`, `too_old`, `in_future`, `bad_value` (negative, or no safe whole number),
+  `currency_mismatch`, `no_match_key`. All are class `invalid`, outcome `not_applied`. Exactly 90 days old is sent. An e-mail or phone that cannot be read
+  counts as absent. `at` is good when it is an instant that exists, written `YYYY-MM-DDTHH:MM:SS` with up to three decimals and `Z`; it is sent letter for letter. Anything else is `bad_time`.
+- **E-mail:** white space at both ends off; exactly one `@` with text on both sides and no white space inside, else null; before the `@` everything from the first `+` off, then all dots; nothing left: null;
+  lower case; SHA-256 as 64 lower-case hex characters. For **every** domain, dots after the `@` stay. **Phone:** `parsePhoneNumberFromString` without a default country, valid, else null; the hash is that of the E.164 text
+  **with its plus sign**. The rules stand in Microsoft's guide on another interface, so they are unconfirmed here; a wrong one misses a match or, where a provider tells `a.b@` and `ab@` apart, can meet another person's; no error says so (note). The known pairs of
+  the document ("sendResults", "Open: e-mail normalisation") are test cases.
 - If nothing is left, the request holds an empty list, and the answer is only the refusals, whatever
-  Microsoft answers.
+  Microsoft answers (it refuses an empty list with 5600: that is never an error of the call).
+- The answer is always `ok: true` with one entry for each input. A fault, or a body that `changeResult(response, 'PartialErrors', <number sent>)` calls unreadable, `{}` among them, stands on every **sent** entry. The
+  note says that a caller must look there for class `auth` and `rate`, and that 5615 (the goal is younger than two hours) is `invalid` but works later.
 - `valueMinor` null: no value and no currency are sent, and Microsoft then counts the goal's own value
   (note). The value uses `ctx.currencyDigits` when the
-  result's currency is `ctx.currency`; for another currency the digits are unknown, so that entry is
+  result's currency is `ctx.currency`; for another currency, or none, the digits are unknown, so that entry is
   `invalid`, `currency_mismatch`. (Never guess: a factor of 100 would mislead the bidding.)
 - A partial error without a usable index stands on every **sent** entry. An error text that repeats
   a plain value or its hash has it cut out: `parse` knows the input.
-- `key` has no field at Microsoft; `at` is sent as given (in UTC, whole seconds), and the note says
+- `key` has no field at Microsoft; `at` is sent as given, and the note says
   that a repeat is ignored by click id and time only (Microsoft's page); for entries with only a hash a
-  repeat after a lost answer may count twice: unconfirmed.
-- The note also says that without auto-tagging (`MSCLKIDAutoTaggingEnabled`) no `msclkid` ever arrives;
-  TADB2 reads and sets that property. An empty or `null` `PartialErrors` is success by `changeResult`.
+  repeat after a lost answer may count twice: unconfirmed, so a caller does not repeat those after outcome `unknown`.
+- The note also says that without auto-tagging (`MSCLKIDAutoTaggingEnabled`) no `msclkid` ever arrives; it is on for a new account and goes on when a goal is made;
+  TADB2 reads and sets that property for older ones.
 
 ## Rules
 

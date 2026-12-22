@@ -52,7 +52,7 @@ Existing files the track edits, one added line or entry each:
 ## Vendor facts read for this spec
 
 Read on 21 December 2026 on learn.microsoft.com (view `bingads-13`) and in its source,
-`github.com/MicrosoftDocs/Advertising`. They are a start for TADBS01, not its result. Pages are
+`github.com/MicrosoftDocs/Advertising`. They were a start for TADBS01, not its result: where they differ, `docs/research/advertising-wire-microsoft.md` counts. Pages are
 `https://learn.microsoft.com/en-us/advertising/<path>?view=bingads-13`.
 
 | Fact | Page |
@@ -71,7 +71,7 @@ Read on 21 December 2026 on learn.microsoft.com (view `bingads-13`) and in its s
 | A report's link works 5 minutes, may be empty when there is no data, and its domain "is subject to change" | `guides/reports`, `reporting-service/reportrequeststatus` |
 | Place ids come from a file, not from a search | `campaign-management-service/getgeolocationsfileurl` |
 | A result goes to a goal by its **name**, at most 1,000 a call, 90 days old, 2 hours after the goal was made. There is no consent field | `campaign-management-service/applyofflineconversions`, `/offlineconversion` |
-| `SignupCustomer` "typically" needs the aggregator role (the same page calls it generally available); an account made under us can never be unlinked | `docs/research/advertising-managed-accounts.md` section 3 |
+| `SignupCustomer` needs the aggregator role ("typically" on its page, "required" in a guide); an account made under us can never be unlinked | `docs/research/advertising-managed-accounts.md` section 3 |
 
 ## Requirements
 
@@ -87,7 +87,8 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
   explicit `LocationIntent` in the first criterion call is kept; the time zone of a daily report's
   days; how e-mail is normalised before hashing; the image size limit; the numeric codes for
   payment refusals. The MIT-licensed Python package `msads` 13 holds machine-readable shapes and
-  may be read for names. An unreachable page stops nothing: the shape is marked unconfirmed.
+  may be read for names (13.0.31 was, on 22 December 2026, as text; no code copied). An unreachable
+  page stops nothing: the shape is marked unconfirmed.
 - **Q41.802 The package.** `packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`), only entry
   `src/index.ts`, `"sideEffects": false`. Dependencies: `@noble/hashes`, `libphonenumber-js`,
   `fflate`, `csv-parse` 7. No import of another `@erp` package, no Node built-in, no `fetch`, no
@@ -113,28 +114,32 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
   as `{{secret:oauthAccessToken}}` and `{{secret:developerToken}}`, listed in `secrets`. Requests
   to `campaign.` and `reporting.` carry `CustomerId` (`ctx.managerId`) and `CustomerAccountId`
   (`ctx.accountId`); a null `managerId` there is a `TypeError`. Requests to `clientcenter.` carry
-  neither. A download carries no header with an id and no secret, and an address that holds `{{` is refused. Every body stays under the
-  gate's limit; a contract breach is a `TypeError`. Words the `no-crm-code` check refuses stand in
+  neither. No other header (`Api-Revision` is not sent: no field we read needs it). Every `long` is text, a radius too. Several
+  values in one enumeration field are one string joined with `, `, as Microsoft's own client writes them.
+  A download carries no header with an id and no secret, and an address that holds `{{` is refused. Every body stays under the
+  gate's 262,144 bytes, the picture too, so no operation sets `maxRequestBytes`; a contract breach is a `TypeError`. Words the `no-crm-code` check refuses stand in
   `src/vendor/words.json`.
-- **Q41.805 Errors.** `src/errors.ts` turns faults and partial errors into a `WireError`, HTTP
-  status first, then the code; the numeric code is `code`, or the symbolic one where no number is
-  given. The table is data:
+- **Q41.805 Errors.** `src/errors.ts` turns faults and partial errors into a `WireError`. 401, 403 and
+  429 decide alone; for every other status of 400 and above the body's code decides, and only without
+  a known one the status. Ten numbers are used twice by different services, so the symbolic name
+  (`ErrorCode`) goes before the number. The numeric code is `code`, or the symbolic one where no number is
+  given. The table is data; the research document's "Error codes" gives the rest of the rows:
 
   | Class | Codes |
   | --- | --- |
   | `auth` | 401; 105, 109, 120, 122 |
-  | `permission` | 403; 106, and names ending in `NotEnabledForCustomer` |
-  | `rate` | 429; 117 with `retryAfterMs` 60,000; 207 (too many reports at once) with 60,000 |
-  | `policy` | 1042 and every error of type `EditorialError`; `PoliticalCampaignsAreNotSupported` |
-  | `billing` | payment refusals found by TADBS01 |
+  | `permission` | 403; 106, 1001, and names ending in `NotEnabledForCustomer` (5613 among them) |
+  | `rate` | 429; 117 with `retryAfterMs` 60,000; 207 only with the name `ConcurrentRequestOverLimit` (too many reports at once), with 60,000 |
+  | `policy` | 1042 and every error of type `EditorialError`; the name `PoliticalCampaignsAreNotSupported` (it has no number) |
+  | `billing` | 1143, 2204; a held account shows only in `getAccount` |
   | `notFound` | 1044, 1100, 1201, 1308, 1501, 2101, 5314 |
   | `conflict` | 807, 1043, 1115, 1129, 1214, 1313, 1517, 1542, 5316, 5317 |
-  | `invalid` | 1008, 1102, 1159, 4912, 5600 to 5627, 611274, and every other known code |
+  | `invalid` | 1008, 1102, 1159, 4912, 5600 to 5627 except 5612 and 5613, 611274, 205, 207 and 209 without a name (address lines), and every other known code |
   | `transient` | 5xx; 0; 5612 |
   | `unknown` | no readable error |
 
-  A `500` with a readable known code takes the class of the code: Microsoft answers refusals that
-  way. An unlisted code in a readable error is `invalid`; with a 5xx status it is `transient`.
+  A `500` with a readable known code takes the class of the code: Microsoft's client expects a fault
+  body there. An unlisted code in a readable error is `invalid`; with a 5xx status it is `transient`.
   Message, code and `outcome` follow design 14.1 and 14.2. An access token in a message is cut out.
   An editorial message names the refused text from `DisapprovedText` and `field` from `FieldPath`.
 - **Q41.806 `accountOf`.** Reads the header `CustomerAccountId`, `AccountId` in the body, and
@@ -144,24 +149,25 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
 - **Q41.807 Money and time zones.** `src/money.ts` turns minor units into Microsoft's decimal
   numbers and back, with `ctx.currencyDigits`, by whole-number arithmetic on the text, never by
   multiplying a float: 0.29 is 29. `src/vendor/time-zones.json` maps IANA names to Microsoft's
-  names (the page has about 85) and back, all US zones among them. In a request an unknown zone is
+  names (75, in three lists: campaign, account and report spell some differently; two names have no partner) and back, all US zones but `America/Adak` among them. In a request an unknown zone is
   a `TypeError`. A read account with an unknown zone keeps Microsoft's name in `timeZone` and is
   `usable: false`. `src/vendor/languages.json` maps BCP 47 tags to Microsoft's names (`es-US` is
-  `Spanish`); an unknown tag is a `TypeError`, an empty list is sent as `All`.
+  `Spanish`); an unknown tag, or a language search campaigns do not take, is a `TypeError`; an empty list is sent as `All`.
 
 ### Reading
 
 - **Q41.808 Accounts.** `listAccounts`: with `cursor` null it is `POST User/Query` and gives no
   item and a `nextCursor` with the user's id; then `POST Accounts/Search` by `UserId`, 100 a page.
-  `getAccount`: `POST Account/Query`. `managerId` is `ParentCustomerId`. `usable` is false unless
-  the life cycle is `Active`. `payable`: false for `Hold`, `WriteOff` and a pause for billing; true
+  `getAccount`: `POST Account/Query`. Both ask for `AccountMode`. `managerId` is `ParentCustomerId`. `usable` is false unless
+  the life cycle is `Active`, and false when `AccountMode` is there and not `Expert`. `payable`: false for `Hold`, `WriteOff` and a pause for billing; true
   for `ClearFinancialStatus`; else null. `cap` is null.
 - **Q41.809 Structure.** `listObjects` and `getObject` by `Campaigns/QueryByAccountId` and
   `/QueryByIds`, `AdGroups/QueryByCampaignId`, `Ads/QueryByAdGroupId`, `Keywords/QueryByAdGroupId`
   and their `QueryByIds`. There is no paging: `nextCursor` is null and `maxResponseBytes`
-  8,388,608. Campaigns are asked for **all** types with the additional fields that show lifetime
-  budgets and all bid strategies, because Microsoft's default shows search campaigns only and the
-  guard must see all spending. Ad groups need a campaign as `parentId`, ads and keywords an ad
+  8,388,608. Campaigns are asked for **all** types with the fourteen additional fields of the research
+  document: Microsoft's default shows search campaigns only, and without `LifetimeBudgetFields` and `CpvCpmBiddingScheme`
+  it leaves whole campaigns out of the answer, whose spending the guard would not see. A list that is `null`,
+  missing or holds `null` is an unreadable answer, never "none". Ad groups need a campaign as `parentId`, ads and keywords an ad
   group, else `TypeError`. An unknown id gives null.
   - Status: `Active`, `BudgetPaused`, `Suspended` and anything unknown are `active`; `Paused` and
     `BudgetAndManualPaused` `paused`; `Deleted` `removed`; an ad group `Expired` is `paused`.
@@ -171,7 +177,7 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
   - `endDay` is null on campaigns and set on ad groups. `sharedBudgetId` when `BudgetId` is above
     0. With `BudgetType` `LifetimeBudgetStandard` Microsoft puts the lifetime amount in `DailyBudget`:
     it goes to `lifetimeMinor`, and `dailyMinor` is null. A budget that cannot be read is null. Ads are
-    asked for with all ad types.
+    asked for with all ad types but `Image`, which Microsoft reserves for the future.
 - **Q41.810 `findByMarker`.** The same requests as `listObjects`; campaigns and ad groups match on
   the name, ads on the landing address, because Microsoft's ads have no name. Case-sensitive.
 - **Q41.811 `findTargets`.** Not possible in one request. `build` makes the smallest harmless read
@@ -184,8 +190,8 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
     `BudgetType: 'DailyBudgetStandard'`, own `DailyBudget`, `TimeZone` (deprecated, but required when adding; the ad
     groups' days are in it), `UseCampaignLevelDates: false`,
     `AudienceAdsBidAdjustment: -100`, `Languages`, the setting that switches Microsoft's own ad
-    texts off, `IsPolitical` true only for the category `political`. `max_clicks` is
-    `MaxClicksBiddingScheme`; `max_conversions` and `target_cost` are `MaxConversionsBiddingScheme`,
+    texts off (`ResponsiveSearchAdsSetting`), `IsPolitical` true only for the category `political`. In `BiddingScheme`, `max_clicks` has the
+    `Type` `MaxClicks`; `max_conversions` and `target_cost` have `MaxConversions`,
     the second with `TargetCpa`. Another `kind` than `search` is a `TypeError`.
   - It cannot send `targeting.places`, `excludedPlaces`, `negativeKeywords`, `endDay` or
     `bid.maxClickMinor`. Each stands in `WIRE_NOTES` with the operation that does it, or that
@@ -195,32 +201,35 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
   - `createAd`: `POST Ads`, `Type: 'ResponsiveSearch'`, 3 to 15 headlines, 2 to 4 descriptions,
     `Path1`, `Path2`, `FinalUrls` with one address of at most 2,048 characters. `{` or `}` in it is
     a `TypeError`. `phone`, `businessName` and media are not sent and noted.
-  - `uploadImage`: `POST Media`, base64, `GenericImage`. Over the page's limit is a `TypeError`;
-    the limit is exported as `IMAGE_LIMITS`.
+  - `uploadImage`: `POST Media`, base64, `GenericImage`. Over 76,800 bytes (the smaller of the two limits
+    Microsoft names) is a `TypeError`; the limits are exported as `IMAGE_LIMITS`.
 - **Q41.813 Keywords and changes.** `createKeywords`: `POST Keywords`, at most 100, one entry per
   input in order, errors by index. `addNegativeKeywords`: `POST EntityNegativeKeywords` on the
   campaign, match `Phrase`, nested errors by index. `setStatus`: `PUT` for `active` and `paused`,
   `DELETE` for `removed`, on all four kinds; ad groups, ads and keywords need `parentId`.
   `setBudget`: `PUT Campaigns` with `DailyBudget` and `BudgetType: 'DailyBudgetStandard'`; for an ad
-  group a `TypeError`. Which `200` bodies say that a change is done is listed in one function; every
-  other body is class `unknown`. `setEndDay`: one
+  group a `TypeError`. A change is done only when a 2xx body **has** `PartialErrors` (`NestedPartialErrors` for `setIntent`)
+  and it is `[]`, `null` or holds only `null`; one function says so. Every other body, `{}` too, is class and outcome `unknown`:
+  a pause wrongly believed costs money, one wrongly doubted costs a read. Unconfirmed for the live check. `setEndDay`: one
   `PUT AdGroups` with **all** `adGroupIds`; an empty list or more than 1,000 is a `TypeError`; if
-  one ad group is refused the whole answer is an error with outcome `unknown`. `setBid`:
-  `PUT Campaigns`; for an ad group a `TypeError`. The other fields of the object are not sent.
+  one ad group is refused the whole answer is an error with outcome `unknown`. An end on 2 January 2050 or later is a `TypeError`, because it removes the end. `setBid`:
+  `PUT Campaigns`; for an ad group a `TypeError`; an old `TargetCpa` probably stays when it is left out (noted). The other fields of the object are not sent.
 - **Q41.814 Side operations: places.** `src/targeting.ts` exports `microsoftTargeting` with:
-  `setTargets` (change): input `{ campaignId; targeting: WireTargeting }`, `POST CampaignCriterions`
+  `setTargets` (change): input `{ campaignId; targeting: WireTargeting; hasPlace: boolean }`, `POST CampaignCriterions`
   with `CriterionType: 'Targets'`, places and excluded places only, at most 100 rows; places as
   `LocationCriterion` or `RadiusCriterion` (whole kilometres 1 to 800, rounded up), excluded places
   as `NegativeCampaignCriterion`. No row at all, an excluded radius, an age or gender limit, or a
-  non-empty `targets` is a `TypeError`: for the last three, search campaigns only change bids.
+  non-empty `targets` is a `TypeError`: for the last three, search campaigns only change bids. So is a list without
+  a wanted place while `hasPlace` is false: **a campaign with only excluded places runs in the rest of the world.**
   `readTargets` (read): input `{ campaignId; type: 'Location' | 'Radius' | 'LocationIntent' }`,
-  because a request takes one type; output the places with their criterion ids, excluded or not, and the intent with its criterion id.
+  because a request takes one type; output the places with their criterion ids, excluded or not, in force or not, and the intent with its criterion id.
   `setIntent` (change): `PUT CampaignCriterions` to `PeopleIn` with that id, because Microsoft adds its
   own wide intent with the first place, even when another was asked for. The order, on a paused
   campaign: `setTargets`, `readTargets`, `setIntent`, `readTargets`. A repeat sends only missing rows. `placesFileUrl` (read): `POST GeoLocationsFileUrl/Query`.
   `placesFile` (read): downloads without secrets, unpacks (GZip), reads the CSV and gives
   `{ id; label; kind; country }[]`, only active rows; its input can narrow to one country and one
-  text. All obey the rules of design 14.1, and `accountOf` reads them.
+  text. The file has no country column: `country` comes from the last part of the English name and is empty where that is no known
+  country; such a row is always given out. It serves the search only, the id decides. All obey the rules of design 14.1, and `accountOf` reads them.
 - **Q41.815 Side operations: phone.** `src/call.ts` exports `microsoftCall` with `createPhone`
   (`POST AdExtensions`, a call extension with country and number, no tracking number) and
   `attachPhone` (`POST AdExtensionsAssociations/Set`, association `Campaign`). Without them a goal
@@ -230,7 +239,8 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
 
 - **Q41.816 Submit.** `POST GenerateReport/Submit`: the `…PerformanceReportRequest` of the level,
   CSV, format 2.0, `Aggregation: 'Daily'`, own `from` and `to`, `ReportTimeZone` always sent (the
-  account's), no header and no footer, column names on, `ReturnOnlyCompleteData: false`, scope one
+  account's, in the spelling of the report list; it only settles what today is. Whether a row is a day in UTC or in the campaign's
+  zone is open, so the wire shifts nothing and notes it), no header and no footer, column names on, `ReturnOnlyCompleteData: false`, scope one
   account. `reportId` is refused above 40 characters.
 - **Q41.817 Poll.** `POST GenerateReport/Poll`. `Pending` `running`; `Success` `done`; `Error`
   `failed`. `Success` without a link is `done` with `downloadUrl: null` and means **no rows**.
@@ -239,8 +249,9 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
   `parse` unzips with `fflate` and reads with `csv-parse/sync` by column **name**. It stops at 64
   MiB unzipped, more than one file, or a missing column: class `unknown`, code `report_unreadable`;
   too large: `report_too_large`. A row with a foreign `AccountId` or a day outside the range is an
-  error, never dropped. Clicks and impressions with thousands separators are read. `leads` is `ConversionsQualified`, or `Conversions` (deprecated) at a level that lacks it (rounded half
-  up where Microsoft gives a fraction), `valueMinor` is `Revenue`.
+  error, never dropped. Every number is read with and without thousands separators. An empty value or `--` is 0, but in `Spend` it makes the
+  file unreadable. `leads` is `ConversionsQualified` (rounded half
+  up where Microsoft gives a fraction) at every level and never `Conversions`, which has been 0 since 2022; `valueMinor` is `Revenue`.
   Rows of the same day and id are added up.
 
 ### Results out
@@ -249,29 +260,32 @@ Ids `Q41.801` to `Q41.824` (the chain session's rule: the track's row in design 
   ConversionGoals`, type offline, count all, window 90 days, variable revenue in `ctx.currency`,
   enhanced conversions on, scope account; category `Purchase` for `won`, `SubmitLeadForm` for
   `qualified`. **`id` is the goal's name** (at most 100 characters), because results name the goal
-  so; the numeric id is not kept.
+  so; the numeric id is not kept. The name must be unique in the whole customer, not only in the account (5317, `conflict`).
 - **Q41.820 `sendResults`.** `POST OfflineConversions/Apply`. Refused by the wire itself, with class
   `invalid`, outcome `not_applied` and these codes: `no_consent` (not `granted`), `not_supported`
-  (`lost`), `too_old` (over 90 days before `ctx.now`), `in_future`, `no_match_key` (no `msclkid`, e-mail or phone; other click ids do not count). The rest is sent; `parse` works out the same refusals again and puts partial
+  (`lost`), `bad_time`, `too_old` (over 90 days before `ctx.now`), `in_future`, `bad_value`, `currency_mismatch`, `no_match_key` (no `msclkid`, e-mail or phone; other click ids do not count). The rest is sent; `parse` works out the same refusals again and puts partial
   errors back on the right input by their index. If nothing is left the list is sent empty and the
   answer is only the refusals: no personal data leaves and `build` does not throw. A fault puts the
   same error on every sent entry. Microsoft has no field for `key`; it ignores a repeat of the same click id and time, so `at` is always sent as
   given; for entries with only a hash that is unconfirmed. This stands in `WIRE_NOTES`.
-- **Q41.821 Hashing.** E-mail trimmed, lower case, then as Microsoft's page says; phone to E.164
-  with `libphonenumber-js`; both SHA-256, lower-case hex, with `@noble/hashes`. A phone without
+- **Q41.821 Hashing.** E-mail trimmed; before the `@` the part from the first `+` and all dots removed, for every
+  domain; lower case (the rules of Microsoft's guide on website events; unconfirmed for this operation). Phone to E.164 with
+  its `+`, with `libphonenumber-js`; both SHA-256, lower-case hex, with `@noble/hashes`. A phone without
   country code or an unreadable value is left out, never sent plain and never quoted in an error.
   A test searches every built request for the plain values, also URL-encoded and in base64.
 
 ### Our manager account
 
 - **Q41.822 Creating and finding accounts.** `createAccount`: `POST Customer/Signup` with
-  `Customer` (name, `Industry` = `advertiser.trade` unchanged, market, language), `Account` (name,
-  currency, time zone, address and legal name from `advertiser` as given) and `ParentCustomerId` = `ctx.accountId`. There is no
+  `Customer` (name, at most 90 characters; `Industry` = `advertiser.trade` unchanged; market; its language from the country by
+  Microsoft's table), `Account` (name, currency, time zone, and `BusinessAddress` with the legal name and the address,
+  the street split into lines of at most 35 characters) and `ParentCustomerId` = `ctx.accountId`. There is no
   field for `phone` and `websiteUrl`: noted.
   `PaymentMethodId` is never sent; a `billingId` that is not null is a `TypeError`. The answer is
   the account id. `findAccounts`: `Accounts/Search`, by name containing the marker, or by our
-  customer id when `marker` is null, 100 a page; this is where the new `managerId` is read.
-  `WIRE_NOTES` says: the aggregator role is needed for our invoice, otherwise unconfirmed; Microsoft wants the address of the payer; the new
+  customer id when `marker` is null, 100 a page (unconfirmed whether that finds accounts in the customers under us, so it proves nothing by
+  being short); this is where the new `managerId` is read.
+  `WIRE_NOTES` says: the aggregator role is needed by one page, "typically" by another; Microsoft wants the address of the payer; the new
   account can be missing from lists for 5 minutes; it can never be unlinked. Nothing in the package
   relies on the role being granted.
 
@@ -327,7 +341,7 @@ None.
   a side operation (Q41.814), as design section 11 does for other platforms. TADS and TADB2 need a
   place for follow-up requests, because `applyChange` sends one request per change and
   `AdsBinding` has no such member. **A Microsoft campaign may be set active only after `readTargets`
-  shows the plan's places and the intent `PeopleIn`.** The planner must give at least one place.
+  shows a wanted place in force and the intent `PeopleIn`.** An excluded place is no proof. The planner must give at least one place.
 - **The end day is on the ad groups**, although the budget is on the campaign: a search campaign's
   own end date is not honoured. The mirror must read the end from the ad groups, as for Meta, and
   `set_end_day` must name all ad groups.
@@ -343,13 +357,14 @@ None.
   check of the object as well.
 - **Download host.** The design fixes `*.blob.core.windows.net`; Microsoft says not to rely on it.
   The list stays closed, and a new host shows as `unexpected_host`, not as empty figures.
-- **`leads` is `ConversionsQualified`**, the count that bidding uses, not `AllConversions`. Microsoft calls
-  `Conversions` deprecated and inaccurate; the newer column is not yet open to every account, so
+- **`leads` is `ConversionsQualified`**, the count that bidding uses, not `AllConversions`, and without a fallback:
+  `Conversions` returns 0 since 2022, which would look like "no leads". The newer column is not yet open to every account, so
   TADB2's live check looks at it.
 - **Places and intent in two steps** (Q41.814).
-- **Housing, employment and credit:** Microsoft forbids targeting these by personal traits, place among
-  them. `setTargets` does not see the category; TADK and TADA decide which places they may use.
-- **Click ids need auto-tagging** (`MSCLKIDAutoTaggingEnabled`): TADB2 reads and sets the property.
+- **Housing, employment, financial services, insurance and education:** Microsoft forbids targeting these by personal traits, place among
+  them, and names no exception for the size of a place. The contract has no category for the last two. `setTargets` does not see the category; TADK and TADA decide which places they may use.
+- **Click ids need auto-tagging** (`MSCLKIDAutoTaggingEnabled`): on for a new account, and switched on by itself when a goal is
+  made or changed. Only an older account without such a goal can have it off; TADB2 reads and sets the property.
 - **`listAccounts` starts with an empty page**, because the user's id must be read first. A caller
   must follow `nextCursor` even when `items` is empty.
 - **Aggregator's address.** Microsoft wants the payer's address; TADM decides which (design A23).

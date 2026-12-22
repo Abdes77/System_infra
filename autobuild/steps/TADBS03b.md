@@ -35,22 +35,27 @@ written down from Microsoft's pages before any code exists, by you, who will not
 
 Cases that must be there beyond one per kind:
 
-- campaign: each bid strategy; `dailyMinor` 29 with two digits (0.29), a currency with 0 and one with 3
+- campaign: each bid strategy (`MaxClicks`, `MaxConversions`); the setting `ResponsiveSearchAdsSetting`; an id **and** an error at
+  place 0 (an error, outcome `unknown`); `throws` for a `name` of 129 characters; `dailyMinor` 29 with two digits (0.29), a currency with 0 and one with 3
   digits; `TimeZone` in the request; languages `es-US`, none (`All`) and an unknown one (`throws`)
 - ad group: a last day on 31 December; the zone of the last day. Ad: too few and too many headlines, `{`
-  in the address, a landing address without the marker (`throws`). Image: over the limit (`throws`)
-- keywords: errors by index with a gap; negative keywords' nested errors
-- changes: for `setStatus`, `setBudget` and `setEndDay` the successful answers `[]`, `null` and a missing
-  member; `setEndDay` with three ad groups of which one is refused; `setBudget` with its `BudgetType`
-- places: a radius of 1.2 km (sent as 2), more than 100 rows, no row, only exclusions, one row refused;
-  `readTargets` for each type, Microsoft's own wide intent with its id, no intent; a `setIntent` with
+  in the address, a landing address without the marker, `{` in a headline (`throws`). Image: 76,800 bytes; one more (`throws`)
+- keywords: errors by index with a gap; negative keywords' nested errors, with an outer `Code` of `null` and with 1100
+- changes: for `setStatus`, `setBudget`, `setEndDay`, `setBid`, `setIntent` and `attachPhone` the successful answers `[]` and `null`, and as `error` an answer `{}`
+  without the member (class and outcome `unknown`); `setStatus` of an ad with its `Type`; `setEndDay` with three ad groups of which one is refused, and
+  with the day 2050-01-02 (`throws`); `setBudget` with its `BudgetType`; `setBid` from `target_cost` to `max_conversions` (no `TargetCpa` in the request)
+- places: a radius of 1.2 km (sent as the text `"2"`), more than 100 rows, no row, only exclusions with `hasPlace` false (`throws`) and true, one row refused;
+  `readTargets` for each type, a radius in miles, a row that is not `Active`, both spellings of `Criterion.Type`, a list that is `null` (unreadable), Microsoft's own wide intent with its id, no intent; a `setIntent` with
   exactly the id that `readTargets` gave
+- phone: use `+12025550155`, never the number of the results' fixtures (`+12025550142`), because the conformance test searches all requests for that one;
+  a number of another country than `country` (`throws`); a refused item (`null`, with its nested error)
 - each `throws` the three briefs name; for creating and changing one error of class `transient`, whose
   outcome is `unknown`
 
 ## Rules
 
-- A shape the research document marks `Confirmed: no` gets `confirmed: false` here.
+- A shape the research document marks `Confirmed: no` gets `confirmed: false` here, with the open part in `note`. `page` is always the page of
+  learn.microsoft.com; where Microsoft's client settled the shape (`msads 13.0.31`), `note` says so.
 - Work out every expected value by hand from the page and the spec, never by running product code.
 - Format with `pnpm exec biome check --write packages/ads-wire-microsoft/test`.
 - **No call to an advertising platform**, no account, no app, no real credential, no sandbox token.

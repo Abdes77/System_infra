@@ -11,6 +11,8 @@ How to read it:
 - `Confirmed: yes`: the page says it. `Confirmed: no, …`: the named part is missing on the page, two
   pages disagree, or it is our reading. Those shapes need the live check.
 - "Our reading" marks a conclusion of ours. The rest is what the page says, in our words.
+- **`msads 13.0.31`** is Microsoft's own Python client for this interface (MIT, read as text on 2026-12-22 from the package on PyPI, never run). Files are named from the root of the package; `openapi_client/` is generated from
+  Microsoft's description of the REST interface. It proves names and shapes: what the client sends, and what form of an answer it can read. It does not prove how the server behaves, so nothing about behaviour rests on it. No code was copied.
 - All example values are invented. In an example the first JSON object is the request's body, the second the answer's.
 - Where this file and `autobuild/SPEC.md` disagree, see "Corrections to the spec". The contract
   (`autobuild/specs/part-41/wire.ts.txt`) stands above both.
@@ -54,6 +56,9 @@ Pages: "Request Header Elements" of each operation. Read 2026-12-22.
 - `CustomerId` is the customer the user operates from, not always the owner of the account
   (`guides/account-hierarchy-permissions`). The advertiser-account page names `ParentCustomerId` as
   the value for it, which is what `ctx.managerId` holds.
+- `msads 13.0.31` sends the same names (`bingads/service_client.py`), `CustomerId` and `CustomerAccountId` to all services alike; the pages of Customer Management list neither, so the wire leaves them out there.
+- **`Api-Revision`** (a date) exists too: `campaign-management-service/api-versioning` says that fields added since August 2026 come back only when the request names a revision of that day or later. The client sends `2026-11-09`
+  (`bingads/manifest.py`). None of those fields is one we read, so the wire does not send the header.
 
 ### Values in JSON
 
@@ -61,11 +66,11 @@ Pages: the JSON templates of all operations read here. Read 2026-12-22.
 
 | Kind | In the templates | So the wire |
 | --- | --- | --- |
-| Ids (`long`) | a quoted string, `"LongValueHere"` | sends text; accepts text, and a whole number only up to `Number.MAX_SAFE_INTEGER`: a larger one has already lost digits in `JSON.parse` and would name another object |
+| Ids and every other `long` (`RadiusCriterion.Radius` too) | a quoted string, `"LongValueHere"`; text in `msads` as well | sends text; accepts text, and a whole number only up to `Number.MAX_SAFE_INTEGER`: a larger one has already lost digits in `JSON.parse` and would name another object |
 | `int`, `double`, `decimal` | a bare number | sends a number; accepts a number |
-| `boolean` | quoted, like every other value (`"ValueHere"`) | sends `true` or `false`; accepts these and the texts, any case. **The page does not say** which form comes back |
+| `boolean` | quoted, like every other value (`"ValueHere"`) | sends `true` or `false`; accepts these and the texts, any case. The page does not say which form comes back; the models of `msads 13.0.31` take only real JSON booleans |
 | Enumeration with one value | a string with the exact name | the same |
-| Enumeration with several values ("flags") | one string | joins with a comma and no space, see below |
+| Enumeration with several values ("flags") | one string | joins with a comma **and a space**, see below |
 | Lists | a plain JSON list | the same; no wrapper object as in SOAP |
 | Kinds of an object (`Ad`, `BiddingScheme`, `Setting`, `Criterion`, faults) | a member `Type` with the kind's name | sends `Type`; tells kinds apart by it |
 | No value | an absent member or `null` | treats both the same, except for `PartialErrors` after a change: see "Open: answer of a change" |
@@ -73,8 +78,8 @@ Pages: the JSON templates of all operations read here. Read 2026-12-22.
 - **Several values in one enumeration field.** The operation pages show one string and give only the
   SOAP rule (values separated by a space). `guides/php-sdk-migration-soap-to-rest`, "Flag Enums",
   says that REST separates them with a comma, and names campaign types and criterion types among
-  the fields it holds for. It does not name `ReturnAdditionalFields`. That the same comma holds there
-  is our reading: its type is an enumeration too and its template is one string.
+  the fields it holds for. `msads 13.0.31` settles the rest: it writes every such field, `ReturnAdditionalFields` included, as one string joined with `, ` (comma and space), and takes the spaces away when reading
+  (`openapi_client/models/campaign/campaign_additional_field.py`, `campaign_type.py`; `models/customer/account_additional_field.py`). The wire sends the same form.
 - `AdTypes` is no such field: it is a real JSON list.
 - **Dates.** A day of an ad group is the object `{"Day": 31, "Month": 1, "Year": 2027}`, three whole
   numbers, no zone. A `dateTime` is ISO text (XML Schema `dateTime`); the pages say UTC for the time
@@ -92,6 +97,7 @@ Page: `guides/services-protocol`. Read 2026-12-22.
   number is not published. Too many: code 117, wait 60 seconds.
 - Reporting limits the reports that run at the same time. Too many: code 207, wait until earlier ones
   are done. The page gives no time; 60 seconds is our choice.
+- `msads 13.0.31` names no header with a waiting time and declares no answer with status 429.
 
 ### Fault and partial error
 
@@ -106,7 +112,18 @@ A **fault** refuses the whole request. Four kinds, each with its own page and JS
 | `EditorialApiFaultDetail` | Campaign Management | `BatchErrors`, `EditorialErrors`, `OperationErrors` |
 | `ApiFault` | Customer Management, Customer Billing | `OperationErrors` |
 
-Every fault also has `TrackingId`. The entries:
+Every fault also has `TrackingId`. `msads 13.0.31` knows six more kinds, on no page we read (`openapi_client/models/campaign/application_fault.py`, `models/customer/application_fault.py`):
+
+| `Type` | Service | What it holds |
+| --- | --- | --- |
+| `AdCenterAuthenticationFault` | Campaign Management | no list: `ErrorCode` (`NoCredential`, `InvalidCustomerId`, `InvalidSecurityTicket`), `ErrorMessage` |
+| `AdCenterAuthorizationFault` | Campaign Management | no list, no code: `ErrorMessage` |
+| `AdCenterFault`, `AdCenterSystemFault`, `AdCenterInternalErrorFault` | Campaign Management | the same |
+| `ApiBatchFault` | Customer Management, Customer Billing | `BatchErrors`, `OperationErrors` |
+
+Without a list the `Type` decides (our reading of the names): authentication `auth`, authorization `permission`, the other three `transient`. `code` is `ErrorCode`, else the `Type`; `message` is `ErrorMessage`. `MTServerName`, `FaultingLayer` and `ErrorSourceSystem` are not read.
+
+The entries:
 
 | List | Members |
 | --- | --- |
@@ -238,7 +255,7 @@ Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadsbyadgroupid?view=bingads-13
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getkeywordsbyadgroupid?view=bingads-13
 Read: 2026-12-22
-Confirmed: no, that a comma separates several values of ReturnAdditionalFields; for CampaignType a guide says so. All else is on the pages
+Confirmed: yes, the separator of ReturnAdditionalFields by msads 13.0.31 (openapi_client/models/campaign/campaign_additional_field.py); all else is on the pages
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups/QueryByCampaignId
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads/QueryByAdGroupId
@@ -269,7 +286,11 @@ For the others the page only says that a field is added, not that a campaign is 
 it. Ask for all that concern bid strategies and newer kinds of campaign, since nothing speaks against it:
 `BidStrategyId`, `CostPerSaleBiddingScheme`, `CrossAccountBidStrategyFields`, `ManualCpc`, `ManualCpi`,
 `MaxConversionValueBiddingScheme`, `MaxConversionValueWithMaxCpc`, `TargetCpaInMaxConversion`, `TargetImpressionShareBiddingScheme`,
-`PmaxAppCampaign`, `PmaxXboxCampaign`, `UnifiedCampaignFields`. All fourteen are sent as one string.
+`PmaxAppCampaign`, `PmaxXboxCampaign`, `UnifiedCampaignFields`. All fourteen are sent as one string, and all fourteen stand in `msads 13.0.31`, which knows 40.
+Not asked for, but needed by the live check: `ResponsiveSearchAdsSetting`. **Only with it does the answer hold the setting that switches Microsoft's own texts off.**
+
+**An empty list or none.** The page says nothing about `null` in place of the list. `msads 13.0.31` allows `null` for every list and for each entry of it. Our reading: only `[]` means "none". A list that is `null` or missing, or an entry that is
+`null`, makes the whole answer unreadable, because something may be hidden behind it that spends.
 
 **Every ad type** (`campaign-management-service/adtype`): `AppInstall`, `DynamicSearch`, `ExpandedText`,
 `Hotel`, `Product`, `ResponsiveAd`, `ResponsiveSearch`, `Text`. The ninth value, `Image`, is reserved for
@@ -317,8 +338,8 @@ Read on a **keyword** (`/keyword`): `Id`, `Text`, `MatchType`, `Status` (`Active
 
 ```json
 {"AccountId": "9000000101",
- "CampaignType": "App,Audience,DynamicSearchAds,Hotel,ObjectiveBased,PerformanceMax,Search,Shopping",
- "ReturnAdditionalFields": "LifetimeBudgetFields,CpvCpmBiddingScheme,BidStrategyId,CostPerSaleBiddingScheme,CrossAccountBidStrategyFields,ManualCpc,ManualCpi,MaxConversionValueBiddingScheme,MaxConversionValueWithMaxCpc,TargetCpaInMaxConversion,TargetImpressionShareBiddingScheme,PmaxAppCampaign,PmaxXboxCampaign,UnifiedCampaignFields"}
+ "CampaignType": "App, Audience, DynamicSearchAds, Hotel, ObjectiveBased, PerformanceMax, Search, Shopping",
+ "ReturnAdditionalFields": "LifetimeBudgetFields, CpvCpmBiddingScheme, BidStrategyId, CostPerSaleBiddingScheme, CrossAccountBidStrategyFields, ManualCpc, ManualCpi, MaxConversionValueBiddingScheme, MaxConversionValueWithMaxCpc, TargetCpaInMaxConversion, TargetImpressionShareBiddingScheme, PmaxAppCampaign, PmaxXboxCampaign, UnifiedCampaignFields"}
 {"Campaigns": [
   {"Id": "9000000301", "Name": "Spring [AB12CD34EF56]", "CampaignType": "Search", "Status": "Paused",
    "BudgetType": "DailyBudgetStandard", "DailyBudget": 12.5, "BudgetId": null, "TimeZone": "EasternTimeUSCanada"},
@@ -352,7 +373,7 @@ Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadsbyids?view=bingads-13
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getkeywordsbyids?view=bingads-13
 Read: 2026-12-22
-Confirmed: no, the separator of ReturnAdditionalFields as in listObjects, and the code that comes with an unknown id
+Confirmed: no, the code that comes with an unknown id
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByIds
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups/QueryByIds
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads/QueryByIds
@@ -373,7 +394,8 @@ Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/
   `notFound` (1100, 1201, 1308, 1501, 1044, 210). Any other partial error is that error. Our reading.
 
 ```json
-{"AccountId": "9000000101", "CampaignIds": ["9000000399"], "CampaignType": "Search", "ReturnAdditionalFields": "LifetimeBudgetFields"}
+{"AccountId": "9000000101", "CampaignIds": ["9000000399"], "CampaignType": "App, Audience, DynamicSearchAds, Hotel, ObjectiveBased, PerformanceMax, Search, Shopping",
+ "ReturnAdditionalFields": "LifetimeBudgetFields, CpvCpmBiddingScheme, BidStrategyId, CostPerSaleBiddingScheme, CrossAccountBidStrategyFields, ManualCpc, ManualCpi, MaxConversionValueBiddingScheme, MaxConversionValueWithMaxCpc, TargetCpaInMaxConversion, TargetImpressionShareBiddingScheme, PmaxAppCampaign, PmaxXboxCampaign, UnifiedCampaignFields"}
 {"Campaigns": [null], "PartialErrors": [{"Index": 0, "Code": 1100, "ErrorCode": "CampaignServiceInvalidCampaignId",
   "Message": "The campaign identifier is not valid.", "Details": null, "FieldPath": null, "Type": "BatchError"}]}
 ```
@@ -382,7 +404,7 @@ Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/
 
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyaccountid?view=bingads-13
 Read: 2026-12-22
-Confirmed: no, the separator of ReturnAdditionalFields as in listObjects
+Confirmed: yes, the separator of ReturnAdditionalFields by msads 13.0.31, as in listObjects
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups/QueryByCampaignId
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads/QueryByAdGroupId
@@ -485,6 +507,7 @@ Request: POST https://reporting.api.bingads.microsoft.com/Reporting/v13/Generate
 - Read: `ReportRequestStatus.Status` (`Pending`, `Success`, `Error`) and `ReportRequestStatus.ReportDownloadUrl` (text or null).
 - **`Success` without an address means that there is no data** for what was asked: no rows, not a fault.
 - The address works for **five minutes**. Later, poll again: a new one comes. After a day the report is gone (2101; 2100 for an id that is not valid).
+- `msads 13.0.31` treats an empty text as address like `null` (`bingads/v13/reporting/reporting_operation.py`); so does the wire.
 - `Error`: submit again. The guide advises to ask every 2 to 15 minutes and to give up after 60.
 
 ```json
@@ -515,7 +538,10 @@ Request: GET <the address of ReportDownloadUrl, unchanged>
 | `Revenue` | decimal number | `valueMinor` |
 
 - **Commas between thousands**: version 2.0 of the format takes them away for `Revenue`, `AllRevenue`, `Assists` and `ExtendedCost` only. So `Spend`, `Clicks`, `Impressions` and `ConversionsQualified` may have them ("1,234.50"): read all numbers with and without.
-- An empty value: the page does not say what stands there. Empty for a figure is 0, anything else that is no number makes the file unreadable. Our reading.
+- **A figure without a value.** The page does not say what stands there. `msads 13.0.31` reads `--` as 0 (`bingads/v13/internal/reporting/row_report_iterator.py`); no page shows `--`. The client also takes every number it cannot read, "1,234" among them, for 0: do not
+  follow it there. Our reading: `--` and an empty text are 0 for `Impressions`, `Clicks`, `ConversionsQualified` and `Revenue`. In `Spend` they make the whole file unreadable, because a sum of money that was not read must not look like no spending. Anything
+  else that is no number makes the file unreadable in every column.
+- The file can begin with a byte order mark; the client removes it (`bingads/v13/internal/reporting/csv_reader.py`).
 - A row can have clicks without impressions (seen on one day, clicked on the next). An object without any movement has no row.
 - `Revenue` is in the currency of the goal or of the result, which for us is the account's.
 - The pages name no size and no largest number of rows. With an expired address the store answers with a status of 400 and above and a body of its own (our reading).
@@ -530,7 +556,7 @@ Request: GET <the address of ReportDownloadUrl, unchanged>
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigns?view=bingads-13
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13
 Read: 2026-12-22
-Confirmed: no, the names in `BiddingScheme.Type` and in the `Type` of the setting that switches Microsoft's own texts off: the pages give two spellings of each. All else is on the pages
+Confirmed: yes, the two spellings of `Type` on the pages are settled by msads 13.0.31 (openapi_client/models/campaign/bidding_scheme.py and setting.py); all else is on the pages
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
 
 Sent: `AccountId` (id, equal to the header `CustomerAccountId`) and `Campaigns`, a list of at most 100; we send one. Its fields:
@@ -560,8 +586,8 @@ Sent: `AccountId` (id, equal to the header `CustomerAccountId`) and `Campaigns`,
 
 - **Which spelling.** The JSON tabs differ from object to object: `EnhancedCpc`, `ManualCpc`, `ManualCpm`, `TargetCpa` and `InheritFromParent` are short, `CommissionBiddingScheme`,
   `TargetRoasBiddingScheme` and `MaxConversionValueBiddingScheme` are long. The tab of a derived object is the only place that shows its JSON, and for the one long name that the template of the
-  whole request uses (`CommissionBiddingScheme`) it agrees with that template. Our reading: send the short names of the tab; accept both when reading. A wrong name may be refused, or the default strategy may be
-  taken in silence. The live check must therefore read the campaign back.
+  whole request uses (`CommissionBiddingScheme`) it agrees with that template. **Settled by `msads 13.0.31`** (`openapi_client/models/campaign/bidding_scheme.py`): it sends exactly the names of the tabs, `MaxClicks` and `MaxConversions`, and reads those and the
+  long ones. The wire does the same. What Microsoft does with a wrong name is unknown (the default strategy could be taken in silence), so the live check still reads the campaign back.
 - `MaxCpc` is never sent: a campaign without a portfolio strategy refuses it with 611274.
 - `TargetCpa` has codes of its own: 4702 (missing), 4709 (zero or less), 4710 (over the monthly budget), 4714 and 4715 (below or above the platform's limits).
 - Both strategies on conversions need a conversion goal (4733) and enough results (4716, 4717). Not every country offers them (4722, 4723, 4726, 4727).
@@ -571,8 +597,8 @@ Sent: `AccountId` (id, equal to the header `CustomerAccountId`) and `Campaigns`,
 `AISearchSetting.AutoGeneratedTextOptOut`, and when both are sent and disagree, the latter wins. "AI Max" (`AISearchSetting`: own search terms, own landing pages, own images) has every part switched off unless it is asked for; the page names
 no default for its main switch `AISearchEnabled`. Do not send that setting: an account without the feature answers 6901. The page says that not everyone has `AutoGeneratedAssetsEnabled` yet, but not what such an account answers.
 
-- **Its `Type` has two spellings too**: the JSON tab of the page gives `ResponsiveSearchAdsSetting`, the text "when you retrieve" `ResponsiveSearchAds`. Our reading: send the tab's, accept both when reading. If the name is
-  not understood and passed over, Microsoft's own texts are **on** and no error says so. The live check must read `Settings` back together with the bid strategy.
+- **Its `Type` has two spellings too**: the JSON tab of the page gives `ResponsiveSearchAdsSetting`, the text "when you retrieve" `ResponsiveSearchAds`. **Settled by `msads 13.0.31`** (`openapi_client/models/campaign/setting.py`): it sends and reads `ResponsiveSearchAdsSetting` and does not know
+  the other. If an account does not have the feature and the setting is passed over, Microsoft's own texts are **on** and no error says so. So the live check reads `Settings` back, with `ResponsiveSearchAdsSetting` added to `ReturnAdditionalFields`, together with the bid strategy.
 
 - **Smallest budget** (`guides/currencies`, column "Minimum Daily Budget", may change): 0.05 for USD, CAD and AUD, 5.10 for CLP. Below it 4912, above the limit 4911, missing 4910. A smallest budget says nothing about sense.
 - Without places the new campaign is shown in the whole world: see `setTargets`.
@@ -697,7 +723,8 @@ Confirmed: yes
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/EntityNegativeKeywords
 
 Sent: `EntityNegativeKeywords`, **exactly one** entry, with `EntityId` (the campaign's id), `EntityType` (`Campaign`; the other value is `AdGroup`) and `NegativeKeywords`: `Text` (at most
-100 characters) and `MatchType` (`Exact` or `Phrase`; `Broad` is not allowed). They are added to those that are there; at most 20,000 for a campaign.
+100 characters), `MatchType` (`Exact` or `Phrase`; `Broad` is not allowed) and `Type` `NegativeKeyword` (the JSON tab of `/negativekeyword` has it and `msads 13.0.31` always sends it, `openapi_client/models/campaign/shared_list_item.py`; the template
+of the operation leaves it out). They are added to those that are there; at most 20,000 for a campaign.
 
 - Read: `NegativeKeywordIds[0].Ids[]`, in the order of the request, `null` for a refused one; and `NestedPartialErrors[]`. An entry there stands for the campaign (`Index` 0); its own `Code` and `ErrorCode` tell when the
   campaign itself was refused, and its list `BatchErrors[]` holds the refused words, by their `Index`.
@@ -707,7 +734,7 @@ Sent: `EntityNegativeKeywords`, **exactly one** entry, with `EntityId` (the camp
 
 ```json
 {"EntityNegativeKeywords": [{"EntityId": "9000000301", "EntityType": "Campaign",
-  "NegativeKeywords": [{"Text": "free", "MatchType": "Phrase"}, {"Text": "jobs", "MatchType": "Phrase"}]}]}
+  "NegativeKeywords": [{"Type": "NegativeKeyword", "Text": "free", "MatchType": "Phrase"}, {"Type": "NegativeKeyword", "Text": "jobs", "MatchType": "Phrase"}]}]}
 {"NegativeKeywordIds": [{"Ids": ["9000000801", null]}], "NestedPartialErrors": [{"Index": 0, "Code": null, "ErrorCode": null, "Message": null, "Type": "BatchErrorCollection",
   "BatchErrors": [{"Index": 1, "Code": 4335, "ErrorCode": "CampaignServiceNegativeKeywordAlreadyExists", "Message": "It exists already.", "Type": "BatchError"}]}]}
 ```
@@ -723,7 +750,7 @@ Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/deleteads?view=bingads-13
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/deletekeywords?view=bingads-13
 Read: 2026-12-22
-Confirmed: no, the form of the answer when all went well (see "Open: answer of a change"), and whether an ad's `Type` is needed
+Confirmed: no, the form of the answer when all went well (see "Open: answer of a change")
 Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
 Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups
 Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads
@@ -745,7 +772,7 @@ Request: DELETE https://campaign.api.bingads.microsoft.com/CampaignManagement/v1
 - `Status` takes `Active` and `Paused`; all other values are Microsoft's own. A campaign that Microsoft paused for its budget (`BudgetPaused`) becomes `BudgetAndManualPaused` when we pause it, so it does not start again by itself.
 - **What is left out stays as it is**, for every field we use on campaigns, ad groups and keywords; for ads the general rule of `guides/services-protocol` says so. **One exception**: `Campaign.IsPolitical` goes back to `false` when it is
   left out. That does no harm: `true` is refused anyway.
-- **`Type` of an ad**: the pages show no JSON for a change of the status alone. The object is one of several kinds and the kind is told by `Type`, so we send it (the template of `/updateads` has it, though `/responsivesearchad` calls it read-only). The contract does not say which kind the ad is; ours are always `ResponsiveSearch`. For an
+- **`Type` of an ad**: the pages show no JSON for a change of the status alone. The object is one of several kinds and the kind is told by `Type`, so we send it (the template of `/updateads` has it, though `/responsivesearchad` calls it read-only; `msads 13.0.31` always sends it, `openapi_client/models/campaign/ad.py`). The contract does not say which kind the ad is; ours are always `ResponsiveSearch`. For an
   ad of another kind this request may be refused.
 - `/updateads` says that a call fails when a read-only field "such as `Id`" has a value, one sentence after it requires the `Id`. The `Id` must be sent; `EditorialStatus` and the like must not.
 - Read: only `PartialErrors` (ad groups and keywords also `InheritedBidStrategyTypes`, not for us). **No id comes back**: the id of the answer is the one from the input. When it counts as done: "Open: answer of a change".
@@ -814,11 +841,12 @@ Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/maxconversionsbiddingscheme?view=bingads-13
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/maxclicksbiddingscheme?view=bingads-13
 Read: 2026-12-22
-Confirmed: no, the names in `BiddingScheme.Type` (see createCampaign), what happens to a `TargetCpa` that is left out, and the form of the answer when all went well
+Confirmed: no, what happens to a `TargetCpa` that is left out, and the form of the answer when all went well
 Request: PUT https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns
 
 - Sent: `AccountId`, `Campaigns: [{Id, BiddingScheme}]` with the bidding objects of `createCampaign`. A bid strategy exists only on the campaign: on an ad group it is ignored without an error.
-- **What is left out of the campaign stays as it is.** Inside the bidding object the pages do not say it: `TargetCpa` is "optional" and no more. So `max_conversions` after `target_cost` may keep the old target. The caller must
+- **What is left out of the campaign stays as it is.** Inside the bidding object the pages do not say it: `TargetCpa` is "optional" and no more; `guides/services-protocol` says of all optional elements that they "may be left empty and their existing settings are unchanged". So `max_conversions` after `target_cost` probably keeps the old target, and an explicit `null` would not
+  take it away either. That is the careful side: a target holds the bids down. The caller must
   read the campaign back; `WireObject` has no field for it, so the live check of TADB2 settles it.
 - A campaign with a portfolio strategy (`BidStrategyId` above 0) keeps it; `"0"` would take it out. We do not send that.
 - `maxClickMinor` cannot be sent (611274). The wire says so in `WIRE_NOTES`.
@@ -1074,12 +1102,12 @@ Sent: `CriterionType: "Targets"` (one value; places, radii and the intent go tog
 | Row | `Type` | `Criterion` | `CriterionBid` |
 | --- | --- | --- | --- |
 | place | `BiddableCampaignCriterion` | `Type` `LocationCriterion`, `LocationId` (id) | `{"Type": "BidMultiplier", "Multiplier": 0}` |
-| radius | `BiddableCampaignCriterion` | `Type` `RadiusCriterion`, `LatitudeDegrees` (-85 to 85), `LongitudeDegrees` (-180 to 180), `Radius` (whole number, 1 to 800 with `Kilometers`, 1 to 500 with `Miles`), `RadiusUnit` | the same |
+| radius | `BiddableCampaignCriterion` | `Type` `RadiusCriterion`, `LatitudeDegrees` (-85 to 85), `LongitudeDegrees` (-180 to 180), `Radius` (a whole number **sent as text**, `"2"`; 1 to 800 with `Kilometers`, 1 to 500 with `Miles`), `RadiusUnit` | the same |
 | excluded place | `NegativeCampaignCriterion` | `Type` `LocationCriterion`, `LocationId` | none |
 
 - Every row also has `CampaignId`. `Id` and `Status` must be missing (4505). The request names no account.
 - `CriterionBid`: one page calls it optional (0 when missing), another says it must be a `BidMultiplier`. Sending 0 satisfies both.
-- **A radius cannot be excluded.** `RadiusCriterion.Radius` is `long`: only whole numbers. `Name` (50 characters) is optional and not sent.
+- **A radius cannot be excluded.** `RadiusCriterion.Radius` is `long`: only whole numbers, and in JSON a quoted text, as the tab of `/radiuscriterion` and `msads 13.0.31` (`openapi_client/models/campaign/radius_criterion.py`) show; the latitude and longitude are bare numbers. `Name` (50 characters) is optional and not sent.
 - **Without any row the campaign is shown in the whole world**, and to people of every age and at every hour. All rows of place, excluded place and radius count as one set. When an ad group has one row of its own, none of the campaign's hold for it; we make none there.
 - The first row brings a row of intent with it, the wide one: see "Open: location intent" and `setIntent`.
 - **Rows of excluded places alone do not limit the campaign** (our reading: the pages say only that an excluded place gets no ads): it is shown in the rest of the world. So before a campaign is switched on, `readTargets` must show at least one
@@ -1121,7 +1149,7 @@ Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/
 | `Criterion.LatitudeDegrees`, `.LongitudeDegrees`, `.Radius`, `.RadiusUnit` | numbers, text | the radius; `Miles` must be turned into kilometres (1.609344) |
 | `Criterion.IntentOption` | `PeopleIn`, `PeopleInOrSearchingForOrViewingPages` | the intent; any other word is not `PeopleIn` |
 
-- `Criterion.Type`: the JSON shows `LocationCriterion`, `RadiusCriterion`, `LocationIntentCriterion`; the text of the same pages says `Location`, `Radius`, `LocationIntent` "when you retrieve". Accept both.
+- `Criterion.Type`: the JSON shows `LocationCriterion`, `RadiusCriterion`, `LocationIntentCriterion`; the text of the same pages says `Location`, `Radius`, `LocationIntent` "when you retrieve". `msads 13.0.31` sends and reads only the first three (`openapi_client/models/campaign/criterion.py`). Accept both.
 - `Location` returns the wanted and the excluded places together (our reading: the kind is told by `Type`, and `campaigncriteriontype` counts both under this value).
 - There is no paging, and a campaign can have 10,000 places: ask the gate for a larger answer. A partial error in this answer means that the list is not complete.
 - The answer for no rows is probably an empty list; 4526 (`notFound`) is possible. Either means: the campaign is open to the whole world.
@@ -1204,7 +1232,7 @@ Request: GET <the address of FileUrl, unchanged>
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadextensions?view=bingads-13
 Page: https://learn.microsoft.com/en-us/advertising/campaign-management-service/calladextension?view=bingads-13
 Read: 2026-12-22
-Confirmed: no, the form in which the number is wanted, and what stands in the list of ids for a refused item
+Confirmed: no, the form in which the number is wanted
 Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdExtensions
 
 - Sent: `AccountId` and `AdExtensions`, at most 100; we send one:
@@ -1217,10 +1245,10 @@ Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/
 | `IsCallOnly` | boolean | optional; `false`: number and landing page |
 | `IsCallTrackingEnabled` | boolean | optional; `false`: our own number, no number of Microsoft's |
 
-- **Form of the number.** The page's text shows ten digits, and `guides/code-example-ad-extensions` sends a US number as ten digits. No page shows `+` with a country code. Our reading: send the national digits without spaces (`2025550142`), made from the E.164 number.
+- **Form of the number.** The page's text shows ten digits, and `guides/code-example-ad-extensions` sends a US number as ten digits. No page shows `+` with a country code. Our reading: send the digits of the national way of writing, without spaces, made from the E.164 number (`2025550142`; for London `02079460018`, with its leading 0).
 - `RequireTollFreeTrackingNumber` must be missing when tracking is off (3875). `Scheduling` is not sent: the number shows at all hours.
 - An extension has no name. A repeated request makes a second one; nothing marks it as ours.
-- Read: `AdExtensionIdentities[]` (`Id`, `Version`), in the order of the request, and `NestedPartialErrors` with the row as the outer entry. That a refused item is `null` there is our reading. Done only with an `Id` at place 0.
+- Read: `AdExtensionIdentities[]` (`Id`, `Version`), in the order of the request, and `NestedPartialErrors` with the row as the outer entry. A refused item is `null` there: `msads 13.0.31` has such entries in the list (`openapi_client/models/campaign/add_ad_extensions_response.py`). Done only with an `Id` at place 0.
 - Codes: 3842 to 3844 (country), 3850, 3851, 3861 (number), 1381 (editorial), 3857 (`permission` by its name).
 - **What a later `PUT` of an extension leaves out is deleted**, unlike everywhere else. This package has no such operation.
 
@@ -1251,8 +1279,8 @@ Request: POST https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/
 
 ### Open: fault body
 
-Answer: JSON with the members of "Fault and partial error". Two pages differ about the outside: the page of each fault object shows the bare object with `Type`, `TrackingId` and its lists; the guide `guides/php-sdk-migration-soap-to-rest`, "Error Response Structure", shows the same object inside a member `ApplicationFault`. The reader accepts both: it takes `ApplicationFault` when that is an object, else the body itself, and then collects `Errors`, `OperationErrors`, `BatchErrors` and `EditorialErrors`, whatever `Type` says.
-Confirmed: no, the pages disagree on the wrapper `ApplicationFault`
+Answer: the bare object with `Type`, `TrackingId` and its lists, as the page of each fault object shows it. `msads 13.0.31` reads the whole body as that object and tells the kind by its own `Type` (`openapi_client/models/campaign/application_fault.py`; `bingads/util.py` looks for `Errors` and `OperationErrors` at the top): there `ApplicationFault` is the name of the common base, not a member. Only the example in `guides/php-sdk-migration-soap-to-rest`, "Error Response Structure", shows the same object inside a member `ApplicationFault`. The reader accepts both: it takes `ApplicationFault` when that is an object, else the body itself, and then collects `Errors`, `OperationErrors`, `BatchErrors` and `EditorialErrors`, whatever `Type` says.
+Confirmed: yes, the bare object by the object pages and msads 13.0.31; the wrapper of the one guide is read too
 
 - Several errors: the first with a known code decides, in the order `Errors`, `OperationErrors`, `BatchErrors`.
 - `EditorialErrors` entries have a `ReasonCode` but no `Code` in the template of the fault: class `policy`, code 1042. The page of the entry itself
@@ -1262,18 +1290,20 @@ Confirmed: no, the pages disagree on the wrapper `ApplicationFault`
 
 ### Open: partial errors
 
-Answer: a partial error comes inside a successful answer, not as a fault. The guides say the operation succeeds for the other items; the sample in `guides/php-sdk-migration-soap-to-rest` reads the partial errors from the answer of a call that did not fail. That the status is exactly `200` is printed nowhere. The reader takes every 2xx as success and always looks into `PartialErrors` and `NestedPartialErrors`.
-Confirmed: no, the number 200 stands on no page
+Answer: a partial error comes inside a successful answer, not as a fault. The guides say the operation succeeds for the other items; the sample in `guides/php-sdk-migration-soap-to-rest` reads the partial errors from the answer of a call that did not fail. No page prints the number, but `msads 13.0.31` does: for every operation it declares one successful status, `200`, and the object of that status is the one that has `PartialErrors` (`openapi_client/api/campaign_management_service_api.py`, for example `update_campaigns`). The reader takes every 2xx as success and always looks into `PartialErrors` and `NestedPartialErrors`.
+Confirmed: yes, 200 by msads 13.0.31
 
 - When all items are refused, the pages still describe `null` entries with partial errors, not a fault. Our operations send
   one item, so this is the usual form of a refusal: a 2xx never proves that a change was made. Only an id in the answer does.
 
 ### Open: status of refusals
 
-Answer: the page does not say. `guides/handle-service-errors-exceptions` says that errors come with HTTP 500, and gives the SOAP standard as the reason. The guides for the REST packages show handling of 400, 401, 403, 429 and 5xx (one also 404, 409 and 422), but as general handling, without saying which code comes with which status. The reader therefore lets 401, 403 and 429 decide by themselves (the contract's order: status first) and reads the body for every other status of 400 and above: there a known code decides, with 400 and with 500 alike.
-Confirmed: no, no page ties a code to a status in REST
+Answer: the page does not say. `guides/handle-service-errors-exceptions` says that errors come with HTTP 500, and gives the SOAP standard as the reason. The guides for the REST packages show handling of 400, 401, 403, 429 and 5xx (one also 404, 409 and 422), but as general handling, without saying which code comes with which status. The reader therefore lets 401, 403 and 429 decide by themselves (the contract's order: status first) and reads the body for every other status of 400 and above: there a known code decides, with 400 and with 500 alike. `msads 13.0.31` declares a fault body for exactly four statuses, 400, 401, 403 and 500, the same for all operations (`openapi_client/api/*_service_api.py`); it does not say which code comes with which.
+Confirmed: no, neither a page nor msads 13.0.31 ties a code to a status in REST
 
 - 401 is `auth`, 403 `permission`, 429 `rate`; `code` and `message` still come from the body when it can be read. 408 and 5xx without a known code: `transient`.
+- A refusal can come with 500: Microsoft's own client expects a fault body there. So a 500 is not `transient` before its body was read.
+- 401 and 403 can have a fault body too. It gives `code` and `message`, never another class.
 
 ### Open: payment codes
 
@@ -1288,8 +1318,8 @@ Confirmed: yes
 
 ### Open: answer of a change
 
-Answer: `{"PartialErrors": []}`, an empty list. The pages of all operations say that the list "can be empty if there were no errors", and `guides/handle-service-errors-exceptions` that it holds only what failed. The one real JSON answer of Campaign Management on Microsoft's pages (`guides/uet-conversion-api-integration`, reading the key of a website tag) shows `"PartialErrors": []`. For the `PUT` and `DELETE` of campaigns, ad groups, ads and keywords no page shows an answer without errors, nor says that `null` or a missing member cannot come.
-Confirmed: no, the empty list is shown for a read only, never for a change
+Answer: `{"PartialErrors": []}`, an empty list. The pages of all operations say that the list "can be empty if there were no errors", and `guides/handle-service-errors-exceptions` that it holds only what failed. The one real JSON answer of Campaign Management on Microsoft's pages (`guides/uet-conversion-api-integration`, reading the key of a website tag) shows `"PartialErrors": []`. For the `PUT` and `DELETE` of campaigns, ad groups, ads and keywords no page shows an answer without errors, nor says that `null` or a missing member cannot come. `msads 13.0.31` does not settle it: in its models `PartialErrors` and `NestedPartialErrors` may be a list, `null` or missing, and each entry may be `null` (`openapi_client/models/campaign/update_campaigns_response.py` and the others alike), and the client treats all of them the same.
+Confirmed: no, the empty list is shown for a read only, never for a change; msads 13.0.31 allows an empty list, null and no member
 
 - **Rule for the wire** (setStatus, setBudget, setEndDay, setBid, attachPhone; with `NestedPartialErrors` for setIntent). Done: a 2xx whose body is a JSON object that **has** the member, and it is `[]`, `null`, or a list of nothing but `null`. An entry in the list: that error. Everything else is class
   `unknown`, outcome `unknown`: an empty body, `{}` without the member, HTML, a list with an entry that cannot be read. This is stricter than "No value" under "Values in JSON", on purpose: a pause that is wrongly believed costs money, a pause that is wrongly
@@ -1325,7 +1355,7 @@ Confirmed: no, the pages disagree on whether a daily row is a day in UTC or in t
 ### Open: leads column
 
 Answer: `ConversionsQualified` exists at all five levels (account, campaign, ad group, ad, keyword), with the same words: a decimal number, without the goals that are kept out of the bids. `Conversions` exists at all five as well but is out of use since 2022: at the levels account, ad group, ad and keyword it returns **0**, at the campaign level an "integrated value" (probably: a whole number) that may be inaccurate. The page of `ConversionsQualified` also says that not everyone has this column yet, but not what such an account gets.
-Confirmed: no, what an account without the column gets (a refusal, an empty value or 0)
+Confirmed: no, what an account without the column gets (a refusal, an empty value or 0); the column stands at all five levels in msads 13.0.31 too
 
 - Ask for `ConversionsQualified` at every level. **Never fall back to `Conversions`**: its 0 would look like "no leads". When the column is missing in the file, the report is unreadable, not empty.
 - `Revenue` is not out of use and leaves out the same goals. `AllConversionsQualified` and `AllRevenue` count every goal.
@@ -1367,7 +1397,7 @@ Confirmed: no, the pages disagree (76,800 bytes against 5 MB)
 
 ### Open: places file
 
-Answer: size: the page does not say; no page gives a number of bytes or rows. Host: no page names one; the page only says that the address is temporary. GZip: yes, with `CompressionType: "GZip"`, the only packing supported; without it the file comes unpacked. Columns: `Location Id`, `Bing Display Name`, `Location Type`, `Replaces`, `Status`, `AdWords Location Id`; new ones may come. The word for a row in use is `Active`; the others are `Pending Deprecation` and `Deprecated`.
+Answer: size: the page does not say; no page gives a number of bytes or rows. Host: no page names one; the page only says that the address is temporary. GZip: yes, with `CompressionType: "GZip"`, the only packing the page supports (`msads 13.0.31` also has the word `Zip`; the wire does not use it); without it the file comes unpacked. Columns: `Location Id`, `Bing Display Name`, `Location Type`, `Replaces`, `Status`, `AdWords Location Id`; new ones may come. The word for a row in use is `Active`; the others are `Pending Deprecation` and `Deprecated`.
 Confirmed: no, neither the size nor the host is on a page
 
 - Whether the packed file fits into 8,388,608 bytes is open, so `placesFile` needs its own clear error for a file that is cut off or too large. Always ask for GZip.
@@ -1473,7 +1503,7 @@ The codes of Q41.805, all found on the page with the meaning the spec gives them
 - **`PoliticalCampaignsAreNotSupported`**: `policy`. The campaign page names it; the error page does not have it, so its number is unknown.
   Match the name.
 
-Codes beyond the spec's table that our operations can meet. The classes are our proposal for TADBS04; the numbers and names are the page's:
+Codes beyond the spec's table that our operations can meet. The classes are ours, and TADBS04 takes them as they stand here; the numbers and names are the page's:
 
 | Class (our proposal) | Code | Symbolic name | Note |
 | --- | --- | --- | --- |
@@ -1534,7 +1564,7 @@ The same for Customer Management and Customer Billing, whose operation errors ha
 
 - 1410 with the name `CampaignServiceDuplicateMetroAreaLocationTarget` is another error (`invalid`).
 - Limits on numbers of objects (1045, 1117, 1213, 1518, 1519) stay `invalid`, because the spec's table has no `quota` row for Microsoft. The contract's word
-  for `quota` ("the account's quota is used up") would fit them too; TADBS04 decides.
+  for `quota` ("the account's quota is used up") would fit them too; the design's table gives Microsoft none, so `invalid` stands.
 - 5615 (results sent less than two hours after the goal was made) is `invalid` by the table, though it works later. TADBS11 must not treat it as final without a look at the code.
 
 ## Time zones
@@ -1551,7 +1581,8 @@ Each list has 75 names. **Three names are spelled differently** in the two lists
 | `Newfoundland and Labrador` | `Newfoundland` |
 | `Yangon` | `Rangoon` |
 
-The first looks like a slip on the page. Accept both spellings when reading; send the spelling of the object. No US zone is concerned.
+The first looks like a slip on the page. Accept both spellings when reading; send the spelling of the object. No US zone is concerned. `msads 13.0.31` has the 75 names of the account and the 75 of the report letter for letter as given here
+(`openapi_client/models/customer/time_zone_type.py`, `models/reporting/report_time_zone.py`); the campaign's zone is plain text there, so the first column rests on the page alone.
 
 The page gives a name, a description and the offset without summer time. It gives **no IANA names** and does not mention summer time: the
 IANA columns are our mapping. Every IANA name below was checked with Node's time zone data (2026e): its offset outside summer time in 2027 is the page's.
@@ -1639,7 +1670,7 @@ accepted in a request. The column "Summer time" is of the IANA zone.
 - **US zones:** all of `America/*` in the 50 states and Puerto Rico are in the table, except `America/Adak` (Aleutian Islands: ten hours behind UTC with summer time, which no
   Microsoft name offers). `Pacific/Guam`, `Pacific/Saipan` and `Pacific/Pago_Pago` are there too.
 - **Canada:** `America/Winnipeg`, `America/Edmonton` and `America/Vancouver` have other rules than their US neighbours from 2027 on in this time zone data. They are left out: a request with them is a `TypeError`.
-- Old aliases of IANA names (`US/Eastern`, `America/Indianapolis`, `Asia/Rangoon`, `Asia/Calcutta`, `Europe/Kiev`) are not listed. TADBS04 resolves them or refuses them.
+- Old aliases of IANA names (`US/Eastern`, `America/Indianapolis`, `Asia/Rangoon`, `Asia/Calcutta`, `Europe/Kiev`) are not listed. TADBS04 resolves the ones its brief names and refuses all others.
 - `AlmatyNovosibirsk` and `Greenland` have no name that fits today: an account with them is read with Microsoft's name and `usable: false`.
 - **Our risk:** if Microsoft keeps an old rule for a zone, days differ by an hour at midnight. The page cannot settle it. For the US zones it does not matter unless Microsoft ignores summer time.
 - **A report takes a third list** (`ReportTimeZone`, page `reporting-service/reporttimezone`, 75 names, read 2026-12-22). Five names differ from the campaign's; all others are the same:
@@ -1712,6 +1743,38 @@ the language is not yet open to every account. The guide lists 35 languages with
 - The language of a **customer** (`Customer.MarketLanguage`, `LanguageType`) is another list of 36 names, with `Arabic`, `Hebrew`, `Russian` and `Turkish`, and with nine that no ad can have:
   `Filipino`, `Hindi`, `Indonesian`, `Korean`, `Malay`, `SimplifiedChinese`, `Thai`, `Ukrainian`, `Vietnamese`. The guide's table misspells two (`Romnian`, `Ukranian`); send the spelling of `LanguageType`.
 
+### Market language of a country
+
+`Customer.MarketLanguage` for `Customer.MarketCountry`, from the table "Product Language" of `guides/ad-languages`, read 2026-12-22, in the spelling of `LanguageType`. 207 countries; `CA`, `ID`, `IN` and `PH` stand at a second language too on the page, English is ours.
+
+| Language | Countries |
+| --- | --- |
+| `Czech` | CZ |
+| `Dutch` | NL |
+| `English` | AD AG AI AL AM AQ AS AU AW AZ BA BB BD BE BG BI BM BN BS BT BW BY BZ CA CC CK CV CX CY DJ DM EE ER ET FJ FM FO GA GB GD GE GF GH GI GL GM GN GP GQ GU GW GY HR ID IE IL IN IS JM KE KG KH KI KM KN KY KZ LA LC LI LK LR LS LT LV MC MD ME MG MH MK MM MN MO MP MQ MR MS MT MU MV MW NA NC NF NG NP NR NU NZ PF PG PH PK PM PN PR PS PW RE RS RW SB SC SG SH SI SK SL SM SO SR ST SZ TC TJ TK TM TO TT TV TZ UG US UZ VA VG VI VU WF WS YT ZA ZM ZW |
+| `Finnish` | FI |
+| `French` | BF BJ CD CF CG CI CM FR HT LU ML NE SN TD TG |
+| `German` | AT CH DE |
+| `Greek` | GR |
+| `Hungarian` | HU |
+| `Italian` | IT |
+| `Japanese` | JP |
+| `Korean` | KR |
+| `Malay` | MY |
+| `Norwegian` | NO |
+| `Polish` | PL |
+| `Portuguese` | AO BR MZ PT TL |
+| `Romanian` | RO |
+| `Russian` | RU |
+| `SimplifiedChinese` | CN |
+| `Spanish` | AR BO CL CO CR DO EC ES GT HN MX NI PA PE PY SV UY VE |
+| `Swedish` | SE |
+| `Thai` | TH |
+| `TraditionalChinese` | HK TW |
+| `Turkish` | TR |
+| `Ukrainian` | UA |
+| `Vietnamese` | VN |
+
 ## Insertion orders
 
 Pages only; TADB2 writes the code, and only with monthly invoicing. An insertion order is a contract for one account with a highest amount
@@ -1757,7 +1820,7 @@ Rule 14 and `autobuild/CHAIN_E.md` difference 5. Searched on 2026-12-22: the cat
 | Time zone and language names | own data files made from the tables of this document. `windows-iana` (MIT) was looked at: it maps the names of Windows, not those of Microsoft Advertising | own | `src/vendor/*.json`, TADBS04 |
 | Text and bytes, base64 | `TextEncoder`, `TextDecoder`, `btoa`: globals of browser and Node, no Node module | – | built in |
 | Checking an answer's shape | small readers of our own that never throw. `zod` is in the catalog, but Q41.802 names the four packages allowed | own | `src/request.ts` and others |
-| Names of fields | Microsoft's documentation. The MIT package `msads` could not be opened from here (see the report of TADBS01a) | – | this file |
+| Names of fields | Microsoft's documentation, compared with the MIT package `msads` 13.0.31, read as text from PyPI and never installed. No code of it was copied | – | this file |
 
 **No other `@erp` package.** The package imports none, so that every wire package can be built, tested and merged alone and
 `.dependency-cruiser.cjs` gives it an empty list of allowed imports. That excludes `@erp/money` as well. It would not help either: it converts between
@@ -1766,7 +1829,7 @@ Microsoft's decimal number into minor units.
 
 ## Corrections to the spec
 
-Facts of `autobuild/SPEC.md` that a page contradicts or narrows. Builders follow this section over the spec, and the contract over both.
+Facts of `autobuild/SPEC.md` as it stood on 21 December 2026 that a page contradicts or narrows. The spec was brought in line on 2026-12-22; the table stays as the reason. Where the two still differ, this section counts, and the contract over both.
 
 | Spec | What the page says | Page |
 | --- | --- | --- |
@@ -1782,7 +1845,7 @@ Facts of `autobuild/SPEC.md` that a page contradicts or narrows. Builders follow
 | Q41.812 and "No cap per click": 611274 | True today by the release notes and the error page. The page of the bidding schemes names 12 January 2027 as the start. The wire sends no cap in either case | `guides/release-notes`, `campaign-management-service/biddingscheme` |
 | Q41.822: fields of `createAccount` | `Customer.MarketLanguage` is required and has no input: it follows from the country. `Customer.Name` has 90 characters at most, a line of the address 35. The address and the legal name go into `Account.BusinessAddress`, not into `Customer.CustomerAddress` | `customer-management-service/customer`, `/address`, `/advertiseraccount` |
 | Q41.822: `findAccounts` by our customer id | It may leave out what we made, because each new account has a customer of its own. Unconfirmed; see `findAccounts` | `customer-management-service/predicate` |
-| Q41.812: the bid strategies are `MaxClicksBiddingScheme` and `MaxConversionsBiddingScheme` | Those are the names of the objects. The JSON tabs of their pages give `MaxClicks` and `MaxConversions` as `Type`, the text of the same pages the long names. Send the short ones, accept both; unconfirmed, see `createCampaign` | `campaign-management-service/maxclicksbiddingscheme`, `/maxconversionsbiddingscheme` |
+| Q41.812: the bid strategies are `MaxClicksBiddingScheme` and `MaxConversionsBiddingScheme` | Those are the names of the objects. The JSON tabs of their pages give `MaxClicks` and `MaxConversions` as `Type`, the text of the same pages the long names. Send the short ones, accept both; `msads 13.0.31` does the same, see `createCampaign` | `campaign-management-service/maxclicksbiddingscheme`, `/maxconversionsbiddingscheme` |
 | Q41.814: `placesFile` gives `country` | The file has no such column. It is taken from the last part of the English display name, which the page advises against; see `placesFile` | `guides/geographical-location-codes` |
 | Q41.816: `ReportTimeZone` is the account's | Five names are spelled differently there, and it does **not** move the days of the rows: it only settles what today is. Whose days the rows have is open | `reporting-service/reporttimezone`, `guides/reports` |
 | Q41.818: `leads` is `Conversions` at a level that lacks `ConversionsQualified` | No level lacks it, and `Conversions` has been returning 0 since 2022 (at the campaign level an inaccurate number). No fallback: a missing column makes the report unreadable | `reporting-service/<level>performancereportcolumn` |
@@ -1795,11 +1858,10 @@ Facts of `autobuild/SPEC.md` that a page contradicts or narrows. Builders follow
 
 Notes for the steps after this one, no contradiction:
 
-- Q41.814 refuses "no row at all". A list with only `excludedPlaces` passes that rule and still leaves the campaign open to the rest of the world; see `setTargets`. TADBS08 should refuse an empty `places` for a first call, or say in `WIRE_NOTES` that the
-  caller must see a wanted place in `readTargets` before the campaign is switched on.
+- Q41.814: a list with only `excludedPlaces` leaves the campaign open to the rest of the world; see `setTargets`. The wire therefore refuses it, unless the caller says that `readTargets` has just shown a wanted place (`hasPlace`, brief of TADBS08).
 - Q41.820 sends an empty list when nothing is left to send. Microsoft refuses that (5600). It does no harm, because `parse` then gives only our own refusals; it must not turn the 5600 into an error of the whole call.
-- Q41.808: ask for `AccountMode`. An account that is not `Expert` answers reads but refuses most campaign operations; `usable: false` would be the careful reading. The contract
-  allows it ("no right to change"). TADBS05 decides.
+- Q41.808: ask for `AccountMode`. An account that is not `Expert` answers reads but refuses most campaign operations; so `usable` is false there, which the contract
+  allows ("no right to change"). An answer without the field leaves `usable` as it is.
 - Q41.813 and Q41.814: an answer `{}` without the list of errors is not "done"; see "Open: answer of a change" for the exact rule.
 - Q41.815: two of our calls make two extensions, because nothing marks an extension as ours. Whoever repeats `createPhone` after an outcome `unknown` leaves one behind; without an association it is never shown.
 - For TADB2: the account property `AutoApplyRecommendations` (`campaign-management-service/accountproperty`) can let Microsoft change the ads of an account by itself after 7 or 14 days. It is managed in another service (Ad Insight), which this track does not use. The guard should know that a change it did not make can come from there.

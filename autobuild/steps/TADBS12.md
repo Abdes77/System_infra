@@ -42,17 +42,19 @@ test proves the contract for all 31 operations and prints the KAD14 table.
 - `test/conformance.test.ts` (`// @vitest-environment node`), for every one of the 31: the three
   fixtures exist; `runFixtures` with `accountOf`; `build` twice gives the same bytes and does not
   change its input; address on `hosts`, https; `secrets` equals the placeholders in address and headers,
-  none in the body, none for a download; sizes in range, and `maxRequestBytes` only for `uploadImage`;
+  none in the body, none for a download; sizes in range, and no `maxRequestBytes` anywhere;
   a list, pinned in the test, of which operations are `effect: 'change'` (`createCampaign`, `createAdGroup`,
   `createAd`, `createKeywords`, `addNegativeKeywords`, `setStatus`, `setBudget`, `setEndDay`, `setBid`,
   `uploadImage`, `createConversion`, `sendResults`, `createAccount`, `setTargets`, `setIntent`, `createPhone`,
   `attachPhone`), and that no `read` uses `PUT` or `DELETE` or an address of a change; `accountOf` gives `ctx.accountId` or
   null; `parse` survives an empty, a cut, a wrong-typed and a binary answer, and statuses 200, 400, 500
-  with each, without throwing and never with `ok: true` for a change (two
-  exceptions: `sendResults` with nothing left to send, and `{}` with `trackingid`, TADBS04); `WIRE_NOTES` is complete.
+  with each, without throwing and never with `ok: true` for a change (one
+  exception: `sendResults`, whose answer is always `ok: true`; there every sent entry must have an error); `{}` counts as a broken answer for every change, with `trackingid` too; `WIRE_NOTES` is complete.
+- `confirmed` in a note is `false` for every operation the research document marks `Confirmed: no`, and a test compares the two by name; the note then names the open part.
 - It prints two lines the gate reads, in this form:
   `KAD14: 31 of 31 operations with build, answer and error fixture; <n> confirmed, <m> unconfirmed`
-  and `Plain contact data: 0 in <n> requests` (searched as TADBS11 does, over all built requests).
+  and `Plain contact data: 0 in <n> requests`: the e-mail addresses and telephone numbers of all `sendResults` inputs, searched as TADBS11 does in every built
+  request of all operations. (`createPhone` sends the firm's own number, which is what it is for; its fixtures use another number.)
   Above them a table: operation, page, date, confirmed.
 - The report ends with `Plan changes needed:` (briefs TADBS13 to TADBS15 that no longer match, or
   "none").

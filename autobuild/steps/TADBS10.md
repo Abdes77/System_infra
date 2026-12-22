@@ -17,7 +17,7 @@ gives the ids of places from Microsoft's own file.
 
 ## Owns
 
-- packages/ads-wire-microsoft/src/{report,report-file,places-file,unpack}.ts,
+- packages/ads-wire-microsoft/src/{report,report-file,places-file,unpack}.ts, src/vendor/countries.json,
   test/{report,report-file,places-file}.test.ts
 - a correction of a fixture of these operations, with its row
 
@@ -45,17 +45,25 @@ Settled (do it so):
 
 - One reader for both files: `csv-parse/browser/esm/sync`, by column **name**, unpacked with `fflate`; the
   limit of 64 MiB is checked **while** unpacking, never by the size the file claims.
-- The places file is **GZip**, not zip (Microsoft's page): `placesFileUrl` asks for `GZip`; only active rows
-  are given. If TADBS01b found the file too large or on another host, keep the limits and say it in the
-  note and the report.
-- The address is checked by `downloadRequest` (TADBS04) and by nothing else.
-- `leads` is `ConversionsQualified` (Microsoft calls `Conversions` deprecated and inaccurate); a level that
-  lacks the column by TADBS01b's finding uses `Conversions`. One constant per level. The note says that
-  the column is not open to every account yet, so the live check looks at it.
+- The places file is **GZip**, not zip (Microsoft's page): `placesFileUrl` asks for `Version` `"2.0"`, `LanguageLocale` `"en"` (the country is read from English names) and `GZip`. The first two bytes
+  tell (`1f 8b`): a file that is not packed is read as it is. Only rows with the `Status` `Active` are given. The size of the file and its host stand on no page: the limits stay, and a file that is cut off or
+  too large is `places_unreadable` or `places_too_large`, class `unknown`; the note says that both are unconfirmed.
+- **There is no country column.** `country` is the code of the last part of `Bing Display Name` (between bars) in `src/vendor/countries.json`, name to code, made
+  from the table "Country Codes" (227 rows) of the page `guides/geographical-location-codes`. No such name: `country: ''`, and the row is given out under every `country` asked for, never
+  dropped in silence. Microsoft advises against reading the name in this way (note): it serves the search box, the id decides. `label` is the name with `, ` in place of each bar; `text` is looked for in it without regard
+  to case; `kind` is `Location Type` unchanged. An unknown column is ignored; a missing one or a row without a usable id: `places_unreadable`.
+- The address is checked by `downloadRequest` (TADBS04) and by nothing else. No page names the host; the list stays closed, so a new one shows as `unexpected_host` (note).
+- **Columns, at all five levels:** `TimePeriod`, `AccountId`, the id of the level (only once for `account`), `Spend`, `Impressions`, `Clicks`, `ConversionsQualified`, `Revenue`. `TimePeriod` must be there, or
+  Microsoft gives one sum in place of days. **Never `Conversions`**, not as a fallback either: it has been 0 since 2022 and would look like "no leads". A file without a column asked for is `report_unreadable`. The note says that
+  `ConversionsQualified` is not open to every account yet, and that what such an account gets is unconfirmed.
+- **Numbers.** Digits with or without commas between thousands (`1,234.50`), in every column. An empty text or `--` is 0 for `Impressions`, `Clicks`, `ConversionsQualified` and `Revenue`; **in `Spend` it makes
+  the file `report_unreadable`**: spending that was not read must not look like none. Anything else, a sign too, is `report_unreadable`.
+- **Whose day.** `ReportTimeZone` is `toVendorZone(ctx.timeZone, 'report')`; it only settles what "today" is. Whether a row is a day in UTC or in the campaign's zone is unconfirmed: the pages disagree. The wire
+  gives the day as it stands and shifts nothing. The note says so, and that a daily limit is not to be judged by one row alone near midnight but by two days together.
 - No rows is `ok` with `[]`; an empty body with status 200 is not: `report_unreadable`. An answer that is not 2xx from the download
-  host is not Microsoft Advertising's JSON: classify by status only (403 and 404: `notFound`, code
-  `link_expired`, because the link works 5 minutes; 5xx `transient`).
-- `done` with `downloadUrl: null` means no rows. Poll's `Error` is `failed`, not a `WireError`.
+  host is not Microsoft Advertising's JSON: classify by status only (403, 404 and 410: `notFound`, code
+  `link_expired`, because the link works 5 minutes; 408, 429 and 5xx `transient`; all others `unknown`; code `http_<status>`). The same for the places file.
+- `done` with `downloadUrl: null` means no rows: `Success` with an address that is `null`, missing or empty. Poll's `Error` is `failed`, not a `WireError`; a word that is not known is `unreadable`.
 - Spending keeps the sum exact: rows are added in minor units. `leads` is rounded half up **after** adding
   up. An amount that cannot be read makes the whole file `report_unreadable`, unlike a budget.
 - `level: 'account'` uses the account's id as `id`. `reportId` over 40 characters: in `pollReport`'s input

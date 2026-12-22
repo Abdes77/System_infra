@@ -65,3 +65,19 @@ One warning: "TADBS04: brief is over 140 lines". Answer: it is one step, six sma
 operation shares, with their interfaces written out; about 60 of its lines are the rules and the verify
 instructions that every brief repeats. A split would cost another full verify run and separate what has
 to agree (request, account check, errors).
+
+The replan below adds four more of the same warning (TADBS05, TADBS06, TADBS08, TADBS11). Same answer: more than 60
+lines of each are the repeated rules and verify instructions; the added lines settle shapes, not more work.
+
+## Replan of 22 December 2026, after TADBS01b
+
+Before TADBS02 was built. No step, order, check, model or review changed; the briefs, `autobuild/SPEC.md` and the
+research document were made to agree. New source: Microsoft's MIT client `msads` 13.0.31, read as text.
+
+- Settled by it: the bare fault body, 200 with partial errors, the `Type` names of bid strategies and of the setting for Microsoft's
+  own texts, the separator `, `, a radius as text, `null` for a refused telephone extension.
+- Still open, with the careful reading built: the answer of a change (`{}` is `unknown`), lists that are `null` (unreadable), the
+  day of a report row, an old `TargetCpa`, `ConversionsQualified` in an account without it, `findAccounts` without a marker.
+- Briefs changed: TADBS03a to TADBS13 and TADBS15. TADBS02 and TADBS14 already agreed.
+- Interfaces changed in the briefs of both sides: `changeResult(response, member, count)`, `toVendorZone(iana, use)`,
+  `setTargets` with `hasPlace`, `readTargets` with `inForce`.

@@ -47,19 +47,22 @@ must still do, so that TADS, TADB2 and TADM can rely on it. Only added lines.
   track ran verify (TADBS14); `Not verified` (nothing was sent to Microsoft; the unconfirmed shapes by name; `pnpm
   test:e2e` runs at closing); `Deploy: nothing`; what changes for users: nothing.
 - **docs/DECISIONS.md:** under `## Final build, track TADB`, lines `- TADBS15: …` for the choices others
-  meet: places in a second request, the intent in a third, and never active before `readTargets` shows both; the end day on all ad groups;
+  meet: places in a second request, the intent in a third, and never active before `readTargets` shows a wanted place in force and `PeopleIn`; excluded places alone leave the
+  rest of the world open, so `setTargets` asks for `hasPlace`; a change is done only when the list of errors is there; the end day on all ad groups;
   no cap per click; no age and gender limits; own search pages only; code 0 `transient`, and a listed code decides
   under a 5xx; accounts named only in the header; the closed download host; `leads` is
-  `ConversionsQualified`;
-  `listAccounts` starts empty; the goal's name is its id; `maxResults` as measured in place of
-  the design's 1,000; hash-only repeats unconfirmed; auto-tagging is TADB2's to set; the rule for housing, employment
-  and credit (TADK, TADA decide the places); refusals are a `TypeError` with a `WireError` as `cause`; the package's `wire.ts` is
+  `ConversionsQualified` without a fallback; whose day a row is, is open; a spending that cannot be read makes the report unreadable;
+  `listAccounts` starts empty; the goal's name is its id and must be unique in the customer; the preparation of e-mail addresses; `maxResults` as measured in place of
+  the design's 1,000; hash-only repeats unconfirmed; auto-tagging is TADB2's to set; the rule for housing, employment,
+  financial services, insurance and education (TADK, TADA decide the places); `AutoApplyRecommendations` can change ads without us (TADB2); refusals are a `TypeError` with a `WireError` as `cause`; the package's `wire.ts` is
   `wire.ts.txt`; the verify phases in halves.
 - **docs/HUMAN_TODO.md:** one line `- **TADB-1** …` at the end of the section "Advertising (part 41)…" (at
   the end of its list, not of the file, if others follow): once TADB2 has built it and test credentials exist, run `node
   tools/ads/live-microsoft.mjs` (makes a paused campaign, reads it back, removes it, spends nothing)
-  and check the shapes marked unconfirmed, which the line names, the
-  leads column among them. Nothing the owner already gave
+  and check the shapes marked unconfirmed, which the line names: the answer of a change (`{}`?), a list without rows (`null`?), the code for an unknown id, the setting for Microsoft's own texts and the bid strategy read back
+  (with `ResponsiveSearchAdsSetting` added to `ReturnAdditionalFields`), an old `TargetCpa`, the
+  leads column, the day of a report row (an hourly report beside a daily one), the two download hosts and the size of the places file, the picture limit, the form of a telephone number, a second number on a
+  campaign, `findAccounts` without a marker, the aggregator role, repeats with only a hash; and that hashed e-mail addresses are matched, which only Microsoft's figures show. Nothing the owner already gave
   (`docs/ACCOUNTS.md`) is asked for again.
 - **autobuild/FABLE_OWED.md:** at the end `## Track TADB: Microsoft wire` and one line each, beginning
   `- TADB <step>:`, with what Fable was to do and the commits (`git log --oneline --grep '^TADBS'`):

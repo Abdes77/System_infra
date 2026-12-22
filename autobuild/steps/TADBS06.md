@@ -32,7 +32,8 @@ that nobody believes it was set.
 ## Interfaces
 
 - `create.ts`: `createCampaign`, `createAdGroup`, `createAd`, and `biddingScheme(bid, ctx)` for TADBS07.
-  `media.ts`: `uploadImage`, `IMAGE_LIMITS` (the page's numbers, and our `maxBytes`).
+  `biddingScheme` gives `{ Type: 'MaxClicks' }`, `{ Type: 'MaxConversions' }` or that with `TargetCpa`.
+  `media.ts`: `uploadImage`, `IMAGE_LIMITS`: `{ maxBytes: 76800, minWidth: 40, minHeight: 20, maxWidth: 2592, maxHeight: 2048 }`.
 - `CREATE_NOTES: Record<string, WireNote>` in the same file as the operations (type from
   `src/note.ts`): `page`, `read`, `confirmed` and `note`, which says what is not sent, what is refused and what a
   caller must know. TADBS12 joins them. `MEDIA_NOTES` likewise.
@@ -43,24 +44,34 @@ Settled (do it so):
   request; Microsoft takes places and negatives only in later requests** (design section 11 point 16).
   The input is allowed, so it is not refused. The note names, for each of `targeting.places`,
   `excludedPlaces`, `negativeKeywords`, `endDay`, `bid.maxClickMinor`, the operation that does it or
-  "nothing does", and says: **without `setTargets` the campaign advertises worldwide; switch it on
-  only after `readTargets` shows the places and `PeopleIn` (order: TADBS08).**
-- **`TimeZone`** is sent, from `ctx.timeZone`: Microsoft calls it deprecated and yet requires it, and the ad
+  "nothing does", and says: **without `setTargets` the campaign advertises worldwide, and with excluded places alone in the rest of the world; switch it on
+  only after `readTargets` shows a wanted place in force and `PeopleIn` (order: TADBS08).** The other members without a field are named too:
+  campaign `goal`, `startDay` (the ad groups have it), `localServices`, `requestId`; ad group `goal`, `bid` (ignored there), `targeting`, `categories`,
+  `requestId`; ad `name`, `businessName`, `longHeadlines`, `primaryTexts`, `callToAction`, `images`, `logos`, `videos`, `leadFormId`, `phone`, `productIds`, `requestId`.
+- **The fields of a campaign** are exactly those of the document's table, all always written out: a missing `BiddingScheme` would mean
+  `EnhancedCpc`, a missing `AudienceAdsBidAdjustment` ads outside the search pages, a missing setting Microsoft's own ad texts. In an ad group `EndDate` and
+  `Network` always go too: without them it never ends and runs on partner sites.
+- **Spellings.** `Type` is `MaxClicks` or `MaxConversions` in `BiddingScheme`, and `ResponsiveSearchAdsSetting` in `Settings`: the pages give two spellings each, and Microsoft's own client sends these.
+  The long names are never sent. The note says that the live check must read both back, the setting with `ResponsiveSearchAdsSetting` added to
+  `ReturnAdditionalFields`, because an account without the feature may pass it over without an error.
+- **`TimeZone`** is sent, from `ctx.timeZone` in the campaign's spelling: Microsoft calls it deprecated and yet requires it, and the ad
   groups' last day is counted in it. `Languages` comes from `toVendorLanguages`.
-- Refused: `kind` other than `search` (`not_supported`), `dailyMinor` null for a campaign (Microsoft keeps
-  the budget there) or set for an ad group, an ad group's end before its start, a target strategy
-  without `targetMinor`, more or fewer texts than Microsoft takes, a second landing address,
-  `{` or `}` or more than 2,048 characters in it, an image over the limit or without `bytes`.
+- Refused: `kind` or `campaignKind` other than `search` (`not_supported`), `dailyMinor` null or 0 for a campaign (Microsoft keeps
+  the budget there) or set for an ad group, an ad group's end before its start (the same day is sent; whether Microsoft takes it is unconfirmed) or on 2 January 2050 or later, `target_cost`
+  without a `targetMinor` above 0, a campaign's `name` over 128 characters, an ad group's over 256, fewer than 3 or more than 15 headlines, fewer than 2 or more than 4 descriptions, more than 2 `paths`,
+  `{` or `}` in any of these texts or in the address (Microsoft's placeholders), an address that is not `http://` or `https://` or has more than
+  2,048 characters, an image over `maxBytes`, empty or without `bytes`. The **length** of an ad's text is not checked: wide characters count double, the text checker (TADW) does it, and Microsoft refuses.
 - `status: 'paused'` is sent as `Paused` even if a caller passes something else by force.
-- `IsPolitical` is true only for `political`; housing, employment and credit have
-  no field. The note says so and gives Microsoft's rule: these may not be targeted by personal traits,
-  place among them.
+- `IsPolitical` is true only for `political`, and Microsoft then always refuses the campaign; housing, employment and credit have
+  no field. The note says so and gives Microsoft's rule: financial services, insurance, education, employment and housing may not be targeted by personal traits,
+  place among them, and nothing stops a wrong campaign when it is made.
 - The marker is not added: `name` ends with it already (contract). An ad has no name at Microsoft; its
   marker is in `finalUrl`; a `finalUrl` or a `name` without its
   `marker` is refused (`marker_missing`), because the object could never be found again.
-- **Images.** Base64 grows by a third: `maxBytes` is the smaller of the page's limit and what keeps the
-  whole body under 6,291,456 bytes. `maxRequestBytes` is set on this operation only (design 14.1).
-- An answer without a readable id is class `unknown`, outcome `unknown`: the object may exist.
+- **Images.** One page says 102,400 characters of base64, which are 76,800 bytes, another 5 MB: the smaller holds under both. The body then stays under
+  262,144 bytes, so `maxRequestBytes` is **not** set. Width and height are not looked at; the caller has `IMAGE_LIMITS`. The answer has no `PartialErrors`.
+- **Done** only with an id at place 0 and no error there. An error without an id: that error. An id **and** an error, or neither, or an answer that cannot be read: outcome
+  `unknown` (class of the error, or `unknown`): the object may exist.
 
 ## Rules
 

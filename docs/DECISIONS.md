@@ -5305,3 +5305,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS01b: the image limit is the smaller of the two that Microsoft names (102,400 base64 characters, 76,800 bytes), because it holds under both pages and search ads carry no picture.
 - TADBS01b: the country of a place is read from the last part of the English display name, because the file has no country column; it serves the search only, the id decides.
 - TADBS01b: GitHub was refused again for `BingAds/BingAds-Python-SDK`, so `msads` was not read and not fetched from elsewhere; names come from Microsoft's pages.
+- TADB replan: Microsoft's MIT Python client `msads` 13.0.31 was read as text from PyPI (Q41.801 allows it; never installed or run, no code copied, unpacked copy deleted). It settles spellings and the outside of a fault, never how the server behaves; the research document names it at each place.
+- TADB replan: several values of one field are joined with a comma and a space, as Microsoft's client does; this replaces the comma without a space of TADBS01a.
+- TADB replan: an answer `{}` to a change is class and outcome `unknown`, also when it has Microsoft's `TrackingId` header; the first plan took it as done. A pause wrongly believed costs money.
+- TADB replan: a list that is `null` or missing in an answer about campaigns, ad groups, ads, keywords or places is unreadable, never "none", because hidden objects can spend.
+- TADB replan: `setTargets` refuses a list without a wanted place unless the caller says with `hasPlace` that one is in force: a campaign with only excluded places runs in the rest of the world.
+- TADB replan: in a report an empty value or `--` in `Spend` makes the file unreadable; in the other figures it is 0, as in Microsoft's client.
+- TADB replan: no request sets `maxRequestBytes`: a picture may have 76,800 bytes at most and fits the gate's normal limit.
+- TADB replan: address parts that are too long for `createAccount` are refused, never cut; only the street is split into lines.

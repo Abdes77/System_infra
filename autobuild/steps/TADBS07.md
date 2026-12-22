@@ -46,16 +46,25 @@ Settled (do it so):
   only if one request changes several objects (it never does).
 - Refused: `setBudget` and `setBid` for an ad group (`not_supported`: Microsoft keeps both on the
   campaign), an empty list or more than 1,000 ad groups, more than 100 or no keywords or negative
-  words, `parentId` null where the address or body needs it, a budget of 0.
+  words, `parentId` null where the address or body needs it, a budget of 0, and an `endDay` on 2 January 2050 or later (`bad_day`): Microsoft reads it as "no end".
+- The `id` in the answer is the one from the input (`campaignId` for `setEndDay`): Microsoft sends none back.
 - `setBid` with `maxClickMinor` set: Microsoft refuses `MaxCpc` outside portfolio strategies (611274).
   The contract allows the input, so it is sent without it, and the note says that nothing caps a click.
-- **Done or not** is what `changeResult` says, for all four changes. `setBudget` sends `DailyBudget` with
+- **`TargetCpa` that is left out** (`max_conversions` after `target_cost`) probably stays as it was: unconfirmed. It is left out all the same, because a `null` would change
+  nothing by Microsoft's guide and an old target only holds the bids down. The note says so, and that the caller sees it only in Microsoft's screens or in the live check.
+- **Done or not** is what `changeResult(response, 'PartialErrors', count)` says, for all four changes: done only with `ok: true` and no error. `{}` without the list is
+  **not** done but outcome `unknown`: the caller reads the object back. This is unconfirmed; the note of each of the four says so. `setBudget` sends `DailyBudget` with
   `BudgetType: 'DailyBudgetStandard'`, so that an amount per day never becomes a lifetime total.
-- **Only the changed field is sent** beside the ids: a `PUT` must not reset a name, a language or the
-  switch against Microsoft's own ad texts. Where the page says a missing field is reset, say so in the
-  note and send what keeps it.
+- **Only the changed field is sent** beside the ids: what is left out stays as it is. For an ad `Type: 'ResponsiveSearch'` goes with it,
+  as Microsoft's client does: the contract does not say the kind, and ours are always that one (note: an ad of another kind may be refused). `IsPolitical`
+  is the one field that goes back to `false` when left out; that does no harm.
+- **What the notes must say:** `setStatus`: a campaign goes `active` only after `readTargets` showed a wanted place in force and `PeopleIn`; removing twice may give a not-found
+  code. `setBudget`: a cut takes back nothing that was spent; the rest of the month counts at the new amount; a shared budget is refused with 1159. `setEndDay`: a later end wakes up an expired ad group; an ad
+  group made after the list was read is missed, so the caller lists them right before.
+- Negative words go as `{ Type: 'NegativeKeyword', Text, MatchType: 'Phrase' }`. An outer code of the campaign (`Code` above 0 or an `ErrorCode`) is the error of every
+  word that has none of its own; an outer `Code` of `null` or 0 is no error. 4335 (there already) is reported as `conflict`; the note says that the word is then excluded.
 - Per-item answers: one entry per input, in order. An id that is null without an error is class
-  `unknown` for that entry. A fault puts the whole answer in error.
+  `unknown` for that entry; an id with an error is that error with outcome `unknown`. A fault, or an answer whose list of ids or errors cannot be read, puts the whole answer in error.
 - `removed` is `DELETE` with a JSON body; the gate lets it pass.
 
 ## Rules

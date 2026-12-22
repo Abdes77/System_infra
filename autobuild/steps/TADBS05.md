@@ -10,7 +10,7 @@ that again by its marker, so that a lost answer never leads to a second account.
 ## Read
 
 - autobuild/SPEC.md: Q41.808 to Q41.811, Q41.822, "Decisions taken by default"
-- docs/research/advertising-wire-microsoft.md: the headings of these eight operations, "Open points", "Corrections to the spec"
+- docs/research/advertising-wire-microsoft.md: the headings of these eight operations, "Market language of a country", "Open points", "Corrections to the spec"
 - packages/ads-wire-microsoft/src/wire.ts; the contract's rules: `sed -n '/^.src.index.ts. exports/,/^### 14.3/p' docs/design/part-41.md`
 - packages/ads-wire-microsoft/src/{request,errors,money,time-zones,languages,note}.ts (use them; write no second one)
 - packages/ads-wire-microsoft/test/fixtures.ts and the folders of these operations in test/fixtures
@@ -19,7 +19,7 @@ that again by its marker, so that a lost answer never leads to a second account.
 ## Owns
 
 - packages/ads-wire-microsoft/src/{accounts,objects,manager}.ts, test/{accounts,objects,manager}.test.ts,
-  src/vendor/words.json (added words)
+  src/vendor/words.json (added words), src/vendor/markets.json (country to language, copied from "Market language of a country")
 - a correction of a fixture of these operations, with its row
 
 ## Do not change
@@ -43,29 +43,46 @@ Settled (do it so):
 
 - **No paging.** Design 14.2 asks lists to stay under 1 MiB; Microsoft has no paging for these reads, so
   `nextCursor` is null and `maxResponseBytes` 8,388,608, which design 14.1 allows. The note says it.
-- A cursor is text this package made; one it did not make is refused (`bad_cursor`).
-- `listAccounts` starts with an empty page and a `nextCursor` (the person's id must be read first).
-- An account with an unknown time zone keeps Microsoft's name and is `usable: false`. A `null` entry in
-  a `QueryByIds` answer, or a not-found code, gives `null` for `getObject`.
+- A cursor is text this package made; one it did not make is refused (`bad_cursor`). `listAccounts`: `<user id>:<page>`, `findAccounts`: `<page>`,
+  pages from 0; a page with 100 rows has a next one, a shorter one none. `listObjects` and `findByMarker` take only `null`.
+- `listAccounts` starts with an empty page and a `nextCursor`, `9000000901:0` (the person's id must be read first). The other personal data of that answer is not read.
+- **Account.** All reads ask for `ReturnAdditionalFields: "AccountMode"`. `usable` is true only with the life cycle `Active` and a known time zone, and false when
+  `AccountMode` is there and not `Expert`. `payable` as the document says. An unknown time zone keeps Microsoft's name. An account without `Id` or
+  `CurrencyCode`, or, in `getAccount`, with another `Id` than `ctx.accountId`, makes the answer `unreadable`. That a person may only look (role 100) is not seen here: note.
+- **The fourteen additional fields** of the document go with every read of campaigns, in its order, as one text joined by `flags`. Without
+  `LifetimeBudgetFields` and `CpvCpmBiddingScheme` Microsoft leaves whole campaigns out, and the guard would not see what they spend. They stand in one constant; a test counts them.
+- **Only `[]` means "none".** A list that is `null` or missing, or that holds a `null`, makes a list answer `unreadable`: something may be hidden. Unconfirmed, for the live check.
+- **`getObject`** gives `null` when the list is there and its one place is `null` or missing without a partial error, or with one of class `notFound`. Any
+  other partial error is that error; 516 (a type we did not ask for) is one, never "not found".
 - One unreadable object does not hide the rest, and is not dropped: without an id the whole answer is
   class `unknown`; with an id it is listed with the careful readings.
 - An answer with partial errors on a list is an error, not a shorter list.
-- The requests ask for **all** campaign types and **all** ad types (`AdTypes` is required). A type the page
-  adds later is a line in one constant.
+- The requests ask for **all** eight campaign types and the eight ad types (`AdTypes`, a real list, is required; `Image` is reserved for the
+  future and not sent). A type the page adds later is a line in one constant.
+- **What an object holds.** `name` of an ad is `''`, of a keyword its `Text`. `finalUrl` is the first of `FinalUrls` of an ad or a keyword, else null.
+  `parentId` is the one asked for, null for a campaign. `endDay` is null for everything but an ad group, and null too for a day in 2050 or later (that is "no end").
+  `reviewReasons` of a responsive search ad: the `Asset.Text` of each headline and description whose `EditorialStatus` is `Disapproved`; else `[]`.
+  `sharedBudgetId`: `BudgetId` when it is not null and not `"0"`; `dailyMinor` then holds the shared amount.
 - **Lifetime budgets.** Under `LifetimeBudgetStandard` Microsoft puts the lifetime amount in `DailyBudget`:
-  it is `lifetimeMinor`, and `dailyMinor` is null. An unknown `BudgetType`: both null.
+  it is `lifetimeMinor`, and `dailyMinor` is null. An unknown or missing `BudgetType`: both null.
 - `findTargets` sends `User/Query` and always answers `invalid`, `not_supported`, `not_applied`: the
   design demands the operation, and places come from `placesFile`. A `findByMarker` marker must be 12
   characters without white space, else refused.
 - **Manager account.** `ctx.accountId` is **our** customer's id here, sent as `ParentCustomerId`; it is the
   search value when `marker` is null. `accountOf` gives it for `createAccount`, null for `findAccounts`.
-  Customer and account both carry `name`; `legalName` and the address go where TADBS01a found; `trade`
-  passes unchanged; the customer's language is `English`. `phone`, `websiteUrl`, `identityId`: no field, noted.
-  Refused: `billingId` not null (`not_supported`), an unknown zone, a `name` without its `marker`.
+  Customer and account both carry `name`; `ParentCustomerId` stands at the top and in `Account`. `Account.BusinessAddress` holds `legalName` as
+  `BusinessName`, `street` as `Line1` to `Line4` (cut at the last space that keeps a line within 35 characters), `City`, `StateOrProvince` (a leading
+  `<country>-` is taken off; empty is sent as null), `PostalCode` (empty is sent as null), `CountryCode`. `Customer.CustomerAddress`, `ServiceLevel` and `PaymentMethodId` are not sent.
+  `trade` passes unchanged. `MarketLanguage` comes from the country by `markets.json`. The zone is in the account's spelling. `phone`, `websiteUrl`, `identityId`: no field, noted.
+  Refused: `billingId` not null (`not_supported`), an unknown zone, a `name` without its `marker`, a `trade` that is not one of the document's twenty (`unknown_trade`), a country
+  outside the table (`unknown_country`), an empty `legalName`, `street` or `city`, for `US` and `CA` an empty `region` or `postalCode` (`missing_field`), and `too_long`: `name` over 90, `legalName` over 100, `city` over 35,
+  `postalCode` over 10, a street that does not fit four lines. Nothing is cut short in silence.
 - `createAccount` without a readable id is `unknown`: the account may exist, can be missing from lists for 5
-  minutes and can never be unlinked, so a caller waits and looks again (note). The note calls the
-  aggregator role "needed for our invoice, otherwise unconfirmed".
-- `findAccounts` by marker gives only accounts whose name holds the marker exactly. Pages of 100.
+  minutes and can never be unlinked, so a caller waits and looks again (note). The note says that one page calls the
+  aggregator role required and another "typically" needed, and that without it a refusal of class `permission` is to be expected.
+- `findAccounts` by marker (`AccountName` `Contains`) gives only accounts whose name holds the marker exactly. Without one it searches `CustomerId`; whether
+  that finds the accounts in the customers under us is unconfirmed. The note says: a short or empty list proves nothing; before an account is made again, only the search by
+  marker counts, and not before 5 minutes have passed.
 
 ## Rules
 

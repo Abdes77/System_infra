@@ -42,21 +42,22 @@ results with their hashes. You do not write the code.
 
 Cases that must be there beyond one per kind:
 
-- submit: each of the five levels, a range over a year's end, a zone. Poll: running, done, done without
-  a link, failed. Download: two rows of one day and id (added up), `1,234.56` and `1,234`, a fraction of
-  conversions, only a head (no rows), a byte order mark, a missing column, a foreign `AccountId`, a
-  day outside the range, two files in one zip, broken zip; `throws` for `http`, another host, a host that only ends alike and
+- submit: each of the five levels, a range over a year's end, a zone whose report spelling differs (`America/St_Johns`: `Newfoundland`), one that no list has (`throws`). Poll: running, done, done without
+  a link (`null` and an empty text), failed, an unknown word (error). Download: two rows of one day and id (added up), `1,234.56` and `1,234` in every column that can have them, a fraction of
+  conversions, only a head (no rows), a byte order mark, `--` and an empty text in `ConversionsQualified` (0) and in `Spend` (`report_unreadable`), a file with `Conversions` in place of `ConversionsQualified` (`report_unreadable`), a foreign `AccountId`, a
+  day outside the range, two files in one zip, broken zip, 403 from the store (`link_expired`); `throws` for `http`, another host, a host that only ends alike and
   `{{secret:oauthAccessToken}}` in the address (this one for `placesFile` too).
-- places file: active and inactive rows, narrowed to a country and to a text, a missing column.
-- goals: a list with other goal types in it; both kinds of `createConversion`.
+- places file: active and inactive rows (`Pending Deprecation`, `Deprecated`), narrowed to a country and to a text, a row whose last name is no country (`country` empty, given out under every country), a file that is not packed, a missing column.
+- goals: a list with other goal types and a paused goal in it (both left out); both kinds of `createConversion`; a name that another account of the customer has (5317, `conflict`).
 - results: click id only; e-mail only; phone only; everything; each refusal of Q41.820; a mix of refused
   and sent entries with a partial error on the third sent one (its place in the input differs); nothing
-  left to send; only a `gclid` (`no_match_key`); the successful answers `[]`, `null` and a missing member; a fault for all; `valueMinor` null; an e-mail with capitals, spaces, dots and a plus
-  sign; a phone without country code.
+  left to send (Microsoft's answer is then a fault with 5600, which changes nothing); only a `gclid` (`no_match_key`); the successful answers `[]` and `null`; an answer `{}` without the member (every sent entry class and outcome `unknown`); a fault for all; `valueMinor` null; an e-mail with capitals, spaces, dots and a plus
+  sign (`Jo.Example+news@Example.com` is hashed as `joexample@example.com`); one with nothing before the `@` after that; a phone without country code. The phone is `+12025550142`, hashed with its plus sign.
 
 ## Rules
 
-- A shape the research document marks `Confirmed: no` gets `confirmed: false` here.
+- A shape the research document marks `Confirmed: no` gets `confirmed: false` here, with the open part in `note`. `page` is always the page of
+  learn.microsoft.com; where Microsoft's client settled the shape (`msads 13.0.31`), `note` says so.
 - Work out every expected value by hand from the page and the spec, never by running product code.
 - Format with `pnpm exec biome check --write packages/ads-wire-microsoft/test`.
 - **No call to an advertising platform**, no account, no app, no real credential, no sandbox token.

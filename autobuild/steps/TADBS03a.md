@@ -8,7 +8,7 @@ Microsoft's pages before any code exists, by you, who will not write the code (Q
 
 ## Read
 
-- docs/research/advertising-wire-microsoft.md: "Common", "Error codes", "Open points", "Corrections to the spec" (they go before the
+- docs/research/advertising-wire-microsoft.md: "Common", "Error codes", "Time zones", "Market language of a country", "Open points", "Corrections to the spec" (they go before the
   spec), and the headings of the eight operations
 - autobuild/SPEC.md: Q41.804 to Q41.806, Q41.808 to Q41.811, Q41.822, Q41.823
 - packages/ads-wire-microsoft/src/wire.ts, src/note.ts; the contract's rules: `sed -n '/^.src.index.ts. exports/,/^### 14.3/p' docs/design/part-41.md`
@@ -57,13 +57,18 @@ Microsoft's pages before any code exists, by you, who will not write the code (Q
   with a made-up operation and shows that each of these is found: a wrong header, an extra header, a
   wrong body value, a wrong secret, a wrong account, a wrong result, a wrong vendor message, an empty own
   message, a missing throw, a wrong `cause.code`; and that a right one gives no problem.
-- **`test/fixtures/errors/cases.json`**: `{ name, page, read, confirmed, response, error }[]` for TADBS04:
-  every class of Q41.805, fault and partial error, numeric and symbolic code, 117 with 60,000 ms, code
-  0, a 500 with a known and with an unknown code, a 400 with an unlisted code, an editorial error with
-  `DisapprovedText` and `FieldPath`, an unreadable body, a message over 1,000 characters and one that
+- **`test/fixtures/errors/cases.json`**: `{ name, page, read, confirmed, response, error }[]` for `faultOf` of TADBS04:
+  every class of Q41.805, numeric and symbolic code, 117 with 60,000 ms, code
+  0, a 500 with a known and with an unknown code, a 400 with an unlisted code, the bare fault and the one inside `ApplicationFault`,
+  207 with the name `ConcurrentRequestOverLimit` (`rate`) and without a name (`invalid`), 5612, 5613, 1410 with and without its
+  name, a fault without a list (`AdCenterAuthenticationFault`), a 401 and a 403 with a body of another code, an
+  unreadable 404 and 503, an editorial error with
+  `DisapprovedText` and `FieldPath`, a message over 1,000 characters and one that
   quotes a token (an invented one).
-- **`test/fixtures/changes/cases.json`**: `{ name, response, done }[]` for the function `changeResult` of
-  TADBS04: `[]`, `null`, a missing member with and without `trackingid`, an empty body, HTML, a cut body.
+- **`test/fixtures/changes/cases.json`**: `{ name, member, count, response, result }[]` for the function `changeResult` of
+  TADBS04 (its interface stands in that brief): `[]`, `null`, a list of only `null`, an error by its `Index`, one without an index, a nested
+  entry with only `BatchErrors`; and as `ok: false`, `unreadable`: `{}` with and without `trackingid`, an empty body, HTML, a cut
+  body, a list with a text in it.
 - **`test/fixtures/accountOf/cases.json`**: `{ name, request, account }` or `{ name, request, throws: true }`
   for Q41.806, two disagreeing ids in every pair of places among them.
 - **`test/fixtures/CORRECTIONS.md`**: the head of the table `| File | Step | Page | What it says |` and one
@@ -71,16 +76,20 @@ Microsoft's pages before any code exists, by you, who will not write the code (Q
 - `fixtures.test.ts` also checks every fixture file: it parses, has the members its kind needs, a page and a
   date, and no address outside example domains. TADBS03b and TADBS09 add files, not code.
 
-Cases that must be there beyond one per kind: campaigns of all types; a shared budget; a lifetime budget
+Cases that must be there beyond one per kind: campaigns of all types; the fourteen additional fields in one text; a list that is `null`,
+missing, or holds a `null` (unreadable); a shared budget; a lifetime budget
 (`lifetimeMinor` set, `dailyMinor` null); an unreadable budget; each status and review word of Q41.809 and an
 invented one; ads of a type we never make; an ad group's `Expired` and its end day; a marker found by name,
-by landing address, in other case (not found); an unknown time zone; the first and the second page of
-`listAccounts`; `createAccount` with `billingId` set (`throws`) and without a readable id; `findAccounts` with
+by landing address, in other case (not found); an unknown time zone, an account zone in the account's
+spelling, an `AccountMode` other than `Expert`; the first and the second page of
+`listAccounts`; for `getObject` a `null` with 1100 (null), with 516 (an error) and without any error (null); `createAccount` with `billingId` set (`throws`), with a street of
+over 35 characters, with a name of 91 (`throws`), with a country outside the table (`throws`), and without a readable id; `findAccounts` with
 and without a marker and its second page.
 
 ## Rules
 
-- A shape the research document marks `Confirmed: no` gets `confirmed: false` here.
+- A shape the research document marks `Confirmed: no` gets `confirmed: false` here, with the open part in `note`. `page` is always the page of
+  learn.microsoft.com; where Microsoft's client settled the shape (`msads 13.0.31`), `note` says so.
 - Work out every expected value by hand from the page and the spec, never by running product code.
 - Format with `pnpm exec biome check --write packages/ads-wire-microsoft/test`.
 - **No call to an advertising platform**, no account, no app, no real credential, no sandbox token.

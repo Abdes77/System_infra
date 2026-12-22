@@ -36,8 +36,8 @@ generator written in the test; no new dependency):
 
 1. **Answers:** 5,000 broken ones (wrong types at any place, missing and extra members, `null`, very deep
    and very long JSON, not UTF-8, cut anywhere, HTML from a proxy, status 200 with a fault). `parse` never
-   throws, ends fast, and never says `ok` for a change that is not certain (exceptions:
-   `sendResults` with nothing left to send, and `{}` with `trackingid`, TADBS04).
+   throws, ends fast, and never says `ok` for a change that is not certain (`sendResults` always says `ok`: there
+   no sent entry may come back without an error). `{}` is not certain, with `trackingid` neither.
 2. **Files:** zip and GZip bombs, a wrong size in the head, two files, a name with `../`, a CSV with a
    million columns or an unclosed quote. The bytes given out are counted, not the time.
 3. **Account:** ids that disagree in header, body and scope, repeated headers in other case, an id with
@@ -49,7 +49,8 @@ generator written in the test; no new dependency):
    URL-encoded or in capitals.
 6. **Personal data:** e-mail and phone in every error, thrown message, `cause` and note path.
 7. **Contract:** a `TypeError` for an input the contract allows and no note names; an outcome
-   `not_applied` where Microsoft may have acted; a list that is shorter than the answer without an error.
+   `not_applied` where Microsoft may have acted; a list that is shorter than the answer without an error; a campaign, an excluded place, an intent or a
+   spending that disappears or looks harmless (a list that is `null`, a row not in force, `--` in `Spend`); `setTargets` that leaves a campaign open to the world.
 8. **Freezing:** inputs and constants frozen with `Object.freeze` still work; nothing exported can be
    changed by a caller in a way that affects the next request.
 9. **The joining step had no review:** each sentence of `WIRE_NOTES` against the code; one thing done in two

@@ -33,10 +33,10 @@ is so, and show a telephone number. These five are exported beside the contract,
 - `targeting.ts`: `setTargets`, `readTargets`, `setIntent`; `call.ts`: `microsoftCall` with `createPhone`,
   `attachPhone`. Each is a `WireOperation` and obeys all rules of 14.1. Export their types. (TADBS12 joins
   the first three with TADBS10's places file into `microsoftTargeting`.)
-- `readTargets` gives `{ type; places: { criterionId; place: WirePlace; excluded: boolean }[]; intent:
-  { criterionId: string; option: 'PeopleIn' | 'other' } | null }`; `setTargets` gives `{ criterionIds:
-  string[] }`; `setIntent` takes `{ campaignId; criterionId }`, the id from `intent`; `createPhone` takes
-  `{ country; phone }` (E.164) and gives `{ id }`; `attachPhone` takes `{ campaignId; extensionId }`.
+- `setTargets` takes `{ campaignId; targeting: WireTargeting; hasPlace: boolean }` and gives `{ criterionIds:
+  string[] }`. `readTargets` takes `{ campaignId; type }` (`Location`, `Radius` or `LocationIntent`) and gives `{ type; places: { criterionId; place: WirePlace; excluded: boolean; inForce: boolean }[]; intent:
+  { criterionId: string; option: 'PeopleIn' | 'other' } | null }`; `places` is `[]` for `LocationIntent`, `intent` null for the other two. `setIntent` takes `{ campaignId; criterionId }`, the id from `intent`, and gives `{ id }`, that id. `createPhone` takes
+  `{ country; phone }` (E.164) and gives `{ id }`; `attachPhone` takes `{ campaignId; extensionId }` and gives `{ id }`, the campaign's.
 - `TARGETING_NOTES: Record<string, WireNote>` in the same file as the operations (type from
   `src/note.ts`): `page`, `read`, `confirmed` and `note`, which says what is not sent, what is refused and what a
   caller must know. TADBS12 joins them. `CALL_NOTES` likewise.
@@ -47,23 +47,29 @@ Settled (do it so):
   place "whether or not you tried to explicitly set" one. So `setTargets` sends only places and
   excluded places, and the order, on a paused campaign, is `setTargets`, `readTargets` (places and intent),
   `setIntent` (`PUT` to `PeopleIn` with the id read), `readTargets` again. The notes of all three give this
-  order and say: never active before the last read shows the places and `PeopleIn`. **If "Open: location
-  intent" found** that no default is added by itself, there is nothing to `PUT`: then, and only then,
-  `setTargets` adds one intent row `PeopleIn` (counted in the 100), with a DECISIONS line and the fixtures
-  corrected with their row. In every other case, unclear ones included, keep the order above.
-- If Microsoft refuses **any** row, the answer is an error with outcome `unknown`: some rows are in force.
-  Never a success with fewer places. The caller reads back and sends only the missing rows, so a call
-  with only excluded places is allowed; the note says that alone it leaves the campaign worldwide.
-- Refused: no row at all (`no_place`), more than 100 rows (`too_many`), an excluded radius, `ageMin`, `ageMax`
+  order and say: never active before the last read shows a wanted place in force and `PeopleIn`. Whether an explicit intent in the first call would be kept
+  is unconfirmed; this order is right either way, so `setTargets` never sends an intent row.
+- **Excluded places alone do not limit a campaign: it runs in the rest of the world.** So `setTargets` without a wanted place is refused (`no_place`) while `hasPlace` is
+  false. `hasPlace: true` is the caller's word that `readTargets` has just shown a wanted place or radius in force; then a repeat may add only the missing exclusions.
+- If Microsoft refuses **any** row, the answer is an error with the class and code of the first refused row and outcome `unknown`: some rows are in force.
+  Never a success with fewer places: done only when every row has an id and none an error. The caller reads back and sends only the missing rows. Which code says
+  "there already" is unconfirmed (4517, 4521, 1043, 807: all `conflict`).
+- Refused too: no row at all (`no_place`), more than 100 rows (`too_many`), an excluded radius, `ageMin`, `ageMax`
   or a `gender` other than `all` (they only change bids in search campaigns), a non-empty `targets`, a
-  radius over 800 km. Kilometres are rounded **up** to whole ones. `languages` were sent by
-  `createCampaign`: ignored here, noted.
-- The note of `setTargets` gives Microsoft's rule for housing, employment and credit: place counts as a
-  personal trait there; the wire does not see the category, the planner decides.
-- `readTargets` reports an intent it does not know as `other`, never as `PeopleIn`. An empty list of
-  places is an answer (`[]`) and means worldwide; the note says so.
-- `attachPhone` **sets** associations: if the page says that this replaces what is there, the note says it.
-- `createPhone` never asks for a tracking number.
+  radius of 0 or over 800 km, a latitude beyond 85 or a longitude beyond 180 degrees. Kilometres are rounded **up** to whole ones; `Radius` goes as **text** (`"2"`), the degrees as numbers. `languages` were sent by
+  `createCampaign`: ignored here, noted. Each wanted row has `CriterionBid` `{ Type: 'BidMultiplier', Multiplier: 0 }`; an excluded one has none.
+- The note of `setTargets` gives Microsoft's rule for financial services, insurance, education, employment and housing: place counts as a
+  personal trait there, and no size of a place is excepted; the wire does not see the category, the planner decides.
+- **Reading.** `inForce` is true only for the `Status` `Active`; a row that is not stays in the list. Only a row with `excluded: false` and `inForce: true` proves that the campaign is limited.
+  `Criterion.Type` is read with and without `Criterion` at its end. Miles become kilometres times 1.609344, rounded to three decimals. An intent it does not know is `other`, never `PeopleIn`. `[]` is an answer: no places means
+  worldwide, no intent row means the wide one (`intent: null`); the note says so. A list that is `null`, missing or holds `null`, a row of another type than asked for, two rows of intent, or a partial error: an
+  error, never a shorter list. 4526 stays an error of class `notFound`; it means "open to the world" as well.
+- `setIntent` sends `Type`, `CampaignId`, `Id` and the `Criterion`, never `CriterionBid`; done as `changeResult(response, 'NestedPartialErrors', 1)` says. Only `readTargets` proves it (note).
+- `attachPhone`: association `Campaign`; done as `changeResult(response, 'PartialErrors', 1)` says. A campaign holds one number at most; what happens to a first one is unconfirmed, so the note says: only for a
+  campaign without one.
+- `createPhone` sends the digits of the national way of writing (`formatNational()` of `libphonenumber-js` without anything but digits: `2025550155`); that form is unconfirmed (note). Refused, without quoting the
+  number: one that is not valid, one whose country calling code is not that of `country`, and a `country` outside the document's 33. `IsCallOnly` and `IsCallTrackingEnabled` are `false`;
+  `RequireTollFreeTrackingNumber` is not sent. A repeat makes a second number that nobody sees (note).
 
 ## Rules
 
@@ -109,7 +115,7 @@ answer says done.
 
 - `runFixtures` passes for every operation of this step, with `accountOf`
 - a test walks the order: the output of `readTargets` with Microsoft's own intent, put into `setIntent`, gives
-  the right `PUT`; no `setTargets` request holds an intent row (unless the open point decided otherwise)
+  the right `PUT`; no `setTargets` request holds an intent row; none without a wanted place is built while `hasPlace` is false
 - `node autobuild/checks/tadb-checks.mjs tests …` (this step's files), `fixtures …`, `changed`, `wire` and `scope` pass;
   the report has `Rule 14:`
 - the report has the line `Verify: exit 0` ("Full verify" below)
