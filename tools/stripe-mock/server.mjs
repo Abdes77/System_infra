@@ -42,6 +42,17 @@
 //        parameters and answers 400 `idempotency_error` for other parameters.
 //   A renewal invoice of a customer with a balance below 0 uses it (`starting_balance`,
 //   `amount_due`, `ending_balance`); with balance 0 the invoice is the same as without credit.
+// One-off invoices (TADYS05a, ./invoicing.mjs; each route there names its page of Stripe's):
+//   POST /v1/invoices   POST|GET|DELETE /v1/invoices/:id   GET /v1/invoices/:id/lines
+//   POST /v1/invoiceitems (with `invoice`)   POST /v1/invoices/:id/finalize | pay | void
+//   GET  /v1/invoice_payments?invoice=&payment[type]=payment_intent&payment[payment_intent]=&status=
+//   GET  /v1/payment_methods/:id   GET /v1/payment_methods?customer=
+//   GET  /v1/customers/:id/payment_methods[/:id]
+//   POST /v1/customers/:id also takes `address`, `shipping`, `invoice_settings[default_payment_method]`;
+//   POST /v1/subscriptions/:id also takes `default_payment_method` (alone); a customer that was read
+//   has `invoice_settings` and `shipping`.
+//   On the POST routes of that file (not of the customer) the first answer of an idempotency key is
+//   saved, errors included; every key is forgotten 24 hours after its first use, by the clock below.
 // Pages for the browser:
 //   GET /checkout/:id         the fake Checkout page with the buttons "Pay" and "Fail"
 //   GET /portal/:id           the fake billing portal: change the seat count, return
@@ -57,6 +68,15 @@
 //   GET  /mock/events                                  the events sent so far
 //   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
 //                        created?=now, period_days?=30}   plants one invoice, answers it
+//   POST /mock/clock {now}   the stand-in's time in seconds, for every `created`, period and key;
+//        null: the real time again. Webhook signatures keep the real time.
+//   POST /mock/customers/:id/next-payment {fail, decline_code?} | {confirm: true} | {}   the next
+//        payment of the customer is refused with that card error, or needs the customer
+//        (`invoice_payment_intent_requires_action`, again for the same card until the customer pays)
+//   POST /mock/customers/:id/cards {default?='customer'|'subscription'|'none', address?, last4?, ...}
+//        saves a card, answers the payment method
+//   POST /mock/customers/:id/cards/remove {payment_method?}   removes it, or every card
+//   POST /mock/invoices/:id/pay   the customer pays the open invoice on its hosted page
 //
 // Tax: a session with `automatic_tax[enabled]=true` gets a stand-in tax of MOCK_TAX_RATE of the
 // subtotal (price exclusive of tax) in `total_details.amount_tax`. Like Stripe, the stand-in
@@ -73,6 +93,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createInvoicing } from './invoicing.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -84,6 +105,11 @@ export const DEFAULT_WEBHOOK_SECRET = 'whsec_erp_local_stripe_mock';
 export const MOCK_TAX_RATE = 0.25;
 export const API_VERSION = '2026-11-18.endive';
 const DAY = 24 * 60 * 60;
+/**
+ * Stripe removes an idempotency key once it is at least 24 hours old
+ * (https://docs.stripe.com/api/idempotent_requests, read 2026-12-22).
+ */
+const KEY_LIFE = DAY;
 const PERIOD = 30 * DAY;
 
 export const FIXTURE_TYPES = [
@@ -94,6 +120,12 @@ export const FIXTURE_TYPES = [
   'invoice.paid',
   'invoice.payment_failed',
 ];
+
+/** Event types without a recording: built from the recorded one that carries the same object. */
+const SAME_SHAPE = {
+  'invoice.payment_action_required': 'invoice.payment_failed',
+  'invoice.voided': 'invoice.payment_failed',
+};
 
 /** The recorded event of a type, as stored in ./fixtures. */
 export function fixture(type) {
@@ -126,7 +158,8 @@ export function signature(payload, secret, timestamp = now()) {
  * `previous` becomes `data.previous_attributes` (subscription updates).
  */
 export function buildEvent(type, object, previous) {
-  const event = fixture(type);
+  const event = fixture(SAME_SHAPE[type] ?? type);
+  event.type = type;
   event.id = mockId('evt');
   event.created = now();
   event.data = { object: clone(object) };
@@ -189,6 +222,8 @@ export async function startStripeMock(options = {}) {
   const secret = options.webhookSecret ?? DEFAULT_WEBHOOK_SECRET;
   const log = options.log ?? (() => {});
   const state = {
+    /** The stand-in's own time in seconds (`POST /mock/clock`); null: the real time. */
+    clock: null,
     prices: new Map(),
     customers: new Map(),
     sessions: new Map(),
@@ -198,13 +233,18 @@ export async function startStripeMock(options = {}) {
     invoices: new Map(),
     /** Balance transactions by customer id, in the order they were made. */
     balanceTransactions: new Map(),
-    /** Idempotency keys: `{ fingerprint, answer }` of the first request that used each. */
+    /**
+     * Idempotency keys: `{ fingerprint, at, answer }` of the first request that used each, or
+     * `{ fingerprint, at, error }` (only the routes of invoicing.mjs save an error).
+     */
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
     /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
     events: [],
   };
+  /** Every `created` follows the stand-in's clock; webhook signatures keep the real time. */
+  const now = () => state.clock ?? Math.floor(Date.now() / 1000);
   const standard = clone(fixture('customer.subscription.created').data.object.items.data[0].price);
   state.prices.set(standard.id, standard);
 
@@ -239,7 +279,7 @@ export async function startStripeMock(options = {}) {
 
   /** Builds, signs and delivers one event; resolves once the webhook answered. */
   async function send(type, object, previous) {
-    const event = buildEvent(type, object, previous);
+    const event = { ...buildEvent(type, object, previous), created: now() };
     const payload = JSON.stringify(event);
     const headers = {
       'content-type': 'application/json; charset=utf-8',
@@ -774,23 +814,39 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, '/v1/subscriptions', 'subscription');
   }
 
-  /** The same key with the same parameters answers the first answer; other parameters: 400. */
-  function idempotent(req, params, path, make) {
+  const fingerprintOf = (req, params, path) => JSON.stringify([req.method, path, params]);
+
+  /**
+   * What was saved for the request's idempotency key, or `undefined` for a new one, one without a key
+   * and one whose key has expired. The same key with other parameters: 400.
+   */
+  function recall(req, params, path) {
     const key = req.headers['idempotency-key'];
-    if (!key) return make();
-    const fingerprint = JSON.stringify([req.method, path, params]);
-    const known = state.idempotency.get(key);
-    if (known) {
-      if (known.fingerprint === fingerprint) return known.answer;
-      throw Object.assign(
-        new Error(
-          `Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '${key}' if you meant to execute a different request.`,
-        ),
-        { status: 400, type: 'idempotency_error' },
-      );
+    const known = key ? state.idempotency.get(key) : undefined;
+    if (!known) return undefined;
+    if (now() - known.at >= KEY_LIFE) {
+      state.idempotency.delete(key);
+      return undefined;
     }
+    if (known.fingerprint === fingerprintOf(req, params, path)) return known;
+    throw Object.assign(
+      new Error(
+        `Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '${key}' if you meant to execute a different request.`,
+      ),
+      { status: 400, type: 'idempotency_error' },
+    );
+  }
+
+  /** The first answer of a key again; only a success is saved. */
+  function idempotent(req, params, path, make) {
+    const known = recall(req, params, path);
+    if (known) return known.answer;
     const answer = make();
-    state.idempotency.set(key, { fingerprint, answer: clone(answer) });
+    const key = req.headers['idempotency-key'];
+    if (key) {
+      const fingerprint = fingerprintOf(req, params, path);
+      state.idempotency.set(key, { fingerprint, at: now(), answer: clone(answer) });
+    }
     return answer;
   }
 
@@ -1151,6 +1207,8 @@ export async function startStripeMock(options = {}) {
     const params = req.method === 'GET' ? parseForm(url.search.slice(1)) : parseForm(body);
     const path = url.pathname;
     let m;
+    const invoiced = await invoicing.api(req, params, path);
+    if (invoiced !== undefined) return json(res, 200, invoiced);
     if (req.method === 'GET' && path === '/v1/prices') {
       const keys = params.lookup_keys ?? [];
       let data = [...state.prices.values()];
@@ -1296,6 +1354,11 @@ export async function startStripeMock(options = {}) {
   async function pages(req, res, url, body) {
     const path = url.pathname;
     let m;
+    if (path.startsWith('/mock/')) {
+      const input = req.method === 'POST' && body ? JSON.parse(body) : {};
+      const done = await invoicing.control(req, path, input);
+      if (done !== undefined) return json(res, 200, done);
+    }
     m = path.match(/^\/checkout\/([^/]+)(\/pay|\/fail)?$/);
     if (m) {
       const session = state.sessions.get(m[1]);
@@ -1353,6 +1416,22 @@ export async function startStripeMock(options = {}) {
   const successUrl = (session) =>
     session.success_url.replaceAll('{CHECKOUT_SESSION_ID}', encodeURIComponent(session.id));
 
+  /** One-off invoices, their payments, saved cards and the clock (invoicing.mjs). */
+  const invoicing = createInvoicing({
+    state,
+    now,
+    send,
+    mockId,
+    base: () => base,
+    taxRate: MOCK_TAX_RATE,
+    missing,
+    customerOf,
+    listPage,
+    recordBalance,
+    recall,
+    fingerprint: fingerprintOf,
+  });
+
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://stripe-mock.local');
     try {
@@ -1367,6 +1446,7 @@ export async function startStripeMock(options = {}) {
           error: {
             type: error.type ?? (status === 500 ? 'api_error' : 'invalid_request_error'),
             ...(error.code ? { code: error.code } : {}),
+            ...(error.decline_code ? { decline_code: error.decline_code } : {}),
             message: error.message,
             ...(error.param ? { param: error.param } : {}),
           },
@@ -1397,6 +1477,7 @@ export async function startStripeMock(options = {}) {
     cancel,
     endTrial,
     addPrice,
+    invoicing,
     close: () =>
       new Promise((done) => {
         server.closeAllConnections?.();
