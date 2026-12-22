@@ -949,3 +949,6 @@ name differs, the step uses the merged name and keeps the behaviour described he
 - **`docs/design/part-30.md` 2.18** lists typed tables as `tenant.rt_*`: generated tables fit that
   prefix but need the pattern entry and the replay of section 10 before a tenant with a moved
   type can move.
+- **5.2 and 9 (TS10S), 22 December 2026**: K2 does not run the staff matrix, so the rows are
+  `packages/permissions/test/matrix/part-33.test.ts`; and `support` gets `recordTypeMoves.read` through the
+  additive platform migration `3310`, since staff roles are rows (`docs/HOWTO.md`, "Add a staff permission").

@@ -5,6 +5,18 @@ The design is `docs/design/part-33.md` (sections 2.13, 4.2, 5.2); it holds the e
 shapes. Requirement ids `Q33.20` to `Q33.27`; step ids `TS10SS01` to `TS10SS05`. No migration, no
 online step. Branch `claude/final-build-ts10s`. Track TS10B needs this one.
 
+**What the plan changes** (`autobuild/plan.json`, `autobuild/PLAN_REVIEW.md`; where this note and the text
+below differ, this note counts):
+
+- One migration after all: platform `3310_record_type_moves_staff_permissions.sql`, additive. Staff roles are
+  rows since T12A and the seed never changes a row, so `support` gets `recordTypeMoves.read` there. K4 is
+  therefore part of the acceptance.
+- Eight steps, `TS10SS01` to `TS10SS08`, instead of the five of the outline. Early (nothing of TS10A): 01
+  permissions, 02 contract, 03 pure rules. After TS10A is in main: 04 store, 05 procedures, 06 K2, 07
+  acceptance, 08 documents. The run is held after `TS10SS03` ("Where the track starts").
+- `pnpm kpi:k2` does not run the staff matrix of `packages/server-admin`; the K2 rows of this track are
+  `packages/permissions/test/matrix/part-33.test.ts`.
+
 Words: a *move* is the move of one record type of one tenant to its own table. Its row in
 `platform.record_type_moves` mirrors the state the tenant's jobs report and holds the staff
 requests. *Staff* are the owner's employees signed in to the admin app.
@@ -14,6 +26,18 @@ requests. *Staff* are the owner's employees signed in to the admin app.
 - Track TS10A is merged: `platform.record_type_moves` and `platform.record_type_move_settings`
   (design 3.1) exist; the tenant jobs that fill them come with TS10B, so this track's tests write
   the rows themselves.
+- **As planned on 22 December 2026, TS10A is not in main yet.** The run is held by hand; nothing in the plan
+  waits by itself:
+  1. When `TS10SS03` is closed: `node autobuild/ab.mjs pause "waits for TS10A in main"`.
+  2. When the chain session says that TS10A is in main: `git fetch origin main && git merge --no-edit
+     origin/main`, `pnpm install`, and rules 5, 6, 8 and 10 of `autobuild/CHAIN.md`, "Rules that keep
+     parallel tracks from colliding". A conflict in the permission files: `autobuild/PLAN_REVIEW.md`,
+     "Merges of main".
+  3. Compare the briefs of `TS10SS04` to `TS10SS06` with the merged code (names, checks, grants, the
+     functions of 3300, test helpers) and correct them; `node autobuild/ab.mjs validate`.
+  4. `node autobuild/ab.mjs resume`, then `next`.
+  The gates of `TS10SS04` to `TS10SS07` fail without migration 3300 on the branch. That is the safety net, not
+  the procedure.
 - Staff procedures: `packages/api-contract-admin/src/contract.ts` (`adminProcedure('<permission>')`,
   feature `admin.core`), handlers in `packages/server-admin/src/procedures/`, registered in
   `procedures/index.ts`; staff audit rows through `packages/server-admin/src/audit.ts`. Staff
