@@ -1729,3 +1729,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
+| 2026-12-22 | S081 | K6 | navigation p95 84.8 ms; shell 329.72 kB gzip | target met; visited p95 84.8 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T21CS09e | K6 | navigation p95 101.4 ms; shell 329.65 kB gzip | target met; visited p95 101.4 ms, hovered p95 54.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | S081 | K6 | navigation p95 92.8 ms; shell 329.65 kB gzip | target met; visited p95 92.8 ms, hovered p95 38.1 ms; browser test e2e/perf/navigation.spec.ts |

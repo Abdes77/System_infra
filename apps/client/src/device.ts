@@ -23,7 +23,6 @@ import {
   type Branding,
   bootDevice,
   bootWithoutCopy,
-  clearRuntimeCache,
   type DeviceBoot,
   type DeviceMe,
   type DeviceOpenAnswer,
@@ -287,21 +286,18 @@ async function followOffline(
     offline.openAgainWhenConnected({
       isCurrent: () => current === boot,
       hasBoot: () => current !== null,
-      confirmed(next) {
+      take(next) {
         stopApp?.();
         stopApp = null;
         seed(client, next);
-        readAgain(client, next.me);
+        seeded = [];
         void followOffline(next, next.answer);
       },
-      async refused(answer) {
-        if (answer?.mode === 'memory') await stopCopy();
-        else await releaseBoot(true);
-        if (answer) client.setQueryData(ME_KEY, answer.me);
-        else void client.invalidateQueries({ queryKey: ME_KEY, exact: true });
-        readAgain(client, answer?.me);
-        clearRuntimeCache();
+      letGo(memory) {
+        seeded = [];
+        return memory ? stopCopy() : releaseBoot(true);
       },
+      client,
     });
   }
   await started;
@@ -367,14 +363,6 @@ function seed(client: QueryClient, boot: DeviceBoot): void {
   setBoot(boot);
 }
 
-/** The configuration and the branding a start without a connection seeded are read from the server. */
-function readAgain(client: QueryClient, me: { locked?: boolean } | undefined): void {
-  seeded = [];
-  if (me?.locked === true) return;
-  void client.invalidateQueries({ queryKey: CONFIG_KEY, exact: true });
-  void client.invalidateQueries({ queryKey: BRANDING_KEY, exact: true });
-}
-
 /** True for a `me` under which a copy is kept: it lists `device.copy` outside a support session. */
 const allowsCopy = (me: Me) => me.features.includes(DEVICE_FEATURE) && me.support == null;
 
@@ -424,7 +412,7 @@ function follow(client: QueryClient, boot: DeviceBoot): void {
  * locked workspace asks neither.
  */
 export function refreshAfterStart(client: QueryClient = queryClient): void {
-  // Without a connection there is nobody to ask: `readAgain` reads them when the server is back.
+  // Without a connection there is nobody to ask: offline.ts reads them when the server is back.
   if (refreshed || seeded.length === 0 || current?.offline) return;
   refreshed = true;
   const keys = seeded;

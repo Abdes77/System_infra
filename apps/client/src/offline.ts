@@ -20,6 +20,7 @@ import {
   CONNECTION_PROBE_HIDDEN_MS,
   CONNECTION_PROBE_MS,
   type Connection,
+  clearRuntimeCache,
   createConnection,
   type DeviceBoot,
   type DeviceOpenAnswer,
@@ -29,8 +30,10 @@ import {
   loadOfflineUse,
   type OfflineBinding,
 } from '@erp/runtime';
+import type { QueryClient } from '@tanstack/react-query';
 import {
   api,
+  brandingQuery,
   configQuery,
   emitAppEvent,
   meQuery,
@@ -120,13 +123,34 @@ export interface OfflineStart {
   isCurrent(): boolean;
   /** Whether the page has a boot at all. */
   hasBoot(): boolean;
-  /** The server confirmed `next`: it takes the place of the start's boot. */
-  confirmed(next: DeviceBoot): void;
-  /**
-   * The server spoke against the copy (its answer, when it gave one), or there is no copy any more:
-   * nothing of it stays on screen.
-   */
-  refused(answer: DeviceOpenAnswer | undefined): Promise<void>;
+  /** Puts `next` in the place of the start's boot, seeded as any boot is. */
+  take(next: DeviceBoot): void;
+  /** Lets the boot go and wipes its copy; with `memory` (the tenant's mode) writing stops too. */
+  letGo(memory: boolean): Promise<void>;
+  /** The app's query client, which the start seeded. */
+  client: QueryClient;
+}
+
+/** The configuration and the branding the start seeded are read from the server. */
+function readAgain(client: QueryClient, me: { locked?: boolean } | undefined): void {
+  if (me?.locked === true) return;
+  for (const { queryKey } of [configQuery(), brandingQuery()]) {
+    void client.invalidateQueries({ queryKey, exact: true });
+  }
+}
+
+/**
+ * The server spoke against the copy (its answer, when it gave one), or there is no copy any more:
+ * nothing of it stays on screen.
+ */
+async function refused(start: OfflineStart, answer: DeviceOpenAnswer | undefined): Promise<void> {
+  const { client } = start;
+  const { queryKey } = meQuery();
+  await start.letGo(answer?.mode === 'memory');
+  if (answer) client.setQueryData<unknown>(queryKey, answer.me);
+  else void client.invalidateQueries({ queryKey, exact: true });
+  readAgain(client, answer?.me);
+  clearRuntimeCache();
 }
 
 /** Asks `device.open` whenever the connection is there, until the server has spoken. */
@@ -165,7 +189,8 @@ async function openAgain(start: OfflineStart): Promise<boolean> {
     // The runtime reads a boot only when it mounts: the client on screen takes this one here.
     const shown = heldRuntimeClient(next.me);
     if (shown) next.hydrate(shown);
-    start.confirmed(next);
+    start.take(next);
+    readAgain(start.client, next.me);
     return true;
   }
   const { answer, error } = heard;
@@ -173,7 +198,7 @@ async function openAgain(start: OfflineStart): Promise<boolean> {
     if (error === undefined) noteNoAnswer();
     return false;
   }
-  await start.refused(answer);
+  await refused(start, answer);
   return true;
 }
 

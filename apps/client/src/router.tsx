@@ -3,6 +3,7 @@
 // `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
+import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
   createRoute,
@@ -91,22 +92,20 @@ const ConnectionsPending = chunkPending('connectors', 'loading');
  */
 const takesCache = (): boolean => currentDeviceBoot()?.offline === true || isAway();
 
-/** Who is signed in; asked again when it is older than the query allows, unless `takesCache`. */
-const readMe = () =>
+/**
+ * Reads `query`; asked again when it is older than the query allows, unless `takesCache`. Without
+ * offline use a page that cannot be loaded says so at once, as it always did (`networkMode`).
+ */
+const read = <T, K extends QueryKey>(query: FetchQueryOptions<T, Error, T, K>): Promise<T> =>
   takesCache()
-    ? queryClient.ensureQueryData(meQuery())
-    : queryClient.fetchQuery({ ...meQuery(), networkMode: 'always' });
-const readConfig = () =>
-  takesCache()
-    ? queryClient.ensureQueryData(configQuery())
-    : // Without offline use a page that cannot be loaded says so at once, as it always did.
-      queryClient.fetchQuery({ ...configQuery(), networkMode: 'always' });
+    ? queryClient.ensureQueryData(query)
+    : queryClient.fetchQuery({ ...query, networkMode: 'always' });
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
   try {
     if (isAppHost()) await queryClient.fetchQuery(myTenantsQuery());
-    else await readMe();
+    else await read(meQuery());
     return true;
   } catch (error) {
     if (errorCode(error) === 'UNAUTHENTICATED') return false;
@@ -140,12 +139,12 @@ const authRoute = createRoute({
     if (!(await hasSession())) throw redirect({ to: '/login' });
     if (!isAppHost()) {
       // A locked workspace opens only the payment page, and needs no configuration for it.
-      if ((await readMe()).locked) {
+      if ((await read(meQuery())).locked) {
         if (location.pathname !== '/billing') throw redirect({ to: '/billing' });
         return;
       }
       // The configuration is needed by every page of a workspace.
-      await readConfig();
+      await read(configQuery());
     }
   },
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),
