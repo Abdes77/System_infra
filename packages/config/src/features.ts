@@ -291,6 +291,11 @@ export const FEATURES = [
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
+  {
+    key: 'webhooks.core',
+    description:
+      "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
