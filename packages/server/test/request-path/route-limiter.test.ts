@@ -136,6 +136,7 @@ describe('OPEN_ROUTE_LIMITS', () => {
       { route: '/api/hooks/*', windowSeconds: 60, max: 600, keyByHost: true },
       { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
       { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
+      { route: '/api/v1/*', windowSeconds: 60, max: 6000, keyByHost: true },
     ]);
   });
 });

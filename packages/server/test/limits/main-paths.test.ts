@@ -4,8 +4,7 @@
 // main's rule that a poll writes no `api_calls` holds: what a limit counted in observe is written
 // as its own `over.<key>` item. `records.totals` with `fresh: true` is charged, capped and counted
 // as any procedure. Every procedure marked `publicApi` (T09D) is a tenant procedure of `/api/rpc`
-// and is charged there; `/api/v1` has no key handler yet (T09A), so an operation there answers
-// as an unknown path and charges no bucket.
+// and is charged there; on `/api/v1` a request whose key is refused charges no bucket.
 import { contract, publicPaths } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, tenantWorkInUse, type UsageItem } from '@erp/db';
 import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
@@ -288,7 +287,7 @@ describe('records.totals with fresh under the tenant limits', () => {
 
 describe('the public procedures of T09D under the tenant limits', () => {
   it(
-    'every publicApi procedure is charged on /api/rpc; /api/v1 has no key handler and charges nothing',
+    'every publicApi procedure is charged on /api/rpc; a refused key on /api/v1 charges nothing',
     async () => {
       const paths = publicPaths(contract);
       expect(paths.length).toBeGreaterThan(0);
@@ -311,8 +310,7 @@ describe('the public procedures of T09D under the tenant limits', () => {
         });
       }
 
-      // An operation under /api/v1 with a key answers as an unknown path until T09A adds the
-      // handler (docs/API.md), which will charge `rate.key`; no bucket is charged now.
+      // An operation under /api/v1 with a bad key is refused before any bucket is charged.
       const v1 = await app.fetch(
         new Request(`https://${tenant.host}/api/v1/records/list`, {
           method: 'POST',
@@ -320,7 +318,7 @@ describe('the public procedures of T09D under the tenant limits', () => {
           body: '{}',
         }),
       );
-      expect(v1.status).toBe(404);
+      expect(v1.status).toBe(401);
       expect(v1.headers.get('RateLimit-Limit')).toBeNull();
     },
     CASE_MS,

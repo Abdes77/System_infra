@@ -226,7 +226,7 @@ export interface AppEnv {
   Variables: {
     requestId: string;
     host: HostInfo;
-    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` of a tenant. */
+    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` and `/api/v1/*` of a tenant. */
     frontDoor?: FrontDoorOutcome;
   };
 }

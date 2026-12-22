@@ -1,0 +1,211 @@
+// The request path of the public API, `POST /api/v1/<group>/<name>` with `Authorization: Bearer
+// <credential>` (docs/design/part-09.md 2.3 to 2.9 and 4.2; tenancy.md §6.8), after the host,
+// front-door and usage stages. Each step ends the request when it refuses:
+//   1 a tenant's own host, else 404          2 a bearer credential that names this tenant, else 401
+//   3 the front door's refusal, 429          4 the kept tenant state: active with `api.keys`, else 404
+//   5 the credential is verified, else 401   6 the tenant state read now: as 4, and used from here on
+//   7 a public procedure by POST, else 404; the non-payment stage, 402; its feature, else 404
+//   8 the access of the credential's role, else 403; the procedure's quota, 402
+//   9 the oRPC OpenAPI handler over the public procedures, with that access
+// The order tells a caller without a valid credential no path and no payment state, and costs the
+// platform database nothing for one. The session cookie is never read here. Nothing logs, reports
+// or stores the credential, and no handler gets it: the context's headers leave it out.
+import { contract, contractToJson, type ProcedureMeta, publicContract } from '@erp/api-contract';
+import { getTenantDb, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
+import { OpenAPIHandler } from '@orpc/openapi/fetch';
+import type { Router } from '@orpc/server';
+import type { Context, MiddlewareHandler } from 'hono';
+import { over } from '../limits/mode.ts';
+import { quotaRefusal } from '../limits/quota.ts';
+import { rateStoreOf, setRateHeaders } from '../limits/rate.ts';
+import { overOfTenantWork } from '../limits/tenant-work.ts';
+import {
+  type AppEnv,
+  baseContext,
+  type RequestContext,
+  type TenantState,
+} from '../middleware/context.ts';
+import { fail, retryAfterOfBusy, tenantBusyResponse } from '../middleware/errors.ts';
+import { procedureErrors } from '../middleware/procedure-errors.ts';
+import type { ErrorReporter } from '../middleware/report.ts';
+import type { FreshRuntimeReader } from '../middleware/runtime.ts';
+import { stageRefusal } from '../middleware/stage.ts';
+import { usageOf } from '../usage.ts';
+import { withKeyAccess } from './access.ts';
+import { type ApiCredentialKind, apiCredentialKinds } from './credentials.ts';
+// Loaded for its effect: it defines the kind of an API key (`erpk1_`).
+import './kind.ts';
+
+const PREFIX = '/api/v1';
+/** The feature key of the public API: without it a tenant has none. */
+const API_KEYS_FEATURE = 'api.keys';
+
+/** The meta of every public procedure by its path (`records/list`). */
+const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
+  contractToJson(publicContract(contract)).procedures.map((p) => [
+    p.path.replaceAll('.', '/'),
+    p.meta as unknown as ProcedureMeta,
+  ]),
+);
+
+export interface PublicApiDeps {
+  /** The handlers of the oRPC router; only its public procedures are served. */
+  router: Router<never, RequestContext>;
+  runtime: FreshRuntimeReader;
+  /** Receives every error of a handler that is answered as a 500; none when absent. */
+  report?: ErrorReporter | undefined;
+}
+
+/** One value, one scheme, spaces between: any other text (two values, a tab) is no credential. */
+const BEARER = /^bearer +(\S+)$/i;
+
+/** The credential of a request and its kind, when it names the tenant; else null. Reads nothing. */
+function credentialOf(
+  request: Request,
+  tenantId: string,
+): { kind: ApiCredentialKind; text: string } | null {
+  const text = BEARER.exec(request.headers.get('authorization') ?? '')?.[1];
+  if (text === undefined) return null;
+  const kind = apiCredentialKinds().find((k) => text.startsWith(k.prefix));
+  return kind?.tenantOf(text) === tenantId ? { kind, text } : null;
+}
+
+/** The one answer to every refused credential: it never says which check refused it. */
+function unauthenticated(c: Context<AppEnv>): Response {
+  const response = fail(c, 'UNAUTHENTICATED');
+  response.headers.set('WWW-Authenticate', 'Bearer');
+  return response;
+}
+
+const served = (state: TenantState | null): state is TenantState =>
+  state?.status === 'active' && state.features.includes(API_KEYS_FEATURE);
+
+/** The meta of the public procedure a request calls; the path counts exactly as it was sent. */
+function procedureOf(request: Request): ProcedureMeta | undefined {
+  const { pathname } = new URL(request.url);
+  if (request.method !== 'POST' || !pathname.startsWith(`${PREFIX}/`)) return undefined;
+  return METAS.get(pathname.slice(PREFIX.length + 1));
+}
+
+/** The request's headers for a handler, without the cookie and the credential. */
+function handlerHeaders(request: Request): Headers {
+  const headers = new Headers(request.headers);
+  headers.delete('authorization');
+  headers.delete('cookie');
+  headers.set('host', new URL(request.url).host);
+  return headers;
+}
+
+export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
+  const handler = new OpenAPIHandler<RequestContext>(publicContract(deps.router), {
+    interceptors: [procedureErrors(deps)],
+  });
+
+  const answer = async (c: Context<AppEnv>): Promise<Response> => {
+    const request = c.req.raw;
+    const { tenant, hostname, workspace } = c.get('host');
+    if (!tenant || workspace) return fail(c, 'NOT_FOUND');
+
+    const credential = credentialOf(request, tenant.id);
+    if (!credential) return unauthenticated(c);
+
+    const door = c.get('frontDoor');
+    if (door?.busy) return tenantBusyResponse(door.busy.retryAfterSeconds, c.get('requestId'));
+
+    // At most 30 s old, and in memory already: the front door read it.
+    const known = await deps.runtime.get(tenant.id);
+    if (!served(known)) return fail(c, 'NOT_FOUND');
+    setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(known.limits));
+
+    // A read that fails throws: the app's `onError` answers 500, or 429 for the database cap.
+    const principal = await credential.kind.verify(credential.text, tenant.id);
+    if (!principal) return unauthenticated(c);
+
+    // Read now, so a lock, a feature switched off or a closed tenant acts on the next request.
+    const runtime = await deps.runtime.fresh(tenant.id);
+    if (!served(runtime)) return fail(c, 'NOT_FOUND');
+    const { limits, features } = runtime;
+    setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(limits));
+    const usage = usageOf(request);
+    if (door?.over) {
+      if (usage) over({ usage, tenantId: tenant.id }, 'db.concurrent');
+      else void over({ tenantId: tenant.id }, 'db.concurrent');
+    }
+
+    const meta = procedureOf(request);
+    if (!meta) return fail(c, 'NOT_FOUND');
+    const refused = stageRefusal(meta, runtime.billing.stage);
+    if (refused) return fail(c, refused);
+    if (!features.includes(meta.feature)) return fail(c, 'NOT_FOUND');
+
+    const context = await withKeyAccess(
+      {
+        ...baseContext({
+          requestId: c.get('requestId'),
+          scope: meta.scope,
+          host: hostname,
+          tenant,
+          headers: handlerHeaders(request),
+          auth: undefined,
+          usage,
+          rateStore: rateStoreOf(request),
+        }),
+        apiKey: principal,
+        runtime,
+        features,
+        limits,
+        db: getTenantDb(tenant.id),
+      },
+      principal,
+    );
+    if (context === 'role_gone') return fail(c, 'FORBIDDEN');
+
+    if (meta.quota !== undefined) {
+      const exceeded = await quotaRefusal({ tenantId: tenant.id, limits, usage }, meta.quota);
+      if (exceeded) return fail(c, 'QUOTA_EXCEEDED', exceeded);
+    }
+
+    const { matched, response } = await handler.handle(request, { prefix: PREFIX, context });
+    if (!matched) return fail(c, 'NOT_FOUND');
+    await retryAfterOfBusy(response);
+    return response;
+  };
+
+  return async (c) => {
+    let response: Response;
+    try {
+      response = await answer(c);
+    } finally {
+      overOfTenantWork(c.req.raw, c.get('host').tenant?.id);
+    }
+    setRateHeaders(c.req.raw, response.headers);
+    return response;
+  };
+}
+
+/** Whether a body is an error in the `{ json, meta }` envelope of `/api/rpc`. */
+const enveloped = (body: unknown): body is { json: unknown } =>
+  typeof body === 'object' && body !== null && 'json' in body && 'meta' in body;
+
+/**
+ * Every answer under `/api/v1`, the refusals of the shared stages (`middleware/errors.ts`) and of
+ * `onError` included: an error is plain JSON without the oRPC envelope, and nothing is cached
+ * unless the answer says how. Mounted around those stages.
+ */
+export function plainAnswerStage(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    await next();
+    if (!c.res.headers.has('cache-control')) {
+      c.res.headers.set('cache-control', 'private, no-store');
+    }
+    if (c.res.status < 400) return;
+    if (!c.res.headers.get('content-type')?.startsWith('application/json')) return;
+    const body: unknown = await c.res
+      .clone()
+      .json()
+      .catch(() => null);
+    if (!enveloped(body)) return;
+    const { status, headers } = c.res;
+    c.res = new Response(JSON.stringify(body.json), { status, headers });
+  };
+}
