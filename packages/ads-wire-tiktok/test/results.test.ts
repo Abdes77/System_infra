@@ -186,6 +186,7 @@ describe('the value', () => {
 describe('a result that cannot go', () => {
   const DAY = 86_400_000;
   const at = (ms: number) => new Date(Date.parse(ctx.now) + ms).toISOString();
+  const OWN_NUMBER = { platformLeadId: '12133734253' };
   const cases: [string, string, Partial<WireResult>, string, string][] = [
     ['older than 28 days', CRM, { at: at(-28 * DAY - 1) }, 'too_old', 'at'],
     ['older than 28 days', OFFLINE, { at: at(-28 * DAY - 1) }, 'too_old', 'at'],
@@ -195,6 +196,7 @@ describe('a result that cannot go', () => {
     ['with an empty lead id', CRM, { platformLeadId: '' }, 'no_match_key', 'platformLeadId'],
     ['with the lead id 0', CRM, { platformLeadId: '0' }, 'no_match_key', 'platformLeadId'],
     ['with another lead id', CRM, { platformLeadId: 'l:123' }, 'no_match_key', 'platformLeadId'],
+    ['with its number as lead id', CRM, OWN_NUMBER, 'no_match_key', 'platformLeadId'],
     [
       'with a click id alone',
       CRM,
@@ -246,6 +248,31 @@ describe('a result that cannot go', () => {
       ]);
     },
   );
+
+  it.each([
+    'won-2133734253',
+    '+1 (213) 373-4253',
+    'Alice_abc@gmail.com:1',
+    'x alice_abc@gmail.com',
+  ])('has the address or the number of the person in its key: "%s"', (key) => {
+    for (const conversionId of SOURCES) {
+      // Without consent it must not leave either.
+      const consent = conversionId === CRM ? 'unknown' : 'granted';
+      const mixed = [good('a'), good(key, { consent }), good('b')];
+      expect(eventsOf(conversionId, mixed).map((event) => event.event_id)).toEqual(['a', 'b']);
+      const [first, own, last] = entriesOf(conversionId, mixed);
+      expect([first?.error, last?.error]).toEqual([null, null]);
+      expect(own?.error).toMatchObject({ code: 'id_invalid', field: 'key' });
+      expect(own?.error?.message).toBe('ads-wire-tiktok: id_invalid: key');
+    }
+  });
+
+  it('is none whose ids only look like a number', () => {
+    // A lead id of 19 digits that happens to hold the digits of the number, and a short number.
+    expect(oneOf(CRM, { platformLeadId: '7302133734253000001' })).toBeDefined();
+    expect(oneOf(CRM, { platformLeadId: '71247185198338' })).toBeDefined();
+    expect(eventsOf(CRM, [good('evt-70', { phone: '070', email: 'v' })])).toHaveLength(1);
+  });
 
   it('is none that is exactly 28 days old or of this moment', () => {
     for (const time of [at(-28 * DAY), at(0), '2026-12-22T16:00:00+01:00']) {
@@ -422,8 +449,9 @@ describe('no plain personal data', () => {
 
   it('gets out by another field', () => {
     for (const { email, phone, e164 } of people.slice(0, 60)) {
-      for (const text of [email, phone, e164]) {
+      for (const text of [email, phone, e164, phone.replace(/\D/g, ''), e164.slice(1)]) {
         const wrong = [
+          { key: text },
           { platformLeadId: text },
           { currency: text },
           { at: text },
@@ -441,7 +469,11 @@ describe('no plain personal data', () => {
               where,
             );
             expectNothingPlain(
-              told(() => sendResults.parse(ctx, input, json({ code: 0 }))),
+              told(() => {
+                const answer = sendResults.parse(ctx, input, json({ code: 0 }));
+                // The key goes back to the caller as it came.
+                return answer.ok ? answer.value.map(({ error }) => error) : answer;
+              }),
               where,
             );
           }

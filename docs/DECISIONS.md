@@ -5519,6 +5519,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS12: `consent` counts only when it is exactly `granted`. Why: a new or misspelt value must not send a hash.
 - TADTS12: the digits of a result's currency are those the platform stores amounts with (`packages/money/src/currencies.ts`: HUF, IDR, COP and PKR have none), kept beside TikTok's 62 currencies in `src/vendor/words.json`; for the account's own currency `ctx.currencyDigits`. Why: with the two digits of ISO 4217 such a value would be told a hundred times too small. An amount a JSON number cannot hold exactly goes without `value` and `currency`.
 - TADTS12: `null` in place of the list of event sets is read as none, an answer without the list is an error. Why: an account with offline sets only must still see them; no page shows the empty case.
+- TADTS12: a result whose `key` holds its own address or number is left out as `id_invalid`, and a lead id of at most 15 digits that is its own number counts as none (`no_match_key`). Why: both go to TikTok as they are, and nothing plain may leave. A real lead id has 19 digits, so it is never taken for a number.
 
 ## Chain C test repairs 3 (22 December 2026)
 
